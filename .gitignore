@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+release/
+.angular/
+coverage/
+*.log
+.env
+.env.*
+.claude/settings.local.json
+# Áudio de reuniões nunca vai para o git (ADR-0018)
+*.wav

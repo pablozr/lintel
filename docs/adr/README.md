@@ -1,0 +1,50 @@
+# ADRs
+
+Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidido, as alternativas e as consequências. Uma ADR aceita não é editada. Se a decisão mudar, escreva uma nova ADR que **substitui** a antiga e marque a antiga como "substituída por NNNN".
+
+| # | Decisão | Estado |
+|---|---|---|
+| [0001](0001-desktop-electron-sem-servidor.md) | App desktop em Electron, sem servidor | aceita |
+| [0002](0002-typescript-ponta-a-ponta.md) | Node/TypeScript ponta a ponta | aceita |
+| [0003](0003-angular-e-ipc-tipado.md) | Angular no renderer e IPC tipado via preload | aceita |
+| [0004](0004-modulos-por-assunto.md) | Módulos por assunto, hexagonal dentro, regras checadas | aceita |
+| [0005](0005-workflow-com-portoes.md) | Workflow com portões humanos, não multiagente livre | aceita |
+| [0006](0006-agentes-por-assinatura.md) | Três agentes pelo login de assinatura, via SDKs oficiais | aceita |
+| [0007](0007-skills-portaveis.md) | Skills em SKILL.md como fonte única | aceita |
+| [0008](0008-pasta-git-fonte-da-verdade.md) | Pasta do projeto com git é a fonte da verdade | aceita |
+| [0009](0009-transcricao-local-whisper.md) | Transcrição 100% local com whisper.cpp como sidecar | aceita |
+| [0010](0010-falantes-por-trilhas.md) | Falantes por trilhas separadas e sherpa-onnx | aceita |
+| [0011](0011-aprovacao-fora-do-app.md) | Aprovação fora do app: PDF e marcação manual | aceita |
+| [0012](0012-diagrama-dados-e-render-proprio.md) | Diagrama como dados (Mermaid restrito e YAML), render próprio | aceita |
+| [0013](0013-distribuicao-github-releases.md) | Distribuição e atualização pelo GitHub Releases, sem assinatura | aceita |
+| [0014](0014-eval-pequeno-e-confiavel.md) | Eval pequeno com gabarito escrito antes | aceita |
+| [0015](0015-pipeline-de-audio-e-impressao-de-voz.md) | Pipeline de áudio com VAD, alinhamento por palavra e impressão de voz (complementa a 0010) | aceita |
+| [0016](0016-requisitos-ears-e-rastreabilidade.md) | Requisitos em EARS, com critério de aceite e origem na reunião | aceita |
+| [0017](0017-aviso-de-dados-aos-provedores.md) | Aviso de dados ao conectar um provedor de IA (complementa a 0006 e a 0009) | aceita |
+| [0018](0018-audio-bruto-fora-do-git.md) | Áudio bruto e impressão de voz ficam fora do git e do pacote | aceita |
+| [0019](0019-preparacao-eco-e-relogio-unico.md) | Preparação da reunião, cancelamento de eco e relógio único das trilhas (complementa a 0010 e a 0015) | aceita |
+| [0020](0020-escopo-de-escrita-por-etapa.md) | Cada etapa só escreve na sua pasta | aceita |
+| [0021](0021-jobs-com-estado-e-retomada.md) | Trabalho longo é um job com estado salvo e retomada | aceita |
+| [0022](0022-chave-de-api-como-saida.md) | Chave de API como segundo modo de login, sem o app guardar a chave (complementa a 0006) | aceita |
+| [0023](0023-codigo-aberto-mit.md) | Código aberto sob MIT, releases no próprio repositório (complementa a 0013) | aceita |
+
+## Modelo
+
+```markdown
+# NNNN. Título no imperativo
+
+Estado: proposta | aceita | substituída por NNNN
+Data: AAAA-MM-DD
+
+## Contexto
+O problema e as forças em jogo. O que torna a decisão necessária.
+
+## Decisão
+O que vamos fazer, em frases diretas.
+
+## Alternativas consideradas
+- Opção: por que não.
+
+## Consequências
+O que fica mais fácil, o que fica mais difícil e os riscos que aceitamos.
+```

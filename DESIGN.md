@@ -1,0 +1,353 @@
+---
+version: alpha
+name: Lintel
+description: >
+  App desktop que leva um projeto da reunião gravada até o roadmap e as ADRs.
+  Ferramenta de trabalho, densa e calma: grafite e papel quentes, um único
+  accent verde-petróleo para a ação principal e o estado "atual", e uma camada
+  de material (grão, luz de cena, shader) sutil o bastante para não competir
+  com o texto.
+colors:
+  dark:
+    canvas: "#0E0F10"
+    surface: "#151617"
+    sidebar: "#121314"
+    hover: "#1D1F21"
+    border: "#24272A"
+    border-strong: "#5C6066"
+    text: "#ECEBE7"
+    text-muted: "#A6A49D"
+    text-subtle: "#8C8A84"
+    accent: "#5BC2AE"
+    accent-hover: "#79D0BF"
+    accent-subtle: "#12302A"
+    accent-ink: "#86D6C6"
+    on-accent: "#08110F"
+    mark: "#3A331E"
+    mark-ink: "#F1E2A8"
+    success: "#64B96F"
+    warning: "#E2AA52"
+    danger: "#F07F72"
+    info: "#80A9E6"
+  light:
+    canvas: "#F3F2EE"
+    surface: "#FBFAF7"
+    sidebar: "#ECEAE4"
+    hover: "#E5E3DC"
+    border: "#E2DFD8"
+    border-strong: "#8E8A82"
+    text: "#1B1A17"
+    text-muted: "#57534C"
+    text-subtle: "#67635B"
+    accent: "#1E6B5D"
+    accent-hover: "#185A4E"
+    accent-subtle: "#DDEBE5"
+    accent-ink: "#155247"
+    on-accent: "#FFFFFF"
+    mark: "#F2E3A4"
+    mark-ink: "#1B1A17"
+    success: "#2E7A3B"
+    warning: "#8E5C0C"
+    danger: "#B23A2E"
+    info: "#2D5FA6"
+materials:
+  grain:
+    opacity: { light: 0.035, dark: 0.045 }
+    blend: { light: multiply, dark: screen }
+    source: "SVG feTurbulence fractalNoise, baseFrequency 0.85, 3 oitavas, tile 160px"
+  light:
+    beam: { light: "rgb(255 251 240 / .55)", dark: "rgb(255 228 196 / .07)", angle: 116deg, blur: 64px }
+    vignette: { light: "rgb(84 70 48 / .08)", dark: "rgb(0 0 0 / .30)" }
+  wash:
+    a: { light: "rgb(30 107 93 / .10)", dark: "rgb(91 194 174 / .09)" }
+    b: { light: "rgb(176 122 79 / .08)", dark: "rgb(196 140 92 / .06)" }
+  shader:
+    kind: "fbm com domain warp + feixe e vinheta, WebGL"
+    where: "hero de boas-vindas, tela vazia de projeto, card de material"
+typography:
+  families:
+    sans: "Inter, system-ui, 'Segoe UI', sans-serif"
+    mono: "'JetBrains Mono', ui-monospace, Consolas, monospace"
+  wordmark: { fontFamily: "{typography.families.sans}", fontSize: 92px, lineHeight: 1, fontWeight: 600, letterSpacing: -0.055em }
+  display: { fontFamily: "{typography.families.sans}", fontSize: 22px, lineHeight: 28px, fontWeight: 600, letterSpacing: -0.025em }
+  doc-title: { fontFamily: "{typography.families.sans}", fontSize: 20px, lineHeight: 26px, fontWeight: 600, letterSpacing: -0.02em }
+  title: { fontFamily: "{typography.families.sans}", fontSize: 17px, lineHeight: 24px, fontWeight: 600, letterSpacing: -0.01em }
+  body: { fontFamily: "{typography.families.sans}", fontSize: 14px, lineHeight: 21px, fontWeight: 400 }
+  body-strong: { fontFamily: "{typography.families.sans}", fontSize: 14px, lineHeight: 21px, fontWeight: 550 }
+  ui: { fontFamily: "{typography.families.sans}", fontSize: 13px, lineHeight: 18px, fontWeight: 500 }
+  caption: { fontFamily: "{typography.families.sans}", fontSize: 12px, lineHeight: 16px, fontWeight: 500 }
+  mono: { fontFamily: "{typography.families.mono}", fontSize: 12.5px, lineHeight: 19px, fontWeight: 400 }
+rounded:
+  sm: 4px
+  md: 6px
+  lg: 10px
+  xl: 12px
+  full: 9999px
+spacing:
+  "1": 4px
+  "2": 8px
+  "3": 12px
+  "4": 16px
+  "6": 24px
+  "8": 32px
+motion:
+  fast: 120ms
+  base: 180ms
+  easing: "cubic-bezier(0.2, 0, 0, 1)"
+components:
+  titlebar:
+    height: 44px
+    backgroundColor: "{colors.surface}"
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    typography: "{typography.ui}"
+    rounded: "{rounded.md}"
+    height: 32px
+    padding: 0 12px
+  button-primary-hover:
+    backgroundColor: "{colors.accent-hover}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    typography: "{typography.ui}"
+    rounded: "{rounded.md}"
+    height: 32px
+    padding: 0 12px
+  button-ghost:
+    backgroundColor: transparent
+    textColor: "{colors.text-muted}"
+    rounded: "{rounded.md}"
+    height: 28px
+  sidebar:
+    backgroundColor: "{colors.sidebar}"
+    width: 244px
+  thread-item:
+    textColor: "{colors.text-muted}"
+    typography: "{typography.ui}"
+    rounded: "{rounded.md}"
+    height: 30px
+    padding: 0 8px
+  thread-item-active:
+    backgroundColor: "{colors.hover}"
+    textColor: "{colors.text}"
+  stage-rail-dot:
+    size: 6px
+    color: "{colors.text-subtle}"
+  stage-rail-dot-current:
+    color: "{colors.accent}"
+  composer:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 12px
+  chat-message-agent:
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+  chat-message-user:
+    backgroundColor: "{colors.hover}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.lg}"
+    padding: 8px 12px
+  artifact-card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.lg}"
+    padding: 12px 16px
+  quote-mark:
+    backgroundColor: "{colors.mark}"
+    textColor: "{colors.mark-ink}"
+    rounded: "{rounded.sm}"
+  transcript-line:
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+  transcript-timestamp:
+    textColor: "{colors.text-subtle}"
+    typography: "{typography.mono}"
+  recording-meter:
+    textColor: "{colors.danger}"
+    typography: "{typography.mono}"
+  diagram-node:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.md}"
+  diagram-node-chokepoint:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.warning}"
+---
+
+# Lintel: design
+
+> **Lintel** é a viga sobre a porta: segura tudo o que vem em cima. Aqui, a
+> reunião aprovada segura os requisitos, que seguram a arquitetura, que segura
+> o roadmap. Nenhuma camada sobe antes da de baixo estar firme.
+
+## Overview
+
+Lintel é uma ferramenta de trabalho para quem vai ler muito texto (transcrição,
+ata, requisitos, ADRs) e conversar com uma IA sobre ele. Quatro regras:
+
+1. **O conteúdo é o herói.** A janela é quase toda texto em `{colors.text}`
+   sobre `{colors.surface}`. O material (grão, luz, shader) fica em volta do
+   conteúdo, nunca embaixo de um parágrafo.
+2. **Um só accent.** O verde-petróleo `{colors.accent}` marca só três coisas: a
+   ação principal da tela, a etapa atual e o foco do teclado. O amarelo
+   `{colors.mark}` não é accent: é marca-texto, só para fala citada da reunião.
+3. **Material de leve.** Grão quase invisível, luz de cena com direção, shader
+   só em telas de respiro. Se dá para notar o efeito antes do conteúdo, está
+   forte demais.
+4. **Denso, mas respirando.** Densidade de ferramenta (linhas de 30px, texto
+   de 14px) com espaçamento em múltiplos de 4px.
+
+Layout de três colunas, como o T3 Code: sidebar de projetos e threads à
+esquerda, conversa da etapa no centro, artefato da etapa (transcrição, ata,
+requisitos, diagrama) num painel à direita que abre e fecha.
+
+O tema escuro é o padrão.
+
+## Colors
+
+Grafite e papel quentes (matiz ~80, chroma bem baixo) em vez de cinza frio:
+lembra papel de prancheta e tinta, e tira a cara de "app de IA azul-roxo". O
+petróleo é a única cor de ação.
+
+| Token | Uso |
+|---|---|
+| `canvas` | Fundo atrás da janela e das telas de respiro. |
+| `surface` | Painel central, painel do artefato e cartões: onde o texto mora. |
+| `sidebar` | Coluna da esquerda, um degrau abaixo do `surface`. |
+| `hover` | Hover, item selecionado, balão do usuário no chat. |
+| `border` | Divisórias de 1px. Bordas separam; sombra só em coisa que flutua. |
+| `border-strong` | Borda de input e de controle (3:1 sobre `surface`). |
+| `text` / `text-muted` / `text-subtle` | Três níveis de texto, todos ≥4.5:1 em todos os fundos. |
+| `accent` / `on-accent` | Botão primário, etapa atual, anel de foco. |
+| `accent-subtle` / `accent-ink` | Fundo e texto de seleção leve e da etapa atual. |
+| `mark` / `mark-ink` | Fala citada da reunião (o "24 horas antes, no mínimo" dentro de um requisito). |
+| `success` / `warning` / `danger` / `info` | Estado: aprovado, desatualizado, erro e gravação, aviso neutro. Nunca decorativo. |
+
+Contraste conferido por script (WCAG 2.x, menor valor medido): texto 4.66:1 no
+claro e 4.79:1 no escuro; `on-accent` sobre `accent` 6.33:1 e 8.91:1;
+`mark-ink` sobre `mark` 13.51:1 e 9.68:1.
+
+## Materials
+
+O que dá "tchan" sem virar enfeite. Todos respeitam
+`prefers-reduced-motion` e podem ser desligados em Configurações → Aparência.
+
+- **Grão.** Ruído fractal (SVG `feTurbulence`) num `::after` por cima de
+  canvas, sidebar e telas vazias, a 3,5% no claro (multiply) e 4,5% no escuro
+  (screen). Nunca por cima do painel de texto. Acima de 5% já parece sujeira.
+- **Luz de cena.** Um feixe só, largo e bem difuso (116°, blur 64px), vindo
+  de cima à esquerda, e uma vinheta leve nas bordas. Mal se nota: se dá para
+  apontar onde o feixe começa e termina, está forte demais. Nada de faixas
+  finas, segundo feixe ou brilho cruzando a janela do app. Só no canvas,
+  atrás da janela: nunca muda a cor do texto.
+- **Wash.** Dois radiais muito fracos (petróleo e cobre) na sidebar, para ela
+  não ser um bloco chapado.
+- **Shader.** WebGL, fbm com domain warp, lento (ciclo de minutos), com o
+  mesmo feixe e vinheta. Só no hero de boas-vindas, na tela vazia de projeto e
+  durante a gravação como fundo da mini janela. Pausa fora da tela
+  (IntersectionObserver), com a janela sem foco e com reduced-motion. Sem
+  WebGL, cai para o wash.
+
+## Typography
+
+Uma família só: **Inter**, com `font-optical-sizing: auto`. Os títulos ganham
+presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
+**JetBrains Mono** para timestamps, IDs de requisito (RF-01), YAML e código.
+
+- Nome do app (`wordmark`): 600, tracking −5,5%, sempre ao lado do símbolo.
+- Títulos de documento (`doc-title`): 600, 20px, −2%.
+- Pesos: 400 texto, 500 interface, 550 ênfase, 600 títulos. Nada acima de 600.
+- Números em tabela e timer com `tabular-nums`.
+- Rótulos de seção em mono maiúsculo 11px com tracking +4% ("REQUISITOS · V3").
+
+## Layout
+
+- Janela mínima 1100×700. Sidebar 244px (recolhível para 56px), painel do
+  artefato 372–560px, conversa no meio com largura de leitura máxima de 720px.
+- Grade de 4px; espaçamentos usados: 4, 8, 12, 16, 24, 32.
+- **Barra de título de 44px**, dividida pelas mesmas colunas da janela:
+  1. sobre a sidebar: símbolo + seletor de projeto;
+  2. sobre a conversa: título da thread, trilho de 5 pontos das etapas e o
+     nome da etapa atual com a contagem ("Requisitos 3/5"); à direita, quando
+     gravando, a forma de onda ao vivo e o timer em mono `danger`;
+  3. sobre o painel: abas do artefato (Transcrição, Ata, Requisitos…) em
+     segmentado e os controles de janela do Windows.
+  Sem pílulas grandes nem texto de status sobrando.
+- Ctrl+K abre a paleta de comandos para projetos, threads e ações.
+
+## Elevation & Depth
+
+Profundidade por cor: `sidebar` < `canvas` < `surface`. A janela do app sobre
+o canvas tem uma sombra longa e macia e um filete de luz de 1px no topo; fora
+isso, sombra só em coisa que flutua (menu, paleta, toast), sempre com borda.
+
+## Shapes
+
+Raios: 4px em chips, 6px em botões e itens de lista, 10px em cartões e
+composer, 12px na janela e nos cartões de material. Pílula só para estado.
+Ícones de traço 1.5px, 16px (Lucide). O símbolo é um lintel: uma viga sobre
+dois pilares.
+
+## Motion & Micro-interaction
+
+Movimento só para explicar mudança de estado: 120ms para hover e press,
+180ms para painéis. Sem bounce. A forma de onda da gravação segue o nível do
+áudio de verdade. Texto da IA entra em streaming sem animação extra. O shader
+anda devagar o bastante para ninguém perceber que se mexe a não ser olhando.
+
+## Voice & Content Strategy
+
+Português direto, frases curtas, verbo no infinitivo em botões ("Gerar ata",
+"Enviar para aprovação", "Exportar PDF"). Etapas com nomes de uma palavra:
+Reunião, Ata, Requisitos, Arquitetura, Roadmap. A IA é chamada pelo provedor
+("Claude", "Codex", "OpenCode"), nunca "o agente". Erro diz o que houve e o que
+fazer.
+
+## Components
+
+- **Sidebar de threads:** projetos como grupos em `caption`, threads embaixo
+  com a etapa atual à direita. Item ativo em `hover` com ponto `accent`. Etapa
+  desatualizada com ponto `warning`. Threads paradas descem para "arquivadas".
+- **Trilho de etapas:** cinco pontos ligados por linha na barra de título.
+  Feito: ponto cheio `text-subtle`; atual: ponto `accent` com halo; futuro:
+  ponto vazado.
+- **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à
+  direita. Citações da transcrição viram chip mono com o timestamp e o falante,
+  que leva ao trecho do áudio.
+- **Composer:** caixa `surface` com borda `border-strong`; provedor e modelo
+  ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
+  enviar à direita (`button-primary`, Ctrl+Enter).
+- **Cartão de artefato:** nome do arquivo, versão, quem revisou e estado
+  (rascunho, em revisão, aprovado com hash).
+- **Painel do documento:** rótulo mono ("REQUISITOS · V3"), `doc-title`,
+  metadados em `caption`, itens com ID em mono. Fala citada em `mark`.
+- **Transcrição:** uma linha por fala: timestamp mono, falante em
+  `body-strong`, texto em `body`. Notas digitadas pelo usuário durante a
+  reunião aparecem destacadas e alinhadas ao tempo em que foram escritas.
+- **Diagrama:** nós `surface` com borda `border-strong`; chokepoint com borda
+  e ícone `warning`; arestas em `text-subtle`.
+
+## Do's and Don'ts
+
+- Faça: um botão primário por tela.
+- Faça: diferencie estados por luminosidade e ícone, não só por matiz.
+- Faça: teste cada tela nos dois temas e com os materiais desligados.
+- Não faça: fonte serifada ou decorativa em lugar nenhum, nem para "dar cara
+  de documento".
+- Não faça: grão acima de 5%, gradiente colorido chamativo, glassmorphism,
+  brilho neon, emoji em título, cartão com borda colorida à esquerda.
+- Não faça: material (grão, luz, shader) atrás de parágrafo.
+- Não faça: usar o accent como cor de link, gráfico ou destaque genérico.
+- Não faça: texto abaixo de 11px (só rótulo mono) ou 12px (resto).
+
+## Referências
+
+- T3 Code: thread como unidade, sidebar por projeto, troca de provedor no meio da thread. https://github.com/pingdotgg/t3code
+- Linear: tema gerado de base + accent + contraste em LCH, Inter com tracking negativo, densidade. https://linear.app/now/how-we-redesigned-the-linear-ui
+- Granola: tela limpa durante a reunião, notas do usuário destacadas, chat ao lado. https://zapier.com/blog/granola-ai
+- Refero Styles (Things, Standards): neutro com um único accent reservado à ação. https://styles.refero.design
+- Neutros em OKLCH e ferramentas: https://evilmartians.com/chronicles/exploring-the-oklch-ecosystem-and-its-tools
+- Formato deste arquivo: https://github.com/google-labs-code/design.md

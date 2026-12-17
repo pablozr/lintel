@@ -1,0 +1,41 @@
+# Fase 4: Ata, requisitos, aprovação e eval
+
+Estado: não iniciada
+Depende de: 2, 3b
+ADRs: 0005, 0007, 0011, 0014, 0016
+
+## Objetivo
+Da transcrição para a ata e dela para um documento formal de requisitos e regras de negócio, revisado por um segundo agente, discutido no chat, exportado em PDF e aprovado. Tudo isso medido por um eval pequeno e confiável.
+
+## Entra
+Tasks. Marque `[x]` ao terminar cada uma.
+- [ ] Skill `ata`: resumo, decisões, pendências e quem disse o quê, citando o trecho da transcrição (tempo). Ela parte das notas que o usuário tomou durante a gravação e as completa com a transcrição; o texto vindo da IA aparece em cor diferente do texto do usuário (como o Granola).
+- [ ] Comandos rápidos no chat da etapa (`/pendencias`, `/email-resumo`, `/perguntas-abertas`): cada um é uma skill pequena, como os Recipes do Granola.
+- [ ] Skill `requisitos`: requisitos funcionais, não funcionais, regras de negócio e glossário, cada item com ID (RF-01, RN-01), escrito em EARS, com critério de aceite e a origem (reunião, tempo e falante), conforme a ADR-0016. Fonte em `requisitos.yaml`; o `requisitos.md` é gerado. Pontos ambíguos vão para uma seção "Perguntas em aberto". O agente não inventa resposta.
+- [ ] Skill `revisor`: lê os requisitos e a transcrição e aponta item sem fonte, contradição, ambiguidade e lacuna. O agente de requisitos corrige até 2 voltas (evaluator-optimizer).
+- [ ] Revisão em lote antes do PDF (como o Review do Kiro): o usuário comenta vários itens de uma vez no documento e manda tudo junto ao agente, em vez de pedir item a item no chat.
+- [ ] Rastreabilidade: clicar na origem de um requisito abre a transcrição e toca o áudio daquele trecho. No PDF, a fala citada aparece sob o requisito.
+- [ ] Chat da etapa: pedir mudanças, e cada versão vira um commit. Mostrar o diff entre versões.
+- [ ] Exportar PDF com `webContents.printToPDF` a partir de um modelo HTML formal (capa, versão, data).
+- [ ] Botão "Marcar como aprovado": quem aprovou (texto livre), a data e uma tag git `requisitos-aprovado-vN`.
+- [ ] Desatualização: se a ata mudar depois dos requisitos aprovados, a etapa fica marcada como "desatualizada".
+- [ ] Eval (ADR-0014 e `docs/evals/README.md`): o dataset de 3 reuniões, `npm run eval` para as etapas `ata` e `requisitos` e um relatório em markdown.
+
+## Fica fora
+- Assinatura digital ou aprovação dentro do app por outra pessoa (ADR-0011).
+- Modelo de documento configurável pelo usuário (backlog).
+
+## Entregáveis
+- `skills/ata`, `skills/requisitos` e `skills/revisor`.
+- `evals/dataset/`, `evals/run.ts` e `evals/reports/`.
+
+## Pronto quando
+- [ ] Numa reunião real, a ata e os requisitos saem com fonte em todos os itens, e o PDF abre bem formatado.
+- [ ] Todo requisito passa na checagem EARS, tem critério de aceite, e todo tempo de origem existe na transcrição.
+- [ ] Aprovar cria a tag. Editar a ata depois marca os requisitos como desatualizados.
+- [ ] `npm run eval -- --etapa requisitos` roda nos três agentes e o relatório mostra cobertura e invenções por agente.
+- [ ] Os limites mínimos do eval (no `docs/evals/README.md`) são atingidos por pelo menos o agente padrão.
+
+## Notas para o agente
+- O eval depende das reuniões do dataset, gravadas com o app das fases 3a e 3b. Grave cedo.
+- Mudou um `SKILL.md`? Rode o eval antes de commitar a mudança.

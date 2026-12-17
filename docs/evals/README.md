@@ -1,0 +1,90 @@
+# Eval
+
+Um eval pequeno, mas confiável: 3 reuniões, gabaritos escritos antes e cada caso rodado 3 vezes. Ver a ADR-0014.
+
+## Dataset
+
+`evals/dataset/<caso>/`
+
+| Caso | Tipo | Duração | Por quê |
+|---|---|---|---|
+| `online-2p` | Teams, 2 pessoas | 10 a 15 min | Caso mais comum. Testa a separação por trilhas |
+| `presencial-3p` | Sala, 3 ou mais pessoas, um microfone | 15 a 20 min | O pior caso de áudio e diarização |
+| `jargao` | Online, assunto técnico do setor | 10 a 15 min | Siglas, nomes de sistema e regras de negócio densas |
+| `online-sem-fone` | Teams, 2 pessoas, alto-falante do notebook | 5 a 10 min | Testa o cancelamento de eco (ADR-0019). Só entra no eval de transcrição |
+
+Os casos podem ser encenados com colegas, a partir de um roteiro de uma demanda real. O que importa é que soe como uma reunião de verdade: interrupções, "volta um pouco" e mudança de ideia no meio.
+
+Cada caso tem:
+- `mic.wav`, `sistema.wav` e `meta.yaml` (modo, participantes e duração).
+- `transcricao-ref.json`: a transcrição corrigida à mão, com os falantes. É a parte mais trabalhosa: parta da saída do Whisper e corrija.
+- `checklist.yaml`, escrito **antes** de rodar qualquer agente:
+
+```yaml
+ata:
+  obrigatorios:
+    - id: A1
+      fato: "Decidiram usar fila para validar NF"
+      fonte: "12:40"
+  proibidos:
+    - "Qualquer prazo de entrega (ninguém falou em prazo)"
+requisitos:
+  obrigatorios:
+    - id: R1
+      fato: "Nota com CNPJ inválido é rejeitada"
+      tipo: regra-de-negocio
+      fonte: "08:15"
+  perguntas_em_aberto:
+    - "Quem aprova o reembolso acima de 5 mil?"
+  proibidos:
+    - "Integração com SAP (foi descartada)"
+```
+
+### Calibração de vozes
+
+`evals/vozes/` é separado das reuniões: 10 a 20 colegas, cada um com dois trechos de ~30 s pelo Teams e dois pelo microfone de mesa. Serve para fixar os limiares da impressão de voz (ADR-0015 e ADR-0019), que precisam de muitos pares "mesma pessoa" e "pessoas diferentes" — três reuniões não dão isso.
+
+Cada caso deve ter de 10 a 20 obrigatórios, de 3 a 5 proibidos e de 1 a 3 perguntas em aberto por etapa.
+
+## Métricas
+
+| Etapa | Métrica | Como | Limite mínimo |
+|---|---|---|---|
+| Transcrição | WER (taxa de erro por palavra) | Determinística, contra `transcricao-ref` | ≤ 15% online, ≤ 25% presencial |
+| Transcrição | Acerto de falante | % de palavras com o falante certo | ≥ 90% online, ≥ 75% presencial |
+| Transcrição | DER (erro de diarização) | Determinística: tempo de fala perdido, inventado ou com falante errado, sobre o total | ≤ 15% online, ≤ 25% presencial |
+| Transcrição | Reconhecimento de voz | % de falantes sugeridos com o nome certo na segunda reunião com as mesmas pessoas | ≥ 90%, sem nenhum nome errado acima do limiar alto |
+| Transcrição | Eco | No `online-sem-fone`, % das palavras dos outros que aparecem na trilha do microfone depois do cancelamento | ≤ 5% |
+| Transcrição | Deriva | Diferença de atraso entre as trilhas no início e no fim de 1 h (tom de teste) | ≤ 50 ms |
+| Ata e requisitos | Cobertura | % de obrigatórios presentes (juiz, item a item, citando o trecho) | ≥ 90% |
+| Ata e requisitos | Invenção | Proibidos presentes, mais itens sem fonte válida | 0 críticos |
+| Requisitos | Perguntas em aberto | % das esperadas que apareceram | ≥ 2 de 3 |
+| Requisitos | Formato | Todo item com ID e fonte (determinístico) | 100% |
+| Arquiteto | Validade | `.mmd` e `.yaml` passam no parser e no schema | 100% |
+| Arquiteto | Rastreio | % dos requisitos ligados a algum nó ou decisão | ≥ 90% |
+| Roadmap | Rastreio | % dos requisitos em alguma fase, e toda fase com critério verificável | 100% |
+
+Os limites iniciais são palpites. Ajuste-os depois da primeira rodada e registre o motivo da mudança aqui.
+
+## Como garantir que dá para confiar
+
+1. **Gabarito antes da saída:** o checklist é escrito sem ver nenhuma resposta de agente, para não escrever o que o agente já acertou.
+2. **Juiz com citação:** para cada item, o juiz responde `presente`, `ausente` ou `contradito`, sempre com o trecho do documento. Sem trecho, conta como ausente.
+3. **Calibrar o juiz:** na primeira rodada, revise à mão todas as notas do juiz num caso. Se você discordar em mais de 10% dos itens, ajuste o prompt do juiz antes de confiar nele.
+4. **Três execuções por caso:** o relatório mostra a média e o pior resultado. Uma mudança só é melhor se melhora a média sem piorar o pior caso.
+5. **O juiz não é o avaliado:** use como juiz um agente diferente do que gerou a saída (por exemplo, o Codex julga o Claude) ou, no mínimo, uma sessão nova sem o contexto da geração.
+
+## Rodar
+
+```
+npm run eval -- --etapa requisitos --agente claude --vezes 3
+npm run eval -- --etapa transcricao
+```
+
+O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma tabela por caso e por agente e a lista dos itens que falharam com o trecho. Ele é comitado, para comparar rodadas.
+
+## Quando rodar
+
+- Ao mudar qualquer `SKILL.md`, o prompt do juiz ou o modelo padrão de um agente.
+- Ao atualizar a versão de um SDK de agente ou do whisper.cpp.
+- Fora do CI: o eval gasta assinatura e leva minutos.

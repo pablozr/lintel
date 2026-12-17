@@ -1,0 +1,62 @@
+# Fase 3a: Gravação e transcrição local
+
+Estado: não iniciada
+Depende de: 1
+ADRs: 0009, 0010, 0015, 0018, 0019, 0021
+Guia: `docs/guias/diarizacao.md` (leia antes de começar)
+
+## Objetivo
+Gravar uma reunião online, presencial ou híbrida e, no fim, ter uma transcrição em português separando "você" dos "outros" pela trilha, tudo dentro do notebook. Dar nome a cada voz fica para a 3b.
+
+## Entra
+Tasks. Marque `[x]` ao terminar cada uma.
+- [ ] Tela de preparação (ADR-0019): modo (online, presencial ou híbrida), microfone, "estou de fone: sim/não" e medidores de nível das duas trilhas. O último modo e o último microfone vêm preenchidos.
+- [ ] Captura no renderer:
+  - o microfone por `getUserMedia`, com `echoCancellation`, `noiseSuppression` e `autoGainControl` desligados;
+  - o áudio do sistema por `getDisplayMedia` com `setDisplayMediaRequestHandler` (`audio: 'loopback'`), descartando o vídeo.
+- [ ] Relógio único (ADR-0019): as duas trilhas no mesmo `AudioContext` e no mesmo `AudioWorklet`, gravadas a partir do mesmo contador de amostras, com `captura.json` registrando índice da amostra e `performance.now()` por pedaço.
+- [ ] Duas trilhas WAV 16 kHz mono em `reunioes/<data>/mic.wav` e `sistema.wav`, enviadas em pedaços ao main. Uma queda do app não pode perder mais que alguns segundos, e um WAV com cabeçalho incompleto é reparado ao reabrir.
+- [ ] O `.gitignore` do projeto ignora o áudio (ADR-0018). Botão "Apagar áudio desta reunião", que mantém a transcrição.
+- [ ] Microfone com ganho fixo e limitador suave (anticlipping). As trilhas ficam separadas no disco; mistura e ducking só na reprodução (ADR-0015).
+- [ ] Detecção de vazamento nos primeiros 30 s e cancelamento de eco por referência sobre os WAVs salvos, atrás do port `EchoCanceller` (ADR-0019).
+- [ ] Rodar o `whisper-cli` (whisper.cpp) como processo filho (sidecar), com o binário em `resources/`.
+- [ ] Modelos baixados na primeira execução, com barra de progresso e checagem de hash, em `%APPDATA%`.
+- [ ] Benchmark na primeira execução: transcreve 30 s de teste, mede o fator de tempo real e escolhe o modelo (turbo q5, medium ou small) e se o ao vivo fica ligado.
+- [ ] Ao vivo (se o benchmark permitir): pedaços de 5 a 10 s com modelo small, mostrados como rascunho.
+- [ ] Passada final ao parar, como job durável (ADR-0021): modelo escolhido pelo benchmark, processo de prioridade baixa, checkpoint por trecho, retomada ao reabrir e notificação do Windows ao terminar.
+- [ ] Silero VAD em cada trilha antes do Whisper: o silêncio não é transcrito (ADR-0015).
+- [ ] Transcrição com tempos por palavra. Nesta fase, o falante vem da trilha: `mic` = você, `sistema` = outros.
+- [ ] `reunioes/<data>/transcricao.json` (segmentos com início, fim, falante e texto) e `transcricao.md`.
+- [ ] Notas durante a gravação: um campo de texto em que cada linha recebe o tempo da gravação. A ata da fase 4 parte delas (como o Granola).
+- [ ] Transcrição clicável: clicar numa fala toca o áudio daquele ponto (como o Otter e o Scriberr).
+- [ ] Lista de reuniões dentro do projeto.
+
+## Fica fora
+- Diarização, impressão de voz e tela de nomes (fase 3b).
+- Consentimento e aviso de gravação (fora do escopo por decisão).
+- Serviço de transcrição na nuvem (ADR-0009: tudo local).
+- Capturar só o processo do Teams (*process loopback*) e nomes pelo indicador do app de reunião (backlog, ADR-0019).
+- Editar o texto da transcrição palavra por palavra (backlog).
+- Detectar sozinho que uma chamada começou no Teams ou no Meet (backlog).
+
+## Entregáveis
+- Os ports `AudioCapture`, `Transcriber` e `EchoCanceller`, com adapters reais e falsos.
+- Um script `npm run bench:whisper -- arquivo.wav` para medir qualquer máquina.
+
+## Pronto quando
+- [ ] Uma chamada do Teams de 10 min **com fone** gera as duas trilhas, e a passada final separa você dos outros.
+- [ ] A mesma chamada **sem fone** não repete as falas dos outros como suas (o cancelamento de eco liga sozinho).
+- [ ] Um tom de teste tocado no início e no fim de 1 h de gravação aparece nas duas trilhas com diferença ≤ 50 ms entre o início e o fim.
+- [ ] 2 min de silêncio no meio da gravação não geram nenhuma frase na transcrição.
+- [ ] No notebook mais fraco disponível, o benchmark escolhe um modelo e 1 h de áudio termina em até 1 h 30.
+- [ ] Fechar o app no meio da passada final e reabrir retoma do último trecho, sem falas duplicadas.
+- [ ] Matar o app durante a gravação perde no máximo 10 s de áudio.
+- [ ] Durante a gravação num notebook fraco, sem ao vivo, o uso de CPU do app fica baixo o bastante para o Teams não engasgar.
+- [ ] `git status` na pasta do projeto não mostra nenhum WAV.
+
+## Notas para o agente
+- Vulkan: o build do whisper.cpp com Vulkan usa a GPU integrada e costuma acelerar bem. Se não houver binário pronto, compile no CI. Tente o Vulkan primeiro e caia para o build de CPU se ele falhar.
+- Referências abertas com a mesma stack: OpenWhispr (Electron + whisper.cpp + sherpa-onnx) e Meetily (captura e anticlipping). Ambos MIT: pode copiar código, mantendo o aviso de licença.
+- Passe `-l pt` ao Whisper. Não deixe ele detectar o idioma.
+- Use o prompt inicial do Whisper com os nomes da rodada de apresentação e os termos do projeto: isso melhora a grafia.
+- Desligue o condicionamento no texto anterior (`--max-context 0`) se aparecerem frases repetidas em loop.

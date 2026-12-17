@@ -1,0 +1,60 @@
+# Roadmap
+
+Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projetos neste mesmo formato (ver fase 6).
+
+| Fase | Nome | Depende de | Estado |
+|---|---|---|---|
+| 0 | [Fundação e entrega](fase-0-fundacao.md) | nada | **próxima** |
+| 1 | [Projetos e threads](fase-1-projetos.md) | 0 | não iniciada |
+| 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | não iniciada |
+| 3a | [Gravação e transcrição local](fase-3a-gravacao.md) | 1 | não iniciada |
+| 3b | [Falantes e impressão de voz](fase-3b-falantes.md) | 3a | não iniciada |
+| 4 | [Ata, requisitos, aprovação e eval](fase-4-requisitos.md) | 2, 3b | não iniciada |
+| 5 | [Arquiteto e vista do diagrama](fase-5-arquiteto.md) | 4 | não iniciada |
+| 6 | [Roadmap e ADRs do projeto](fase-6-roadmap-adrs.md) | 5 | não iniciada |
+| — | [Backlog: depois do MVP](backlog.md) | — | — |
+
+As fases 2 e 3a/3b podem andar em paralelo depois da 1, porque não tocam nos mesmos módulos (`workflow` e `meetings`).
+
+## Como acompanhar
+
+Cada fase tem dois checklists:
+- **Entra:** as tasks. Ao terminar uma, marque `[x]`.
+- **Pronto quando:** os critérios de saída. Marque `[x]` só com a evidência ao lado, na mesma linha: o comando e o resultado, ou o que foi visto rodando. Exemplo: `- [x] O CI fica verde num push. (run #12, verde em 2027-01-08)`.
+
+O ciclo:
+1. Comece pela fase marcada como **próxima** nesta tabela. Mude o estado dela para "em andamento", aqui e no arquivo da fase.
+2. Faça as tasks de "Entra" e marque cada uma.
+3. Com todas as tasks e todos os critérios marcados, mude a fase para "pronta" e marque a fase seguinte como **próxima**.
+4. Achou algo que falta e não está em "Entra"? Se é necessário para o "Pronto quando", acrescente como task nova. Se não é, vai para o [backlog](backlog.md).
+
+Estados possíveis: próxima, não iniciada, em andamento, pronta. Só uma fase fica em andamento por vez, exceto a 2 em paralelo com a 3a ou a 3b.
+
+## Modelo de fase
+
+```markdown
+# Fase N: Nome
+
+Estado: não iniciada | em andamento | pronta
+Depende de: fases
+ADRs: números
+
+## Objetivo
+Uma ou duas frases: o que existe no fim que não existia antes.
+
+## Entra
+Tasks. Marque `[x]` ao terminar cada uma.
+- [ ] Task fechada e verificável.
+
+## Fica fora
+O que parece parte disto, mas não é. Não fazer.
+
+## Entregáveis
+Arquivos, telas, comandos.
+
+## Pronto quando
+- [ ] Critério verificável: um comando, um teste ou algo visto rodando. Ao marcar, anote a evidência.
+
+## Notas para o agente
+Armadilhas conhecidas, ordem sugerida, links.
+```
