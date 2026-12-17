@@ -38,7 +38,7 @@ jobs:
           FROM_TAG: ${{ inputs.from }}
           TO_VERSION: ${{ inputs.to }}
         run: ./scripts/update-e2e.ps1 -FromTag $env:FROM_TAG -ToVersion $env:TO_VERSION -InstallerPath "downloads\Lintel-Setup-$($env:FROM_TAG.TrimStart('v')).exe"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: update-e2e-evidence
