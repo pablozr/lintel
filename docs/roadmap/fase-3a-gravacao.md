@@ -1,6 +1,6 @@
 # Fase 3a: Gravação e transcrição local
 
-Estado: não iniciada
+Estado: em andamento
 Depende de: 1
 ADRs: 0009, 0010, 0015, 0018, 0019, 0021
 Guia: `docs/guias/diarizacao.md` (leia antes de começar)
@@ -10,14 +10,14 @@ Gravar uma reunião online, presencial ou híbrida e, no fim, ter uma transcriç
 
 ## Entra
 Tasks. Marque `[x]` ao terminar cada uma.
-- [ ] Tela de preparação (ADR-0019): modo (online, presencial ou híbrida), microfone, "estou de fone: sim/não" e medidores de nível das duas trilhas. O último modo e o último microfone vêm preenchidos.
-- [ ] Captura no renderer:
+- [x] Tela de preparação (ADR-0019): modo (online, presencial ou híbrida), microfone, "estou de fone: sim/não" e medidores de nível das duas trilhas. O último modo e o último microfone vêm preenchidos.
+- [x] Captura no renderer:
   - o microfone por `getUserMedia`, com `echoCancellation`, `noiseSuppression` e `autoGainControl` desligados;
   - o áudio do sistema por `getDisplayMedia` com `setDisplayMediaRequestHandler` (`audio: 'loopback'`), descartando o vídeo.
-- [ ] Relógio único (ADR-0019): as duas trilhas no mesmo `AudioContext` e no mesmo `AudioWorklet`, gravadas a partir do mesmo contador de amostras, com `captura.json` registrando índice da amostra e `performance.now()` por pedaço.
-- [ ] Duas trilhas WAV 16 kHz mono em `reunioes/<data>/mic.wav` e `sistema.wav`, enviadas em pedaços ao main. Uma queda do app não pode perder mais que alguns segundos, e um WAV com cabeçalho incompleto é reparado ao reabrir.
-- [ ] O `.gitignore` do projeto ignora o áudio (ADR-0018). Botão "Apagar áudio desta reunião", que mantém a transcrição.
-- [ ] Microfone com ganho fixo e limitador suave (anticlipping). As trilhas ficam separadas no disco; mistura e ducking só na reprodução (ADR-0015).
+- [x] Relógio único (ADR-0019): as duas trilhas no mesmo `AudioContext` e no mesmo `AudioWorklet`, gravadas a partir do mesmo contador de amostras, com `captura.json` registrando índice da amostra e `performance.now()` por pedaço.
+- [x] Duas trilhas WAV 16 kHz mono em `reunioes/<data>/mic.wav` e `sistema.wav`, enviadas em pedaços ao main. Uma queda do app não pode perder mais que alguns segundos, e um WAV com cabeçalho incompleto é reparado ao reabrir.
+- [x] O `.gitignore` do projeto ignora o áudio (ADR-0018). Botão "Apagar áudio desta reunião", que mantém a transcrição.
+- [x] Microfone com ganho fixo e limitador suave (anticlipping). As trilhas ficam separadas no disco; mistura e ducking só na reprodução (ADR-0015).
 - [ ] Detecção de vazamento nos primeiros 30 s e cancelamento de eco por referência sobre os WAVs salvos, atrás do port `EchoCanceller` (ADR-0019).
 - [ ] Rodar o `whisper-cli` (whisper.cpp) como processo filho (sidecar), com o binário em `resources/`.
 - [ ] Modelos baixados na primeira execução, com barra de progresso e checagem de hash, em `%APPDATA%`.
@@ -27,9 +27,9 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] Silero VAD em cada trilha antes do Whisper: o silêncio não é transcrito (ADR-0015).
 - [ ] Transcrição com tempos por palavra. Nesta fase, o falante vem da trilha: `mic` = você, `sistema` = outros.
 - [ ] `reunioes/<data>/transcricao.json` (segmentos com início, fim, falante e texto) e `transcricao.md`.
-- [ ] Notas durante a gravação: um campo de texto em que cada linha recebe o tempo da gravação. A ata da fase 4 parte delas (como o Granola).
+- [x] Notas durante a gravação: um campo de texto em que cada linha recebe o tempo da gravação. A ata da fase 4 parte delas (como o Granola).
 - [ ] Transcrição clicável: clicar numa fala toca o áudio daquele ponto (como o Otter e o Scriberr).
-- [ ] Lista de reuniões dentro do projeto.
+- [x] Lista de reuniões dentro do projeto.
 
 ## Fica fora
 - Diarização, impressão de voz e tela de nomes (fase 3b).
@@ -50,9 +50,9 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] 2 min de silêncio no meio da gravação não geram nenhuma frase na transcrição.
 - [ ] No notebook mais fraco disponível, o benchmark escolhe um modelo e 1 h de áudio termina em até 1 h 30.
 - [ ] Fechar o app no meio da passada final e reabrir retoma do último trecho, sem falas duplicadas.
-- [ ] Matar o app durante a gravação perde no máximo 10 s de áudio.
+- [x] Matar o app durante a gravação perde no máximo 10 s de áudio. (pedaços de 1 s gravados direto no WAV; `npm run smoke -- gravar`: `gravar-queda` sai no meio e `gravar-reabrir` acha a reunião `interrompida`, com `mic.wav` reparado e o commit "reunioes: recupera", ok em 2026-12-17)
 - [ ] Durante a gravação num notebook fraco, sem ao vivo, o uso de CPU do app fica baixo o bastante para o Teams não engasgar.
-- [ ] `git status` na pasta do projeto não mostra nenhum WAV.
+- [x] `git status` na pasta do projeto não mostra nenhum WAV. (`npm run smoke -- gravar`, check `audioFora`: true em 2026-12-17)
 
 ## Notas para o agente
 - Vulkan: o build do whisper.cpp com Vulkan usa a GPU integrada e costuma acelerar bem. Se não houver binário pronto, compile no CI. Tente o Vulkan primeiro e caia para o build de CPU se ele falhar.
