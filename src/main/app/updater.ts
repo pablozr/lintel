@@ -1,10 +1,9 @@
 import { app, dialog } from 'electron';
-import electronUpdater from 'electron-updater';
+import { autoUpdater } from 'electron-updater';
 
 /** Checa ao abrir, baixa em segundo plano e pergunta antes de reiniciar (ADR-0013). */
 export function startAutoUpdate(): void {
   if (!app.isPackaged) return;
-  const { autoUpdater } = electronUpdater;
 
   autoUpdater.on('update-downloaded', async (info) => {
     const { response } = await dialog.showMessageBox({
