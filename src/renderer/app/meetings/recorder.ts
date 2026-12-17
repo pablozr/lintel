@@ -1,0 +1,200 @@
+import { inject, Injectable, signal } from '@angular/core';
+import { SAMPLE_RATE, type MeetingMode, type MeetingNote, type MeetingSummary } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { errorMessage } from '../core/format';
+
+/** Ganho fixo do microfone. Sem o AGC do Chromium o nível vem baixo; o limitador segura os picos. */
+const MIC_GAIN = 2;
+/** Um pedaço por segundo: uma queda perde no máximo isso, mais o que estava em trânsito. */
+const CHUNK_SAMPLES = SAMPLE_RATE;
+
+export interface Levels {
+  mic: number;
+  sistema: number;
+}
+
+export type RecorderState = 'fechado' | 'preparando' | 'pronto' | 'gravando' | 'parando';
+
+interface WorkletMessage {
+  type: 'nivel' | 'pedaco' | 'parou';
+  mic?: number | ArrayBuffer;
+  sys?: number | ArrayBuffer;
+  samples?: number;
+  sampleIndex?: number;
+}
+
+/**
+ * Captura das duas trilhas no renderer (ADR-0019): microfone por `getUserMedia`, sem os
+ * tratamentos do Chromium, e áudio do sistema por `getDisplayMedia` (loopback do Windows, o main
+ * responde pelo `setDisplayMediaRequestHandler`). As duas entram no mesmo AudioContext de 16 kHz
+ * e no mesmo AudioWorklet; os pedaços vão para o main, que grava os WAVs.
+ */
+@Injectable({ providedIn: 'root' })
+export class Recorder {
+  private readonly api = inject(LINTEL_API);
+
+  readonly state = signal<RecorderState>('fechado');
+  readonly levels = signal<Levels>({ mic: 0, sistema: 0 });
+  /** Segundos gravados, contados pelas amostras (o mesmo relógio das trilhas). */
+  readonly elapsed = signal(0);
+  readonly error = signal<string | null>(null);
+  readonly meeting = signal<MeetingSummary | null>(null);
+
+  private context: AudioContext | null = null;
+  private node: AudioWorkletNode | null = null;
+  private streams: MediaStream[] = [];
+  private hasSystem = false;
+  /** Envios ao main em ordem; parar espera o último. */
+  private sending: Promise<void> = Promise.resolve();
+  private stopped: ((samples: number) => void) | null = null;
+
+  /** Microfones disponíveis. Os nomes só aparecem depois da primeira permissão. */
+  async microphones(): Promise<MediaDeviceInfo[]> {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter((d) => d.kind === 'audioinput');
+  }
+
+  /**
+   * Abre as fontes e liga os medidores, sem gravar ainda. Chamar de um clique: o `getDisplayMedia`
+   * exige gesto do usuário, por isso ele vem antes de qualquer outra espera.
+   */
+  async open(micId: string | null, mode: MeetingMode): Promise<void> {
+    await this.release();
+    this.state.set('preparando');
+    this.error.set(null);
+    try {
+      const system = mode === 'presencial' ? null : await this.systemStream();
+      const mic = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(micId ? { deviceId: { exact: micId } } : {}),
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+        },
+      });
+      this.streams = system ? [mic, system] : [mic];
+      this.hasSystem = !!system;
+
+      const context = new AudioContext({ sampleRate: SAMPLE_RATE });
+      await context.audioWorklet.addModule('/capture-worklet.js');
+      const node = new AudioWorkletNode(context, 'lintel-captura', {
+        numberOfInputs: 2,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        processorOptions: { chunkSamples: CHUNK_SAMPLES, micGain: MIC_GAIN },
+      });
+      context.createMediaStreamSource(mic).connect(node, 0, 0);
+      if (system) context.createMediaStreamSource(system).connect(node, 0, 1);
+      // A saída vai muda para o destino: sem ligação ao destino o Chromium pode parar de chamar o processor.
+      const mute = context.createGain();
+      mute.gain.value = 0;
+      node.connect(mute).connect(context.destination);
+      node.port.onmessage = ({ data }: MessageEvent<WorkletMessage>) => this.onWorklet(data);
+      this.context = context;
+      this.node = node;
+      this.state.set('pronto');
+    } catch (error) {
+      await this.close();
+      this.error.set(captureError(error));
+    }
+  }
+
+  async start(projectId: string, mode: MeetingMode, headphones: boolean, micLabel: string): Promise<void> {
+    if (this.state() !== 'pronto' || !this.node) return;
+    this.error.set(null);
+    try {
+      this.meeting.set(await this.api.meetings.start({ projectId, mode, headphones, micLabel }));
+    } catch (error) {
+      this.error.set(errorMessage(error));
+      return;
+    }
+    this.elapsed.set(0);
+    this.state.set('gravando');
+    this.node.port.postMessage({ type: 'gravar' });
+  }
+
+  async stop(notes: MeetingNote[]): Promise<MeetingSummary | null> {
+    const meeting = this.meeting();
+    if (this.state() !== 'gravando' || !this.node || !meeting) return null;
+    this.state.set('parando');
+    await new Promise<number>((resolve) => {
+      this.stopped = resolve;
+      this.node?.port.postMessage({ type: 'parar' });
+    });
+    await this.sending;
+    await this.release();
+    try {
+      return await this.api.meetings.stop({ meetingId: meeting.id, notes });
+    } catch (error) {
+      this.error.set(errorMessage(error));
+      return null;
+    } finally {
+      this.meeting.set(null);
+      this.state.set('fechado');
+    }
+  }
+
+  /** Fecha a preparação sem gravar. */
+  async close(): Promise<void> {
+    await this.release();
+    this.state.set('fechado');
+  }
+
+  /** Solta microfone, loopback e o AudioContext. */
+  private async release(): Promise<void> {
+    for (const stream of this.streams) for (const track of stream.getTracks()) track.stop();
+    this.streams = [];
+    this.node?.port.close();
+    this.node = null;
+    const context = this.context;
+    this.context = null;
+    if (context && context.state !== 'closed') await context.close();
+    this.levels.set({ mic: 0, sistema: 0 });
+  }
+
+  private async systemStream(): Promise<MediaStream> {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    for (const track of stream.getVideoTracks()) {
+      track.stop();
+      stream.removeTrack(track);
+    }
+    if (stream.getAudioTracks().length === 0) throw new Error('sem-audio-do-sistema');
+    return stream;
+  }
+
+  private onWorklet(message: WorkletMessage): void {
+    if (message.type === 'nivel') {
+      this.levels.set({ mic: Number(message.mic), sistema: this.hasSystem ? Number(message.sys) : 0 });
+      if (this.state() === 'gravando') this.elapsed.set((message.samples ?? 0) / SAMPLE_RATE);
+    } else if (message.type === 'pedaco') {
+      const meeting = this.meeting();
+      if (!meeting) return;
+      const chunk = {
+        meetingId: meeting.id,
+        sampleIndex: message.sampleIndex ?? 0,
+        perfNow: performance.now(),
+        mic: message.mic as ArrayBuffer,
+        sistema: this.hasSystem ? (message.sys as ArrayBuffer) : null,
+      };
+      this.sending = this.sending
+        .then(() => this.api.meetings.chunk(chunk))
+        .catch((error: unknown) => {
+          this.error.set(`Não deu para gravar no disco: ${errorMessage(error)}`);
+        });
+    } else if (message.type === 'parou') {
+      this.stopped?.(message.samples ?? 0);
+      this.stopped = null;
+    }
+  }
+}
+
+function captureError(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : '';
+  const message = error instanceof Error ? error.message : String(error);
+  if (message === 'sem-audio-do-sistema')
+    return 'O Windows não entregou o áudio do sistema. Confira se há um dispositivo de saída ligado.';
+  if (name === 'NotAllowedError') return 'O acesso ao microfone foi negado. Libere em Configurações do Windows → Privacidade → Microfone.';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'Microfone não encontrado. Escolha outro na lista.';
+  return `Não deu para abrir o áudio: ${message}`;
+}

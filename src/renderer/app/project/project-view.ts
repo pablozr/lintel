@@ -4,12 +4,13 @@ import { LINTEL_API } from '../core/api';
 import { currentStage, dotClass, formatDate, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { MeetingsPanel } from '../meetings/meetings-panel';
 import { StageChat } from './stage-chat';
 
 /** Projeto aberto: trilho das etapas na barra de título e a etapa escolhida com as versões dela. */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat],
+  imports: [StageChat, MeetingsPanel],
   template: `
     @if (project(); as p) {
       <header class="barra">
@@ -60,6 +61,10 @@ import { StageChat } from './stage-chat';
               Os arquivos desta etapa ficam em <span class="mono">{{ p.dir }}\\{{ s.id }}</span>.
             </p>
           </header>
+
+          @if (s.id === 'reunioes') {
+            <app-meetings-panel [projectId]="p.id" />
+          }
 
           <details class="versoes">
             <summary class="label">
