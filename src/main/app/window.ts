@@ -1,5 +1,6 @@
 import { BrowserWindow, desktopCapturer, nativeTheme, shell } from 'electron';
 import { join } from 'node:path';
+import type { ThemeChoice } from '../../shared/contracts';
 import { rendererOrigin } from './renderer-protocol';
 
 /** Altura da barra de título do DESIGN.md. Os controles do Windows ficam nela, à direita. */
@@ -12,13 +13,18 @@ function titleBarOverlay(): Electron.TitleBarOverlayOptions {
     : { color: '#fbfaf7', symbolColor: '#57534c', height: TITLE_BAR_HEIGHT };
 }
 
+/** Põe o tema escolhido em Aparência. O CSS (prefers-color-scheme) e os controles da janela seguem o nativeTheme. */
+export function applyTheme(theme: ThemeChoice): void {
+  nativeTheme.themeSource = theme === 'claro' ? 'light' : theme === 'escuro' ? 'dark' : 'system';
+}
+
 export function createMainWindow(devServerUrl: string | undefined): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 1100,
     minHeight: 700,
-    backgroundColor: '#0E0F10',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0E0F10' : '#F3F2EE',
     title: 'Lintel',
     // Sem moldura: a barra de título é do renderer, dividida pelas colunas (DESIGN.md → Layout).
     titleBarStyle: 'hidden',

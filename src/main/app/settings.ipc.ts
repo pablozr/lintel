@@ -1,14 +1,19 @@
-import { settingsChannels, type Settings } from '../../shared/contracts';
+import { settingsChannels, type Appearance, type Settings, type ThemeChoice } from '../../shared/contracts';
 import { expectString, type IpcRegistry } from '../platform/ipc';
-import type { SettingsFile } from '../platform/settings';
+import { readAppearance, type SettingsFile } from '../platform/settings';
 
 export interface SettingsIpcDeps {
   settings: SettingsFile;
+  /** Troca o tema da janela na hora. */
+  applyTheme(theme: ThemeChoice): void;
   chooseFolder(): Promise<string | null>;
 }
 
 export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): void {
-  const view = (): Settings => ({ defaultRoot: deps.settings.get().defaultRoot });
+  const view = (): Settings => {
+    const { defaultRoot, appearance } = deps.settings.get();
+    return { defaultRoot, appearance };
+  };
   ipc.handle(settingsChannels.get, view);
   ipc.handle(settingsChannels.setDefaultRoot, (_e, path) => {
     const root = expectString(path, 'pasta').trim();
@@ -17,4 +22,11 @@ export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): vo
     return view();
   });
   ipc.handle(settingsChannels.chooseFolder, () => deps.chooseFolder());
+  ipc.handle(settingsChannels.setAppearance, (_e, value) => {
+    const { appearance } = readAppearance(value);
+    if (!appearance) throw new TypeError('Aparência inválida.');
+    deps.settings.update({ appearance: appearance satisfies Appearance });
+    deps.applyTheme(appearance.theme);
+    return view();
+  });
 }

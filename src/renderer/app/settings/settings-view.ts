@@ -3,6 +3,7 @@ import { STAGES, type ProviderId, type ProviderStatus, type StageId, type Workfl
 import { LINTEL_API } from '../core/api';
 import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
+import { Appearance } from '../core/appearance';
 import { Workspace } from '../core/workspace';
 
 const MODE_LABEL = {
@@ -15,8 +16,45 @@ const MODE_LABEL = {
   selector: 'app-settings-view',
   template: `
     <section class="corpo">
-      <p class="label">Configurações</p>
-      <h2 class="doc-title">Projetos</h2>
+      <h2 class="doc-title">Aparência</h2>
+      <div class="linha">
+        <div class="info">
+          <span class="ui">Tema</span>
+          <span class="caption">Sistema segue o tema do Windows.</span>
+        </div>
+        <div class="seg" role="group" aria-label="Tema">
+          @for (t of themes; track t.id) {
+            <button
+              [attr.data-testid]="'theme-' + t.id"
+              [attr.aria-pressed]="look.settings().theme === t.id"
+              (click)="look.set({ theme: t.id, materials: look.settings().materials })"
+            >
+              {{ t.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="linha">
+        <div class="info">
+          <span class="ui">Materiais</span>
+          <span class="caption">Grão, luz e o fundo animado. O fundo para sozinho com a janela sem foco ou com movimento reduzido.</span>
+        </div>
+        <button
+          class="interruptor"
+          role="switch"
+          data-testid="materials-toggle"
+          [attr.aria-checked]="look.settings().materials"
+          [attr.aria-label]="'Materiais'"
+          (click)="look.set({ theme: look.settings().theme, materials: !look.settings().materials })"
+        >
+          <span></span>
+        </button>
+      </div>
+      @if (look.error(); as error) {
+        <p class="erro">{{ error }}</p>
+      }
+
+      <h2 class="doc-title secao">Projetos</h2>
 
       <div class="linha">
         <div class="info">
@@ -30,15 +68,15 @@ const MODE_LABEL = {
         </button>
       </div>
 
-      <div class="secao">
-        <h2 class="doc-title">Provedores</h2>
+      <div class="secao cabeca">
+        <div>
+          <h2 class="doc-title">Provedores</h2>
+          <p class="caption nota">O Lintel usa o login que você já tem no terminal. Ele não guarda senha nem chave.</p>
+        </div>
         <button class="btn btn-ghost" [disabled]="checking()" (click)="loadProviders()">
           {{ checking() ? 'Conferindo…' : 'Conferir de novo' }}
         </button>
       </div>
-      <p class="caption nota">
-        O Lintel usa o login que você já tem no terminal. Ele não guarda senha nem chave.
-      </p>
 
       @for (p of providers(); track p.id) {
         <div class="linha provedor" data-testid="provider-status">
@@ -66,6 +104,7 @@ const MODE_LABEL = {
       }
 
       @if (settings(); as s) {
+        <h2 class="doc-title secao">Provedor por etapa</h2>
         <div class="linha">
           <div class="info">
             <span class="ui">Provedor padrão</span>
@@ -109,34 +148,84 @@ const MODE_LABEL = {
       padding: var(--space-8) var(--space-6);
     }
     .doc-title {
-      margin: var(--space-2) 0 var(--space-6);
-      font-size: 20px;
-      line-height: 26px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
+      margin: 0 0 var(--space-3);
+      font: 600 15px/20px var(--font-sans);
+      letter-spacing: -0.01em;
     }
     .secao {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
       margin-top: var(--space-8);
     }
-    .secao .doc-title {
-      margin-bottom: var(--space-2);
+    .cabeca {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-4);
     }
     .nota {
-      display: block;
-      margin-bottom: var(--space-4);
+      margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+    }
+    .seg {
+      display: inline-flex;
+      flex: none;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--canvas);
+    }
+    .seg button {
+      padding: 5px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      font: 500 12px/16px var(--font-sans);
+      cursor: pointer;
+    }
+    .seg button:hover {
+      color: var(--text);
+    }
+    .seg button[aria-pressed='true'] {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow:
+        0 0 0 1px var(--hair),
+        0 1px 2px rgb(0 0 0 / 0.06);
+    }
+    .interruptor {
+      position: relative;
+      flex: none;
+      width: 32px;
+      height: 18px;
+      padding: 0;
+      border: 0;
+      border-radius: 9px;
+      background: var(--border-strong);
+      cursor: pointer;
+      transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .interruptor span {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+      transition: transform var(--motion-fast) var(--motion-easing);
+    }
+    .interruptor[aria-checked='true'] {
+      background: var(--accent);
+    }
+    .interruptor[aria-checked='true'] span {
+      transform: translateX(14px);
     }
     .linha {
       display: flex;
       align-items: center;
       gap: var(--space-4);
-      padding: var(--space-4) 0;
-      border-top: 1px solid var(--border);
-    }
-    .linha:last-of-type {
-      border-bottom: 1px solid var(--border);
+      padding: var(--space-3) 0;
+      border-top: 1px solid var(--hair);
     }
     .info {
       flex: 1;
@@ -185,6 +274,12 @@ const MODE_LABEL = {
 export class SettingsView {
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
+  protected readonly look = inject(Appearance);
+  protected readonly themes = [
+    { id: 'sistema', label: 'Sistema' },
+    { id: 'claro', label: 'Claro' },
+    { id: 'escuro', label: 'Escuro' },
+  ] as const;
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
   protected readonly modeLabel = MODE_LABEL;

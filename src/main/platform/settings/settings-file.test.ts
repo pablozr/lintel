@@ -12,6 +12,7 @@ const defaults: AppSettings = {
   stageProviders: {},
   consents: {},
   recording: { mode: 'online', micId: null, headphones: false },
+  appearance: { theme: 'sistema', materials: true },
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));
@@ -33,6 +34,7 @@ describe('SettingsFile', () => {
         defaultProvider: 'opencode',
         stageProviders: { ata: 'codex', requisitos: 'gpt' },
         consents: { claude: { acceptedAt: '2026-12-17', version: 1 }, codex: { version: 'x' } },
+        appearance: { theme: 'escuro', materials: false },
       }),
     );
     expect(new SettingsFile(file, defaults).get()).toEqual({
@@ -40,7 +42,14 @@ describe('SettingsFile', () => {
       defaultProvider: 'opencode',
       stageProviders: { ata: 'codex' },
       consents: { claude: { acceptedAt: '2026-12-17', version: 1 } },
+      appearance: { theme: 'escuro', materials: false },
     });
+  });
+
+  it('ignora um tema desconhecido', () => {
+    const file = join(dir, 'settings.json');
+    writeFileSync(file, JSON.stringify({ appearance: { theme: 'roxo', materials: false } }));
+    expect(new SettingsFile(file, defaults).get().appearance).toEqual(defaults.appearance);
   });
 
   it('volta aos padrões se o JSON estiver quebrado', () => {
