@@ -1,6 +1,6 @@
 # Fase 0: Fundação e entrega
 
-Estado: próxima
+Estado: em andamento
 Depende de: nada
 ADRs: 0001, 0002, 0003, 0004, 0013, 0022, 0023
 
@@ -18,7 +18,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] electron-builder gerando um instalador NSIS **sem assinatura**.
 - [ ] electron-updater com provider GitHub Releases: checa ao abrir, baixa em segundo plano e pergunta "reiniciar para atualizar?".
 - [ ] Workflow de release: uma tag `v*` gera o build e publica o Release.
-- [ ] Repositório público `pablozr/lintel` (ADR-0023), protegido: 2FA na conta, tags `v*` protegidas e publicação só pelo GitHub Actions (o update não é assinado, ADR-0013).
+- [ ] Repositório público `pablozr/lintel` (ADR-0023), protegido: 2FA na conta, tags `v*` que não podem ser apagadas nem movidas, e o Release publicado só pelo GitHub Actions (o update não é assinado, ADR-0013).
 
 ## Fica fora
 - Assinatura de código (backlog).
@@ -34,7 +34,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] No renderer, `require`, `process` e `window.require` são `undefined`.
 - [ ] Um import proibido de propósito (`domain` importando `electron`) faz o `lint:deps` falhar.
 - [ ] O CI fica verde num push.
-- [ ] No repositório, criar uma tag `v*` à mão é bloqueado pela proteção de tags.
+- [ ] Apagar ou mover uma tag `v*` já publicada é bloqueado pela proteção de tags.
 - [ ] Instalar a v0.0.1 pelo Release, publicar a v0.0.2 e ver o app instalado oferecer a atualização e subir para 0.0.2.
 
 ## Notas para o agente

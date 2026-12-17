@@ -4,7 +4,7 @@ Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projeto
 
 | Fase | Nome | Depende de | Estado |
 |---|---|---|---|
-| 0 | [Fundação e entrega](fase-0-fundacao.md) | nada | **próxima** |
+| 0 | [Fundação e entrega](fase-0-fundacao.md) | nada | em andamento |
 | 1 | [Projetos e threads](fase-1-projetos.md) | 0 | não iniciada |
 | 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | não iniciada |
 | 3a | [Gravação e transcrição local](fase-3a-gravacao.md) | 1 | não iniciada |
