@@ -1,6 +1,8 @@
 // Abre o app já buildado com LINTEL_SMOKE=1 três vezes, numa pasta de dados temporária:
 // criar (projeto pela tela, git log, job derrubado no meio), reabrir (lista e job retomado)
 // e reconstruir (sem o .sqlite, a lista volta das pastas). Rode `npm run build` antes.
+// `npm run smoke -- agente [claude|codex|opencode]` roda o chat com o provedor de verdade
+// (gasta a assinatura; fica fora do CI).
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,18 +15,21 @@ const projects = join(base, 'projetos');
 mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: projects, knownRoots: [] }));
 
+const [only, provider = 'claude'] = process.argv.slice(2);
+const timeoutMs = only === 'agente' ? 900_000 : 60_000;
+
 function run(step) {
   return new Promise((resolve) => {
-    const env = { ...process.env, LINTEL_SMOKE: '1', LINTEL_SMOKE_STEP: step, LINTEL_USER_DATA: userData };
+    const env = { ...process.env, LINTEL_SMOKE: '1', LINTEL_SMOKE_STEP: step, LINTEL_USER_DATA: userData, LINTEL_SMOKE_PROVIDER: provider };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = spawn(electronPath, ['.'], { env });
     let output = '';
     child.stdout.on('data', (chunk) => (output += chunk));
     child.stderr.on('data', (chunk) => process.stderr.write(chunk));
     const timer = setTimeout(() => {
-      console.error(`smoke ${step}: o app não respondeu em 60 s`);
+      console.error(`smoke ${step}: o app não respondeu em ${timeoutMs / 1000} s`);
       child.kill();
-    }, 60_000);
+    }, timeoutMs);
     child.on('exit', (code) => {
       clearTimeout(timer);
       const line = output.split('\n').find((l) => l.startsWith('LINTEL_SMOKE '));
@@ -35,7 +40,7 @@ function run(step) {
 }
 
 let code = 0;
-for (const step of ['criar', 'reabrir', 'reconstruir']) {
+for (const step of only ? [only] : ['criar', 'reabrir', 'reconstruir']) {
   if (step === 'reconstruir')
     for (const suffix of ['', '-wal', '-shm']) rmSync(join(userData, `lintel.sqlite${suffix}`), { force: true });
   code = await run(step);

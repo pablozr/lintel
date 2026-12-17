@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { GitRepo } from '../platform/git';
@@ -11,13 +11,16 @@ export const smokeOptions: ServicesOptions = { onCountStep: (step) => countSteps
 
 const SMOKE_PROJECT = 'Projeto do smoke';
 
-type Step = 'criar' | 'reabrir' | 'reconstruir';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
  * - criar: cria um projeto pela tela, confere o git log e derruba o app com o job falso no meio;
  * - reabrir: a lista continua lá e o job retoma do checkpoint;
- * - reconstruir: com o .sqlite apagado, a lista volta a partir das pastas.
+ * - reconstruir: com o .sqlite apagado, a lista volta a partir das pastas;
+ * - agente: pelo chat, roda `eco`, uma pergunta na mesma sessão e `fora` no provedor de
+ *   LINTEL_SMOKE_PROVIDER, de verdade (gasta a assinatura; não roda no CI);
+ * - provedores: abre Configurações e lê o estado de cada provedor (rode com e sem os CLIs no PATH).
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -49,6 +52,12 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         report['jobCheckpoint'] = services.jobs.get(id)?.checkpoint;
         checks['jobRodando'] = services.jobs.get(id)?.state === 'rodando';
         // Sai sem pausar o job, como se o app tivesse caído.
+      } else if (step === 'agente') {
+        await agentThroughUi(js, services, report, checks);
+      } else if (step === 'provedores') {
+        const providers = await js<string[]>(`(${providersInSettings})()`);
+        report['provedores'] = providers;
+        checks['provedores'] = providers.length === 3;
       } else {
         const names = await js<string[]>(`(${sidebarProjects})()`);
         report['sidebar'] = names;
@@ -69,14 +78,57 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
     // Com LINTEL_SMOKE_SCREENSHOT=<pasta>, guarda como a tela ficou em cada passo.
     const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
     if (shots)
-      await win.webContents
-        .capturePage()
+      // Num passo rápido a janela ainda não pintou; sem a espera, o capturePage falha.
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+        .then(() => win.webContents.capturePage())
         .then((image) => writeFileSync(join(shots, `${step}.png`), image.toPNG()))
         .catch((error: unknown) => console.error('smoke: sem captura de tela', error));
     const ok = Object.values(checks).every(Boolean);
     console.log(`LINTEL_SMOKE ${JSON.stringify({ ok, checks, ...report })}`);
     app.exit(ok ? 0 : 1);
   });
+}
+
+/** Três mensagens pelo chat da etapa Reunião, com o provedor escolhido no composer. */
+async function agentThroughUi(
+  js: <T>(code: string) => Promise<T>,
+  services: Services,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const provider = process.env['LINTEL_SMOKE_PROVIDER'] ?? 'claude';
+  report['provider'] = provider;
+  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+  if (!project) throw new Error('projeto não criado');
+  const send = (skill: string, text: string) =>
+    js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill, text, timeout: 240_000 })})`);
+
+  const eco = await send('eco', 'Faça o eco deste projeto.');
+  report['eco'] = eco;
+  const log = (await new GitRepo(project.dir).log()).map((c) => c.message);
+  report['gitLog'] = log;
+  checks['avisoNoPrimeiroUso'] = eco.consentShown;
+  checks['stream'] = eco.sawStream;
+  checks['ecoSemErro'] = !eco.timedOut && eco.errors.length === 0;
+  checks['ecoMd'] = existsSync(join(project.dir, 'reunioes', 'eco.md'));
+  checks['commit'] = log.length === 2 && eco.diffs > 0;
+
+  const question = await send('eco', 'Qual o nome do projeto que você leu? Responda só o nome, sem escrever arquivo.');
+  report['pergunta'] = question;
+  checks['avisoNaoVolta'] = !question.consentShown;
+  checks['mesmaSessao'] = question.lastAgent.includes(SMOKE_PROJECT);
+  const sessions = new Set(
+    services.workflow.chat
+      .messages(project.id, 'reunioes')
+      .flatMap((m) => (m.role === 'voce' && m.runId ? [services.workflow.chat.getRun(m.runId)?.sessionId] : [])),
+  );
+  checks['umaSessao'] = sessions.size === 1;
+
+  const outside = await send('fora', 'Rode a skill.');
+  report['fora'] = outside;
+  checks['foraDesfeito'] = !existsSync(join(project.dir, 'fora.md'));
+  checks['foraErro'] = outside.errors.at(-1)?.includes('fora.md') ?? false;
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
@@ -124,6 +176,65 @@ const createThroughUi = `async (name) => {
   await new Promise((r) => setTimeout(r, 50));
   (await waitFor('[data-testid="create-project"]')).click();
   await waitFor('[data-testid="stage-version"]');
+}`;
+
+interface ChatResult {
+  consentShown: boolean;
+  sawStream: boolean;
+  timedOut: boolean;
+  lastAgent: string;
+  errors: string[];
+  diffs: number;
+}
+
+const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const byId = (id) => document.querySelector('[data-testid="' + id + '"]');
+  const answers = () => document.querySelectorAll('[data-testid="chat-agent"], [data-testid="chat-error"]').length;
+  await waitFor('[data-testid="chat-send"]');
+  for (const [id, value] of [['chat-provider', provider], ['chat-skill', skill]]) {
+    byId(id).value = value;
+    byId(id).dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  byId('chat-input').value = text;
+  byId('chat-input').dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(50);
+  const before = answers();
+  byId('chat-send').click();
+  let consentShown = false;
+  let sawStream = false;
+  let timedOut = true;
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const accept = byId('consent-accept');
+    if (accept) {
+      consentShown = true;
+      accept.click();
+    }
+    if (document.querySelector('[data-testid="chat-stream"] .texto, [data-testid="chat-stream"] .ferramenta')) sawStream = true;
+    if (!byId('chat-stream') && answers() > before && byId('chat-send')) {
+      timedOut = false;
+      break;
+    }
+    await sleep(100);
+  }
+  const agents = [...document.querySelectorAll('[data-testid="chat-agent"]')];
+  return {
+    consentShown,
+    sawStream,
+    timedOut,
+    lastAgent: agents.at(-1)?.textContent.trim() ?? '',
+    errors: [...document.querySelectorAll('[data-testid="chat-error"]')].map((e) => e.textContent.trim()),
+    diffs: document.querySelectorAll('[data-testid="chat-diff"]').length,
+  };
+}`;
+
+const providersInSettings = `async () => {
+  const waitFor = ${waitForInRenderer};
+  (await waitFor('[data-testid="open-settings"]')).click();
+  await waitFor('[data-testid="provider-status"]', 60000);
+  return [...document.querySelectorAll('[data-testid="provider-status"]')].map((el) => el.innerText.replace(/\\s+/g, ' ').trim());
 }`;
 
 const sidebarProjects = `async () => {
