@@ -6,8 +6,8 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 960,
-    minHeight: 600,
+    minWidth: 1100,
+    minHeight: 700,
     backgroundColor: '#0E0F10',
     title: 'Lintel',
     show: false,

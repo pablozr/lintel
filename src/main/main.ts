@@ -1,12 +1,17 @@
 import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
-import { registerIpc } from './app/container';
+import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
 import { registerRendererScheme, serveRenderer } from './app/renderer-protocol';
-import { runSmokeCheck } from './app/smoke';
+import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
 import { createMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
+const smoke = process.env['LINTEL_SMOKE'] === '1';
+
+// Pasta de dados separada, para o smoke e o dev não mexerem nos projetos de verdade.
+const userData = process.env['LINTEL_USER_DATA'];
+if (userData) app.setPath('userData', userData);
 
 registerRendererScheme();
 
@@ -19,11 +24,19 @@ if (!app.requestSingleInstanceLock()) {
     win?.focus();
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
+    const services = createServices(smoke ? smokeOptions : {});
+    app.on('will-quit', () => {
+      // Sem pausar: o job fica como `rodando` e retoma do checkpoint ao abrir, como numa queda.
+      void services.jobs.discard();
+      services.db.close();
+    });
     serveRenderer(join(__dirname, '../renderer/browser'));
-    registerIpc();
+    registerIpc(services);
+    await startServices(services);
     const win = createMainWindow(devServerUrl);
-    if (process.env['LINTEL_SMOKE'] === '1') runSmokeCheck(win);
+    confirmCloseWithJobs(win, services.jobs);
+    if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();
   });
 

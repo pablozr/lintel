@@ -11,7 +11,7 @@ function fakeIpc() {
 describe('registerAppIpc', () => {
   it('responde app:version com a versão do app', () => {
     const { ipc, invoke } = fakeIpc();
-    registerAppIpc(ipc, { getVersion: () => '1.2.3' });
+    registerAppIpc(ipc, { getVersion: () => '1.2.3', prerequisites: async () => ({ git: null }) });
     expect(invoke(appChannels.version)).toBe('1.2.3');
   });
 });
