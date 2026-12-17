@@ -1,6 +1,6 @@
 # 0006. Três agentes pelo login de assinatura, via SDKs oficiais
 
-Estado: aceita
+Estado: aceita (o pacote do OpenCode e o uso dos CLIs instalados foram corrigidos pela 0025)
 Data: 2026-12-14
 
 ## Contexto

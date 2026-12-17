@@ -6,7 +6,7 @@ Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projeto
 |---|---|---|---|
 | 0 | [Fundação e entrega](fase-0-fundacao.md) | nada | pronta |
 | 1 | [Projetos e threads](fase-1-projetos.md) | 0 | pronta |
-| 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | **próxima** |
+| 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | **em andamento** |
 | 3a | [Gravação e transcrição local](fase-3a-gravacao.md) | 1 | não iniciada |
 | 3b | [Falantes e impressão de voz](fase-3b-falantes.md) | 3a | não iniciada |
 | 4 | [Ata, requisitos, aprovação e eval](fase-4-requisitos.md) | 2, 3b | não iniciada |
