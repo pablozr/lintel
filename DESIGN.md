@@ -64,7 +64,7 @@ materials:
     a: { light: "transparent", dark: "rgb(91 194 174 / .09)" }
     b: { light: "transparent", dark: "rgb(196 140 92 / .06)" }
   shader:
-    kind: "campo em ASCII (JetBrains Mono, ' .·:-=+*%#@') medindo fbm com domain warp + feixe, WebGL, ~12 fps"
+    kind: "campo em ASCII (JetBrains Mono, ' .·:-=+*%#@') medindo fbm com domain warp + feixe, WebGL, ~15 fps, ondas de som e células que decodificam"
     where: "hero de boas-vindas"
 typography:
   families:
@@ -250,8 +250,10 @@ O que dá "tchan" sem virar enfeite. Todos respeitam
   sidebar fica lisa.
 - **Shader.** Campo de caracteres em mono, na cor `accent-ink`: o fbm com
   domain warp e o feixe escolhem o caractere de cada célula de 8×15px pela
-  densidade (` .·:-=+*%#@`). Anda em degraus a ~12 quadros por segundo (o
-  degrau é parte do estilo) e esvazia no canto onde fica o texto. Só no hero
+  densidade (` .·:-=+*%#@`). Por cima, ondas de som finas saem de fora do
+  canto de cima e células soltas "decodificam" e apagam. Anda em degraus a
+  ~15 quadros por segundo (o degrau é parte do estilo) e esvazia no canto
+  onde fica o texto. Só no hero
   de boas-vindas. Pausa fora da tela (IntersectionObserver), com a janela sem
   foco e com reduced-motion. Sem WebGL, sobra o canvas liso.
 - **Nada segue o cursor.** Luz sob o ponteiro e borda que acende no hover

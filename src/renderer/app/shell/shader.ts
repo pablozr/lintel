@@ -4,9 +4,10 @@ import { Appearance } from '../core/appearance';
 /** Da mais vazia para a mais cheia. O espaço é o fundo: célula sem nada. */
 const GLYPHS = ' .·:-=+*%#@';
 
-/* Campo em ASCII: o fbm com domain warp da prévia, medido no centro de cada célula, escolhe o
-   caractere pela densidade. Um feixe diagonal dá a estrutura, e o canto de baixo à esquerda
-   (onde fica o texto) esvazia. O caractere sai do atlas, desenhado com a JetBrains Mono. */
+/* Campo em ASCII: o fbm com domain warp, medido no centro de cada célula, escolhe o caractere
+   pela densidade. Por cima dele passam ondas de som que saem do canto de cima à direita, como a
+   gravação que o app faz, e algumas células "decodificam": sobem de caractere e apagam aos poucos.
+   O canto de baixo à esquerda (onde fica o texto) esvazia. O atlas usa a JetBrains Mono. */
 const FRAGMENT = `precision mediump float;
 uniform vec2 r,cell;uniform float t,s,n,op;uniform vec3 ink;uniform sampler2D atlas;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -15,14 +16,21 @@ float fbm(vec2 p){float v=0.,w=.5;for(int k=0;k<4;k++){v+=w*ns(p);p=p*2.03+vec2(
 void main(){
 vec2 id=floor(gl_FragCoord.xy/cell);vec2 c=(id+.5)*cell;
 vec2 p=c/r.y*s;
-vec2 q=vec2(fbm(p+vec2(0.,t*.05)),fbm(p+vec2(5.2,1.3)-t*.04));
-float f=fbm(p+2.5*q+vec2(t*.02,0.));
+vec2 q=vec2(fbm(p+vec2(0.,t*.12)),fbm(p+vec2(5.2,1.3)-t*.09));
+float f=fbm(p+2.6*q+vec2(t*.05,0.));
 vec2 uv=c/r;float asp=r.x/r.y;
 float d=(uv.x-.64)*asp-(1.-uv.y)*.6;
-float beam=exp(-d*d*5.)*(.55+.5*fbm(vec2(d*4.,t*.08)));
-float v=smoothstep(.4,.92,f)*.8+beam*.5;
+float beam=exp(-d*d*5.)*(.55+.5*fbm(vec2(d*4.,t*.2)));
+float v=smoothstep(.42,.94,f)*.7+beam*.42;
+vec2 o=vec2((uv.x-1.08)*asp,uv.y-1.12);float dist=length(o);
+float wob=fbm(vec2(atan(o.y,o.x)*4.,t*.25))*.06;
+float ring=pow(max(0.,sin((dist+wob)*30.-t*1.8)),18.)*exp(-dist*1.4);
+v+=ring*(.18+.45*f);
+float slot=floor(t*2.);float life=fract(t*2.);
+float spark=step(.994,h(id+slot*.37))*(1.-life);
+v+=spark*.55;
 v*=smoothstep(.15,.8,uv.x*.8+uv.y*.7);
-v+=(h(id+floor(t*1.5))-.5)*.07;
+v+=(h(id+floor(t*4.))-.5)*.05;
 v=clamp(v,0.,.999);
 vec2 inside=fract(gl_FragCoord.xy/cell);
 float a=texture2D(atlas,vec2((floor(v*n)+inside.x)/n,1.-inside.y)).a*op*(.3+.7*v);
@@ -37,8 +45,8 @@ const INK = {
 
 /** Célula em px CSS: a proporção de um caractere mono de 12px. */
 const CELL = { width: 8, height: 15, font: 12 };
-/** ASCII anda em degraus: ~12 quadros por segundo fazem parte do estilo e poupam a GPU. */
-const FRAME_MS = 1000 / 12;
+/** ASCII anda em degraus: ~15 quadros por segundo fazem parte do estilo e poupam a GPU. */
+const FRAME_MS = 1000 / 15;
 
 type Gl = {
   gl: WebGLRenderingContext;
