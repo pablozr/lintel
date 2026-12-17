@@ -27,6 +27,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0021](0021-jobs-com-estado-e-retomada.md) | Trabalho longo é um job com estado salvo e retomada | aceita |
 | [0022](0022-chave-de-api-como-saida.md) | Chave de API como segundo modo de login, sem o app guardar a chave (complementa a 0006) | aceita |
 | [0023](0023-codigo-aberto-mit.md) | Código aberto sob MIT, releases no próprio repositório (complementa a 0013) | aceita |
+| [0024](0024-sqlite-embutido-do-node.md) | SQLite embutido do Node (`node:sqlite`) no lugar do better-sqlite3 | aceita |
 
 ## Modelo
 

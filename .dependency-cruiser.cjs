@@ -12,7 +12,7 @@ module.exports = {
       to: {
         path: [
           '(^|/)node_modules/(electron|better-sqlite3|simple-git|sherpa-onnx[^/]*|@anthropic-ai|@openai|@opencode-ai)/',
-          '^(node:)?(fs|fs/promises|child_process)$',
+          '^(node:)?(fs|fs/promises|child_process|sqlite)$',
         ],
       },
     },

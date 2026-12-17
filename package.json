@@ -27,7 +27,9 @@
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "simple-git": "^4.3.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@angular/build": "^22.3.2",
