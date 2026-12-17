@@ -64,7 +64,7 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         checks['jobRodando'] = services.jobs.get(id)?.state === 'rodando';
         // Sai sem pausar o job, como se o app tivesse caído.
       } else if (step === 'agente') {
-        await agentThroughUi(js, services, report, checks);
+        await agentThroughUi(win, js, services, report, checks);
       } else if (step.startsWith('gravar')) {
         await recordThroughUi(step, js, services, report, checks);
       } else if (step === 'janela') {
@@ -114,6 +114,7 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
 
 /** Três mensagens pelo chat da etapa Reunião, com o provedor escolhido no composer. */
 async function agentThroughUi(
+  win: BrowserWindow,
   js: <T>(code: string) => Promise<T>,
   services: Services,
   report: Record<string, unknown>,
@@ -127,8 +128,25 @@ async function agentThroughUi(
   const send = (skill: string, text: string) =>
     js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill, text, timeout: 240_000 })})`);
 
+  // Com LINTEL_SMOKE_SCREENSHOT, fotografa o stream da primeira mensagem a cada 1,5s.
+  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
+  let frame = 0;
+  const filming = shots
+    ? setInterval(() => {
+        if (frame >= 16) return;
+        const name = join(shots, `agente-${String(++frame).padStart(2, '0')}.png`);
+        void win.webContents.capturePage().then((image) => writeFileSync(name, image.toPNG()));
+      }, 1500)
+    : null;
   const eco = await send('eco', 'Faça o eco deste projeto.');
+  if (filming) clearInterval(filming);
+  if (shots) writeFileSync(join(shots, 'agente-fim.png'), (await win.webContents.capturePage()).toPNG());
   report['eco'] = eco;
+  // Raciocínio é do modelo: nem toda resposta pensa. Fica no relatório, não nas conferências.
+  report['pensou'] = {
+    noStream: eco.sawThinking,
+    gravado: services.workflow.chat.messages(project.id, 'reunioes').some((m) => m.thinking),
+  };
   const log = (await new GitRepo(project.dir).log()).map((c) => c.message);
   report['gitLog'] = log;
   checks['avisoNoPrimeiroUso'] = eco.consentShown;
@@ -375,6 +393,7 @@ const createThroughUi = `async (name) => {
 interface ChatResult {
   consentShown: boolean;
   sawStream: boolean;
+  sawThinking: boolean;
   timedOut: boolean;
   lastAgent: string;
   errors: string[];
@@ -391,6 +410,9 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
     byId(id).click();
     await waitFor('[data-testid="' + id + '-' + value + '"]');
     byId(id + '-' + value).click();
+    // O trilho de provedores deixa o seletor aberto, como no T3: fecha para não cobrir o stream.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(50);
   }
   byId('chat-input').value = text;
   byId('chat-input').dispatchEvent(new Event('input', { bubbles: true }));
@@ -399,6 +421,7 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
   byId('chat-send').click();
   let consentShown = false;
   let sawStream = false;
+  let sawThinking = false;
   let timedOut = true;
   const started = Date.now();
   while (Date.now() - started < timeout) {
@@ -407,7 +430,8 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
       consentShown = true;
       accept.click();
     }
-    if (document.querySelector('[data-testid="chat-stream"] .texto, [data-testid="chat-stream"] .ferramenta')) sawStream = true;
+    if (document.querySelector('[data-testid="chat-stream"] .texto, [data-testid="chat-stream"] .linha li')) sawStream = true;
+    if (document.querySelector('[data-testid="chat-stream"] [data-testid="turn-thinking"] .corpo p')?.textContent.trim().length > 1) sawThinking = true;
     if (!byId('chat-stream') && answers() > before && byId('chat-send')) {
       timedOut = false;
       break;
@@ -418,6 +442,7 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
   return {
     consentShown,
     sawStream,
+    sawThinking,
     timedOut,
     lastAgent: agents.at(-1)?.textContent.trim() ?? '',
     errors: [...document.querySelectorAll('[data-testid="chat-error"]')].map((e) => e.textContent.trim()),

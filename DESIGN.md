@@ -304,7 +304,8 @@ dois pilares.
 Movimento só para explicar mudança de estado: 120ms para hover e press,
 180ms para painéis. Sem bounce. A forma de onda da gravação segue o nível do
 áudio de verdade, na barra de título e numa faixa em cima do composer
-(as barras mais velhas apagam). Texto da IA entra em streaming sem animação extra. O shader
+(as barras mais velhas apagam). Texto da IA entra em streaming sem animação extra, só o
+cursor piscando no fim; o raciocínio ao vivo tem o brilho nas letras de "Pensando". O shader
 anda devagar o bastante para ninguém perceber que se mexe a não ser olhando.
 
 ## Voice & Content Strategy
@@ -326,6 +327,15 @@ fazer.
 - **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à
   direita. Citações da transcrição viram chip mono com o timestamp e o falante,
   que leva ao trecho do áudio.
+- **Turno da IA:** cabeçalho em `caption` (provedor e o que está fazendo:
+  na fila, trabalhando nos arquivos, escrevendo). O raciocínio vem num bloco
+  "Pensando 4s" com brilho correndo pelas letras; o texto dele em `ui`
+  `text-muted`, atrás de um filete `border` à esquerda, acompanha o fim e
+  recolhe sozinho em "Pensou 6s" quando a resposta começa (clicar abre). As
+  ferramentas viram uma linha do tempo de pontos ligados por um fio, com o
+  verbo no passado ("Leu", "Criou") e o alvo em mono; a que falhou fica com
+  ponto e "falhou" em `danger`. Enquanto escreve, um cursor `accent` pisca no
+  fim do texto.
 - **Composer:** caixa `surface` com borda `border-strong`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita (`button-primary`, Ctrl+Enter).

@@ -16,6 +16,7 @@ import { Models } from '../core/models';
 import { Workspace } from '../core/workspace';
 import { RecStrip } from '../meetings/rec-strip';
 import { Recorder } from '../meetings/recorder';
+import { AgentTurn, type TurnPhase } from './agent-turn';
 import { ChatPicker, type PickerItem } from './chat-picker';
 import { ConsentDialog } from './consent-dialog';
 import { ModelPicker } from './model-picker';
@@ -24,8 +25,18 @@ import { ModelPicker } from './model-picker';
 interface Draft {
   runId: string;
   text: string;
+  thinking: string;
   tools: ToolCall[];
   files: string[];
+  /** O tipo do último evento: diz em que pé a resposta está. */
+  last: 'pensamento' | 'texto' | 'ferramenta' | null;
+  startedAt: number;
+  /** Quando o raciocínio parou de chegar; null enquanto ele chega (ou ainda nem chegou). */
+  thoughtUntil: number | null;
+}
+
+function newDraft(runId: string): Draft {
+  return { runId, text: '', thinking: '', tools: [], files: [], last: null, startedAt: Date.now(), thoughtUntil: null };
 }
 
 const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
@@ -62,7 +73,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
   selector: 'app-stage-chat',
-  imports: [ConsentDialog, ChatPicker, ModelPicker, RecStrip],
+  imports: [AgentTurn, ConsentDialog, ChatPicker, ModelPicker, RecStrip],
   template: `
     <div class="rolagem" #scroller>
       <div class="coluna">
@@ -74,16 +85,13 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
             }
             @case ('agente') {
               <div class="agente" data-testid="chat-agent">
-                <span class="quem">
-                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
-                  {{ providerLabel(message.provider) }} · etapa {{ stageLabel() }}
-                </span>
-                @for (tool of message.tools; track $index) {
-                  <span class="ferramenta mono" [class.falhou]="!tool.ok">{{ tool.name }} {{ tool.detail }}</span>
-                }
-                @if (message.text) {
-                  <p class="texto">{{ message.text }}</p>
-                }
+                <app-agent-turn
+                  [who]="providerLabel(message.provider) + ' · etapa ' + stageLabel()"
+                  [thinking]="message.thinking?.text ?? ''"
+                  [thinkingMs]="message.thinking?.ms ?? null"
+                  [tools]="message.tools"
+                  [text]="message.text"
+                />
                 @if (message.files.length) {
                   <details class="diff" data-testid="chat-diff">
                     <summary class="caption">
@@ -108,16 +116,15 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
 
         @if (thread()?.activeRun; as run) {
           <div class="agente" data-testid="chat-stream">
-            <span class="quem">
-              <svg class="pulsa" viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
-              {{ providerLabel(run.provider) }} · {{ run.state === 'na-fila' ? 'na fila' : 'escrevendo' }}
-            </span>
-            @for (tool of draft()?.tools ?? []; track $index) {
-              <span class="ferramenta mono" [class.falhou]="!tool.ok">{{ tool.name }} {{ tool.detail }}</span>
-            }
-            @if (draft()?.text; as text) {
-              <p class="texto">{{ text }}</p>
-            }
+            <app-agent-turn
+              [who]="providerLabel(run.provider)"
+              [phase]="streamPhase()"
+              [thinking]="draft()?.thinking ?? ''"
+              [startedAt]="draft()?.startedAt ?? null"
+              [thoughtUntil]="draft()?.thoughtUntil ?? null"
+              [tools]="draft()?.tools ?? []"
+              [text]="draft()?.text ?? ''"
+            />
           </div>
         } @else if (!thread()?.messages?.length) {
           <div class="vazio" data-testid="chat-empty">
@@ -224,48 +231,10 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       background: var(--hover);
       white-space: pre-wrap;
     }
-    .quem {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      font: var(--font-caption);
-      color: var(--text-subtle);
-    }
-    .quem svg {
-      width: 14px;
-      height: 14px;
-      fill: var(--accent);
-    }
-    .pulsa {
-      animation: pulsa 1.4s ease-in-out infinite;
-    }
-    @keyframes pulsa {
-      50% {
-        opacity: 0.35;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .pulsa {
-        animation: none;
-      }
-    }
     .agente {
       display: flex;
       flex-direction: column;
-      gap: var(--space-1);
-    }
-    .texto {
-      margin: var(--space-1) 0 0;
-      white-space: pre-wrap;
-    }
-    .ferramenta {
-      color: var(--text-subtle);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .ferramenta.falhou {
-      color: var(--danger);
+      gap: var(--space-2);
     }
     .diff {
       margin-top: var(--space-2);
@@ -456,6 +425,11 @@ export class StageChat {
   });
   protected readonly status = computed(() => this.providers().find((p) => p.id === this.provider()));
   protected readonly hint = computed(() => HINTS[this.stage()]);
+  protected readonly streamPhase = computed<TurnPhase>(() => {
+    if (this.thread()?.activeRun?.state === 'na-fila') return 'na-fila';
+    const last = this.draft()?.last;
+    return last === 'texto' ? 'escrevendo' : last === 'ferramenta' ? 'ferramentas' : 'pensando';
+  });
   protected readonly switching = computed(() => {
     const current = this.thread()?.provider;
     return !!current && current !== this.provider();
@@ -547,7 +521,7 @@ export class StageChat {
       this.text.set('');
       this.chosen.set(null);
       const run = thread.activeRun;
-      if (run && this.draft()?.runId !== run.id) this.draft.set({ runId: run.id, text: '', tools: [], files: [] });
+      if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));
     });
     this.sending.set(false);
   }
@@ -560,13 +534,24 @@ export class StageChat {
         return;
       }
       this.thread.update((t) => (t?.activeRun?.id === runId ? { ...t, activeRun: { ...t.activeRun, state: event.state } } : t));
+      // O cronômetro conta da hora em que o provedor começou, não de quando entrou na fila.
+      const queued = this.draft();
+      if (event.state === 'rodando' && queued?.runId === runId && !queued.last) this.draft.set({ ...queued, startedAt: Date.now() });
       if (!this.thread()?.activeRun) void this.reload(projectId, stage);
       return;
     }
-    const draft = this.draft()?.runId === runId ? this.draft()! : { runId, text: '', tools: [], files: [] };
-    if (event.type === 'texto') this.draft.set({ ...draft, text: draft.text + event.text });
-    else if (event.type === 'ferramenta') this.draft.set({ ...draft, tools: [...draft.tools, event.tool] });
+    const draft = this.draft()?.runId === runId ? this.draft()! : newDraft(runId);
+    if (event.type === 'pensamento')
+      this.draft.set({ ...draft, thinking: draft.thinking + event.text, last: 'pensamento', thoughtUntil: null });
+    else if (event.type === 'texto') this.draft.set({ ...this.stopThinking(draft), text: draft.text + event.text, last: 'texto' });
+    else if (event.type === 'ferramenta')
+      this.draft.set({ ...this.stopThinking(draft), tools: [...draft.tools, event.tool], last: 'ferramenta' });
     else if (event.type === 'arquivo-alterado') this.draft.set({ ...draft, files: [...draft.files, event.path] });
+  }
+
+  /** O raciocínio para quando chega outra coisa: o cronômetro fica no último instante dele. */
+  private stopThinking(draft: Draft): Draft {
+    return draft.last === 'pensamento' ? { ...draft, thoughtUntil: Date.now() } : draft;
   }
 
   private async reload(projectId: string, stage: StageId): Promise<void> {
