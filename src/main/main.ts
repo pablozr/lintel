@@ -15,6 +15,12 @@ if (userData) app.setPath('userData', userData);
 
 registerRendererScheme();
 
+if (smoke) {
+  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

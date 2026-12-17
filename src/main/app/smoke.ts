@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { GitRepo } from '../platform/git';
@@ -11,7 +11,7 @@ export const smokeOptions: ServicesOptions = { onCountStep: (step) => countSteps
 
 const SMOKE_PROJECT = 'Projeto do smoke';
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -20,13 +20,18 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores';
  * - reconstruir: com o .sqlite apagado, a lista volta a partir das pastas;
  * - agente: pelo chat, roda `eco`, uma pergunta na mesma sessão e `fora` no provedor de
  *   LINTEL_SMOKE_PROVIDER, de verdade (gasta a assinatura; não roda no CI);
- * - provedores: abre Configurações e lê o estado de cada provedor (rode com e sem os CLIs no PATH).
+ * - provedores: abre Configurações e lê o estado de cada provedor (rode com e sem os CLIs no PATH);
+ * - gravar: grava uns segundos pela tela, com o microfone falso do Chromium, e confere WAVs, ficha,
+ *   notas e o commit sem áudio;
+ * - gravar-queda: começa outra gravação e sai no meio, como numa queda;
+ * - gravar-reabrir: a gravação derrubada volta como interrompida, com o áudio até a queda.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
   const step = (process.env['LINTEL_SMOKE_STEP'] ?? 'criar') as Step;
   win.webContents.once('did-finish-load', async () => {
-    const js = <T>(code: string) => win.webContents.executeJavaScript(code) as Promise<T>;
+    // Com gesto do usuário: o `getDisplayMedia` da gravação exige.
+    const js = <T>(code: string) => win.webContents.executeJavaScript(code, true) as Promise<T>;
     const report: Record<string, unknown> = { step };
     const checks: Record<string, boolean> = {};
     try {
@@ -54,6 +59,8 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         // Sai sem pausar o job, como se o app tivesse caído.
       } else if (step === 'agente') {
         await agentThroughUi(js, services, report, checks);
+      } else if (step.startsWith('gravar')) {
+        await recordThroughUi(step, js, services, report, checks);
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;
@@ -129,6 +136,73 @@ async function agentThroughUi(
   report['fora'] = outside;
   checks['foraDesfeito'] = !existsSync(join(project.dir, 'fora.md'));
   checks['foraErro'] = outside.errors.at(-1)?.includes('fora.md') ?? false;
+}
+
+/** Gravação pela etapa Reunião. A pasta da reunião é a mais nova de `reunioes/`. */
+async function recordThroughUi(
+  step: Step,
+  js: <T>(code: string) => Promise<T>,
+  services: Services,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  if (step === 'gravar') await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  else await js(`(${openFirstProject})()`);
+  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+  if (!project) throw new Error('projeto não encontrado');
+  const folder = join(project.dir, 'reunioes');
+  const latest = () =>
+    readdirSync(folder, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => join(folder, d.name))
+      .sort()
+      .at(-1) ?? '';
+  const size = (file: string) => (existsSync(file) ? statSync(file).size : 0);
+
+  if (step === 'gravar-reabrir') {
+    const items = await js<string[]>(`(${meetingItems})()`);
+    report['reunioes'] = items;
+    const dir = latest();
+    const meta = readFileSync(join(dir, 'meta.yaml'), 'utf8');
+    report['meta'] = meta;
+    checks['interrompida'] = items.some((i) => i.includes('interrompida')) && /interrupted: true/.test(meta);
+    // A queda saiu com uns 3 s gravados; o reparo aproveita o que chegou ao disco.
+    checks['audioAteQueda'] = size(join(dir, 'mic.wav')) > 44 + 16000 * 2;
+    const log = (await new GitRepo(project.dir).log()).map((c) => c.message);
+    report['gitLog'] = log;
+    checks['commitRecupera'] = log[0]?.startsWith('reunioes: recupera') ?? false;
+    return;
+  }
+
+  const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds: step === 'gravar' ? 4 : 3, stop: step === 'gravar' })})`);
+  report['gravacao'] = result;
+  checks['timer'] = result.timer !== '00:00';
+  checks['medidor'] = result.level > 0;
+  checks['notaNaTela'] = result.notes === 1;
+  if (step === 'gravar-queda') {
+    // Dá tempo de o último pedaço chegar ao disco antes da queda.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    checks['gravando'] = size(join(latest(), 'mic.wav')) > 44;
+    return;
+  }
+
+  const dir = latest();
+  const wavs = readdirSync(dir).filter((f) => f.endsWith('.wav'));
+  report['arquivos'] = readdirSync(dir);
+  report['tamanhos'] = Object.fromEntries(wavs.map((f) => [f, size(join(dir, f))]));
+  checks['semErro'] = !result.error;
+  // 4 s a 16 kHz mono 16 bits são 128 kB; aceita uma folga para o início e o fim.
+  checks['micWav'] = size(join(dir, 'mic.wav')) > 44 + 3 * 16000 * 2;
+  checks['sistemaWav'] = size(join(dir, 'sistema.wav')) > 44;
+  checks['ficha'] = /durationSec: [3-9]/.test(readFileSync(join(dir, 'meta.yaml'), 'utf8'));
+  checks['captura'] = existsSync(join(dir, 'captura.json'));
+  checks['notas'] = readFileSync(join(dir, 'notas.md'), 'utf8').includes('nota do smoke');
+  checks['lista'] = result.items === 1;
+  const repo = new GitRepo(project.dir);
+  const log = (await repo.log()).map((c) => c.message);
+  report['gitLog'] = log;
+  checks['commit'] = log[0]?.startsWith('reunioes: grava') ?? false;
+  checks['audioFora'] = !(await repo.changes()).some((c) => c.path.endsWith('.wav'));
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
@@ -235,6 +309,54 @@ const providersInSettings = `async () => {
   (await waitFor('[data-testid="open-settings"]')).click();
   await waitFor('[data-testid="provider-status"]', 60000);
   return [...document.querySelectorAll('[data-testid="provider-status"]')].map((el) => el.innerText.replace(/\\s+/g, ' ').trim());
+}`;
+
+interface RecordResult {
+  timer: string;
+  level: number;
+  notes: number;
+  items: number;
+  error: string | null;
+}
+
+const openFirstProject = `async () => {
+  const waitFor = ${waitForInRenderer};
+  (await waitFor('app-sidebar .projeto')).click();
+  await waitFor('[data-testid="new-recording"]');
+}`;
+
+const recordInRenderer = `async ({ seconds, stop }) => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const errorText = () => document.querySelector('[data-testid="rec-error"]')?.textContent.trim() ?? null;
+  (await waitFor('[data-testid="new-recording"]')).click();
+  const start = await waitFor('[data-testid="rec-start"]:not([disabled])', 20000).catch(() => {
+    throw new Error('preparação: ' + errorText());
+  });
+  start.click();
+  await waitFor('[data-testid="rec-timer"]');
+  const note = await waitFor('[data-testid="rec-note"]');
+  await sleep(1500);
+  note.value = 'nota do smoke';
+  note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  // O microfone falso bipa uma vez por segundo: guarda o maior nível visto.
+  let level = 0;
+  for (let waited = 1500; waited < seconds * 1000; waited += 100) {
+    level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.width) || 0);
+    await sleep(100);
+  }
+  const timer = document.querySelector('[data-testid="rec-timer"]').textContent.trim();
+  const notes = document.querySelectorAll('[data-testid="rec-live"] .nota').length;
+  if (!stop) return { timer, level, notes, items: 0, error: errorText() };
+  document.querySelector('[data-testid="rec-stop"]').click();
+  await waitFor('[data-testid="meeting-item"]', 20000);
+  return { timer, level, notes, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
+}`;
+
+const meetingItems = `async () => {
+  const waitFor = ${waitForInRenderer};
+  await waitFor('[data-testid="meeting-item"]');
+  return [...document.querySelectorAll('[data-testid="meeting-item"]')].map((el) => el.textContent.replace(/\\s+/g, ' ').trim());
 }`;
 
 const sidebarProjects = `async () => {

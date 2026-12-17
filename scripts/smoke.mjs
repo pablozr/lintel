@@ -2,7 +2,8 @@
 // criar (projeto pela tela, git log, job derrubado no meio), reabrir (lista e job retomado)
 // e reconstruir (sem o .sqlite, a lista volta das pastas). Rode `npm run build` antes.
 // `npm run smoke -- agente [claude|codex|opencode]` roda o chat com o provedor de verdade
-// (gasta a assinatura; fica fora do CI).
+// (gasta a assinatura; fica fora do CI). `npm run smoke -- gravar` grava, derruba no meio e
+// confere a recuperação.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +41,8 @@ function run(step) {
 }
 
 let code = 0;
-for (const step of only ? [only] : ['criar', 'reabrir', 'reconstruir']) {
+const steps = only === 'gravar' ? ['gravar', 'gravar-queda', 'gravar-reabrir'] : only ? [only] : ['criar', 'reabrir', 'reconstruir'];
+for (const step of steps) {
   if (step === 'reconstruir')
     for (const suffix of ['', '-wal', '-shm']) rmSync(join(userData, `lintel.sqlite${suffix}`), { force: true });
   code = await run(step);
