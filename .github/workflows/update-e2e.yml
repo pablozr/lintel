@@ -2,17 +2,18 @@ name: Update E2E
 
 # Prova o caminho real de atualização: instala o Release de origem, abre o app,
 # espera o diálogo de atualização e confere a versão instalada depois de sair.
+# v0.0.1 e v0.0.2 não checam atualização (import default quebrado do electron-updater).
 on:
   workflow_dispatch:
     inputs:
       from:
         description: Tag de origem (instalada pelo Release)
         required: true
-        default: v0.0.1
+        default: v0.0.3
       to:
         description: Versão esperada depois da atualização
         required: true
-        default: 0.0.2
+        default: 0.0.4
 
 permissions:
   contents: read
@@ -37,7 +38,7 @@ jobs:
           FROM_TAG: ${{ inputs.from }}
           TO_VERSION: ${{ inputs.to }}
         run: ./scripts/update-e2e.ps1 -FromTag $env:FROM_TAG -ToVersion $env:TO_VERSION -InstallerPath "downloads\Lintel-Setup-$($env:FROM_TAG.TrimStart('v')).exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: update-e2e-evidence
