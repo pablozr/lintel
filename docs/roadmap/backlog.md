@@ -2,7 +2,7 @@
 
 Sem ordem fixa. Para entrar numa fase, um item precisa de objetivo e de critério de pronto.
 
-- Assinatura de código do instalador, quando houver budget (some o aviso do SmartScreen).
+- Assinatura de código do instalador (rever a ADR-0013). Sem ela, o Smart App Control do Windows 11 bloqueia de vez em quando o instalador, o app e a atualização automática, sem "Executar assim mesmo". Candidatos: SignPath Foundation (grátis para código aberto) e Certum Open Source (cerca de €25/ano). Contorno até lá: [docs/guias/smart-app-control.md](../guias/smart-app-control.md).
 - Outros devs usando o app: onboarding das contas de IA e guia de instalação.
 - Importar um projeto vindo de outra máquina (clone do git).
 - Editar a transcrição (corrigir palavra e trocar falante de um trecho).

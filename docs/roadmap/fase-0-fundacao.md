@@ -1,6 +1,6 @@
 # Fase 0: Fundação e entrega
 
-Estado: em andamento
+Estado: pronta
 Depende de: nada
 ADRs: 0001, 0002, 0003, 0004, 0013, 0022, 0023
 
@@ -18,7 +18,8 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] electron-builder gerando um instalador NSIS **sem assinatura**.
 - [x] electron-updater com provider GitHub Releases: checa ao abrir, baixa em segundo plano e pergunta "reiniciar para atualizar?".
 - [x] Workflow de release: uma tag `v*` gera o build e publica o Release.
-- [ ] Repositório público `pablozr/lintel` (ADR-0023), protegido: 2FA na conta, tags `v*` que não podem ser apagadas nem movidas, e o Release publicado só pelo GitHub Actions (o update não é assinado, ADR-0013). Falta confirmar o 2FA: o token do `gh` não lê esse campo.
+- [x] Repositório público `pablozr/lintel` (ADR-0023), protegido: tags `v*` que não podem ser apagadas nem movidas, e o Release publicado só pelo GitHub Actions (o update não é assinado, ADR-0013).
+- [ ] 2FA na conta do GitHub. O dono confere em github.com/settings/security: o token do `gh` não lê esse campo.
 
 ## Fica fora
 - Assinatura de código (backlog).
@@ -39,7 +40,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 
 ## Notas para o agente
 - A atualização automática usa o instalador **NSIS** com o electron-updater (o Squirrel também atualiza, mas a ADR-0013 escolheu o NSIS). Um zip ou portável não se atualiza sozinho. O zip pode existir como download extra, mas não é o caminho de atualização.
-- Sem assinatura, o Windows mostra o aviso do SmartScreen na primeira instalação ("Mais informações → Executar assim mesmo"). Atualizações depois disso não mostram o aviso.
+- Sem assinatura, o Windows mostra o aviso do SmartScreen na primeira instalação ("Mais informações → Executar assim mesmo"). Com o Smart App Control ligado não há esse botão, e o bloqueio é intermitente: veja o contorno em [docs/guias/smart-app-control.md](../guias/smart-app-control.md).
 - Releases em repositório privado obrigam a embutir um token no app. Não faça isso: veja a ADR-0013.
 - O teste de atualização roda no runner do GitHub Actions pelo workflow `update-e2e.yml` porque o Smart App Control desta máquina bloqueia exe sem assinatura. Ele instala o Release de origem em silêncio, opera o diálogo real via Win32, fecha o app limpo e confere a versão instalada depois do quit.
 - As tags v0.0.1 e v0.0.2 ficaram com o updater quebrado (`import electronUpdater from 'electron-updater'` vira `undefined` no bundle); a correção entrou na v0.0.3 e por isso a prova de atualização é v0.0.3 → v0.0.4.

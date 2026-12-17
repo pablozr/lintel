@@ -7,7 +7,7 @@ Da reunião gravada até o roadmap e as ADRs, com uma pessoa aprovando cada etap
 ![Plataforma: Windows](https://img.shields.io/badge/plataforma-Windows%2010%20%7C%2011-informational)
 ![Status: em desenvolvimento](https://img.shields.io/badge/status-em%20desenvolvimento-orange)
 
-> **Em desenvolvimento.** A [fase 0 (fundação)](docs/roadmap/fase-0-fundacao.md) está em andamento: já existe o esqueleto do app (Electron + Angular) com CI, mas nenhum recurso de reunião. Tudo o que este README descreve é o que o Lintel **vai** fazer, conforme o [roadmap](docs/roadmap/) e as [ADRs](docs/adr/).
+> **Em desenvolvimento.** A [fase 0 (fundação)](docs/roadmap/fase-0-fundacao.md) está pronta: o app (Electron + Angular) instala pelo GitHub Releases e se atualiza sozinho, mas ainda não tem nenhum recurso de reunião. Tudo o que este README descreve é o que o Lintel **vai** fazer, conforme o [roadmap](docs/roadmap/) e as [ADRs](docs/adr/).
 
 > *Lintel* é a viga sobre a porta: segura tudo o que vem em cima. A reunião aprovada segura os requisitos, que seguram a arquitetura, que segura o roadmap.
 
@@ -104,8 +104,8 @@ O código do main fica em `src/main/modules/<assunto>/{domain,usecases,ports,ada
 
 | Fase | Nome | Estado |
 |---|---|---|
-| 0 | [Fundação e entrega](docs/roadmap/fase-0-fundacao.md) | **em andamento** |
-| 1 | [Projetos e threads](docs/roadmap/fase-1-projetos.md) | não iniciada |
+| 0 | [Fundação e entrega](docs/roadmap/fase-0-fundacao.md) | pronta |
+| 1 | [Projetos e threads](docs/roadmap/fase-1-projetos.md) | **próxima** |
 | 2 | [Provedores de IA: três adapters e skills](docs/roadmap/fase-2-agentes.md) | não iniciada |
 | 3a | [Gravação e transcrição local](docs/roadmap/fase-3a-gravacao.md) | não iniciada |
 | 3b | [Falantes e impressão de voz](docs/roadmap/fase-3b-falantes.md) | não iniciada |
@@ -126,7 +126,7 @@ Valem a partir da fase 0:
 
 Os modelos do Whisper (até cerca de 1,6 GB) serão baixados na primeira execução, não vêm no instalador.
 
-O instalador não é assinado ([ADR-0013](docs/adr/0013-distribuicao-github-releases.md)). Na primeira instalação, o Windows mostra o aviso do SmartScreen: "Mais informações" e depois "Executar assim mesmo". As atualizações seguintes não mostram o aviso.
+O instalador não é assinado ([ADR-0013](docs/adr/0013-distribuicao-github-releases.md)). Na primeira instalação, o Windows mostra o aviso do SmartScreen: "Mais informações" e depois "Executar assim mesmo". Com o Smart App Control do Windows 11 ligado, o Windows pode bloquear o instalador ou o app sem esse botão: veja o [contorno](docs/guias/smart-app-control.md).
 
 ## Desenvolvimento
 
