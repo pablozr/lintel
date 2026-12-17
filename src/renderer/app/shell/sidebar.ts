@@ -1,65 +1,104 @@
 import { Component, inject, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { dotClass, statusLabel } from '../core/format';
+import { currentStage, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 
-/** Projetos como grupos e, dentro de cada um, as etapas como threads (estilo T3 Code). */
+const COLLAPSED_KEY = 'lintel.sidebar';
+
+/** Sidebar da prévia: marca, busca, projetos com a etapa atual e o rodapé. Recolhe para 56px. */
 @Component({
   selector: 'app-sidebar',
+  host: { '[class.recolhida]': 'collapsed()' },
   template: `
-    <div class="topo">
-      <span class="marca">Lintel</span>
-      <button class="btn btn-ghost" title="Novo projeto" data-testid="new-project" (click)="ws.show({ kind: 'novo' })">
-        <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
+    <div class="topo arrastar">
+      <svg class="marca" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="3.2" rx="1" />
+        <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
+        <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
+      </svg>
+      @if (!collapsed()) {
+        <span class="nome-app">Lintel</span>
+        <span class="espaco"></span>
+        <button class="btn btn-ghost icone" title="Novo projeto" data-testid="new-project" (click)="ws.show({ kind: 'novo' })">
+          <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
+        </button>
+      }
+      <button
+        class="btn btn-ghost icone"
+        [title]="collapsed() ? 'Abrir a barra lateral' : 'Recolher a barra lateral'"
+        [attr.aria-pressed]="collapsed()"
+        (click)="toggle()"
+      >
+        <svg viewBox="0 0 24 24"><path [attr.d]="icons.sidebar" /></svg>
       </button>
     </div>
 
-    <nav class="lista">
-      @for (project of ws.active(); track project.id) {
-        <section class="grupo">
-          <button class="projeto" [class.aberto]="isOpen(project)" (click)="ws.open(project.id)" [title]="project.dir">
-            {{ project.name }}
-          </button>
-          @for (stage of project.stages; track stage.id) {
-            <button
-              class="thread"
-              [class.ativa]="isActive(project, stage.id)"
-              [title]="stage.label + ': ' + statusLabel[stage.status]"
-              (click)="ws.open(project.id, stage.id)"
-            >
-              <span class="dot" [class]="dotClass(stage, project.stages)"></span>
-              <span class="nome">{{ stage.label }}</span>
-              @if (stage.status !== 'nao-iniciada') {
-                <span class="estado">{{ statusLabel[stage.status] }}</span>
-              }
-            </button>
-          }
-        </section>
-      } @empty {
-        <p class="vazio caption">Nenhum projeto ainda.</p>
-      }
+    <div class="corpo">
+      <button class="busca" data-testid="open-palette" title="Buscar (Ctrl K)" (click)="ws.paletteOpen.set(true)">
+        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
+        @if (!collapsed()) {
+          Buscar<kbd>Ctrl K</kbd>
+        }
+      </button>
 
-      @if (ws.archived().length) {
-        <button class="projeto arquivados" (click)="showArchived.set(!showArchived())">
-          Arquivados ({{ ws.archived().length }})
-        </button>
-        @if (showArchived()) {
+      <nav class="lista" aria-label="Projetos">
+        @if (!collapsed()) {
+          <p class="secao">Projetos</p>
+        }
+        @for (project of ws.active(); track project.id) {
+          <button
+            class="projeto"
+            [class.ativo]="isOpen(project)"
+            [title]="project.name + ' · ' + project.dir"
+            (click)="ws.open(project.id)"
+          >
+            <span class="d" [class]="dot(project)"></span>
+            @if (!collapsed()) {
+              <span class="nome">{{ project.name }}</span>
+              <em>{{ stageLabel(project) }}</em>
+            }
+          </button>
+        } @empty {
+          @if (!collapsed()) {
+            <p class="vazio caption">Nenhum projeto ainda.</p>
+          }
+        }
+
+        @if (showArchived() && !collapsed()) {
+          <p class="secao">Arquivados</p>
           @for (project of ws.archived(); track project.id) {
-            <button class="thread" [title]="project.dir" (click)="ws.open(project.id)">
+            <button class="projeto arquivado" [class.ativo]="isOpen(project)" [title]="project.dir" (click)="ws.open(project.id)">
+              <span class="d"></span>
               <span class="nome">{{ project.name }}</span>
             </button>
           }
         }
-      }
-    </nav>
+      </nav>
 
-    <div class="rodape">
-      <button class="btn btn-ghost" data-testid="open-settings" (click)="ws.show({ kind: 'configuracoes' })">
-        <svg viewBox="0 0 24 24"><path [attr.d]="icons.settings" /></svg>
-        Configurações
-      </button>
-      <span class="caption mono" data-testid="app-version">{{ version() }}</span>
+      <div class="rodape">
+        <button
+          class="btn btn-ghost"
+          [class.icone]="collapsed()"
+          title="Configurações"
+          data-testid="open-settings"
+          (click)="ws.show({ kind: 'configuracoes' })"
+        >
+          <svg viewBox="0 0 24 24"><path [attr.d]="icons.settings" /></svg>
+          @if (!collapsed()) {
+            Configurações
+          }
+        </button>
+        @if (!collapsed()) {
+          @if (ws.archived().length) {
+            <button class="link caption" (click)="showArchived.set(!showArchived())">
+              {{ ws.archived().length }} {{ ws.archived().length === 1 ? 'arquivado' : 'arquivados' }}
+            </button>
+          }
+          <span class="espaco"></span>
+          <span class="caption mono versao" data-testid="app-version">{{ version() }}</span>
+        }
+      </div>
     </div>
   `,
   styles: `
@@ -68,105 +107,215 @@ import { Workspace } from '../core/workspace';
       flex-direction: column;
       width: 244px;
       flex: none;
-      background: var(--sidebar);
-      border-right: 1px solid var(--border);
+      background:
+        radial-gradient(140% 50% at 0% 0%, var(--wash-a), transparent 70%),
+        radial-gradient(120% 40% at 0% 100%, var(--wash-b), transparent 70%),
+        var(--sidebar);
+      border-right: 1px solid var(--hair);
+      transition: width var(--motion-base) var(--motion-easing);
+    }
+    :host(.recolhida) {
+      width: 56px;
     }
     .topo {
       height: 44px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 var(--space-2) 0 var(--space-4);
-    }
-    .marca {
-      font-weight: 600;
-      letter-spacing: -0.025em;
-    }
-    .lista {
-      flex: 1;
-      overflow-y: auto;
-      padding: var(--space-2);
-    }
-    .grupo + .grupo {
-      margin-top: var(--space-3);
-    }
-    .projeto,
-    .thread {
+      flex: none;
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      width: 100%;
-      border: 0;
-      border-radius: var(--radius-md);
-      background: transparent;
-      text-align: left;
-      cursor: pointer;
+      padding: 0 var(--space-2) 0 var(--space-3);
     }
-    .projeto {
-      height: 28px;
+    :host(.recolhida) .topo {
+      flex-direction: column;
+      justify-content: center;
+      height: auto;
+      padding: var(--space-3) 0 var(--space-2);
+    }
+    .marca {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      fill: currentColor;
+    }
+    .nome-app {
+      font: 600 13px/18px var(--font-sans);
+      letter-spacing: -0.025em;
+    }
+    .espaco {
+      flex: 1;
+    }
+    .icone {
+      width: 28px;
+      justify-content: center;
+      padding: 0;
+    }
+    .corpo {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 6px var(--space-2) var(--space-2);
+    }
+    .busca {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 30px;
       padding: 0 var(--space-2);
-      font: var(--font-caption);
+      margin-bottom: var(--space-3);
+      border: 0;
+      border-radius: 7px;
+      background: var(--hair);
       color: var(--text-subtle);
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font: var(--font-caption);
+      cursor: pointer;
       white-space: nowrap;
     }
-    .projeto.aberto {
-      color: var(--text);
+    :host(.recolhida) .busca {
+      justify-content: center;
     }
-    .arquivados {
-      margin-top: var(--space-4);
-    }
-    .thread {
-      height: 30px;
-      padding: 0 var(--space-2) 0 var(--space-4);
-      font: var(--font-ui);
+    .busca:hover {
       color: var(--text-muted);
+    }
+    .busca .icon {
+      width: 14px;
+      height: 14px;
+    }
+    .busca kbd {
+      margin-left: auto;
+    }
+    .lista {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .secao {
+      margin: 0;
+      padding: 10px var(--space-2) var(--space-1);
+      font: 500 11px/14px var(--font-sans);
+      letter-spacing: 0.02em;
+      color: var(--text-subtle);
+    }
+    .projeto {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex: none;
+      height: 30px;
+      padding: 0 var(--space-2);
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      font: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
       transition: background var(--motion-fast) var(--motion-easing);
     }
-    .thread:hover {
+    :host(.recolhida) .projeto {
+      justify-content: center;
+    }
+    .projeto:hover {
       background: var(--hover);
     }
-    .thread.ativa {
-      background: var(--hover);
+    .projeto.ativo {
+      background: var(--surface);
       color: var(--text);
+      box-shadow:
+        0 0 0 1px var(--hair),
+        0 1px 2px rgb(0 0 0 / 0.06);
+    }
+    .projeto.arquivado {
+      color: var(--text-subtle);
+    }
+    .d {
+      width: 6px;
+      height: 6px;
+      flex: none;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1.5px var(--border-strong);
+    }
+    .d.atual {
+      background: var(--accent);
+      box-shadow: none;
+    }
+    .d.esperando {
+      box-shadow: inset 0 0 0 1.5px var(--warning);
+    }
+    .d.feito {
+      background: var(--text-subtle);
+      box-shadow: none;
     }
     .nome {
       flex: 1;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .estado {
-      font: var(--font-caption);
+    em {
+      flex: none;
+      font: 500 11px/14px var(--font-sans);
+      font-style: normal;
       color: var(--text-subtle);
     }
     .vazio {
+      margin: 0;
       padding: var(--space-2);
     }
     .rodape {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      padding: var(--space-2);
-      border-top: 1px solid var(--border);
+      gap: var(--space-1);
+      padding-top: var(--space-2);
+    }
+    :host(.recolhida) .rodape {
+      justify-content: center;
+    }
+    .link {
+      border: 0;
+      padding: 0 var(--space-1);
+      background: transparent;
+      cursor: pointer;
+    }
+    .link:hover {
+      color: var(--text);
+    }
+    .versao {
+      font-size: 11px;
     }
   `,
 })
 export class Sidebar {
   protected readonly ws = inject(Workspace);
   protected readonly icons = icons;
-  protected readonly statusLabel = statusLabel;
-  protected readonly dotClass = dotClass;
   protected readonly showArchived = signal(false);
+  protected readonly collapsed = signal(localStorage.getItem(COLLAPSED_KEY) === 'recolhida');
   readonly version = input('');
+
+  protected toggle(): void {
+    const collapsed = !this.collapsed();
+    this.collapsed.set(collapsed);
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? 'recolhida' : 'aberta');
+  }
 
   protected isOpen(project: ProjectSummary): boolean {
     return this.ws.openProject()?.id === project.id;
   }
 
-  protected isActive(project: ProjectSummary, stage: string): boolean {
-    const view = this.ws.view();
-    return view.kind === 'projeto' && view.id === project.id && view.stage === stage;
+  /** Aberto agora, esperando você em alguma etapa, todo aprovado ou parado. */
+  protected dot(project: ProjectSummary): string {
+    if (this.isOpen(project)) return 'atual';
+    if (project.stages.some((s) => s.status === 'esperando-voce')) return 'esperando';
+    return project.stages.every((s) => s.status === 'aprovada') ? 'feito' : '';
+  }
+
+  protected stageLabel(project: ProjectSummary): string {
+    const stage = currentStage(project.stages);
+    if (!stage) return '';
+    return stage.status === 'esperando-voce' ? statusLabel[stage.status] : stage.label;
   }
 }

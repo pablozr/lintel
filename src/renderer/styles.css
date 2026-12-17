@@ -44,6 +44,12 @@
   --warning: #8e5c0c;
   --danger: #b23a2e;
   --info: #2d5fa6;
+  /* Filete e wash da prévia (design/previa): divisória mais leve que a borda e os radiais da sidebar. */
+  --hair: rgb(27 26 23 / 0.08);
+  --wash-a: rgb(30 107 93 / 0.1);
+  --wash-b: rgb(176 122 79 / 0.08);
+  /* Largura dos controles do Windows na barra de título (titleBarOverlay, 3 × 46px). */
+  --controles: 138px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,6 +74,9 @@
     --warning: #e2aa52;
     --danger: #f07f72;
     --info: #80a9e6;
+    --hair: rgb(255 255 255 / 0.06);
+    --wash-a: rgb(91 194 174 / 0.09);
+    --wash-b: rgb(196 140 92 / 0.06);
   }
 }
 
@@ -79,11 +88,46 @@
 
 html,
 body {
+  height: 100%;
+  overflow: hidden;
   margin: 0;
   background: var(--canvas);
   color: var(--text);
   font: var(--font-body);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Barra de título sem moldura: arrasta a janela, menos nos controles. */
+.arrastar {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.arrastar :is(button, input, select, a, summary) {
+  -webkit-app-region: no-drag;
+}
+
+/* Rolagem fina, que só aparece no hover da área. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--hair) padding-box;
+}
+:hover::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  opacity: 0.5;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+kbd {
+  font: 500 11px/14px var(--font-mono);
+  color: inherit;
+  opacity: 0.75;
 }
 
 /* Componentes do DESIGN.md usados por várias telas. */

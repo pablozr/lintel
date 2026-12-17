@@ -31,7 +31,6 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
   template: `
     <div class="rolagem" #scroller>
       <div class="coluna">
-        <ng-content />
 
         @for (message of thread()?.messages ?? []; track message.id) {
           @switch (message.role) {
@@ -40,7 +39,10 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
             }
             @case ('agente') {
               <div class="agente" data-testid="chat-agent">
-                <span class="caption">{{ providerLabel(message.provider) }}</span>
+                <span class="quem">
+                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
+                  {{ providerLabel(message.provider) }} · etapa {{ stageLabel() }}
+                </span>
                 @for (tool of message.tools; track $index) {
                   <span class="ferramenta mono" [class.falhou]="!tool.ok">{{ tool.name }} {{ tool.detail }}</span>
                 }
@@ -71,8 +73,9 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
 
         @if (thread()?.activeRun; as run) {
           <div class="agente" data-testid="chat-stream">
-            <span class="caption">
-              {{ providerLabel(run.provider) }} · {{ run.state === 'na-fila' ? 'na fila' : 'rodando' }}
+            <span class="quem">
+              <svg class="pulsa" viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
+              {{ providerLabel(run.provider) }} · {{ run.state === 'na-fila' ? 'na fila' : 'escrevendo' }}
             </span>
             @for (tool of draft()?.tools ?? []; track $index) {
               <span class="ferramenta mono" [class.falhou]="!tool.ok">{{ tool.name }} {{ tool.detail }}</span>
@@ -82,10 +85,13 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
             }
           </div>
         } @else if (!thread()?.messages?.length) {
-          <p class="vazio">
-            Escreva um pedido para esta etapa. O que o provedor escrever fica na pasta
-            <span class="mono">{{ stage() }}</span> e vira um commit.
-          </p>
+          <div class="vazio">
+            <p class="label">Etapa {{ stageLabel() }}</p>
+            <p>
+              Peça algo para esta etapa. O que o agente escrever fica na pasta
+              <span class="mono">{{ stage() }}</span>, aparece no painel ao lado e vira um commit.
+            </p>
+          </div>
         }
       </div>
     </div>
@@ -116,19 +122,19 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
         <textarea
           class="campo"
           data-testid="chat-input"
-          rows="3"
-          placeholder="Peça algo para esta etapa"
+          rows="2"
+          placeholder="Peça uma mudança ou pergunte sobre a etapa…"
           [value]="text()"
           (input)="text.set($any($event.target).value)"
           (keydown.control.enter)="send()"
         ></textarea>
         <div class="controles">
-          <select class="chip" aria-label="Provedor" data-testid="chat-provider" [value]="provider()" (change)="chosen.set($any($event.target).value)">
+          <select class="pick" aria-label="Provedor" data-testid="chat-provider" [value]="provider()" (change)="chosen.set($any($event.target).value)">
             @for (p of providerOptions(); track p.id) {
               <option [value]="p.id" [selected]="p.id === provider()">{{ p.label }}</option>
             }
           </select>
-          <select class="chip mono" aria-label="Skill" data-testid="chat-skill" (change)="skill.set($any($event.target).value)">
+          <select class="pick mono" aria-label="Skill" data-testid="chat-skill" (change)="skill.set($any($event.target).value)">
             @for (s of skills(); track s.name) {
               <option [value]="s.name" [selected]="s.name === skill()" [title]="s.description">/{{ s.name }}</option>
             }
@@ -141,8 +147,7 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
             </button>
           } @else {
             <button class="btn btn-primary" data-testid="chat-send" [disabled]="!text().trim() || sending()" (click)="send()">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.send" /></svg>
-              Enviar
+              Enviar <kbd>Ctrl ↵</kbd>
             </button>
           }
         </div>
@@ -168,18 +173,43 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
       width: 100%;
       max-width: 720px;
       margin: 0 auto;
-      padding: var(--space-6) var(--space-6) 0;
+      padding: 28px 40px 0;
       display: flex;
       flex-direction: column;
-      gap: var(--space-4);
+      gap: 20px;
     }
     .voce {
       align-self: flex-end;
-      max-width: 80%;
-      padding: var(--space-2) var(--space-3);
-      border-radius: var(--radius-lg);
+      max-width: 76%;
+      padding: 9px 13px;
+      border-radius: 12px 12px 4px 12px;
       background: var(--hover);
       white-space: pre-wrap;
+    }
+    .quem {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font: var(--font-caption);
+      color: var(--text-subtle);
+    }
+    .quem svg {
+      width: 14px;
+      height: 14px;
+      fill: var(--accent);
+    }
+    .pulsa {
+      animation: pulsa 1.4s ease-in-out infinite;
+    }
+    @keyframes pulsa {
+      50% {
+        opacity: 0.35;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulsa {
+        animation: none;
+      }
     }
     .agente {
       display: flex;
@@ -224,11 +254,16 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
       white-space: pre-wrap;
     }
     .vazio {
-      margin: 0;
+      margin-top: 18vh;
       color: var(--text-muted);
+      text-align: center;
+    }
+    .vazio p {
+      margin: 0 auto var(--space-2);
+      max-width: 420px;
     }
     .rodape {
-      padding-bottom: var(--space-4);
+      padding: 14px 28px 22px;
       gap: var(--space-2);
     }
     .alerta {
@@ -239,10 +274,15 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
       color: var(--warning);
     }
     .composer {
-      padding: var(--space-3);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-lg);
+      padding: var(--space-3) var(--space-3) 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
       background: var(--surface);
+      box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.18);
+      transition: border-color var(--motion-fast) var(--motion-easing);
+    }
+    .composer:focus-within {
+      border-color: var(--border-strong);
     }
     .campo {
       width: 100%;
@@ -253,23 +293,32 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
       color: var(--text);
       font: var(--font-body);
     }
+    .campo::placeholder {
+      color: var(--text-subtle);
+    }
     .controles {
       display: flex;
       align-items: center;
-      gap: var(--space-2);
-      margin-top: var(--space-2);
+      gap: 6px;
+      margin-top: var(--space-1);
     }
-    .chip {
-      height: 28px;
+    .pick {
+      height: 26px;
       padding: 0 var(--space-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: var(--surface);
+      border: 0;
+      border-radius: var(--radius-md);
+      background: var(--hair);
       color: var(--text-muted);
       font: var(--font-caption);
+      cursor: pointer;
     }
-    .chip.mono {
+    .pick.mono {
       font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .pick option {
+      background: var(--surface);
+      color: var(--text);
     }
     .espaco {
       flex: 1;
@@ -280,6 +329,7 @@ export class StageChat {
   private readonly api = inject(LINTEL_API);
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
+  readonly stageLabel = input('');
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
 

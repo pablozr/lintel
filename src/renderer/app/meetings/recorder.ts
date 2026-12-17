@@ -8,6 +8,24 @@ const MIC_GAIN = 2;
 /** Um pedaço por segundo: uma queda perde no máximo isso, mais o que estava em trânsito. */
 const CHUNK_SAMPLES = SAMPLE_RATE;
 
+/** Barras da forma de onda na barra de título. */
+const WAVE_BARS = 5;
+
+/** `mm:ss`, ou `h:mm:ss` passada uma hora. */
+export function clock(seconds: number): string {
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+  const ss = String(total % 60).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+/** Pico linear em porcentagem do medidor, em dB de -60 a 0. */
+export function meter(peak: number): number {
+  if (peak <= 0) return 0;
+  return Math.max(0, Math.min(1, (20 * Math.log10(peak) + 60) / 60)) * 100;
+}
+
 export interface Levels {
   mic: number;
   sistema: number;
@@ -39,6 +57,12 @@ export class Recorder {
   readonly elapsed = signal(0);
   readonly error = signal<string | null>(null);
   readonly meeting = signal<MeetingSummary | null>(null);
+  /** Projeto da gravação em curso: a barra de título volta para ele. */
+  readonly projectId = signal<string | null>(null);
+  /** Notas da gravação em curso. Ficam aqui para sobreviver à troca de etapa ou de projeto. */
+  readonly notes = signal<MeetingNote[]>([]);
+  /** Últimos níveis do microfone e do sistema somados, em % do medidor, para a forma de onda. */
+  readonly wave = signal<number[]>(Array(WAVE_BARS).fill(0));
 
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -110,11 +134,20 @@ export class Recorder {
       return;
     }
     this.elapsed.set(0);
+    this.notes.set([]);
+    this.projectId.set(projectId);
     this.state.set('gravando');
     this.node.port.postMessage({ type: 'gravar' });
   }
 
-  async stop(notes: MeetingNote[]): Promise<MeetingSummary | null> {
+  /** Marca a nota no tempo atual da gravação. */
+  addNote(text: string): void {
+    if (this.state() !== 'gravando' || !text.trim()) return;
+    this.notes.update((notes) => [...notes, { at: Math.floor(this.elapsed()), text: text.trim() }]);
+  }
+
+  async stop(): Promise<MeetingSummary | null> {
+    const notes = this.notes();
     const meeting = this.meeting();
     if (this.state() !== 'gravando' || !this.node || !meeting) return null;
     this.state.set('parando');
@@ -131,6 +164,8 @@ export class Recorder {
       return null;
     } finally {
       this.meeting.set(null);
+      this.projectId.set(null);
+      this.notes.set([]);
       this.state.set('fechado');
     }
   }
@@ -151,6 +186,7 @@ export class Recorder {
     this.context = null;
     if (context && context.state !== 'closed') await context.close();
     this.levels.set({ mic: 0, sistema: 0 });
+    this.wave.set(Array(WAVE_BARS).fill(0));
   }
 
   private async systemStream(): Promise<MediaStream> {
@@ -165,7 +201,9 @@ export class Recorder {
 
   private onWorklet(message: WorkletMessage): void {
     if (message.type === 'nivel') {
-      this.levels.set({ mic: Number(message.mic), sistema: this.hasSystem ? Number(message.sys) : 0 });
+      const levels = { mic: Number(message.mic), sistema: this.hasSystem ? Number(message.sys) : 0 };
+      this.levels.set(levels);
+      this.wave.update((wave) => [...wave.slice(1), meter(Math.max(levels.mic, levels.sistema))]);
       if (this.state() === 'gravando') this.elapsed.set((message.samples ?? 0) / SAMPLE_RATE);
     } else if (message.type === 'pedaco') {
       const meeting = this.meeting();

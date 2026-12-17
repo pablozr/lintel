@@ -1,0 +1,280 @@
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import type { StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { formatDate } from '../core/format';
+import { icons } from '../core/icons';
+import { documentTitle, parseMarkdown } from '../core/markdown';
+import { Workspace } from '../core/workspace';
+import { MeetingsPanel } from '../meetings/meetings-panel';
+import { MarkdownView } from './markdown-view';
+
+/** Abas do painel: a etapa vista e até duas antes dela. */
+const TABS = 3;
+
+/** Painel do artefato à direita: os `.md` da etapa, as reuniões na etapa Reuniões e as versões. */
+@Component({
+  selector: 'app-artifact-panel',
+  imports: [MeetingsPanel, MarkdownView],
+  template: `
+    <header class="barra arrastar">
+      <nav class="abas" aria-label="Artefatos">
+        @for (tab of tabs(); track tab.id) {
+          <button [class.ativa]="tab.id === shown()" [attr.aria-pressed]="tab.id === shown()" (click)="shown.set(tab.id)">
+            {{ tab.label }}
+          </button>
+        }
+      </nav>
+    </header>
+
+    <div class="rolagem">
+      @if (shown() === 'reunioes') {
+        <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
+      }
+
+      @if (doc(); as d) {
+        <article class="doc" data-testid="artifact-doc">
+          <p class="label">{{ stageLabel() }} · V{{ versions().length }}</p>
+          <h2 class="doc-title">{{ d.title }}</h2>
+          <p class="meta">
+            <span class="mono">{{ d.path }}</span>
+            @if (versions()[0]; as last) {
+              · atualizado {{ formatDate(last.date) }}
+            }
+          </p>
+          @if (docs().length > 1) {
+            <select class="input arquivo" aria-label="Arquivo" [value]="d.path" (change)="selected.set($any($event.target).value)">
+              @for (option of docs(); track option.path) {
+                <option [value]="option.path" [selected]="option.path === d.path">{{ option.path }}</option>
+              }
+            </select>
+          }
+          <app-markdown-view [blocks]="d.blocks" />
+        </article>
+      } @else if (shown() !== 'reunioes') {
+        <div class="vazio">
+          <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.file" /></svg>
+          <p class="caption">Nenhum documento em {{ stageLabel() }} ainda. Peça na conversa ao lado.</p>
+        </div>
+      }
+    </div>
+
+    <details class="versoes">
+      <summary class="caption">
+        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.history" /></svg>
+        Versões · {{ versions().length }}
+      </summary>
+      <div class="lista">
+        @for (version of versions(); track version.hash; let first = $first) {
+          <div class="versao" data-testid="stage-version">
+            <span class="mono hash">{{ version.hash.slice(0, 7) }}</span>
+            <span class="msg" [title]="version.message">{{ version.message }}</span>
+            @if (first) {
+              <span class="caption">atual</span>
+            } @else {
+              <button class="btn btn-ghost" [disabled]="busy()" [title]="formatDate(version.date)" (click)="restore(version)">
+                Voltar
+              </button>
+            }
+          </div>
+        } @empty {
+          <p class="caption">Nenhuma versão ainda.</p>
+        }
+      </div>
+    </details>
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--canvas);
+      border-left: 1px solid var(--hair);
+    }
+    .barra {
+      height: 44px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      padding: 0 var(--controles) 0 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--hair);
+    }
+    .abas {
+      display: flex;
+      gap: 2px;
+      min-width: 0;
+    }
+    .abas button {
+      height: 26px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-subtle);
+      font: var(--font-caption);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .abas button:hover {
+      color: var(--text);
+    }
+    .abas button.ativa {
+      color: var(--text);
+      background: var(--hover);
+    }
+    .rolagem {
+      flex: 1;
+      overflow-y: auto;
+      padding: 22px var(--space-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+    }
+    .doc-title {
+      margin: 6px 0 2px;
+      font: 600 20px/26px var(--font-sans);
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      margin: 0 0 14px;
+      font: 400 12px/16px var(--font-sans);
+      color: var(--text-subtle);
+      overflow-wrap: anywhere;
+    }
+    .meta .mono {
+      font-size: 11px;
+    }
+    .arquivo {
+      margin-bottom: var(--space-3);
+    }
+    .vazio {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-2);
+      margin-top: var(--space-8);
+      text-align: center;
+      color: var(--text-subtle);
+    }
+    .vazio .caption {
+      margin: 0;
+      max-width: 240px;
+    }
+    .versoes {
+      flex: none;
+      border-top: 1px solid var(--hair);
+      padding: var(--space-2) var(--space-4);
+    }
+    .versoes summary {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 28px;
+      cursor: pointer;
+      list-style: none;
+    }
+    .lista {
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .versao {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 32px;
+      border-top: 1px solid var(--hair);
+    }
+    .hash {
+      font-size: 11px;
+      color: var(--text-subtle);
+    }
+    .msg {
+      flex: 1;
+      font: var(--font-caption);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  `,
+})
+export class ArtifactPanel {
+  private readonly api = inject(LINTEL_API);
+  private readonly ws = inject(Workspace);
+  protected readonly icons = icons;
+  protected readonly formatDate = formatDate;
+
+  readonly projectId = input.required<string>();
+  readonly stages = input.required<StageSummary[]>();
+  /** Etapa aberta na conversa; o painel começa nela. */
+  readonly viewed = input.required<StageId>();
+  /** Sobe quando a etapa pode ter mudado no disco (uma execução terminou). */
+  readonly revision = input(0);
+
+  protected readonly shown = signal<StageId>('reunioes');
+  protected readonly docs = signal<StageDocument[]>([]);
+  protected readonly versions = signal<StageVersion[]>([]);
+  protected readonly selected = signal<string | null>(null);
+  protected readonly busy = signal(false);
+
+  protected readonly tabs = computed(() => {
+    const stages = this.stages();
+    const index = stages.findIndex((s) => s.id === this.viewed());
+    return stages.slice(Math.max(0, index - TABS + 1), index + 1);
+  });
+  protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.shown())?.label ?? '');
+  protected readonly doc = computed(() => {
+    const docs = this.docs();
+    const doc = docs.find((d) => d.path === this.selected()) ?? docs[0];
+    if (!doc) return null;
+    const blocks = parseMarkdown(doc.content);
+    const title = documentTitle(blocks);
+    return { path: doc.path, title: title ?? doc.path, blocks: title ? blocks.slice(1) : blocks };
+  });
+
+  constructor() {
+    effect(() => {
+      const viewed = this.viewed();
+      untracked(() => this.shown.set(viewed));
+    });
+    effect(() => {
+      this.projectId();
+      this.shown();
+      untracked(() => {
+        this.docs.set([]);
+        this.versions.set([]);
+        this.selected.set(null);
+      });
+    });
+    effect(() => {
+      this.projectId();
+      this.shown();
+      this.revision();
+      untracked(() => this.reload());
+    });
+  }
+
+  protected reload(): void {
+    const id = this.projectId();
+    const stage = this.shown();
+    void this.ws.run(async () => {
+      const [docs, versions] = await Promise.all([
+        this.api.projects.documents(id, stage),
+        this.api.projects.history(id, stage),
+      ]);
+      if (id !== this.projectId() || stage !== this.shown()) return;
+      this.docs.set(docs);
+      this.versions.set(versions);
+    });
+  }
+
+  protected async restore(version: StageVersion): Promise<void> {
+    const id = this.projectId();
+    const stage = this.shown();
+    this.busy.set(true);
+    await this.ws.run(async () => {
+      this.versions.set(await this.api.projects.restore(id, stage, version.hash));
+      this.docs.set(await this.api.projects.documents(id, stage));
+    });
+    this.busy.set(false);
+  }
+}

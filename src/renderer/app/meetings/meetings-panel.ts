@@ -1,9 +1,9 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import type { MeetingMode, MeetingNote, MeetingSummary } from '../../../shared/contracts';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import type { MeetingMode, MeetingSummary } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
-import { Recorder } from './recorder';
+import { clock, meter, Recorder } from './recorder';
 
 const MODES: { id: MeetingMode; label: string }[] = [
   { id: 'online', label: 'Online' },
@@ -11,31 +11,16 @@ const MODES: { id: MeetingMode; label: string }[] = [
   { id: 'hibrida', label: 'Híbrida' },
 ];
 
-/** `mm:ss`, ou `h:mm:ss` passada uma hora. */
-function clock(seconds: number): string {
-  const total = Math.floor(seconds);
-  const h = Math.floor(total / 3600);
-  const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
-  const ss = String(total % 60).padStart(2, '0');
-  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
-/** Pico linear para a largura do medidor, em dB de -60 a 0. */
-function meter(peak: number): number {
-  if (peak <= 0) return 0;
-  return Math.max(0, Math.min(1, (20 * Math.log10(peak) + 60) / 60)) * 100;
-}
-
-/** Etapa Reuniões: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
+/** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
   selector: 'app-meetings-panel',
   template: `
     <section class="painel">
       @if (state() === 'fechado') {
         <div class="topo">
-          <p class="label">Reuniões ({{ meetings().length }})</p>
-          <button class="btn btn-primary" data-testid="new-recording" (click)="prepare()">
-            <svg viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
+          <p class="label">Reuniões · {{ meetings().length }}</p>
+          <button class="btn" data-testid="new-recording" (click)="prepare()">
+            <svg class="rec" viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
             Nova gravação
           </button>
         </div>
@@ -43,7 +28,6 @@ function meter(peak: number): number {
 
       @if (state() === 'preparando' || state() === 'pronto') {
         <div class="cartao" data-testid="rec-setup">
-          <p class="label">Nova gravação</p>
           <div class="segmentado" role="radiogroup" aria-label="Modo">
             @for (m of modes; track m.id) {
               <button
@@ -97,14 +81,17 @@ function meter(peak: number): number {
 
           <div class="acoes">
             <button class="btn" (click)="cancel()">Cancelar</button>
-            <button class="btn btn-primary" data-testid="rec-start" [disabled]="state() !== 'pronto'" (click)="start()">
+            <button class="btn" data-testid="rec-start" [disabled]="state() !== 'pronto'" (click)="start()">
+              <span class="ponto-rec"></span>
               Gravar
             </button>
           </div>
         </div>
       }
 
-      @if (state() === 'gravando' || state() === 'parando') {
+      @if ((state() === 'gravando' || state() === 'parando') && rec.projectId() !== projectId()) {
+        <p class="caption">Há uma gravação em curso em outro projeto. Pare aquela antes de gravar aqui.</p>
+      } @else if (state() === 'gravando' || state() === 'parando') {
         <div class="cartao" data-testid="rec-live">
           <div class="topo">
             <span class="ponto-rec"></span>
@@ -127,7 +114,7 @@ function meter(peak: number): number {
             [disabled]="state() === 'parando'"
             (keydown.enter)="addNote($any($event.target))"
           />
-          @for (note of notes(); track $index) {
+          @for (note of rec.notes(); track $index) {
             <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span> {{ note.text }}</p>
           }
         </div>
@@ -139,22 +126,24 @@ function meter(peak: number): number {
 
       @for (m of meetings(); track m.id) {
         <div class="item" data-testid="meeting-item">
-          <span class="mono">{{ m.id }}</span>
-          <span class="caption">{{ formatDate(m.startedAt) }}</span>
-          <span class="caption mono tempo">{{ clock(m.durationSec) }}</span>
-          <span class="caption">{{ modeLabel(m.mode) }}</span>
-          @if (m.interrupted) {
-            <span class="selo aviso" data-testid="meeting-interrupted">interrompida</span>
-          }
-          <span class="espaco"></span>
-          @if (m.audio.length) {
-            <button class="btn btn-ghost" data-testid="delete-audio" (click)="deleteAudio(m)">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
-              Apagar áudio
-            </button>
-          } @else {
-            <span class="selo">áudio apagado</span>
-          }
+          <div class="linha">
+            <span class="mono">{{ m.id }}</span>
+            @if (m.interrupted) {
+              <span class="selo aviso" data-testid="meeting-interrupted">interrompida</span>
+            }
+            @if (!m.audio.length) {
+              <span class="selo">áudio apagado</span>
+            }
+            <span class="espaco"></span>
+            @if (m.audio.length) {
+              <button class="btn btn-ghost" data-testid="delete-audio" title="Apagar áudio" aria-label="Apagar áudio" (click)="deleteAudio(m)">
+                <svg viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
+              </button>
+            }
+          </div>
+          <span class="caption">
+            {{ formatDate(m.startedAt) }} · <span class="mono tempo">{{ clock(m.durationSec) }}</span> · {{ modeLabel(m.mode) }}
+          </span>
         </div>
       } @empty {
         @if (state() === 'fechado') {
@@ -228,7 +217,7 @@ function meter(peak: number): number {
     }
     .medidor {
       display: grid;
-      grid-template-columns: 80px 1fr;
+      grid-template-columns: 72px 1fr;
       align-items: center;
       gap: var(--space-2);
     }
@@ -253,8 +242,12 @@ function meter(peak: number): number {
     .ponto-rec {
       width: 8px;
       height: 8px;
+      flex: none;
       border-radius: 50%;
       background: var(--danger);
+    }
+    .btn .rec {
+      color: var(--danger);
     }
     .timer {
       color: var(--danger);
@@ -270,10 +263,16 @@ function meter(peak: number): number {
     }
     .item {
       display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: var(--space-2) 0;
+      border-top: 1px solid var(--hair);
+    }
+    .linha {
+      display: flex;
       align-items: center;
-      gap: var(--space-3);
-      min-height: 40px;
-      border-top: 1px solid var(--border);
+      gap: var(--space-2);
+      min-height: 28px;
     }
     .espaco {
       flex: 1;
@@ -299,13 +298,14 @@ export class MeetingsPanel {
   protected readonly formatDate = formatDate;
 
   readonly projectId = input.required<string>();
+  /** Uma gravação terminou: a pasta da etapa ganhou arquivos. */
+  readonly stopped = output();
 
   protected readonly meetings = signal<MeetingSummary[]>([]);
   protected readonly mics = signal<MediaDeviceInfo[]>([]);
   protected readonly mode = signal<MeetingMode>('online');
   protected readonly micId = signal<string | null>(null);
   protected readonly headphones = signal(false);
-  protected readonly notes = signal<MeetingNote[]>([]);
   protected readonly error = signal<string | null>(null);
 
   protected readonly state = this.rec.state;
@@ -363,22 +363,19 @@ export class MeetingsPanel {
     const mode = this.mode();
     const headphones = mode !== 'presencial' && this.headphones();
     const micLabel = this.mics().find((m) => m.deviceId === this.micId())?.label ?? 'Padrão do Windows';
-    this.notes.set([]);
     await this.api.meetings.prefs({ mode, micId: this.micId(), headphones: this.headphones() });
     await this.rec.start(this.projectId(), mode, headphones, micLabel);
   }
 
   protected addNote(field: HTMLInputElement): void {
-    const text = field.value.trim();
-    if (!text) return;
-    this.notes.update((notes) => [...notes, { at: Math.floor(this.rec.elapsed()), text }]);
+    this.rec.addNote(field.value);
     field.value = '';
   }
 
   protected async stop(): Promise<void> {
-    await this.rec.stop(this.notes());
-    this.notes.set([]);
+    await this.rec.stop();
     await this.load(this.projectId());
+    this.stopped.emit();
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {

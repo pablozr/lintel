@@ -13,6 +13,8 @@ export class Workspace {
   readonly projects = signal<ProjectSummary[]>([]);
   readonly view = signal<View>({ kind: 'inicio' });
   readonly error = signal<string | null>(null);
+  /** Paleta Ctrl+K aberta. */
+  readonly paletteOpen = signal(false);
 
   readonly active = computed(() => this.projects().filter((p) => !p.archived));
   readonly archived = computed(() => this.projects().filter((p) => p.archived));
