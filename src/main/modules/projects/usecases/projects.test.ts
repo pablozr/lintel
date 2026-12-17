@@ -1,0 +1,168 @@
+import { dirname, join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { StageVersion } from '../../../../shared/contracts';
+import { initialStageStatuses, InvalidProjectName, ProjectNotFound, type ProjectMeta } from '../domain/project';
+import type { IndexedProject, ProjectIndex, ProjectsDeps, ProjectStore } from '../ports';
+import { archiveProject } from './archive-project';
+import { createProject } from './create-project';
+import { listProjects } from './list-projects';
+import { listStageHistory } from './list-stage-history';
+import { openProject } from './open-project';
+import { rebuildIndex } from './rebuild-index';
+import { renameProject } from './rename-project';
+import { restoreStageVersion } from './restore-stage-version';
+
+/** Pastas em memória: dir → meta e commits. */
+class FakeStore implements ProjectStore {
+  readonly dirs = new Map<string, { meta: ProjectMeta; commits: StageVersion[] }>();
+  private seq = 0;
+
+  async exists(dir: string) {
+    return this.dirs.has(dir);
+  }
+  async create(dir: string, meta: ProjectMeta) {
+    this.dirs.set(dir, { meta, commits: [] });
+    this.commit(dir, `projeto: cria "${meta.name}"`);
+  }
+  async read(dir: string) {
+    return this.dirs.get(dir)?.meta ?? null;
+  }
+  async saveMeta(dir: string, meta: ProjectMeta, message: string) {
+    this.dirs.get(dir)!.meta = meta;
+    this.commit(dir, message);
+  }
+  async findProjects(root: string) {
+    return [...this.dirs.keys()].filter((dir) => dirname(dir) === root);
+  }
+  async history(dir: string) {
+    return [...this.dirs.get(dir)!.commits].reverse();
+  }
+  async restore(dir: string, _folder: string, _hash: string, message: string) {
+    this.commit(dir, message);
+  }
+  private commit(dir: string, message: string) {
+    this.dirs.get(dir)!.commits.push({ hash: `h${++this.seq}`.padEnd(8, '0'), date: '2026-12-17', message });
+  }
+}
+
+class FakeIndex implements ProjectIndex {
+  rows = new Map<string, IndexedProject>();
+  list() {
+    return [...this.rows.values()];
+  }
+  get(id: string) {
+    return this.rows.get(id) ?? null;
+  }
+  upsert(project: Omit<IndexedProject, 'stages'>) {
+    const row = { ...project, stages: this.rows.get(project.id)?.stages ?? initialStageStatuses() };
+    this.rows.set(project.id, row);
+    return row;
+  }
+  count() {
+    return this.rows.size;
+  }
+}
+
+const root = join('C:', 'Projetos');
+let deps: ProjectsDeps & { store: FakeStore; index: FakeIndex };
+let known: string[];
+
+beforeEach(() => {
+  let n = 0;
+  known = [];
+  deps = {
+    store: new FakeStore(),
+    index: new FakeIndex(),
+    roots: { defaultRoot: () => root, known: () => known, remember: (r) => void known.push(r) },
+    clock: { now: () => '2026-12-17T10:00:00.000Z' },
+    ids: { newId: () => `id-${++n}` },
+  };
+});
+
+describe('createProject', () => {
+  it('cria a pasta na raiz padrão, põe no índice e devolve as etapas não iniciadas', async () => {
+    const project = await createProject(deps, { name: ' Portal do Cliente ' });
+    expect(project.name).toBe('Portal do Cliente');
+    expect(project.dir).toBe(join(root, 'portal-do-cliente'));
+    expect(project.stages.map((s) => s.status)).toEqual(Array(5).fill('nao-iniciada'));
+    expect(deps.store.dirs.get(project.dir)?.commits).toHaveLength(1);
+    expect(listProjects(deps)).toEqual([project]);
+    expect(known).toEqual([root]);
+  });
+
+  it('não reaproveita uma pasta que já existe', async () => {
+    await createProject(deps, { name: 'Portal' });
+    const second = await createProject(deps, { name: 'portal' });
+    expect(second.dir).toBe(join(root, 'portal-2'));
+  });
+
+  it('usa a pasta-raiz pedida e recusa nome vazio', async () => {
+    const other = join('D:', 'Clientes');
+    expect((await createProject(deps, { name: 'X', root: other })).dir).toBe(join(other, 'x'));
+    await expect(createProject(deps, { name: '  ' })).rejects.toThrow(InvalidProjectName);
+  });
+});
+
+describe('renameProject e archiveProject', () => {
+  it('grava o nome novo na pasta com um commit e mantém o caminho', async () => {
+    const { id, dir } = await createProject(deps, { name: 'Portal' });
+    const renamed = await renameProject(deps, id, 'Portal 2.0');
+    expect(renamed).toMatchObject({ name: 'Portal 2.0', dir });
+    expect(deps.store.dirs.get(dir)?.meta.name).toBe('Portal 2.0');
+    expect(deps.store.dirs.get(dir)?.commits.at(-1)?.message).toBe('projeto: renomeia "Portal" para "Portal 2.0"');
+  });
+
+  it('não faz commit quando o nome não muda', async () => {
+    const { id, dir } = await createProject(deps, { name: 'Portal' });
+    await renameProject(deps, id, 'Portal');
+    expect(deps.store.dirs.get(dir)?.commits).toHaveLength(1);
+  });
+
+  it('arquiva sem apagar a pasta', async () => {
+    const { id, dir } = await createProject(deps, { name: 'Portal' });
+    expect((await archiveProject(deps, id)).archived).toBe(true);
+    expect(deps.store.dirs.get(dir)?.meta.archived).toBe(true);
+  });
+});
+
+describe('openProject', () => {
+  it('relê o projeto.yaml, que pode ter mudado fora do app', async () => {
+    const { id, dir } = await createProject(deps, { name: 'Portal' });
+    deps.store.dirs.get(dir)!.meta.name = 'Editado à mão';
+    expect((await openProject(deps, id)).name).toBe('Editado à mão');
+  });
+
+  it('avisa quando a pasta sumiu', async () => {
+    const { id, dir } = await createProject(deps, { name: 'Portal' });
+    deps.store.dirs.delete(dir);
+    await expect(openProject(deps, id)).rejects.toThrow(ProjectNotFound);
+  });
+});
+
+describe('rebuildIndex', () => {
+  it('reconstrói a lista a partir das pastas quando o índice some', async () => {
+    const other = join('D:', 'Clientes');
+    await createProject(deps, { name: 'A' });
+    await createProject(deps, { name: 'B', root: other });
+    const before = listProjects(deps);
+
+    deps.index = new FakeIndex();
+    expect(await rebuildIndex(deps)).toBe(2);
+    expect(listProjects(deps)).toEqual(before);
+  });
+});
+
+describe('histórico da etapa', () => {
+  it('volta para uma versão com um commit novo', async () => {
+    const { id } = await createProject(deps, { name: 'Portal' });
+    const [first] = await listStageHistory(deps, id, 'ata');
+    const after = await restoreStageVersion(deps, id, 'ata', first!.hash);
+    expect(after).toHaveLength(2);
+    expect(after[0]?.message).toBe(`ata: volta para a versão ${first!.hash.slice(0, 7)}`);
+  });
+
+  it('recusa um hash que não é da etapa', async () => {
+    const { id } = await createProject(deps, { name: 'Portal' });
+    await expect(restoreStageVersion(deps, id, 'ata', 'naoexiste')).rejects.toThrow();
+  });
+});

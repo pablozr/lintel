@@ -1,0 +1,94 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parse, stringify } from 'yaml';
+import type { StageVersion } from '../../../../shared/contracts';
+import { GitRepo } from '../../../platform/git';
+import { commitMessage, PROJECT_FOLDERS, type ProjectMeta } from '../domain/project';
+import type { ProjectStore } from '../ports';
+
+const META_FILE = 'projeto.yaml';
+
+/** Áudio bruto fica fora do git (ADR-0018). */
+const GITIGNORE = `# Áudio bruto não vai para o git (ADR-0018). Só a transcrição em texto entra.
+reunioes/**/*.wav
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.flac
+*.webm
+`;
+
+/** Projeto = pasta com git e um `projeto.yaml` na raiz (ADR-0008). */
+export class GitProjectStore implements ProjectStore {
+  async exists(dir: string): Promise<boolean> {
+    return existsSync(dir);
+  }
+
+  async create(dir: string, meta: ProjectMeta): Promise<void> {
+    await mkdir(dir, { recursive: true });
+    if ((await readdir(dir)).length > 0) throw new Error(`A pasta já tem arquivos: ${dir}`);
+    for (const folder of PROJECT_FOLDERS) {
+      await mkdir(join(dir, folder));
+      // O git não guarda pasta vazia; o .gitkeep mantém a estrutura no primeiro commit.
+      await writeFile(join(dir, folder, '.gitkeep'), '');
+    }
+    await writeFile(join(dir, '.gitignore'), GITIGNORE);
+    await writeMeta(dir, meta);
+    const git = new GitRepo(dir);
+    await git.init();
+    await git.commitAll(commitMessage.create(meta.name));
+  }
+
+  async read(dir: string): Promise<ProjectMeta | null> {
+    let raw: unknown;
+    try {
+      raw = parse(await readFile(join(dir, META_FILE), 'utf8'));
+    } catch {
+      return null;
+    }
+    if (!raw || typeof raw !== 'object') return null;
+    const { id, nome, criadoEm, arquivado } = raw as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof nome !== 'string' || !id || !nome) return null;
+    return {
+      id,
+      name: nome,
+      createdAt: typeof criadoEm === 'string' ? criadoEm : criadoEm instanceof Date ? criadoEm.toISOString() : '',
+      archived: arquivado === true,
+    };
+  }
+
+  async saveMeta(dir: string, meta: ProjectMeta, message: string): Promise<void> {
+    await writeMeta(dir, meta);
+    await new GitRepo(dir).commitAll(message);
+  }
+
+  async findProjects(root: string): Promise<string[]> {
+    let entries;
+    try {
+      entries = await readdir(root, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return entries
+      .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, META_FILE)))
+      .map((entry) => join(root, entry.name));
+  }
+
+  async history(dir: string, folder: string): Promise<StageVersion[]> {
+    return new GitRepo(dir).log(folder);
+  }
+
+  async restore(dir: string, folder: string, hash: string, message: string): Promise<void> {
+    const git = new GitRepo(dir);
+    await git.restorePath(hash, folder);
+    await git.commitAll(message);
+  }
+}
+
+async function writeMeta(dir: string, meta: ProjectMeta): Promise<void> {
+  const body = stringify({ id: meta.id, nome: meta.name, criadoEm: meta.createdAt, arquivado: meta.archived });
+  await writeFile(join(dir, META_FILE), `# Projeto do Lintel. O app relê este arquivo ao abrir o projeto.\n${body}`);
+}

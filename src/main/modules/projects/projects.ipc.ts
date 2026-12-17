@@ -1,0 +1,37 @@
+import { projectsChannels, STAGES, type CreateProjectInput, type StageId } from '../../../shared/contracts';
+import { expectString, type IpcRegistry } from '../../platform/ipc';
+import type { ProjectsDeps } from './ports';
+import { archiveProject } from './usecases/archive-project';
+import { createProject } from './usecases/create-project';
+import { listProjects } from './usecases/list-projects';
+import { listStageHistory } from './usecases/list-stage-history';
+import { openProject } from './usecases/open-project';
+import { renameProject } from './usecases/rename-project';
+import { restoreStageVersion } from './usecases/restore-stage-version';
+
+export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void {
+  ipc.handle(projectsChannels.list, () => listProjects(deps));
+  ipc.handle(projectsChannels.create, (_e, input) => createProject(deps, toCreateInput(input)));
+  ipc.handle(projectsChannels.open, (_e, id) => openProject(deps, expectString(id, 'id')));
+  ipc.handle(projectsChannels.rename, (_e, id, name) =>
+    renameProject(deps, expectString(id, 'id'), expectString(name, 'nome')),
+  );
+  ipc.handle(projectsChannels.archive, (_e, id) => archiveProject(deps, expectString(id, 'id')));
+  ipc.handle(projectsChannels.history, (_e, id, stage) =>
+    listStageHistory(deps, expectString(id, 'id'), toStage(stage)),
+  );
+  ipc.handle(projectsChannels.restore, (_e, id, stage, hash) =>
+    restoreStageVersion(deps, expectString(id, 'id'), toStage(stage), expectString(hash, 'versão')),
+  );
+}
+
+function toCreateInput(value: unknown): CreateProjectInput {
+  const { name, root } = (value ?? {}) as Record<string, unknown>;
+  return { name: expectString(name, 'nome'), ...(root === undefined ? {} : { root: expectString(root, 'pasta') }) };
+}
+
+function toStage(value: unknown): StageId {
+  const stage = STAGES.find((s) => s.id === value);
+  if (!stage) throw new TypeError(`Etapa desconhecida: ${String(value)}`);
+  return stage.id;
+}

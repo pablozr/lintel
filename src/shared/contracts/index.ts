@@ -1,8 +1,17 @@
 import type { AppApi } from './app.contract';
+import type { JobsApi } from './jobs.contract';
+import type { ProjectsApi } from './projects.contract';
+import type { SettingsApi } from './settings.contract';
 
 export * from './app.contract';
+export * from './jobs.contract';
+export * from './projects.contract';
+export * from './settings.contract';
 
 /** Tudo o que o renderer pode pedir ao main. Exposto pelo preload como `window.api`. */
 export interface LintelApi {
   app: AppApi;
+  projects: ProjectsApi;
+  settings: SettingsApi;
+  jobs: JobsApi;
 }
