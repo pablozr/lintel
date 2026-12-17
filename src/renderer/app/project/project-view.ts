@@ -1,13 +1,15 @@
-import { Component, computed, effect, type ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import type { StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { currentStage, dotClass, formatDate, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { StageChat } from './stage-chat';
 
 /** Projeto aberto: trilho das etapas na barra de título e a etapa escolhida com as versões dela. */
 @Component({
   selector: 'app-project-view',
+  imports: [StageChat],
   template: `
     @if (project(); as p) {
       <header class="barra">
@@ -50,19 +52,20 @@ import { Workspace } from '../core/workspace';
       </header>
 
       @if (stage(); as s) {
-        <section class="corpo">
-          <p class="label">{{ s.label }} · {{ statusLabel[s.status] }}</p>
-          <h2 class="doc-title">{{ s.label }}</h2>
-          <p class="texto">
-            Esta etapa ainda não começou. Quando ela rodar, os arquivos dela ficam em
-            <span class="mono">{{ p.dir }}\\{{ s.id }}</span> e cada versão aparece aqui embaixo.
-          </p>
-
-          <div class="versoes">
-            <p class="label">
-              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.history" /></svg>
-              Versões
+        <app-stage-chat [projectId]="p.id" [stage]="s.id" (finished)="loadVersions()">
+          <header class="cabeca">
+            <p class="label">{{ s.label }} · {{ statusLabel[s.status] }}</p>
+            <h2 class="doc-title">{{ s.label }}</h2>
+            <p class="texto">
+              Os arquivos desta etapa ficam em <span class="mono">{{ p.dir }}\\{{ s.id }}</span>.
             </p>
+          </header>
+
+          <details class="versoes">
+            <summary class="label">
+              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.history" /></svg>
+              Versões ({{ versions().length }})
+            </summary>
             @for (version of versions(); track version.hash; let first = $first) {
               <div class="versao" data-testid="stage-version">
                 <span class="mono hash">{{ version.hash.slice(0, 7) }}</span>
@@ -77,8 +80,8 @@ import { Workspace } from '../core/workspace';
             } @empty {
               <p class="caption">Nenhuma versão ainda.</p>
             }
-          </div>
-        </section>
+          </details>
+        </app-stage-chat>
       }
     }
   `,
@@ -88,6 +91,7 @@ import { Workspace } from '../core/workspace';
       flex-direction: column;
       flex: 1;
       min-width: 0;
+      min-height: 0;
       background: var(--surface);
     }
     .barra {
@@ -135,15 +139,8 @@ import { Workspace } from '../core/workspace';
     .espaco {
       flex: 1;
     }
-    .corpo {
-      width: 100%;
-      max-width: 720px;
-      margin: 0 auto;
-      padding: var(--space-8) var(--space-6);
-      overflow-y: auto;
-    }
     .doc-title {
-      margin: var(--space-2) 0 var(--space-3);
+      margin: var(--space-2) 0 var(--space-2);
       font-size: 20px;
       line-height: 26px;
       font-weight: 600;
@@ -153,10 +150,8 @@ import { Workspace } from '../core/workspace';
       margin: 0;
       color: var(--text-muted);
     }
-    .versoes {
-      margin-top: var(--space-8);
-    }
     .versoes .label {
+      cursor: pointer;
       display: flex;
       align-items: center;
       gap: var(--space-2);
@@ -203,6 +198,8 @@ export class ProjectView {
     const view = this.ws.view();
     return view.kind === 'projeto' ? this.project()?.stages.find((s) => s.id === view.stage) : undefined;
   });
+  /** Muda só quando troca o projeto ou a etapa, não quando o projeto é renomeado. */
+  private readonly stageKey = computed(() => `${this.project()?.id}/${this.stage()?.id}`);
   protected readonly current = computed(() => currentStage(this.project()?.stages ?? []));
   protected readonly currentIndex = computed(() => {
     const stages = this.project()?.stages ?? [];
@@ -212,12 +209,17 @@ export class ProjectView {
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
     effect(() => {
-      const project = this.project();
-      const stage = this.stage();
+      this.stageKey();
       this.versions.set([]);
-      if (project && stage)
-        void this.ws.run(async () => this.versions.set(await this.api.projects.history(project.id, stage.id)));
+      untracked(() => this.loadVersions());
     });
+  }
+
+  protected loadVersions(): void {
+    const project = this.project();
+    const stage = this.stage();
+    if (project && stage)
+      void this.ws.run(async () => this.versions.set(await this.api.projects.history(project.id, stage.id)));
   }
 
   protected async saveName(name: string): Promise<void> {
