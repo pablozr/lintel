@@ -37,7 +37,7 @@ interface RunRow {
   job_id: string | null;
 }
 
-type MessageMeta = Pick<ChatMessage, 'tools' | 'files' | 'diff' | 'commit' | 'thinking'>;
+type MessageMeta = Pick<ChatMessage, 'tools' | 'files' | 'diff' | 'commit' | 'thinking' | 'model'>;
 
 /** Mensagens, sessões e execuções nas tabelas `messages`, `sessions` e `runs`. */
 export class SqliteChatStore implements ChatStore {
@@ -55,7 +55,7 @@ export class SqliteChatStore implements ChatStore {
 
   addMessage(projectId: string, stage: StageId, message: NewMessage): ChatMessage {
     const id = randomUUID();
-    const meta: MessageMeta = { tools: message.tools, files: message.files, diff: message.diff, commit: message.commit, thinking: message.thinking };
+    const meta: MessageMeta = { tools: message.tools, files: message.files, diff: message.diff, commit: message.commit, thinking: message.thinking, model: message.model };
     this.db
       .prepare(
         'INSERT INTO messages (id, project_id, stage, run_id, role, provider, text, meta, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -139,6 +139,7 @@ function toMessage(row: MessageRow): ChatMessage {
     diff: meta.diff ?? null,
     commit: meta.commit ?? null,
     thinking: meta.thinking ?? null,
+    model: meta.model ?? null,
   };
 }
 

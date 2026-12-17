@@ -12,6 +12,7 @@ export async function cancelRun(deps: WorkflowDeps, runId: string): Promise<void
     deps.chat.addMessage(run.projectId, run.stage, {
       role: 'sistema',
       provider: run.provider,
+      model: run.model,
       text: 'Execução cancelada antes de começar.',
       runId: run.id,
       tools: [],

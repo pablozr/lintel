@@ -121,6 +121,8 @@ export interface ChatMessage {
   id: string;
   role: MessageRole;
   provider: ProviderId | null;
+  /** O modelo pedido ao provedor. Null: o padrão do CLI (e as mensagens de antes de gravarmos). */
+  model: string | null;
   text: string;
   createdAt: string;
   runId: string | null;
@@ -139,6 +141,7 @@ export interface RunSummary {
   id: string;
   state: RunState;
   provider: ProviderId;
+  model: string | null;
   skill: string;
   error: string | null;
 }

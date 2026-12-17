@@ -201,6 +201,7 @@ describe('runAgent', () => {
   });
 
   it('o modelo e o raciocínio escolhidos chegam ao provedor; sem escolha, vão null', async () => {
+    scripts.claude = () => [{ type: 'texto', text: 'Oi' }, done];
     await send('padrão');
     sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'fundo', provider: 'claude', skill: 'eco', model: 'opus', effort: 'max' });
     await runAgent(deps, queued.at(-1)!, context().ctx);
@@ -208,6 +209,8 @@ describe('runAgent', () => {
       [null, null],
       ['opus', 'max'],
     ]);
+    // A resposta guarda o modelo, para a conversa mostrar quem respondeu.
+    expect(messages().filter((m) => m.role === 'agente').map((m) => m.model)).toEqual([null, 'opus']);
   });
 
   it('trocar de skill na mesma sessão carrega a skill nova', async () => {

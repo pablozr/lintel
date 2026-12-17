@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, effect, type ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import type { ToolCall } from '../../../shared/contracts';
+import type { ProviderId, ToolCall } from '../../../shared/contracts';
 import { icons } from '../core/icons';
+import { providerIcons } from '../core/provider-icons';
 
 /** Em que pé a resposta está. `pronto` é uma mensagem gravada. */
 export type TurnPhase = 'na-fila' | 'pensando' | 'ferramentas' | 'escrevendo' | 'pronto';
@@ -34,8 +35,12 @@ const TOOL_VERBS: Record<string, string> = {
   selector: 'app-agent-turn',
   template: `
     <span class="quem">
-      <svg [class.pulsa]="live()" viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
-      {{ who() }}
+      @if (provider(); as id) {
+        <svg [class.pulsa]="live()" viewBox="0 0 24 24" [style.color]="providerIcons[id].color">
+          <path [attr.d]="providerIcons[id].path" [attr.fill-rule]="providerIcons[id].rule" />
+        </svg>
+      }
+      <span class="modelo" data-testid="turn-model">{{ label() }}</span>
       @if (phaseLabel()) {
         <span class="fase" data-testid="turn-phase">· {{ phaseLabel() }}</span>
       }
@@ -93,7 +98,11 @@ const TOOL_VERBS: Record<string, string> = {
     .quem svg {
       width: 14px;
       height: 14px;
-      fill: var(--accent);
+      flex: none;
+      fill: currentColor;
+    }
+    .modelo {
+      color: var(--text-muted);
     }
     .fase {
       margin-left: -4px;
@@ -280,7 +289,9 @@ const TOOL_VERBS: Record<string, string> = {
   `,
 })
 export class AgentTurn {
-  readonly who = input.required<string>();
+  readonly provider = input<ProviderId | null>(null);
+  /** O nome do modelo que respondeu. */
+  readonly label = input.required<string>();
   readonly phase = input<TurnPhase>('pronto');
   readonly thinking = input('');
   /** Tempo de raciocínio gravado. No stream, conta do `startedAt`. */
@@ -293,6 +304,7 @@ export class AgentTurn {
   readonly text = input('');
 
   protected readonly icons = icons;
+  protected readonly providerIcons = providerIcons;
   protected readonly live = computed(() => this.phase() !== 'pronto');
   protected readonly thinkingNow = computed(() => this.phase() === 'pensando');
   /** null: segue o automático (aberto enquanto o raciocínio chega, fechado depois). */

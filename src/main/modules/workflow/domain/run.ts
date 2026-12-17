@@ -30,7 +30,7 @@ export interface SessionRecord {
 export const ACTIVE_RUN_STATES: readonly RunState[] = ['na-fila', 'rodando'];
 
 export function toRunSummary(run: RunRecord): RunSummary {
-  return { id: run.id, state: run.state, provider: run.provider, skill: run.skill, error: run.error };
+  return { id: run.id, state: run.state, provider: run.provider, model: run.model, skill: run.skill, error: run.error };
 }
 
 export class ConsentRequired extends Error {}

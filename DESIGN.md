@@ -327,8 +327,8 @@ fazer.
 - **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à
   direita. Citações da transcrição viram chip mono com o timestamp e o falante,
   que leva ao trecho do áudio.
-- **Turno da IA:** cabeçalho em `caption` (provedor e o que está fazendo:
-  na fila, trabalhando nos arquivos, escrevendo). O raciocínio vem num bloco
+- **Turno da IA:** cabeçalho em `caption` (símbolo da empresa, o modelo e o
+  que está fazendo: na fila, trabalhando nos arquivos, escrevendo). O raciocínio vem num bloco
   "Pensando 4s" com brilho correndo pelas letras; o texto dele em `ui`
   `text-muted`, atrás de um filete `border` à esquerda, acompanha o fim e
   recolhe sozinho em "Pensou 6s" quando a resposta começa (clicar abre). As

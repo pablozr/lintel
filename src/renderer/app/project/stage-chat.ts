@@ -86,7 +86,8 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
             @case ('agente') {
               <div class="agente" data-testid="chat-agent">
                 <app-agent-turn
-                  [who]="providerLabel(message.provider) + ' · etapa ' + stageLabel()"
+                  [provider]="message.provider"
+                  [label]="modelLabel(message.provider, message.model)"
                   [thinking]="message.thinking?.text ?? ''"
                   [thinkingMs]="message.thinking?.ms ?? null"
                   [tools]="message.tools"
@@ -117,7 +118,8 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
         @if (thread()?.activeRun; as run) {
           <div class="agente" data-testid="chat-stream">
             <app-agent-turn
-              [who]="providerLabel(run.provider)"
+              [provider]="run.provider"
+              [label]="modelLabel(run.provider, run.model)"
               [phase]="streamPhase()"
               [thinking]="draft()?.thinking ?? ''"
               [startedAt]="draft()?.startedAt ?? null"
@@ -455,6 +457,11 @@ export class StageChat {
       });
     });
 
+    // Os nomes dos modelos na conversa vêm da lista de cada provedor que respondeu.
+    effect(() => {
+      for (const m of this.thread()?.messages ?? []) if (m.provider) void this.models.load(m.provider);
+    });
+
     effect(() => {
       this.thread();
       this.draft();
@@ -479,6 +486,14 @@ export class StageChat {
     const el = this.entrada().nativeElement;
     el.value = ask;
     el.focus();
+  }
+
+  /** O nome do modelo, como no chip do composer. Antes da lista chegar, o nome do provedor. */
+  protected modelLabel(provider: ProviderId | null, model: string | null): string {
+    const id = provider ?? 'claude';
+    const option = this.models.option(id, model);
+    if (model === null) return option?.description || this.providerLabel(id);
+    return option?.label ?? model;
   }
 
   protected providerLabel(id: ProviderId | null): string {

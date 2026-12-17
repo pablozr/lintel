@@ -188,6 +188,7 @@ class RunThread {
   private add(message: Partial<NewMessage> & Pick<NewMessage, 'role' | 'text'>): void {
     this.deps.chat.addMessage(this.run.projectId, this.run.stage, {
       provider: this.run.provider,
+      model: this.run.model,
       runId: this.run.id,
       tools: [],
       files: [],
