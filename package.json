@@ -1,0 +1,57 @@
+{
+  "name": "lintel",
+  "productName": "Lintel",
+  "version": "0.0.1",
+  "description": "Grava reuniões, transcreve localmente e leva o projeto da ata às ADRs com agentes de IA e portões humanos.",
+  "author": "pablozr",
+  "license": "MIT",
+  "private": true,
+  "main": "dist/main/main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pablozr/lintel.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "ng build && node scripts/build-main.mjs",
+    "build:main": "node scripts/build-main.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "dist": "npm run build && electron-builder --win nsis --publish never",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint .",
+    "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
+    "test": "vitest run",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/common": "^22.3.3",
+    "@angular/compiler": "^22.3.3",
+    "@angular/compiler-cli": "^22.3.3",
+    "@angular/core": "^22.3.3",
+    "@angular/platform-browser": "^22.3.3",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "dependency-cruiser": "^18.9.1",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.9.1",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "electron@45.8.1": true
+  }
+}
