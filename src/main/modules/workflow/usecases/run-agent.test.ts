@@ -166,6 +166,31 @@ describe('runAgent', () => {
     expect(await log()).not.toContain(manualEditsCommitMessage);
   });
 
+  it('junta o raciocínio em stream e grava na mensagem com o tempo até o último pedaço', async () => {
+    let tick = 0;
+    deps.clock = { now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, tick++)).toISOString() };
+    scripts.claude = () => [
+      { type: 'pensamento', text: 'Ler a pasta' },
+      { type: 'pensamento', text: ' primeiro.' },
+      { type: 'texto', text: 'Pronto.' },
+      done,
+    ];
+    await send('pense');
+
+    const answer = messages().find((m) => m.role === 'agente')!;
+    expect(answer.thinking).toEqual({ text: 'Ler a pasta primeiro.', ms: 2000 });
+    expect(events.filter((e) => e.event.type === 'pensamento').map((e) => e.event)).toEqual([
+      { type: 'pensamento', text: 'Ler a pasta' },
+      { type: 'pensamento', text: ' primeiro.' },
+    ]);
+  });
+
+  it('sem raciocínio, a mensagem fica sem ele', async () => {
+    scripts.claude = () => [{ type: 'texto', text: 'Oi' }, done];
+    await send('oi');
+    expect(messages().find((m) => m.role === 'agente')!.thinking).toBeNull();
+  });
+
   it('a segunda mensagem continua a mesma sessão do provedor', async () => {
     await send('primeira');
     await send('segunda');

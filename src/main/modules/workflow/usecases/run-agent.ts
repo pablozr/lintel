@@ -1,4 +1,4 @@
-import type { ChatMessage, RunEventKind, RunState, ToolCall } from '../../../../shared/contracts';
+import type { ChatMessage, RunEventKind, RunState, Thinking, ToolCall } from '../../../../shared/contracts';
 import { buildHandoff } from '../domain/handoff';
 import {
   ACTIVE_RUN_STATES,
@@ -75,6 +75,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
           }
           ctx.save({ providerSession: event.session }, 0.5);
         } else if (event.type === 'texto') thread.text(event.text);
+        else if (event.type === 'pensamento') thread.think(event.text);
         else if (event.type === 'ferramenta') thread.tool(event.tool);
         else if (event.type === 'arquivo-alterado') thread.emit({ type: 'arquivo-alterado', path: event.path });
         else if (event.type === 'bloqueado') blocked.add(normalizePath(event.path));
@@ -120,6 +121,9 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 /** Junta o que a execução produziu e grava no chat no fim. */
 class RunThread {
   private answer = '';
+  private thought = '';
+  private startedAt = 0;
+  private thoughtMs = 0;
   private readonly tools: ToolCall[] = [];
   private result: Pick<ChatMessage, 'files' | 'diff' | 'commit'> = { files: [], diff: null, commit: null };
 
@@ -134,12 +138,19 @@ class RunThread {
 
   setState(state: RunState, error: string | null = null): void {
     this.deps.chat.updateRun(this.run.id, { state, error });
+    if (state === 'rodando') this.startedAt = this.now();
     this.emit({ type: 'estado', state });
   }
 
   text(chunk: string): void {
     this.answer += chunk;
     this.emit({ type: 'texto', text: chunk });
+  }
+
+  think(chunk: string): void {
+    this.thought += chunk;
+    this.thoughtMs = this.now() - this.startedAt;
+    this.emit({ type: 'pensamento', text: chunk });
   }
 
   tool(tool: ToolCall): void {
@@ -154,8 +165,8 @@ class RunThread {
 
   /** Grava a resposta, o aviso ou o erro e fecha a execução. */
   finish(state: Exclude<RunState, 'na-fila' | 'rodando'>, error: string | null = null, notice?: string): void {
-    if (this.answer.trim() || this.tools.length || this.result.files.length)
-      this.add({ role: 'agente', text: this.answer.trim(), tools: this.tools, ...this.result });
+    if (this.answer.trim() || this.thought.trim() || this.tools.length || this.result.files.length)
+      this.add({ role: 'agente', text: this.answer.trim(), tools: this.tools, ...this.result, thinking: this.thinking() });
     if (notice) this.add({ role: 'sistema', text: notice });
     if (error) {
       this.add({ role: 'erro', text: error });
@@ -163,6 +174,15 @@ class RunThread {
     }
     this.setState(state, error);
     if (state === 'pronto') this.emit({ type: 'fim' });
+  }
+
+  private thinking(): Thinking | null {
+    const text = this.thought.trim();
+    return text ? { text, ms: Math.max(0, this.thoughtMs) } : null;
+  }
+
+  private now(): number {
+    return Date.parse(this.deps.clock.now());
   }
 
   private add(message: Partial<NewMessage> & Pick<NewMessage, 'role' | 'text'>): void {
@@ -173,6 +193,7 @@ class RunThread {
       files: [],
       diff: null,
       commit: null,
+      thinking: null,
       ...message,
     });
   }

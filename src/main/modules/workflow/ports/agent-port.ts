@@ -33,6 +33,8 @@ export type AgentEvent =
   | { type: 'sessao'; session: string }
   /** Um pedaço da resposta. Os pedaços se somam. */
   | { type: 'texto'; text: string }
+  /** Um pedaço do raciocínio do modelo (o resumo que o provedor mostra). Os pedaços se somam. */
+  | { type: 'pensamento'; text: string }
   | { type: 'ferramenta'; tool: ToolCall }
   | { type: 'arquivo-alterado'; path: string }
   /** O provedor barrou uma escrita fora do escopo (primeira camada da ADR-0020). */

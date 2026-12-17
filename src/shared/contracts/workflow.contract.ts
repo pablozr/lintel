@@ -110,6 +110,13 @@ export interface ToolCall {
   ok: boolean;
 }
 
+/** O raciocínio que o provedor mostrou antes de responder. */
+export interface Thinking {
+  text: string;
+  /** Do começo da execução ao último pedaço de raciocínio. */
+  ms: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: MessageRole;
@@ -123,6 +130,7 @@ export interface ChatMessage {
   /** O diff do que entrou no commit, mostrado inline. */
   diff: string | null;
   commit: string | null;
+  thinking: Thinking | null;
 }
 
 export type RunState = 'na-fila' | 'rodando' | 'pronto' | 'erro' | 'cancelado';
@@ -161,6 +169,7 @@ export interface SendMessageInput {
 export type RunEventKind =
   | { type: 'estado'; state: RunState }
   | { type: 'texto'; text: string }
+  | { type: 'pensamento'; text: string }
   | { type: 'ferramenta'; tool: ToolCall }
   | { type: 'arquivo-alterado'; path: string }
   | { type: 'fim' }

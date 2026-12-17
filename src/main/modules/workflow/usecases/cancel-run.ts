@@ -18,6 +18,7 @@ export async function cancelRun(deps: WorkflowDeps, runId: string): Promise<void
       files: [],
       diff: null,
       commit: null,
+      thinking: null,
     });
     deps.emit({ runId: run.id, projectId: run.projectId, stage: run.stage, event: { type: 'estado', state: 'cancelado' } });
   }

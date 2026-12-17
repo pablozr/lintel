@@ -159,6 +159,7 @@ export function mapCodexEvent(event: ThreadEvent, cwd: string): AgentEvent[] {
 
   const item = event.item;
   if (item.type === 'agent_message') return [{ type: 'texto', text: `${item.text}\n\n` }];
+  if (item.type === 'reasoning') return item.text.trim() ? [{ type: 'pensamento', text: `${item.text.trim()}\n\n` }] : [];
   if (item.type === 'file_change') {
     const ok = item.status === 'completed';
     return item.changes.flatMap((change): AgentEvent[] => {

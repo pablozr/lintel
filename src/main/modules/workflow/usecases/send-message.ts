@@ -43,5 +43,5 @@ export function sendMessage(deps: WorkflowDeps, input: SendMessageInput): Thread
 }
 
 function message(role: 'voce' | 'sistema', provider: SendMessageInput['provider'], text: string, runId: string) {
-  return { role, provider, text, runId, tools: [], files: [], diff: null, commit: null };
+  return { role, provider, text, runId, tools: [], files: [], diff: null, commit: null, thinking: null };
 }

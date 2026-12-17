@@ -143,6 +143,7 @@ export interface OpencodeEvent {
 /** Traduz os eventos de `opencode serve` desta sessão em `AgentEvent`. */
 export class OpencodeEventMapper {
   private readonly tools = new Map<string, { name: string; detail: string }>();
+  private thought = false;
 
   constructor(
     private readonly sessionID: string,
@@ -156,6 +157,12 @@ export class OpencodeEventMapper {
     switch (event.type) {
       case 'session.text.delta':
         return typeof data.delta === 'string' ? [{ type: 'texto', text: data.delta }] : [];
+      case 'session.reasoning.started':
+        return this.thought ? [{ type: 'pensamento', text: '\n\n' }] : [];
+      case 'session.reasoning.delta':
+        if (typeof data.delta !== 'string' || !data.delta) return [];
+        this.thought = true;
+        return [{ type: 'pensamento', text: data.delta }];
       case 'session.tool.input.started':
         this.tools.set(id, { name: String(data.name ?? 'ferramenta'), detail: '' });
         return [];

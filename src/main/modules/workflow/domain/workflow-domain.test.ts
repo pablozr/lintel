@@ -34,6 +34,7 @@ describe('buildHandoff', () => {
     files: [],
     diff: null,
     commit: null,
+    thinking: null,
   });
 
   it('leva a conversa, os arquivos da etapa e o último pedido', () => {

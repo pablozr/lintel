@@ -52,6 +52,25 @@ describe('ClaudeEventMapper', () => {
     ]);
   });
 
+  it('traduz o raciocínio em stream, com parágrafo entre blocos', () => {
+    const mapper = new ClaudeEventMapper(cwd);
+    const stream = (event: object, parent: string | null = null) => claude({ type: 'stream_event', parent_tool_use_id: parent, event });
+    const events = [
+      stream({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }),
+      stream({ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'Ler a ata' } }),
+      stream({ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'do subagente' } }, 'sub'),
+      stream({ type: 'content_block_delta', delta: { type: 'signature_delta', signature: 'x' } }),
+      stream({ type: 'content_block_start', index: 1, content_block: { type: 'thinking', thinking: '' } }),
+      stream({ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'Escrever.' } }),
+    ].flatMap((m) => mapper.map(m));
+
+    expect(events).toEqual([
+      { type: 'pensamento', text: 'Ler a ata' },
+      { type: 'pensamento', text: '\n\n' },
+      { type: 'pensamento', text: 'Escrever.' },
+    ]);
+  });
+
   it('um resultado com erro vira erro', () => {
     const mapper = new ClaudeEventMapper(cwd);
     expect(mapper.map(claude({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key' }))).toEqual([
@@ -64,6 +83,10 @@ describe('ClaudeEventMapper', () => {
 describe('mapCodexEvent', () => {
   it('traduz thread, mensagem, mudança de arquivo, comando e falha', () => {
     expect(mapCodexEvent({ type: 'thread.started', thread_id: 't1' }, cwd)).toEqual([{ type: 'sessao', session: 't1' }]);
+    expect(mapCodexEvent({ type: 'item.completed', item: { id: 'r', type: 'reasoning', text: '**Lendo** a pasta\n' } }, cwd)).toEqual([
+      { type: 'pensamento', text: '**Lendo** a pasta\n\n' },
+    ]);
+    expect(mapCodexEvent({ type: 'item.completed', item: { id: 'r', type: 'reasoning', text: '  ' } }, cwd)).toEqual([]);
     expect(mapCodexEvent({ type: 'item.completed', item: { id: 'i', type: 'agent_message', text: 'Pronto.' } }, cwd)).toEqual([
       { type: 'texto', text: 'Pronto.\n\n' },
     ]);
@@ -111,6 +134,10 @@ describe('OpencodeEventMapper', () => {
     const mapper = new OpencodeEventMapper('s1', cwd);
     const events = [
       { type: 'session.text.delta', data: { sessionID: 'outra', delta: 'não é minha' } },
+      { type: 'session.reasoning.started', data: { sessionID: 's1' } },
+      { type: 'session.reasoning.delta', data: { sessionID: 's1', delta: 'Pensar' } },
+      { type: 'session.reasoning.started', data: { sessionID: 's1' } },
+      { type: 'session.reasoning.delta', data: { sessionID: 's1', delta: 'mais' } },
       { type: 'session.text.delta', data: { sessionID: 's1', delta: 'Escrevendo' } },
       { type: 'session.tool.input.started', data: { sessionID: 's1', id: 'a', name: 'write' } },
       { type: 'session.tool.called', data: { sessionID: 's1', id: 'a', input: { path: 'C:/Projetos/portal/ata/eco.md' } } },
@@ -122,6 +149,9 @@ describe('OpencodeEventMapper', () => {
     ].flatMap((e) => mapper.map(e));
 
     expect(events).toEqual([
+      { type: 'pensamento', text: 'Pensar' },
+      { type: 'pensamento', text: '\n\n' },
+      { type: 'pensamento', text: 'mais' },
       { type: 'texto', text: 'Escrevendo' },
       { type: 'ferramenta', tool: { name: 'write', detail: 'ata/eco.md', ok: true } },
       { type: 'arquivo-alterado', path: 'ata/eco.md' },

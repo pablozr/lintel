@@ -16,17 +16,27 @@ interface PendingTool {
  */
 export class ClaudeEventMapper {
   private readonly pending = new Map<string, PendingTool>();
+  private thought = false;
 
   constructor(private readonly cwd: string) {}
 
   map(message: SDKMessage): AgentEvent[] {
     if (message.type === 'system' && message.subtype === 'init') return [{ type: 'sessao', session: message.session_id }];
 
-    // Só o texto do agente principal: subagentes têm parent_tool_use_id.
+    // Só o texto e o raciocínio do agente principal: subagentes têm parent_tool_use_id.
     if (message.type === 'stream_event') {
       const event = message.event;
-      if (message.parent_tool_use_id || event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') return [];
-      return [{ type: 'texto', text: event.delta.text }];
+      if (message.parent_tool_use_id) return [];
+      // Cada bloco de raciocínio novo vira um parágrafo novo.
+      if (event.type === 'content_block_start' && event.content_block.type === 'thinking' && this.thought)
+        return [{ type: 'pensamento', text: '\n\n' }];
+      if (event.type !== 'content_block_delta') return [];
+      if (event.delta.type === 'text_delta') return [{ type: 'texto', text: event.delta.text }];
+      if (event.delta.type === 'thinking_delta' && event.delta.thinking) {
+        this.thought = true;
+        return [{ type: 'pensamento', text: event.delta.thinking }];
+      }
+      return [];
     }
 
     if (message.type === 'assistant') {

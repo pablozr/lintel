@@ -54,6 +54,8 @@ export class ClaudeAgent implements AgentPort {
         settingSources: ['project'],
         strictMcpConfig: true,
         includePartialMessages: true,
+        // Os modelos novos omitem o texto do raciocínio por padrão; o resumo é o que a tela mostra.
+        extraArgs: { 'thinking-display': 'summarized' },
         canUseTool,
         env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'lintel' },
       },
