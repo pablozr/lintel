@@ -1,0 +1,75 @@
+import { computed, inject, Injectable, signal } from '@angular/core';
+import type { ProjectSummary, StageId } from '../../../shared/contracts';
+import { LINTEL_API } from './api';
+import { currentStage, errorMessage } from './format';
+
+export type View = { kind: 'inicio' } | { kind: 'novo' } | { kind: 'configuracoes' } | { kind: 'projeto'; id: string; stage: StageId };
+
+/** Estado da tela: a lista de projetos e o que está aberto. */
+@Injectable({ providedIn: 'root' })
+export class Workspace {
+  private readonly api = inject(LINTEL_API);
+
+  readonly projects = signal<ProjectSummary[]>([]);
+  readonly view = signal<View>({ kind: 'inicio' });
+  readonly error = signal<string | null>(null);
+
+  readonly active = computed(() => this.projects().filter((p) => !p.archived));
+  readonly archived = computed(() => this.projects().filter((p) => p.archived));
+  readonly openProject = computed(() => {
+    const view = this.view();
+    return view.kind === 'projeto' ? this.projects().find((p) => p.id === view.id) : undefined;
+  });
+
+  async load(): Promise<void> {
+    await this.run(async () => this.projects.set(await this.api.projects.list()));
+  }
+
+  async open(id: string, stage?: StageId): Promise<void> {
+    await this.run(async () => {
+      const project = await this.api.projects.open(id);
+      this.replace(project);
+      this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
+    });
+  }
+
+  async create(name: string, root: string): Promise<boolean> {
+    return this.run(async () => {
+      const project = await this.api.projects.create({ name, root });
+      this.projects.update((list) => [...list, project]);
+      await this.open(project.id);
+    });
+  }
+
+  async rename(id: string, name: string): Promise<boolean> {
+    return this.run(async () => this.replace(await this.api.projects.rename(id, name)));
+  }
+
+  async archive(id: string): Promise<boolean> {
+    return this.run(async () => {
+      this.replace(await this.api.projects.archive(id));
+      this.view.set({ kind: 'inicio' });
+    });
+  }
+
+  show(view: View): void {
+    this.error.set(null);
+    this.view.set(view);
+  }
+
+  /** Roda a ação e mostra o erro na tela em vez de deixar a promessa rejeitar. */
+  async run(action: () => Promise<unknown>): Promise<boolean> {
+    this.error.set(null);
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      this.error.set(errorMessage(error));
+      return false;
+    }
+  }
+
+  private replace(project: ProjectSummary): void {
+    this.projects.update((list) => list.map((p) => (p.id === project.id ? project : p)));
+  }
+}

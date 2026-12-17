@@ -1,18 +1,79 @@
 import { Component, inject, signal } from '@angular/core';
 import { LINTEL_API } from './core/api';
+import { icons } from './core/icons';
+import { Workspace } from './core/workspace';
+import { NewProject } from './project/new-project';
+import { ProjectView } from './project/project-view';
+import { SettingsView } from './settings/settings-view';
+import { Sidebar } from './shell/sidebar';
+
+const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
 @Component({
   selector: 'app-root',
+  imports: [Sidebar, ProjectView, NewProject, SettingsView],
   template: `
-    <main class="welcome">
-      <h1 class="wordmark">Lintel</h1>
-      <p class="tagline">Da reunião ao roadmap, com você aprovando cada passo.</p>
-      <p class="version">versão <span data-testid="app-version">{{ version() }}</span></p>
-    </main>
+    @if (gitMissing()) {
+      <div class="aviso" role="alert" data-testid="git-missing">
+        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
+        O git não foi encontrado. O Lintel usa o git para guardar as versões de cada projeto.
+        <a [href]="gitDownload" target="_blank" rel="noopener">Instalar o Git for Windows</a>
+      </div>
+    }
+    <div class="janela">
+      <app-sidebar [version]="version()" />
+      @switch (ws.view().kind) {
+        @case ('projeto') {
+          <app-project-view />
+        }
+        @case ('novo') {
+          <app-new-project />
+        }
+        @case ('configuracoes') {
+          <app-settings-view />
+        }
+        @default {
+          <main class="inicio">
+            <h1 class="wordmark">Lintel</h1>
+            <p class="tagline">Da reunião ao roadmap, com você aprovando cada passo.</p>
+            <button class="btn btn-primary" (click)="ws.show({ kind: 'novo' })">Criar projeto</button>
+            @if (ws.error(); as error) {
+              <p class="erro">{{ error }}</p>
+            }
+          </main>
+        }
+      }
+    </div>
   `,
   styles: `
-    .welcome {
-      min-height: 100vh;
+    :host {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .aviso {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-2) var(--space-4);
+      font: var(--font-ui);
+      color: var(--text);
+      background: var(--surface);
+      border-bottom: 1px solid var(--warning);
+    }
+    .aviso .icon {
+      color: var(--warning);
+    }
+    .aviso a {
+      color: var(--text);
+    }
+    .janela {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    .inicio {
+      flex: 1;
       display: grid;
       place-content: center;
       justify-items: center;
@@ -27,25 +88,22 @@ import { LINTEL_API } from './core/api';
       letter-spacing: -0.055em;
     }
     .tagline {
-      margin: 0;
+      margin: 0 0 var(--space-3);
       color: var(--text-muted);
-    }
-    .version {
-      margin: 0;
-      font: var(--font-caption);
-      color: var(--text-subtle);
-    }
-    .version span {
-      font-family: var(--font-mono);
-      color: var(--accent-ink);
     }
   `,
 })
 export class App {
   private readonly api = inject(LINTEL_API);
+  protected readonly ws = inject(Workspace);
+  protected readonly icons = icons;
+  protected readonly gitDownload = GIT_DOWNLOAD;
   protected readonly version = signal('');
+  protected readonly gitMissing = signal(false);
 
   constructor() {
     void this.api.app.version().then((v) => this.version.set(v));
+    void this.api.app.prerequisites().then((p) => this.gitMissing.set(p.git === null));
+    void this.ws.load();
   }
 }
