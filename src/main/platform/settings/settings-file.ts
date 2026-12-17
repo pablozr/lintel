@@ -1,11 +1,17 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { PROVIDERS, STAGES, type ProviderId, type WorkflowSettings } from '../../../shared/contracts';
 
 export interface AppSettings {
   /** Onde os projetos novos são criados. */
   defaultRoot: string;
   /** Toda pasta-raiz já usada. É por elas que o índice se reconstrói (ADR-0008). */
   knownRoots: string[];
+  /** Provedor de IA usado quando a etapa não tem um próprio (ADR-0006). */
+  defaultProvider: ProviderId;
+  stageProviders: WorkflowSettings['stageProviders'];
+  /** Aceites do aviso de dados por provedor, com data e versão do texto (ADR-0017). */
+  consents: Partial<Record<ProviderId, { acceptedAt: string; version: number }>>;
 }
 
 /**
@@ -22,7 +28,7 @@ export class SettingsFile {
 
   get(): AppSettings {
     if (!this.cache) this.cache = { ...this.defaults, ...this.readFile() };
-    return { ...this.cache, knownRoots: [...this.cache.knownRoots] };
+    return structuredClone(this.cache);
   }
 
   update(patch: Partial<AppSettings>): AppSettings {
@@ -39,13 +45,41 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots } = parsed as Record<string, unknown>;
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents } = parsed as Partial<
+        Record<keyof AppSettings, unknown>
+      >;
       return {
         ...(typeof defaultRoot === 'string' && defaultRoot ? { defaultRoot } : {}),
         ...(Array.isArray(knownRoots) ? { knownRoots: knownRoots.filter((r) => typeof r === 'string') } : {}),
+        ...(isProvider(defaultProvider) ? { defaultProvider } : {}),
+        stageProviders: readStageProviders(stageProviders),
+        consents: readConsents(consents),
       };
     } catch {
       return {};
     }
   }
+}
+
+const isProvider = (value: unknown): value is ProviderId => PROVIDERS.some((p) => p.id === value);
+const asObject = (value: unknown) => (value && typeof value === 'object' ? (value as Record<string, unknown>) : {});
+
+function readStageProviders(value: unknown): AppSettings['stageProviders'] {
+  const raw = asObject(value);
+  const result: AppSettings['stageProviders'] = {};
+  for (const { id } of STAGES) {
+    const provider = raw[id];
+    if (isProvider(provider)) result[id] = provider;
+  }
+  return result;
+}
+
+function readConsents(value: unknown): AppSettings['consents'] {
+  const raw = asObject(value);
+  const result: AppSettings['consents'] = {};
+  for (const { id } of PROVIDERS) {
+    const { acceptedAt, version } = asObject(raw[id]);
+    if (typeof acceptedAt === 'string' && typeof version === 'number') result[id] = { acceptedAt, version };
+  }
+  return result;
 }

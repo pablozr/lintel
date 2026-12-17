@@ -1,0 +1,42 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { GitRepo } from '../../../platform/git';
+import type { ProjectWorkspace } from '../ports';
+
+export class GitWorkspace implements ProjectWorkspace {
+  async changedFiles(dir: string): Promise<string[]> {
+    return [...new Set((await new GitRepo(dir).changes()).map((change) => change.path))];
+  }
+
+  discard(dir: string, paths: readonly string[]): Promise<void> {
+    return paths.length ? new GitRepo(dir).discard(paths) : Promise.resolve();
+  }
+
+  stage(dir: string, paths: readonly string[]): Promise<string> {
+    return new GitRepo(dir).stage(paths);
+  }
+
+  commitStaged(dir: string, message: string): Promise<string | null> {
+    return new GitRepo(dir).commitStaged(message);
+  }
+
+  commitAll(dir: string, message: string): Promise<string | null> {
+    return new GitRepo(dir).commitAll(message);
+  }
+
+  listFiles(dir: string, folders: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).listFiles(folders);
+  }
+
+  /** Acrescenta os padrões ao `.git/info/exclude`, que vale só nesta cópia do repositório. */
+  async ignoreLocally(dir: string, patterns: readonly string[]): Promise<void> {
+    const file = join(dir, '.git', 'info', 'exclude');
+    const current = await readFile(file, 'utf8').catch(() => '');
+    const lines = new Set(current.split(/\r?\n/));
+    const missing = patterns.map((p) => `/${p}`).filter((p) => !lines.has(p));
+    if (!missing.length) return;
+    await mkdir(dirname(file), { recursive: true });
+    const prefix = current && !current.endsWith('\n') ? '\n' : '';
+    await writeFile(file, `${current}${prefix}# Pastas dos provedores de IA (Lintel)\n${missing.join('\n')}\n`);
+  }
+}

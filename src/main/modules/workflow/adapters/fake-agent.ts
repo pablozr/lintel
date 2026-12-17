@@ -1,0 +1,46 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { ProviderId } from '../../../../shared/contracts';
+import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+
+/** Um passo do roteiro do falso: emitir um evento, escrever um arquivo ou esperar o cancelamento. */
+export type FakeStep = AgentEvent | { type: 'escrever'; path: string; content: string } | { type: 'esperar-cancelar' };
+
+/**
+ * Provedor de mentira para os testes: segue um roteiro e escreve de verdade na pasta.
+ * Não aplica escopo, como o Codex: quem barra é a conferência do diff.
+ */
+export class FakeAgent implements AgentPort {
+  readonly runs: AgentRunInput[] = [];
+  private sessions = 0;
+
+  constructor(
+    readonly provider: ProviderId,
+    private readonly script: (input: AgentRunInput) => FakeStep[],
+    private readonly login: LoginCheck = { installed: true, loggedIn: true, mode: 'assinatura', detail: 'falso' },
+  ) {}
+
+  async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    this.runs.push(input);
+    yield { type: 'sessao', session: input.resume ?? `${this.provider}-${++this.sessions}` };
+    for (const step of this.script(input)) {
+      if (input.signal.aborted) return;
+      if (step.type === 'escrever') {
+        const file = join(input.cwd, step.path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, step.content);
+        yield { type: 'arquivo-alterado', path: step.path };
+      } else if (step.type === 'esperar-cancelar') {
+        await new Promise<void>((resolve) => {
+          if (input.signal.aborted) resolve();
+          else input.signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        return;
+      } else yield step;
+    }
+  }
+
+  async checkLogin(): Promise<LoginCheck> {
+    return this.login;
+  }
+}

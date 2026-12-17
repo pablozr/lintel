@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { workflowChannels, type RunEvent } from '../../shared/contracts';
 import {
   GitProjectStore,
   rebuildIndex,
@@ -8,9 +9,22 @@ import {
   SqliteProjectIndex,
   type ProjectsDeps,
 } from '../modules/projects';
+import {
+  AGENT_JOB,
+  ClaudeAgent,
+  CodexAgent,
+  GitWorkspace,
+  OpencodeAgent,
+  registerWorkflowIpc,
+  runAgent,
+  SkillFiles,
+  SqliteChatStore,
+  type RunCheckpoint,
+  type WorkflowDeps,
+} from '../modules/workflow';
 import { openDatabase, type Database } from '../platform/db';
 import { gitVersion } from '../platform/git';
-import { COUNT_JOB, countJob, SqliteJobQueue } from '../platform/jobs';
+import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
@@ -21,6 +35,7 @@ export interface Services {
   settings: SettingsFile;
   projects: ProjectsDeps;
   jobs: SqliteJobQueue;
+  workflow: WorkflowDeps;
 }
 
 export interface ServicesOptions {
@@ -35,6 +50,9 @@ export function createServices(options: ServicesOptions = {}): Services {
   const settings = new SettingsFile(join(userData, 'settings.json'), {
     defaultRoot: join(app.getPath('documents'), 'Lintel'),
     knownRoots: [],
+    defaultProvider: 'claude',
+    stageProviders: {},
+    consents: {},
   });
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
@@ -50,8 +68,40 @@ export function createServices(options: ServicesOptions = {}): Services {
     clock: { now: () => new Date().toISOString() },
     ids: { newId: () => randomUUID() },
   };
-  const jobs = new SqliteJobQueue(db, { [COUNT_JOB]: countJob(options.onCountStep) });
-  return { db, settings, projects, jobs };
+  const jobs: SqliteJobQueue = new SqliteJobQueue(db, {
+    [COUNT_JOB]: countJob(options.onCountStep),
+    [AGENT_JOB]: (input: { runId: string }, ctx: JobContext<RunCheckpoint>) => runAgent(workflow, input.runId, ctx),
+  });
+  const workflow: WorkflowDeps = {
+    agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
+    chat: new SqliteChatStore(db),
+    workspace: new GitWorkspace(),
+    projectDir: (projectId) => {
+      const project = projects.index.get(projectId);
+      if (!project) throw new Error(`Projeto não encontrado: ${projectId}`);
+      return project.dir;
+    },
+    // O build copia as skills para dist/main/skills, ao lado do main.js.
+    skills: new SkillFiles(join(__dirname, 'skills')),
+    prefs: {
+      get: () => {
+        const { defaultProvider, stageProviders } = settings.get();
+        return { defaultProvider, stageProviders };
+      },
+      set: (next) => settings.update(next),
+      consents: () => settings.get().consents,
+      acceptConsent: (provider, record) => settings.update({ consents: { ...settings.get().consents, [provider]: record } }),
+    },
+    queue: {
+      enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
+      cancel: (jobId) => jobs.cancelJob(jobId),
+    },
+    emit: (event: RunEvent) => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(workflowChannels.event, event);
+    },
+    clock: { now: () => new Date().toISOString() },
+  };
+  return { db, settings, projects, jobs, workflow };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
@@ -73,6 +123,7 @@ export function registerIpc(services: Services): void {
     },
   });
   registerJobsIpc(ipcMain, services.jobs);
+  registerWorkflowIpc(ipcMain, services.workflow);
 }
 
 /**

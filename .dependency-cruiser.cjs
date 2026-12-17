@@ -11,7 +11,7 @@ module.exports = {
       from: { path: `${modules}[^/]+/(domain|usecases)/` },
       to: {
         path: [
-          '(^|/)node_modules/(electron|better-sqlite3|simple-git|sherpa-onnx[^/]*|@anthropic-ai|@openai|@opencode-ai)/',
+          '(^|/)node_modules/(electron|better-sqlite3|simple-git|sherpa-onnx[^/]*|@anthropic-ai|@openai|@opencode)/',
           '^(node:)?(fs|fs/promises|child_process|sqlite)$',
         ],
       },

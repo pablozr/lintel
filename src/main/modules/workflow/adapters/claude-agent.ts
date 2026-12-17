@@ -1,0 +1,86 @@
+import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
+import { isInScope, toProjectPath } from '../domain/write-scope';
+import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+import { ClaudeEventMapper, WRITE_TOOLS } from './claude-events';
+import { findExecutable, runCommand } from './executables';
+import { installSkill, scopeNote } from './skill-files';
+
+/** Ler, buscar, escrever e a própria skill. Sem shell nem rede nesta fase. */
+const TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Skill', 'TodoWrite'];
+
+/** Claude Code pelo Claude Agent SDK, com o CLI que a pessoa já instalou e logou (ADR-0006, ADR-0025). */
+export class ClaudeAgent implements AgentPort {
+  readonly provider = 'claude' as const;
+
+  async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    const exe = await findExecutable('claude');
+    if (!exe) return yield { type: 'erro', message: 'O Claude Code não está instalado. Veja os comandos em Configurações.' };
+    installSkill(input.skill, input.cwd, '.claude/skills');
+    const { query } = await import('@anthropic-ai/claude-agent-sdk');
+
+    const abort = new AbortController();
+    if (input.signal.aborted) abort.abort();
+    input.signal.addEventListener('abort', () => abort.abort(), { once: true });
+
+    // Primeira camada do escopo (ADR-0020): o Claude pergunta antes de escrever, e a gente responde.
+    const blocked: string[] = [];
+    const canUseTool: CanUseTool = async (name, toolInput) => {
+      if (!WRITE_TOOLS.has(name)) return { behavior: 'allow', updatedInput: toolInput };
+      const target = toolInput['file_path'] ?? toolInput['notebook_path'];
+      const path = typeof target === 'string' ? toProjectPath(target, input.cwd) : '';
+      if (path && isInScope(path, input.scope)) return { behavior: 'allow', updatedInput: toolInput };
+      blocked.push(path || name);
+      return { behavior: 'deny', message: `Esta etapa só pode escrever em: ${input.scope.join(', ')}.` };
+    };
+
+    // A skill entra pelo comando dela; retomando com a mesma skill, a sessão já a carregou.
+    const prompt = !input.loadSkill ? input.prompt : `/${input.skill.name} ${scopeNote(input.scope)}\n\n${input.prompt}`;
+    const messages = query({
+      prompt,
+      options: {
+        cwd: input.cwd,
+        abortController: abort,
+        resume: input.resume ?? undefined,
+        pathToClaudeCodeExecutable: exe,
+        tools: TOOLS,
+        skills: [input.skill.name],
+        settingSources: ['project'],
+        strictMcpConfig: true,
+        includePartialMessages: true,
+        canUseTool,
+        env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'lintel' },
+      },
+    });
+
+    const mapper = new ClaudeEventMapper(input.cwd);
+    for await (const message of messages) {
+      yield* blocked.splice(0).map((path): AgentEvent => ({ type: 'bloqueado', path }));
+      yield* mapper.map(message);
+    }
+    yield* blocked.splice(0).map((path): AgentEvent => ({ type: 'bloqueado', path }));
+  }
+
+  async checkLogin(): Promise<LoginCheck> {
+    const exe = await findExecutable('claude');
+    if (!exe) return { installed: false, loggedIn: false, mode: null, detail: 'O Claude Code não está instalado.' };
+    const { stdout, stderr } = await runCommand(exe, ['auth', 'status']);
+    return parseClaudeAuth(stdout || stderr, Boolean(process.env['ANTHROPIC_API_KEY']));
+  }
+}
+
+/** Lê o JSON de `claude auth status`. A chave no ambiente vale mais que o login (ADR-0022). */
+export function parseClaudeAuth(output: string, hasApiKey: boolean): LoginCheck {
+  if (hasApiKey) return { installed: true, loggedIn: true, mode: 'chave-api', detail: 'Usa a ANTHROPIC_API_KEY do ambiente.' };
+  let status: { loggedIn?: unknown; authMethod?: unknown; subscriptionType?: unknown };
+  try {
+    status = JSON.parse(output) as typeof status;
+  } catch {
+    return { installed: true, loggedIn: false, mode: null, detail: output.trim() || 'Não deu para ler o login do Claude Code.' };
+  }
+  if (status.loggedIn !== true) return { installed: true, loggedIn: false, mode: null, detail: 'O Claude Code não está logado.' };
+  const subscription = status.authMethod === 'claude.ai';
+  const plan = typeof status.subscriptionType === 'string' ? ` (${status.subscriptionType})` : '';
+  return subscription
+    ? { installed: true, loggedIn: true, mode: 'assinatura', detail: `Logado com a assinatura do Claude${plan}.` }
+    : { installed: true, loggedIn: true, mode: 'chave-api', detail: 'Logado com uma chave de API.' };
+}

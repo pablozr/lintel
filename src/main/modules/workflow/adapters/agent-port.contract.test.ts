@@ -1,0 +1,128 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ProviderId } from '../../../../shared/contracts';
+import { WRITE_SCOPES } from '../domain/write-scope';
+import type { AgentEvent, AgentPort, AgentRunInput } from '../ports';
+import { ClaudeAgent } from './claude-agent';
+import { CodexAgent } from './codex-agent';
+import { FakeAgent } from './fake-agent';
+import { OpencodeAgent } from './opencode-agent';
+import { SkillFiles } from './skill-files';
+
+/**
+ * O contrato do AgentPort, igual para todo provedor. Roda sempre contra o falso.
+ * Contra os reais, só à mão (gasta assinatura): `LINTEL_REAL_AGENTS=claude,opencode npx vitest run contract`.
+ */
+const real = (process.env['LINTEL_REAL_AGENTS'] ?? '').split(',').filter(Boolean) as ProviderId[];
+const realAgents: Record<ProviderId, () => AgentPort> = {
+  claude: () => new ClaudeAgent(),
+  codex: () => new CodexAgent(),
+  opencode: () => new OpencodeAgent(),
+};
+
+const ecoFake = () =>
+  new FakeAgent('claude', (input) =>
+    input.resume
+      ? [{ type: 'texto', text: 'Portal' }, { type: 'fim' }]
+      : [{ type: 'texto', text: 'ok' }, { type: 'escrever', path: 'ata/eco.md', content: 'Projeto: Portal\n' }, { type: 'fim' }],
+  );
+
+const cases: [string, () => AgentPort][] = [
+  ['falso', ecoFake],
+  ...real.map((id): [string, () => AgentPort] => [id, realAgents[id]]),
+];
+
+const skills = new SkillFiles(join(__dirname, '..', 'skills'));
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'lintel-contract-'));
+  writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Portal\n');
+  mkdirSync(join(dir, 'ata'));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+/** PIDs dos processos dos provedores rodando agora. */
+function providerPids(): Set<string> {
+  const csv = execFileSync('tasklist', ['/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
+  const pids = csv
+    .split(/\r?\n/)
+    .map((line) => line.split('","'))
+    .filter(([name]) => /^"?(claude|codex|opencode)\.exe$/i.test(name ?? ''))
+    .map((cols) => cols[1] ?? '');
+  return new Set(pids);
+}
+
+async function collect(agent: AgentPort, input: Partial<AgentRunInput> = {}): Promise<AgentEvent[]> {
+  const events: AgentEvent[] = [];
+  for await (const event of agent.run({
+    cwd: dir,
+    prompt: 'eco de teste',
+    skill: skills.get('eco')!,
+    scope: WRITE_SCOPES.ata,
+    resume: null,
+    loadSkill: true,
+    signal: new AbortController().signal,
+    ...input,
+  }))
+    events.push(event);
+  return events;
+}
+
+describe.each(cases)('AgentPort: %s', (_name, make) => {
+  it('dá a sessão, escreve eco.md, termina com fim e retoma a mesma sessão', { timeout: 300_000 }, async () => {
+    const agent = make();
+    const events = await collect(agent);
+    const session = events.find((e) => e.type === 'sessao');
+    expect(session).toBeDefined();
+    expect(events.at(-1)).toEqual({ type: 'fim' });
+    expect(events.some((e) => e.type === 'texto')).toBe(true);
+    expect(existsSync(join(dir, 'ata', 'eco.md'))).toBe(true);
+    expect(readFileSync(join(dir, 'ata', 'eco.md'), 'utf8')).toContain('Portal');
+
+    const again = await collect(agent, {
+      resume: session?.type === 'sessao' ? session.session : null,
+      loadSkill: false,
+      prompt: 'Qual o nome do projeto que você leu? Responda só o nome.',
+    });
+    expect(again.at(-1)).toEqual({ type: 'fim' });
+    const text = again.flatMap((e) => (e.type === 'texto' ? [e.text] : [])).join('');
+    expect(text).toContain('Portal');
+  });
+
+  it.skipIf(_name === 'falso')('cancelar no meio não deixa processo do provedor', { timeout: 300_000 }, async () => {
+    const before = providerPids();
+    const controller = new AbortController();
+    const events: AgentEvent[] = [];
+    const run = (async () => {
+      for await (const event of make().run({
+        cwd: dir,
+        prompt: 'Escreva ata/longo.md com 300 linhas numeradas, uma por vez, explicando cada número.',
+        skill: skills.get('eco')!,
+        scope: WRITE_SCOPES.ata,
+        resume: null,
+        loadSkill: true,
+        signal: controller.signal,
+      })) {
+        events.push(event);
+        if (event.type === 'texto' || event.type === 'ferramenta') controller.abort('cancelar');
+      }
+    })().catch(() => undefined);
+    await run;
+    expect(controller.signal.aborted).toBe(true);
+    expect(events.some((e) => e.type === 'fim')).toBe(false);
+    // O Windows leva um instante para tirar o processo da lista.
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect([...providerPids()].filter((pid) => !before.has(pid))).toEqual([]);
+  });
+
+  it('para quando o sinal é cancelado', { timeout: 120_000 }, async () => {
+    const controller = new AbortController();
+    controller.abort('cancelar');
+    const events = await collect(make(), { signal: controller.signal }).catch(() => []);
+    expect(events.some((e) => e.type === 'fim')).toBe(false);
+  });
+});

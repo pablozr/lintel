@@ -1,0 +1,177 @@
+import type { ChatMessage, RunEventKind, RunState, ToolCall } from '../../../../shared/contracts';
+import { buildHandoff } from '../domain/handoff';
+import {
+  ACTIVE_RUN_STATES,
+  manualEditsCommitMessage,
+  RESUME_PROMPT,
+  runCommitMessage,
+  type RunRecord,
+} from '../domain/run';
+import { normalizePath, PROVIDER_FOLDERS, splitByScope, WRITE_SCOPES } from '../domain/write-scope';
+import type { NewMessage, RunContext, WorkflowDeps } from '../ports';
+
+/** Diff guardado na mensagem. Acima disso ele é cortado: o commit tem o resto. */
+const MAX_DIFF_CHARS = 200_000;
+
+/**
+ * O job de uma execução (ADR-0021). Nunca lança: o resultado fica na execução e no chat,
+ * porque repetir o job rodaria o provedor de novo.
+ */
+export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContext): Promise<void> {
+  const run = deps.chat.getRun(runId);
+  if (!run || !ACTIVE_RUN_STATES.includes(run.state)) return;
+  const thread = new RunThread(deps, run);
+
+  try {
+    const session = deps.chat.getSession(run.sessionId);
+    const skill = deps.skills.get(run.skill);
+    if (!session || !skill) return thread.finish('erro', `Execução sem ${session ? 'skill' : 'sessão'}.`);
+    const dir = deps.projectDir(run.projectId);
+    const scope = WRITE_SCOPES[run.stage];
+    thread.setState('rodando');
+
+    // Retomando depois de o app fechar, o que está na pasta é da própria execução.
+    const reopened = ctx.checkpoint?.providerSession ?? null;
+    await deps.workspace.ignoreLocally(dir, PROVIDER_FOLDERS);
+    if (!reopened) await deps.workspace.commitAll(dir, manualEditsCommitMessage);
+
+    const resume = reopened ?? session.providerSessionId;
+    const history = deps.chat.messages(run.projectId, run.stage).filter((m) => m.runId !== run.id);
+    let prompt = run.request;
+    if (reopened) prompt = RESUME_PROMPT;
+    else if (!resume && history.length)
+      prompt = buildHandoff({
+        from: lastProvider(history),
+        history,
+        stageFiles: await deps.workspace.listFiles(dir, scope),
+        request: run.request,
+      });
+
+    // A skill vai de novo quando a sessão é nova ou a mensagem anterior dela usou outra.
+    const previous = [...history].reverse().find((m) => m.role === 'voce' && m.runId);
+    const previousRun = previous?.runId ? deps.chat.getRun(previous.runId) : null;
+    const loadSkill =
+      !reopened && (!resume || previousRun?.sessionId !== session.id || previousRun.skill !== run.skill);
+
+    let providerError: string | null = null;
+    const blocked = new Set<string>();
+    try {
+      const events = deps.agents[run.provider].run({ cwd: dir, prompt, skill, scope, resume, loadSkill, signal: ctx.signal });
+      for await (const event of events) {
+        if (event.type === 'sessao') {
+          if (session.providerSessionId !== event.session) {
+            deps.chat.setProviderSession(session.id, event.session);
+            session.providerSessionId = event.session;
+          }
+          ctx.save({ providerSession: event.session }, 0.5);
+        } else if (event.type === 'texto') thread.text(event.text);
+        else if (event.type === 'ferramenta') thread.tool(event.tool);
+        else if (event.type === 'arquivo-alterado') thread.emit({ type: 'arquivo-alterado', path: event.path });
+        else if (event.type === 'bloqueado') blocked.add(normalizePath(event.path));
+        else if (event.type === 'erro') providerError = event.message;
+      }
+    } catch (error) {
+      if (!ctx.signal.aborted) providerError = errorText(error);
+    }
+
+    if (ctx.signal.aborted) {
+      // Pausar (fechar o app com "continuar depois") deixa tudo como está para o job retomar.
+      if (ctx.signal.reason !== 'cancelar') return;
+      await deps.workspace.discard(dir, await deps.workspace.changedFiles(dir));
+      return thread.finish('cancelado', null, 'Execução cancelada. O que ela tinha mudado nos arquivos foi desfeito.');
+    }
+    if (providerError) {
+      await deps.workspace.discard(dir, await deps.workspace.changedFiles(dir));
+      return thread.finish('erro', providerError);
+    }
+
+    // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
+    const { inside, outside } = splitByScope(await deps.workspace.changedFiles(dir), scope);
+    if (outside.length) await deps.workspace.discard(dir, outside);
+    if (inside.length) {
+      const diff = await deps.workspace.stage(dir, inside);
+      const folder = scope[0]?.replace(/\/$/, '') ?? run.stage;
+      const commit = await deps.workspace.commitStaged(dir, runCommitMessage(folder, run.skill, run.provider));
+      thread.changes(inside, diff, commit);
+    }
+    if (outside.length)
+      return thread.finish(
+        'erro',
+        `A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`,
+      );
+    if (blocked.size)
+      return thread.finish('erro', `A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
+    thread.finish('pronto');
+  } catch (error) {
+    thread.finish('erro', errorText(error));
+  }
+}
+
+/** Junta o que a execução produziu e grava no chat no fim. */
+class RunThread {
+  private answer = '';
+  private readonly tools: ToolCall[] = [];
+  private result: Pick<ChatMessage, 'files' | 'diff' | 'commit'> = { files: [], diff: null, commit: null };
+
+  constructor(
+    private readonly deps: WorkflowDeps,
+    private readonly run: RunRecord,
+  ) {}
+
+  emit(event: RunEventKind): void {
+    this.deps.emit({ runId: this.run.id, projectId: this.run.projectId, stage: this.run.stage, event });
+  }
+
+  setState(state: RunState, error: string | null = null): void {
+    this.deps.chat.updateRun(this.run.id, { state, error });
+    this.emit({ type: 'estado', state });
+  }
+
+  text(chunk: string): void {
+    this.answer += chunk;
+    this.emit({ type: 'texto', text: chunk });
+  }
+
+  tool(tool: ToolCall): void {
+    this.tools.push(tool);
+    this.emit({ type: 'ferramenta', tool });
+  }
+
+  changes(files: string[], diff: string, commit: string | null): void {
+    const clipped = diff.length > MAX_DIFF_CHARS ? `${diff.slice(0, MAX_DIFF_CHARS)}\n… (diff cortado; o commit tem tudo)` : diff;
+    this.result = { files, diff: clipped, commit };
+  }
+
+  /** Grava a resposta, o aviso ou o erro e fecha a execução. */
+  finish(state: Exclude<RunState, 'na-fila' | 'rodando'>, error: string | null = null, notice?: string): void {
+    if (this.answer.trim() || this.tools.length || this.result.files.length)
+      this.add({ role: 'agente', text: this.answer.trim(), tools: this.tools, ...this.result });
+    if (notice) this.add({ role: 'sistema', text: notice });
+    if (error) {
+      this.add({ role: 'erro', text: error });
+      this.emit({ type: 'erro', message: error });
+    }
+    this.setState(state, error);
+    if (state === 'pronto') this.emit({ type: 'fim' });
+  }
+
+  private add(message: Partial<NewMessage> & Pick<NewMessage, 'role' | 'text'>): void {
+    this.deps.chat.addMessage(this.run.projectId, this.run.stage, {
+      provider: this.run.provider,
+      runId: this.run.id,
+      tools: [],
+      files: [],
+      diff: null,
+      commit: null,
+      ...message,
+    });
+  }
+}
+
+function lastProvider(history: readonly ChatMessage[]) {
+  return [...history].reverse().find((m) => m.role === 'agente')?.provider ?? null;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

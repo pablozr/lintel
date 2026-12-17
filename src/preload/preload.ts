@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { appChannels, jobsChannels, projectsChannels, settingsChannels, type LintelApi } from '../shared/contracts';
+import {
+  appChannels,
+  jobsChannels,
+  projectsChannels,
+  settingsChannels,
+  workflowChannels,
+  type LintelApi,
+  type RunEvent,
+} from '../shared/contracts';
 
 const api: LintelApi = {
   app: {
@@ -23,6 +31,22 @@ const api: LintelApi = {
   jobs: {
     list: () => ipcRenderer.invoke(jobsChannels.list),
     retry: (id) => ipcRenderer.invoke(jobsChannels.retry, id),
+  },
+  workflow: {
+    thread: (projectId, stage) => ipcRenderer.invoke(workflowChannels.thread, projectId, stage),
+    send: (input) => ipcRenderer.invoke(workflowChannels.send, input),
+    cancel: (runId) => ipcRenderer.invoke(workflowChannels.cancel, runId),
+    providers: () => ipcRenderer.invoke(workflowChannels.providers),
+    acceptConsent: (provider) => ipcRenderer.invoke(workflowChannels.acceptConsent, provider),
+    skills: () => ipcRenderer.invoke(workflowChannels.skills),
+    getSettings: () => ipcRenderer.invoke(workflowChannels.getSettings),
+    setSettings: (settings) => ipcRenderer.invoke(workflowChannels.setSettings, settings),
+    onEvent: (listener) => {
+      // O evento do Electron não passa para a página: só o payload.
+      const handler = (_event: unknown, payload: RunEvent) => listener(payload);
+      ipcRenderer.on(workflowChannels.event, handler);
+      return () => ipcRenderer.removeListener(workflowChannels.event, handler);
+    },
   },
 };
 

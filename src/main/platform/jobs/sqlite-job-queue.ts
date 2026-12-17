@@ -86,6 +86,21 @@ export class SqliteJobQueue implements JobQueue {
     return this.stop('cancelar');
   }
 
+  /**
+   * Cancela um job pelo id, sem parar a fila: na fila, ele sai dela; rodando, o sinal dele
+   * é abortado com o motivo `cancelar` e a fila segue para o próximo.
+   */
+  async cancelJob(id: string): Promise<void> {
+    const current = this.current;
+    if (current?.id === id) {
+      current.controller.abort('cancelar');
+      await current.done;
+    }
+    this.db
+      .prepare("UPDATE jobs SET state = 'falhou', error = 'Cancelado.', updated_at = ? WHERE id = ? AND state IN ('na-fila', 'rodando')")
+      .run(new Date().toISOString(), id);
+  }
+
   /** Para sem mexer no banco, como se o app tivesse caído. Usado nos testes. */
   discard(): Promise<void> {
     return this.stop('descartar');

@@ -1,0 +1,54 @@
+import type { LoginMode, ProviderId, ToolCall } from '../../../../shared/contracts';
+
+/** Uma skill lida de `skills/<nome>/SKILL.md` (ADR-0007). */
+export interface Skill {
+  name: string;
+  description: string;
+  /** Pasta da skill, copiada para o projeto pelo adapter que lê skills nativamente. */
+  dir: string;
+  /** As instruções, sem o frontmatter. Vão no prompt dos provedores sem skill nativa. */
+  instructions: string;
+}
+
+export interface AgentRunInput {
+  /** Pasta do projeto. O provedor não sai dela. */
+  cwd: string;
+  prompt: string;
+  skill: Skill;
+  /** Onde a etapa pode escrever (ADR-0020). O adapter aplica no provedor quando ele suporta. */
+  scope: readonly string[];
+  /** Sessão do provedor a retomar, ou null para começar uma. */
+  resume: string | null;
+  /** Carregar a skill nesta mensagem: sessão nova ou skill diferente da mensagem anterior. */
+  loadSkill: boolean;
+  signal: AbortSignal;
+}
+
+export type AgentEvent =
+  /** O provedor criou (ou confirmou) a sessão. Guarde para retomar. */
+  | { type: 'sessao'; session: string }
+  /** Um pedaço da resposta. Os pedaços se somam. */
+  | { type: 'texto'; text: string }
+  | { type: 'ferramenta'; tool: ToolCall }
+  | { type: 'arquivo-alterado'; path: string }
+  /** O provedor barrou uma escrita fora do escopo (primeira camada da ADR-0020). */
+  | { type: 'bloqueado'; path: string }
+  | { type: 'fim' }
+  | { type: 'erro'; message: string };
+
+export interface LoginCheck {
+  installed: boolean;
+  loggedIn: boolean;
+  mode: LoginMode | null;
+  detail: string;
+}
+
+/**
+ * Um provedor de IA (ADR-0006). Retomar uma sessão é chamar `run` com `resume`.
+ * O stream termina com `fim` ou `erro`; cancelar o sinal encerra o processo do provedor.
+ */
+export interface AgentPort {
+  readonly provider: ProviderId;
+  run(input: AgentRunInput): AsyncIterable<AgentEvent>;
+  checkLogin(): Promise<LoginCheck>;
+}

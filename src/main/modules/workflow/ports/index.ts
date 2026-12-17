@@ -1,0 +1,60 @@
+import type { ProviderId, RunEvent, SkillInfo, WorkflowSettings } from '../../../../shared/contracts';
+import type { AgentPort, Skill } from './agent-port';
+import type { ChatStore } from './chat-store';
+import type { ProjectWorkspace } from './project-workspace';
+
+export type * from './agent-port';
+export type * from './chat-store';
+export type * from './project-workspace';
+
+export interface SkillCatalog {
+  list(): SkillInfo[];
+  get(name: string): Skill | null;
+}
+
+export interface ConsentRecord {
+  acceptedAt: string;
+  version: number;
+}
+
+/** Preferências de provedor e aceites do aviso de dados, nas configurações do app. */
+export interface WorkflowPrefs {
+  get(): WorkflowSettings;
+  set(settings: WorkflowSettings): void;
+  consents(): Partial<Record<ProviderId, ConsentRecord>>;
+  acceptConsent(provider: ProviderId, record: ConsentRecord): void;
+}
+
+/** A fila de jobs da ADR-0021, vista daqui. */
+export interface RunQueue {
+  enqueue(runId: string): string;
+  /** Para o job: rodando, o sinal dele é abortado com o motivo `cancelar`. */
+  cancel(jobId: string): Promise<void>;
+}
+
+/** O mesmo contexto que a fila dá a um job (ADR-0021). */
+export interface RunContext {
+  readonly checkpoint: RunCheckpoint | null;
+  save(checkpoint: RunCheckpoint, progress: number): void;
+  readonly signal: AbortSignal;
+}
+
+export interface RunCheckpoint {
+  /** Sessão do provedor já criada: se o app fechar, o job retoma nela. */
+  providerSession: string | null;
+}
+
+/** O que os casos de uso de workflow recebem. Montado no container do app. */
+export interface WorkflowDeps {
+  agents: Record<ProviderId, AgentPort>;
+  chat: ChatStore;
+  workspace: ProjectWorkspace;
+  /** A pasta de um projeto, pelo módulo projects. */
+  projectDir(projectId: string): string;
+  skills: SkillCatalog;
+  prefs: WorkflowPrefs;
+  queue: RunQueue;
+  /** Manda um evento de execução para a tela. */
+  emit(event: RunEvent): void;
+  clock: { now(): string };
+}

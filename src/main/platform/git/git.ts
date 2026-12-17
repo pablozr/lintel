@@ -55,6 +55,63 @@ export class GitRepo {
   async restorePath(hash: string, path: string): Promise<void> {
     await this.git.raw(['restore', `--source=${hash}`, '--staged', '--worktree', '--', path]);
   }
+
+  /** Arquivos mudados desde o HEAD, um a um (pastas novas viram os arquivos delas). */
+  async changes(): Promise<FileChange[]> {
+    const out = await this.git.raw(['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+    const entries = out.split('\0');
+    const changes: FileChange[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry) continue;
+      const code = entry.slice(0, 2);
+      changes.push({ path: entry.slice(3), untracked: code === '??' });
+      // Renomeado ou copiado: a entrada seguinte é o caminho de origem, que também mudou.
+      if (code[0] === 'R' || code[0] === 'C') {
+        const from = entries[++i];
+        if (from) changes.push({ path: from, untracked: false });
+      }
+    }
+    return changes;
+  }
+
+  /** Desfaz as mudanças nesses caminhos: os versionados voltam ao HEAD e os novos são apagados. */
+  async discard(paths: readonly string[]): Promise<void> {
+    const wanted = new Set(paths);
+    const changes = (await this.changes()).filter((change) => wanted.has(change.path));
+    const untracked = changes.filter((c) => c.untracked).map((c) => c.path);
+    const tracked = changes.filter((c) => !c.untracked).map((c) => c.path);
+    if (tracked.length) await this.git.raw(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...tracked]);
+    if (untracked.length) await this.git.raw(['clean', '-f', '-q', '--', ...untracked]);
+  }
+
+  /** Separa os caminhos para o commit e devolve o diff deles. */
+  async stage(paths: readonly string[]): Promise<string> {
+    if (!paths.length) return '';
+    await this.git.raw(['add', '-A', '--', ...paths]);
+    return this.git.raw(['diff', '--cached', '--no-color', '--', ...paths]);
+  }
+
+  /** Commit só do que foi separado. Devolve null se não havia nada. */
+  async commitStaged(message: string): Promise<string | null> {
+    const staged = await this.git.raw(['diff', '--cached', '--name-only']);
+    if (!staged.trim()) return null;
+    const result = await this.git.commit(message);
+    return result.commit || null;
+  }
+
+  /** Arquivos versionados dentro dos caminhos dados. */
+  async listFiles(paths: readonly string[]): Promise<string[]> {
+    const out = await this.git.raw(['ls-files', '-z', '--', ...paths]);
+    return out.split('\0').filter(Boolean);
+  }
+}
+
+export interface FileChange {
+  /** Relativo à pasta do repositório, com `/`. */
+  path: string;
+  /** Arquivo novo, que o git ainda não conhece. */
+  untracked: boolean;
 }
 
 /** Versão do git do sistema, ou null se ele não estiver instalado. */

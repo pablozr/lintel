@@ -39,4 +39,35 @@ export const migrations: string[] = [
   );
   CREATE INDEX jobs_state ON jobs(state);
   `,
+  // Fase 2: o chat de cada etapa. A ordem das mensagens e das sessões é a do rowid.
+  `
+  CREATE INDEX sessions_thread ON sessions(project_id, stage);
+  CREATE TABLE runs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    stage TEXT NOT NULL,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    skill TEXT NOT NULL,
+    request TEXT NOT NULL,
+    state TEXT NOT NULL,
+    error TEXT,
+    job_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX runs_thread ON runs(project_id, stage, state);
+  CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    stage TEXT NOT NULL,
+    run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
+    role TEXT NOT NULL,
+    provider TEXT,
+    text TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX messages_thread ON messages(project_id, stage);
+  `,
 ];

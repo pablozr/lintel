@@ -1,0 +1,200 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { toProjectPath } from '../domain/write-scope';
+import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+import { findExecutable, killTree, runCommand } from './executables';
+import { promptWithSkill } from './skill-files';
+
+/** Escrever pode, o resto não. O escopo por pasta vai nas permissões da sessão (ADR-0025). */
+const SERVER_CONFIG = {
+  permission: { edit: 'allow', bash: 'deny', webfetch: 'deny', websearch: 'deny', external_directory: 'deny' },
+};
+
+/** Tempo para o `opencode serve` dizer onde está ouvindo. */
+const START_TIMEOUT_MS = 30_000;
+
+/**
+ * OpenCode por um `opencode serve` só desta execução, falando com `@opencode/client` (ADR-0025).
+ * O servidor morre no fim, no erro e no cancelamento.
+ */
+export class OpencodeAgent implements AgentPort {
+  readonly provider = 'opencode' as const;
+
+  async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    const exe = await findExecutable('opencode');
+    if (!exe) return yield { type: 'erro', message: 'O OpenCode não está instalado. Veja os comandos em Configurações.' };
+    const { OpenCode } = await import('@opencode/client');
+
+    const server = spawn(exe, ['serve', '--hostname=127.0.0.1', '--port=0'], {
+      cwd: input.cwd,
+      windowsHide: true,
+      env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(SERVER_CONFIG) },
+    });
+    const events = new AbortController();
+    try {
+      const { url, password } = await waitForServer(server, input.signal);
+      const client = OpenCode.make({
+        baseUrl: url,
+        headers: { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` },
+      });
+
+      // Na sessão, a última regra que casa vale: nega tudo e libera o escopo da etapa.
+      const sessionID =
+        input.resume ??
+        (
+          await client.session.create({
+            location: { directory: input.cwd },
+            permissions: [
+              { action: 'edit', resource: '*', effect: 'deny' },
+              ...input.scope.map((entry) => ({
+                action: 'edit',
+                resource: entry.endsWith('/') ? `${entry}*` : entry,
+                effect: 'allow' as const,
+              })),
+            ],
+          })
+        ).id;
+      yield { type: 'sessao', session: sessionID };
+
+      const stream = client.event.subscribe({ signal: events.signal });
+      const onAbort = () => void client.session.interrupt({ sessionID }).catch(() => undefined);
+      input.signal.addEventListener('abort', onAbort, { once: true });
+      try {
+        const text = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
+        // O prompt só volta no fim da execução; os eventos chegam antes, pelo stream.
+        const prompt = client.session.prompt({ sessionID, text });
+        prompt.catch(() => undefined);
+        const mapper = new OpencodeEventMapper(sessionID, input.cwd);
+        for await (const event of stream) {
+          const mapped = mapper.map(event as unknown as OpencodeEvent);
+          yield* mapped;
+          if (mapped.some((e) => e.type === 'fim' || e.type === 'erro') || input.signal.aborted) break;
+        }
+      } finally {
+        input.signal.removeEventListener('abort', onAbort);
+      }
+    } finally {
+      events.abort();
+      await killTree(server.pid);
+    }
+  }
+
+  async checkLogin(): Promise<LoginCheck> {
+    const exe = await findExecutable('opencode');
+    if (!exe) return { installed: false, loggedIn: false, mode: null, detail: 'O OpenCode não está instalado.' };
+    // `--standalone` não sobe o serviço de fundo do OpenCode só para listar os logins.
+    const { stdout, stderr } = await runCommand(exe, ['auth', 'list', '--standalone']);
+    return parseOpencodeAuth(`${stdout}\n${stderr}`);
+  }
+}
+
+function waitForServer(server: ChildProcess, signal: AbortSignal): Promise<{ url: string; password: string }> {
+  return new Promise((resolve, reject) => {
+    let output = '';
+    const fail = (message: string) => {
+      clearTimeout(timer);
+      reject(new Error(message));
+    };
+    const timer = setTimeout(() => fail(`O OpenCode não abriu o servidor a tempo.\n${output}`.trim()), START_TIMEOUT_MS);
+    const read = (chunk: Buffer) => {
+      output += chunk.toString();
+      const url = output.match(/listening on (https?:\/\/\S+)/i)?.[1];
+      const password = output.match(/password (\S+)/i)?.[1];
+      if (url && password) {
+        clearTimeout(timer);
+        resolve({ url, password });
+      }
+    };
+    server.stdout?.on('data', read);
+    server.stderr?.on('data', read);
+    server.once('error', (error) => fail(error.message));
+    server.once('exit', (code) => fail(`O OpenCode fechou ao abrir (código ${code}).\n${output}`.trim()));
+    signal.addEventListener('abort', () => fail('Cancelado.'), { once: true });
+  });
+}
+
+/** O pedaço dos eventos do servidor que a gente lê. */
+export interface OpencodeEvent {
+  type: string;
+  data?: {
+    sessionID?: unknown;
+    id?: unknown;
+    delta?: unknown;
+    name?: unknown;
+    input?: unknown;
+    error?: { type?: unknown; message?: unknown };
+  };
+}
+
+/** Traduz os eventos de `opencode serve` desta sessão em `AgentEvent`. */
+export class OpencodeEventMapper {
+  private readonly tools = new Map<string, { name: string; detail: string }>();
+
+  constructor(
+    private readonly sessionID: string,
+    private readonly cwd: string,
+  ) {}
+
+  map(event: OpencodeEvent): AgentEvent[] {
+    const data = event.data ?? {};
+    if (data.sessionID !== this.sessionID) return [];
+    const id = String(data.id ?? '');
+    switch (event.type) {
+      case 'session.text.delta':
+        return typeof data.delta === 'string' ? [{ type: 'texto', text: data.delta }] : [];
+      case 'session.tool.input.started':
+        this.tools.set(id, { name: String(data.name ?? 'ferramenta'), detail: '' });
+        return [];
+      case 'session.tool.called': {
+        const tool = this.tools.get(id);
+        if (tool) tool.detail = this.detail(data.input);
+        return [];
+      }
+      case 'session.tool.success':
+      case 'session.tool.failed': {
+        const tool = this.tools.get(id) ?? { name: 'ferramenta', detail: '' };
+        this.tools.delete(id);
+        const ok = event.type === 'session.tool.success';
+        const events: AgentEvent[] = [{ type: 'ferramenta', tool: { ...tool, ok } }];
+        if (!ok && data.error?.type === 'permission.rejected') events.push({ type: 'bloqueado', path: tool.detail || tool.name });
+        if (ok && /^(write|edit|patch|apply_patch)$/i.test(tool.name) && tool.detail)
+          events.push({ type: 'arquivo-alterado', path: tool.detail });
+        return events;
+      }
+      case 'session.execution.succeeded':
+        return [{ type: 'fim' }];
+      case 'session.execution.failed':
+        return [{ type: 'erro', message: String(data.error?.message ?? 'O OpenCode terminou com erro.') }];
+      case 'session.execution.interrupted':
+        return [{ type: 'erro', message: 'Execução interrompida.' }];
+      default:
+        return [];
+    }
+  }
+
+  private detail(input: unknown): string {
+    if (!input || typeof input !== 'object') return '';
+    const { path, filePath, file_path, pattern } = input as Partial<Record<'path' | 'filePath' | 'file_path' | 'pattern', unknown>>;
+    const target = path ?? filePath ?? file_path;
+    if (typeof target === 'string') return toProjectPath(target, this.cwd);
+    return typeof pattern === 'string' ? pattern : '';
+  }
+}
+
+/** Lê `opencode auth list`: linhas `Provedor Nome stored|environment`. */
+export function parseOpencodeAuth(output: string): LoginCheck {
+  const providers = output
+    .split(/\r?\n/)
+    // eslint-disable-next-line no-control-regex
+    .map((line) => line.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .filter((line) => /\b(stored|environment)\s*$/i.test(line))
+    // As colunas são separadas por dois espaços ou mais; a primeira é o provedor.
+    .map((line) => (line.split(/\s{2,}/)[0] ?? '').trim());
+  if (!providers.length)
+    return { installed: true, loggedIn: false, mode: null, detail: 'O OpenCode não tem nenhum provedor configurado.' };
+  return {
+    installed: true,
+    loggedIn: true,
+    mode: 'configurado-no-opencode',
+    detail: `Provedores no OpenCode: ${[...new Set(providers)].join(', ')}.`,
+  };
+}

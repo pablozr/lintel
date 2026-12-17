@@ -1,0 +1,17 @@
+/** O git da pasta do projeto, do jeito que uma execução precisa (ADR-0008, ADR-0020). */
+export interface ProjectWorkspace {
+  /** Arquivos mudados desde o último commit (novos inclusive), relativos e com `/`. */
+  changedFiles(dir: string): Promise<string[]>;
+  /** Desfaz as mudanças nesses arquivos: volta os versionados e apaga os novos. */
+  discard(dir: string, paths: readonly string[]): Promise<void>;
+  /** Separa esses arquivos para o commit e devolve o diff deles. */
+  stage(dir: string, paths: readonly string[]): Promise<string>;
+  /** Commit do que foi separado. Devolve o hash, ou null se não havia nada. */
+  commitStaged(dir: string, message: string): Promise<string | null>;
+  /** Commit de tudo o que estiver pendente. */
+  commitAll(dir: string, message: string): Promise<string | null>;
+  /** Arquivos versionados dentro das pastas dadas. */
+  listFiles(dir: string, folders: readonly string[]): Promise<string[]>;
+  /** Faz o git ignorar esses caminhos só nesta máquina, sem mexer no `.gitignore` do projeto. */
+  ignoreLocally(dir: string, patterns: readonly string[]): Promise<void>;
+}
