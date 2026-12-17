@@ -25,13 +25,13 @@ export interface ModelPick extends ModelChoice {
     <button
       class="chip"
       data-testid="chat-provider"
-      aria-label="Provedor e modelo"
+      [attr.aria-label]="providerLabels[provider()] + ', ' + chipLabel()"
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
       (click)="toggle()"
     >
       <svg class="marca" viewBox="0 0 24 24" [style.color]="providerIcons[provider()].color">
-        <path [attr.d]="providerIcons[provider()].path" />
+        <path [attr.d]="providerIcons[provider()].path" [attr.fill-rule]="providerIcons[provider()].rule" />
       </svg>
       <span class="texto">{{ chipLabel() }}</span>
       @if (choice().effort; as effort) {
@@ -53,7 +53,7 @@ export interface ModelPick extends ModelChoice {
               [title]="providerLabels[id] + (missing(id) ? ' · ' + missing(id) : '')"
               (click)="pickProvider(id)"
             >
-              <svg viewBox="0 0 24 24" [style.color]="providerIcons[id].color"><path [attr.d]="providerIcons[id].path" /></svg>
+              <svg viewBox="0 0 24 24" [style.color]="providerIcons[id].color"><path [attr.d]="providerIcons[id].path" [attr.fill-rule]="providerIcons[id].rule" /></svg>
             </button>
           }
         </nav>
@@ -84,7 +84,7 @@ export interface ModelPick extends ModelChoice {
                 (click)="pickModel(model)"
               >
                 <svg class="marca" viewBox="0 0 24 24" [style.color]="providerIcons[viewing()].color">
-                  <path [attr.d]="providerIcons[viewing()].path" />
+                  <path [attr.d]="providerIcons[viewing()].path" [attr.fill-rule]="providerIcons[viewing()].rule" />
                 </svg>
                 <span class="nome">{{ model.label }}</span>
                 @if (model.id === null) {
@@ -183,6 +183,7 @@ export interface ModelPick extends ModelChoice {
     }
     .nivel {
       flex: none;
+      font-weight: 400;
       color: var(--text-subtle);
     }
     .marca {
@@ -457,7 +458,8 @@ export class ModelPicker {
   protected readonly catalog = computed(() => this.models.catalogs()[this.viewing()]);
   protected readonly chipLabel = computed(() => {
     const { model } = this.choice();
-    if (model === null) return PROVIDER_LABELS[this.provider()];
+    // No padrão, o nome do modelo que o CLI escolhe (a descrição do "Padrão"), não o do provedor.
+    if (model === null) return this.models.option(this.provider(), null)?.description || 'Padrão';
     return this.models.option(this.provider(), model)?.label ?? model;
   });
 

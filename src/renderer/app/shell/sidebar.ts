@@ -47,7 +47,7 @@ const COLLAPSED_KEY = 'lintel.sidebar';
 
       <nav class="lista" aria-label="Projetos">
         @if (!collapsed()) {
-          <p class="secao">Projetos</p>
+          <p class="secao">Projetos<span class="mono">{{ ws.active().length || '' }}</span></p>
         }
         @for (project of ws.active(); track project.id) {
           <button
@@ -182,9 +182,9 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       height: 30px;
       padding: 0 var(--space-2);
       margin-bottom: var(--space-3);
-      border: 0;
+      border: 1px solid var(--hair);
       border-radius: 7px;
-      background: var(--hair);
+      background: transparent;
       color: var(--text-subtle);
       font: var(--font-caption);
       cursor: pointer;
@@ -196,6 +196,7 @@ const COLLAPSED_KEY = 'lintel.sidebar';
     }
     .busca:hover {
       color: var(--text-muted);
+      background: var(--hover);
     }
     .busca .icon {
       width: 14px;
@@ -213,6 +214,8 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       gap: 1px;
     }
     .secao {
+      display: flex;
+      justify-content: space-between;
       margin: 0;
       padding: 10px var(--space-2) var(--space-1);
       font: 500 11px/14px var(--font-sans);
@@ -224,8 +227,8 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       align-items: center;
       gap: var(--space-2);
       flex: none;
-      height: 30px;
-      padding: 0 var(--space-2);
+      height: 32px;
+      padding: 0 var(--space-2) 0 10px;
       border: 0;
       border-radius: 7px;
       background: transparent;
@@ -273,11 +276,11 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       background: var(--hover);
     }
     .projeto.ativo {
-      background: var(--surface);
+      background: var(--hover);
       color: var(--text);
-      box-shadow:
-        0 0 0 1px var(--hair),
-        0 1px 2px rgb(0 0 0 / 0.06);
+    }
+    .projeto.ativo em {
+      color: var(--text-muted);
     }
     .projeto.arquivado {
       color: var(--text-subtle);
