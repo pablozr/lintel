@@ -1,0 +1,31 @@
+import { join } from 'node:path';
+import type { MeetingSummary, StartRecordingInput, Track } from '../../../../shared/contracts';
+import { meetingFiles, meetingFolder, MEETINGS_FOLDER, toSummary, tracksFor, type MeetingMeta } from '../domain/meeting';
+import type { MeetingsDeps, TrackWriter } from '../ports';
+
+/** Cria `reunioes/<id>/` com a ficha e as trilhas vazias. Os pedaços chegam depois, por `appendAudioChunk`. */
+export async function startRecording(deps: MeetingsDeps, input: StartRecordingInput): Promise<MeetingSummary> {
+  if (deps.recordings.size > 0) throw new Error('Já há uma gravação em andamento. Pare a atual antes de começar outra.');
+  const projectDir = deps.projectDir(input.projectId);
+  const meetingsDir = join(projectDir, MEETINGS_FOLDER);
+  const start = deps.clock.now();
+  const id = meetingFolder(start, await deps.files.folders(meetingsDir));
+  const dir = join(meetingsDir, id);
+  const meta: MeetingMeta = {
+    id,
+    mode: input.mode,
+    headphones: input.headphones,
+    micLabel: input.micLabel,
+    startedAt: start.toISOString(),
+    endedAt: null,
+    durationSec: 0,
+    interrupted: false,
+  };
+  const tracks = tracksFor(input.mode);
+  const writers: Partial<Record<Track, TrackWriter>> = {};
+  for (const track of tracks) writers[track] = await deps.files.openTrack(join(dir, meetingFiles.track(track)));
+  // Sem `endedAt`: se o app cair, é assim que a reabertura sabe que precisa recuperar.
+  await deps.files.writeMeta(dir, meta);
+  deps.recordings.set(id, { projectDir, dir, meta, writers, capture: [] });
+  return toSummary(meta, tracks);
+}

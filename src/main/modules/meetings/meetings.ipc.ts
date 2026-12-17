@@ -1,0 +1,70 @@
+import {
+  meetingsChannels,
+  type AudioChunk,
+  type MeetingMode,
+  type MeetingNote,
+  type RecordingPrefs,
+  type StartRecordingInput,
+} from '../../../shared/contracts';
+import { expectString, type IpcRegistry } from '../../platform/ipc';
+import type { MeetingsDeps } from './ports';
+import { appendAudioChunk } from './usecases/append-audio-chunk';
+import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
+import { listMeetings } from './usecases/list-meetings';
+import { saveRecordingPrefs } from './usecases/save-recording-prefs';
+import { startRecording } from './usecases/start-recording';
+import { stopRecording } from './usecases/stop-recording';
+
+const MODES: MeetingMode[] = ['online', 'presencial', 'hibrida'];
+
+export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void {
+  ipc.handle(meetingsChannels.list, (_e, projectId) => listMeetings(deps, expectString(projectId, 'projeto')));
+  ipc.handle(meetingsChannels.start, (_e, input) => startRecording(deps, toStartInput(input)));
+  ipc.handle(meetingsChannels.chunk, (_e, chunk) => appendAudioChunk(deps, toChunk(chunk)));
+  ipc.handle(meetingsChannels.stop, (_e, input) => {
+    const { meetingId, notes } = (input ?? {}) as Record<string, unknown>;
+    return stopRecording(deps, { meetingId: expectString(meetingId, 'reunião'), notes: toNotes(notes) });
+  });
+  ipc.handle(meetingsChannels.deleteAudio, (_e, projectId, meetingId) =>
+    deleteMeetingAudio(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
+  );
+  ipc.handle(meetingsChannels.prefs, (_e, next) =>
+    next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),
+  );
+}
+
+function toMode(value: unknown): MeetingMode {
+  if (!MODES.includes(value as MeetingMode)) throw new TypeError(`Modo de reunião desconhecido: ${String(value)}`);
+  return value as MeetingMode;
+}
+
+function toStartInput(value: unknown): StartRecordingInput {
+  const { projectId, mode, headphones, micLabel } = (value ?? {}) as Record<string, unknown>;
+  return {
+    projectId: expectString(projectId, 'projeto'),
+    mode: toMode(mode),
+    headphones: headphones === true,
+    micLabel: typeof micLabel === 'string' ? micLabel : '',
+  };
+}
+
+function toChunk(value: unknown): AudioChunk {
+  const { meetingId, sampleIndex, perfNow, mic, sistema } = (value ?? {}) as Record<string, unknown>;
+  if (!(mic instanceof ArrayBuffer)) throw new TypeError('O pedaço precisa trazer o áudio do microfone.');
+  if (sistema !== null && !(sistema instanceof ArrayBuffer)) throw new TypeError('Áudio do sistema inválido.');
+  if (typeof sampleIndex !== 'number' || typeof perfNow !== 'number') throw new TypeError('Pedaço sem contador.');
+  return { meetingId: expectString(meetingId, 'reunião'), sampleIndex, perfNow, mic, sistema };
+}
+
+function toNotes(value: unknown): MeetingNote[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((n: unknown) => {
+    const { at, text } = (n ?? {}) as Record<string, unknown>;
+    return typeof at === 'number' && typeof text === 'string' ? [{ at, text }] : [];
+  });
+}
+
+function toPrefs(value: unknown): RecordingPrefs {
+  const { mode, micId, headphones } = (value ?? {}) as Record<string, unknown>;
+  return { mode: toMode(mode), micId: typeof micId === 'string' ? micId : null, headphones: headphones === true };
+}

@@ -1,0 +1,123 @@
+import { existsSync } from 'node:fs';
+import { mkdir, open, readdir, readFile, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { parse, stringify } from 'yaml';
+import type { Track } from '../../../../shared/contracts';
+import { meetingFiles, type CaptureEntry, type MeetingMeta } from '../domain/meeting';
+import { dataBytesFromFileSize, headerDataBytes, WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
+import type { MeetingFiles, TrackWriter } from '../ports';
+
+const TRACKS: Track[] = ['mic', 'sistema'];
+
+/** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
+export class FsMeetingFiles implements MeetingFiles {
+  async folders(meetingsDir: string): Promise<string[]> {
+    if (!existsSync(meetingsDir)) return [];
+    const entries = await readdir(meetingsDir, { withFileTypes: true });
+    return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name);
+  }
+
+  async readMeta(dir: string): Promise<MeetingMeta | null> {
+    try {
+      const parsed = parse(await readFile(join(dir, meetingFiles.meta), 'utf8')) as Partial<MeetingMeta> | null;
+      if (!parsed || typeof parsed.id !== 'string' || typeof parsed.startedAt !== 'string') return null;
+      return {
+        id: parsed.id,
+        mode: parsed.mode ?? 'online',
+        headphones: parsed.headphones ?? false,
+        micLabel: parsed.micLabel ?? '',
+        startedAt: parsed.startedAt,
+        endedAt: parsed.endedAt ?? null,
+        durationSec: parsed.durationSec ?? 0,
+        interrupted: parsed.interrupted ?? false,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async writeMeta(dir: string, meta: MeetingMeta): Promise<void> {
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, meetingFiles.meta), stringify(meta));
+  }
+
+  async openTrack(path: string): Promise<TrackWriter> {
+    await mkdir(dirname(path), { recursive: true });
+    const handle = await open(path, 'w+');
+    await handle.write(wavHeader(0), 0, WAV_HEADER_BYTES, 0);
+    return new WavWriter(handle);
+  }
+
+  async repairTrack(path: string): Promise<number | null> {
+    if (!existsSync(path)) return null;
+    const handle = await open(path, 'r+');
+    try {
+      const { size } = await handle.stat();
+      const dataBytes = dataBytesFromFileSize(size);
+      const current = Buffer.alloc(WAV_HEADER_BYTES);
+      await handle.read(current, 0, WAV_HEADER_BYTES, 0);
+      if (size < WAV_HEADER_BYTES || headerDataBytes(current) !== dataBytes) {
+        await handle.write(wavHeader(dataBytes), 0, WAV_HEADER_BYTES, 0);
+        await handle.truncate(WAV_HEADER_BYTES + dataBytes);
+      }
+      return dataBytes;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  async audioTracks(dir: string): Promise<Track[]> {
+    const present: Track[] = [];
+    for (const track of TRACKS) if (existsSync(join(dir, meetingFiles.track(track)))) present.push(track);
+    return present;
+  }
+
+  async writeCapture(dir: string, entries: readonly CaptureEntry[]): Promise<void> {
+    await writeFile(join(dir, meetingFiles.capture), `${JSON.stringify({ versao: 1, pedacos: entries })}\n`);
+  }
+
+  async writeText(path: string, text: string): Promise<void> {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, text);
+  }
+
+  async deleteAudio(dir: string): Promise<void> {
+    for (const name of await readdir(dir)) {
+      if (/\.(wav|mp3|m4a|ogg|opus|flac|webm)$/i.test(name) && (await stat(join(dir, name))).isFile())
+        await rm(join(dir, name));
+    }
+  }
+}
+
+/**
+ * Escreve em ordem mesmo com pedaços chegando juntos. Depois de cada pedaço, o tamanho no
+ * cabeçalho é atualizado: o arquivo fica legível a qualquer momento.
+ */
+class WavWriter implements TrackWriter {
+  dataBytes = 0;
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(private readonly handle: FileHandle) {}
+
+  append(pcm: Uint8Array): Promise<void> {
+    return this.enqueue(async () => {
+      await this.handle.write(pcm, 0, pcm.byteLength, WAV_HEADER_BYTES + this.dataBytes);
+      this.dataBytes += pcm.byteLength;
+      await this.handle.write(wavHeader(this.dataBytes), 0, WAV_HEADER_BYTES, 0);
+    });
+  }
+
+  close(): Promise<void> {
+    return this.enqueue(async () => {
+      await this.handle.sync();
+      await this.handle.close();
+    });
+  }
+
+  private enqueue(task: () => Promise<void>): Promise<void> {
+    const next = this.queue.then(task);
+    // Uma falha não trava a fila: quem chamou recebe o erro, o próximo pedaço tenta de novo.
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+}

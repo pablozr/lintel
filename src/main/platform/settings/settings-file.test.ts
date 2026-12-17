@@ -11,6 +11,7 @@ const defaults: AppSettings = {
   defaultProvider: 'claude',
   stageProviders: {},
   consents: {},
+  recording: { mode: 'online', micId: null, headphones: false },
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));

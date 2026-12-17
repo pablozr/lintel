@@ -1,11 +1,13 @@
 import type { AppApi } from './app.contract';
 import type { JobsApi } from './jobs.contract';
+import type { MeetingsApi } from './meetings.contract';
 import type { ProjectsApi } from './projects.contract';
 import type { SettingsApi } from './settings.contract';
 import type { WorkflowApi } from './workflow.contract';
 
 export * from './app.contract';
 export * from './jobs.contract';
+export * from './meetings.contract';
 export * from './projects.contract';
 export * from './settings.contract';
 export * from './workflow.contract';
@@ -17,4 +19,5 @@ export interface LintelApi {
   settings: SettingsApi;
   jobs: JobsApi;
   workflow: WorkflowApi;
+  meetings: MeetingsApi;
 }

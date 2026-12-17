@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron';
+import { BrowserWindow, desktopCapturer, shell } from 'electron';
 import { join } from 'node:path';
 import { rendererOrigin } from './renderer-protocol';
 
@@ -28,6 +28,15 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
+  });
+
+  // O áudio do sistema da gravação (fase 3a): `getDisplayMedia` no renderer vira o loopback do
+  // Windows, a cópia do que vai para o alto-falante. A tela vem junto e o renderer descarta o vídeo.
+  win.webContents.session.setDisplayMediaRequestHandler((_request, callback) => {
+    void desktopCapturer
+      .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+      .then(([screen]) => callback(screen ? { video: screen, audio: 'loopback' } : {}))
+      .catch(() => callback({}));
   });
 
   win.once('ready-to-show', () => win.show());

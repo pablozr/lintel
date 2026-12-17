@@ -1,0 +1,79 @@
+import type { MeetingMode, MeetingNote, MeetingSummary, Track } from '../../../../shared/contracts';
+
+/** A ficha da reunião, em `reunioes/<id>/meta.yaml` (entra no git; o áudio não, ADR-0018). */
+export interface MeetingMeta {
+  id: string;
+  mode: MeetingMode;
+  headphones: boolean;
+  micLabel: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSec: number;
+  interrupted: boolean;
+}
+
+/** Um pedaço gravado, para o `captura.json` medir a deriva entre o contador e o relógio (ADR-0019). */
+export interface CaptureEntry {
+  sample: number;
+  perfNow: number;
+}
+
+export const MEETINGS_FOLDER = 'reunioes';
+
+export const meetingFiles = {
+  meta: 'meta.yaml',
+  capture: 'captura.json',
+  notes: 'notas.md',
+  track: (track: Track) => `${track}.wav`,
+} as const;
+
+/** Presencial não tem chamada: só o microfone grava. */
+export function tracksFor(mode: MeetingMode): Track[] {
+  return mode === 'presencial' ? ['mic'] : ['mic', 'sistema'];
+}
+
+/** Pasta da reunião pela hora local de início, como `2026-12-17-1430`, com sufixo se já existir. */
+export function meetingFolder(start: Date, taken: readonly string[]): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const base =
+    `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}` +
+    `-${pad(start.getHours())}${pad(start.getMinutes())}`;
+  if (!taken.includes(base)) return base;
+  let n = 2;
+  while (taken.includes(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+/** `mm:ss`, ou `h:mm:ss` passando de uma hora. */
+export function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/** As notas digitadas durante a gravação, cada linha com o tempo em que foi escrita. */
+export function notesMarkdown(meetingId: string, notes: readonly MeetingNote[]): string {
+  const lines = notes.filter((n) => n.text.trim()).map((n) => `- \`${formatClock(n.at)}\` ${n.text.trim()}`);
+  return `# Notas da reunião ${meetingId}\n\n${lines.join('\n')}\n`;
+}
+
+export function toSummary(meta: MeetingMeta, audio: Track[]): MeetingSummary {
+  return {
+    id: meta.id,
+    mode: meta.mode,
+    headphones: meta.headphones,
+    startedAt: meta.startedAt,
+    endedAt: meta.endedAt,
+    durationSec: meta.durationSec,
+    interrupted: meta.interrupted,
+    audio,
+  };
+}
+
+export const commitMessage = {
+  record: (id: string) => `reunioes: grava ${id}`,
+  recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
+} as const;

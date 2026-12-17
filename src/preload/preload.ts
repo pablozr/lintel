@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   appChannels,
   jobsChannels,
+  meetingsChannels,
   projectsChannels,
   settingsChannels,
   workflowChannels,
@@ -47,6 +48,14 @@ const api: LintelApi = {
       ipcRenderer.on(workflowChannels.event, handler);
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
+  },
+  meetings: {
+    list: (projectId) => ipcRenderer.invoke(meetingsChannels.list, projectId),
+    start: (input) => ipcRenderer.invoke(meetingsChannels.start, input),
+    chunk: (chunk) => ipcRenderer.invoke(meetingsChannels.chunk, chunk),
+    stop: (input) => ipcRenderer.invoke(meetingsChannels.stop, input),
+    deleteAudio: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.deleteAudio, projectId, meetingId),
+    prefs: (next) => ipcRenderer.invoke(meetingsChannels.prefs, next),
   },
 };
 

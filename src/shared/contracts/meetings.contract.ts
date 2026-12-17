@@ -1,0 +1,76 @@
+export const meetingsChannels = {
+  list: 'meetings:list',
+  start: 'meetings:start',
+  chunk: 'meetings:chunk',
+  stop: 'meetings:stop',
+  deleteAudio: 'meetings:delete-audio',
+  prefs: 'meetings:prefs',
+} as const;
+
+/** Online: você no microfone, a chamada no sistema. Presencial: só o microfone. Híbrida: os dois com gente (ADR-0019). */
+export type MeetingMode = 'online' | 'presencial' | 'hibrida';
+export type Track = 'mic' | 'sistema';
+
+/** Taxa das trilhas gravadas: a que o Whisper e o sherpa-onnx esperam (guia de diarização). */
+export const SAMPLE_RATE = 16_000;
+
+export interface MeetingSummary {
+  /** Também o nome da pasta em `reunioes/`, como `2026-12-17-1430`. */
+  id: string;
+  mode: MeetingMode;
+  headphones: boolean;
+  startedAt: string;
+  endedAt: string | null;
+  durationSec: number;
+  /** O app fechou no meio: a gravação foi recuperada do que já estava no disco. */
+  interrupted: boolean;
+  /** Trilhas com o WAV ainda no disco. Vazio depois de "Apagar áudio". */
+  audio: Track[];
+}
+
+export interface StartRecordingInput {
+  projectId: string;
+  mode: MeetingMode;
+  headphones: boolean;
+  /** Nome do microfone, só para a ficha da reunião. */
+  micLabel: string;
+}
+
+/**
+ * Um pedaço das duas trilhas, já em PCM 16 bits mono a 16 kHz, saído do mesmo AudioWorklet.
+ * `sampleIndex` é o contador comum de amostras (ADR-0019) e `perfNow` o relógio do renderer na hora.
+ */
+export interface AudioChunk {
+  meetingId: string;
+  sampleIndex: number;
+  perfNow: number;
+  mic: ArrayBuffer;
+  sistema: ArrayBuffer | null;
+}
+
+export interface MeetingNote {
+  /** Segundos desde o início da gravação. */
+  at: number;
+  text: string;
+}
+
+export interface StopRecordingInput {
+  meetingId: string;
+  notes: MeetingNote[];
+}
+
+/** O último jeito de gravar, para a tela de preparação vir preenchida. */
+export interface RecordingPrefs {
+  mode: MeetingMode;
+  micId: string | null;
+  headphones: boolean;
+}
+
+export interface MeetingsApi {
+  list(projectId: string): Promise<MeetingSummary[]>;
+  start(input: StartRecordingInput): Promise<MeetingSummary>;
+  chunk(chunk: AudioChunk): Promise<void>;
+  stop(input: StopRecordingInput): Promise<MeetingSummary>;
+  deleteAudio(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
+  prefs(next?: RecordingPrefs): Promise<RecordingPrefs>;
+}

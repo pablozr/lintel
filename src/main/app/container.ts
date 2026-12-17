@@ -3,6 +3,13 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { workflowChannels, type RunEvent } from '../../shared/contracts';
 import {
+  FsMeetingFiles,
+  GitMeetingCommits,
+  recoverRecordings,
+  registerMeetingsIpc,
+  type MeetingsDeps,
+} from '../modules/meetings';
+import {
   GitProjectStore,
   rebuildIndex,
   registerProjectsIpc,
@@ -36,6 +43,7 @@ export interface Services {
   projects: ProjectsDeps;
   jobs: SqliteJobQueue;
   workflow: WorkflowDeps;
+  meetings: MeetingsDeps;
 }
 
 export interface ServicesOptions {
@@ -53,6 +61,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     defaultProvider: 'claude',
     stageProviders: {},
     consents: {},
+    recording: { mode: 'online', micId: null, headphones: false },
   });
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
@@ -101,13 +110,29 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     clock: { now: () => new Date().toISOString() },
   };
-  return { db, settings, projects, jobs, workflow };
+  const meetings: MeetingsDeps = {
+    files: new FsMeetingFiles(),
+    git: new GitMeetingCommits(),
+    projectDir: (projectId) => {
+      const project = projects.index.get(projectId);
+      if (!project) throw new Error(`Projeto não encontrado: ${projectId}`);
+      return project.dir;
+    },
+    projectDirs: () => projects.index.list().map((p) => p.dir),
+    prefs: { get: () => settings.get().recording, set: (recording) => settings.update({ recording }) },
+    recordings: new Map(),
+    clock: { now: () => new Date() },
+  };
+  return { db, settings, projects, jobs, workflow, meetings };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
 export async function startServices(services: Services): Promise<void> {
   if (services.projects.index.count() === 0) await rebuildIndex(services.projects);
   services.jobs.resume();
+  // Uma gravação que caiu no meio volta com o cabeçalho do WAV acertado (fase 3a).
+  // Falhar aqui não pode impedir o app de abrir.
+  await recoverRecordings(services.meetings).catch((error: unknown) => console.error('Recuperar gravações:', error));
 }
 
 export function registerIpc(services: Services): void {
@@ -124,6 +149,7 @@ export function registerIpc(services: Services): void {
   });
   registerJobsIpc(ipcMain, services.jobs);
   registerWorkflowIpc(ipcMain, services.workflow);
+  registerMeetingsIpc(ipcMain, services.meetings);
 }
 
 /**
