@@ -168,8 +168,24 @@ if (Test-Path -LiteralPath $updateYml) {
 }
 $pendingDir = Join-Path $env:LOCALAPPDATA "$cacheDirName\pending"
 
+function Show-PendingInfo {
+  if (Test-Path -LiteralPath $pendingDir) {
+    Write-Host "Cache do updater ($pendingDir):"
+    Get-ChildItem -LiteralPath $pendingDir | ForEach-Object { Write-Host "  $($_.Name) ($($_.Length) bytes)" }
+    $infoFile = Join-Path $pendingDir 'update-info.json'
+    if (Test-Path -LiteralPath $infoFile) {
+      Write-Host 'update-info.json:'
+      Get-Content -LiteralPath $infoFile | ForEach-Object { Write-Host "  $_" }
+    }
+  } else {
+    Write-Host "Cache do updater não encontrado em $pendingDir"
+  }
+}
+
 Write-Host "Etapa: abrir $exePath e esperar o diálogo de atualização"
-$app = Start-Process -FilePath $exePath -WorkingDirectory $exeDir -PassThru
+$appStdout = Join-Path $EvidenceDir 'app-saida.log'
+$appStderr = Join-Path $EvidenceDir 'app-erro.log'
+$app = Start-Process -FilePath $exePath -WorkingDirectory $exeDir -PassThru -RedirectStandardOutput $appStdout -RedirectStandardError $appStderr
 
 $dialog = $null
 $deadline = (Get-Date).AddSeconds($DialogTimeoutSeconds)
@@ -186,21 +202,18 @@ while ((Get-Date) -lt $deadline) {
 }
 if (-not $dialog) {
   $titles = (Get-VisibleWindows $app.Id | ForEach-Object { [UpdateE2EWin32]::Title($_) }) -join ', '
+  Show-PendingInfo
+  foreach ($log in @($appStdout, $appStderr)) {
+    if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 0) {
+      Write-Host "$(Split-Path -Leaf $log):"
+      Get-Content -LiteralPath $log | ForEach-Object { Write-Host "  $_" }
+    }
+  }
   throw "diálogo 'Atualização pronta' não apareceu em $DialogTimeoutSeconds s (janelas: $titles)"
 }
 
 Write-Host "Diálogo encontrado (hwnd=$($dialog.ToInt64()))"
-if (Test-Path -LiteralPath $pendingDir) {
-  Write-Host "Cache do updater ($pendingDir):"
-  Get-ChildItem -LiteralPath $pendingDir | ForEach-Object { Write-Host "  $($_.Name) ($($_.Length) bytes)" }
-  $infoFile = Join-Path $pendingDir 'update-info.json'
-  if (Test-Path -LiteralPath $infoFile) {
-    Write-Host 'update-info.json:'
-    Get-Content -LiteralPath $infoFile | ForEach-Object { Write-Host "  $_" }
-  }
-} else {
-  Write-Host "Cache do updater não encontrado em $pendingDir"
-}
+Show-PendingInfo
 
 Start-Sleep -Milliseconds 800
 [UpdateE2EWin32]::ShowWindow($dialog, 5) | Out-Null
