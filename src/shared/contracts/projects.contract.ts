@@ -6,6 +6,7 @@ export const projectsChannels = {
   archive: 'projects:archive',
   history: 'projects:history',
   restore: 'projects:restore',
+  documents: 'projects:documents',
 } as const;
 
 /** As etapas na ordem do fluxo. O id é também o nome da pasta da etapa no projeto. */
@@ -41,6 +42,13 @@ export interface StageVersion {
   message: string;
 }
 
+/** Um `.md` da pasta da etapa, para o painel do artefato. */
+export interface StageDocument {
+  /** Caminho dentro da pasta da etapa, com `/`: `ata.md`, `2026-12-17-1430/notas.md`. */
+  path: string;
+  content: string;
+}
+
 export interface CreateProjectInput {
   name: string;
   /** Pasta onde a pasta do projeto vai ser criada. Sem ela, usa a pasta-raiz padrão. */
@@ -55,4 +63,5 @@ export interface ProjectsApi {
   archive(id: string): Promise<ProjectSummary>;
   history(id: string, stage: StageId): Promise<StageVersion[]>;
   restore(id: string, stage: StageId, hash: string): Promise<StageVersion[]>;
+  documents(id: string, stage: StageId): Promise<StageDocument[]>;
 }

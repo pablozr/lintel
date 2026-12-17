@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
@@ -76,6 +76,20 @@ describe('GitProjectStore', () => {
       'ata: v1',
       'projeto: cria "Portal do Cliente"',
     ]);
+  });
+
+  it('lista os .md da pasta da etapa, com as subpastas', async () => {
+    const dir = join(root, 'portal');
+    await store.create(dir, meta);
+    mkdirSync(join(dir, 'reunioes', '2026-12-17-1430'));
+    writeFileSync(join(dir, 'reunioes', '2026-12-17-1430', 'notas.md'), '# Notas');
+    writeFileSync(join(dir, 'reunioes', '2026-12-17-1430', 'mic.wav'), 'RIFF');
+    writeFileSync(join(dir, 'reunioes', 'eco.md'), 'eco');
+    expect(await store.documents(dir, 'reunioes')).toEqual([
+      { path: '2026-12-17-1430/notas.md', content: '# Notas' },
+      { path: 'eco.md', content: 'eco' },
+    ]);
+    expect(await store.documents(dir, 'nao-existe')).toEqual([]);
   });
 
   it('lê null de uma pasta que não é projeto', async () => {

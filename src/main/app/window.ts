@@ -1,6 +1,16 @@
-import { BrowserWindow, desktopCapturer, shell } from 'electron';
+import { BrowserWindow, desktopCapturer, nativeTheme, shell } from 'electron';
 import { join } from 'node:path';
 import { rendererOrigin } from './renderer-protocol';
+
+/** Altura da barra de título do DESIGN.md. Os controles do Windows ficam nela, à direita. */
+const TITLE_BAR_HEIGHT = 44;
+
+/** Os controles do Windows sobre o `surface` do tema, com o texto `text-muted` (tokens do DESIGN.md). */
+function titleBarOverlay(): Electron.TitleBarOverlayOptions {
+  return nativeTheme.shouldUseDarkColors
+    ? { color: '#151617', symbolColor: '#a6a49d', height: TITLE_BAR_HEIGHT }
+    : { color: '#fbfaf7', symbolColor: '#57534c', height: TITLE_BAR_HEIGHT };
+}
 
 export function createMainWindow(devServerUrl: string | undefined): BrowserWindow {
   const win = new BrowserWindow({
@@ -10,6 +20,9 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     minHeight: 700,
     backgroundColor: '#0E0F10',
     title: 'Lintel',
+    // Sem moldura: a barra de título é do renderer, dividida pelas colunas (DESIGN.md → Layout).
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarOverlay(),
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/preload.js'),
@@ -38,6 +51,10 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
       .then(([screen]) => callback(screen ? { video: screen, audio: 'loopback' } : {}))
       .catch(() => callback({}));
   });
+
+  const followTheme = () => win.setTitleBarOverlay(titleBarOverlay());
+  nativeTheme.on('updated', followTheme);
+  win.on('closed', () => nativeTheme.off('updated', followTheme));
 
   win.once('ready-to-show', () => win.show());
   void win.loadURL(devServerUrl ?? `${rendererOrigin}/`);

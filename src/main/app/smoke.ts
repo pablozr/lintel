@@ -11,7 +11,7 @@ export const smokeOptions: ServicesOptions = { onCountStep: (step) => countSteps
 
 const SMOKE_PROJECT = 'Projeto do smoke';
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -61,6 +61,14 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         await agentThroughUi(js, services, report, checks);
       } else if (step.startsWith('gravar')) {
         await recordThroughUi(step, js, services, report, checks);
+      } else if (step === 'janela') {
+        // A menor janela que o DESIGN.md promete, com projeto aberto e a paleta Ctrl+K.
+        win.setContentSize(1100, 700);
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const layout = await js<{ overflow: string[]; palette: boolean }>(`(${layoutAtMinimum})()`);
+        report['janela'] = layout;
+        checks['semRolagemX'] = layout.overflow.length === 0;
+        checks['paleta'] = layout.palette;
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;
@@ -359,8 +367,21 @@ const meetingItems = `async () => {
   return [...document.querySelectorAll('[data-testid="meeting-item"]')].map((el) => el.textContent.replace(/\\s+/g, ' ').trim());
 }`;
 
+/** Colunas e barras que não podem estourar na largura; abre a paleta pelo atalho. */
+const layoutAtMinimum = `async () => {
+  await new Promise((r) => setTimeout(r, 300));
+  const boxes = ['html', 'app-sidebar', '.centro', 'app-artifact-panel', '.centro .barra', 'app-artifact-panel .barra', '.composer'];
+  const overflow = boxes.filter((sel) => {
+    const el = document.querySelector(sel);
+    return !el || el.scrollWidth > el.clientWidth + 1;
+  });
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+  await new Promise((r) => setTimeout(r, 200));
+  return { overflow, palette: !!document.querySelector('[data-testid="palette"]') };
+}`;
+
 const sidebarProjects = `async () => {
   const waitFor = ${waitForInRenderer};
   await waitFor('app-sidebar .projeto');
-  return [...document.querySelectorAll('app-sidebar .projeto')].map((el) => el.textContent.trim());
+  return [...document.querySelectorAll('app-sidebar .projeto .nome')].map((el) => el.textContent.trim());
 }`;

@@ -1,13 +1,15 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import { parse, stringify } from 'yaml';
-import type { StageVersion } from '../../../../shared/contracts';
+import type { StageDocument, StageVersion } from '../../../../shared/contracts';
 import { GitRepo } from '../../../platform/git';
 import { commitMessage, PROJECT_FOLDERS, type ProjectMeta } from '../domain/project';
 import type { ProjectStore } from '../ports';
 
 const META_FILE = 'projeto.yaml';
+/** Um `.md` maior que isso não é documento de etapa: fica fora do painel. */
+const MAX_DOCUMENT_BYTES = 1024 * 1024;
 
 /** Áudio bruto fica fora do git (ADR-0018). */
 const GITIGNORE = `# Áudio bruto não vai para o git (ADR-0018). Só a transcrição em texto entra.
@@ -79,6 +81,22 @@ export class GitProjectStore implements ProjectStore {
 
   async history(dir: string, folder: string): Promise<StageVersion[]> {
     return new GitRepo(dir).log(folder);
+  }
+
+  async documents(dir: string, folder: string): Promise<StageDocument[]> {
+    const base = join(dir, folder);
+    if (!existsSync(base)) return [];
+    const entries = await readdir(base, { recursive: true, withFileTypes: true });
+    const files = entries
+      .filter((e) => e.isFile() && e.name.endsWith('.md'))
+      .map((e) => join(e.parentPath, e.name))
+      .sort();
+    const documents: StageDocument[] = [];
+    for (const file of files) {
+      if ((await stat(file)).size > MAX_DOCUMENT_BYTES) continue;
+      documents.push({ path: relative(base, file).split(sep).join('/'), content: await readFile(file, 'utf8') });
+    }
+    return documents;
   }
 
   async restore(dir: string, folder: string, hash: string, message: string): Promise<void> {

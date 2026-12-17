@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
 import { registerRendererScheme, serveRenderer } from './app/renderer-protocol';
@@ -31,6 +31,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    // LINTEL_SMOKE_THEME=light|dark força o tema, para capturar as duas telas no smoke.
+    const theme = smoke ? process.env['LINTEL_SMOKE_THEME'] : undefined;
+    if (theme === 'light' || theme === 'dark') nativeTheme.themeSource = theme;
     const services = createServices(smoke ? smokeOptions : {});
     app.on('will-quit', () => {
       // Sem pausar: o job fica como `rodando` e retoma do checkpoint ao abrir, como numa queda.

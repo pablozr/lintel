@@ -4,6 +4,7 @@ import type { ProjectsDeps } from './ports';
 import { archiveProject } from './usecases/archive-project';
 import { createProject } from './usecases/create-project';
 import { listProjects } from './usecases/list-projects';
+import { listStageDocuments } from './usecases/list-stage-documents';
 import { listStageHistory } from './usecases/list-stage-history';
 import { openProject } from './usecases/open-project';
 import { renameProject } from './usecases/rename-project';
@@ -19,6 +20,9 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   ipc.handle(projectsChannels.archive, (_e, id) => archiveProject(deps, expectString(id, 'id')));
   ipc.handle(projectsChannels.history, (_e, id, stage) =>
     listStageHistory(deps, expectString(id, 'id'), toStage(stage)),
+  );
+  ipc.handle(projectsChannels.documents, (_e, id, stage) =>
+    listStageDocuments(deps, expectString(id, 'id'), toStage(stage)),
   );
   ipc.handle(projectsChannels.restore, (_e, id, stage, hash) =>
     restoreStageVersion(deps, expectString(id, 'id'), toStage(stage), expectString(hash, 'versão')),

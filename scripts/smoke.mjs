@@ -3,7 +3,7 @@
 // e reconstruir (sem o .sqlite, a lista volta das pastas). Rode `npm run build` antes.
 // `npm run smoke -- agente [claude|codex|opencode]` roda o chat com o provedor de verdade
 // (gasta a assinatura; fica fora do CI). `npm run smoke -- gravar` grava, derruba no meio e
-// confere a recuperação.
+// confere a recuperação. `npm run smoke -- janela` confere o layout em 1100×700 e a paleta Ctrl+K.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

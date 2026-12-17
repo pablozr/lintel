@@ -1,4 +1,4 @@
-import type { StageVersion } from '../../../../shared/contracts';
+import type { StageDocument, StageVersion } from '../../../../shared/contracts';
 import type { ProjectMeta } from '../domain/project';
 
 /** A pasta do projeto com git: a fonte da verdade (ADR-0008). */
@@ -14,6 +14,8 @@ export interface ProjectStore {
   findProjects(root: string): Promise<string[]>;
   /** Commits que mexeram na pasta, do mais novo para o mais antigo. */
   history(dir: string, folder: string): Promise<StageVersion[]>;
+  /** Os `.md` da pasta (e das subpastas), em ordem de caminho. */
+  documents(dir: string, folder: string): Promise<StageDocument[]>;
   /** Põe a pasta como estava no commit dado e grava isso num commit novo. */
   restore(dir: string, folder: string, hash: string, message: string): Promise<void>;
 }

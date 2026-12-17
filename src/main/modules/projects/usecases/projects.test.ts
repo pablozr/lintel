@@ -37,6 +37,9 @@ class FakeStore implements ProjectStore {
   async history(dir: string) {
     return [...this.dirs.get(dir)!.commits].reverse();
   }
+  async documents() {
+    return [];
+  }
   async restore(dir: string, _folder: string, _hash: string, message: string) {
     this.commit(dir, message);
   }
