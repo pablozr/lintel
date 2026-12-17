@@ -1,7 +1,7 @@
 {
   "name": "lintel",
   "productName": "Lintel",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Grava reuniões, transcreve localmente e leva o projeto da ata às ADRs com agentes de IA e portões humanos.",
   "author": "pablozr",
   "license": "MIT",
