@@ -1,0 +1,103 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openDatabase, type Database } from '../db';
+import { COUNT_JOB, countJob } from './count-job';
+import type { JobHandler } from './job-queue';
+import { MAX_ATTEMPTS, SqliteJobQueue } from './sqlite-job-queue';
+
+let dir: string;
+const open: Database[] = [];
+
+function openQueue(handlers: Record<string, JobHandler<never, never>>) {
+  const db = openDatabase(join(dir, 'lintel.sqlite'));
+  open.push(db);
+  return new SqliteJobQueue(db, handlers);
+}
+
+async function until(check: () => boolean) {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > 5000) throw new Error('tempo esgotado');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-jobs-'))));
+afterEach(() => {
+  open.splice(0).forEach((db) => db.close());
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe('SqliteJobQueue', () => {
+  it('roda o job até o fim', async () => {
+    const queue = openQueue({ [COUNT_JOB]: countJob() });
+    const id = queue.enqueue(COUNT_JOB, { total: 3, stepMs: 1 });
+    await queue.idle();
+    expect(queue.get(id)).toMatchObject({ state: 'pronto', progress: 1, checkpoint: { done: 3 } });
+  });
+
+  it('retoma do checkpoint quando o app cai no meio', async () => {
+    const before: number[] = [];
+    const first = openQueue({ [COUNT_JOB]: countJob((step) => before.push(step)) });
+    const id = first.enqueue(COUNT_JOB, { total: 10, stepMs: 5 });
+    await until(() => before.length >= 3);
+    await first.discard();
+    const saved = first.get(id)!;
+    expect(saved.state).toBe('rodando');
+
+    const after: number[] = [];
+    const second = openQueue({ [COUNT_JOB]: countJob((step) => after.push(step)) });
+    second.resume();
+    await second.idle();
+
+    const done = (saved.checkpoint as { done: number }).done;
+    expect(after[0]).toBe(done + 1);
+    expect(second.get(id)).toMatchObject({ state: 'pronto', checkpoint: { done: 10 } });
+  });
+
+  it('"continuar depois" pausa com o checkpoint e retoma ao abrir', async () => {
+    const steps: number[] = [];
+    const first = openQueue({ [COUNT_JOB]: countJob((step) => steps.push(step)) });
+    const id = first.enqueue(COUNT_JOB, { total: 10, stepMs: 5 });
+    await until(() => steps.length >= 2);
+    await first.pause();
+    expect(first.get(id)?.state).toBe('pausado');
+
+    const second = openQueue({ [COUNT_JOB]: countJob() });
+    second.resume();
+    await second.idle();
+    expect(second.get(id)?.state).toBe('pronto');
+  });
+
+  it('"cancelar" deixa o job como falhou, e tentar de novo o roda', async () => {
+    const steps: number[] = [];
+    const first = openQueue({ [COUNT_JOB]: countJob((step) => steps.push(step)) });
+    const id = first.enqueue(COUNT_JOB, { total: 10, stepMs: 5 });
+    await until(() => steps.length >= 1);
+    await first.cancel();
+    expect(first.get(id)).toMatchObject({ state: 'falhou', error: 'Cancelado ao fechar o app.' });
+
+    const second = openQueue({ [COUNT_JOB]: countJob() });
+    second.resume();
+    expect(second.get(id)?.state).toBe('falhou');
+    second.retry(id);
+    await second.idle();
+    expect(second.get(id)?.state).toBe('pronto');
+  });
+
+  it(`fica falhou depois de ${MAX_ATTEMPTS} falhas seguidas`, async () => {
+    let calls = 0;
+    const queue = openQueue({
+      quebra: async () => {
+        calls++;
+        throw new Error('sem rede');
+      },
+    });
+    const id = queue.enqueue('quebra', {});
+    await queue.idle();
+    expect(calls).toBe(MAX_ATTEMPTS);
+    expect(queue.get(id)).toMatchObject({ state: 'falhou', error: 'sem rede' });
+  });
+});
