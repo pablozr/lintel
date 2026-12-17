@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { ProviderId } from '../../../../shared/contracts';
+import type { ModelOption, ProviderId } from '../../../../shared/contracts';
+import { CLI_DEFAULT_MODEL } from '../domain/providers';
 import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 
 /** Um passo do roteiro do falso: emitir um evento, escrever um arquivo ou esperar o cancelamento. */
@@ -42,5 +43,9 @@ export class FakeAgent implements AgentPort {
 
   async checkLogin(): Promise<LoginCheck> {
     return this.login;
+  }
+
+  async listModels(): Promise<ModelOption[]> {
+    return [CLI_DEFAULT_MODEL, { id: `${this.provider}-falso`, label: 'Falso', description: 'Para os testes', efforts: ['low', 'high'] }];
   }
 }

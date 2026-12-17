@@ -65,6 +65,8 @@ async function collect(agent: AgentPort, input: Partial<AgentRunInput> = {}): Pr
     scope: WRITE_SCOPES.ata,
     resume: null,
     loadSkill: true,
+    model: null,
+    effort: null,
     signal: new AbortController().signal,
     ...input,
   }))
@@ -105,6 +107,8 @@ describe.each(cases)('AgentPort: %s', (_name, make) => {
         scope: WRITE_SCOPES.ata,
         resume: null,
         loadSkill: true,
+        model: null,
+        effort: null,
         signal: controller.signal,
       })) {
         events.push(event);

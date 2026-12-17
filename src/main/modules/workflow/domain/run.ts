@@ -9,6 +9,9 @@ export interface RunRecord {
   skill: string;
   /** O pedido da pessoa, como ela escreveu. */
   request: string;
+  /** Modelo e raciocínio escolhidos no composer. Null: o padrão do CLI. */
+  model: string | null;
+  effort: string | null;
   state: RunState;
   error: string | null;
   jobId: string | null;

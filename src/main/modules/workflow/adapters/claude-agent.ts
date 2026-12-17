@@ -1,16 +1,22 @@
-import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, EffortLevel } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelOption } from '../../../../shared/contracts';
+import { MODELS_TTL_MS } from '../domain/providers';
 import { isInScope, toProjectPath } from '../domain/write-scope';
 import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { ClaudeEventMapper, WRITE_TOOLS } from './claude-events';
 import { findExecutable, runCommand } from './executables';
+import { cacheFor, toClaudeModels } from './model-lists';
 import { installSkill, scopeNote } from './skill-files';
 
 /** Ler, buscar, escrever e a própria skill. Sem shell nem rede nesta fase. */
 const TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Skill', 'TodoWrite'];
 
+const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'] satisfies EffortLevel[];
+
 /** Claude Code pelo Claude Agent SDK, com o CLI que a pessoa já instalou e logou (ADR-0006, ADR-0025). */
 export class ClaudeAgent implements AgentPort {
   readonly provider = 'claude' as const;
+  readonly listModels = cacheFor(MODELS_TTL_MS, () => this.loadModels());
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
     const exe = await findExecutable('claude');
@@ -41,6 +47,7 @@ export class ClaudeAgent implements AgentPort {
         cwd: input.cwd,
         abortController: abort,
         resume: input.resume ?? undefined,
+        ...claudeModelOptions(input),
         pathToClaudeCodeExecutable: exe,
         tools: TOOLS,
         skills: [input.skill.name],
@@ -66,6 +73,36 @@ export class ClaudeAgent implements AgentPort {
     const { stdout, stderr } = await runCommand(exe, ['auth', 'status']);
     return parseClaudeAuth(stdout || stderr, Boolean(process.env['ANTHROPIC_API_KEY']));
   }
+
+  /** Abre o CLI sem mandar mensagem só para ler `supportedModels()`: não gasta assinatura. */
+  private async loadModels(): Promise<ModelOption[]> {
+    const exe = await findExecutable('claude');
+    if (!exe) throw new Error('O Claude Code não está instalado.');
+    const { query } = await import('@anthropic-ai/claude-agent-sdk');
+    const abortController = new AbortController();
+    const session = query({
+      prompt: (async function* () {
+        // Nenhuma mensagem: o stream só fica aberto até a lista chegar.
+        await new Promise<void>((resolve) => abortController.signal.addEventListener('abort', () => resolve()));
+        yield* [];
+      })(),
+      options: { abortController, pathToClaudeCodeExecutable: exe, settingSources: [], strictMcpConfig: true },
+    });
+    try {
+      return toClaudeModels(await session.supportedModels());
+    } finally {
+      abortController.abort();
+      session.close();
+    }
+  }
+}
+
+/** Modelo e esforço só quando a pessoa escolheu: sem eles, vale o que está no CLI. */
+export function claudeModelOptions(input: Pick<AgentRunInput, 'model' | 'effort'>): { model?: string; effort?: EffortLevel } {
+  return {
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.effort && EFFORTS.includes(input.effort) ? { effort: input.effort as EffortLevel } : {}),
+  };
 }
 
 /** Lê o JSON de `claude auth status`. A chave no ambiente vale mais que o login (ADR-0022). */

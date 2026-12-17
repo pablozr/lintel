@@ -1,7 +1,13 @@
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { CodexOptions, ThreadEvent, ThreadOptions } from '@openai/codex-sdk';
+import type { ModelOption } from '../../../../shared/contracts';
+import { MODELS_TTL_MS } from '../domain/providers';
 import { toProjectPath } from '../domain/write-scope';
 import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { findExecutable, runCommand } from './executables';
+import { cacheFor, codexConfiguredModel, toCodexModels } from './model-lists';
 import { promptWithSkill } from './skill-files';
 
 /**
@@ -10,6 +16,7 @@ import { promptWithSkill } from './skill-files';
  */
 export class CodexAgent implements AgentPort {
   readonly provider = 'codex' as const;
+  readonly listModels = cacheFor(MODELS_TTL_MS, loadCodexModels);
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
     const exe = await findExecutable('codex');
@@ -25,6 +32,7 @@ export class CodexAgent implements AgentPort {
       approvalPolicy: 'never',
       networkAccessEnabled: false,
       webSearchMode: 'disabled',
+      ...codexModelOptions(input),
     };
     const thread = input.resume ? codex.resumeThread(input.resume, options) : codex.startThread(options);
     const prompt = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
@@ -53,6 +61,41 @@ export class CodexAgent implements AgentPort {
     const { stdout, stderr } = await runCommand(exe, ['login', 'status']);
     return parseCodexLogin(`${stdout}\n${stderr}`);
   }
+}
+
+type CodexEffort = NonNullable<ThreadOptions['modelReasoningEffort']>;
+const EFFORTS: readonly string[] = [
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+  'persistent',
+] satisfies CodexEffort[];
+
+/** Modelo e raciocínio só quando a pessoa escolheu: sem eles, vale o config.toml dela. */
+export function codexModelOptions(
+  input: Pick<AgentRunInput, 'model' | 'effort'>,
+): Pick<ThreadOptions, 'model' | 'modelReasoningEffort'> {
+  return {
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.effort && EFFORTS.includes(input.effort) ? { modelReasoningEffort: input.effort as CodexEffort } : {}),
+  };
+}
+
+/**
+ * O Codex guarda a lista do seletor dele em `models_cache.json`, na pasta dele (CODEX_HOME).
+ * Ler o arquivo evita abrir o CLI; se ele não existe, o Codex ainda não rodou nesta máquina.
+ */
+async function loadCodexModels(): Promise<ModelOption[]> {
+  const home = process.env['CODEX_HOME'] || join(homedir(), '.codex');
+  const cache = await readFile(join(home, 'models_cache.json'), 'utf8').catch(() => {
+    throw new Error('O Codex ainda não listou os modelos nesta máquina. Abra o Codex uma vez.');
+  });
+  const config = await readFile(join(home, 'config.toml'), 'utf8').catch(() => '');
+  return toCodexModels(cache, codexConfiguredModel(config));
 }
 
 /** O que vem do config.toml da pessoa e foge do escopo: plugins, apps, hooks, navegador, notificação. */

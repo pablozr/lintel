@@ -175,6 +175,16 @@ describe('runAgent', () => {
     ]);
   });
 
+  it('o modelo e o raciocínio escolhidos chegam ao provedor; sem escolha, vão null', async () => {
+    await send('padrão');
+    sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'fundo', provider: 'claude', skill: 'eco', model: 'opus', effort: 'max' });
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+    expect(agents.claude.runs.map((r) => [r.model, r.effort])).toEqual([
+      [null, null],
+      ['opus', 'max'],
+    ]);
+  });
+
   it('trocar de skill na mesma sessão carrega a skill nova', async () => {
     await send('primeira');
     await send('segunda', 'claude', null, 'fora');

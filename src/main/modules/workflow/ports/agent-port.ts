@@ -1,4 +1,4 @@
-import type { LoginMode, ProviderId, ToolCall } from '../../../../shared/contracts';
+import type { LoginMode, ModelOption, ProviderId, ToolCall } from '../../../../shared/contracts';
 
 /** Uma skill lida de `skills/<nome>/SKILL.md` (ADR-0007). */
 export interface Skill {
@@ -21,6 +21,10 @@ export interface AgentRunInput {
   resume: string | null;
   /** Carregar a skill nesta mensagem: sessão nova ou skill diferente da mensagem anterior. */
   loadSkill: boolean;
+  /** Modelo do provedor, ou null para o padrão do CLI. */
+  model: string | null;
+  /** Nível de raciocínio, ou null para o padrão do modelo. O adapter ignora o que o provedor não aceita. */
+  effort: string | null;
   signal: AbortSignal;
 }
 
@@ -51,4 +55,6 @@ export interface AgentPort {
   readonly provider: ProviderId;
   run(input: AgentRunInput): AsyncIterable<AgentEvent>;
   checkLogin(): Promise<LoginCheck>;
+  /** Os modelos que o CLI oferece, com o padrão dele (`id` null) primeiro. Lança se o CLI não responder. */
+  listModels(): Promise<ModelOption[]>;
 }

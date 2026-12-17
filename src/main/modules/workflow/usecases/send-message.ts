@@ -19,7 +19,16 @@ export function sendMessage(deps: WorkflowDeps, input: SendMessageInput): Thread
 
   const latest = deps.chat.latestSession(projectId, stage);
   const session = latest?.provider === provider ? latest : deps.chat.createSession(projectId, stage, provider);
-  const run = deps.chat.createRun({ projectId, stage, sessionId: session.id, provider, skill: input.skill, request: text });
+  const run = deps.chat.createRun({
+    projectId,
+    stage,
+    sessionId: session.id,
+    provider,
+    skill: input.skill,
+    request: text,
+    model: input.model ?? null,
+    effort: input.effort ?? null,
+  });
   deps.chat.addMessage(projectId, stage, message('voce', provider, text, run.id));
   if (latest && latest.provider !== provider) {
     const label = (id: string) => PROVIDERS.find((p) => p.id === id)?.label ?? id;

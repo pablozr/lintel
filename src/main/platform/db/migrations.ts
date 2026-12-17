@@ -70,4 +70,8 @@ export const migrations: string[] = [
   );
   CREATE INDEX messages_thread ON messages(project_id, stage);
   `,
+  `
+  ALTER TABLE runs ADD COLUMN model TEXT;
+  ALTER TABLE runs ADD COLUMN effort TEXT;
+  `,
 ];

@@ -327,6 +327,11 @@ fazer.
 - **Composer:** caixa `surface` com borda `border-strong`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita (`button-primary`, Ctrl+Enter).
+- **Seletor de modelo:** o chip do provedor abre um popover só, no molde do
+  T3 Code: provedores numa coluna de ícones à esquerda (o aberto com um traço
+  `accent`), busca com sublinhado `accent` e os modelos com Ctrl+1 a 9 no meio,
+  e os níveis de "Raciocínio" à direita. A lista vem do próprio CLI; "Padrão"
+  não manda nada e vale o que está configurado nele.
 - **Cartão de artefato:** nome do arquivo, versão, quem revisou e estado
   (rascunho, em revisão, aprovado com hash).
 - **Painel do documento:** rótulo mono ("REQUISITOS · V3"), `doc-title`,

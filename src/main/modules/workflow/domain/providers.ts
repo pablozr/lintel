@@ -1,4 +1,4 @@
-import type { LoginCommand, ProviderId } from '../../../../shared/contracts';
+import type { LoginCommand, ModelOption, ProviderId } from '../../../../shared/contracts';
 
 /**
  * O que rodar no terminal para instalar e logar, pelos dois caminhos da ADR-0022.
@@ -20,3 +20,14 @@ export const LOGIN_COMMANDS: Record<ProviderId, LoginCommand[]> = {
     { label: 'Entrar num provedor (assinatura ou chave)', command: 'opencode auth login' },
   ],
 };
+
+/** O modelo que o CLI usa quando a execução não escolhe um. Vem primeiro em toda lista. */
+export const CLI_DEFAULT_MODEL: ModelOption = {
+  id: null,
+  label: 'Padrão',
+  description: 'O modelo configurado no próprio CLI.',
+  efforts: [],
+};
+
+/** Por quanto tempo a lista de modelos de um CLI vale antes de perguntar de novo. */
+export const MODELS_TTL_MS = 10 * 60_000;

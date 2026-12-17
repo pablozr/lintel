@@ -30,6 +30,8 @@ interface RunRow {
   provider: ProviderId;
   skill: string;
   request: string;
+  model: string | null;
+  effort: string | null;
   state: RunState;
   error: string | null;
   job_id: string | null;
@@ -92,10 +94,10 @@ export class SqliteChatStore implements ChatStore {
     const now = this.now();
     this.db
       .prepare(
-        `INSERT INTO runs (id, project_id, stage, session_id, provider, skill, request, state, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'na-fila', ?, ?)`,
+        `INSERT INTO runs (id, project_id, stage, session_id, provider, skill, request, model, effort, state, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'na-fila', ?, ?)`,
       )
-      .run(id, run.projectId, run.stage, run.sessionId, run.provider, run.skill, run.request, now, now);
+      .run(id, run.projectId, run.stage, run.sessionId, run.provider, run.skill, run.request, run.model, run.effort, now, now);
     return { ...run, id, state: 'na-fila', error: null, jobId: null };
   }
 
@@ -158,6 +160,8 @@ function toRun(row: RunRow): RunRecord {
     provider: row.provider,
     skill: row.skill,
     request: row.request,
+    model: row.model,
+    effort: row.effort,
     state: row.state,
     error: row.error,
     jobId: row.job_id,

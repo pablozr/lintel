@@ -9,6 +9,7 @@ export const workflowChannels = {
   skills: 'workflow:skills',
   getSettings: 'workflow:get-settings',
   setSettings: 'workflow:set-settings',
+  models: 'workflow:models',
   /** Do main para o renderer: o stream de uma execução. */
   event: 'workflow:event',
 } as const;
@@ -75,6 +76,25 @@ export interface SkillInfo {
   description: string;
 }
 
+/**
+ * Um modelo que o CLI do provedor oferece, lido dele mesmo. `id` null é o padrão do CLI:
+ * a execução não manda modelo e vale o que a pessoa configurou nele.
+ */
+export interface ModelOption {
+  id: string | null;
+  label: string;
+  description: string;
+  /** Níveis de raciocínio que o modelo aceita, na ordem do mais leve ao mais fundo. Vazio: não escolhe. */
+  efforts: string[];
+}
+
+export interface ModelCatalog {
+  provider: ProviderId;
+  models: ModelOption[];
+  /** Por que a lista não veio, quando o CLI não respondeu. A tela ainda oferece o padrão. */
+  error: string | null;
+}
+
 export interface WorkflowSettings {
   defaultProvider: ProviderId;
   /** Provedor de cada etapa. Sem valor, vale o padrão. */
@@ -131,6 +151,10 @@ export interface SendMessageInput {
   text: string;
   provider: ProviderId;
   skill: string;
+  /** Modelo do provedor. Null ou ausente: o padrão do CLI. */
+  model?: string | null;
+  /** Nível de raciocínio. Null ou ausente: o padrão do modelo. */
+  effort?: string | null;
 }
 
 /** O que a tela recebe enquanto a execução roda. */
@@ -158,6 +182,8 @@ export interface WorkflowApi {
   skills(): Promise<SkillInfo[]>;
   getSettings(): Promise<WorkflowSettings>;
   setSettings(settings: WorkflowSettings): Promise<WorkflowSettings>;
+  /** Os modelos do provedor. A primeira consulta abre o CLI; depois vem do cache do main. */
+  models(provider: ProviderId): Promise<ModelCatalog>;
   /** Assina o stream das execuções. Devolve a função que cancela a assinatura. */
   onEvent(listener: (event: RunEvent) => void): () => void;
 }

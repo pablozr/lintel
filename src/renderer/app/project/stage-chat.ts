@@ -12,12 +12,13 @@ import type {
 import { LINTEL_API } from '../core/api';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
-import { providerIcons } from '../core/provider-icons';
+import { Models } from '../core/models';
 import { Workspace } from '../core/workspace';
 import { RecStrip } from '../meetings/rec-strip';
 import { Recorder } from '../meetings/recorder';
 import { ChatPicker, type PickerItem } from './chat-picker';
 import { ConsentDialog } from './consent-dialog';
+import { ModelPicker } from './model-picker';
 
 /** O que chegou em stream da execução que está rodando, antes de virar mensagem gravada. */
 interface Draft {
@@ -61,7 +62,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
   selector: 'app-stage-chat',
-  imports: [ConsentDialog, ChatPicker, RecStrip],
+  imports: [ConsentDialog, ChatPicker, ModelPicker, RecStrip],
   template: `
     <div class="rolagem" #scroller>
       <div class="coluna">
@@ -174,13 +175,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
           (keydown.control.enter)="send()"
         ></textarea>
         <div class="controles">
-          <app-chat-picker
-            label="Provedor"
-            testid="chat-provider"
-            [items]="providerItems()"
-            [value]="provider()"
-            (picked)="chosen.set($any($event))"
-          />
+          <app-model-picker [provider]="provider()" [providers]="providers()" (picked)="chosen.set($event.provider)" />
           <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="skill.set($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
@@ -421,6 +416,7 @@ export class StageChat {
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
   private readonly rec = inject(Recorder);
+  private readonly models = inject(Models);
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
   readonly stageLabel = input('');
@@ -464,14 +460,6 @@ export class StageChat {
     const current = this.thread()?.provider;
     return !!current && current !== this.provider();
   });
-  /** Provedores no menu do composer: marca, nome e, se faltar algo, o que falta numa palavra. */
-  protected readonly providerItems = computed<PickerItem[]>(() =>
-    (['claude', 'codex', 'opencode'] as const).map((id) => {
-      const status = this.providers().find((p) => p.id === id);
-      const missing = status && (!status.installed ? 'não instalado' : !status.loggedIn ? 'sem login' : '');
-      return { id, label: this.providerLabel(id), icon: providerIcons[id], hint: missing || undefined, muted: !!missing };
-    }),
-  );
   protected readonly skillItems = computed<PickerItem[]>(() =>
     this.skills().map((s) => ({ id: s.name, label: '/' + s.name, title: s.description })),
   );
@@ -553,6 +541,7 @@ export class StageChat {
         text: this.text(),
         provider: this.provider(),
         skill: this.skill(),
+        ...this.models.choice(this.provider()),
       });
       this.thread.set(thread);
       this.text.set('');

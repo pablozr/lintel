@@ -217,6 +217,14 @@ async function tourThroughUi(
   await shot('reuniao');
   await js(`document.querySelector('[data-testid="chat-provider"]').click()`);
   checks['menuProvedor'] = await js<boolean>(`document.querySelectorAll('[data-testid^="chat-provider-"] svg').length >= 3`);
+  // A lista vem do CLI do provedor; sem ele instalado, fica só o padrão.
+  report['modelos'] = await js<number>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    await waitFor('[data-testid="model-padrao"]', 20000).catch(() => null);
+    await new Promise((r) => setTimeout(r, 150));
+    return document.querySelectorAll('[data-testid^="model-"]:not([data-testid="model-search"]):not([data-testid="model-picker"])').length;
+  })()`);
+  checks['modelosNoMenu'] = Number(report['modelos']) >= 1;
   await shot('provedor');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);

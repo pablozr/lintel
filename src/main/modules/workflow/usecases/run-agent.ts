@@ -56,7 +56,17 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     let providerError: string | null = null;
     const blocked = new Set<string>();
     try {
-      const events = deps.agents[run.provider].run({ cwd: dir, prompt, skill, scope, resume, loadSkill, signal: ctx.signal });
+      const events = deps.agents[run.provider].run({
+        cwd: dir,
+        prompt,
+        skill,
+        scope,
+        resume,
+        loadSkill,
+        model: run.model,
+        effort: run.effort,
+        signal: ctx.signal,
+      });
       for await (const event of events) {
         if (event.type === 'sessao') {
           if (session.providerSessionId !== event.session) {

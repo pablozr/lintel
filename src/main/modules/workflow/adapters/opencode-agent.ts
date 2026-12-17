@@ -1,7 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import type { ModelOption } from '../../../../shared/contracts';
+import { MODELS_TTL_MS } from '../domain/providers';
 import { toProjectPath } from '../domain/write-scope';
 import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { findExecutable, killTree, runCommand } from './executables';
+import { cacheFor, toOpencodeModelRef, toOpencodeModels } from './model-lists';
 import { promptWithSkill } from './skill-files';
 
 /** Escrever pode, o resto não. O escopo por pasta vai nas permissões da sessão (ADR-0025). */
@@ -18,6 +21,7 @@ const START_TIMEOUT_MS = 30_000;
  */
 export class OpencodeAgent implements AgentPort {
   readonly provider = 'opencode' as const;
+  readonly listModels = cacheFor(MODELS_TTL_MS, () => this.loadModels());
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
     const exe = await findExecutable('opencode');
@@ -38,11 +42,13 @@ export class OpencodeAgent implements AgentPort {
       });
 
       // Na sessão, a última regra que casa vale: nega tudo e libera o escopo da etapa.
+      const model = input.model ? toOpencodeModelRef(input.model) : null;
       const sessionID =
         input.resume ??
         (
           await client.session.create({
             location: { directory: input.cwd },
+            ...(model ? { model } : {}),
             permissions: [
               { action: 'edit', resource: '*', effect: 'deny' },
               ...input.scope.map((entry) => ({
@@ -54,6 +60,7 @@ export class OpencodeAgent implements AgentPort {
           })
         ).id;
       yield { type: 'sessao', session: sessionID };
+      if (input.resume && model) await client.session.switchModel({ sessionID, model });
 
       const stream = client.event.subscribe({ signal: events.signal });
       const onAbort = () => void client.session.interrupt({ sessionID }).catch(() => undefined);
@@ -85,6 +92,14 @@ export class OpencodeAgent implements AgentPort {
     const { stdout, stderr } = await runCommand(exe, ['auth', 'list', '--standalone']);
     return parseOpencodeAuth(`${stdout}\n${stderr}`);
   }
+  private async loadModels(): Promise<ModelOption[]> {
+    const exe = await findExecutable('opencode');
+    if (!exe) throw new Error('O OpenCode não está instalado.');
+    const { code, stdout, stderr } = await runCommand(exe, ['models', '--standalone'], { timeoutMs: 30_000 });
+    if (code !== 0) throw new Error(stderr.trim() || 'O OpenCode não listou os modelos.');
+    return toOpencodeModels(stdout);
+  }
+
 }
 
 function waitForServer(server: ChildProcess, signal: AbortSignal): Promise<{ url: string; password: string }> {
