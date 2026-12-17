@@ -83,6 +83,17 @@ beforeEach(() => {
 });
 
 describe('createProject', () => {
+  it('com dir, a pasta escolhida é o projeto e leva o nome dela', async () => {
+    const dir = join('D:', 'Clientes', 'Portal Novo');
+    const project = await createProject(deps, { dir });
+    expect(project).toMatchObject({ name: 'Portal Novo', dir });
+    expect(known).toEqual([join('D:', 'Clientes')]);
+    // Escolher de novo a mesma pasta não cria outro projeto: põe o que já existe no índice.
+    deps.index.rows.clear();
+    expect(await createProject(deps, { dir })).toMatchObject({ id: project.id, dir });
+    expect(deps.store.dirs.size).toBe(1);
+  });
+
   it('cria a pasta na raiz padrão, põe no índice e devolve as etapas não iniciadas', async () => {
     const project = await createProject(deps, { name: ' Portal do Cliente ' });
     expect(project.name).toBe('Portal do Cliente');

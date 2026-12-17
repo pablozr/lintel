@@ -36,6 +36,7 @@ import { SettingsFile } from '../platform/settings';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
 import { registerSettingsIpc } from './settings.ipc';
+import { applyTheme } from './window';
 
 export interface Services {
   db: Database;
@@ -49,6 +50,8 @@ export interface Services {
 export interface ServicesOptions {
   /** Chamado a cada passo do job falso. O smoke usa para ver de onde ele retomou. */
   onCountStep?: (step: number) => void;
+  /** Troca o seletor de pasta do Windows, que o smoke não tem como clicar. */
+  chooseFolder?: () => Promise<string | null>;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -62,6 +65,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     stageProviders: {},
     consents: {},
     recording: { mode: 'online', micId: null, headphones: false },
+    appearance: { theme: 'escuro', materials: true },
   });
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
@@ -135,17 +139,23 @@ export async function startServices(services: Services): Promise<void> {
   await recoverRecordings(services.meetings).catch((error: unknown) => console.error('Recuperar gravações:', error));
 }
 
-export function registerIpc(services: Services): void {
+export function registerIpc(services: Services, options: ServicesOptions = {}): void {
   registerAppIpc(ipcMain, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
   registerProjectsIpc(ipcMain, services.projects);
   registerSettingsIpc(ipcMain, {
     settings: services.settings,
-    chooseFolder: async () => {
-      const win = BrowserWindow.getFocusedWindow();
-      const options = { properties: ['openDirectory', 'createDirectory'] } as Electron.OpenDialogOptions;
-      const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-      return result.canceled ? null : (result.filePaths[0] ?? null);
-    },
+    applyTheme,
+    chooseFolder:
+      options.chooseFolder ??
+      (async () => {
+        const win = BrowserWindow.getFocusedWindow();
+        const dialogOptions: Electron.OpenDialogOptions = {
+          properties: ['openDirectory', 'createDirectory'],
+          defaultPath: services.settings.get().defaultRoot,
+        };
+        const result = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      }),
   });
   registerJobsIpc(ipcMain, services.jobs);
   registerWorkflowIpc(ipcMain, services.workflow);

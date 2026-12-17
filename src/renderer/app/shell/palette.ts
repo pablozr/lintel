@@ -65,6 +65,7 @@ function fold(text: string): string {
       background: rgb(0 0 0 / 0.18);
     }
     .paleta {
+      animation: surgir 140ms var(--motion-easing);
       position: fixed;
       z-index: 51;
       top: 88px;
@@ -165,7 +166,7 @@ export class Palette {
       run: () => void this.ws.open(project.id),
     }));
     const actions: Entry[] = [
-      { group: 'Ações', label: 'Novo projeto', hint: '', icon: 'plus', run: () => this.ws.show({ kind: 'novo' }) },
+      { group: 'Ações', label: 'Novo projeto', hint: '', icon: 'plus', run: () => void this.ws.createFromFolder() },
       ...(open
         ? [{ group: 'Ações', label: 'Gravar reunião', hint: open.name, icon: 'mic' as const, run: () => void this.ws.open(open.id, 'reunioes') }]
         : []),

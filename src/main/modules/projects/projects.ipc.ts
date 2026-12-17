@@ -30,8 +30,12 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
 }
 
 function toCreateInput(value: unknown): CreateProjectInput {
-  const { name, root } = (value ?? {}) as Record<string, unknown>;
-  return { name: expectString(name, 'nome'), ...(root === undefined ? {} : { root: expectString(root, 'pasta') }) };
+  const { name, root, dir } = (value ?? {}) as Record<string, unknown>;
+  return {
+    ...(name === undefined ? {} : { name: expectString(name, 'nome') }),
+    ...(root === undefined ? {} : { root: expectString(root, 'pasta') }),
+    ...(dir === undefined ? {} : { dir: expectString(dir, 'pasta do projeto') }),
+  };
 }
 
 function toStage(value: unknown): StageId {

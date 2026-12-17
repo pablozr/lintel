@@ -12,20 +12,23 @@ const COLLAPSED_KEY = 'lintel.sidebar';
   host: { '[class.recolhida]': 'collapsed()' },
   template: `
     <div class="topo arrastar">
-      <svg class="marca" viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="3" y="5" width="18" height="3.2" rx="1" />
-        <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
-        <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
-      </svg>
       @if (!collapsed()) {
-        <span class="nome-app">Lintel</span>
+        <button class="inicio" title="Início" data-testid="go-home" (click)="ws.show({ kind: 'inicio' })">
+          <svg class="marca" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="3.2" rx="1" />
+            <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
+            <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
+          </svg>
+          <span class="nome-app">Lintel</span>
+        </button>
         <span class="espaco"></span>
-        <button class="btn btn-ghost icone" title="Novo projeto" data-testid="new-project" (click)="ws.show({ kind: 'novo' })">
+        <button class="btn btn-ghost icone" title="Novo projeto" data-testid="new-project" (click)="ws.createFromFolder()">
           <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
         </button>
       }
       <button
         class="btn btn-ghost icone"
+        data-testid="toggle-sidebar"
         [title]="collapsed() ? 'Abrir a barra lateral' : 'Recolher a barra lateral'"
         [attr.aria-pressed]="collapsed()"
         (click)="toggle()"
@@ -53,8 +56,10 @@ const COLLAPSED_KEY = 'lintel.sidebar';
             [title]="project.name + ' · ' + project.dir"
             (click)="ws.open(project.id)"
           >
-            <span class="d" [class]="dot(project)"></span>
-            @if (!collapsed()) {
+            @if (collapsed()) {
+              <span class="inicial" [class]="dot(project)">{{ initial(project) }}</span>
+            } @else {
+              <span class="d" [class]="dot(project)"></span>
               <span class="nome">{{ project.name }}</span>
               <em>{{ stageLabel(project) }}</em>
             }
@@ -126,10 +131,24 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       padding: 0 var(--space-2) 0 var(--space-3);
     }
     :host(.recolhida) .topo {
-      flex-direction: column;
       justify-content: center;
-      height: auto;
-      padding: var(--space-3) 0 var(--space-2);
+      padding: 0;
+    }
+    .inicio {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 28px;
+      margin-left: -6px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .inicio:hover {
+      background: var(--hover);
     }
     .marca {
       width: 18px;
@@ -173,6 +192,7 @@ const COLLAPSED_KEY = 'lintel.sidebar';
     }
     :host(.recolhida) .busca {
       justify-content: center;
+      padding: 0;
     }
     .busca:hover {
       color: var(--text-muted);
@@ -217,6 +237,37 @@ const COLLAPSED_KEY = 'lintel.sidebar';
     }
     :host(.recolhida) .projeto {
       justify-content: center;
+      height: 36px;
+      padding: 0;
+    }
+    :host(.recolhida) .projeto.ativo {
+      background: transparent;
+      box-shadow: none;
+    }
+    .inicial {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      background: var(--hair);
+      font: 600 12px/1 var(--font-sans);
+      color: var(--text-muted);
+    }
+    .ativo .inicial {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow:
+        0 0 0 1px var(--border),
+        0 1px 2px rgb(0 0 0 / 0.06);
+    }
+    .inicial.atual {
+      box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .ativo .inicial.atual {
+      box-shadow:
+        0 0 0 1px var(--border),
+        inset 0 -2px 0 var(--accent);
     }
     .projeto:hover {
       background: var(--hover);
@@ -295,6 +346,10 @@ export class Sidebar {
   protected readonly showArchived = signal(false);
   protected readonly collapsed = signal(localStorage.getItem(COLLAPSED_KEY) === 'recolhida');
   readonly version = input('');
+
+  protected initial(project: ProjectSummary): string {
+    return project.name.trim().charAt(0).toUpperCase() || '·';
+  }
 
   protected toggle(): void {
     const collapsed = !this.collapsed();

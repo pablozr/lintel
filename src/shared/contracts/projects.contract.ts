@@ -50,9 +50,15 @@ export interface StageDocument {
 }
 
 export interface CreateProjectInput {
-  name: string;
+  /** Sem nome, o projeto leva o nome da pasta escolhida em `dir`. */
+  name?: string;
   /** Pasta onde a pasta do projeto vai ser criada. Sem ela, usa a pasta-raiz padrão. */
   root?: string;
+  /**
+   * A pasta escolhida já é o projeto, como no seletor de pasta do T3 Code: vazia, vira projeto
+   * novo; com um `projeto.yaml`, entra na lista como está.
+   */
+  dir?: string;
 }
 
 export interface ProjectsApi {

@@ -4,7 +4,7 @@ import { confirmCloseWithJobs, createServices, registerIpc, startServices } from
 import { registerRendererScheme, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
-import { createMainWindow } from './app/window';
+import { applyTheme, createMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
 const smoke = process.env['LINTEL_SMOKE'] === '1';
@@ -31,17 +31,18 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    const services = createServices(smoke ? smokeOptions : {});
+    applyTheme(services.settings.get().appearance.theme);
     // LINTEL_SMOKE_THEME=light|dark força o tema, para capturar as duas telas no smoke.
     const theme = smoke ? process.env['LINTEL_SMOKE_THEME'] : undefined;
     if (theme === 'light' || theme === 'dark') nativeTheme.themeSource = theme;
-    const services = createServices(smoke ? smokeOptions : {});
     app.on('will-quit', () => {
       // Sem pausar: o job fica como `rodando` e retoma do checkpoint ao abrir, como numa queda.
       void services.jobs.discard();
       services.db.close();
     });
     serveRenderer(join(__dirname, '../renderer/browser'));
-    registerIpc(services);
+    registerIpc(services, smoke ? smokeOptions : {});
     await startServices(services);
     const win = createMainWindow(devServerUrl);
     confirmCloseWithJobs(win, services.jobs);

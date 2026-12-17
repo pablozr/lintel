@@ -31,7 +31,7 @@ export class GitProjectStore implements ProjectStore {
 
   async create(dir: string, meta: ProjectMeta): Promise<void> {
     await mkdir(dir, { recursive: true });
-    if ((await readdir(dir)).length > 0) throw new Error(`A pasta já tem arquivos: ${dir}`);
+    if ((await readdir(dir)).length > 0) throw new Error(`A pasta ${dir} já tem arquivos. Escolha uma pasta vazia ou crie uma nova no seletor.`);
     for (const folder of PROJECT_FOLDERS) {
       await mkdir(join(dir, folder));
       // O git não guarda pasta vazia; o .gitkeep mantém a estrutura no primeiro commit.

@@ -3,7 +3,7 @@ import type { ProjectSummary, StageId } from '../../../shared/contracts';
 import { LINTEL_API } from './api';
 import { currentStage, errorMessage } from './format';
 
-export type View = { kind: 'inicio' } | { kind: 'novo' } | { kind: 'configuracoes' } | { kind: 'projeto'; id: string; stage: StageId };
+export type View = { kind: 'inicio' } | { kind: 'configuracoes' } | { kind: 'projeto'; id: string; stage: StageId };
 
 /** Estado da tela: a lista de projetos e o que está aberto. */
 @Injectable({ providedIn: 'root' })
@@ -35,10 +35,16 @@ export class Workspace {
     });
   }
 
-  async create(name: string, root: string): Promise<boolean> {
+  /**
+   * Novo projeto como no T3 Code: o seletor do Windows escolhe (ou cria) a pasta, e ela vira o
+   * projeto com o nome dela. Uma pasta que já é projeto do Lintel só volta para a lista.
+   */
+  async createFromFolder(): Promise<boolean> {
+    const dir = await this.api.settings.chooseFolder();
+    if (!dir) return false;
     return this.run(async () => {
-      const project = await this.api.projects.create({ name, root });
-      this.projects.update((list) => [...list, project]);
+      const project = await this.api.projects.create({ dir });
+      this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
       await this.open(project.id);
     });
   }

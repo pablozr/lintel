@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
@@ -7,11 +7,15 @@ import type { Services, ServicesOptions } from './container';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
-export const smokeOptions: ServicesOptions = { onCountStep: (step) => countSteps.push(step) };
-
 const SMOKE_PROJECT = 'Projeto do smoke';
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela';
+export const smokeOptions: ServicesOptions = {
+  onCountStep: (step) => countSteps.push(step),
+  // O "seletor" devolve <base>/projetos/Projeto do smoke, a pasta-raiz que o scripts/smoke.mjs monta.
+  chooseFolder: async () => join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
+};
+
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -24,7 +28,9 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - gravar: grava uns segundos pela tela, com o microfone falso do Chromium, e confere WAVs, ficha,
  *   notas e o commit sem áudio;
  * - gravar-queda: começa outra gravação e sai no meio, como numa queda;
- * - gravar-reabrir: a gravação derrubada volta como interrompida, com o áudio até a queda.
+ * - gravar-reabrir: a gravação derrubada volta como interrompida, com o áudio até a queda;
+ * - tour: passa pelas telas (início, configurações, etapas, paleta, sidebar recolhida)
+ *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -69,6 +75,8 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         report['janela'] = layout;
         checks['semRolagemX'] = layout.overflow.length === 0;
         checks['paleta'] = layout.palette;
+      } else if (step === 'tour') {
+        await tourThroughUi(win, js, services, report, checks);
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;
@@ -146,6 +154,104 @@ async function agentThroughUi(
   checks['foraErro'] = outside.errors.at(-1)?.includes('fora.md') ?? false;
 }
 
+/** Passa pelas telas principais e captura cada uma em LINTEL_SMOKE_SCREENSHOT/tour-<tela>.png. */
+async function tourThroughUi(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  services: Services,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
+  const shot = async (name: string) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    if (shots) writeFileSync(join(shots, `tour-${name}.png`), (await win.webContents.capturePage()).toPNG());
+  };
+  win.setContentSize(1280, 800);
+  await shot('inicio');
+  const shader = () => js<string>(`document.querySelector('[data-testid="shader"]')?.dataset.state ?? 'ausente'`);
+  // Sem foco (o smoke pode rodar em segundo plano) o shader pausa; os dois contam como vivo.
+  report['shader'] = await shader();
+  checks['shaderInicio'] = report['shader'] === 'rodando' || report['shader'] === 'pausado';
+  const reduced = (value: string) =>
+    win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value }],
+    });
+  win.webContents.debugger.attach('1.3');
+  await reduced('reduce');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  report['shaderReduzido'] = await shader();
+  checks['shaderReduzido'] = report['shaderReduzido'] === 'parado';
+  await reduced('');
+  win.webContents.debugger.detach();
+
+  await js(`document.querySelector('[data-testid="open-settings"]').click()`);
+  const dark = () => js<boolean>(`matchMedia('(prefers-color-scheme: dark)').matches`);
+  await js(`document.querySelector('[data-testid="theme-claro"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const light = !(await dark());
+  await js(`document.querySelector('[data-testid="theme-escuro"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  checks['temaTroca'] = light && (await dark()) && services.settings.get().appearance.theme === 'escuro';
+  // Volta ao tema das capturas.
+  const theme = process.env['LINTEL_SMOKE_THEME'] === 'light' ? 'claro' : process.env['LINTEL_SMOKE_THEME'] === 'dark' ? 'escuro' : 'sistema';
+  await js(`document.querySelector('[data-testid="theme-${theme}"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const materials = () => js<string>(`document.documentElement.dataset.materiais`);
+  await js(`document.querySelector('[data-testid="materials-toggle"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  checks['materiaisOff'] = (await materials()) === 'off' && services.settings.get().appearance.materials === false;
+  // Sem materiais, o início fica sem shader.
+  await js(`document.querySelector('[data-testid="go-home"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  report['shaderSemMateriais'] = await shader();
+  checks['shaderSemMateriais'] = report['shaderSemMateriais'] === 'ausente';
+  await shot('inicio-sem-materiais');
+  await js(`document.querySelector('[data-testid="open-settings"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await js(`document.querySelector('[data-testid="materials-toggle"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  checks['materiaisOn'] = (await materials()) === 'on';
+  await shot('configuracoes');
+  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  await shot('reuniao');
+  await js(`document.querySelector('[data-testid="chat-provider"]').click()`);
+  checks['menuProvedor'] = await js<boolean>(`document.querySelectorAll('[data-testid^="chat-provider-"] svg').length >= 3`);
+  await shot('provedor');
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+  if (!project) throw new Error('projeto não criado');
+  writeFileSync(join(project.dir, 'requisitos', 'requisitos.md'), SAMPLE_REQUIREMENTS);
+  await js(`document.querySelectorAll('.trilho .passo')[2].click()`);
+  await shot('requisitos');
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
+  await shot('paleta');
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
+  win.setContentSize(1100, 700);
+  await shot('recolhida');
+  await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
+  await shot('minima');
+}
+
+const SAMPLE_REQUIREMENTS = `# Agenda online
+
+Requisitos tirados da ata de 12/12. **Três pontos** ficaram em aberto.
+
+## Funcionais
+
+1. Quando o paciente escolher um horário livre, o sistema deve reservá-lo por 10 minutos.
+2. Se o paciente cancelar com menos de 24h, o sistema deve registrar a falta.
+3. O encaixe de urgência só entra com confirmação da recepção.
+
+## Em aberto
+
+- Prazo para cancelar sem multa: \`24h\` ou \`48h\`?
+- Quem confirma o encaixe de urgência.
+
+> A reunião não decidiu se o paciente pode remarcar pelo WhatsApp.
+`;
+
 /** Gravação pela etapa Reunião. A pasta da reunião é a mais nova de `reunioes/`. */
 async function recordThroughUi(
   step: Step,
@@ -186,6 +292,7 @@ async function recordThroughUi(
   report['gravacao'] = result;
   checks['timer'] = result.timer !== '00:00';
   checks['medidor'] = result.level > 0;
+  checks['ondaNoChat'] = result.wave > 8;
   checks['notaNaTela'] = result.notes === 1;
   if (step === 'gravar-queda') {
     // Dá tempo de o último pedaço chegar ao disco antes da queda.
@@ -248,16 +355,13 @@ const isolationProbe = `async () => {
   };
 }`;
 
+/** "Novo projeto" abre o seletor de pasta; no smoke, ele devolve a pasta com o nome do projeto. */
 const createThroughUi = `async (name) => {
   const waitFor = ${waitForInRenderer};
   (await waitFor('[data-testid="new-project"]')).click();
-  const input = await waitFor('[data-testid="project-name"]');
-  await waitFor('[data-testid="project-root"]');
-  input.value = name;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await new Promise((r) => setTimeout(r, 50));
-  (await waitFor('[data-testid="create-project"]')).click();
   await waitFor('[data-testid="stage-version"]');
+  const names = [...document.querySelectorAll('app-sidebar .projeto')].map((el) => el.textContent);
+  if (!names.some((text) => text.includes(name))) throw new Error('o projeto não apareceu na sidebar: ' + names);
 }`;
 
 interface ChatResult {
@@ -276,8 +380,9 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
   const answers = () => document.querySelectorAll('[data-testid="chat-agent"], [data-testid="chat-error"]').length;
   await waitFor('[data-testid="chat-send"]');
   for (const [id, value] of [['chat-provider', provider], ['chat-skill', skill]]) {
-    byId(id).value = value;
-    byId(id).dispatchEvent(new Event('change', { bubbles: true }));
+    byId(id).click();
+    await waitFor('[data-testid="' + id + '-' + value + '"]');
+    byId(id + '-' + value).click();
   }
   byId('chat-input').value = text;
   byId('chat-input').dispatchEvent(new Event('input', { bubbles: true }));
@@ -322,6 +427,8 @@ const providersInSettings = `async () => {
 interface RecordResult {
   timer: string;
   level: number;
+  /** Maior barra da onda em cima do composer, em %: 8 é o piso, acima disso é áudio. */
+  wave: number;
   notes: number;
   items: number;
   error: string | null;
@@ -347,18 +454,20 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   await sleep(1500);
   note.value = 'nota do smoke';
   note.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  // O microfone falso bipa uma vez por segundo: guarda o maior nível visto.
+  // O microfone falso bipa uma vez por segundo: guarda o maior nível visto no medidor e na onda do composer.
   let level = 0;
+  let wave = 0;
   for (let waited = 1500; waited < seconds * 1000; waited += 100) {
     level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.width) || 0);
+    for (const bar of document.querySelectorAll('[data-testid="rec-composer"] .onda i')) wave = Math.max(wave, parseFloat(bar.style.height) || 0);
     await sleep(100);
   }
   const timer = document.querySelector('[data-testid="rec-timer"]').textContent.trim();
   const notes = document.querySelectorAll('[data-testid="rec-live"] .nota').length;
-  if (!stop) return { timer, level, notes, items: 0, error: errorText() };
+  if (!stop) return { timer, level, wave, notes, items: 0, error: errorText() };
   document.querySelector('[data-testid="rec-stop"]').click();
   await waitFor('[data-testid="meeting-item"]', 20000);
-  return { timer, level, notes, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
+  return { timer, level, wave, notes, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
 }`;
 
 const meetingItems = `async () => {
