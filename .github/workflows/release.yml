@@ -4,6 +4,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Refaz os assets de uma tag já publicada, com o workflow do main e o código da tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag v* já existente
+        required: true
 
 permissions:
   contents: write
@@ -12,8 +18,10 @@ jobs:
   publicar:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -22,7 +30,17 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run smoke
-      - name: Empacotar e publicar o instalador
-        run: npx electron-builder --win nsis --publish always
+      - name: Empacotar o instalador
+        run: npx electron-builder --win nsis --publish never
+      # O gh publica o Release; o publisher do electron-builder encerrava antes de terminar o upload.
+      - name: Publicar o Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          FILES=(release/latest.yml "release/Lintel-Setup-$VERSION.exe" "release/Lintel-Setup-$VERSION.exe.blockmap")
+          ls -l "${FILES[@]}"
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" "${FILES[@]}" --clobber
