@@ -21,7 +21,11 @@
             "tsConfig": "tsconfig.app.json",
             "outputPath": "dist/renderer",
             "assets": [{ "glob": "**/*", "input": "src/renderer/public" }],
-            "styles": ["src/renderer/styles.css"]
+            "styles": [
+              "@fontsource-variable/inter/opsz.css",
+              "@fontsource-variable/jetbrains-mono/wght.css",
+              "src/renderer/styles.css"
+            ]
           },
           "configurations": {
             "production": {

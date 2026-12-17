@@ -12,6 +12,11 @@ import type {
 import { LINTEL_API } from '../core/api';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
+import { providerIcons } from '../core/provider-icons';
+import { Workspace } from '../core/workspace';
+import { RecStrip } from '../meetings/rec-strip';
+import { Recorder } from '../meetings/recorder';
+import { ChatPicker, type PickerItem } from './chat-picker';
 import { ConsentDialog } from './consent-dialog';
 
 /** O que chegou em stream da execução que está rodando, antes de virar mensagem gravada. */
@@ -24,10 +29,39 @@ interface Draft {
 
 const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
 
+/** O que pedir em cada etapa, para a conversa vazia não começar em branco. */
+const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = {
+  reunioes: {
+    title: 'Comece pela reunião',
+    text: 'Grave no painel ao lado ou peça ao agente para ler as notas que você já tem.',
+    asks: ['Resuma as notas da última reunião', 'Liste o que ficou sem resposta'],
+  },
+  ata: {
+    title: 'Gere a ata',
+    text: 'Decisões, pendências e quem ficou com cada uma, a partir da transcrição.',
+    asks: ['Gere a ata da última reunião', 'Liste as pendências com os responsáveis'],
+  },
+  requisitos: {
+    title: 'Escreva os requisitos',
+    text: 'Requisitos e regras de negócio a partir da ata aprovada.',
+    asks: ['Gere os requisitos a partir da ata', 'Liste as dúvidas que a ata deixou'],
+  },
+  arquitetura: {
+    title: 'Desenhe a arquitetura',
+    text: 'A arquitetura e as decisões que os requisitos pedem, com as alternativas.',
+    asks: ['Proponha a arquitetura', 'Compare duas alternativas de stack'],
+  },
+  roadmap: {
+    title: 'Monte o roadmap',
+    text: 'Fases, tasks e ADRs a partir da arquitetura aprovada.',
+    asks: ['Monte o roadmap em fases', 'Escreva as ADRs das decisões'],
+  },
+};
+
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
   selector: 'app-stage-chat',
-  imports: [ConsentDialog],
+  imports: [ConsentDialog, ChatPicker, RecStrip],
   template: `
     <div class="rolagem" #scroller>
       <div class="coluna">
@@ -85,12 +119,18 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
             }
           </div>
         } @else if (!thread()?.messages?.length) {
-          <div class="vazio">
+          <div class="vazio" data-testid="chat-empty">
             <p class="label">Etapa {{ stageLabel() }}</p>
-            <p>
-              Peça algo para esta etapa. O que o agente escrever fica na pasta
-              <span class="mono">{{ stage() }}</span>, aparece no painel ao lado e vira um commit.
-            </p>
+            <h2>{{ hint().title }}</h2>
+            <p>{{ hint().text }}</p>
+            <div class="sugestoes">
+              @for (ask of hint().asks; track ask) {
+                <button class="sugestao" (click)="suggest(ask)">
+                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
+                  {{ ask }}
+                </button>
+              }
+            </div>
           </div>
         }
       </div>
@@ -102,11 +142,12 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
           <div class="alerta" data-testid="provider-missing">
             <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
             <span>
-              {{ s.label }} {{ s.installed ? 'não está logado' : 'não está instalado' }}. Rode no terminal:
-              @for (c of loginSteps(s); track c.command) {
-                <br />{{ c.label }}: <span class="mono">{{ c.command }}</span>
+              {{ s.label }} {{ s.installed ? 'não está logado' : 'não está instalado' }}.
+              @if (loginSteps(s)[0]; as step) {
+                Rode <span class="mono comando" [title]="step.label">{{ step.command }}</span> no terminal.
               }
             </span>
+            <button class="link" (click)="ws.show({ kind: 'configuracoes' })">Ver em Configurações</button>
           </div>
         }
       }
@@ -119,7 +160,11 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
         <p class="erro">{{ e }}</p>
       }
       <div class="composer">
+        @if (recordingHere()) {
+          <app-rec-strip (opened)="ws.open(projectId(), 'reunioes')" />
+        }
         <textarea
+          #entrada
           class="campo"
           data-testid="chat-input"
           rows="2"
@@ -129,16 +174,14 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
           (keydown.control.enter)="send()"
         ></textarea>
         <div class="controles">
-          <select class="pick" aria-label="Provedor" data-testid="chat-provider" [value]="provider()" (change)="chosen.set($any($event.target).value)">
-            @for (p of providerOptions(); track p.id) {
-              <option [value]="p.id" [selected]="p.id === provider()">{{ p.label }}</option>
-            }
-          </select>
-          <select class="pick mono" aria-label="Skill" data-testid="chat-skill" (change)="skill.set($any($event.target).value)">
-            @for (s of skills(); track s.name) {
-              <option [value]="s.name" [selected]="s.name === skill()" [title]="s.description">/{{ s.name }}</option>
-            }
-          </select>
+          <app-chat-picker
+            label="Provedor"
+            testid="chat-provider"
+            [items]="providerItems()"
+            [value]="provider()"
+            (picked)="chosen.set($any($event))"
+          />
+          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="skill.set($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
             <button class="btn" data-testid="chat-cancel" (click)="cancel(run.id)">
@@ -254,13 +297,56 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
       white-space: pre-wrap;
     }
     .vazio {
-      margin-top: 18vh;
-      color: var(--text-muted);
-      text-align: center;
+      margin-top: 16vh;
+    }
+    .vazio h2 {
+      margin: var(--space-2) 0 var(--space-1);
+      font: 600 24px/30px var(--font-sans);
+      letter-spacing: -0.03em;
     }
     .vazio p {
-      margin: 0 auto var(--space-2);
-      max-width: 420px;
+      margin: 0;
+      color: var(--text-muted);
+    }
+    .vazio .label {
+      color: var(--accent-ink);
+    }
+    .sugestoes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-top: var(--space-6);
+    }
+    .sugestao {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 var(--space-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      color: var(--text-muted);
+      font: var(--font-ui);
+      cursor: pointer;
+      transition:
+        border-color var(--motion-fast) var(--motion-easing),
+        color var(--motion-fast) var(--motion-easing),
+        transform 60ms var(--motion-easing);
+    }
+    .sugestao:active {
+      transform: scale(0.97);
+    }
+    .sugestao:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .sugestao svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.5;
     }
     .rodape {
       padding: 14px 28px 22px;
@@ -268,10 +354,34 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
     }
     .alerta {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       gap: var(--space-2);
-      font: var(--font-ui);
+      font: var(--font-caption);
+      color: var(--text-muted);
+    }
+    .alerta .icon {
+      flex: none;
       color: var(--warning);
+    }
+    .alerta span {
+      flex: 1;
+      min-width: 0;
+    }
+    .alerta .comando {
+      color: var(--text);
+      user-select: all;
+    }
+    .alerta .link {
+      flex: none;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent-ink);
+      font: inherit;
+      cursor: pointer;
+    }
+    .alerta .link:hover {
+      text-decoration: underline;
     }
     .composer {
       padding: var(--space-3) var(--space-3) 10px;
@@ -302,24 +412,6 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
       gap: 6px;
       margin-top: var(--space-1);
     }
-    .pick {
-      height: 26px;
-      padding: 0 var(--space-2);
-      border: 0;
-      border-radius: var(--radius-md);
-      background: var(--hair);
-      color: var(--text-muted);
-      font: var(--font-caption);
-      cursor: pointer;
-    }
-    .pick.mono {
-      font-family: var(--font-mono);
-      font-size: 11px;
-    }
-    .pick option {
-      background: var(--surface);
-      color: var(--text);
-    }
     .espaco {
       flex: 1;
     }
@@ -327,6 +419,8 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
 })
 export class StageChat {
   private readonly api = inject(LINTEL_API);
+  protected readonly ws = inject(Workspace);
+  private readonly rec = inject(Recorder);
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
   readonly stageLabel = input('');
@@ -346,7 +440,12 @@ export class StageChat {
   protected readonly sending = signal(false);
   protected readonly error = signal<string | null>(null);
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
+  private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
   private providersLoad: Promise<void> | null = null;
+  /** Gravando a reunião deste projeto: a onda aparece em cima do composer, em qualquer etapa. */
+  protected readonly recordingHere = computed(
+    () => (this.rec.state() === 'gravando' || this.rec.state() === 'parando') && this.rec.projectId() === this.projectId(),
+  );
 
   /** O escolhido no composer; senão o da sessão, o da etapa e o padrão, nessa ordem. */
   protected readonly provider = computed<ProviderId>(() => {
@@ -360,14 +459,21 @@ export class StageChat {
     );
   });
   protected readonly status = computed(() => this.providers().find((p) => p.id === this.provider()));
+  protected readonly hint = computed(() => HINTS[this.stage()]);
   protected readonly switching = computed(() => {
     const current = this.thread()?.provider;
     return !!current && current !== this.provider();
   });
-  protected readonly providerOptions = computed(() =>
-    this.providers().length
-      ? this.providers()
-      : (['claude', 'codex', 'opencode'] as const).map((id) => ({ id, label: this.providerLabel(id) })),
+  /** Provedores no menu do composer: marca, nome e, se faltar algo, o que falta numa palavra. */
+  protected readonly providerItems = computed<PickerItem[]>(() =>
+    (['claude', 'codex', 'opencode'] as const).map((id) => {
+      const status = this.providers().find((p) => p.id === id);
+      const missing = status && (!status.installed ? 'não instalado' : !status.loggedIn ? 'sem login' : '');
+      return { id, label: this.providerLabel(id), icon: providerIcons[id], hint: missing || undefined, muted: !!missing };
+    }),
+  );
+  protected readonly skillItems = computed<PickerItem[]>(() =>
+    this.skills().map((s) => ({ id: s.name, label: '/' + s.name, title: s.description })),
   );
 
   constructor() {
@@ -403,6 +509,14 @@ export class StageChat {
   /** Instalado, falta só logar: o comando de instalar sai da lista. */
   protected loginSteps(status: ProviderStatus) {
     return status.installed ? status.commands.filter((c) => c.label !== 'Instalar') : status.commands;
+  }
+
+  /** Sugestão do estado vazio: vai para o composer, para a pessoa ajustar antes de enviar. */
+  protected suggest(ask: string): void {
+    this.text.set(ask);
+    const el = this.entrada().nativeElement;
+    el.value = ask;
+    el.focus();
   }
 
   protected providerLabel(id: ProviderId | null): string {

@@ -10,6 +10,8 @@ const CHUNK_SAMPLES = SAMPLE_RATE;
 
 /** Barras da forma de onda na barra de título. */
 const WAVE_BARS = 5;
+/** Barras da onda sobre o composer: 6,4 s de história, a 10 níveis por segundo. */
+const TRACE_BARS = 64;
 
 /** `mm:ss`, ou `h:mm:ss` passada uma hora. */
 export function clock(seconds: number): string {
@@ -63,6 +65,8 @@ export class Recorder {
   readonly notes = signal<MeetingNote[]>([]);
   /** Últimos níveis do microfone e do sistema somados, em % do medidor, para a forma de onda. */
   readonly wave = signal<number[]>(Array(WAVE_BARS).fill(0));
+  /** A mesma medida, com mais história: a onda que corre em cima do composer. */
+  readonly trace = signal<number[]>(Array(TRACE_BARS).fill(0));
 
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -187,6 +191,7 @@ export class Recorder {
     if (context && context.state !== 'closed') await context.close();
     this.levels.set({ mic: 0, sistema: 0 });
     this.wave.set(Array(WAVE_BARS).fill(0));
+    this.trace.set(Array(TRACE_BARS).fill(0));
   }
 
   private async systemStream(): Promise<MediaStream> {
@@ -203,7 +208,9 @@ export class Recorder {
     if (message.type === 'nivel') {
       const levels = { mic: Number(message.mic), sistema: this.hasSystem ? Number(message.sys) : 0 };
       this.levels.set(levels);
-      this.wave.update((wave) => [...wave.slice(1), meter(Math.max(levels.mic, levels.sistema))]);
+      const level = meter(Math.max(levels.mic, levels.sistema));
+      this.wave.update((wave) => [...wave.slice(1), level]);
+      this.trace.update((trace) => [...trace.slice(1), level]);
       if (this.state() === 'gravando') this.elapsed.set((message.samples ?? 0) / SAMPLE_RATE);
     } else if (message.type === 'pedaco') {
       const meeting = this.meeting();

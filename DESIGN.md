@@ -61,11 +61,11 @@ materials:
     beam: { light: "rgb(255 251 240 / .55)", dark: "rgb(255 228 196 / .07)", angle: 116deg, blur: 64px }
     vignette: { light: "rgb(84 70 48 / .08)", dark: "rgb(0 0 0 / .30)" }
   wash:
-    a: { light: "rgb(30 107 93 / .10)", dark: "rgb(91 194 174 / .09)" }
-    b: { light: "rgb(176 122 79 / .08)", dark: "rgb(196 140 92 / .06)" }
+    a: { light: "transparent", dark: "rgb(91 194 174 / .09)" }
+    b: { light: "transparent", dark: "rgb(196 140 92 / .06)" }
   shader:
-    kind: "fbm com domain warp + feixe e vinheta, WebGL"
-    where: "hero de boas-vindas, tela vazia de projeto, card de material"
+    kind: "campo em ASCII (JetBrains Mono, ' .·:-=+*%#@') medindo fbm com domain warp + feixe, WebGL, ~12 fps"
+    where: "hero de boas-vindas"
 typography:
   families:
     sans: "Inter, system-ui, 'Segoe UI', sans-serif"
@@ -246,12 +246,16 @@ O que dá "tchan" sem virar enfeite. Todos respeitam
   finas, segundo feixe ou brilho cruzando a janela do app. Só no canvas,
   atrás da janela: nunca muda a cor do texto.
 - **Wash.** Dois radiais muito fracos (petróleo e cobre) na sidebar, para ela
-  não ser um bloco chapado.
-- **Shader.** WebGL, fbm com domain warp, lento (ciclo de minutos), com o
-  mesmo feixe e vinheta. Só no hero de boas-vindas, na tela vazia de projeto e
-  durante a gravação como fundo da mini janela. Pausa fora da tela
-  (IntersectionObserver), com a janela sem foco e com reduced-motion. Sem
-  WebGL, cai para o wash.
+  não ser um bloco chapado. Só no escuro: no claro o bege fica sujo, e a
+  sidebar fica lisa.
+- **Shader.** Campo de caracteres em mono, na cor `accent-ink`: o fbm com
+  domain warp e o feixe escolhem o caractere de cada célula de 8×15px pela
+  densidade (` .·:-=+*%#@`). Anda em degraus a ~12 quadros por segundo (o
+  degrau é parte do estilo) e esvazia no canto onde fica o texto. Só no hero
+  de boas-vindas. Pausa fora da tela (IntersectionObserver), com a janela sem
+  foco e com reduced-motion. Sem WebGL, sobra o canvas liso.
+- **Nada segue o cursor.** Luz sob o ponteiro e borda que acende no hover
+  ficaram com cara de template; o material não reage ao mouse.
 
 ## Typography
 
@@ -297,7 +301,8 @@ dois pilares.
 
 Movimento só para explicar mudança de estado: 120ms para hover e press,
 180ms para painéis. Sem bounce. A forma de onda da gravação segue o nível do
-áudio de verdade. Texto da IA entra em streaming sem animação extra. O shader
+áudio de verdade, na barra de título e numa faixa em cima do composer
+(as barras mais velhas apagam). Texto da IA entra em streaming sem animação extra. O shader
 anda devagar o bastante para ninguém perceber que se mexe a não ser olhando.
 
 ## Voice & Content Strategy

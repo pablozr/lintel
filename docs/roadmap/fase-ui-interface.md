@@ -17,9 +17,10 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] Gravação na barra de título: enquanto grava, forma de onda que segue o nível de verdade e timer em mono `danger`, visíveis de qualquer etapa; clicar volta à Reunião.
 - [x] Composer como no `DESIGN.md`: provedor e skill em chips à esquerda, "Enviar" primário com Ctrl ↵ à direita.
 - [x] Paleta Ctrl+K: projetos, etapas do projeto aberto e ações (novo projeto, gravar, configurações).
-- [ ] Materiais: grão no canvas e na sidebar, wash na sidebar, luz de cena atrás da janela e shader na tela inicial e no projeto vazio. Tudo pausa com `prefers-reduced-motion` e com a janela sem foco.
-- [ ] Configurações → Aparência: tema (sistema, claro ou escuro) e materiais ligados ou não.
-- [ ] Tela inicial com o hero da prévia (símbolo, wordmark e shader).
+- [x] Materiais: grão no canvas e na sidebar, wash na sidebar, luz de cena atrás da janela e shader na tela inicial e no projeto vazio. Tudo pausa com `prefers-reduced-motion` e com a janela sem foco. Mudanças combinadas: o projeto vazio ficou sem shader (só tipografia e sugestões); o shader cobre a coluna inteira da tela inicial como um campo em ASCII e não segue o mouse; o wash fica só no escuro; o tema padrão é o escuro.
+- [x] Configurações → Aparência: tema (sistema, claro ou escuro) e materiais ligados ou não.
+- [x] Tela inicial com o hero da prévia (símbolo, wordmark e shader).
+- [x] Pedido no meio da fase: "Novo projeto" abre o seletor de pasta do Windows (como no T3 Code). A pasta escolhida ou criada vira o projeto com o nome dela; uma pasta que já é projeto do Lintel volta para a lista. Gravando, uma onda do áudio de verdade corre em cima do composer. Evidência: `npm run smoke` → `gitLog: true` (criado pelo seletor); `npm run smoke -- gravar` → `ondaNoChat: true`.
 
 ## Fica fora
 - Mini janela de gravação (backlog).
@@ -34,11 +35,11 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - Capturas de tela dos smokes nos dois temas.
 
 ## Pronto quando
-- [ ] As capturas dos smokes (`LINTEL_SMOKE_SCREENSHOT`) nos temas claro e escuro batem com o mock da prévia: mesmas colunas, barra de título, composer e painel.
+- [x] As capturas dos smokes (`LINTEL_SMOKE_SCREENSHOT`) nos temas claro e escuro batem com o mock da prévia: mesmas colunas, barra de título, composer e painel. Evidência (2026-12-17): `LINTEL_SMOKE_THEME=dark|light LINTEL_SMOKE_SCREENSHOT=<pasta> npm run smoke -- tour` → `ok: true` nos dois temas, 11 capturas por tema (início, início sem materiais, configurações, reunião, menu do provedor, requisitos, novo projeto, paleta, recolhida, mínima) conferidas à mão.
 - [x] A janela em 1100×700 não tem rolagem horizontal nem texto cortado na barra de título. Evidência: `npm run smoke -- janela` → `semRolagemX: true` (html, sidebar, conversa, painel, as duas barras e o composer sem estouro) e `paleta: true`.
-- [ ] Arrastar pela barra de título move a janela; os botões, o trilho e as abas continuam clicáveis.
+- [ ] Arrastar pela barra de título move a janela; os botões, o trilho e as abas continuam clicáveis. Falta conferir à mão: o smoke não arrasta janela.
 - [x] Os smokes `criar`, `reabrir`, `reconstruir` e `gravar` continuam passando. Evidência (2026-12-17, depois da fatia 1): `npm run smoke` → criar, reabrir e reconstruir `ok: true`; `npm run smoke -- gravar` → gravar, gravar-queda e gravar-reabrir `ok: true`, também com `LINTEL_SMOKE_THEME=light`.
-- [ ] Com `prefers-reduced-motion` ou os materiais desligados, nenhum shader roda (conferido pelo smoke).
+- [x] Com `prefers-reduced-motion` ou os materiais desligados, nenhum shader roda (conferido pelo smoke). Evidência: `npm run smoke -- tour` → `shaderReduzido: true` (movimento reduzido emulado pelo CDP deixa o shader `parado`) e `shaderSemMateriais: true` (sem materiais o shader nem existe), nos dois temas.
 
 ## Notas para o agente
 - `titleBarOverlay` deixa a área dos controles com a cor que o main passa; troque a cor junto com o tema (`win.setTitleBarOverlay`).
