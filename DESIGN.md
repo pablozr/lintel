@@ -29,6 +29,7 @@ colors:
     warning: "#E2AA52"
     danger: "#F07F72"
     info: "#80A9E6"
+    hair: "rgb(255 255 255 / .06)"
   light:
     canvas: "#F3F2EE"
     surface: "#FBFAF7"
@@ -50,6 +51,7 @@ colors:
     warning: "#8E5C0C"
     danger: "#B23A2E"
     info: "#2D5FA6"
+    hair: "rgb(27 26 23 / .08)"
 materials:
   grain:
     opacity: { light: 0.035, dark: 0.045 }

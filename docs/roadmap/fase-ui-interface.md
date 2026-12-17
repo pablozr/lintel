@@ -1,0 +1,46 @@
+# Fase UI: Interface do DESIGN.md
+
+Estado: em andamento
+Depende de: 1
+ADRs: 0004
+Guia: `DESIGN.md` e a prévia em `design/previa/index.html` (o mock da janela é o alvo)
+
+## Objetivo
+O app ganha a cara da prévia: janela sem moldura com a barra de título dividida pelas colunas, três colunas (sidebar, conversa da etapa e painel do artefato), composer e materiais do `DESIGN.md`. Até aqui cada fase fez a tela mínima da sua funcionalidade; esta fase junta tudo no layout desenhado.
+
+## Entra
+Tasks. Marque `[x]` ao terminar cada uma.
+- [x] Janela sem moldura (`titleBarStyle: 'hidden'` com `titleBarOverlay` nas cores do tema): os controles são os do Windows, com snap layouts. Barra de título de 44px dividida pelas colunas: símbolo e "Lintel" sobre a sidebar (o projeto já está na barra da conversa); nome do projeto, trilho das etapas e "Etapa n/5" sobre a conversa; abas do artefato sobre o painel.
+- [x] Três colunas: sidebar de 244px (recolhível para 56px), conversa com leitura máxima de 720px e painel do artefato de 372 a 560px, que abre e fecha.
+- [x] Sidebar: busca com atalho Ctrl K, projetos como grupos, a etapa atual de cada um à direita, ponto `accent` no ativo e rodapé com Configurações, versão e arquivados.
+- [x] Painel do artefato: lê os `.md` da pasta da etapa (IPC novo) e mostra o rótulo mono ("ATA · V3"), `doc-title`, metadados em `caption` e o markdown renderizado sem `innerHTML`. Na Reunião, o painel mostra as reuniões gravadas e as notas.
+- [x] Gravação na barra de título: enquanto grava, forma de onda que segue o nível de verdade e timer em mono `danger`, visíveis de qualquer etapa; clicar volta à Reunião.
+- [x] Composer como no `DESIGN.md`: provedor e skill em chips à esquerda, "Enviar" primário com Ctrl ↵ à direita.
+- [x] Paleta Ctrl+K: projetos, etapas do projeto aberto e ações (novo projeto, gravar, configurações).
+- [ ] Materiais: grão no canvas e na sidebar, wash na sidebar, luz de cena atrás da janela e shader na tela inicial e no projeto vazio. Tudo pausa com `prefers-reduced-motion` e com a janela sem foco.
+- [ ] Configurações → Aparência: tema (sistema, claro ou escuro) e materiais ligados ou não.
+- [ ] Tela inicial com o hero da prévia (símbolo, wordmark e shader).
+
+## Fica fora
+- Mini janela de gravação (backlog).
+- Cartão de artefato com aprovação e "Enviar para aprovação" (fase 4, portão humano).
+- Citações da transcrição como chip clicável (depende da transcrição da 3a).
+- Vista do diagrama (fase 5).
+- Várias threads por etapa: o modelo continua uma conversa por etapa.
+
+## Entregáveis
+- `src/renderer/app/shell/` com barra de título, sidebar, painel do artefato e paleta.
+- `projects.documents(id, stage)` no contrato.
+- Capturas de tela dos smokes nos dois temas.
+
+## Pronto quando
+- [ ] As capturas dos smokes (`LINTEL_SMOKE_SCREENSHOT`) nos temas claro e escuro batem com o mock da prévia: mesmas colunas, barra de título, composer e painel.
+- [x] A janela em 1100×700 não tem rolagem horizontal nem texto cortado na barra de título. Evidência: `npm run smoke -- janela` → `semRolagemX: true` (html, sidebar, conversa, painel, as duas barras e o composer sem estouro) e `paleta: true`.
+- [ ] Arrastar pela barra de título move a janela; os botões, o trilho e as abas continuam clicáveis.
+- [x] Os smokes `criar`, `reabrir`, `reconstruir` e `gravar` continuam passando. Evidência (2026-12-17, depois da fatia 1): `npm run smoke` → criar, reabrir e reconstruir `ok: true`; `npm run smoke -- gravar` → gravar, gravar-queda e gravar-reabrir `ok: true`, também com `LINTEL_SMOKE_THEME=light`.
+- [ ] Com `prefers-reduced-motion` ou os materiais desligados, nenhum shader roda (conferido pelo smoke).
+
+## Notas para o agente
+- `titleBarOverlay` deixa a área dos controles com a cor que o main passa; troque a cor junto com o tema (`win.setTitleBarOverlay`).
+- Partes arrastáveis com `-webkit-app-region: drag`; botões, inputs e abas com `no-drag`.
+- O shader da prévia (`design/previa/index.html`) pode ser copiado: é deste repositório.

@@ -8,6 +8,7 @@ Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projeto
 | 1 | [Projetos e threads](fase-1-projetos.md) | 0 | pronta |
 | 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | **em andamento** |
 | 3a | [Gravação e transcrição local](fase-3a-gravacao.md) | 1 | **em andamento** |
+| UI | [Interface do DESIGN.md](fase-ui-interface.md) | 1 | **em andamento** |
 | 3b | [Falantes e impressão de voz](fase-3b-falantes.md) | 3a | não iniciada |
 | 4 | [Ata, requisitos, aprovação e eval](fase-4-requisitos.md) | 2, 3b | não iniciada |
 | 5 | [Arquiteto e vista do diagrama](fase-5-arquiteto.md) | 4 | não iniciada |
@@ -28,7 +29,7 @@ O ciclo:
 3. Com todas as tasks e todos os critérios marcados, mude a fase para "pronta" e marque a fase seguinte como **próxima**.
 4. Achou algo que falta e não está em "Entra"? Se é necessário para o "Pronto quando", acrescente como task nova. Se não é, vai para o [backlog](backlog.md).
 
-Estados possíveis: próxima, não iniciada, em andamento, pronta. Só uma fase fica em andamento por vez, exceto a 2 em paralelo com a 3a ou a 3b.
+Estados possíveis: próxima, não iniciada, em andamento, pronta. Só uma fase fica em andamento por vez, exceto a 2 em paralelo com a 3a ou a 3b, e a fase UI em paralelo com qualquer uma.
 
 ## Modelo de fase
 
