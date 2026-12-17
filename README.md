@@ -1,12 +1,23 @@
-# Lintel
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/capa-escura.svg">
+  <img alt="Lintel: da reunião gravada até o roadmap e as ADRs, com uma pessoa aprovando cada etapa." src="docs/assets/capa-clara.svg" width="100%">
+</picture>
 
-Da reunião gravada até o roadmap e as ADRs, com uma pessoa aprovando cada etapa.
+<p align="center">
+  <strong>Português</strong> | <a href="README.en.md">English</a>
+</p>
 
-[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/pablozr/lintel/actions/workflows/ci.yml/badge.svg)](https://github.com/pablozr/lintel/actions/workflows/ci.yml)
-![Plataforma: Windows](https://img.shields.io/badge/plataforma-Windows%2010%20%7C%2011-informational)
-![Status: em desenvolvimento](https://img.shields.io/badge/status-em%20desenvolvimento-orange)
+<p align="center">
+  <img alt="Status: em desenvolvimento" src="https://img.shields.io/badge/status-em%20desenvolvimento-orange">
+  <a href="https://github.com/pablozr/lintel/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/pablozr/lintel?label=release"></a>
+  <a href="https://github.com/pablozr/lintel/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pablozr/lintel/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Plataforma: Windows 10 e 11" src="https://img.shields.io/badge/plataforma-Windows%2010%20%7C%2011-informational">
+  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg"></a>
+</p>
 
+O Lintel é um app desktop para Windows. Ele grava a reunião, transcreve no próprio notebook com o Whisper e leva o projeto por etapas com agentes de IA: ata, requisitos, arquitetura, roadmap e ADRs. Cada etapa passa por um portão humano antes da próxima começar.
+
+> [!WARNING]
 > **Em desenvolvimento.** As fases [0 (fundação)](docs/roadmap/fase-0-fundacao.md) e [1 (projetos e threads)](docs/roadmap/fase-1-projetos.md) estão prontas: o app (Electron + Angular) instala pelo GitHub Releases, se atualiza sozinho e já cria projetos versionados em git, com uma thread por etapa, mas ainda não tem nenhum recurso de reunião. Tudo o que este README descreve é o que o Lintel **vai** fazer, conforme o [roadmap](docs/roadmap/) e as [ADRs](docs/adr/).
 
 > *Lintel* é a viga sobre a porta: segura tudo o que vem em cima. A reunião aprovada segura os requisitos, que seguram a arquitetura, que segura o roadmap.
@@ -17,10 +28,11 @@ Da reunião gravada até o roadmap e as ADRs, com uma pessoa aprovando cada etap
 - [O que o Lintel faz](#o-que-o-lintel-faz)
 - [Princípios](#princípios)
 - [Como funciona](#como-funciona)
+- [Estado atual](#estado-atual)
 - [Arquitetura](#arquitetura)
-- [Roadmap e status](#roadmap-e-status)
-- [Requisitos para rodar](#requisitos-para-rodar)
+- [Instalação](#instalação)
 - [Desenvolvimento](#desenvolvimento)
+- [Documentação](#documentação)
 - [Privacidade](#privacidade)
 - [Contribuir](#contribuir)
 - [Agradecimentos](#agradecimentos)
@@ -82,6 +94,21 @@ flowchart LR
 
 O caminho do áudio até a transcrição com falantes está detalhado no [guia de diarização](docs/guias/diarizacao.md).
 
+## Estado atual
+
+| Fase | Nome | Estado |
+|---|---|---|
+| 0 | [Fundação e entrega](docs/roadmap/fase-0-fundacao.md) | pronta |
+| 1 | [Projetos e threads](docs/roadmap/fase-1-projetos.md) | pronta |
+| 2 | [Provedores de IA: três adapters e skills](docs/roadmap/fase-2-agentes.md) | **próxima** |
+| 3a | [Gravação e transcrição local](docs/roadmap/fase-3a-gravacao.md) | não iniciada |
+| 3b | [Falantes e impressão de voz](docs/roadmap/fase-3b-falantes.md) | não iniciada |
+| 4 | [Ata, requisitos, aprovação e eval](docs/roadmap/fase-4-requisitos.md) | não iniciada |
+| 5 | [Arquiteto e vista do diagrama](docs/roadmap/fase-5-arquiteto.md) | não iniciada |
+| 6 | [Roadmap e ADRs do projeto](docs/roadmap/fase-6-roadmap-adrs.md) | não iniciada |
+
+O estado oficial de cada fase fica em [docs/roadmap/README.md](docs/roadmap/README.md). O que vem depois do MVP está no [backlog](docs/roadmap/backlog.md). Mac e Linux estão no backlog.
+
 ## Arquitetura
 
 | Peça | Escolha | ADR |
@@ -100,24 +127,11 @@ O caminho do áudio até a transcrição com falantes está detalhado no [guia d
 
 O código do main fica em `src/main/modules/<assunto>/{domain,usecases,ports,adapters}`. Os assuntos iniciais são `projects`, `meetings`, `workflow` e `artifacts`. A lista completa de decisões está em [docs/adr/](docs/adr/). O design da interface está em [DESIGN.md](DESIGN.md).
 
-## Roadmap e status
+## Instalação
 
-| Fase | Nome | Estado |
-|---|---|---|
-| 0 | [Fundação e entrega](docs/roadmap/fase-0-fundacao.md) | pronta |
-| 1 | [Projetos e threads](docs/roadmap/fase-1-projetos.md) | pronta |
-| 2 | [Provedores de IA: três adapters e skills](docs/roadmap/fase-2-agentes.md) | **próxima** |
-| 3a | [Gravação e transcrição local](docs/roadmap/fase-3a-gravacao.md) | não iniciada |
-| 3b | [Falantes e impressão de voz](docs/roadmap/fase-3b-falantes.md) | não iniciada |
-| 4 | [Ata, requisitos, aprovação e eval](docs/roadmap/fase-4-requisitos.md) | não iniciada |
-| 5 | [Arquiteto e vista do diagrama](docs/roadmap/fase-5-arquiteto.md) | não iniciada |
-| 6 | [Roadmap e ADRs do projeto](docs/roadmap/fase-6-roadmap-adrs.md) | não iniciada |
+Baixe o `Lintel-Setup-<versão>.exe` da [última release](https://github.com/pablozr/lintel/releases/latest) e execute. Depois disso, o app se atualiza sozinho.
 
-O estado oficial de cada fase fica em [docs/roadmap/README.md](docs/roadmap/README.md). O que vem depois do MVP está no [backlog](docs/roadmap/backlog.md). Mac e Linux estão no backlog.
-
-## Requisitos para rodar
-
-Valem a partir da fase 0:
+Para rodar, você precisa de:
 
 - Windows 10 ou 11.
 - Node.js 22 ou mais novo.
@@ -126,7 +140,8 @@ Valem a partir da fase 0:
 
 Os modelos do Whisper (até cerca de 1,6 GB) serão baixados na primeira execução, não vêm no instalador.
 
-O instalador não é assinado ([ADR-0013](docs/adr/0013-distribuicao-github-releases.md)). Na primeira instalação, o Windows mostra o aviso do SmartScreen: "Mais informações" e depois "Executar assim mesmo". Com o Smart App Control do Windows 11 ligado, o Windows pode bloquear o instalador ou o app sem esse botão: veja o [contorno](docs/guias/smart-app-control.md).
+> [!NOTE]
+> O instalador não é assinado ([ADR-0013](docs/adr/0013-distribuicao-github-releases.md)). Na primeira instalação, o Windows mostra o aviso do SmartScreen: "Mais informações" e depois "Executar assim mesmo". Com o Smart App Control do Windows 11 ligado, o Windows pode bloquear o instalador ou o app sem esse botão: veja o [contorno](docs/guias/smart-app-control.md).
 
 ## Desenvolvimento
 
@@ -143,6 +158,19 @@ npm run dist         # gera o instalador NSIS
 ```
 
 O eval das etapas de agente (`npm run eval -- --etapa <nome>`) entra na fase 4 e não roda no CI, porque gasta assinatura. Veja [docs/evals/README.md](docs/evals/README.md).
+
+## Documentação
+
+| Documento | O que tem |
+|---|---|
+| [Roadmap](docs/roadmap/README.md) | Fases, o que entra em cada uma e quando ela está pronta. |
+| [Decisões (ADRs)](docs/adr/) | Cada escolha de arquitetura, com contexto e consequências. |
+| [DESIGN.md](DESIGN.md) | Tokens, componentes e regras da interface. |
+| [Guia de diarização](docs/guias/diarizacao.md) | Do áudio gravado até a transcrição com falantes. |
+| [Smart App Control](docs/guias/smart-app-control.md) | Como instalar com o Smart App Control ligado. |
+| [Eval](docs/evals/README.md) | Como medir a qualidade das etapas de agente. |
+| [Pesquisa de mercado](docs/pesquisa/mercado.md) | Ferramentas parecidas e referências open source. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | O fluxo por fases e as regras do código. |
 
 ## Privacidade
 
