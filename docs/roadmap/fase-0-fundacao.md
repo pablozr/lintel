@@ -35,9 +35,11 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] Um import proibido de propósito (`domain` importando `electron`) faz o `lint:deps` falhar. Evidência: `test/deps-rules.test.ts` roda o dependency-cruiser sobre `test/fixtures/deps` e recebe `domain-e-usecases-sem-infra` e `modulo-so-pelo-index` (2 erros).
 - [x] O CI fica verde num push. Evidência: runs 50078196364 e o do commit 908710b, `success` em typecheck, lint, lint:deps, test, build e smoke.
 - [x] Apagar ou mover uma tag `v*` já publicada é bloqueado pela proteção de tags. Evidência: ruleset 29813425; `git push origin :refs/tags/v0.0.1` → "Cannot delete this tag"; `git push -f origin HEAD~1:refs/tags/v0.0.1` → "Cannot force-push to this tag".
-- [ ] Instalar a v0.0.1 pelo Release, publicar a v0.0.2 e ver o app instalado oferecer a atualização e subir para 0.0.2.
+- [x] Instalar a v0.0.1 pelo Release, publicar a v0.0.2 e ver o app instalado oferecer a atualização e subir para 0.0.2. Evidência: v0.0.1 e v0.0.2 não checavam atualização (o import default do electron-updater ficava `undefined` no bundle CJS; corrigido em 762e17f) e as tags são imutáveis, então a prova usou o par seguinte: run 50120072806 do `Update E2E` instalou a v0.0.3 pelo Release, o diálogo ofereceu a 0.0.4 e o app subiu para 0.0.4 (artifact `update-e2e-evidence`, `dialog-tela.png`).
 
 ## Notas para o agente
 - A atualização automática usa o instalador **NSIS** com o electron-updater (o Squirrel também atualiza, mas a ADR-0013 escolheu o NSIS). Um zip ou portável não se atualiza sozinho. O zip pode existir como download extra, mas não é o caminho de atualização.
 - Sem assinatura, o Windows mostra o aviso do SmartScreen na primeira instalação ("Mais informações → Executar assim mesmo"). Atualizações depois disso não mostram o aviso.
 - Releases em repositório privado obrigam a embutir um token no app. Não faça isso: veja a ADR-0013.
+- O teste de atualização roda no runner do GitHub Actions pelo workflow `update-e2e.yml` porque o Smart App Control desta máquina bloqueia exe sem assinatura. Ele instala o Release de origem em silêncio, opera o diálogo real via Win32, fecha o app limpo e confere a versão instalada depois do quit.
+- As tags v0.0.1 e v0.0.2 ficaram com o updater quebrado (`import electronUpdater from 'electron-updater'` vira `undefined` no bundle); a correção entrou na v0.0.3 e por isso a prova de atualização é v0.0.3 → v0.0.4.
