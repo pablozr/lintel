@@ -2,7 +2,7 @@
 
 > Vocabulário: o fluxo do app é prompt chaining (uma etapa por vez, cada uma com portão humano). "Provedor" é o motor que roda a etapa: Claude Code, Codex ou OpenCode, intercambiáveis. Não são três agentes conversando entre si.
 
-Estado: não iniciada
+Estado: próxima
 Depende de: 1
 ADRs: 0005, 0006, 0007, 0017, 0020, 0021, 0022
 
