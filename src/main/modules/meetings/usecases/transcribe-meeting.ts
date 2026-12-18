@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { benchmarkSample } from '../domain/benchmark';
 import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs } from '../domain/echo';
-import { commitMessage, meetingFiles, MEETINGS_FOLDER } from '../domain/meeting';
-import { channelOf, diarizedTracks, meetingKey, renumberSpeakers, speakerId } from '../domain/speakers';
+import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
+import { channelOf, diarizedTracks, meetingKey, renumberSpeakers, speakerId, type SpeakerTurn } from '../domain/speakers';
 import {
   buildTranscript,
   planWindows,
@@ -23,7 +23,8 @@ export const TRANSCRIBE_JOB = 'transcricao';
  * captando a chamada, o eco sai do microfone antes do VAD (ADR-0019). O VAD planeja as janelas uma
  * vez; depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
  * Na primeira transcrição da máquina, um benchmark sobre a fala da própria reunião escolhe o modelo.
- * Por fim, a trilha com várias vozes passa pela diarização (3b), uma trilha por vez no checkpoint.
+ * A trilha com várias vozes passa pela diarização (3b) ao mesmo tempo que o Whisper, cada trilha
+ * no checkpoint quando termina.
  */
 export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInput, ctx: TranscribeContext): Promise<void> {
   const dir = join(input.projectDir, MEETINGS_FOLDER, input.meetingId);
@@ -90,38 +91,39 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     ctx.save(checkpoint, 0);
   }
 
+  // A diarização só precisa do VAD e do áudio: ela corre ao lado do Whisper, cada uma no seu
+  // processo, e as duas gravam no mesmo checkpoint. Se uma falha, a outra para.
+  const failed = new AbortController();
+  const signal = AbortSignal.any([ctx.signal, failed.signal]);
   // O progresso anda pelo tempo de áudio, não pela contagem de janelas.
   const total = windows.reduce((sum, w) => sum + (w.endMs - w.startMs), 0) || 1;
   let done = windows.slice(0, checkpoint.words.length).reduce((sum, w) => sum + (w.endMs - w.startMs), 0);
-  for (let i = checkpoint.words.length; i < windows.length; i++) {
-    const window = windows[i]!;
-    const words = await deps.transcriber.transcribe(trackPath(window), window, { model }, ctx.signal);
-    done += window.endMs - window.startMs;
-    checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
+  let failure: unknown = null;
+  const fail = (error: unknown) => {
+    failure ??= error;
+    failed.abort(error);
+    throw error;
+  };
+  const pending = diarizedTracks(meta.mode, tracksOf(windows)).filter((t) => !checkpoint.speakers?.[t]);
+  const separating = separateSpeakers(deps, input, meta, windows, pending, pathOf, denoise, signal, (track, turns) => {
+    checkpoint = { ...checkpoint, speakers: { ...checkpoint.speakers, [track]: turns } };
     ctx.save(checkpoint, done / total);
-  }
-
-  // A diarização vem depois do Whisper: as palavras já estão salvas, e uma falha aqui retoma daqui.
-  const tracks = diarizedTracks(meta.mode, [...new Set(windows.map((w) => w.track))]);
-  const key = meetingKey(input.projectDir, meta.id);
-  for (const [i, track] of tracks.entries()) {
-    if (checkpoint.speakers?.[track]) continue;
-    ctx.save({ ...checkpoint, stage: 'falantes' }, i / tracks.length);
-    const speech = windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
-    const speakers = meta.speakers?.[track];
-    const result = renumberSpeakers(
-      await deps.diarizer.diarize(pathOf(track), { speech, denoise, ...(speakers ? { speakers } : {}) }, ctx.signal),
-    );
-    // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).
-    const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({
-      speaker: speakerId(track, Number(n)),
-      channel: channelOf(track),
-      centroid,
-    }));
-    const others = deps.voices.clusters(key).filter((c) => !c.speaker.startsWith(`${track}:`));
-    deps.voices.saveClusters(key, [...others, ...clusters]);
-    checkpoint = { ...checkpoint, stage: 'falantes', speakers: { ...checkpoint.speakers, [track]: result.turns } };
-    ctx.save(checkpoint, (i + 1) / tracks.length);
+  }).catch(fail);
+  separating.catch(() => {});
+  try {
+    for (let i = checkpoint.words.length; i < windows.length; i++) {
+      const window = windows[i]!;
+      const words = await deps.transcriber.transcribe(trackPath(window), window, { model }, signal).catch(fail);
+      done += window.endMs - window.startMs;
+      checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
+      ctx.save(checkpoint, done / total);
+    }
+    // O Whisper terminou antes: o que falta é só a separação de falantes.
+    if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);
+    await separating;
+  } catch (error) {
+    // A falha que parou a outra metade é a que conta, não o cancelamento que veio depois.
+    throw failure ?? error;
   }
 
   const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
@@ -133,4 +135,35 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     'Transcrição pronta',
     count ? `A reunião ${meta.id} tem ${count} ${count === 1 ? 'fala' : 'falas'}.` : `Nenhuma fala detectada na reunião ${meta.id}.`,
   );
+}
+
+const tracksOf = (windows: readonly TranscriptWindow[]) => [...new Set(windows.map((w) => w.track))];
+
+/** Diariza as trilhas pedidas, uma por vez, e entrega os turnos de cada uma ao terminar. */
+async function separateSpeakers(
+  deps: MeetingsDeps,
+  input: TranscribeInput,
+  meta: MeetingMeta,
+  windows: readonly TranscriptWindow[],
+  tracks: readonly Track[],
+  pathOf: (track: Track) => string,
+  denoise: boolean,
+  signal: AbortSignal,
+  onDone: (track: Track, turns: SpeakerTurn[]) => void,
+): Promise<void> {
+  const key = meetingKey(input.projectDir, meta.id);
+  for (const track of tracks) {
+    const speech = windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
+    const speakers = meta.speakers?.[track];
+    const result = renumberSpeakers(await deps.diarizer.diarize(pathOf(track), { speech, denoise, ...(speakers ? { speakers } : {}) }, signal));
+    // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).
+    const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({
+      speaker: speakerId(track, Number(n)),
+      channel: channelOf(track),
+      centroid,
+    }));
+    const others = deps.voices.clusters(key).filter((c) => !c.speaker.startsWith(`${track}:`));
+    deps.voices.saveClusters(key, [...others, ...clusters]);
+    onDone(track, result.turns);
+  }
 }

@@ -406,6 +406,49 @@ describe('passada final', () => {
     expect(json.segmentos).toHaveLength(2);
   });
 
+  it('a separação de falantes corre junto com o Whisper', async () => {
+    await recordOnline();
+    const events: string[] = [];
+    const diarize = diarizer.diarize.bind(diarizer);
+    diarizer.diarize = async (...args) => {
+      events.push('falantes:começo');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      events.push('falantes:fim');
+      return diarize(...args);
+    };
+    const transcribe = transcriber.transcribe.bind(transcriber);
+    transcriber.transcribe = async (...args) => {
+      events.push('whisper');
+      return transcribe(...args);
+    };
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs[0]!.input, ctx);
+    expect(events).toEqual(['falantes:começo', 'whisper', 'whisper', 'falantes:fim']);
+    // O Whisper acabou antes: a última parte da barra é só a separação de falantes.
+    expect(ctx.saves.some((s) => s.checkpoint.stage === 'falantes')).toBe(true);
+    expect(ctx.saves.at(-1)?.checkpoint.speakers?.sistema).toHaveLength(1);
+  });
+
+  it('se a separação de falantes cai, o Whisper para e a retomada guarda as janelas prontas', async () => {
+    await recordOnline();
+    const input = jobs[0]!.input;
+    const diarize = diarizer.diarize.bind(diarizer);
+    diarizer.diarize = async () => {
+      throw new Error('A separação de falantes falhou: addon caiu');
+    };
+    const first = jobContext();
+    await expect(transcribeMeeting(deps, input, first)).rejects.toThrow('addon caiu');
+    expect(transcriber.windows).toHaveLength(1);
+    const saved = first.saves.at(-1)!.checkpoint;
+    expect(saved.words).toHaveLength(1);
+
+    diarizer.diarize = diarize;
+    transcriber.windows.length = 0;
+    await transcribeMeeting(deps, input, jobContext(saved));
+    expect(transcriber.windows).toHaveLength(1);
+    expect(diarizer.calls).toHaveLength(1);
+  });
+
   it('mostra o download do modelo e "transcrever" volta a fila depois de uma falha', async () => {
     const id = await recordOnline();
     deps.transcriber = new FakeTranscriber({ downloadSteps: 4 });
