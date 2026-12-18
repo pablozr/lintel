@@ -524,6 +524,14 @@ async function recordThroughUi(
   checks['commit'] = log[1]?.startsWith('reunioes: grava') ?? false;
   checks['commitTranscreve'] = log[0]?.startsWith('reunioes: transcreve') ?? false;
   checks['audioFora'] = !(await repo.changes()).some((c) => c.path.endsWith('.wav'));
+
+  // A chamada passou pela separação de falantes: o painel pede o nome, e ele vai para a transcrição.
+  const naming = await js<NamingResult>(`(${nameSpeaker})()`);
+  report['nomes'] = naming;
+  checks['painelNomes'] = naming.panel && naming.rows >= 1;
+  checks['nomeNaTela'] = naming.label === 'Ana Smoke' && !naming.panelAfter;
+  checks['nomeNaTranscricao'] = readFileSync(join(dir, 'transcricao.md'), 'utf8').includes('**Ana Smoke**');
+  checks['commitNomes'] = (await repo.log())[0]?.message.startsWith('reunioes: dá nome') ?? false;
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
@@ -775,6 +783,34 @@ const playTranscript = `async () => {
     paused,
     fromNote,
     citedMarked,
+  };
+}`;
+
+interface NamingResult {
+  panel: boolean;
+  rows: number;
+  label: string | null;
+  panelAfter: boolean;
+}
+
+/** Na transcrição aberta, dá nome ao primeiro falante da chamada pelo painel "Quem falou?". */
+const nameSpeaker = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const panel = !!(await waitFor('[data-testid="speaker-names"]').catch(() => null));
+  const inputs = [...document.querySelectorAll('[data-testid="speaker-name"]')];
+  const input = inputs[0];
+  if (!input) return { panel, rows: 0, label: null, panelAfter: panel };
+  input.value = 'Ana Smoke';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('[data-testid="save-speaker-names"]').click();
+  for (let i = 0; i < 50 && document.querySelector('[data-testid="speaker-names"]'); i++) await sleep(100);
+  const labels = [...document.querySelectorAll('.falante')].map((el) => el.textContent.trim());
+  return {
+    panel,
+    rows: inputs.length,
+    label: labels.find((l) => l === 'Ana Smoke') ?? labels.join('|'),
+    panelAfter: !!document.querySelector('[data-testid="speaker-names"]'),
   };
 }`;
 

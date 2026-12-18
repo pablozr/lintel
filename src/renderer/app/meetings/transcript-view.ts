@@ -1,10 +1,23 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import {
   meetingAudioUrl,
   type MeetingNote,
   type MeetingSummary,
   type TranscriptLine,
   type TranscriptSpeaker,
+  type TranscriptSpeakerInfo,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
@@ -14,7 +27,6 @@ import { Workspace } from '../core/workspace';
 import { MeetingNav } from './meeting-nav';
 import { clock } from './recorder';
 
-const SPEAKER_LABEL: Record<TranscriptSpeaker, string> = { voce: 'Você', sala: 'Sala', outros: 'Outros' };
 const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
 const RATES = [1, 1.25, 1.5, 2];
 const SKIP_SEC = 5;
@@ -31,6 +43,15 @@ interface Loaded {
   meeting: MeetingSummary;
   lines: TranscriptLine[];
   notes: MeetingNote[];
+  speakers: TranscriptSpeakerInfo[];
+}
+
+/** Uma linha do painel de nomes: o falante e a primeira coisa que ele disse, para lembrar quem é. */
+interface NameRow {
+  speaker: TranscriptSpeakerInfo;
+  first: TranscriptLine | null;
+  /** Na faixa de dúvida (ou vindo da apresentação), o nome é perguntado em vez de vir preenchido. */
+  ask: string | null;
 }
 
 /**
@@ -65,6 +86,59 @@ interface Loaded {
       }
     </header>
 
+    @if (nameRows(); as rows) {
+      <section class="nomes" data-testid="speaker-names" aria-labelledby="nomes-titulo">
+        <p class="nomes-titulo" id="nomes-titulo">Quem falou?</p>
+        <p class="caption nomes-dica">O nome entra na transcrição. A voz fica só neste computador, para sugerir o nome na próxima reunião.</p>
+        @for (row of rows; track row.speaker.id) {
+          <div class="nome-linha">
+            <button
+              class="btn btn-ghost ouvir"
+              [disabled]="!hasAudio() || !row.first"
+              [title]="'Ouvir ' + row.speaker.label"
+              [attr.aria-label]="'Ouvir ' + row.speaker.label"
+              (click)="row.first && playFrom(row.first)"
+            >
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>
+            </button>
+            <div class="nome-campo">
+              <input
+                #nomeInput
+                class="input"
+                data-testid="speaker-name"
+                maxlength="80"
+                [attr.data-speaker]="row.speaker.id"
+                [attr.aria-label]="'Nome de ' + row.speaker.label"
+                [placeholder]="defaultLabel(row.speaker)"
+                [value]="drafts()[row.speaker.id] ?? ''"
+                (input)="setDraft(row.speaker.id, $any($event.target).value)"
+                (keydown.enter)="saveNames()"
+              />
+              @if (row.first) {
+                <span class="caption primeira">
+                  <span class="mono">{{ clock(row.first.start) }}</span> {{ excerpt(row.first.text) }}
+                </span>
+              }
+            </div>
+            @if (row.ask && !drafts()[row.speaker.id]) {
+              <button
+                class="btn btn-ghost sugestao"
+                data-testid="speaker-suggestion"
+                [title]="row.speaker.suggestion?.source === 'voz' ? 'A voz parece a de ' + row.ask : row.ask + ' se apresentou assim'"
+                (click)="setDraft(row.speaker.id, row.ask)"
+              >
+                {{ row.ask }}?
+              </button>
+            }
+          </div>
+        }
+        <div class="nomes-acoes">
+          <button class="btn btn-ghost" (click)="closeNames()">Agora não</button>
+          <button class="btn btn-primary" data-testid="save-speaker-names" [disabled]="saving()" (click)="saveNames()">Salvar nomes</button>
+        </div>
+      </section>
+    }
+
     @if (data(); as d) {
       <div class="corpo">
         @for (item of items(); track $index) {
@@ -80,7 +154,11 @@ interface Loaded {
           } @else {
             <section class="turno" [class.tocando]="isCurrentTurn(item)">
               <p class="turno-topo">
-                <span class="falante">{{ speakerLabel[item.speaker] }}</span>
+                @if (nameable().has(item.speaker)) {
+                  <button class="falante falante-btn" title="Dar nome" (click)="openNames(item.speaker)">{{ labels().get(item.speaker) }}</button>
+                } @else {
+                  <span class="falante">{{ labels().get(item.speaker) }}</span>
+                }
                 <button class="mono tempo" [disabled]="!hasAudio()" [title]="'Tocar de ' + clock(item.start)" (click)="playAt(item.start)">
                   {{ clock(item.start) }}
                 </button>
@@ -203,6 +281,67 @@ interface Loaded {
     .falante {
       font: 600 14px/21px var(--font-sans);
       color: var(--text);
+    }
+    .falante-btn {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    .falante-btn:hover {
+      text-decoration: underline;
+      text-decoration-color: var(--border-strong);
+      text-underline-offset: 3px;
+    }
+    .nomes {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      margin-top: var(--space-4);
+      padding: var(--space-3) var(--space-4) var(--space-4);
+      border: 1px solid var(--hair);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+    }
+    .nomes-titulo {
+      margin: 0;
+      font: 600 14px/21px var(--font-sans);
+      color: var(--text);
+    }
+    .nomes-dica {
+      margin: 0 0 var(--space-1);
+    }
+    .nome-linha {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-2);
+    }
+    .ouvir {
+      margin-top: 2px;
+    }
+    .nome-campo {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .primeira {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .primeira .mono {
+      font-size: 11px;
+    }
+    .sugestao {
+      height: 32px;
+    }
+    .nomes-acoes {
+      display: flex;
+      justify-content: flex-end;
+      gap: var(--space-2);
+      margin-top: var(--space-1);
     }
     .tempo {
       padding: 0 var(--space-1);
@@ -415,7 +554,6 @@ export class TranscriptView {
   protected readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly clock = clock;
-  protected readonly speakerLabel = SPEAKER_LABEL;
   protected readonly modeLabel = MODE_LABEL;
 
   /** A reunião lida, quando bate com a pedida em `nav.reading`. */
@@ -427,10 +565,39 @@ export class TranscriptView {
   });
   protected readonly hasAudio = computed(() => (this.data()?.meeting.audio.length ?? 0) > 0);
   protected readonly items = computed(() => itemsOf(this.data()?.lines ?? [], this.data()?.notes ?? []));
+  protected readonly labels = computed(() => new Map((this.data()?.speakers ?? []).map((s) => [s.id, s.label])));
+  protected readonly nameable = computed(() => new Set((this.data()?.speakers ?? []).filter((s) => s.nameable).map((s) => s.id)));
   protected readonly speakers = computed(() => {
-    const present = [...new Set((this.data()?.lines ?? []).map((l) => SPEAKER_LABEL[l.speaker]))];
-    return present.length ? present.join(' e ') : 'sem falas';
+    const present = (this.data()?.speakers ?? []).map((s) => s.label);
+    if (!present.length) return 'sem falas';
+    return present.length === 1 ? present[0] : `${present.slice(0, -1).join(', ')} e ${present.at(-1)}`;
   });
+
+  /** O painel de nomes: aberto pelo usuário, ou sozinho enquanto falta nome e ele não disse "agora não". */
+  private readonly editingNames = signal(false);
+  private readonly dismissed = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  /** O que está nos campos; um nome certo pela voz já vem preenchido (ADR-0015). */
+  protected readonly drafts = linkedSignal(() =>
+    Object.fromEntries(
+      (this.data()?.speakers ?? [])
+        .filter((s) => s.nameable)
+        .map((s) => [s.id, s.name ?? (s.suggestion?.sure ? s.suggestion.name : '')]),
+    ),
+  );
+  protected readonly nameRows = computed((): NameRow[] | null => {
+    const d = this.data();
+    const open = d?.speakers.filter((s) => s.nameable) ?? [];
+    if (!d || !open.length) return null;
+    const waiting = open.some((s) => !s.name) && this.dismissed() !== d.key;
+    if (!this.editingNames() && !waiting) return null;
+    return open.map((speaker) => ({
+      speaker,
+      first: d.lines.find((l) => l.speaker === speaker.id) ?? null,
+      ask: speaker.suggestion && !speaker.suggestion.sure ? speaker.suggestion.name : null,
+    }));
+  });
+  private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('nomeInput');
 
   protected readonly playing = signal(false);
   protected readonly time = signal(0);
@@ -477,6 +644,7 @@ export class TranscriptView {
         ]);
         const meeting = list.find((m) => m.id === reading.meetingId);
         if (!meeting) throw new Error(`Reunião não encontrada: ${reading.meetingId}`);
+        this.editingNames.set(false);
         this.loaded.set({ key, meeting, ...transcript });
       });
     });
@@ -563,6 +731,56 @@ export class TranscriptView {
     return meeting.audio.length
       ? 'A transcrição ainda não saiu. O áudio já dá para ouvir aqui embaixo.'
       : 'Esta reunião não tem transcrição.';
+  }
+
+  /** O rótulo sem o nome, como "Falante 2", para o campo vazio. */
+  protected defaultLabel(speaker: TranscriptSpeakerInfo): string {
+    if (!speaker.name) return speaker.label;
+    const ids = this.data()?.speakers.filter((s) => s.nameable).map((s) => s.id) ?? [];
+    return `Falante ${ids.indexOf(speaker.id) + 1}`;
+  }
+
+  protected excerpt(text: string): string {
+    const words = text.trim().split(/\s+/);
+    return words.length > 12 ? `${words.slice(0, 12).join(' ')}…` : words.join(' ');
+  }
+
+  protected setDraft(id: TranscriptSpeaker, value: string): void {
+    this.drafts.update((all) => ({ ...all, [id]: value }));
+  }
+
+  protected openNames(id: TranscriptSpeaker): void {
+    this.editingNames.set(true);
+    // O campo só existe depois do próximo desenho.
+    requestAnimationFrame(() =>
+      this.nameInputs()
+        .find((i) => i.nativeElement.dataset['speaker'] === id)
+        ?.nativeElement.focus(),
+    );
+  }
+
+  protected closeNames(): void {
+    this.editingNames.set(false);
+    this.dismissed.set(this.data()?.key ?? null);
+  }
+
+  protected saveNames(): void {
+    const reading = this.nav.reading();
+    const d = this.data();
+    if (!reading || !d || this.saving()) return;
+    const drafts = this.drafts();
+    const names = Object.fromEntries(
+      d.speakers.filter((s) => s.nameable).map((s) => [s.id, drafts[s.id]?.trim() || null]),
+    );
+    this.saving.set(true);
+    void this.ws
+      .run(async () => {
+        const transcript = await this.api.meetings.nameSpeakers({ projectId: reading.projectId, meetingId: reading.meetingId, names });
+        this.loaded.set({ ...d, ...transcript });
+        this.editingNames.set(false);
+        this.dismissed.set(d.key);
+      })
+      .finally(() => this.saving.set(false));
   }
 
   protected isCurrentTurn(item: Item): boolean {
