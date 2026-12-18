@@ -1,0 +1,259 @@
+import { parse } from 'yaml';
+
+/**
+ * Os requisitos do projeto (ADR-0016). A fonte é `requisitos/requisitos.yaml`, escrita pelo agente;
+ * o `requisitos.md` sai daqui, e a checagem diz o que o yaml deixa a desejar.
+ */
+
+export const REQUIREMENTS_FILES = {
+  source: 'requisitos/requisitos.yaml',
+  document: 'requisitos/requisitos.md',
+  review: 'requisitos/revisao.md',
+} as const;
+
+/** De onde o item saiu: a reunião, o tempo (`mm:ss`) e quem falou. */
+export interface Origin {
+  meeting: string;
+  time: string;
+  speaker: string;
+}
+
+export interface RequirementItem {
+  id: string;
+  text: string;
+  criteria: string[];
+  origin: Origin | null;
+  /** Sem fala que o sustente: o item depende de uma pergunta em aberto. */
+  inferred: boolean;
+}
+
+export interface OpenQuestion {
+  id: string;
+  question: string;
+  /** Os IDs dos itens que dependem da resposta. */
+  about: string[];
+  origin: Origin | null;
+}
+
+export interface Requirements {
+  project: string;
+  functional: RequirementItem[];
+  nonFunctional: RequirementItem[];
+  rules: RequirementItem[];
+  glossary: { term: string; definition: string }[];
+  questions: OpenQuestion[];
+}
+
+/** Uma fala da transcrição, como os requisitos citam. */
+export interface QuotedSegment {
+  clock: string;
+  speaker: string;
+  text: string;
+}
+
+/** As falas de cada reunião do projeto que tem transcrição. */
+export type MeetingSegments = ReadonlyMap<string, readonly QuotedSegment[]>;
+
+export interface RequirementProblem {
+  /** O item com problema, ou null para o arquivo todo. */
+  id: string | null;
+  message: string;
+}
+
+const SECTIONS = [
+  { key: 'funcionais', field: 'functional', prefix: 'RF', title: 'Requisitos funcionais' },
+  { key: 'nao_funcionais', field: 'nonFunctional', prefix: 'RNF', title: 'Requisitos não funcionais' },
+  { key: 'regras', field: 'rules', prefix: 'RN', title: 'Regras de negócio' },
+] as const;
+
+/**
+ * Os cinco padrões EARS da ADR-0016, em português: ubíquo, evento, estado, indesejado e opcional.
+ * Confere a forma da frase, não se ela faz sentido.
+ */
+const EARS = [
+  /^o sistema deve\s/i,
+  /^quando\s.+,\s*o sistema deve\s/i,
+  /^enquanto\s.+,\s*o sistema deve\s/i,
+  /^se\s.+,\s*(então\s+)?o sistema deve\s/i,
+  /^onde\s.+,\s*o sistema deve\s/i,
+];
+
+export function isEars(text: string): boolean {
+  return EARS.some((pattern) => pattern.test(text.trim()));
+}
+
+/** Lê o yaml. Campo que falta vira vazio, para a checagem apontar em vez de o arquivo todo cair. */
+export function readRequirements(source: string): { requirements: Requirements | null; error: string | null } {
+  let data: unknown;
+  try {
+    data = parse(source);
+  } catch (error) {
+    return { requirements: null, error: `O requisitos.yaml não é um YAML válido: ${(error as Error).message.split('\n')[0]}` };
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data))
+    return { requirements: null, error: 'O requisitos.yaml precisa ser um mapa com as seções funcionais, nao_funcionais, regras, glossario e perguntas.' };
+  const raw = data as Record<string, unknown>;
+  const requirements: Requirements = {
+    project: text(raw['projeto']),
+    functional: [],
+    nonFunctional: [],
+    rules: [],
+    glossary: list(raw['glossario']).map((g) => ({ term: text(field(g, 'termo')), definition: text(field(g, 'definicao')) })),
+    questions: list(raw['perguntas']).map((q) => ({
+      id: text(field(q, 'id')),
+      question: text(field(q, 'pergunta')),
+      about: list(field(q, 'sobre')).map(text).filter(Boolean),
+      origin: origin(field(q, 'origem')),
+    })),
+  };
+  for (const section of SECTIONS)
+    requirements[section.field] = list(raw[section.key]).map((item) => ({
+      id: text(field(item, 'id')),
+      text: text(field(item, 'texto')),
+      criteria: list(field(item, 'criterios')).map(text).filter(Boolean),
+      origin: origin(field(item, 'origem')),
+      inferred: field(item, 'inferido') === true,
+    }));
+  return { requirements, error: null };
+}
+
+/**
+ * O que a checagem determinística acha (ADR-0016): ID fora do padrão ou repetido, funcional fora
+ * do EARS, item sem critério de aceite, origem que não existe na transcrição e item inferido sem
+ * pergunta em aberto.
+ */
+export function checkRequirements(requirements: Requirements, meetings: MeetingSegments): RequirementProblem[] {
+  const problems: RequirementProblem[] = [];
+  const seen = new Set<string>();
+  const asked = new Set(requirements.questions.flatMap((q) => q.about));
+  for (const section of SECTIONS) {
+    for (const item of requirements[section.field]) {
+      const id = item.id || null;
+      const add = (message: string) => problems.push({ id, message });
+      if (!new RegExp(`^${section.prefix}-\\d{2,}$`).test(item.id))
+        add(`ID "${item.id}" fora do padrão ${section.prefix}-01 em ${section.title.toLowerCase()}.`);
+      else if (seen.has(item.id)) add('ID repetido.');
+      seen.add(item.id);
+      if (!item.text) add('Sem texto.');
+      else if (section.field === 'functional' && !isEars(item.text))
+        add('Não segue um padrão EARS ("O sistema deve…", "Quando…, o sistema deve…", "Enquanto…", "Se…, então…", "Onde…").');
+      if (!item.criteria.length) add('Sem critério de aceite.');
+      if (item.origin) {
+        const problem = originProblem(item.origin, meetings);
+        if (problem) add(problem);
+      } else if (!item.inferred) add('Sem origem. Cite a fala (reunião, tempo e falante) ou marque inferido: true com uma pergunta em aberto.');
+      else if (!asked.has(item.id)) add('Inferido, mas nenhuma pergunta em aberto cita este ID.');
+    }
+  }
+  const items = new Set(seen);
+  for (const question of requirements.questions) {
+    const add = (message: string) => problems.push({ id: question.id || null, message });
+    if (!question.question) add('Pergunta em aberto sem texto.');
+    for (const id of question.about) if (!items.has(id)) add(`Pergunta cita ${id}, que não existe.`);
+    if (question.origin) {
+      const problem = originProblem(question.origin, meetings);
+      if (problem) add(problem);
+    }
+  }
+  return problems;
+}
+
+function originProblem(origin: Origin, meetings: MeetingSegments): string | null {
+  const segments = meetings.get(origin.meeting);
+  if (!segments) return `Origem na reunião "${origin.meeting}", que não existe ou não tem transcrição.`;
+  const segment = segments.find((s) => s.clock === origin.time);
+  if (!segment) return `Origem em ${origin.time}, que não é o começo de nenhuma fala da reunião ${origin.meeting}.`;
+  if (origin.speaker && normalize(origin.speaker) !== normalize(segment.speaker))
+    return `Origem diz que ${origin.speaker} falou em ${origin.time}, mas a fala é de ${segment.speaker}.`;
+  return null;
+}
+
+/** O `requisitos.md`, gerado do yaml: cada item com critérios, origem e a fala citada. */
+export function requirementsMarkdown(requirements: Requirements, meetings: MeetingSegments): string {
+  const title = requirements.project ? `Requisitos de ${requirements.project}` : 'Requisitos';
+  const out: string[] = [`# ${title}`, '', '_Gerado de requisitos.yaml: as mudanças vão no yaml, pelo chat da etapa._'];
+  for (const section of SECTIONS) {
+    out.push('', `## ${section.title}`, '');
+    const items = requirements[section.field];
+    if (!items.length) out.push('Nenhum.');
+    for (const item of items) {
+      out.push(`### ${item.id}`, '', item.text || '_Sem texto._', '');
+      if (item.criteria.length) out.push('**Critérios de aceite**', '', ...item.criteria.map((c) => `- ${c}`), '');
+      out.push(...originLines(item.origin, item.inferred, meetings), '');
+    }
+  }
+  out.push('', '## Glossário', '');
+  if (!requirements.glossary.length) out.push('Nenhum termo.');
+  for (const entry of requirements.glossary) out.push(`- **${entry.term}**: ${entry.definition}`);
+  out.push('', '## Perguntas em aberto', '');
+  if (!requirements.questions.length) out.push('Nenhuma.');
+  for (const question of requirements.questions) {
+    const about = question.about.length ? ` (sobre ${question.about.join(', ')})` : '';
+    const when = question.origin ? ` ${originRef(question.origin)}` : '';
+    out.push(`- **${question.id}.** ${question.question}${about}${when}`);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
+}
+
+function originLines(origin: Origin | null, inferred: boolean, meetings: MeetingSegments): string[] {
+  if (!origin) return [inferred ? '**Origem:** inferido, ver as perguntas em aberto.' : '**Origem:** não informada.'];
+  const segment = meetings.get(origin.meeting)?.find((s) => s.clock === origin.time);
+  const lines = [`**Origem:** ${originRef(origin)}`];
+  if (segment) lines.push('', `> ${segment.speaker}: "${segment.text.trim()}"`);
+  return lines;
+}
+
+/** `Marina, reunião 2026-12-10-1400` seguido do tempo em código, que a tela transforma em botão. */
+function originRef(origin: Origin): string {
+  const who = origin.speaker ? `${origin.speaker}, ` : '';
+  return `${who}reunião ${origin.meeting} \`${origin.time}\``;
+}
+
+/**
+ * Quantos problemas a revisão (`revisao.md`, do revisor) lista: os itens da seção "Problemas".
+ * "Nenhum." ou a seção vazia contam zero.
+ */
+export function countReviewFindings(review: string): number {
+  const lines = review.replace(/\r\n?/g, '\n').split('\n');
+  const start = lines.findIndex((l) => /^##\s+problemas\b/i.test(l.trim()));
+  if (start < 0) return 0;
+  let count = 0;
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,2}\s/.test(line.trim())) break;
+    if (/^\s*[-*]\s+\S/.test(line) && !/^\s*[-*]\s+nenhum/i.test(line)) count++;
+  }
+  return count;
+}
+
+function origin(value: unknown): Origin | null {
+  if (!value || typeof value !== 'object') return null;
+  const meeting = text(field(value, 'reuniao'));
+  const time = clock(field(value, 't'));
+  if (!meeting || !time) return null;
+  return { meeting, time, speaker: text(field(value, 'falante')) };
+}
+
+/** O YAML lê `12:04` sem aspas como número sexagesimal em alguns parsers; aqui ele chega como texto ou número. */
+function clock(value: unknown): string {
+  if (typeof value === 'number') {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(Math.floor(value / 60))}:${pad(value % 60)}`;
+  }
+  return text(value);
+}
+
+function field(value: unknown, key: string): unknown {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+}
+
+function normalize(name: string): string {
+  return name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}

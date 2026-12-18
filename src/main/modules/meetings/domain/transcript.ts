@@ -402,3 +402,25 @@ export function transcriptStatus(
       return { state: 'na-fila', progress: job.progress, error: null };
   }
 }
+
+/** Uma fala para citar como origem: o tempo como a ata e os requisitos escrevem, o falante e o texto. */
+export interface QuotableSegment {
+  clock: string;
+  speaker: string;
+  text: string;
+}
+
+/**
+ * As falas do `transcricao.json` com o tempo em `mm:ss` (o começo, arredondado para baixo) e o
+ * falante como o `transcricao.md` mostra. Arquivo estragado: null.
+ */
+export function quotableSegments(text: string): QuotableSegment[] | null {
+  const transcript = readTranscriptJson(text);
+  if (!transcript) return null;
+  const ids = [...new Set(transcript.segments.map((s) => s.speaker))];
+  return transcript.segments.map((s) => ({
+    clock: formatClock(s.startMs / 1000),
+    speaker: speakerLabel(s.speaker, ids, transcript.names),
+    text: s.text,
+  }));
+}

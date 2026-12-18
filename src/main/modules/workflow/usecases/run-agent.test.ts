@@ -10,7 +10,7 @@ import { GitWorkspace } from '../adapters/git-workspace';
 import { SkillFiles } from '../adapters/skill-files';
 import { SqliteChatStore } from '../adapters/sqlite-chat-store';
 import { ConsentRequired, manualEditsCommitMessage, RESUME_PROMPT, RunInProgress } from '../domain/run';
-import type { AgentRunInput, ConsentRecord, RunCheckpoint, RunContext, WorkflowDeps } from '../ports';
+import type { AgentRunInput, ConsentRecord, RunCheckpoint, RunContext, StageCheckResult, WorkflowDeps } from '../ports';
 import { cancelRun } from './cancel-run';
 import { runAgent } from './run-agent';
 import { sendMessage } from './send-message';
@@ -23,6 +23,7 @@ let queued: string[];
 let scripts: Record<ProviderId, (input: AgentRunInput) => FakeStep[]>;
 let agents: Record<ProviderId, FakeAgent>;
 let consents: Partial<Record<ProviderId, ConsentRecord>>;
+let checks: StageCheckResult;
 
 const accepted = { acceptedAt: '2026-12-17T10:00:00.000Z', version: CONSENT_VERSION };
 const done: FakeStep = { type: 'fim' };
@@ -38,6 +39,7 @@ beforeEach(async () => {
   db.prepare("INSERT INTO projects (id, name, dir, created_at) VALUES ('p1', 'Portal', ?, '2026-12-17')").run(dir);
   events = [];
   queued = [];
+  checks = { written: [], problems: [], reviewFindings: null };
   consents = { claude: accepted, codex: accepted, opencode: accepted };
   scripts = { claude: () => [done], codex: () => [done], opencode: () => [done] };
   agents = {
@@ -59,6 +61,7 @@ beforeEach(async () => {
       acceptConsent: (provider, record) => (consents[provider] = record),
     },
     queue: { enqueue: (runId) => (queued.push(runId), `job-${runId}`), cancel: async () => undefined },
+    checks: { afterRun: async () => checks },
     emit: (event) => events.push(event),
     clock: { now: () => '2026-12-17T10:00:00.000Z' },
   };
@@ -268,5 +271,68 @@ describe('sendMessage e cancelRun', () => {
     await cancelRun(deps, queued[0]!);
     expect(deps.chat.getRun(queued[0]!)?.state).toBe('cancelado');
     expect(() => sendMessage(deps, input)).not.toThrow();
+  });
+});
+
+describe('volta de revisão dos requisitos', () => {
+  const thread = () => deps.chat.messages('p1', 'requisitos');
+  const notices = () => thread().filter((m) => m.role === 'sistema').map((m) => m.text);
+
+  /** Roda a execução que está na fila, com o falso escrevendo o arquivo da skill dela. */
+  async function runQueued(findings: number | null = null, problems: string[] = []) {
+    const runId = queued.at(-1)!;
+    const skill = deps.chat.getRun(runId)!.skill;
+    scripts.claude = () => [write(skill === 'revisor' ? 'requisitos/revisao.md' : 'requisitos/requisitos.yaml', `${queued.length}\n`), done];
+    checks = { written: [], problems, reviewFindings: findings };
+    await runAgent(deps, runId, context().ctx);
+    return deps.chat.getRun(runId)!;
+  }
+
+  it('revisor depois do autor, correção quando ele acha problema, e para em 2 voltas', async () => {
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'Gere os requisitos', provider: 'claude', skill: 'requisitos' });
+    expect((await runQueued()).state).toBe('pronto');
+    const review1 = deps.chat.getRun(queued.at(-1)!)!;
+    expect(review1.skill).toBe('revisor');
+    expect(review1.sessionId).toBe(deps.chat.getRun(queued[0]!)!.sessionId);
+
+    await runQueued(2, ['RF-01: Sem critério de aceite.']);
+    const fix1 = deps.chat.getRun(queued.at(-1)!)!;
+    expect(fix1.skill).toBe('requisitos');
+    expect(fix1.request).toContain('RF-01: Sem critério de aceite.');
+
+    await runQueued();
+    expect(deps.chat.getRun(queued.at(-1)!)!.skill).toBe('revisor');
+    await runQueued(1);
+    expect(deps.chat.getRun(queued.at(-1)!)!.skill).toBe('requisitos');
+    const before = queued.length;
+    await runQueued(null, ['RN-02: Sem origem.']);
+
+    expect(queued.length).toBe(before);
+    expect(notices()).toEqual([
+      'Revisão automática, volta 1 de 2.',
+      'A revisão achou 3 pontos. Correção automática, volta 1 de 2.',
+      'Revisão automática, volta 2 de 2.',
+      'A revisão achou 1 ponto. Correção automática, volta 2 de 2.',
+      'Fim das 2 voltas de revisão. O que sobrou fica para você decidir aqui no chat.',
+      'A checagem automática achou 1 problema:\n- RN-02: Sem origem.',
+    ]);
+    expect((await log()).filter((m) => m.startsWith('requisitos:'))).toHaveLength(5);
+  });
+
+  it('revisão sem problema encerra a volta', async () => {
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'Gere os requisitos', provider: 'claude', skill: 'requisitos' });
+    await runQueued();
+    const before = queued.length;
+    await runQueued(0);
+    expect(queued.length).toBe(before);
+    expect(notices().at(-1)).toBe('A revisão não achou problemas.');
+  });
+
+  it('autor que não mudou o yaml não chama o revisor', async () => {
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'O que falta?', provider: 'claude', skill: 'requisitos' });
+    scripts.claude = () => [{ type: 'texto', text: 'Nada.' }, done];
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+    expect(queued).toHaveLength(1);
+    expect(notices()).toEqual([]);
   });
 });

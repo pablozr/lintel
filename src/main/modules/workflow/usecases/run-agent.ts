@@ -1,5 +1,6 @@
 import type { ChatMessage, RunEventKind, RunState, Thinking, ToolCall } from '../../../../shared/contracts';
 import { buildHandoff } from '../domain/handoff';
+import { REVIEW_LOOPS } from '../domain/review-loop';
 import {
   ACTIVE_RUN_STATES,
   manualEditsCommitMessage,
@@ -9,6 +10,7 @@ import {
 } from '../domain/run';
 import { normalizePath, PROVIDER_FOLDERS, splitByScope, WRITE_SCOPES } from '../domain/write-scope';
 import type { NewMessage, RunContext, WorkflowDeps } from '../ports';
+import { continueReview } from './continue-review';
 
 /** Diff guardado na mensagem. Acima disso ele é cortado: o commit tem o resto. */
 const MAX_DIFF_CHARS = 200_000;
@@ -96,6 +98,10 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       return thread.finish('erro', providerError);
     }
 
+    // O que o agente mudou; depois a checagem da etapa gera os arquivos derivados (o requisitos.md).
+    const changedByAgent = await deps.workspace.changedFiles(dir);
+    const checks = await deps.checks.afterRun(run.stage, dir);
+
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
     const { inside, outside } = splitByScope(await deps.workspace.changedFiles(dir), scope);
     if (outside.length) await deps.workspace.discard(dir, outside);
@@ -113,6 +119,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     if (blocked.size)
       return thread.finish('erro', `A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
     thread.finish('pronto');
+    const artifact = REVIEW_LOOPS[run.stage]?.artifact;
+    continueReview(deps, run, checks, !!artifact && changedByAgent.map(normalizePath).includes(artifact));
   } catch (error) {
     thread.finish('erro', errorText(error));
   }

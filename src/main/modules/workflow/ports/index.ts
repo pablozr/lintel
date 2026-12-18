@@ -1,4 +1,4 @@
-import type { ProviderId, RunEvent, SkillInfo, WorkflowSettings } from '../../../../shared/contracts';
+import type { ProviderId, RunEvent, SkillInfo, StageId, WorkflowSettings } from '../../../../shared/contracts';
 import type { AgentPort, Skill } from './agent-port';
 import type { ChatStore } from './chat-store';
 import type { ProjectWorkspace } from './project-workspace';
@@ -44,6 +44,21 @@ export interface RunCheckpoint {
   providerSession: string | null;
 }
 
+/** O que a checagem de uma etapa achou depois de uma execução. */
+export interface StageCheckResult {
+  /** Arquivos que o app gerou (o `requisitos.md` do yaml): entram no commit da execução. */
+  written: string[];
+  /** Problemas da checagem automática, um por linha. */
+  problems: string[];
+  /** Quantos problemas a revisão lista, ou null se ela não existe. */
+  reviewFindings: number | null;
+}
+
+/** O que o app faz numa etapa depois de cada execução e antes do commit (o módulo artifacts). */
+export interface StageChecks {
+  afterRun(stage: StageId, dir: string): Promise<StageCheckResult>;
+}
+
 /** O que os casos de uso de workflow recebem. Montado no container do app. */
 export interface WorkflowDeps {
   agents: Record<ProviderId, AgentPort>;
@@ -54,6 +69,7 @@ export interface WorkflowDeps {
   skills: SkillCatalog;
   prefs: WorkflowPrefs;
   queue: RunQueue;
+  checks: StageChecks;
   /** Manda um evento de execução para a tela. */
   emit(event: RunEvent): void;
   clock: { now(): string };

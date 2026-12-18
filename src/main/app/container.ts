@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { workflowChannels, type RunEvent } from '../../shared/contracts';
+import { FsArtifactFiles, refreshRequirements, type ArtifactsDeps } from '../modules/artifacts';
 import {
   FsMeetingFiles,
   GitMeetingCommits,
@@ -103,6 +104,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     [COUNT_JOB]: countJob(options.onCountStep),
     [AGENT_JOB]: (input: { runId: string }, ctx: JobContext<RunCheckpoint>) => runAgent(workflow, input.runId, ctx),
   });
+  const artifacts: ArtifactsDeps = { files: new FsArtifactFiles() };
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
     chat: new SqliteChatStore(db),
@@ -122,6 +124,13 @@ export function createServices(options: ServicesOptions = {}): Services {
       set: (next) => settings.update(next),
       consents: () => settings.get().consents,
       acceptConsent: (provider, record) => settings.update({ consents: { ...settings.get().consents, [provider]: record } }),
+    },
+    // Só a etapa de requisitos tem arquivo gerado e checagem por enquanto (fase 4).
+    checks: {
+      afterRun: (stage, dir) =>
+        stage === 'requisitos'
+          ? refreshRequirements(artifacts, dir)
+          : Promise.resolve({ written: [], problems: [], reviewFindings: null }),
     },
     queue: {
       enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
