@@ -47,9 +47,9 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] Uma chamada do Teams de 10 min **com fone** gera as duas trilhas, e a passada final separa você dos outros.
 - [ ] A mesma chamada **sem fone** não repete as falas dos outros como suas (o cancelamento de eco liga sozinho).
 - [ ] Um tom de teste tocado no início e no fim de 1 h de gravação aparece nas duas trilhas com diferença ≤ 50 ms entre o início e o fim.
-- [ ] 2 min de silêncio no meio da gravação não geram nenhuma frase na transcrição.
+- [x] 2 min de silêncio no meio da gravação não geram nenhuma frase na transcrição. (reunião online de 2 min 46 s com fala da voz pt-BR do Windows, 2 min das duas trilhas caladas com chiado leve no meio, passada final real com o `small` e o VAD: 0 frases começando entre 20,5 s e 139,5 s, texto fiel, em 2026-12-18. O teste achou o Whisper esticando a palavra antes e a depois do silêncio por cima dele; agora as janelas guardam as falas do VAD e `snapWords` prende cada palavra na sua, teste "prende na fala as palavras que o Whisper esticou…")
 - [ ] No notebook mais fraco disponível, o benchmark escolhe um modelo e 1 h de áudio termina em até 1 h 30.
-- [ ] Fechar o app no meio da passada final e reabrir retoma do último trecho, sem falas duplicadas.
+- [x] Fechar o app no meio da passada final e reabrir retoma do último trecho, sem falas duplicadas. (mesma reunião, `transcribeMeeting` com o Whisper real: um processo sai depois da 1ª de 2 janelas no checkpoint, outro retoma com "1 de 2 janelas prontas" e o `transcricao.json` sai byte a byte igual ao da passada sem queda, em 2026-12-18. A fila durável que guarda o checkpoint entre aberturas do app é a do `npm run smoke`, passos `criar` e `reabrir`, que confere o job retomado de onde parou; teste "retoma da primeira janela que falta, sem repetir as prontas")
 - [x] Matar o app durante a gravação perde no máximo 10 s de áudio. (pedaços de 1 s gravados direto no WAV; `npm run smoke -- gravar`: `gravar-queda` sai no meio e `gravar-reabrir` acha a reunião `interrompida`, com `mic.wav` reparado e o commit "reunioes: recupera", ok em 2026-12-17)
 - [ ] Durante a gravação num notebook fraco, sem ao vivo, o uso de CPU do app fica baixo o bastante para o Teams não engasgar.
 - [x] `git status` na pasta do projeto não mostra nenhum WAV. (`npm run smoke -- gravar`, check `audioFora`: true em 2026-12-17)

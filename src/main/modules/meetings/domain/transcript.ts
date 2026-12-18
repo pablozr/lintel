@@ -15,6 +15,11 @@ export interface Word extends Span {
 /** Um trecho de uma trilha que vira uma chamada do `whisper-cli`. */
 export interface TranscriptWindow extends Span {
   track: Track;
+  /**
+   * As falas do VAD dentro da janela. O Whisper estica a palavra antes e a depois de um silêncio
+   * longo por cima dele; elas voltam para a fala (`snapWords`). Checkpoints antigos não têm.
+   */
+  speech?: Span[];
 }
 
 /**
@@ -80,29 +85,35 @@ export function parseVadOutput(stdout: string): Span[] {
 export function planWindows(track: Track, spans: readonly Span[], durationMs: number, maxMs = MAX_WINDOW_MS): TranscriptWindow[] {
   const windows: TranscriptWindow[] = [];
   let current: Span | null = null;
+  let speech: Span[] = [];
   const close = () => {
     if (!current) return;
     windows.push({
       track,
       startMs: Math.max(0, current.startMs - WINDOW_PAD_MS),
       endMs: Math.min(durationMs, current.endMs + WINDOW_PAD_MS),
+      speech,
     });
     current = null;
+    speech = [];
   };
   for (const span of spans) {
     if (span.endMs <= span.startMs) continue;
     if (current && span.endMs - current.startMs <= maxMs) {
       current.endMs = span.endMs;
+      speech.push({ ...span });
       continue;
     }
     close();
     let start = span.startMs;
     while (span.endMs - start > maxMs) {
       current = { startMs: start, endMs: start + maxMs };
+      speech = [{ ...current }];
       close();
       start += maxMs;
     }
     current = { startMs: start, endMs: span.endMs };
+    speech = [{ ...current }];
   }
   close();
   return windows;
@@ -124,6 +135,30 @@ export function parseWhisperJson(json: unknown, offsetMs: number): Word[] {
     words.push({ startMs: from + offsetMs, endMs: to + offsetMs, text });
   }
   return words;
+}
+
+/**
+ * Prende cada palavra na fala do VAD onde ela está: a que contém o início da palavra, senão a
+ * que contém o fim, senão a mais próxima. O início vem primeiro porque o Whisper costuma esticar o
+ * fim de uma palavra até a fala seguinte. Numa janela com um silêncio longo no meio, o Whisper
+ * marca a última palavra antes dele e a primeira depois como se durassem o silêncio inteiro; sem
+ * isso, clicar na fala pulava para o meio do silêncio e o silêncio não separava as falas.
+ */
+export function snapWords(words: readonly Word[], speech: readonly Span[]): Word[] {
+  if (speech.length === 0) return [...words];
+  const within = (at: number) => speech.find((s) => at >= s.startMs - WINDOW_PAD_MS && at <= s.endMs + WINDOW_PAD_MS);
+  const distance = (s: Span, word: Span) => Math.max(0, s.startMs - word.endMs, word.startMs - s.endMs);
+  return words.map((word) => {
+    const span =
+      within(word.startMs) ??
+      within(word.endMs) ??
+      speech.reduce((best, s) => (distance(s, word) < distance(best, word) ? s : best));
+    const low = span.startMs - WINDOW_PAD_MS;
+    const high = span.endMs + WINDOW_PAD_MS;
+    const startMs = Math.min(Math.max(word.startMs, low), high);
+    const endMs = Math.min(Math.max(word.endMs, startMs), high);
+    return { ...word, startMs, endMs };
+  });
 }
 
 /** As palavras de uma trilha viram falas: uma pausa longa, um ponto final ou 30 s fecham a fala. */
@@ -164,7 +199,7 @@ export function buildTranscript(
   const byTrack = new Map<Track, Word[]>();
   windows.forEach((window, i) => {
     const list = byTrack.get(window.track) ?? [];
-    list.push(...(words[i] ?? []));
+    list.push(...(window.speech ? snapWords(words[i] ?? [], window.speech) : (words[i] ?? [])));
     byTrack.set(window.track, list);
   });
   const segments = [...byTrack].flatMap(([track, list]) => segmentWords(track, speakerFor(mode, track), list));

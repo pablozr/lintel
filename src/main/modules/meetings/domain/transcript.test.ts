@@ -6,6 +6,7 @@ import {
   parseWhisperJson,
   planWindows,
   segmentWords,
+  snapWords,
   speakerFor,
   transcriptJson,
   transcriptMarkdown,
@@ -31,8 +32,8 @@ describe('VAD e janelas', () => {
       { startMs: 12_000, endMs: 19_900 },
     ];
     expect(planWindows('mic', spans, 20_000, 10_000)).toEqual([
-      { track: 'mic', startMs: 800, endMs: 9_200 },
-      { track: 'mic', startMs: 11_800, endMs: 20_000 },
+      { track: 'mic', startMs: 800, endMs: 9_200, speech: spans.slice(0, 2) },
+      { track: 'mic', startMs: 11_800, endMs: 20_000, speech: spans.slice(2) },
     ]);
   });
 
@@ -51,6 +52,42 @@ describe('VAD e janelas', () => {
 });
 
 describe('palavras e falas', () => {
+  it('prende na fala as palavras que o Whisper esticou por cima de um silêncio longo', () => {
+    // Visto com o small: 20 s de fala, 2 min calados e mais fala, tudo numa janela só.
+    const speech = [
+      { startMs: 100, endMs: 20_000 },
+      { startMs: 140_000, endMs: 153_500 },
+    ];
+    const words = [
+      word(14_480, 18_510, ' volta para a'),
+      word(18_510, 79_710, ' agenda.'),
+      word(79_710, 140_880, ' Voltando'),
+      word(140_880, 141_300, ' depois'),
+      // O fim esticado até a fala seguinte não puxa a palavra para lá.
+      word(152_000, 160_000, ' fim.'),
+    ];
+    expect(snapWords(words, speech).map((w) => [w.startMs, w.endMs])).toEqual([
+      [14_480, 18_510],
+      [18_510, 20_200],
+      [139_800, 140_880],
+      [140_880, 141_300],
+      [152_000, 153_700],
+    ]);
+    // Com os tempos certos, o silêncio separa as falas.
+    const transcript = buildTranscript('small', 'online', [{ track: 'mic', startMs: 0, endMs: 153_700, speech }], [words]);
+    expect(transcript.segments.map((s) => [s.startMs, s.text])).toEqual([
+      [14_480, 'volta para a agenda.'],
+      [139_800, 'Voltando depois'],
+      [152_000, 'fim.'],
+    ]);
+  });
+
+  it('sem as falas do VAD (checkpoint antigo), as palavras ficam como vieram', () => {
+    const words = [word(0, 50_000, ' oi')];
+    expect(snapWords(words, [])).toEqual(words);
+    expect(buildTranscript('small', 'online', [{ track: 'mic', startMs: 0, endMs: 60_000 }], [words]).segments[0]?.endMs).toBe(50_000);
+  });
+
   it('soma o início da janela e descarta vazios e marcas', () => {
     const json = {
       transcription: [
