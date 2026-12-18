@@ -24,6 +24,13 @@ const builds = [
     outfile: 'dist/main/echo-worker.js',
     packages: 'external',
   },
+  // A separação de falantes também (ADR-0015): o addon do sherpa-onnx vem do node_modules.
+  {
+    ...shared,
+    entryPoints: ['src/main/modules/meetings/adapters/diarize-worker.ts'],
+    outfile: 'dist/main/diarize-worker.js',
+    packages: 'external',
+  },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
   { ...shared, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload/preload.js' },
 ];

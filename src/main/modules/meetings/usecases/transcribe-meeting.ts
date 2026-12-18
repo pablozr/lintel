@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { benchmarkSample } from '../domain/benchmark';
 import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER } from '../domain/meeting';
+import { channelOf, diarizedTracks, meetingKey, renumberSpeakers, speakerId } from '../domain/speakers';
 import {
   buildTranscript,
   planWindows,
@@ -11,6 +12,7 @@ import {
   type TranscribeCheckpoint,
   type TranscriptWindow,
 } from '../domain/transcript';
+import type { Track } from '../../../../shared/contracts';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput } from '../ports';
 import { benchmarkWhisper } from './benchmark-whisper';
 
@@ -21,6 +23,7 @@ export const TRANSCRIBE_JOB = 'transcricao';
  * captando a chamada, o eco sai do microfone antes do VAD (ADR-0019). O VAD planeja as janelas uma
  * vez; depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
  * Na primeira transcrição da máquina, um benchmark sobre a fala da própria reunião escolhe o modelo.
+ * Por fim, a trilha com várias vozes passa pela diarização (3b), uma trilha por vez no checkpoint.
  */
 export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInput, ctx: TranscribeContext): Promise<void> {
   const dir = join(input.projectDir, MEETINGS_FOLDER, input.meetingId);
@@ -29,14 +32,16 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   const micPath = join(dir, meetingFiles.track('mic'));
   const cleanMicPath = join(dir, meetingFiles.micWithoutEcho);
   const systemPath = join(dir, meetingFiles.track('sistema'));
-  const trackPath = (window: TranscriptWindow) =>
-    window.track === 'mic' && checkpoint.echo ? cleanMicPath : join(dir, meetingFiles.track(window.track));
+  const pathOf = (track: Track) => (track === 'mic' && checkpoint.echo ? cleanMicPath : join(dir, meetingFiles.track(track)));
+  const trackPath = (window: TranscriptWindow) => pathOf(window.track);
 
   let checkpoint: TranscribeCheckpoint = ctx.checkpoint ?? { stage: 'modelo', windows: null, words: [] };
   const download = (fraction: number) => ctx.save({ ...checkpoint, stage: 'modelo' }, fraction);
   // Sem benchmark ainda, o small vem primeiro: ele é o primeiro medido e o de reserva.
   let model = checkpoint.model ?? deps.benchmark.get()?.model;
   await deps.transcriber.prepare(model ?? 'small', download, ctx.signal);
+  // Os modelos da diarização vêm junto: sem rede, a falha aparece antes de uma hora de Whisper.
+  await deps.diarizer.prepare(download, ctx.signal);
 
   let windows = checkpoint.windows;
   if (!windows) {
@@ -95,7 +100,30 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     ctx.save(checkpoint, done / total);
   }
 
-  const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words);
+  // A diarização vem depois do Whisper: as palavras já estão salvas, e uma falha aqui retoma daqui.
+  const tracks = diarizedTracks(meta.mode, [...new Set(windows.map((w) => w.track))]);
+  const key = meetingKey(input.projectDir, meta.id);
+  for (const [i, track] of tracks.entries()) {
+    if (checkpoint.speakers?.[track]) continue;
+    ctx.save({ ...checkpoint, stage: 'falantes' }, i / tracks.length);
+    const speech = windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
+    const speakers = meta.speakers?.[track];
+    const result = renumberSpeakers(
+      await deps.diarizer.diarize(pathOf(track), { speech, ...(speakers ? { speakers } : {}) }, ctx.signal),
+    );
+    // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).
+    const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({
+      speaker: speakerId(track, Number(n)),
+      channel: channelOf(track),
+      centroid,
+    }));
+    const others = deps.voices.clusters(key).filter((c) => !c.speaker.startsWith(`${track}:`));
+    deps.voices.saveClusters(key, [...others, ...clusters]);
+    checkpoint = { ...checkpoint, stage: 'falantes', speakers: { ...checkpoint.speakers, [track]: result.turns } };
+    ctx.save(checkpoint, (i + 1) / tracks.length);
+  }
+
+  const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
   await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
   await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
   await deps.git.commit(input.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.transcribe(meta.id));

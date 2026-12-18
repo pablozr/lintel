@@ -9,6 +9,9 @@ files:
   - '!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**'
   - '!**/node_modules/@openai/codex/**'
   - '!**/node_modules/@openai/codex-win32-*/**'
+# O addon do sherpa-onnx e as DLLs dele precisam estar no disco para o Windows carregar (ADR-0015).
+asarUnpack:
+  - node_modules/sherpa-onnx-*/**
 # O whisper.cpp fica fora do asar: é um executável que o main chama (ADR-0009).
 extraResources:
   - from: resources/whisper

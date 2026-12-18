@@ -10,6 +10,11 @@ export interface MeetingMeta {
   endedAt: string | null;
   durationSec: number;
   interrupted: boolean;
+  /**
+   * Quantas pessoas falam em cada trilha, quando se sabe: vai para o clustering da diarização no
+   * lugar do limiar (ADR-0015). Escrito à mão no `meta.yaml`, como `speakers: { sistema: 3 }`.
+   */
+  speakers?: Partial<Record<Track, number>>;
 }
 
 /** Um pedaço gravado, para o `captura.json` medir a deriva entre o contador e o relógio (ADR-0019). */
@@ -99,4 +104,5 @@ export const commitMessage = {
   record: (id: string) => `reunioes: grava ${id}`,
   recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
   transcribe: (id: string) => `reunioes: transcreve ${id}`,
+  nameSpeakers: (id: string) => `reunioes: dá nome aos falantes de ${id}`,
 } as const;

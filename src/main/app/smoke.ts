@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
-import { FakeTranscriber } from '../modules/meetings';
+import { FakeDiarizer, FakeTranscriber } from '../modules/meetings';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
@@ -16,6 +16,7 @@ export const smokeOptions: ServicesOptions = {
   chooseFolder: async () => join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
   // O tom do microfone falso do Chromium não é fala: o smoke confere o caminho do job, não o Whisper.
   transcriber: new FakeTranscriber({ downloadSteps: 3 }),
+  diarizer: new FakeDiarizer(),
 };
 
 type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour';

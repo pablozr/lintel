@@ -1,5 +1,6 @@
-import type { DraftLine, RecordingPrefs, Track, WhisperBenchmark } from '../../../../shared/contracts';
+import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
+import type { Diarization, SavedVoice } from '../domain/speakers';
 import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
 
 /** Uma trilha WAV sendo gravada. O cabeçalho é atualizado a cada pedaço: uma queda perde só o último. */
@@ -100,6 +101,53 @@ export interface EchoCanceller {
   cancel(input: EchoInput, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
 }
 
+export interface DiarizeOptions {
+  /** Quantas pessoas falam na trilha, quando se sabe; senão, o limiar de distância decide (ADR-0015). */
+  speakers?: number;
+  /** As falas do VAD: só elas vão para a diarização. */
+  speech: Span[];
+}
+
+/**
+ * Quem fala quando numa trilha com várias vozes (ADR-0010, ADR-0015). Trocar de técnica é só um
+ * adapter novo: o caso de uso só vê os turnos e os centroides.
+ */
+export interface Diarizer {
+  /** Baixa o que falta dos modelos, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
+  prepare(onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** Os turnos de cada falante, com o relógio da trilha, e o centroide de cada um. */
+  diarize(wavPath: string, options: DiarizeOptions, signal: AbortSignal): Promise<Diarization>;
+}
+
+/** Um falante da diarização de uma reunião, esperando nome. O centroide é biométrico: fica só no `vozes.sqlite`. */
+export interface SpeakerCluster {
+  /** O id na transcrição, como `sistema:1`. */
+  speaker: string;
+  channel: VoiceChannel;
+  centroid: number[];
+}
+
+export interface StoredVoice extends SavedVoice {
+  /** Em quantas reuniões a voz foi confirmada acima do limiar alto: o peso do centroide na média. */
+  meetings: number;
+  updatedAt: string;
+}
+
+/**
+ * As impressões de voz em `%APPDATA%/Lintel/vozes.sqlite`, fora das pastas de projeto e do git
+ * (ADR-0015, ADR-0018): uma por pessoa e por canal (ADR-0019), e os centroides das reuniões que
+ * ainda não tiveram os falantes nomeados.
+ */
+export interface VoiceStore {
+  /** Troca os centroides guardados da reunião. `meeting` é a chave de `meetingKey`. */
+  saveClusters(meeting: string, clusters: readonly SpeakerCluster[]): void;
+  clusters(meeting: string): SpeakerCluster[];
+  voices(): StoredVoice[];
+  /** Cria a voz da pessoa no canal, ou troca o centroide da que já existe (mesmo nome, sem caixa). */
+  saveVoice(voice: { name: string; channel: VoiceChannel; centroid: number[]; meetings: number; updatedAt: string }): void;
+  deleteVoice(id: string): void;
+}
+
 /** O que a fila de jobs guarda da passada final de uma reunião. O modelo sai do benchmark na hora de rodar. */
 export interface TranscribeInput {
   projectDir: string;
@@ -141,6 +189,8 @@ export interface MeetingsDeps {
   clock: { now(): Date };
   transcriber: Transcriber;
   echo: EchoCanceller;
+  diarizer: Diarizer;
+  voices: VoiceStore;
   transcripts: TranscriptJobs;
   /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };

@@ -3,6 +3,7 @@ import {
   type AudioChunk,
   type MeetingMode,
   type MeetingNote,
+  type NameSpeakersInput,
   type RecordingPrefs,
   type StartRecordingInput,
 } from '../../../shared/contracts';
@@ -10,7 +11,10 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { MeetingsDeps } from './ports';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
+import { deleteVoice } from './usecases/delete-voice';
 import { listMeetings } from './usecases/list-meetings';
+import { listVoices } from './usecases/list-voices';
+import { nameSpeakers } from './usecases/name-speakers';
 import { readMeetingWaveform } from './usecases/read-meeting-waveform';
 import { readTranscript } from './usecases/read-transcript';
 import { saveRecordingPrefs } from './usecases/save-recording-prefs';
@@ -40,6 +44,9 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   ipc.handle(meetingsChannels.waveform, (_e, projectId, meetingId) =>
     readMeetingWaveform(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
   );
+  ipc.handle(meetingsChannels.nameSpeakers, (_e, input) => nameSpeakers(deps, toNames(input)));
+  ipc.handle(meetingsChannels.voices, () => listVoices(deps));
+  ipc.handle(meetingsChannels.deleteVoice, (_e, voiceId) => deleteVoice(deps, expectString(voiceId, 'voz')));
   ipc.handle(meetingsChannels.prefs, (_e, next) =>
     next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),
   );
@@ -74,6 +81,14 @@ function toNotes(value: unknown): MeetingNote[] {
     const { at, text } = (n ?? {}) as Record<string, unknown>;
     return typeof at === 'number' && typeof text === 'string' ? [{ at, text }] : [];
   });
+}
+
+function toNames(value: unknown): NameSpeakersInput {
+  const { projectId, meetingId, names } = (value ?? {}) as Record<string, unknown>;
+  const out: Record<string, string | null> = {};
+  for (const [id, name] of Object.entries(names && typeof names === 'object' ? names : {}))
+    if (typeof name === 'string' || name === null) out[id] = name;
+  return { projectId: expectString(projectId, 'projeto'), meetingId: expectString(meetingId, 'reunião'), names: out };
 }
 
 function toPrefs(value: unknown): RecordingPrefs {

@@ -134,7 +134,7 @@ describe('palavras e falas', () => {
       ['voce', 'Tchau.'],
     ]);
     const json = JSON.parse(transcriptJson(transcript));
-    expect(json).toMatchObject({ versao: 1, modelo: 'small' });
+    expect(json).toMatchObject({ versao: 2, modelo: 'small' });
     expect(json.segmentos[1]).toEqual({
       inicioMs: 2_000,
       fimMs: 3_000,

@@ -17,7 +17,7 @@ const MODES: { id: MeetingMode; label: string }[] = [
 ];
 
 /** Enquanto alguma transcrição anda, a lista é relida para mostrar o progresso. */
-const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'removendo-eco', 'medindo', 'transcrevendo'];
+const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'removendo-eco', 'medindo', 'transcrevendo', 'separando-falantes'];
 const POLL_MS = 2_000;
 
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
@@ -416,6 +416,8 @@ export class MeetingsPanel {
         return 'medindo o computador';
       case 'transcrevendo':
         return `transcrevendo ${percent}`;
+      case 'separando-falantes':
+        return 'separando quem falou';
       case 'pronta':
         return 'transcrita';
       case 'falhou':

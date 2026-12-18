@@ -9,6 +9,17 @@ import type { MeetingFiles, TrackWriter } from '../ports';
 
 const TRACKS: Track[] = ['mic', 'sistema'];
 
+/** O `speakers` do `meta.yaml` é escrito à mão: só entra o número inteiro e positivo de cada trilha. */
+function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
+  if (!value || typeof value !== 'object') return {};
+  const counts: Partial<Record<Track, number>> = {};
+  for (const track of TRACKS) {
+    const n = (value as Record<string, unknown>)[track];
+    if (typeof n === 'number' && Number.isInteger(n) && n > 0) counts[track] = n;
+  }
+  return Object.keys(counts).length ? { speakers: counts } : {};
+}
+
 /** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
 export class FsMeetingFiles implements MeetingFiles {
   async folders(meetingsDir: string): Promise<string[]> {
@@ -30,6 +41,7 @@ export class FsMeetingFiles implements MeetingFiles {
         endedAt: parsed.endedAt ?? null,
         durationSec: parsed.durationSec ?? 0,
         interrupted: parsed.interrupted ?? false,
+        ...speakerCounts(parsed.speakers),
       };
     } catch {
       return null;

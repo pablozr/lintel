@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
+import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
+import { MemoryVoiceStore } from '../adapters/memory-voice-store';
 import { NoEchoCanceller } from '../adapters/no-echo-canceller';
 import type { TranscribeCheckpoint } from '../domain/transcript';
 import { echoOf, pcm, speechLike } from '../domain/test-signals';
@@ -35,6 +37,8 @@ let jobs: (TranscriptJob & { input: TranscribeInput })[];
 let notices: string[];
 let benchmark: WhisperBenchmark | null;
 let echo: NoEchoCanceller;
+let diarizer: FakeDiarizer;
+let voices: MemoryVoiceStore;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
@@ -42,6 +46,8 @@ beforeEach(() => {
   prefs = { mode: 'online', micId: null, headphones: false };
   transcriber = new FakeTranscriber();
   echo = new NoEchoCanceller();
+  diarizer = new FakeDiarizer();
+  voices = new MemoryVoiceStore();
   jobs = [];
   notices = [];
   benchmark = { model: 'small', live: false, rtf: { small: 0.5 }, measuredAt: '2026-12-17T14:00:00.000Z' };
@@ -54,6 +60,8 @@ beforeEach(() => {
     recordings: new Map(),
     clock: { now: () => new Date(2026, 11, 17, 14, 30) },
     transcriber,
+    diarizer,
+    voices,
     echo,
     transcripts: {
       enqueue: (input) =>
@@ -278,7 +286,8 @@ describe('passada final', () => {
     const json = JSON.parse(readFileSync(join(dir, 'transcricao.json'), 'utf8'));
     expect(json.segmentos.map((s: { falante: string; texto: string }) => `${s.falante}: ${s.texto}`)).toEqual([
       'voce: mic.',
-      'outros: sistema.',
+      // Na reunião online a chamada passa pela separação de falantes (ADR-0010).
+      'sistema:0: sistema.',
     ]);
     expect(readFileSync(join(dir, 'transcricao.md'), 'utf8')).toContain('**Você** `00:00`');
     expect(commits.at(-1)?.message).toBe(`reunioes: transcreve ${id}`);
@@ -317,11 +326,11 @@ describe('passada final', () => {
 
   it('a tela lê as falas e ouve as trilhas misturadas, aos pedaços', async () => {
     const id = await recordOnline(3, false);
-    expect(await readTranscript(deps, 'p', id)).toEqual({ lines: [], notes: [] });
+    expect(await readTranscript(deps, 'p', id)).toEqual({ lines: [], notes: [], speakers: [] });
     await transcribeMeeting(deps, jobs[0]!.input, jobContext());
     expect((await readTranscript(deps, 'p', id)).lines.map((l) => `${l.speaker} ${l.start}: ${l.text}`)).toEqual([
       'voce 0: mic-sem-eco.',
-      'outros 0: sistema.',
+      'sistema:0 0: sistema.',
     ]);
 
     // Cada trilha tem 257 em toda amostra (bytes 0x01): a mistura dá 514.

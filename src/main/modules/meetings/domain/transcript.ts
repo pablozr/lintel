@@ -1,16 +1,16 @@
-import type { MeetingMode, TranscriptLine, TranscriptSpeaker, TranscriptStatus, Track } from '../../../../shared/contracts';
+import type {
+  MeetingMode,
+  TranscriptLine,
+  TranscriptSpeaker,
+  TranscriptSpeakerInfo,
+  TranscriptStatus,
+  Track,
+} from '../../../../shared/contracts';
 import { formatClock } from './meeting';
+import type { Span, Word } from './span';
+import { assignSpeakers, speakerId, type SpeakerTurn } from './speakers';
 
-/** Um trecho de áudio, em milissegundos desde o início da trilha. */
-export interface Span {
-  startMs: number;
-  endMs: number;
-}
-
-/** Uma palavra do Whisper, já na linha do tempo da trilha. */
-export interface Word extends Span {
-  text: string;
-}
+export type { Span, Word } from './span';
 
 /** Um trecho de uma trilha que vira uma chamada do `whisper-cli`. */
 export interface TranscriptWindow extends Span {
@@ -23,26 +23,36 @@ export interface TranscriptWindow extends Span {
 }
 
 /**
- * Nesta fase o falante vem da trilha (ADR-0010). Na reunião online o microfone é você; na
- * presencial e na híbrida ele pega a sala inteira, e separar as vozes fica para a diarização (3b).
+ * O falante vem da trilha (ADR-0010) quando ela tem uma voz só: na online o microfone é você.
+ * Na trilha com várias vozes, vem da diarização (3b), com um id por trilha como `sistema:1`.
  */
 export type Speaker = TranscriptSpeaker;
+
+/** Uma palavra que já sabe o dono, para a fala fechar quando ele muda. */
+export interface SpeakerWordInput extends Word {
+  speaker?: Speaker;
+  overlap?: boolean;
+}
 
 export interface TranscriptSegment extends Span {
   speaker: Speaker;
   track: Track;
   text: string;
   words: Word[];
+  /** Outro falante falava ao mesmo tempo (ADR-0015). */
+  overlap?: boolean;
 }
 
 export interface Transcript {
   model: string;
   segments: TranscriptSegment[];
+  /** Os nomes dados aos falantes da diarização (`sistema:1` = Ana). Quem não tem nome fica de fora. */
+  names?: Record<Speaker, string>;
 }
 
 /** O que a passada final guarda para retomar: o modelo, as janelas planejadas e as palavras de cada uma pronta. */
 export interface TranscribeCheckpoint {
-  stage: 'modelo' | 'eco' | 'medindo' | 'trechos';
+  stage: 'modelo' | 'eco' | 'medindo' | 'trechos' | 'falantes';
   /** O modelo escolhido; vazio até o benchmark decidir. Checkpoints de antes do benchmark não têm. */
   model?: string;
   /** As janelas do microfone foram planejadas sobre `mic-sem-eco.wav`, e o Whisper lê dele. */
@@ -50,6 +60,11 @@ export interface TranscribeCheckpoint {
   windows: TranscriptWindow[] | null;
   /** `words[i]` são as palavras da janela `i`; o tamanho diz quantas já terminaram. */
   words: Word[][];
+  /**
+   * Os turnos da diarização de cada trilha que já passou por ela. Os centroides não vêm para cá:
+   * são biométricos e vão direto para o `vozes.sqlite` (ADR-0018).
+   */
+  speakers?: Partial<Record<Track, SpeakerTurn[]>>;
 }
 
 export const transcriptFiles = { json: 'transcricao.json', markdown: 'transcricao.md' } as const;
@@ -62,7 +77,18 @@ const WINDOW_PAD_MS = 200;
 const SEGMENT_GAP_MS = 1_000;
 const MAX_SEGMENT_MS = 30_000;
 
-const SPEAKER_LABEL: Record<Speaker, string> = { voce: 'Você', sala: 'Sala', outros: 'Outros' };
+const TRACK_SPEAKERS: Record<string, string> = { voce: 'Você', sala: 'Sala', outros: 'Outros' };
+const DIARIZED = /^(mic|sistema):(\d+)$/;
+
+function isSpeaker(value: unknown): value is Speaker {
+  return typeof value === 'string' && (value in TRACK_SPEAKERS || DIARIZED.test(value));
+}
+
+/** A trilha de onde o falante vem, e o número dele na diarização (null para os falantes da trilha). */
+function parseSpeaker(id: Speaker, track: Track): { track: Track; number: number | null } {
+  const match = DIARIZED.exec(id);
+  return match ? { track: match[1] as Track, number: Number(match[2]) } : { track, number: null };
+}
 
 export function speakerFor(mode: MeetingMode, track: Track): Speaker {
   if (track === 'sistema') return 'outros';
@@ -161,16 +187,28 @@ export function snapWords(words: readonly Word[], speech: readonly Span[]): Word
   });
 }
 
-/** As palavras de uma trilha viram falas: uma pausa longa, um ponto final ou 30 s fecham a fala. */
-export function segmentWords(track: Track, speaker: Speaker, words: readonly Word[]): TranscriptSegment[] {
+/**
+ * As palavras de uma trilha viram falas: uma pausa longa, um ponto final, 30 s ou a troca de
+ * falante fecham a fala. A palavra sem dono é de `speaker`.
+ */
+export function segmentWords(track: Track, speaker: Speaker, words: readonly SpeakerWordInput[]): TranscriptSegment[] {
   const segments: TranscriptSegment[] = [];
-  let current: Word[] = [];
+  let current: SpeakerWordInput[] = [];
   const close = () => {
     if (current.length === 0) return;
     const text = current.map((w) => w.text).join('').replace(/\s+/g, ' ').trim();
     const first = current[0]!;
     const last = current[current.length - 1]!;
-    segments.push({ startMs: first.startMs, endMs: last.endMs, speaker, track, text, words: current });
+    const segment: TranscriptSegment = {
+      startMs: first.startMs,
+      endMs: last.endMs,
+      speaker: first.speaker ?? speaker,
+      track,
+      text,
+      words: current.map(({ startMs, endMs, text: word }) => ({ startMs, endMs, text: word })),
+    };
+    if (current.some((w) => w.overlap)) segment.overlap = true;
+    segments.push(segment);
     current = [];
   };
   for (const word of [...words].sort((a, b) => a.startMs - b.startMs)) {
@@ -178,7 +216,8 @@ export function segmentWords(track: Track, speaker: Speaker, words: readonly Wor
     const last = current[current.length - 1];
     if (
       last &&
-      (word.startMs - last.endMs >= SEGMENT_GAP_MS ||
+      ((word.speaker ?? speaker) !== (last.speaker ?? speaker) ||
+        word.startMs - last.endMs >= SEGMENT_GAP_MS ||
         /[.?!…]["”']?$/.test(last.text.trim()) ||
         word.endMs - first!.startMs > MAX_SEGMENT_MS)
     )
@@ -189,12 +228,16 @@ export function segmentWords(track: Track, speaker: Speaker, words: readonly Wor
   return segments;
 }
 
-/** As falas das trilhas juntas, na ordem em que começaram. */
+/**
+ * As falas das trilhas juntas, na ordem em que começaram. Numa trilha que passou pela
+ * diarização (`turns`), cada palavra vai para o falante que mais fala por cima dela.
+ */
 export function buildTranscript(
   model: string,
   mode: MeetingMode,
   windows: readonly TranscriptWindow[],
   words: readonly Word[][],
+  turns: Partial<Record<Track, readonly SpeakerTurn[]>> = {},
 ): Transcript {
   const byTrack = new Map<Track, Word[]>();
   windows.forEach((window, i) => {
@@ -202,58 +245,127 @@ export function buildTranscript(
     list.push(...(window.speech ? snapWords(words[i] ?? [], window.speech) : (words[i] ?? [])));
     byTrack.set(window.track, list);
   });
-  const segments = [...byTrack].flatMap(([track, list]) => segmentWords(track, speakerFor(mode, track), list));
+  const segments = [...byTrack].flatMap(([track, list]) => {
+    const trackTurns = turns[track];
+    const labeled: SpeakerWordInput[] = trackTurns
+      ? assignSpeakers(list, trackTurns).map((w) => ({ ...w, speaker: speakerId(track, w.speaker) }))
+      : list;
+    return segmentWords(track, speakerFor(mode, track), labeled);
+  });
   return { model, segments: segments.sort((a, b) => a.startMs - b.startMs) };
+}
+
+/**
+ * O nome que a tela mostra. Sem nome dado, o falante da diarização é "Falante 2"; na híbrida,
+ * com as duas trilhas separadas, "Na sala 1" e "Na chamada 2" dizem de onde a voz vem.
+ */
+export function speakerLabel(id: Speaker, ids: readonly Speaker[], names: Readonly<Record<Speaker, string>> = {}): string {
+  const name = names[id];
+  if (name) return name;
+  if (id in TRACK_SPEAKERS) return TRACK_SPEAKERS[id]!;
+  const { track, number } = parseSpeaker(id, 'mic');
+  const n = (number ?? 0) + 1;
+  const tracks = new Set(ids.filter((s) => DIARIZED.test(s)).map((s) => parseSpeaker(s, 'mic').track));
+  if (tracks.size > 1) return track === 'mic' ? `Na sala ${n}` : `Na chamada ${n}`;
+  return `Falante ${n}`;
+}
+
+/** Os falantes da transcrição na ordem em que falaram pela primeira vez, sem as sugestões. */
+export function transcriptSpeakers(transcript: Transcript): TranscriptSpeakerInfo[] {
+  const seen = new Map<Speaker, Track>();
+  for (const segment of transcript.segments) if (!seen.has(segment.speaker)) seen.set(segment.speaker, segment.track);
+  const ids = [...seen.keys()];
+  return [...seen].map(([id, track]) => ({
+    id,
+    track,
+    label: speakerLabel(id, ids, transcript.names),
+    name: transcript.names?.[id] ?? null,
+    nameable: DIARIZED.test(id),
+    suggestion: null,
+  }));
 }
 
 /** O `transcricao.json`, com chaves em português como o resto da pasta da reunião. */
 export function transcriptJson(transcript: Transcript): string {
+  // `falantes`: cada falante da diarização com o nome dado, ou null. A versão 1 não tinha.
+  const diarized = [...new Set(transcript.segments.map((s) => s.speaker).filter((id) => DIARIZED.test(id)))];
   const data = {
-    versao: 1,
+    versao: 2,
     modelo: transcript.model,
+    falantes: Object.fromEntries(diarized.map((id) => [id, transcript.names?.[id] ?? null])),
     segmentos: transcript.segments.map((s) => ({
       inicioMs: s.startMs,
       fimMs: s.endMs,
       falante: s.speaker,
       trilha: s.track,
       texto: s.text,
+      ...(s.overlap ? { sobreposicao: true } : {}),
       palavras: s.words.map((w) => ({ inicioMs: w.startMs, fimMs: w.endMs, texto: w.text.trim() })),
     })),
   };
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
-/** As falas do `transcricao.json`, para a tela. Um arquivo estragado ou de outra versão não tem falas. */
-export function parseTranscriptJson(text: string): TranscriptLine[] {
+/**
+ * O `transcricao.json` de volta, da versão 1 ou da 2, para dar nome aos falantes e reescrever.
+ * Um arquivo estragado é null; uma fala com campo faltando fica de fora.
+ */
+export function readTranscriptJson(text: string): Transcript | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
-  const segments = (data as { segmentos?: unknown } | null)?.segmentos;
-  if (!Array.isArray(segments)) return [];
-  return segments.flatMap((s: unknown) => {
-    const { inicioMs, fimMs, falante, texto, palavras } = (s ?? {}) as Record<string, unknown>;
+  const { modelo, segmentos, falantes } = (data ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(segmentos)) return null;
+  const segments = segmentos.flatMap((s: unknown): TranscriptSegment[] => {
+    const { inicioMs, fimMs, falante, trilha, texto, palavras, sobreposicao } = (s ?? {}) as Record<string, unknown>;
     if (typeof inicioMs !== 'number' || typeof fimMs !== 'number' || typeof texto !== 'string') return [];
-    if (!(typeof falante === 'string' && falante in SPEAKER_LABEL)) return [];
+    if (!isSpeaker(falante)) return [];
+    const track: Track = trilha === 'mic' || trilha === 'sistema' ? trilha : parseSpeaker(falante, falante === 'outros' ? 'sistema' : 'mic').track;
     const words = (Array.isArray(palavras) ? palavras : []).flatMap((p: unknown) => {
-      const { inicioMs: start, fimMs: end, texto: text } = (p ?? {}) as Record<string, unknown>;
-      return typeof start === 'number' && typeof end === 'number' && typeof text === 'string'
-        ? [{ start: start / 1000, end: end / 1000, text }]
+      const { inicioMs: startMs, fimMs: endMs, texto: word } = (p ?? {}) as Record<string, unknown>;
+      return typeof startMs === 'number' && typeof endMs === 'number' && typeof word === 'string'
+        ? [{ startMs, endMs, text: word }]
         : [];
     });
-    return [{ speaker: falante as Speaker, start: inicioMs / 1000, end: fimMs / 1000, text: texto, words }];
+    const segment: TranscriptSegment = { startMs: inicioMs, endMs: fimMs, speaker: falante, track, text: texto, words };
+    if (sobreposicao === true) segment.overlap = true;
+    return [segment];
   });
+  const names: Record<Speaker, string> = {};
+  for (const [id, name] of Object.entries((falantes ?? {}) as Record<string, unknown>))
+    if (isSpeaker(id) && typeof name === 'string' && name.trim()) names[id] = name.trim();
+  return { model: typeof modelo === 'string' ? modelo : '', segments, names };
 }
 
-/** O `transcricao.md`: falas seguidas do mesmo falante viram um parágrafo. */
+/** As falas do `transcricao.json`, para a tela. Um arquivo estragado não tem falas. */
+export function parseTranscriptJson(text: string): TranscriptLine[] {
+  return (readTranscriptJson(text)?.segments ?? []).map(transcriptLine);
+}
+
+export function transcriptLine(segment: TranscriptSegment): TranscriptLine {
+  const line: TranscriptLine = {
+    speaker: segment.speaker,
+    start: segment.startMs / 1000,
+    end: segment.endMs / 1000,
+    text: segment.text,
+    words: segment.words.map((w) => ({ start: w.startMs / 1000, end: w.endMs / 1000, text: w.text })),
+  };
+  if (segment.overlap) line.overlap = true;
+  return line;
+}
+
+/** O `transcricao.md`: falas seguidas do mesmo falante viram um parágrafo, com o nome dado a ele. */
 export function transcriptMarkdown(meetingId: string, transcript: Transcript): string {
+  const ids = [...new Set(transcript.segments.map((s) => s.speaker))];
   const blocks: string[] = [];
   let previous: Speaker | null = null;
   for (const segment of transcript.segments) {
+    const label = speakerLabel(segment.speaker, ids, transcript.names);
     if (segment.speaker !== previous)
-      blocks.push(`**${SPEAKER_LABEL[segment.speaker]}** \`${formatClock(segment.startMs / 1000)}\`\n\n${segment.text}`);
+      blocks.push(`**${label}** \`${formatClock(segment.startMs / 1000)}\`\n\n${segment.text}`);
     else blocks[blocks.length - 1] += ` ${segment.text}`;
     previous = segment.speaker;
   }
@@ -275,7 +387,15 @@ export function transcriptStatus(
     case 'rodando': {
       const stage = (job.checkpoint as TranscribeCheckpoint | null)?.stage;
       const state =
-        stage === 'modelo' ? 'baixando' : stage === 'eco' ? 'removendo-eco' : stage === 'medindo' ? 'medindo' : 'transcrevendo';
+        stage === 'modelo'
+          ? 'baixando'
+          : stage === 'eco'
+            ? 'removendo-eco'
+            : stage === 'medindo'
+              ? 'medindo'
+              : stage === 'falantes'
+                ? 'separando-falantes'
+                : 'transcrevendo';
       return { state, progress: job.progress, error: null };
     }
     default:

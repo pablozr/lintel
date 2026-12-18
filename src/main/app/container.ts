@@ -7,10 +7,13 @@ import {
   GitMeetingCommits,
   recoverRecordings,
   registerMeetingsIpc,
+  SherpaDiarizer,
+  SqliteVoiceStore,
   TRANSCRIBE_JOB,
   transcribeMeeting,
   WebRtcEchoCanceller,
   WhisperTranscriber,
+  type Diarizer,
   type MeetingsDeps,
   type TranscribeCheckpoint,
   type TranscribeInput,
@@ -63,6 +66,8 @@ export interface ServicesOptions {
   chooseFolder?: () => Promise<string | null>;
   /** Troca o Whisper por um falso: o smoke confere o caminho do job sem baixar modelo. */
   transcriber?: Transcriber;
+  /** Troca a separação de falantes por uma falsa, pelo mesmo motivo. */
+  diarizer?: Diarizer;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -144,6 +149,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     recordings: new Map(),
     clock: { now: () => new Date() },
     transcriber: options.transcriber ?? new WhisperTranscriber(whisperDir, join(userData, 'modelos')),
+    // O build põe o processo da separação de falantes ao lado do main.js, como o do eco.
+    diarizer: options.diarizer ?? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), join(userData, 'modelos')),
+    voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {

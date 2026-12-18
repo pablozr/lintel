@@ -8,6 +8,9 @@ export const meetingsChannels = {
   transcribe: 'meetings:transcribe',
   transcript: 'meetings:transcript',
   waveform: 'meetings:waveform',
+  nameSpeakers: 'meetings:name-speakers',
+  voices: 'meetings:voices',
+  deleteVoice: 'meetings:delete-voice',
 } as const;
 
 /** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
@@ -43,8 +46,17 @@ export interface MeetingSummary {
 /**
  * `baixando`: o modelo do Whisper ainda está vindo. `removendo-eco`: o som da chamada sai do
  * microfone (ADR-0019). `medindo`: o benchmark da primeira transcrição da máquina, que escolhe o modelo.
+ * `separando-falantes`: a diarização, que diz quem falou cada palavra (fase 3b).
  */
-export type TranscriptState = 'na-fila' | 'baixando' | 'removendo-eco' | 'medindo' | 'transcrevendo' | 'pronta' | 'falhou';
+export type TranscriptState =
+  | 'na-fila'
+  | 'baixando'
+  | 'removendo-eco'
+  | 'medindo'
+  | 'transcrevendo'
+  | 'separando-falantes'
+  | 'pronta'
+  | 'falhou';
 
 export interface TranscriptStatus {
   state: TranscriptState;
@@ -101,12 +113,17 @@ export interface AudioChunkAck {
   draft: DraftLine[];
 }
 
-/** Nesta fase o falante vem da trilha (ADR-0010): você no microfone da online, a sala na presencial, os outros na chamada. */
-export type TranscriptSpeaker = 'voce' | 'sala' | 'outros';
+/**
+ * Quem fala. Da trilha (ADR-0010): `voce` no microfone da online, `sala` no da presencial,
+ * `outros` na chamada. Da diarização (fase 3b), um id por trilha: `mic:0`, `sistema:1`.
+ */
+export type TranscriptSpeaker = string;
 
 /** Uma fala da transcrição final. Os tempos são segundos desde o início da gravação. */
 export interface TranscriptLine {
   speaker: TranscriptSpeaker;
+  /** Outra pessoa falava ao mesmo tempo: o texto pode ter pedaços das duas. */
+  overlap?: boolean;
   start: number;
   end: number;
   text: string;
@@ -124,6 +141,52 @@ export interface TranscriptWord {
 export interface MeetingTranscript {
   lines: TranscriptLine[];
   notes: MeetingNote[];
+  /** Os falantes que aparecem nas falas, na ordem em que falaram pela primeira vez. */
+  speakers: TranscriptSpeakerInfo[];
+}
+
+/** A impressão de voz vem por canal: a mesma voz pela chamada e pelo microfone de mesa soa diferente (ADR-0019). */
+export type VoiceChannel = 'sistema' | 'microfone';
+
+export interface TranscriptSpeakerInfo {
+  id: TranscriptSpeaker;
+  track: Track;
+  /** O que a tela mostra: o nome dado, ou "Você", "Falante 2", "Na sala 1". */
+  label: string;
+  /** O nome confirmado pelo usuário, ou null. Só os falantes da diarização recebem nome. */
+  name: string | null;
+  /** Só os falantes da diarização recebem nome; `voce`, `sala` e `outros` vêm da trilha. */
+  nameable: boolean;
+  /** O nome que o app acha que é, para um falante ainda sem nome. */
+  suggestion: SpeakerSuggestion | null;
+}
+
+/**
+ * `voz`: parecida com uma voz salva de outra reunião (ADR-0015); `sure` diz se passou do limiar
+ * alto, e então o nome vem preenchido, ou se está na faixa de dúvida, e a tela pergunta.
+ * `apresentacao`: o falante disse o nome nos primeiros minutos ("eu sou a Ana").
+ */
+export interface SpeakerSuggestion {
+  name: string;
+  source: 'voz' | 'apresentacao';
+  sure: boolean;
+}
+
+/** O nome de cada falante da diarização; null tira o nome. */
+export interface NameSpeakersInput {
+  projectId: string;
+  meetingId: string;
+  names: Record<TranscriptSpeaker, string | null>;
+}
+
+/** Uma impressão de voz salva em `%APPDATA%/Lintel/vozes.sqlite`. O vetor não sai do main. */
+export interface SavedVoiceInfo {
+  id: string;
+  name: string;
+  channel: VoiceChannel;
+  /** Em quantas reuniões a voz foi confirmada acima do limiar alto. */
+  meetings: number;
+  updatedAt: string;
 }
 
 export interface MeetingNote {
@@ -157,4 +220,9 @@ export interface MeetingsApi {
   transcript(projectId: string, meetingId: string): Promise<MeetingTranscript>;
   /** A onda do áudio misturado, para a faixa de reprodução: a altura de cada barra, de 0 a 1. */
   waveform(projectId: string, meetingId: string): Promise<number[]>;
+  /** Dá nome aos falantes, guarda a voz de cada um e devolve a transcrição com os nomes. */
+  nameSpeakers(input: NameSpeakersInput): Promise<MeetingTranscript>;
+  /** As vozes salvas, para gerenciar nas configurações. */
+  voices(): Promise<SavedVoiceInfo[]>;
+  deleteVoice(voiceId: string): Promise<SavedVoiceInfo[]>;
 }

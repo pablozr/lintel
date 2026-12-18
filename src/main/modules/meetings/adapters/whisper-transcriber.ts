@@ -1,19 +1,12 @@
 import { spawn } from 'node:child_process';
-import { createHash, type Hash } from 'node:crypto';
-import { createReadStream, existsSync } from 'node:fs';
-import { mkdir, mkdtemp, open, readFile, rename, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { availableParallelism, constants, setPriority, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseVadOutput, parseWhisperJson, type Span, type Word } from '../domain/transcript';
 import { WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
 import type { Transcriber } from '../ports';
-
-interface ModelFile {
-  file: string;
-  bytes: number;
-  sha256: string;
-  url: string;
-}
+import { ensureModels, type ModelFile } from './model-files';
 
 const HF = 'https://huggingface.co';
 
@@ -63,23 +56,7 @@ export class WhisperTranscriber implements Transcriber {
   async prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     if (!existsSync(join(this.binDir, 'whisper-cli.exe')))
       throw new Error(`O whisper.cpp não está em ${this.binDir}. Rode "npm run fetch:whisper" ou reinstale o Lintel.`);
-    const missing: ModelFile[] = [];
-    for (const file of [modelFile(model), VAD_MODEL])
-      if ((await sizeOf(join(this.modelsDir, file.file))) !== file.bytes) missing.push(file);
-    if (missing.length === 0) return;
-    await mkdir(this.modelsDir, { recursive: true });
-    const total = missing.reduce((sum, f) => sum + f.bytes, 0);
-    let before = 0;
-    let reported = -1;
-    for (const file of missing) {
-      await download(file, join(this.modelsDir, file.file), signal, (bytes) => {
-        // Uma gravação no banco a cada 1%, não a cada pedaço da rede.
-        const percent = Math.floor(((before + bytes) / total) * 100);
-        if (percent !== reported) onProgress(percent / 100);
-        reported = percent;
-      });
-      before += file.bytes;
-    }
+    await ensureModels(this.modelsDir, [modelFile(model), VAD_MODEL], onProgress, signal);
   }
 
   async speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {
@@ -174,63 +151,6 @@ function modelFile(model: string): ModelFile {
   const file = WHISPER_MODELS[model];
   if (!file) throw new Error(`Modelo do Whisper desconhecido: ${model}`);
   return file;
-}
-
-async function sizeOf(path: string): Promise<number | null> {
-  try {
-    return (await stat(path)).size;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Baixa para `<arquivo>.part`, continuando de onde parou se o servidor aceitar `Range`, e só
- * renomeia depois de conferir o tamanho e o sha256.
- */
-async function download(file: ModelFile, path: string, signal: AbortSignal, onBytes: (bytes: number) => void): Promise<void> {
-  const part = `${path}.part`;
-  const hash = createHash('sha256');
-  let have = (await sizeOf(part)) ?? 0;
-  if (have > file.bytes) {
-    await rm(part);
-    have = 0;
-  }
-  if (have > 0) await hashFile(part, hash);
-
-  const response = await fetch(file.url, { signal, headers: have > 0 ? { Range: `bytes=${have}-` } : {} });
-  if (!response.ok || !response.body) throw new Error(`Não foi possível baixar ${file.file}: HTTP ${response.status}.`);
-  const handle = await open(part, response.status === 206 ? 'a' : 'w');
-  let bytes = response.status === 206 ? have : 0;
-  const digest = response.status === 206 ? hash : createHash('sha256');
-  try {
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      await handle.write(value);
-      digest.update(value);
-      bytes += value.byteLength;
-      onBytes(bytes);
-    }
-  } finally {
-    await handle.close();
-  }
-  const sha256 = digest.digest('hex');
-  if (bytes !== file.bytes || sha256 !== file.sha256) {
-    await rm(part, { force: true });
-    throw new Error(`O download de ${file.file} veio corrompido. Tente de novo.`);
-  }
-  await rename(part, path);
-}
-
-function hashFile(path: string, hash: Hash): Promise<void> {
-  return new Promise((resolve, reject) => {
-    createReadStream(path)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', resolve)
-      .on('error', reject);
-  });
 }
 
 /** Um WAV novo só com o trecho da janela, para o Whisper não ler a reunião inteira a cada chamada. */

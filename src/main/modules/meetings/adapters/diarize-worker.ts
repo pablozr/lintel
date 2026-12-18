@@ -1,0 +1,91 @@
+// Processo da diarização (utilityProcess, ADR-0015). O sherpa-onnx é um addon nativo: se ele
+// cair, cai só este processo, e o main começa outro. Recebe um job, manda o resultado e o main
+// encerra o processo.
+import { OfflineSpeakerDiarization, SpeakerEmbeddingExtractor } from 'sherpa-onnx-node';
+import { SAMPLE_RATE } from '../../../../shared/contracts';
+import { meanVector, unpackTurns, type Diarization, type PackedSpan, type SpeakerTurn } from '../domain/speakers';
+import { FsMeetingFiles } from './fs-meeting-files';
+
+export interface DiarizeJob {
+  wavPath: string;
+  /** Os trechos de fala colados, com o silêncio do VAD de fora. */
+  packed: PackedSpan[];
+  /** Quantas pessoas falam, ou -1 para o limiar decidir. */
+  numClusters: number;
+  threshold: number;
+  segmentationModel: string;
+  embeddingModel: string;
+  threads: number;
+}
+
+export type DiarizeMessage = { done: Diarization } | { error: string };
+
+/** Por falante, os turnos mais longos bastam para o centroide; uma hora de reunião tem centenas. */
+const TURNS_PER_CENTROID = 30;
+/** Um turno curto demais dá um embedding ruim. */
+const MIN_TURN_MS = 1_000;
+
+const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
+
+async function readPacked(job: DiarizeJob): Promise<Float32Array> {
+  const last = job.packed[job.packed.length - 1];
+  const total = last ? msToSamples(last.packedMs + last.lengthMs) : 0;
+  const samples = new Float32Array(total);
+  const files = new FsMeetingFiles();
+  for (const span of job.packed) {
+    const pcm = await files.readSamples(job.wavPath, msToSamples(span.lengthMs), msToSamples(span.sourceMs));
+    const at = msToSamples(span.packedMs);
+    for (let i = 0; i < pcm.length && at + i < total; i++) samples[at + i] = pcm[i]! / 32768;
+  }
+  return samples;
+}
+
+function normalize(vector: Float32Array): number[] {
+  const norm = Math.sqrt(vector.reduce((sum, v) => sum + v * v, 0)) || 1;
+  return Array.from(vector, (v) => v / norm);
+}
+
+/** A média dos embeddings normalizados dos turnos mais longos de cada falante. */
+function centroids(samples: Float32Array, turns: readonly SpeakerTurn[], job: DiarizeJob): Record<number, number[]> {
+  const extractor = new SpeakerEmbeddingExtractor({ model: job.embeddingModel, numThreads: job.threads });
+  const bySpeaker = new Map<number, SpeakerTurn[]>();
+  for (const turn of turns) bySpeaker.set(turn.speaker, [...(bySpeaker.get(turn.speaker) ?? []), turn]);
+  const out: Record<number, number[]> = {};
+  for (const [speaker, list] of bySpeaker) {
+    const longest = [...list].sort((a, b) => b.endMs - b.startMs - (a.endMs - a.startMs)).slice(0, TURNS_PER_CENTROID);
+    const usable = longest.filter((t) => t.endMs - t.startMs >= MIN_TURN_MS);
+    const embeddings = (usable.length ? usable : longest.slice(0, 1)).flatMap((turn) => {
+      const stream = extractor.createStream();
+      stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: samples.slice(msToSamples(turn.startMs), msToSamples(turn.endMs)) });
+      stream.inputFinished();
+      return extractor.isReady(stream) ? [normalize(extractor.compute(stream, false))] : [];
+    });
+    if (embeddings.length) out[speaker] = meanVector(embeddings);
+  }
+  return out;
+}
+
+async function diarize(job: DiarizeJob): Promise<Diarization> {
+  const samples = await readPacked(job);
+  if (samples.length === 0) return { turns: [], centroids: {} };
+  const engine = new OfflineSpeakerDiarization({
+    segmentation: { pyannote: { model: job.segmentationModel }, numThreads: job.threads },
+    embedding: { model: job.embeddingModel, numThreads: job.threads },
+    clustering: { numClusters: job.numClusters, threshold: job.threshold },
+    minDurationOn: 0.3,
+    minDurationOff: 0.5,
+  });
+  // Os turnos no áudio colado: os centroides saem dele, antes de voltar para o relógio da trilha.
+  const packedTurns: SpeakerTurn[] = engine
+    .process(samples)
+    .map((s) => ({ speaker: s.speaker, startMs: Math.round(s.start * 1000), endMs: Math.round(s.end * 1000) }));
+  return { turns: unpackTurns(packedTurns, job.packed), centroids: centroids(samples, packedTurns, job) };
+}
+
+process.parentPort.once('message', ({ data }: { data: DiarizeJob }) => {
+  diarize(data)
+    .then((done) => process.parentPort.postMessage({ done } satisfies DiarizeMessage))
+    .catch((error: unknown) =>
+      process.parentPort.postMessage({ error: error instanceof Error ? error.message : String(error) } satisfies DiarizeMessage),
+    );
+});
