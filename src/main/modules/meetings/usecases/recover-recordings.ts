@@ -26,7 +26,7 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
       await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
       await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
-      deps.transcripts.enqueue({ projectDir, meetingId: meta.id, model: deps.transcriptModel() });
+      deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
       recovered.push(meta.id);
     }
   }

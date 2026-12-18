@@ -15,6 +15,6 @@ export async function transcribeAgain(deps: MeetingsDeps, projectId: string, mee
   if ((await deps.files.audioTracks(dir)).length === 0) throw new Error('O áudio desta reunião foi apagado.');
   const job = deps.transcripts.latest(projectDir, meetingId);
   if (job?.state === 'falhou') deps.transcripts.retry(job.id);
-  else if (!job || job.state === 'pronto') deps.transcripts.enqueue({ projectDir, meetingId, model: deps.transcriptModel() });
+  else if (!job || job.state === 'pronto') deps.transcripts.enqueue({ projectDir, meetingId });
   return listMeetings(deps, projectId);
 }

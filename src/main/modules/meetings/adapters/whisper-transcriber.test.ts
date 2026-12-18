@@ -30,6 +30,15 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
     console.log(words.map((w) => w.text).join('').trim());
   }, 120_000);
 
+  it('mede o small sem contar a carga do modelo', async () => {
+    const whisper = new WhisperTranscriber(bin, models!);
+    const signal = new AbortController().signal;
+    const ms = await whisper.measure(wav!, { startMs: 0, endMs: 30_000 }, 'small', signal);
+    console.log(`small: ${ms} ms por bloco de 30 s`);
+    expect(ms).toBeGreaterThan(100);
+    expect(ms).toBeLessThan(120_000);
+  }, 120_000);
+
   it('baixa o que falta continuando o .part, e confere o hash', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'lintel-modelos-'));
     try {
@@ -68,11 +77,12 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
         git: { commit: async () => undefined },
         transcriber: new WhisperTranscriber(bin, models!),
         notify: () => undefined,
+        benchmark: { get: () => ({ model: 'small', live: false, rtf: {}, measuredAt: '' }) },
       } as unknown as MeetingsDeps;
       const saves: number[] = [];
       await transcribeMeeting(
         deps,
-        { projectDir: root, meetingId: '2026-12-17-1430', model: 'small' },
+        { projectDir: root, meetingId: '2026-12-17-1430' },
         { checkpoint: null, save: (_cp, progress) => void saves.push(progress), signal: new AbortController().signal },
       );
       const markdown = readFileSync(join(dir, 'transcricao.md'), 'utf8');

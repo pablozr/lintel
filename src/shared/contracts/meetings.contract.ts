@@ -31,14 +31,28 @@ export interface MeetingSummary {
   transcript: TranscriptStatus | null;
 }
 
-/** `baixando`: o modelo do Whisper ainda está vindo, na primeira transcrição da máquina. */
-export type TranscriptState = 'na-fila' | 'baixando' | 'transcrevendo' | 'pronta' | 'falhou';
+/**
+ * `baixando`: o modelo do Whisper ainda está vindo. `medindo`: o benchmark da primeira
+ * transcrição da máquina, que escolhe o modelo.
+ */
+export type TranscriptState = 'na-fila' | 'baixando' | 'medindo' | 'transcrevendo' | 'pronta' | 'falhou';
 
 export interface TranscriptStatus {
   state: TranscriptState;
   /** De 0 a 1 dentro do estado: o download em `baixando`, os trechos em `transcrevendo`. */
   progress: number;
   error: string | null;
+}
+
+/** O que o benchmark do Whisper mediu nesta máquina (ADR-0009). Fica nas configurações. */
+export interface WhisperBenchmark {
+  /** O modelo da passada final. */
+  model: string;
+  /** Se o rascunho ao vivo pode ligar durante a gravação. */
+  live: boolean;
+  /** Fator de tempo real de cada modelo medido: segundos de processamento por segundo de fala. */
+  rtf: Record<string, number>;
+  measuredAt: string;
 }
 
 export interface StartRecordingInput {

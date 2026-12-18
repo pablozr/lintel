@@ -35,9 +35,11 @@ export interface Transcript {
   segments: TranscriptSegment[];
 }
 
-/** O que a passada final guarda para retomar: as janelas planejadas e as palavras de cada uma pronta. */
+/** O que a passada final guarda para retomar: o modelo, as janelas planejadas e as palavras de cada uma pronta. */
 export interface TranscribeCheckpoint {
-  stage: 'modelo' | 'trechos';
+  stage: 'modelo' | 'medindo' | 'trechos';
+  /** O modelo escolhido; vazio até o benchmark decidir. Checkpoints de antes do benchmark não têm. */
+  model?: string;
   windows: TranscriptWindow[] | null;
   /** `words[i]` são as palavras da janela `i`; o tamanho diz quantas já terminaram. */
   words: Word[][];
@@ -211,7 +213,8 @@ export function transcriptStatus(
       return { state: 'falhou', progress: job.progress, error: job.error };
     case 'rodando': {
       const stage = (job.checkpoint as TranscribeCheckpoint | null)?.stage;
-      return { state: stage === 'modelo' ? 'baixando' : 'transcrevendo', progress: job.progress, error: null };
+      const state = stage === 'modelo' ? 'baixando' : stage === 'medindo' ? 'medindo' : 'transcrevendo';
+      return { state, progress: job.progress, error: null };
     }
     default:
       return { state: 'na-fila', progress: job.progress, error: null };

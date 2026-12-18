@@ -108,13 +108,32 @@ export class WhisperTranscriber implements Transcriber {
         '--vad', '-vm', join(this.modelsDir, VAD_MODEL.file),
         '-ml', '1', '-sow', // Uma palavra por item, para os tempos por palavra.
         '-oj', '-of', join(dir, 'saida'),
-        '-t', String(Math.max(1, Math.min(8, availableParallelism() - 1))),
+        '-t', String(threads()),
         '-np',
       ];
       if (options.prompt) args.push('--prompt', options.prompt);
       await this.run('whisper-cli.exe', args, signal);
       const json: unknown = JSON.parse(await readFile(join(dir, 'saida.json'), 'utf8'));
       return parseWhisperJson(json, window.startMs);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  async measure(wavPath: string, window: Span, model: string, signal: AbortSignal): Promise<number> {
+    const dir = await mkdtemp(join(tmpdir(), 'lintel-bench-'));
+    try {
+      const clip = join(dir, 'amostra.wav');
+      await cutWav(wavPath, clip, window);
+      // Sem VAD e sem saída em arquivo: só o custo do modelo, com as mesmas threads e prioridade da passada final.
+      const args = ['-m', join(this.modelsDir, modelFile(model).file), '-f', clip, '-l', 'pt', '-nt', '-t', String(threads())];
+      const started = performance.now();
+      const { stderr } = await this.run('whisper-cli.exe', args, signal);
+      const wall = performance.now() - started;
+      // O whisper imprime os tempos dele; a carga do modelo sai da conta porque a passada final a paga uma vez por janela de 10 min.
+      const timing = (name: string) => Number(new RegExp(`${name} time =\\s*([\\d.]+) ms`).exec(stderr)?.[1] ?? NaN);
+      const net = timing('total') - timing('load');
+      return Number.isFinite(net) && net > 0 ? net : wall;
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -144,6 +163,11 @@ export class WhisperTranscriber implements Transcriber {
       });
     });
   }
+}
+
+/** Deixa um núcleo livre para o resto da máquina, e passar de 8 quase não acelera o whisper.cpp. */
+function threads(): number {
+  return Math.max(1, Math.min(8, availableParallelism() - 1));
 }
 
 function modelFile(model: string): ModelFile {

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RecordingPrefs } from '../../../../shared/contracts';
+import type { RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import type { TranscribeCheckpoint } from '../domain/transcript';
@@ -28,6 +28,7 @@ let transcriber: FakeTranscriber;
 /** A fila da transcrição na memória: o teste roda o job na mão com `transcribeMeeting`. */
 let jobs: (TranscriptJob & { input: TranscribeInput })[];
 let notices: string[];
+let benchmark: WhisperBenchmark | null;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
@@ -36,6 +37,7 @@ beforeEach(() => {
   transcriber = new FakeTranscriber();
   jobs = [];
   notices = [];
+  benchmark = { model: 'small', live: false, rtf: { small: 0.5 }, measuredAt: '2026-12-17T14:00:00.000Z' };
   deps = {
     files: new FsMeetingFiles(),
     git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
@@ -55,7 +57,7 @@ beforeEach(() => {
         if (job?.state === 'falhou') Object.assign(job, { state: 'na-fila', error: null });
       },
     },
-    transcriptModel: () => 'small',
+    benchmark: { get: () => benchmark, set: (next) => (benchmark = next) },
     notify: (title, body) => void notices.push(`${title}: ${body}`),
   };
 });
@@ -125,6 +127,9 @@ describe('queda no meio da gravação', () => {
     const mic = join(root, 'reunioes', meeting.id, 'mic.wav');
     // O app caiu depois de escrever mais meio segundo e antes de atualizar o cabeçalho.
     writeFileSync(mic, new Uint8Array(16_001), { flag: 'a' });
+    // O processo morto fecha os arquivos sem acertar o cabeçalho.
+    for (const recording of deps.recordings.values())
+      for (const writer of Object.values(recording.writers)) await writer.close();
     deps.recordings.clear();
 
     expect(await recoverRecordings(deps)).toEqual([meeting.id]);
@@ -166,7 +171,7 @@ describe('passada final', () => {
   it('parar a gravação põe a transcrição na fila, e o job grava json, markdown e commit', async () => {
     const id = await recordOnline();
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]?.input).toEqual({ projectDir: root, meetingId: id, model: 'small' });
+    expect(jobs[0]?.input).toEqual({ projectDir: root, meetingId: id });
     expect((await listMeetings(deps, 'p'))[0]?.transcript).toEqual({ state: 'na-fila', progress: 0, error: null });
 
     const ctx = jobContext();
@@ -225,6 +230,55 @@ describe('passada final', () => {
     expect((await listMeetings(deps, 'p'))[0]?.transcript).toMatchObject({ state: 'falhou', error: 'whisper-cli saiu com o código 1' });
     await expect(deleteMeetingAudio(deps, 'p', id)).resolves.toBeDefined();
     await expect(transcribeAgain(deps, 'p', id)).rejects.toThrow('apagado');
+  });
+
+  it('a primeira transcrição da máquina mede o small e o turbo na fala da reunião e guarda a escolha', async () => {
+    benchmark = null;
+    const id = await recordOnline(40);
+    transcriber = new FakeTranscriber({ speech: () => [{ startMs: 1_000, endMs: 39_000 }], rtf: { small: 0.24, turbo: 0.7 } });
+    deps.transcriber = transcriber;
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs[0]!.input, ctx);
+    expect(transcriber.measured).toEqual(['small', 'turbo']);
+    expect(benchmark).toMatchObject({ model: 'turbo', live: false, rtf: { small: 0.24, turbo: 0.7 } });
+    expect(ctx.saves.some((s) => s.checkpoint.stage === 'medindo')).toBe(true);
+    // O modelo fica em cada checkpoint: a retomada não troca de modelo no meio da reunião.
+    expect(ctx.saves.at(-1)?.checkpoint.model).toBe('turbo');
+    expect(JSON.parse(readFileSync(join(root, 'reunioes', id, 'transcricao.json'), 'utf8')).modelo).toBe('turbo');
+
+    // A próxima reunião já usa o turbo, sem medir de novo.
+    const next = new FakeTranscriber();
+    deps.transcriber = next;
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(next.measured).toEqual([]);
+  });
+
+  it('quando o turbo quase cabe, mede o medium e fica com ele', async () => {
+    benchmark = null;
+    await recordOnline(40);
+    deps.transcriber = transcriber = new FakeTranscriber({
+      speech: () => [{ startMs: 0, endMs: 30_000 }],
+      rtf: { small: 0.4, turbo: 1.2, medium: 0.9 },
+    });
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(transcriber.measured).toEqual(['small', 'turbo', 'medium']);
+    expect(deps.benchmark.get()?.model).toBe('medium');
+  });
+
+  it('numa máquina lenta não baixa o turbo, e com pouca fala não mede', async () => {
+    benchmark = null;
+    await recordOnline(40);
+    transcriber = new FakeTranscriber({ speech: () => [{ startMs: 0, endMs: 30_000 }], rtf: { small: 0.8 } });
+    deps.transcriber = transcriber;
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(transcriber.measured).toEqual(['small']);
+    expect(benchmark).toMatchObject({ model: 'small', rtf: { small: 0.8 } });
+
+    benchmark = null;
+    deps.transcriber = transcriber = new FakeTranscriber({ speech: () => [{ startMs: 0, endMs: 5_000 }] });
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(transcriber.measured).toEqual([]);
+    expect(benchmark).toBeNull();
   });
 
   it('com o job na fila não deixa apagar o áudio, e uma reunião antiga entra na fila', async () => {

@@ -21,6 +21,6 @@ export async function stopRecording(deps: MeetingsDeps, input: StopRecordingInpu
     await deps.files.writeText(join(recording.dir, meetingFiles.notes), notesMarkdown(meta.id, input.notes));
   await deps.git.commit(recording.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.record(meta.id));
   // A passada final roda em segundo plano, numa fila durável (ADR-0021).
-  deps.transcripts.enqueue({ projectDir: recording.projectDir, meetingId: meta.id, model: deps.transcriptModel() });
+  deps.transcripts.enqueue({ projectDir: recording.projectDir, meetingId: meta.id });
   return toSummary(meta, await deps.files.audioTracks(recording.dir), { state: 'na-fila', progress: 0, error: null });
 }

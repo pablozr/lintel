@@ -1,4 +1,4 @@
-import type { RecordingPrefs, Track } from '../../../../shared/contracts';
+import type { RecordingPrefs, Track, WhisperBenchmark } from '../../../../shared/contracts';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
 
@@ -52,13 +52,14 @@ export interface Transcriber {
   speech(wavPath: string, signal: AbortSignal): Promise<Span[]>;
   /** As palavras de um trecho da trilha. */
   transcribe(wavPath: string, window: Span, options: { model: string; prompt?: string }, signal: AbortSignal): Promise<Word[]>;
+  /** Quanto o modelo leva para transcrever o trecho, em ms de processamento, sem contar a carga do modelo. */
+  measure(wavPath: string, window: Span, model: string, signal: AbortSignal): Promise<number>;
 }
 
-/** O que a fila de jobs guarda da passada final de uma reunião. */
+/** O que a fila de jobs guarda da passada final de uma reunião. O modelo sai do benchmark na hora de rodar. */
 export interface TranscribeInput {
   projectDir: string;
   meetingId: string;
-  model: string;
 }
 
 export interface TranscriptJob {
@@ -96,8 +97,8 @@ export interface MeetingsDeps {
   clock: { now(): Date };
   transcriber: Transcriber;
   transcripts: TranscriptJobs;
-  /** O modelo da passada final. Até o benchmark existir, um fixo. */
-  transcriptModel(): string;
+  /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
+  benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };
   /** Notificação do Windows, para quando a transcrição termina com o app em segundo plano. */
   notify(title: string, body: string): void;
 }

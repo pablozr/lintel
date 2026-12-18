@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { benchmarkSample } from '../domain/benchmark';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER } from '../domain/meeting';
 import {
   buildTranscript,
@@ -10,12 +11,14 @@ import {
   type TranscriptWindow,
 } from '../domain/transcript';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput } from '../ports';
+import { benchmarkWhisper } from './benchmark-whisper';
 
 export const TRANSCRIBE_JOB = 'transcricao';
 
 /**
  * A passada final de uma reunião, como job durável (ADR-0021). O VAD planeja as janelas uma vez;
  * depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
+ * Na primeira transcrição da máquina, um benchmark sobre a fala da própria reunião escolhe o modelo.
  */
 export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInput, ctx: TranscribeContext): Promise<void> {
   const dir = join(input.projectDir, MEETINGS_FOLDER, input.meetingId);
@@ -24,7 +27,10 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   const trackPath = (window: TranscriptWindow) => join(dir, meetingFiles.track(window.track));
 
   let checkpoint: TranscribeCheckpoint = ctx.checkpoint ?? { stage: 'modelo', windows: null, words: [] };
-  await deps.transcriber.prepare(input.model, (fraction) => ctx.save({ ...checkpoint, stage: 'modelo' }, fraction), ctx.signal);
+  const download = (fraction: number) => ctx.save({ ...checkpoint, stage: 'modelo' }, fraction);
+  // Sem benchmark ainda, o small vem primeiro: ele é o primeiro medido e o de reserva.
+  let model = checkpoint.model ?? deps.benchmark.get()?.model;
+  await deps.transcriber.prepare(model ?? 'small', download, ctx.signal);
 
   let windows = checkpoint.windows;
   if (!windows) {
@@ -35,7 +41,25 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       const speech = await deps.transcriber.speech(join(dir, meetingFiles.track(track)), ctx.signal);
       windows.push(...planWindows(track, speech, meta.durationSec * 1000));
     }
-    checkpoint = { stage: 'trechos', windows, words: [] };
+    checkpoint = { stage: 'trechos', model, windows, words: [] };
+    ctx.save(checkpoint, 0);
+  }
+
+  if (!model) {
+    ctx.save({ ...checkpoint, stage: 'medindo' }, 0);
+    const sample = benchmarkSample(windows);
+    // Pouca fala para medir: esta vai no small, e a próxima reunião mede.
+    if (!sample) model = 'small';
+    else {
+      const result = await benchmarkWhisper(
+        deps,
+        { wavPath: trackPath(sample), sample, now: deps.clock.now().toISOString() },
+        { signal: ctx.signal, onDownload: (_model, fraction) => download(fraction) },
+      );
+      deps.benchmark.set(result);
+      model = result.model;
+    }
+    checkpoint = { ...checkpoint, stage: 'trechos', model };
     ctx.save(checkpoint, 0);
   }
 
@@ -44,13 +68,13 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   let done = windows.slice(0, checkpoint.words.length).reduce((sum, w) => sum + (w.endMs - w.startMs), 0);
   for (let i = checkpoint.words.length; i < windows.length; i++) {
     const window = windows[i]!;
-    const words = await deps.transcriber.transcribe(trackPath(window), window, { model: input.model }, ctx.signal);
+    const words = await deps.transcriber.transcribe(trackPath(window), window, { model }, ctx.signal);
     done += window.endMs - window.startMs;
-    checkpoint = { stage: 'trechos', windows, words: [...checkpoint.words, words] };
+    checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
     ctx.save(checkpoint, done / total);
   }
 
-  const transcript = buildTranscript(input.model, meta.mode, windows, checkpoint.words);
+  const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words);
   await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
   await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
   await deps.git.commit(input.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.transcribe(meta.id));

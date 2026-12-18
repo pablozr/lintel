@@ -13,6 +13,7 @@ const defaults: AppSettings = {
   consents: {},
   recording: { mode: 'online', micId: null, headphones: false },
   appearance: { theme: 'sistema', materials: true },
+  whisper: null,
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));
@@ -50,6 +51,17 @@ describe('SettingsFile', () => {
     const file = join(dir, 'settings.json');
     writeFileSync(file, JSON.stringify({ appearance: { theme: 'roxo', materials: false } }));
     expect(new SettingsFile(file, defaults).get().appearance).toEqual(defaults.appearance);
+  });
+
+  it('guarda o benchmark do Whisper e descarta medidas que não são número', () => {
+    const file = join(dir, 'settings.json');
+    const whisper = { model: 'turbo', live: false, rtf: { small: 0.24, turbo: 0.7 }, measuredAt: '2026-12-17T21:00:00.000Z' };
+    new SettingsFile(file, defaults).update({ whisper });
+    expect(new SettingsFile(file, defaults).get().whisper).toEqual(whisper);
+    writeFileSync(file, JSON.stringify({ whisper: { ...whisper, rtf: { small: 'rápido', turbo: 0.7 } } }));
+    expect(new SettingsFile(file, defaults).get().whisper?.rtf).toEqual({ turbo: 0.7 });
+    writeFileSync(file, JSON.stringify({ whisper: { live: true } }));
+    expect(new SettingsFile(file, defaults).get().whisper).toBeNull();
   });
 
   it('volta aos padrões se o JSON estiver quebrado', () => {

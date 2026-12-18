@@ -121,6 +121,7 @@ describe('estado da transcrição', () => {
     expect(transcriptStatus(null, true)).toEqual({ state: 'pronta', progress: 1, error: null });
     const job = { progress: 0.4, error: null, checkpoint: { stage: 'modelo' } };
     expect(transcriptStatus({ ...job, state: 'rodando' }, false)?.state).toBe('baixando');
+    expect(transcriptStatus({ ...job, state: 'rodando', checkpoint: { stage: 'medindo' } }, false)?.state).toBe('medindo');
     expect(transcriptStatus({ ...job, state: 'rodando', checkpoint: null }, false)?.state).toBe('transcrevendo');
     expect(transcriptStatus({ ...job, state: 'pausado' }, false)?.state).toBe('na-fila');
     expect(transcriptStatus({ ...job, state: 'falhou', error: 'x' }, false)).toEqual({ state: 'falhou', progress: 0.4, error: 'x' });

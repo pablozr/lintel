@@ -9,11 +9,15 @@ export interface FakeTranscriberOptions {
   words?: (wavPath: string, window: Span) => Word[];
   /** Quantos passos de download o `prepare` finge. Padrão: nenhum, como com o modelo já baixado. */
   downloadSteps?: number;
+  /** O fator de tempo real de cada modelo no benchmark. Padrão: uma máquina que só aguenta o small. */
+  rtf?: Record<string, number>;
 }
 
 /** Whisper de mentira para os testes e o smoke: não baixa nada e devolve palavras previsíveis. */
 export class FakeTranscriber implements Transcriber {
   readonly windows: Span[] = [];
+  /** Os modelos que o benchmark mediu, na ordem. */
+  readonly measured: string[] = [];
 
   constructor(private readonly options: FakeTranscriberOptions = {}) {}
 
@@ -28,6 +32,13 @@ export class FakeTranscriber implements Transcriber {
   async speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {
     signal.throwIfAborted();
     return this.options.speech?.(wavPath) ?? [{ startMs: 0, endMs: 1_000 }];
+  }
+
+  async measure(_wavPath: string, _window: Span, model: string, signal: AbortSignal): Promise<number> {
+    signal.throwIfAborted();
+    this.measured.push(model);
+    const rtf = this.options.rtf ?? { small: 0.5, turbo: 1.5, medium: 2 };
+    return (rtf[model] ?? 1) * 30_000;
   }
 
   async transcribe(wavPath: string, window: Span, _options: { model: string }, signal: AbortSignal): Promise<Word[]> {

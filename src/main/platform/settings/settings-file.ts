@@ -1,6 +1,14 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { PROVIDERS, STAGES, type Appearance, type ProviderId, type RecordingPrefs, type WorkflowSettings } from '../../../shared/contracts';
+import {
+  PROVIDERS,
+  STAGES,
+  type Appearance,
+  type ProviderId,
+  type RecordingPrefs,
+  type WhisperBenchmark,
+  type WorkflowSettings,
+} from '../../../shared/contracts';
 
 export interface AppSettings {
   /** Onde os projetos novos são criados. */
@@ -16,6 +24,8 @@ export interface AppSettings {
   recording: RecordingPrefs;
   /** Tema e materiais, de Configurações → Aparência. */
   appearance: Appearance;
+  /** O benchmark do Whisper nesta máquina (ADR-0009). Null até a primeira transcrição. */
+  whisper: WhisperBenchmark | null;
 }
 
 /**
@@ -49,7 +59,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -60,6 +70,7 @@ export class SettingsFile {
         consents: readConsents(consents),
         ...readRecording(recording),
         ...readAppearance(appearance),
+        ...readWhisper(whisper),
       };
     } catch {
       return {};
@@ -94,6 +105,13 @@ function readRecording(value: unknown): Partial<Pick<AppSettings, 'recording'>> 
   const { mode, micId, headphones } = asObject(value);
   if (mode !== 'online' && mode !== 'presencial' && mode !== 'hibrida') return {};
   return { recording: { mode, micId: typeof micId === 'string' ? micId : null, headphones: headphones === true } };
+}
+
+function readWhisper(value: unknown): Partial<Pick<AppSettings, 'whisper'>> {
+  const { model, live, rtf, measuredAt } = asObject(value);
+  if (typeof model !== 'string' || typeof measuredAt !== 'string') return {};
+  const measured = Object.fromEntries(Object.entries(asObject(rtf)).filter(([, v]) => typeof v === 'number')) as Record<string, number>;
+  return { whisper: { model, live: live === true, rtf: measured, measuredAt } };
 }
 
 export function readAppearance(value: unknown): Partial<Pick<AppSettings, 'appearance'>> {

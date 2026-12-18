@@ -76,6 +76,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     consents: {},
     recording: { mode: 'online', micId: null, headphones: false },
     appearance: { theme: 'escuro', materials: true },
+    whisper: null,
   });
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
@@ -147,8 +148,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       latest: (projectDir, meetingId) => transcripts.latest(TRANSCRIBE_JOB, { projectDir, meetingId }),
       retry: (jobId) => transcripts.retry(jobId),
     },
-    // Até o benchmark existir, o small: roda em qualquer notebook.
-    transcriptModel: () => 'small',
+    benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },
     notify: (title, body) => {
       if (!Notification.isSupported()) return;
       const notification = new Notification({ title, body });

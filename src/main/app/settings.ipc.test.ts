@@ -21,6 +21,7 @@ function setup() {
     consents: {},
     recording: { mode: 'online', micId: null, headphones: false },
     appearance: { theme: 'sistema', materials: true },
+    whisper: null,
   });
   const applied: ThemeChoice[] = [];
   registerSettingsIpc(ipc, { settings, applyTheme: (t) => applied.push(t), chooseFolder: async () => null });
