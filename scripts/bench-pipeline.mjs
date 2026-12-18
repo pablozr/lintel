@@ -283,9 +283,9 @@ async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
   header.writeUInt32LE(36 + data.length, 4);
   header.writeUInt32LE(data.length, 40);
   writeFileSync(clip, Buffer.concat([header, data]));
-  const models = { turbo: 'ggml-large-v3-turbo-q5_0.bin', medium: 'ggml-medium-q5_0.bin', small: 'ggml-small-q5_1.bin' };
+  const models = { turbo: 'ggml-large-v3-turbo-q8_0.bin', medium: 'ggml-medium-q5_0.bin', small: 'ggml-small-q5_1.bin' };
   const bin = join(root, 'resources', 'whisper');
-  const run = spawnSync(join(bin, 'whisper-cli.exe'), ['-m', join(config.modelsDir, models[config.model]), '-f', clip, '-l', 'pt', '--vad', '-vm', join(config.modelsDir, 'ggml-silero-v6.2.0.bin'), '-ml', '1', '-sow', '-t', String(Math.max(1, Math.min(8, availableParallelism() - 1)))], { cwd: bin, encoding: 'utf8' });
+  const run = spawnSync(join(bin, 'whisper-cli.exe'), ['-m', join(config.modelsDir, models[config.model]), '-f', clip, '-l', 'pt', '--vad', '-vm', join(config.modelsDir, 'ggml-silero-v6.2.0.bin'), '-ml', '1', '-sow', '-mc', '0', '-t', String(Math.max(1, Math.min(8, availableParallelism() - 1)))], { cwd: bin, encoding: 'utf8' });
   const timing = (name) => Number(new RegExp(`${name} time =\\s*([\\d.]+) ms`).exec(run.stderr)?.[1] ?? NaN);
   detail.whisper = { audioMs: window.endMs - window.startMs, load: timing('load'), mel: timing('mel'), encode: timing('encode'), decode: timing('decode'), batchd: timing('batchd'), prompt: timing('prompt'), total: timing('total'), system: /system_info:.*$/m.exec(run.stderr)?.[0] };
   // A diarização por dentro: ler o áudio, carregar os modelos, processar, centroides.

@@ -12,11 +12,14 @@ const HF = 'https://huggingface.co';
 
 /** Os modelos que o benchmark escolhe (fase 3a), quantizados para caber em notebook. Hashes do LFS do Hugging Face. */
 export const WHISPER_MODELS: Record<string, ModelFile> = {
+  // O q8_0, não o q5_0: em CPU com AVX2 o ggml reempacota o q8_0 para o encoder, que é quase todo o
+  // tempo. Mediu 17% a menos no Whisper da passada no Ryzen 5 5600G, com as mesmas palavras, por
+  // 300 MB a mais de download.
   turbo: {
-    file: 'ggml-large-v3-turbo-q5_0.bin',
-    bytes: 574_041_195,
-    sha256: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2',
-    url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin`,
+    file: 'ggml-large-v3-turbo-q8_0.bin',
+    bytes: 874_188_075,
+    sha256: '317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1',
+    url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin`,
   },
   medium: {
     file: 'ggml-medium-q5_0.bin',

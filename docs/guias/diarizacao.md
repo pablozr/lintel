@@ -180,7 +180,7 @@ reunioes/2026-12-10-kickoff/
 ```json
 {
   "versao": 1,
-  "modelo": { "whisper": "large-v3-turbo-q5_0", "embedding": "3dspeaker_eres2net" },
+  "modelo": { "whisper": "large-v3-turbo-q8_0", "embedding": "3dspeaker_eres2net" },
   "falantes": { "mic:0": "Pablo", "sistema:0": "Ana", "sistema:1": "Bruno" },
   "falas": [
     { "inicio": 11.8, "fim": 15.2, "falante": "sistema:1", "trilha": "sistema",
