@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assignSpeakers,
+  blendCentroid,
+  diarizedTracks,
+  introNames,
+  matchClusters,
+  matchVoice,
+  meetingKey,
+  nameKey,
+  packSpans,
+  renumberSpeakers,
+  unpackTurns,
+  type SavedVoice,
+} from './speakers';
+
+const word = (startMs: number, endMs: number, text = 'x') => ({ startMs, endMs, text });
+
+describe('trilhas com várias vozes', () => {
+  it('online separa a chamada, presencial o microfone, híbrida as duas', () => {
+    expect(diarizedTracks('online', ['mic', 'sistema'])).toEqual(['sistema']);
+    expect(diarizedTracks('presencial', ['mic'])).toEqual(['mic']);
+    expect(diarizedTracks('hibrida', ['mic', 'sistema'])).toEqual(['mic', 'sistema']);
+    expect(diarizedTracks('online', ['mic'])).toEqual([]);
+  });
+});
+
+describe('alinhamento por palavra', () => {
+  const turns = [
+    { speaker: 0, startMs: 0, endMs: 1_000 },
+    { speaker: 1, startMs: 900, endMs: 2_000 },
+    { speaker: 0, startMs: 3_000, endMs: 4_000 },
+  ];
+
+  it('cada palavra vai para quem mais fala por cima dela, e a sobreposição fica marcada', () => {
+    const out = assignSpeakers([word(100, 500), word(850, 1_300), word(1_500, 1_900)], turns);
+    expect(out.map((w) => [w.speaker, w.overlap])).toEqual([
+      [0, false],
+      [1, true],
+      [1, false],
+    ]);
+  });
+
+  it('a palavra num buraco vai para o turno mais próximo; sem turnos, tudo é do falante 0', () => {
+    expect(assignSpeakers([word(2_700, 2_900)], turns)[0]?.speaker).toBe(0);
+    expect(assignSpeakers([word(2_050, 2_200)], turns)[0]?.speaker).toBe(1);
+    expect(assignSpeakers([word(0, 100)], [])).toEqual([{ ...word(0, 100), speaker: 0, overlap: false }]);
+  });
+});
+
+describe('só a fala vai para a diarização', () => {
+  it('cola os trechos com um silêncio curto, junta os que se tocam e devolve os turnos ao relógio da trilha', () => {
+    const packed = packSpans(
+      [
+        { startMs: 10_000, endMs: 12_000 },
+        { startMs: 0, endMs: 1_000 },
+        { startMs: 11_500, endMs: 13_000 },
+      ],
+      500,
+    );
+    expect(packed).toEqual([
+      { sourceMs: 0, packedMs: 0, lengthMs: 1_000 },
+      { sourceMs: 10_000, packedMs: 1_500, lengthMs: 3_000 },
+    ]);
+    // Um turno que atravessa o silêncio colado se parte nos dois trechos.
+    expect(unpackTurns([{ speaker: 2, startMs: 500, endMs: 2_000 }], packed)).toEqual([
+      { speaker: 2, startMs: 500, endMs: 1_000 },
+      { speaker: 2, startMs: 10_000, endMs: 10_500 },
+    ]);
+  });
+});
+
+describe('numeração e vozes salvas', () => {
+  it('o primeiro a falar vira o falante 0, com o centroide junto', () => {
+    const out = renumberSpeakers({
+      turns: [
+        { speaker: 4, startMs: 500, endMs: 900 },
+        { speaker: 7, startMs: 0, endMs: 400 },
+      ],
+      centroids: { 4: [1, 0], 7: [0, 1] },
+    });
+    expect(out.turns.map((t) => t.speaker)).toEqual([1, 0]);
+    expect(out.centroids).toEqual({ 0: [0, 1], 1: [1, 0] });
+  });
+
+  const voice = (id: string, name: string, centroid: number[], channel: 'sistema' | 'microfone' = 'sistema'): SavedVoice => ({
+    id,
+    name,
+    channel,
+    centroid,
+  });
+
+  it('acima do limiar alto o nome é certo, na faixa de dúvida é pergunta, abaixo dela é pessoa nova', () => {
+    const ana = voice('1', 'Ana', [1, 0]);
+    expect(matchVoice([1, 0.1], 'sistema', [ana])?.sure).toBe(true);
+    expect(matchVoice([1, 1.2], 'sistema', [ana])).toMatchObject({ sure: false });
+    expect(matchVoice([0.2, 1], 'sistema', [ana])).toBeNull();
+    // A voz do microfone de mesa não serve para a chamada (ADR-0019).
+    expect(matchVoice([1, 0], 'sistema', [voice('2', 'Ana', [1, 0], 'microfone')])).toBeNull();
+  });
+
+  it('a mesma pessoa não vai para dois falantes: o par mais parecido escolhe primeiro', () => {
+    const matches = matchClusters(
+      [
+        { id: 'sistema:0', channel: 'sistema', centroid: [1, 0.3] },
+        { id: 'sistema:1', channel: 'sistema', centroid: [1, 0] },
+      ],
+      [voice('1', 'Ana', [1, 0]), voice('2', 'Bruno', [0, 1])],
+    );
+    expect(matches.get('sistema:1')?.voice.name).toBe('Ana');
+    expect(matches.has('sistema:0')).toBe(false);
+  });
+
+  it('o centroide confirmado puxa o salvo como a média das reuniões', () => {
+    expect(blendCentroid([1, 0], 3, [0, 1])).toEqual([0.75, 0.25]);
+  });
+});
+
+describe('nomes', () => {
+  it('pega o nome dito na rodada de apresentação, não o citado depois', () => {
+    const names = introNames([
+      { speaker: 'sistema:0', startMs: 0, text: 'Bom dia, eu sou a Ana, do financeiro.' },
+      { speaker: 'sistema:1', startMs: 4_000, text: 'Aqui é o Bruno.' },
+      { speaker: 'sistema:1', startMs: 5_000, text: 'Meu nome é Carlos.' },
+      { speaker: 'sistema:2', startMs: 6_000, text: 'Sou eu que vou anotar.' },
+      { speaker: 'sistema:3', startMs: 6 * 60_000, text: 'Eu sou a Diana.' },
+    ]);
+    expect([...names]).toEqual([
+      ['sistema:0', 'Ana'],
+      ['sistema:1', 'Bruno'],
+    ]);
+  });
+
+  it('o mesmo nome sem caixa, acento nem espaço sobrando, e a chave da reunião sem barra nem caixa', () => {
+    expect(nameKey('  Ána  Maria ')).toBe('ana maria');
+    expect(nameKey('JOÃO')).toBe(nameKey('joao'));
+    expect(meetingKey('C:\\Projetos\\Agenda\\', '2026-12-17-1430')).toBe(meetingKey('c:/projetos/agenda', '2026-12-17-1430'));
+  });
+});

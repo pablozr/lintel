@@ -10,11 +10,15 @@ import { MemoryVoiceStore } from '../adapters/memory-voice-store';
 import { NoEchoCanceller } from '../adapters/no-echo-canceller';
 import type { TranscribeCheckpoint } from '../domain/transcript';
 import { echoOf, pcm, speechLike } from '../domain/test-signals';
+import { meetingKey } from '../domain/speakers';
 import { headerDataBytes } from '../domain/wav';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
 import { appendAudioChunk } from './append-audio-chunk';
 import { deleteMeetingAudio } from './delete-meeting-audio';
+import { deleteVoice } from './delete-voice';
 import { listMeetings } from './list-meetings';
+import { listVoices } from './list-voices';
+import { nameSpeakers } from './name-speakers';
 import { readMeetingAudio } from './read-meeting-audio';
 import { readMeetingWaveform } from './read-meeting-waveform';
 import { readTranscript } from './read-transcript';
@@ -471,5 +475,159 @@ describe('passada final', () => {
     jobs.length = 0;
     const [listed] = await transcribeAgain(deps, 'p', id);
     expect(listed?.transcript?.state).toBe('na-fila');
+  });
+});
+
+describe('falantes', () => {
+  /** Duas pessoas na chamada, cada uma numa fala; o microfone é você. */
+  const twoOnCall = (intro: boolean) =>
+    new FakeTranscriber({
+      speech: (path) =>
+        path.includes('sistema')
+          ? [
+              { startMs: 0, endMs: 1_000 },
+              { startMs: 1_500, endMs: 2_500 },
+            ]
+          : [{ startMs: 0, endMs: 800 }],
+      words: (path, window) =>
+        path.includes('sistema')
+          ? [
+              { startMs: 100, endMs: 500, text: intro ? ' Eu sou a Ana.' : ' Oi.' },
+              { startMs: 1_600, endMs: 2_000, text: intro ? ' Aqui é o Bruno.' : ' Tudo bem?' },
+            ].filter((w) => w.startMs >= window.startMs && w.endMs <= window.endMs)
+          : [{ startMs: 100, endMs: 400, text: ' Bom dia.' }],
+    });
+
+  const transcribeLatest = async () => {
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs.at(-1)!.input, ctx);
+    return ctx;
+  };
+
+  const meetingAt = async (hour: number) => {
+    deps.clock = { now: () => new Date(2026, 11, 17, hour, 0) };
+    return recordOnline();
+  };
+
+  it('separa a chamada em falantes, guarda os centroides só no vozes.sqlite e sugere o nome da apresentação', async () => {
+    deps.transcriber = transcriber = twoOnCall(true);
+    const id = await recordOnline();
+    const ctx = await transcribeLatest();
+    const dir = join(root, 'reunioes', id);
+    const text = readFileSync(join(dir, 'transcricao.json'), 'utf8');
+    const json = JSON.parse(text);
+    expect(json.segmentos.map((s: { falante: string }) => s.falante)).toEqual(['voce', 'sistema:0', 'sistema:1']);
+    expect(json.falantes).toEqual({ 'sistema:0': null, 'sistema:1': null });
+    // Embedding é biométrico (ADR-0018): nem a pasta do projeto nem o checkpoint o recebem.
+    expect(text).not.toMatch(/centro/i);
+    expect(JSON.stringify(ctx.saves)).not.toMatch(/centro/i);
+    expect(voices.clusters(meetingKey(root, id)).map((c) => [c.speaker, c.channel])).toEqual([
+      ['sistema:0', 'sistema'],
+      ['sistema:1', 'sistema'],
+    ]);
+
+    const { speakers } = await readTranscript(deps, 'p', id);
+    expect(speakers.map((s) => [s.id, s.label, s.nameable, s.suggestion])).toEqual([
+      ['voce', 'Você', false, null],
+      ['sistema:0', 'Falante 1', true, { name: 'Ana', source: 'apresentacao', sure: false }],
+      ['sistema:1', 'Falante 2', true, { name: 'Bruno', source: 'apresentacao', sure: false }],
+    ]);
+  });
+
+  it('o número de pessoas do meta.yaml vai para o clustering', async () => {
+    const id = await recordOnline();
+    const meta = join(root, 'reunioes', id, 'meta.yaml');
+    writeFileSync(meta, `${readFileSync(meta, 'utf8').trimEnd()}\nspeakers:\n  sistema: 3\n`);
+    await transcribeLatest();
+    expect(diarizer.calls.map((c) => c.options.speakers)).toEqual([3]);
+  });
+
+  it('dar nome salva a voz, e na reunião seguinte o nome vem pela voz', async () => {
+    deps.transcriber = transcriber = twoOnCall(true);
+    const first = await meetingAt(14);
+    await transcribeLatest();
+    const named = await nameSpeakers(deps, { projectId: 'p', meetingId: first, names: { 'sistema:0': 'Ana', 'sistema:1': 'Bruno', voce: 'Eu' } });
+    expect(named.speakers.map((s) => s.label)).toEqual(['Você', 'Ana', 'Bruno']);
+    expect(named.lines.map((l) => l.speaker)).toEqual(['voce', 'sistema:0', 'sistema:1']);
+    expect(commits.at(-1)?.message).toBe(`reunioes: dá nome aos falantes de ${first}`);
+    expect(readFileSync(join(root, 'reunioes', first, 'transcricao.md'), 'utf8')).toContain('**Ana**');
+    expect(listVoices(deps).map((v) => [v.name, v.channel, v.meetings])).toEqual([
+      ['Ana', 'sistema', 1],
+      ['Bruno', 'sistema', 1],
+    ]);
+
+    deps.transcriber = transcriber = twoOnCall(false);
+    const second = await meetingAt(15);
+    await transcribeLatest();
+    const { speakers } = await readTranscript(deps, 'p', second);
+    expect(speakers.slice(1).map((s) => s.suggestion)).toEqual([
+      { name: 'Ana', source: 'voz', sure: true },
+      { name: 'Bruno', source: 'voz', sure: true },
+    ]);
+    // Confirmar acima do limiar alto conta mais uma reunião para a voz.
+    await nameSpeakers(deps, { projectId: 'p', meetingId: second, names: { 'sistema:0': 'ana' } });
+    expect(listVoices(deps).find((v) => v.name === 'Ana')?.meetings).toBe(2);
+
+    // Apagar a voz: ela deixa de ser sugerida.
+    const left = deleteVoice(deps, listVoices(deps).find((v) => v.name === 'Bruno')!.id);
+    expect(left.map((v) => v.name)).toEqual(['Ana']);
+    const after = await readTranscript(deps, 'p', second);
+    expect(after.speakers[2]?.suggestion).toBeNull();
+  });
+
+  it('na faixa de dúvida a tela pergunta, e confirmar não mexe na voz salva', async () => {
+    const first = await meetingAt(14);
+    await transcribeLatest();
+    await nameSpeakers(deps, { projectId: 'p', meetingId: first, names: { 'sistema:0': 'Ana' } });
+    const saved = voices.voices()[0]!;
+
+    // Mesma pessoa? A voz da segunda reunião fica a uns 0,64 da salva.
+    deps.diarizer = diarizer = new FakeDiarizer({ centroid: (_p, n) => (n === 0 ? [1, 1.2, 0, 0, 0, 0, 0, 0] : [0, 0, 1, 0, 0, 0, 0, 0]) });
+    const second = await meetingAt(15);
+    await transcribeLatest();
+    const { speakers } = await readTranscript(deps, 'p', second);
+    expect(speakers[1]?.suggestion).toEqual({ name: 'Ana', source: 'voz', sure: false });
+    await nameSpeakers(deps, { projectId: 'p', meetingId: second, names: { 'sistema:0': 'Ana' } });
+    expect(voices.voices()).toEqual([saved]);
+  });
+
+  it('um nome vazio tira o nome, e o mesmo nome de novo não conta outra reunião', async () => {
+    const id = await recordOnline();
+    await transcribeLatest();
+    await nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': 'Ana' } });
+    await nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': ' Ana ' } });
+    expect(listVoices(deps)[0]?.meetings).toBe(1);
+    const cleared = await nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': null } });
+    expect(cleared.speakers[1]).toMatchObject({ label: 'Falante 1', name: null });
+    // A voz salva continua: tirar o nome desta reunião não apaga a pessoa.
+    expect(listVoices(deps)).toHaveLength(1);
+  });
+
+  it('na híbrida separa as duas trilhas, e uma queda na segunda retoma sem refazer o Whisper nem a primeira', async () => {
+    const meeting = await startRecording(deps, { projectId: 'p', mode: 'hibrida', headphones: true, micLabel: 'Mesa' });
+    for (let i = 0; i < 3; i++)
+      await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: SECOND, sistema: SECOND });
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+
+    const first = jobContext();
+    const original = diarizer.diarize.bind(diarizer);
+    diarizer.diarize = async (path, options, signal) => {
+      if (path.includes('sistema')) throw new Error('o processo da diarização caiu');
+      return original(path, options, signal);
+    };
+    await expect(transcribeMeeting(deps, jobs[0]!.input, first)).rejects.toThrow('caiu');
+    const saved = first.saves.at(-1)!.checkpoint;
+    expect(saved.stage).toBe('falantes');
+    expect(Object.keys(saved.speakers ?? {})).toEqual(['mic']);
+
+    diarizer.diarize = original;
+    diarizer.calls.length = 0;
+    transcriber.windows.length = 0;
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext(saved));
+    expect(transcriber.windows).toEqual([]);
+    expect(diarizer.calls.map((c) => c.wavPath)).toEqual([join(root, 'reunioes', meeting.id, 'sistema.wav')]);
+    const { speakers } = await readTranscript(deps, 'p', meeting.id);
+    expect(speakers.map((s) => s.label)).toEqual(['Na sala 1', 'Na chamada 1']);
+    expect(voices.clusters(meetingKey(root, meeting.id)).map((c) => c.channel)).toEqual(['microfone', 'sistema']);
   });
 });
