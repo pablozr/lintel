@@ -1,4 +1,19 @@
 import type { StageStatus, StageSummary } from '../../../shared/contracts';
+import type { Inline } from '../../../shared/markdown';
+
+const MEETING_IDS = /\b\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?\b/g;
+
+/**
+ * A última reunião (`2026-12-17-1430`) citada nas partes antes de `index`, ou null: na origem de
+ * um requisito ("Marina, reunião 2026-12-17-1430 `12:34`"), a reunião do tempo.
+ */
+export function meetingBefore(parts: readonly Inline[], index: number): string | null {
+  for (let i = index - 1; i >= 0; i--) {
+    const found = parts[i]?.text.match(MEETING_IDS);
+    if (found) return found.at(-1) ?? null;
+  }
+  return null;
+}
 
 export const statusLabel: Record<StageStatus, string> = {
   'nao-iniciada': 'Não iniciada',

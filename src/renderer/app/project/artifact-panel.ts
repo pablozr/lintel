@@ -8,7 +8,7 @@ import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
-import { MarkdownView } from './markdown-view';
+import { MarkdownView, type TimeRef } from './markdown-view';
 
 /** Abas do painel: a etapa vista e até duas antes dela. */
 const TABS = 3;
@@ -89,7 +89,7 @@ const TABS = 3;
               }
             </select>
           }
-          <app-markdown-view [blocks]="d.blocks" [times]="!!notesOf()" (time)="openNote($event)" />
+          <app-markdown-view [blocks]="d.blocks" [times]="!!notesOf() || shown() === 'requisitos'" (time)="openTime($event)" />
         </article>
       } @else if (shown() !== 'reunioes') {
         <div class="vazio">
@@ -350,9 +350,10 @@ export class ArtifactPanel {
     });
   }
 
-  protected openNote(seconds: number): void {
-    const meetingId = this.notesOf();
-    if (meetingId) this.nav.open(this.projectId(), meetingId, seconds);
+  /** Um tempo do documento: o da reunião citada antes dele (origem de requisito) ou o da reunião do documento. */
+  protected openTime(ref: TimeRef): void {
+    const meetingId = ref.meeting ?? this.notesOf();
+    if (meetingId) this.nav.open(this.projectId(), meetingId, ref.seconds);
   }
 
   protected reload(): void {

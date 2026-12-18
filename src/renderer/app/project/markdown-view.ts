@@ -1,10 +1,17 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { icons } from '../core/icons';
+import { meetingBefore } from '../core/format';
 import type { Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
 const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
+
+/** Um tempo clicado e a reunião dele, quando o texto antes do tempo a cita (a origem de um requisito). */
+export interface TimeRef {
+  seconds: number;
+  meeting: string | null;
+}
 
 /** Mostra os blocos de `parseMarkdown` com os tipos do DESIGN.md. Só texto: nada vira HTML. */
 @Component({
@@ -16,7 +23,7 @@ const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
         @switch (part.kind) {
           @case ('code') {
             @if (times() && isClock(part.text)) {
-              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit(seconds(part.text))">
+              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit({ seconds: seconds(part.text), meeting: meetingBefore(parts, $index) })">
                 <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>{{ part.text }}
               </button>
             } @else {
@@ -177,11 +184,15 @@ const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
 })
 export class MarkdownView {
   protected readonly icons = icons;
+  protected readonly meetingBefore = meetingBefore;
   readonly blocks = input.required<Block[]>();
-  /** Os tempos em código (`12:34`) viram botão: as notas de uma reunião levam ao trecho do áudio. */
+  /**
+   * Os tempos em código (`12:34`) viram botão: as notas de uma reunião e a origem de um requisito
+   * levam ao trecho do áudio.
+   */
   readonly times = input(false);
-  /** Clicaram num tempo: os segundos dele. */
-  readonly time = output<number>();
+  /** Clicaram num tempo: os segundos dele e a reunião citada antes, se houver. */
+  readonly time = output<TimeRef>();
 
   protected isClock(text: string): boolean {
     return CLOCK.test(text);

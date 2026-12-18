@@ -583,6 +583,17 @@ async function recordThroughUi(
   report['vozes'] = voices;
   checks['vozListada'] = voices.listed?.includes('Ana Smoke') ?? false;
   checks['vozApagada'] = voices.deleted;
+
+  // Rastreabilidade (fase 4): o tempo na origem de um requisito abre a reunião citada, tocando dali.
+  const meetingId = dir.split(/[\\/]/).at(-1) ?? '';
+  writeFileSync(
+    join(project.dir, 'requisitos', 'requisitos.md'),
+    `# Requisitos\n\n### RF-01\n\nO sistema deve tocar o trecho.\n\n**Origem:** Você, reunião ${meetingId} \`00:02\`\n`,
+  );
+  await repo.commitAll('requisitos: origem do smoke');
+  const origin = await js<{ fromOrigin: boolean; citedMarked: boolean }>(`(${originInRenderer})()`);
+  report['origem'] = origin;
+  checks['origemLevaAoTrecho'] = origin.fromOrigin && origin.citedMarked;
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
@@ -798,6 +809,26 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   document.querySelector('[data-testid="rec-stop"]').click();
   await waitFor('[data-testid="meeting-item"]', 20000);
   return { timer, level, wave, notes, draft, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
+}`;
+
+/** Na etapa Requisitos, clica no tempo da origem: a transcrição abre com a fala marcada e tocando. */
+const originInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // O passo das vozes deixou a tela em Configurações: volta ao projeto.
+  (await waitFor('app-sidebar .projeto')).click();
+  await waitFor('.trilho .passo');
+  document.querySelectorAll('.trilho .passo')[2].click();
+  (await waitFor('[data-testid="artifact-doc"] [data-testid="note-time"]')).click();
+  const view = await waitFor('[data-testid="transcript"]');
+  let fromOrigin = false;
+  for (let i = 0; i < 50 && !fromOrigin; i++) {
+    fromOrigin = view.dataset.state === 'tocando' && Number(view.dataset.time) >= 1.5;
+    if (!fromOrigin) await sleep(100);
+  }
+  const citedMarked = view.dataset.cited !== undefined && !!view.querySelector('.fala.citada');
+  document.querySelector('[data-testid="transcript-play"]').click();
+  return { fromOrigin, citedMarked };
 }`;
 
 interface PlaybackResult {

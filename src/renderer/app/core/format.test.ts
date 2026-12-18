@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { documentLabel, formatDate, humanDate, humanizeMeetingIds, meetingName, meetingStart } from './format';
+import { parseMarkdown } from '../../../shared/markdown';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, meetingBefore, meetingName, meetingStart } from './format';
+
+describe('meetingBefore', () => {
+  it('acha a reunião citada antes do tempo na origem de um requisito', () => {
+    const [block] = parseMarkdown('**Origem:** Marina, reunião 2026-12-17-1430-2 `12:34` e depois `13:00`');
+    if (block?.kind !== 'paragraph') throw new Error('esperava parágrafo');
+    const clock = block.inline.findIndex((p) => p.text === '12:34');
+    expect(meetingBefore(block.inline, clock)).toBe('2026-12-17-1430-2');
+    expect(meetingBefore(block.inline, block.inline.length - 1)).toBe('2026-12-17-1430-2');
+    expect(meetingBefore(block.inline, 0)).toBeNull();
+  });
+});
 
 const NOW = new Date(2026, 11, 18, 10, 0);
 
