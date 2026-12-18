@@ -25,7 +25,8 @@ export interface ModelPick extends ModelChoice {
     <button
       class="chip"
       data-testid="chat-provider"
-      [attr.aria-label]="providerLabels[provider()] + ', ' + chipLabel()"
+      [attr.aria-label]="providerLabels[provider()] + ', ' + chipLabel() + (choice().effort ? ', ' + effortLabel(choice().effort!) : '')"
+      [title]="providerLabels[provider()] + ' · modelo e raciocínio'"
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
       (click)="toggle()"
@@ -37,11 +38,10 @@ export interface ModelPick extends ModelChoice {
       @if (choice().effort; as effort) {
         <span class="nivel">{{ effortLabel(effort) }}</span>
       }
-      <svg class="seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
     </button>
 
     @if (open()) {
-      <div class="pop" role="dialog" aria-label="Provedor, modelo e raciocínio" data-testid="model-picker" (keydown)="onKey($event)">
+      <div class="pop" [class.abaixo]="below()" role="dialog" aria-label="Provedor, modelo e raciocínio" data-testid="model-picker" (keydown)="onKey($event)">
         <nav class="provs" aria-label="Provedor">
           @for (id of providerIds; track id) {
             <button
@@ -152,27 +152,29 @@ export interface ModelPick extends ModelChoice {
       position: relative;
       display: inline-flex;
     }
+    /* Um chip só, como no T3 Code: marca, modelo e o nível de raciocínio mais apagado. */
     .chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      max-width: 260px;
-      height: 26px;
-      padding: 0 6px 0 var(--space-2);
+      max-width: 280px;
+      height: 28px;
+      padding: 0 var(--space-2);
       border: 0;
       border-radius: var(--radius-md);
-      background: var(--hair);
-      color: var(--text-muted);
-      font: 500 12px/16px var(--font-sans);
+      background: transparent;
+      color: var(--text);
+      font: var(--font-ui);
       cursor: pointer;
-      transition: transform 60ms var(--motion-easing);
+      transition:
+        background var(--motion-fast) var(--motion-easing),
+        transform 60ms var(--motion-easing);
     }
     .chip:active {
       transform: scale(0.97);
     }
     .chip:hover,
     .chip[aria-expanded='true'] {
-      color: var(--text);
       background: var(--hover);
     }
     .texto {
@@ -183,23 +185,13 @@ export interface ModelPick extends ModelChoice {
     }
     .nivel {
       flex: none;
-      font-weight: 400;
-      color: var(--text-subtle);
+      color: var(--text-muted);
     }
     .marca {
       width: 14px;
       height: 14px;
       flex: none;
       fill: currentColor;
-    }
-    .seta {
-      width: 12px;
-      height: 12px;
-      flex: none;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.5;
-      opacity: 0.7;
     }
 
     .pop {
@@ -217,6 +209,11 @@ export interface ModelPick extends ModelChoice {
       background: var(--surface);
       box-shadow: var(--shadow-float);
       overflow: hidden;
+    }
+    /* Sem espaço acima (o composer no meio da conversa vazia, janela baixa), abre para baixo. */
+    .pop.abaixo {
+      top: calc(100% + 6px);
+      bottom: auto;
     }
 
     .provs {
@@ -448,6 +445,7 @@ export class ModelPicker {
   private readonly busca = viewChild<ElementRef<HTMLInputElement>>('busca');
 
   protected readonly open = signal(false);
+  protected readonly below = signal(false);
   /** O provedor aberto na coluna da esquerda. Escolher um modelo dele também escolhe ele. */
   protected readonly viewing = signal<ProviderId>('claude');
   protected readonly query = signal('');
@@ -496,6 +494,8 @@ export class ModelPicker {
     if (this.open()) return this.close();
     this.viewing.set(this.provider());
     this.reset();
+    // 340px do popover, 6px de folga e a barra de título de 44px.
+    this.below.set(this.host.getBoundingClientRect().top < 340 + 6 + 44 + 8);
     this.open.set(true);
     void this.models.load(this.provider());
     requestAnimationFrame(() => this.busca()?.nativeElement.focus());

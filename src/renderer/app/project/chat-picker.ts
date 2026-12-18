@@ -89,13 +89,13 @@ const FILTER_FROM = 8;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 26px;
+      height: 28px;
       padding: 0 6px 0 var(--space-2);
       border: 0;
       border-radius: var(--radius-md);
-      background: var(--hair);
+      background: transparent;
       color: var(--text-muted);
-      font: 500 12px/16px var(--font-sans);
+      font: var(--font-ui);
       cursor: pointer;
       transition: transform 60ms var(--motion-easing);
     }
