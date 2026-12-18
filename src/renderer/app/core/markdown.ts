@@ -1,11 +1,12 @@
 /**
  * Markdown dos artefatos em blocos tipados, para o template montar sem `innerHTML`: o texto vem de
  * agentes e nunca vira HTML. Cobre o que as etapas escrevem: títulos, parágrafos, listas, código,
- * citação, régua, `código`, negrito e itálico em linha. O resto sai como texto.
+ * citação, régua, `código`, negrito e itálico em linha. O resto sai como texto. `==texto==` marca o
+ * que veio das notas do usuário (a ata cita as notas assim), para a tela mostrar em outra cor.
  */
 
 export interface Inline {
-  kind: 'text' | 'code' | 'strong' | 'em';
+  kind: 'text' | 'code' | 'strong' | 'em' | 'mark';
   text: string;
 }
 
@@ -88,15 +89,16 @@ function isBlockStart(line: string): boolean {
   return [HEADING, BULLET, NUMBERED, FENCE, RULE, QUOTE].some((re) => re.test(line));
 }
 
-const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
+const INLINE = /`([^`]+)`|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
 
 export function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
     if (match.index > last) parts.push({ kind: 'text', text: text.slice(last, match.index) });
-    const [, code, strong, strongU, em, emU] = match;
+    const [, code, mark, strong, strongU, em, emU] = match;
     if (code !== undefined) parts.push({ kind: 'code', text: code });
+    else if (mark !== undefined) parts.push({ kind: 'mark', text: mark });
     else if ((strong ?? strongU) !== undefined) parts.push({ kind: 'strong', text: strong ?? strongU ?? '' });
     else parts.push({ kind: 'em', text: em ?? emU ?? '' });
     last = match.index + match[0].length;

@@ -1,7 +1,7 @@
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import type { SkillInfo } from '../../../../shared/contracts';
+import { STAGES, type SkillInfo, type StageId } from '../../../../shared/contracts';
 import type { Skill, SkillCatalog } from '../ports';
 
 /** As skills em `skills/<nome>/SKILL.md` (ADR-0007), lidas a cada pedido para pegar edições. */
@@ -14,7 +14,7 @@ export class SkillFiles implements SkillCatalog {
       .filter((entry) => entry.isDirectory())
       .map((entry) => this.get(entry.name))
       .filter((skill): skill is Skill => skill !== null)
-      .map(({ name, description }) => ({ name, description }));
+      .map(({ name, description, stages }) => ({ name, description, stages }));
   }
 
   get(name: string): Skill | null {
@@ -26,7 +26,10 @@ export class SkillFiles implements SkillCatalog {
   }
 }
 
-/** Lê o frontmatter (`name`, `description`) e as instruções de um SKILL.md. */
+/**
+ * Lê o frontmatter (`name`, `description` e, do Lintel, `etapas`) e as instruções de um SKILL.md.
+ * `etapas` diz em que chats a skill aparece; outros agentes que leem a skill ignoram o campo.
+ */
 export function parseSkill(content: string, dir: string): Skill | null {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
   if (!match?.[1]) return null;
@@ -36,9 +39,10 @@ export function parseSkill(content: string, dir: string): Skill | null {
   } catch {
     return null;
   }
-  const { name, description } = (meta ?? {}) as Record<string, unknown>;
+  const { name, description, etapas } = (meta ?? {}) as Record<string, unknown>;
   if (typeof name !== 'string' || typeof description !== 'string') return null;
-  return { name, description, dir, instructions: (match[2] ?? '').trim() };
+  const stages = Array.isArray(etapas) ? etapas.filter((id): id is StageId => STAGES.some((stage) => stage.id === id)) : null;
+  return { name, description, stages, dir, instructions: (match[2] ?? '').trim() };
 }
 
 /** Copia a skill para onde o provedor lê skills nativas, trocando a cópia antiga. */

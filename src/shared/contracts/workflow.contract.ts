@@ -74,6 +74,8 @@ export interface ProviderStatus {
 export interface SkillInfo {
   name: string;
   description: string;
+  /** As etapas em que a skill aparece no chat (`etapas` no frontmatter), ou null para todas. */
+  stages: StageId[] | null;
 }
 
 /**

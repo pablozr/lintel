@@ -29,6 +29,7 @@ import { Appearance } from '../core/appearance';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
 import { Models } from '../core/models';
+import { slashCommand } from '../core/slash-command';
 import { Workspace } from '../core/workspace';
 import { RecStrip } from '../meetings/rec-strip';
 import { Recorder } from '../meetings/recorder';
@@ -67,7 +68,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
   ata: {
     title: 'Gere a ata',
     text: 'Decisões, pendências e quem ficou com cada uma, a partir da transcrição.',
-    asks: ['Gere a ata da última reunião', 'Liste as pendências com os responsáveis'],
+    asks: ['Gere a ata da última reunião', '/pendencias', '/email-resumo', '/perguntas-abertas'],
   },
   requisitos: {
     title: 'Escreva os requisitos',
@@ -434,7 +435,16 @@ export class StageChat {
   protected readonly skills = signal<SkillInfo[]>([]);
   private readonly settings = signal<WorkflowSettings | null>(null);
   protected readonly chosen = signal<ProviderId | null>(null);
-  protected readonly skill = signal('eco');
+  /** As skills desta etapa, na ordem do catálogo. */
+  protected readonly stageSkills = computed(() => {
+    const stage = this.stage();
+    return this.skills().filter((s) => !s.stages || s.stages.includes(stage));
+  });
+  /** A skill do composer: ao trocar de etapa, volta à da etapa (a de mesmo nome), senão `eco`. */
+  protected readonly skill = linkedSignal<string>(() => {
+    const stage = this.stage();
+    return this.stageSkills().some((s) => s.name === stage) ? stage : 'eco';
+  });
   protected readonly text = signal('');
   protected readonly draft = signal<Draft | null>(null);
   protected readonly consentFor = signal<ProviderStatus | null>(null);
@@ -481,7 +491,7 @@ export class StageChat {
     return !!current && current !== this.provider();
   });
   protected readonly skillItems = computed<PickerItem[]>(() =>
-    this.skills().map((s) => ({ id: s.name, label: '/' + s.name, title: s.description })),
+    this.stageSkills().map((s) => ({ id: s.name, label: '/' + s.name, title: s.description })),
   );
 
   constructor() {
@@ -568,12 +578,13 @@ export class StageChat {
   private async submit(): Promise<void> {
     this.sending.set(true);
     await this.attempt(async () => {
+      const { skill, text } = slashCommand(this.text(), this.skill(), this.stageSkills());
       const thread = await this.api.workflow.send({
         projectId: this.projectId(),
         stage: this.stage(),
-        text: this.text(),
+        text,
         provider: this.provider(),
-        skill: this.skill(),
+        skill,
         ...this.models.choice(this.provider()),
       });
       this.settle(() => this.thread.set(thread));

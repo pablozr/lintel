@@ -33,4 +33,12 @@ describe('parseInline', () => {
       { kind: 'text', text: ' e' },
     ]);
   });
+
+  it('marca o texto das notas do usuário entre ==', () => {
+    expect(parseInline('==Fechar o escopo== até sexta, `03:12`')).toEqual([
+      { kind: 'mark', text: 'Fechar o escopo' },
+      { kind: 'text', text: ' até sexta, ' },
+      { kind: 'code', text: '03:12' },
+    ]);
+  });
 });

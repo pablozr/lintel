@@ -1,9 +1,7 @@
-import type { LoginMode, ModelOption, ProviderId, ToolCall } from '../../../../shared/contracts';
+import type { LoginMode, ModelOption, ProviderId, SkillInfo, ToolCall } from '../../../../shared/contracts';
 
 /** Uma skill lida de `skills/<nome>/SKILL.md` (ADR-0007). */
-export interface Skill {
-  name: string;
-  description: string;
+export interface Skill extends SkillInfo {
   /** Pasta da skill, copiada para o projeto pelo adapter que lê skills nativamente. */
   dir: string;
   /** As instruções, sem o frontmatter. Vão no prompt dos provedores sem skill nativa. */

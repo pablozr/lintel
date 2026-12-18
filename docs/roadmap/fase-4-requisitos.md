@@ -1,6 +1,6 @@
 # Fase 4: Ata, requisitos, aprovação e eval
 
-Estado: não iniciada
+Estado: em andamento
 Depende de: 2, 3b
 ADRs: 0005, 0007, 0011, 0014, 0016
 
@@ -9,8 +9,8 @@ Da transcrição para a ata e dela para um documento formal de requisitos e regr
 
 ## Entra
 Tasks. Marque `[x]` ao terminar cada uma.
-- [ ] Skill `ata`: resumo, decisões, pendências e quem disse o quê, citando o trecho da transcrição (tempo). Ela parte das notas que o usuário tomou durante a gravação e as completa com a transcrição; o texto vindo da IA aparece em cor diferente do texto do usuário (como o Granola).
-- [ ] Comandos rápidos no chat da etapa (`/pendencias`, `/email-resumo`, `/perguntas-abertas`): cada um é uma skill pequena, como os Recipes do Granola.
+- [x] Skill `ata`: resumo, decisões, pendências e quem disse o quê, citando o trecho da transcrição (tempo). Ela parte das notas que o usuário tomou durante a gravação e as completa com a transcrição; o texto vindo da IA aparece em cor diferente do texto do usuário (como o Granola). (As notas entram entre `==` e `==`, que o painel mostra em outra cor; os tempos da ata `ata/<reunião>.md` tocam o trecho.)
+- [x] Comandos rápidos no chat da etapa (`/pendencias`, `/email-resumo`, `/perguntas-abertas`): cada um é uma skill pequena, como os Recipes do Granola. (`/comando` no começo da mensagem roda a skill; o chat de cada etapa mostra só as skills da etapa, pelo campo `etapas` do frontmatter, e abre na skill de mesmo nome.)
 - [ ] Skill `requisitos`: requisitos funcionais, não funcionais, regras de negócio e glossário, cada item com ID (RF-01, RN-01), escrito em EARS, com critério de aceite e a origem (reunião, tempo e falante), conforme a ADR-0016. Fonte em `requisitos.yaml`; o `requisitos.md` é gerado. Pontos ambíguos vão para uma seção "Perguntas em aberto". O agente não inventa resposta.
 - [ ] Skill `revisor`: lê os requisitos e a transcrição e aponta item sem fonte, contradição, ambiguidade e lacuna. O agente de requisitos corrige até 2 voltas (evaluator-optimizer).
 - [ ] Revisão em lote antes do PDF (como o Review do Kiro): o usuário comenta vários itens de uma vez no documento e manda tudo junto ao agente, em vez de pedir item a item no chat.

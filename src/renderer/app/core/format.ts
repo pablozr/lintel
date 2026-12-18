@@ -86,7 +86,10 @@ const FILE_NAMES: Record<string, string> = { 'notas.md': 'Notas', 'transcricao.m
 export function documentLabel(path: string, now = new Date()): string {
   const parts = path.split('/');
   const file = parts.at(-1) ?? path;
-  const name = FILE_NAMES[file] ?? capitalize(file.replace(/\.md$/, '').replace(/[-_]+/g, ' '));
+  const stem = file.replace(/\.md$/, '');
+  // A ata de uma reunião (`2026-12-17-2358.md`): o nome é a própria reunião.
+  if (parts.length === 1 && meetingStart(stem)) return meetingName(stem, now);
+  const name = FILE_NAMES[file] ?? capitalize(stem.replace(/[-_]+/g, ' '));
   const folder = parts.length > 1 ? parts.at(-2)! : null;
   if (!folder) return name;
   return `${name} · ${meetingStart(folder) ? meetingName(folder, now) : folder}`;

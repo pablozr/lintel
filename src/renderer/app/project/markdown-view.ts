@@ -29,6 +29,9 @@ const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
           @case ('em') {
             <em>{{ part.text }}</em>
           }
+          @case ('mark') {
+            <span class="nota" title="Das suas notas">{{ part.text }}</span>
+          }
           @default {
             {{ part.text }}
           }
@@ -164,6 +167,11 @@ const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
     }
     strong {
       font-weight: 600;
+    }
+    /* O que veio das notas do usuário; o resto da ata é da IA. */
+    .nota {
+      color: var(--accent-ink);
+      font-weight: 500;
     }
   `,
 })

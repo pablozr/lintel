@@ -47,6 +47,7 @@ describe('documentLabel', () => {
   it('nomeia os arquivos da reunião pela data', () => {
     expect(documentLabel('2026-12-18-0002/notas.md', NOW)).toBe('Notas · hoje, 00:02');
     expect(documentLabel('2026-12-17-2358/transcricao.md', NOW)).toBe('Transcrição · ontem, 23:58');
+    expect(documentLabel('2026-12-17-2358.md', NOW)).toBe('ontem, 23:58');
   });
 
   it('nomeia os outros pelo nome do arquivo', () => {

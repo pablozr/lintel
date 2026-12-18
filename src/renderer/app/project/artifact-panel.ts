@@ -240,10 +240,16 @@ export class ArtifactPanel {
     const reading = this.nav.reading();
     return reading?.projectId === this.projectId() && this.shown() === 'reunioes' ? reading : null;
   });
-  /** A reunião das notas abertas (`<reunião>/notas.md`): os tempos delas levam ao trecho. */
+  /**
+   * A reunião do documento aberto, cujos tempos levam ao trecho do áudio: as notas
+   * (`<reunião>/notas.md`) e a ata dela (`<reunião>.md` na etapa Ata).
+   */
   protected readonly notesOf = computed(() => {
     const path = this.doc()?.path;
-    return this.shown() === 'reunioes' && path ? (/^([^/]+)\/notas\.md$/.exec(path)?.[1] ?? null) : null;
+    if (!path) return null;
+    if (this.shown() === 'reunioes') return /^([^/]+)\/notas\.md$/.exec(path)?.[1] ?? null;
+    if (this.shown() === 'ata') return /^(\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?)\.md$/.exec(path)?.[1] ?? null;
+    return null;
   });
 
   constructor() {
