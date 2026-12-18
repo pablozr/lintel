@@ -1,6 +1,6 @@
 # Fase 3b: Falantes e impressão de voz
 
-Estado: não iniciada
+Estado: em andamento
 Depende de: 3a
 ADRs: 0010, 0015, 0018, 0019
 Guia: `docs/guias/diarizacao.md` (leia antes de começar)
@@ -10,14 +10,14 @@ Saber quem falou cada palavra, com nome, nos três modos de reunião, e não ped
 
 ## Entra
 Tasks. Marque `[x]` ao terminar cada uma.
-- [ ] Diarização com `sherpa-onnx-node` na trilha que tem várias vozes (o sistema no modo online, o microfone no presencial, as duas no híbrido), num `utilityProcess` que reinicia sozinho se cair. Roda depois do cancelamento de eco e do VAD da 3a.
-- [ ] Número de falantes passado ao clustering quando conhecido (rodada de apresentação ou `meta.yaml`); senão, o limiar de distância.
-- [ ] Alinhamento por palavra: cada palavra recebe o falante de maior sobreposição. Fala sobreposta fica marcada.
-- [ ] Impressão de voz: ao nomear um falante, o centroide é salvo em `%APPDATA%/Lintel/vozes.sqlite`, **um por pessoa e por canal** (ADR-0019). Na reunião seguinte, o nome vem sugerido por similaridade cosseno, e na faixa de dúvida o app pergunta. Confirmações abaixo do limiar alto não atualizam o centroide.
-- [ ] Gerenciar vozes: listar e apagar uma a uma.
-- [ ] Tela para dar nome aos falantes ("Falante 2 = Ana"), com sugestões vindas da rodada de apresentação e das vozes salvas.
-- [ ] Redução de ruído (GTCRN do sherpa-onnx) atrás de uma opção, desligada até o eval mostrar ganho.
-- [ ] A diarização é um job da ADR-0021: retoma depois de fechar o app.
+- [x] Diarização com `sherpa-onnx-node` na trilha que tem várias vozes (o sistema no modo online, o microfone no presencial, as duas no híbrido), num `utilityProcess` que reinicia sozinho se cair. Roda depois do cancelamento de eco e do VAD da 3a. (`SherpaDiarizer` + `diarize-worker.js`, prioridade abaixo do normal, até 3 tentativas. Só as falas do VAD vão coladas para o pyannote, e no microfone entra o `mic-sem-eco.wav`. Rodado de verdade no Electron em 2026-12-18 sobre um áudio de 3 vozes: 3 falantes, os 6 trechos do gabarito com o falante certo, 16,5 s. Matando o processo no meio: "o processo caiu (tentativa 1 de 3). Começando de novo." e terminou com os 3 falantes)
+- [ ] Número de falantes passado ao clustering quando conhecido (rodada de apresentação ou `meta.yaml`); senão, o limiar de distância. (feito pelo `meta.yaml` → `speakers: { sistema: 3 }`, com teste em `meetings.test.ts`; sem ele, limiar 0,5. Falta a contagem pela rodada de apresentação: um número menor que o real força o clustering a juntar pessoas, então ela espera o eval mostrar quantas apresentações o `introNames` pega)
+- [x] Alinhamento por palavra: cada palavra recebe o falante de maior sobreposição. Fala sobreposta fica marcada. (`assignSpeakers` em `domain/speakers.ts`: palavra num silêncio vai para o turno mais perto, e `overlap` marca a palavra com dois falantes; testes em `speakers.test.ts`)
+- [ ] Impressão de voz: ao nomear um falante, o centroide é salvo em `%APPDATA%/Lintel/vozes.sqlite`, **um por pessoa e por canal** (ADR-0019). Na reunião seguinte, o nome vem sugerido por similaridade cosseno, e na faixa de dúvida o app pergunta. Confirmações abaixo do limiar alto não atualizam o centroide. (`SqliteVoiceStore`, limiares 0,75 e 0,55 até a calibração. Testes: a segunda reunião vem com o nome certo, a faixa de dúvida pergunta e confirmar nela não muda a voz, uma voz por nome e canal. O vetor nunca vai para o checkpoint, o JSON da transcrição ou log)
+- [x] Gerenciar vozes: listar e apagar uma a uma. (Configurações → Falantes → Vozes salvas: nome, canal, reuniões e data. O smoke `gravar` confere a voz listada e apagada)
+- [x] Tela para dar nome aos falantes ("Falante 2 = Ana"), com sugestões vindas da rodada de apresentação e das vozes salvas. (painel "Quem falou?" na transcrição: abre sozinho enquanto falta nome e de novo pelo nome no turno. O nome certo pela voz vem preenchido; na dúvida ou pela apresentação, vira um botão "Ana?". O smoke `gravar` dá nome e confere a tela, o `transcricao.md` e o commit)
+- [x] Redução de ruído (GTCRN do sherpa-onnx) atrás de uma opção, desligada até o eval mostrar ganho. (Configurações → Falantes → Reduzir ruído. O `gtcrn_simple.onnx` só é baixado com ela ligada, conferido pelo sha256, e limpa o áudio colado antes do pyannote. Rodado de verdade: no áudio de 3 vozes, o mesmo resultado, com 6,6 s a mais. O ganho fica para o eval)
+- [x] A diarização é um job da ADR-0021: retoma depois de fechar o app. (estágio `falantes` do checkpoint, uma trilha por vez. Teste no híbrido: a queda na trilha do sistema retoma sem rodar de novo o Whisper nem a trilha do microfone)
 - [ ] Conjunto de calibração das vozes: 10 a 20 vozes de colegas, gravadas pelo Teams e pelo microfone de mesa, para fixar os limiares (separado das 3 reuniões do eval).
 
 ## Fica fora

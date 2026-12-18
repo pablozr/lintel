@@ -9,7 +9,7 @@ Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projeto
 | 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | **em andamento** |
 | 3a | [Gravação e transcrição local](fase-3a-gravacao.md) | 1 | **em andamento** |
 | UI | [Interface do DESIGN.md](fase-ui-interface.md) | 1 | **em andamento** |
-| 3b | [Falantes e impressão de voz](fase-3b-falantes.md) | 3a | não iniciada |
+| 3b | [Falantes e impressão de voz](fase-3b-falantes.md) | 3a | **em andamento** |
 | 4 | [Ata, requisitos, aprovação e eval](fase-4-requisitos.md) | 2, 3b | não iniciada |
 | 5 | [Arquiteto e vista do diagrama](fase-5-arquiteto.md) | 4 | não iniciada |
 | 6 | [Roadmap e ADRs do projeto](fase-6-roadmap-adrs.md) | 5 | não iniciada |

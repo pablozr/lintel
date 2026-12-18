@@ -375,6 +375,11 @@ fazer.
 - **Transcrição:** uma linha por fala: timestamp mono, falante em
   `body-strong`, texto em `body`. Notas digitadas pelo usuário durante a
   reunião aparecem destacadas e alinhadas ao tempo em que foram escritas.
+- **Quem falou?:** cartão `surface` acima da transcrição enquanto falta nome
+  a algum falante. Cada linha traz ouvir (ghost), o campo de nome e a primeira
+  fala em `caption`. Um nome certo pela voz já vem no campo; um nome em dúvida
+  vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o primário).
+  Depois de fechar, o nome no turno reabre o cartão.
 - **Diagrama:** nós `surface` com borda `border-strong`; chokepoint com borda
   e ícone `warning`; arestas em `text-subtle`.
 
