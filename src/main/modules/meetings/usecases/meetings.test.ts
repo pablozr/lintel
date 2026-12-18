@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
+import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import { NoEchoCanceller } from '../adapters/no-echo-canceller';
@@ -151,6 +151,67 @@ describe('vazamento ao vivo', () => {
   it('não avisa quando o fone isola a chamada', async () => {
     const acks = await recordCall(pcm(user), pcm(system));
     expect(acks).not.toContain(true);
+  });
+});
+
+describe('rascunho ao vivo', () => {
+  const system = speechLike(24, 1);
+  const user = speechLike(24, 2);
+
+  /** Grava 24 s em pedaços de 1 s e junta as falas do rascunho que chegam nas respostas. */
+  async function recordLive(mode: 'online' | 'presencial', headphones: boolean) {
+    const meeting = await start(mode, headphones);
+    const mic = pcm(user);
+    const sys = pcm(system);
+    const lines: DraftLine[] = [];
+    for (let i = 0; i < 24; i++) {
+      const part = (pcm: Int16Array) => pcm.slice(i * 16_000, (i + 1) * 16_000).buffer;
+      const sistema = mode === 'online' ? part(sys) : null;
+      const ack = await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: part(mic), sistema });
+      lines.push(...ack.draft);
+    }
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    return lines;
+  }
+
+  it('com o benchmark liberando, transcreve pedaços de 5 a 10 s, cortados na pausa, com o falante da trilha', async () => {
+    benchmark = { ...benchmark!, live: true };
+    const lines = await recordLive('online', true);
+    expect(lines.length).toBeGreaterThan(4);
+    expect(new Set(lines.map((l) => l.text))).toEqual(new Set(['mic.', 'sistema.']));
+    expect(new Set(lines.map((l) => l.track))).toEqual(new Set(['mic', 'sistema']));
+    // Os pedaços se seguem sem buraco, e cada um tem de 5 a 10 s.
+    const pieces = transcriber.windows.filter((_, i) => i % 2 === 0);
+    expect(pieces[0]?.startMs).toBe(0);
+    for (const [i, piece] of pieces.entries()) {
+      expect(piece.endMs - piece.startMs).toBeGreaterThanOrEqual(5_000);
+      expect(piece.endMs - piece.startMs).toBeLessThanOrEqual(10_000);
+      if (i > 0) expect(piece.startMs).toBe(pieces[i - 1]!.endMs);
+    }
+  });
+
+  it('sem fone, e no presencial, só o microfone vai, sem falante', async () => {
+    benchmark = { ...benchmark!, live: true };
+    const lines = await recordLive('online', false);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.every((l) => l.track === null && l.text === 'mic.')).toBe(true);
+    deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
+    expect((await recordLive('presencial', false)).every((l) => l.track === null)).toBe(true);
+  });
+
+  it('desligado quando o benchmark não liberou, e um erro do Whisper desliga sem parar a gravação', async () => {
+    expect(await recordLive('online', true)).toEqual([]);
+    expect(transcriber.windows).toEqual([]);
+
+    benchmark = { ...benchmark!, live: true };
+    deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
+    let calls = 0;
+    transcriber.transcribe = async () => {
+      calls++;
+      throw new Error('sem o modelo small');
+    };
+    expect(await recordLive('online', true)).toEqual([]);
+    expect(calls).toBe(1);
   });
 });
 

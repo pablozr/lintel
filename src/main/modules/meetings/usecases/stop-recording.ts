@@ -9,6 +9,8 @@ export async function stopRecording(deps: MeetingsDeps, input: StopRecordingInpu
   const recording = deps.recordings.get(input.meetingId);
   if (!recording) throw new Error(`Nenhuma gravação em andamento com o id ${input.meetingId}.`);
   deps.recordings.delete(input.meetingId);
+  // O rascunho some ao parar: a passada final o substitui.
+  recording.live?.controller.abort();
   for (const writer of Object.values(recording.writers)) await writer.close();
   const meta = {
     ...recording.meta,

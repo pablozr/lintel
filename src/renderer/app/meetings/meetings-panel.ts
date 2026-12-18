@@ -126,6 +126,20 @@ const POLL_MS = 2_000;
           @for (note of rec.notes(); track $index) {
             <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span> {{ note.text }}</p>
           }
+          @if (draft().length) {
+            <div class="rascunho" data-testid="rec-draft">
+              <span class="caption">Rascunho ao vivo · a transcrição final sai ao parar</span>
+              @for (line of draft(); track line.at + (line.track ?? '')) {
+                <p class="fala">
+                  <span class="mono tempo">{{ clock(line.at) }}</span>
+                  @if (line.track) {
+                    <span class="falante">{{ line.track === 'mic' ? 'Você' : 'Outros' }}</span>
+                  }
+                  {{ line.text }}
+                </p>
+              }
+            </div>
+          }
         </div>
       }
 
@@ -286,6 +300,19 @@ const POLL_MS = 2_000;
       margin: 0;
       color: var(--warning);
     }
+    .rascunho {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+    .fala {
+      margin: 0;
+      font: var(--font-body);
+      color: var(--text-muted);
+    }
+    .falante {
+      font-weight: 600;
+    }
     .tempo {
       color: var(--text-subtle);
       font-variant-numeric: tabular-nums;
@@ -348,6 +375,8 @@ export class MeetingsPanel {
 
   protected readonly state = this.rec.state;
   protected readonly micLevel = computed(() => meter(this.rec.levels().mic));
+  /** As últimas falas do rascunho: o cartão não cresce sem fim numa reunião longa. */
+  protected readonly draft = computed(() => this.rec.draft().slice(-8));
   protected readonly sysLevel = computed(() => meter(this.rec.levels().sistema));
 
   private poll: ReturnType<typeof setTimeout> | undefined;

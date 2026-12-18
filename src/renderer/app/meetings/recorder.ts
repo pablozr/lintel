@@ -1,5 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { SAMPLE_RATE, type MeetingMode, type MeetingNote, type MeetingSummary } from '../../../shared/contracts';
+import { SAMPLE_RATE, type DraftLine, type MeetingMode, type MeetingNote, type MeetingSummary } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage } from '../core/format';
 
@@ -60,6 +60,8 @@ export class Recorder {
   readonly error = signal<string | null>(null);
   /** De fone, o microfone está captando o som da chamada: o main achou vazamento (ADR-0019). */
   readonly leak = signal(false);
+  /** O rascunho ao vivo da gravação em curso, quando o benchmark liberou (ADR-0009). Some ao parar. */
+  readonly draft = signal<DraftLine[]>([]);
   readonly meeting = signal<MeetingSummary | null>(null);
   /** Projeto da gravação em curso: a barra de título volta para ele. */
   readonly projectId = signal<string | null>(null);
@@ -141,6 +143,7 @@ export class Recorder {
     }
     this.elapsed.set(0);
     this.leak.set(false);
+    this.draft.set([]);
     this.notes.set([]);
     this.projectId.set(projectId);
     this.state.set('gravando');
@@ -229,6 +232,7 @@ export class Recorder {
         .then(() => this.api.meetings.chunk(chunk))
         .then((ack) => {
           if (ack.leak) this.leak.set(true);
+          if (ack.draft.length) this.draft.update((lines) => [...lines, ...ack.draft]);
         })
         .catch((error: unknown) => {
           this.error.set(`Não deu para gravar no disco: ${errorMessage(error)}`);

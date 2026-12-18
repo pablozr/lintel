@@ -318,12 +318,15 @@ async function recordThroughUi(
     return;
   }
 
-  const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds: step === 'gravar' ? 4 : 3, stop: step === 'gravar' })})`);
+  // Um benchmark que libera o ao vivo: a gravação de 8 s mostra o rascunho do transcritor falso.
+  if (step === 'gravar') services.settings.update({ whisper: { model: 'small', live: true, rtf: { small: 0.1 }, measuredAt: '' } });
+  const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds: step === 'gravar' ? 8 : 3, stop: step === 'gravar' })})`);
   report['gravacao'] = result;
   checks['timer'] = result.timer !== '00:00';
   checks['medidor'] = result.level > 0;
   checks['ondaNoChat'] = result.wave > 8;
   checks['notaNaTela'] = result.notes === 1;
+  if (step === 'gravar') checks['rascunhoAoVivo'] = result.draft.some((line) => line.includes('mic.'));
   if (step === 'gravar-queda') {
     // Dá tempo de o último pedaço chegar ao disco antes da queda.
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -486,6 +489,8 @@ interface RecordResult {
   /** Maior barra da onda em cima do composer, em %: 8 é o piso, acima disso é áudio. */
   wave: number;
   notes: number;
+  /** As falas do rascunho ao vivo na tela antes de parar. */
+  draft: string[];
   items: number;
   error: string | null;
 }
@@ -520,10 +525,11 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   }
   const timer = document.querySelector('[data-testid="rec-timer"]').textContent.trim();
   const notes = document.querySelectorAll('[data-testid="rec-live"] .nota').length;
-  if (!stop) return { timer, level, wave, notes, items: 0, error: errorText() };
+  const draft = [...document.querySelectorAll('[data-testid="rec-draft"] .fala')].map((el) => el.textContent.replace(/\\s+/g, ' ').trim());
+  if (!stop) return { timer, level, wave, notes, draft, items: 0, error: errorText() };
   document.querySelector('[data-testid="rec-stop"]').click();
   await waitFor('[data-testid="meeting-item"]', 20000);
-  return { timer, level, wave, notes, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
+  return { timer, level, wave, notes, draft, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
 }`;
 
 const meetingItems = `async () => {

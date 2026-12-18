@@ -27,6 +27,10 @@ export async function startRecording(deps: MeetingsDeps, input: StartRecordingIn
   // Sem `endedAt`: se o app cair, é assim que a reabertura sabe que precisa recuperar.
   await deps.files.writeMeta(dir, meta);
   const leak = { listening: input.headphones && tracks.includes('sistema'), found: false, mic: [], system: [], samples: 0 };
-  deps.recordings.set(id, { projectDir, dir, meta, writers, capture: [], leak });
+  // O rascunho ao vivo só liga se o benchmark disse que a máquina aguenta junto com a chamada (ADR-0009).
+  const live = deps.benchmark.get()?.live
+    ? { startMs: 0, levels: [], busy: false, lines: [], controller: new AbortController() }
+    : null;
+  deps.recordings.set(id, { projectDir, dir, meta, writers, capture: [], leak, live });
   return toSummary(meta, tracks);
 }

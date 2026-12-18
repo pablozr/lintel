@@ -9,10 +9,10 @@ export const LEAK_PROBE_SAMPLES = ((LEAK_WINDOW_MS + MAX_DELAY_MS) * SAMPLE_RATE
 /** Na passada final, o primeiro som da chamada é procurado nos 5 primeiros minutos. */
 export const LEAK_SEARCH_SAMPLES = 5 * 60 * SAMPLE_RATE;
 
-const FRAME_MS = 10;
+export const FRAME_MS = 10;
 const FRAME_SAMPLES = (FRAME_MS * SAMPLE_RATE) / 1000;
 /** Abaixo de -50 dBFS o quadro é silêncio. */
-const SILENCE_DB = -50;
+export const SILENCE_DB = -50;
 /** Piso do envelope: o ruído do microfone abaixo disso não pesa na correlação. */
 const FLOOR_DB = -70;
 /**

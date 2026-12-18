@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { planWindows } from '../domain/transcript';
+import type { DraftLine } from '../../../../shared/contracts';
 import type { MeetingsDeps } from '../ports';
+import { appendAudioChunk } from '../usecases/append-audio-chunk';
+import { startRecording } from '../usecases/start-recording';
+import { stopRecording } from '../usecases/stop-recording';
 import { transcribeMeeting } from '../usecases/transcribe-meeting';
 import { FsMeetingFiles } from './fs-meeting-files';
 import { WhisperTranscriber } from './whisper-transcriber';
@@ -94,4 +98,36 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
       rmSync(root, { recursive: true, force: true });
     }
   }, 120_000);
+
+  it('o rascunho ao vivo transcreve a gravação em pedaços enquanto ela cresce', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'lintel-ao-vivo-'));
+    try {
+      const deps = {
+        files: new FsMeetingFiles(),
+        git: { commit: async () => undefined },
+        projectDir: () => root,
+        recordings: new Map(),
+        clock: { now: () => new Date(2026, 11, 17, 14, 30) },
+        transcriber: new WhisperTranscriber(bin, models!),
+        transcripts: { enqueue: () => undefined },
+        benchmark: { get: () => ({ model: 'small', live: true, rtf: {}, measuredAt: '' }) },
+      } as unknown as MeetingsDeps;
+      const meeting = await startRecording(deps, { projectId: 'p', mode: 'presencial', headphones: false, micLabel: '' });
+      const audio = readFileSync(wav!).subarray(44);
+      const lines: DraftLine[] = [];
+      for (let at = 0; at < audio.length; at += 32_000) {
+        const mic = Uint8Array.from(audio.subarray(at, at + 32_000)).buffer;
+        lines.push(...(await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: at / 2, perfNow: 0, mic, sistema: null })).draft);
+        // Uma máquina rápida: o pedaço em curso termina antes do próximo segundo.
+        while (deps.recordings.get(meeting.id)?.live?.busy) await new Promise((r) => setTimeout(r, 50));
+      }
+      await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+      console.log(lines.map((l) => `${l.at.toFixed(1)} ${l.text}`).join(' | '));
+      expect(lines.length).toBeGreaterThan(1);
+      expect(lines.map((l) => l.text).join(' ').toLowerCase()).toContain('agenda');
+      expect(lines.every((l, i) => i === 0 || l.at > lines[i - 1]!.at)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 300_000);
 });

@@ -1,4 +1,4 @@
-import type { RecordingPrefs, Track, WhisperBenchmark } from '../../../../shared/contracts';
+import type { DraftLine, RecordingPrefs, Track, WhisperBenchmark } from '../../../../shared/contracts';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
 
@@ -49,6 +49,22 @@ export interface ActiveRecording {
    * até dar a janela. `found` diz se o microfone capta a chamada.
    */
   leak: { listening: boolean; found: boolean; mic: Int16Array[]; system: Int16Array[]; samples: number };
+  /** O rascunho ao vivo, ou null quando o benchmark não liberou (ADR-0009). */
+  live: LiveDraft | null;
+}
+
+/** O estado do rascunho ao vivo de uma gravação. */
+export interface LiveDraft {
+  /** Onde começa o próximo pedaço, em ms desde o início da gravação. */
+  startMs: number;
+  /** Os níveis de 10 ms das trilhas somadas, do começo do próximo pedaço até agora. */
+  levels: number[];
+  /** Um pedaço está no Whisper: o seguinte espera, crescendo até 10 s. */
+  busy: boolean;
+  /** Falas prontas que ainda não foram para a tela. */
+  lines: DraftLine[];
+  /** Parar a gravação aborta o pedaço em curso. */
+  controller: AbortController;
 }
 
 /** O Whisper local (ADR-0009). Os tempos são milissegundos desde o início da trilha. */

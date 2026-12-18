@@ -75,9 +75,21 @@ export interface AudioChunk {
   sistema: ArrayBuffer | null;
 }
 
-/** A resposta a cada pedaço. `leak`: de fone, o microfone está captando a chamada (ADR-0019). */
+/** Uma fala do rascunho ao vivo (ADR-0009). `track` null: o microfone pega todo mundo, sem falante. */
+export interface DraftLine {
+  track: Track | null;
+  /** Segundos desde o início da gravação. */
+  at: number;
+  text: string;
+}
+
+/**
+ * A resposta a cada pedaço. `leak`: de fone, o microfone está captando a chamada (ADR-0019).
+ * `draft`: as falas do rascunho ao vivo que ficaram prontas desde o último pedaço.
+ */
 export interface AudioChunkAck {
   leak: boolean;
+  draft: DraftLine[];
 }
 
 export interface MeetingNote {
