@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
@@ -47,6 +47,33 @@ const TABS = 3;
               {{ d.label }}
             }
           </p>
+          <div class="aprovacao" data-testid="approval">
+            @if (approving()) {
+              <input
+                class="input"
+                data-testid="approver-input"
+                placeholder="Quem aprovou? Enter confirma"
+                aria-label="Quem aprovou"
+                [disabled]="busy()"
+                (keydown.enter)="approve($any($event.target).value)"
+                (keydown.escape)="approving.set(false)"
+                #approver
+              />
+              <button class="btn btn-ghost" (click)="approving.set(false)">Cancelar</button>
+            } @else if (approval(); as a) {
+              @if (status() === 'desatualizada') {
+                <span class="caption aviso">
+                  Uma etapa anterior mudou depois da aprovação v{{ a.version }}. Atualize o documento e aprove de novo.
+                </span>
+              } @else {
+                <span class="caption">Aprovada por {{ a.by }}, {{ formatDate(a.date) }} · v{{ a.version }}</span>
+              }
+            } @else {
+              <button class="btn btn-ghost" data-testid="approve" [disabled]="busy()" (click)="approving.set(true)">
+                Marcar como aprovado
+              </button>
+            }
+          </div>
           @if (docs().length > 1) {
             <select class="input arquivo" aria-label="Arquivo" [value]="d.path" (change)="selected.set($any($event.target).value)">
               @for (option of docs(); track option.path) {
@@ -76,6 +103,9 @@ const TABS = 3;
           <div class="versao" data-testid="stage-version">
             <span class="mono hash">{{ version.hash.slice(0, 7) }}</span>
             <span class="msg" [title]="version.message">{{ humanize(version.message) }}</span>
+            @if (version.approval; as a) {
+              <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada v{{ a.version }}</span>
+            }
             @if (first) {
               <span class="caption">atual</span>
             } @else {
@@ -146,6 +176,22 @@ const TABS = 3;
     }
     .arquivo {
       margin-bottom: var(--space-3);
+    }
+    .aprovacao {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 32px;
+      margin: -6px 0 14px;
+    }
+    .aprovacao .btn {
+      margin-left: -10px;
+    }
+    .aprovacao .input {
+      max-width: 280px;
+    }
+    .aprovacao .aviso {
+      color: var(--warning);
     }
     .vazio {
       display: flex;
@@ -218,6 +264,16 @@ export class ArtifactPanel {
   protected readonly versions = signal<StageVersion[]>([]);
   protected readonly selected = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** O campo "Quem aprovou?" aberto no lugar do botão. */
+  protected readonly approving = signal(false);
+  private readonly approver = viewChild<ElementRef<HTMLInputElement>>('approver');
+
+  /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
+  protected readonly status = computed(() => this.stages().find((s) => s.id === this.shown())?.status);
+  protected readonly approval = computed(() => {
+    const status = this.status();
+    return status === 'aprovada' || status === 'desatualizada' ? (this.versions()[0]?.approval ?? null) : null;
+  });
 
   protected readonly tabs = computed(() => {
     const stages = this.stages();
@@ -261,10 +317,12 @@ export class ArtifactPanel {
       const viewed = this.viewed();
       untracked(() => this.shown.set(viewed));
     });
+    effect(() => this.approver()?.nativeElement.focus());
     effect(() => {
       this.projectId();
       this.shown();
       untracked(() => {
+        this.approving.set(false);
         this.docs.set([]);
         this.versions.set([]);
         this.selected.set(null);
@@ -305,6 +363,19 @@ export class ArtifactPanel {
       this.versions.set(await this.api.projects.restore(id, stage, version.hash));
       this.docs.set(await this.api.projects.documents(id, stage));
     });
+    await this.ws.refresh(id);
+    this.busy.set(false);
+  }
+
+  protected async approve(by: string): Promise<void> {
+    if (!by.trim()) return;
+    const id = this.projectId();
+    const stage = this.shown();
+    this.busy.set(true);
+    if (await this.ws.approve(id, stage, by)) {
+      this.approving.set(false);
+      this.reload();
+    }
     this.busy.set(false);
   }
 }

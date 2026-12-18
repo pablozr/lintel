@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
 import { initialStageStatuses, type ProjectMeta } from '../domain/project';
 import type { ProjectsDeps } from '../ports';
+import { approveStage } from '../usecases/approve-stage';
 import { createProject } from '../usecases/create-project';
 import { listProjects } from '../usecases/list-projects';
+import { listStageHistory } from '../usecases/list-stage-history';
+import { openProject } from '../usecases/open-project';
 import { rebuildIndex } from '../usecases/rebuild-index';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
@@ -124,5 +127,56 @@ describe('índice SQLite com as pastas', () => {
     index.upsert({ ...meta, dir: 'C:/x' });
     db.prepare("UPDATE stages SET status = 'aprovada' WHERE stage = 'ata'").run();
     expect(index.get('p1')?.stages).toEqual({ ...initialStageStatuses(), ata: 'aprovada' });
+  });
+});
+
+describe('aprovação por tag', () => {
+  it('aprova, fica desatualizada quando a ata muda e pede aprovação nova quando a etapa muda', async () => {
+    const deps: ProjectsDeps = {
+      store,
+      index: new SqliteProjectIndex(db),
+      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
+      clock: { now: () => new Date().toISOString() },
+      ids: { newId: () => 'p1' },
+    };
+    const project = await createProject(deps, { name: 'Portal' });
+    const git = simpleGit(project.dir);
+    const save = async (path: string, text: string) => {
+      writeFileSync(join(project.dir, path), text);
+      await git.add('-A');
+      await git.commit(`${path}: muda`);
+    };
+    const status = async (stage: string) => (await openProject(deps, 'p1')).stages.find((s) => s.id === stage)?.status;
+
+    await expect(approveStage(deps, 'p1', 'requisitos', 'Marina')).rejects.toThrow('ainda não tem documento');
+    await save('ata/ata.md', '# Ata');
+    await save('requisitos/requisitos.md', '# Requisitos');
+    // Um commit em outra pasta depois: a tag vai no último commit da etapa, não no HEAD.
+    await save('arquitetura/notas.md', '# Notas');
+
+    const approved = await approveStage(deps, 'p1', 'requisitos', '  Marina (Financeiro) ');
+    expect(approved.stages.find((s) => s.id === 'requisitos')?.status).toBe('aprovada');
+    expect((await git.tags()).all).toEqual(['requisitos-aprovado-v1']);
+    const [last] = await listStageHistory(deps, 'p1', 'requisitos');
+    expect(last?.message).toBe('requisitos/requisitos.md: muda');
+    expect(last?.approval).toMatchObject({ version: 1, by: 'Marina (Financeiro)' });
+    await expect(approveStage(deps, 'p1', 'requisitos', 'Marina')).rejects.toThrow('já está aprovada (v1)');
+
+    await save('ata/ata.md', '# Ata corrigida');
+    expect(await status('requisitos')).toBe('desatualizada');
+    expect(listProjects(deps)[0]?.stages.find((s) => s.id === 'requisitos')?.status).toBe('desatualizada');
+
+    await save('requisitos/requisitos.md', '# Requisitos novos');
+    expect(await status('requisitos')).toBe('esperando-voce');
+    await approveStage(deps, 'p1', 'requisitos', 'Marina');
+    expect(await status('requisitos')).toBe('aprovada');
+    expect((await git.tags()).all).toEqual(['requisitos-aprovado-v1', 'requisitos-aprovado-v2']);
+
+    // O índice some: a aprovação volta das tags.
+    db.close();
+    db = openDatabase(':memory:');
+    deps.index = new SqliteProjectIndex(db);
+    await rebuildIndex(deps);
+    expect(listProjects(deps)[0]?.stages.find((s) => s.id === 'requisitos')?.status).toBe('aprovada');
   });
 });

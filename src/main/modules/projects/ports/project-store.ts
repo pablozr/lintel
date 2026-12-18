@@ -1,4 +1,5 @@
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
+import type { ApprovalTag } from '../domain/approval';
 import type { ProjectMeta } from '../domain/project';
 
 /** A pasta do projeto com git: a fonte da verdade (ADR-0008). */
@@ -18,4 +19,10 @@ export interface ProjectStore {
   documents(dir: string, folder: string): Promise<StageDocument[]>;
   /** Põe a pasta como estava no commit dado e grava isso num commit novo. */
   restore(dir: string, folder: string, hash: string, message: string): Promise<void>;
+  /** As tags `<etapa>-aprovado-vN` do projeto (ADR-0011). */
+  approvals(dir: string): Promise<ApprovalTag[]>;
+  /** Marca com a tag o último commit que mexeu na pasta. */
+  approve(dir: string, folder: string, tag: string, message: string): Promise<void>;
+  /** Algum commit depois de `hash` mexeu nessas pastas. */
+  changedSince(dir: string, hash: string, folders: readonly string[]): Promise<boolean>;
 }

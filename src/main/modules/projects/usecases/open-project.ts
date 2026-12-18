@@ -1,11 +1,14 @@
 import type { ProjectSummary } from '../../../../shared/contracts';
 import { ProjectNotFound, type Project } from '../domain/project';
 import type { ProjectsDeps } from '../ports';
+import { refreshStageStatuses } from './refresh-stage-statuses';
 import { toSummary } from './to-summary';
 
-/** Relê o `projeto.yaml` (pode ter sido editado fora do app) e atualiza o índice. */
+/** Relê o `projeto.yaml` (pode ter sido editado fora do app) e as aprovações, e atualiza o índice. */
 export async function openProject(deps: ProjectsDeps, id: string): Promise<ProjectSummary> {
-  return toSummary(deps.index.upsert(await loadProject(deps, id)));
+  const project = await loadProject(deps, id);
+  deps.index.upsert(project);
+  return toSummary(await refreshStageStatuses(deps, project));
 }
 
 /** O projeto como está na pasta. Falha se ele não está no índice ou se a pasta sumiu. */

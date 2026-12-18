@@ -5,6 +5,7 @@
 // (gasta a assinatura; fica fora do CI). `npm run smoke -- gravar` grava, derruba no meio e
 // confere a recuperação. `npm run smoke -- janela` confere o layout em 1100×700 e a paleta Ctrl+K.
 // `npm run smoke -- tour` passa pelas telas; com LINTEL_SMOKE_SCREENSHOT=<pasta>, captura cada uma.
+// `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

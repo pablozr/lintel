@@ -1,4 +1,5 @@
 import type { ProjectsDeps } from '../ports';
+import { refreshStageStatuses } from './refresh-stage-statuses';
 
 /**
  * Varre as pastas-raiz conhecidas e põe no índice todo projeto achado.
@@ -12,6 +13,7 @@ export async function rebuildIndex(deps: ProjectsDeps): Promise<number> {
       const meta = await deps.store.read(dir);
       if (!meta) continue;
       deps.index.upsert({ ...meta, dir });
+      await refreshStageStatuses(deps, { ...meta, dir });
       found++;
     }
   }

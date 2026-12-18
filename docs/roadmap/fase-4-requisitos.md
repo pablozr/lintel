@@ -17,8 +17,8 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] Rastreabilidade: clicar na origem de um requisito abre a transcrição e toca o áudio daquele trecho. No PDF, a fala citada aparece sob o requisito.
 - [ ] Chat da etapa: pedir mudanças, e cada versão vira um commit. Mostrar o diff entre versões.
 - [ ] Exportar PDF com `webContents.printToPDF` a partir de um modelo HTML formal (capa, versão, data).
-- [ ] Botão "Marcar como aprovado": quem aprovou (texto livre), a data e uma tag git `requisitos-aprovado-vN`.
-- [ ] Desatualização: se a ata mudar depois dos requisitos aprovados, a etapa fica marcada como "desatualizada".
+- [x] Botão "Marcar como aprovado": quem aprovou (texto livre), a data e uma tag git `requisitos-aprovado-vN`. (Vale para toda etapa: a tag anotada `<etapa>-aprovado-vN` vai no último commit da pasta, com quem aprovou na mensagem e a data da tag. O estado sai das tags, e o índice se reconstrói delas.)
+- [x] Desatualização: se a ata mudar depois dos requisitos aprovados, a etapa fica marcada como "desatualizada". (Qualquer etapa anterior com commit depois da versão aprovada. Se a própria etapa muda, ela volta a esperar aprovação.)
 - [ ] Eval (ADR-0014 e `docs/evals/README.md`): o dataset de 3 reuniões, `npm run eval` para as etapas `ata` e `requisitos` e um relatório em markdown.
 
 ## Fica fora
@@ -32,7 +32,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 ## Pronto quando
 - [ ] Numa reunião real, a ata e os requisitos saem com fonte em todos os itens, e o PDF abre bem formatado.
 - [ ] Todo requisito passa na checagem EARS, tem critério de aceite, e todo tempo de origem existe na transcrição.
-- [ ] Aprovar cria a tag. Editar a ata depois marca os requisitos como desatualizados.
+- [x] Aprovar cria a tag. Editar a ata depois marca os requisitos como desatualizados. (`npm run smoke -- aprovar`: ok, com aprovadaNaTela, tag, trilhoFeito e desatualizadaDepois; também no CI.)
 - [ ] `npm run eval -- --etapa requisitos` roda nos três agentes e o relatório mostra cobertura e invenções por agente.
 - [ ] Os limites mínimos do eval (no `docs/evals/README.md`) são atingidos por pelo menos o agente padrão.
 

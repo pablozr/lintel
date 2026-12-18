@@ -19,7 +19,7 @@ export const smokeOptions: ServicesOptions = {
   diarizer: new FakeDiarizer(),
 };
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -36,6 +36,7 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - tour: passa pelas telas (início, configurações, etapas, paleta, sidebar automática e fixa), confere o
  *   layout documento | conversa (ordem, 400px, Ctrl+\, ícone, arrasto do divisor, 1280 e 1920)
  *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
+ * - aprovar: aprova os requisitos pela tela, confere a tag e, com a ata mudada depois, a etapa desatualizada.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -82,6 +83,8 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         checks['paleta'] = layout.palette;
       } else if (step === 'tour') {
         await tourThroughUi(win, js, services, report, checks);
+      } else if (step === 'aprovar') {
+        await approveThroughUi(js, services, report, checks);
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;
@@ -175,6 +178,37 @@ async function agentThroughUi(
   report['fora'] = outside;
   checks['foraDesfeito'] = !existsSync(join(project.dir, 'fora.md'));
   checks['foraErro'] = outside.errors.at(-1)?.includes('fora.md') ?? false;
+}
+
+/** Requisitos com documento: "Marcar como aprovado", a tag no git e a etapa desatualizada quando a ata muda. */
+async function approveThroughUi(
+  js: <T>(code: string) => Promise<T>,
+  services: Services,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+  if (!project) throw new Error('projeto não criado');
+  const git = new GitRepo(project.dir);
+  const save = async (path: string, text: string) => {
+    writeFileSync(join(project.dir, path), text);
+    await git.commitAll(`${path.split('/')[0]}: muda`);
+  };
+  await save('ata/ata.md', '# Ata\n\nDecidimos o portal.');
+  await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
+
+  const result = await js<{ approved: string; rail: string }>(`(${approveInRenderer})()`);
+  report['aprovar'] = result;
+  checks['aprovadaNaTela'] = result.approved.includes('Aprovada por Marina (Financeiro)');
+  checks['tag'] = (await git.annotatedTags('*')).some((t) => t.name === 'requisitos-aprovado-v1');
+  checks['trilhoFeito'] = result.rail === 'feito';
+
+  // A ata muda depois da aprovação: ao reabrir a etapa, os requisitos ficam desatualizados.
+  await save('ata/ata.md', '# Ata\n\nDecidimos o portal e o app.');
+  const stale = await js<string>(`(${staleInRenderer})()`);
+  report['desatualizadaDepois'] = stale;
+  checks['desatualizadaDepois'] = stale.includes('Uma etapa anterior mudou');
 }
 
 /** Passa pelas telas principais e captura cada uma em LINTEL_SMOKE_SCREENSHOT/tour-<tela>.png. */
@@ -586,6 +620,39 @@ const isolationProbe = `async () => {
     api: typeof window.api,
     version,
   };
+}`;
+
+const approveInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.querySelectorAll('.trilho .passo')[2].click();
+  (await waitFor('[data-testid="approve"]')).click();
+  const input = await waitFor('[data-testid="approver-input"]');
+  input.value = 'Marina (Financeiro)';
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const started = Date.now();
+  let approved = '';
+  while (!approved.includes('Aprovada por') && Date.now() - started < 10000) {
+    await sleep(50);
+    approved = document.querySelector('[data-testid="approval"]')?.textContent?.trim() ?? '';
+  }
+  // Na etapa seguinte, o ponto dos requisitos aparece como feito.
+  document.querySelectorAll('.trilho .passo')[3].click();
+  await sleep(300);
+  const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
+  return { approved, rail };
+}`;
+
+const staleInRenderer = `async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.querySelectorAll('.trilho .passo')[2].click();
+  const started = Date.now();
+  let text = '';
+  while (!text.includes('Uma etapa anterior') && Date.now() - started < 10000) {
+    await sleep(50);
+    text = document.querySelector('[data-testid="approval"]')?.textContent?.trim() ?? '';
+  }
+  return text;
 }`;
 
 /** "Novo projeto" abre o seletor de pasta; no smoke, ele devolve a pasta com o nome do projeto. */

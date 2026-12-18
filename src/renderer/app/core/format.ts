@@ -5,7 +5,13 @@ export const statusLabel: Record<StageStatus, string> = {
   rodando: 'Rodando',
   'esperando-voce': 'Esperando você',
   aprovada: 'Aprovada',
+  desatualizada: 'Desatualizada',
 };
+
+/** Pede uma ação sua: revisar e aprovar, ou atualizar porque uma etapa anterior mudou. */
+export function needsYou(status: StageStatus): boolean {
+  return status === 'esperando-voce' || status === 'desatualizada';
+}
 
 /** A etapa atual é a primeira ainda não aprovada; com todas aprovadas, a última. */
 export function currentStage(stages: StageSummary[]): StageSummary | undefined {
@@ -15,7 +21,7 @@ export function currentStage(stages: StageSummary[]): StageSummary | undefined {
 /** Classe do ponto da etapa no trilho e na sidebar. */
 export function dotClass(stage: StageSummary, stages: StageSummary[]): string {
   if (stage.status === 'aprovada') return 'feito';
-  if (stage.status === 'esperando-voce') return 'esperando';
+  if (needsYou(stage.status)) return 'esperando';
   return currentStage(stages)?.id === stage.id ? 'atual' : '';
 }
 

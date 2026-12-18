@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { StageVersion } from '../../../../shared/contracts';
-import { initialStageStatuses, InvalidProjectName, ProjectNotFound, type ProjectMeta } from '../domain/project';
+import { initialStageStatuses, InvalidProjectName, ProjectNotFound, type ProjectMeta, type StageStatuses } from '../domain/project';
 import type { IndexedProject, ProjectIndex, ProjectsDeps, ProjectStore } from '../ports';
 import { archiveProject } from './archive-project';
 import { createProject } from './create-project';
@@ -43,6 +43,13 @@ class FakeStore implements ProjectStore {
   async restore(dir: string, _folder: string, _hash: string, message: string) {
     this.commit(dir, message);
   }
+  async approvals() {
+    return [];
+  }
+  async approve() {}
+  async changedSince() {
+    return false;
+  }
   private commit(dir: string, message: string) {
     this.dirs.get(dir)!.commits.push({ hash: `h${++this.seq}`.padEnd(8, '0'), date: '2026-12-17', message });
   }
@@ -63,6 +70,11 @@ class FakeIndex implements ProjectIndex {
   }
   count() {
     return this.rows.size;
+  }
+  setStages(id: string, stages: StageStatuses) {
+    const row = { ...this.rows.get(id)!, stages };
+    this.rows.set(id, row);
+    return row;
   }
 }
 

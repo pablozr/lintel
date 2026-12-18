@@ -7,6 +7,7 @@ export const projectsChannels = {
   history: 'projects:history',
   restore: 'projects:restore',
   documents: 'projects:documents',
+  approve: 'projects:approve',
 } as const;
 
 /** As etapas na ordem do fluxo. O id é também o nome da pasta da etapa no projeto. */
@@ -19,7 +20,8 @@ export const STAGES = [
 ] as const;
 
 export type StageId = (typeof STAGES)[number]['id'];
-export type StageStatus = 'nao-iniciada' | 'rodando' | 'esperando-voce' | 'aprovada';
+/** `desatualizada`: aprovada, mas uma etapa anterior mudou depois da versão aprovada (ADR-0005). */
+export type StageStatus = 'nao-iniciada' | 'rodando' | 'esperando-voce' | 'aprovada' | 'desatualizada';
 
 export interface StageSummary {
   id: StageId;
@@ -40,6 +42,16 @@ export interface StageVersion {
   hash: string;
   date: string;
   message: string;
+  /** A versão foi marcada como aprovada (tag `<etapa>-aprovado-vN`, ADR-0011). */
+  approval?: StageApproval;
+}
+
+export interface StageApproval {
+  /** O N da tag `<etapa>-aprovado-vN`. */
+  version: number;
+  /** Quem aprovou, como o usuário escreveu. */
+  by: string;
+  date: string;
 }
 
 /** Um `.md` da pasta da etapa, para o painel do artefato. */
@@ -70,4 +82,6 @@ export interface ProjectsApi {
   history(id: string, stage: StageId): Promise<StageVersion[]>;
   restore(id: string, stage: StageId, hash: string): Promise<StageVersion[]>;
   documents(id: string, stage: StageId): Promise<StageDocument[]>;
+  /** Marca a versão atual da etapa como aprovada por `by` e devolve o projeto com os estados novos. */
+  approve(id: string, stage: StageId, by: string): Promise<ProjectSummary>;
 }

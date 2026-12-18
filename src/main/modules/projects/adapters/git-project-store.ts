@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
 import { GitRepo } from '../../../platform/git';
+import { approverOf, parseApprovalTag, type ApprovalTag } from '../domain/approval';
 import { commitMessage, PROJECT_FOLDERS, type ProjectMeta } from '../domain/project';
 import type { ProjectStore } from '../ports';
 
@@ -103,6 +104,25 @@ export class GitProjectStore implements ProjectStore {
     const git = new GitRepo(dir);
     await git.restorePath(hash, folder);
     await git.commitAll(message);
+  }
+
+  async approvals(dir: string): Promise<ApprovalTag[]> {
+    const tags = await new GitRepo(dir).annotatedTags('*-aprovado-v*');
+    return tags.flatMap((tag) => {
+      const parsed = parseApprovalTag(tag.name);
+      return parsed ? [{ ...parsed, commit: tag.commit, by: approverOf(tag.message), date: tag.date }] : [];
+    });
+  }
+
+  async approve(dir: string, folder: string, tag: string, message: string): Promise<void> {
+    const git = new GitRepo(dir);
+    const commit = await git.lastCommit(folder);
+    if (!commit) throw new Error(`A pasta ${folder} ainda não tem versão para aprovar.`);
+    await git.tag(tag, message, commit);
+  }
+
+  async changedSince(dir: string, hash: string, folders: readonly string[]): Promise<boolean> {
+    return folders.length > 0 && (await new GitRepo(dir).commitsSince(hash, folders)) > 0;
   }
 }
 

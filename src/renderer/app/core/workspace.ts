@@ -35,6 +35,15 @@ export class Workspace {
     });
   }
 
+  /** Relê o projeto sem mudar a tela: o estado das etapas muda com as execuções e aprovações. */
+  async refresh(id: string): Promise<void> {
+    await this.run(async () => this.replace(await this.api.projects.open(id)));
+  }
+
+  async approve(id: string, stage: StageId, by: string): Promise<boolean> {
+    return this.run(async () => this.replace(await this.api.projects.approve(id, stage, by)));
+  }
+
   /**
    * Novo projeto como no T3 Code: o seletor do Windows escolhe (ou cria) a pasta, e ela vira o
    * projeto com o nome dela. Uma pasta que já é projeto do Lintel só volta para a lista.

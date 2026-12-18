@@ -11,4 +11,6 @@ export interface ProjectIndex {
   /** Grava o projeto. As etapas que ainda não existem entram como "não iniciada". */
   upsert(project: Project): IndexedProject;
   count(): number;
+  /** Grava o estado das etapas, calculado das pastas (ADR-0008). */
+  setStages(id: string, stages: StageStatuses): IndexedProject;
 }

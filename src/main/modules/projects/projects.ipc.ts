@@ -1,6 +1,7 @@
 import { projectsChannels, STAGES, type CreateProjectInput, type StageId } from '../../../shared/contracts';
 import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { ProjectsDeps } from './ports';
+import { approveStage } from './usecases/approve-stage';
 import { archiveProject } from './usecases/archive-project';
 import { createProject } from './usecases/create-project';
 import { listProjects } from './usecases/list-projects';
@@ -23,6 +24,9 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   );
   ipc.handle(projectsChannels.documents, (_e, id, stage) =>
     listStageDocuments(deps, expectString(id, 'id'), toStage(stage)),
+  );
+  ipc.handle(projectsChannels.approve, (_e, id, stage, by) =>
+    approveStage(deps, expectString(id, 'id'), toStage(stage), expectString(by, 'quem aprovou')),
   );
   ipc.handle(projectsChannels.restore, (_e, id, stage, hash) =>
     restoreStageVersion(deps, expectString(id, 'id'), toStage(stage), expectString(hash, 'versão')),

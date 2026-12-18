@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { currentStage, statusLabel } from '../core/format';
+import { currentStage, needsYou, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Viewport } from '../core/viewport';
 import { Workspace } from '../core/workspace';
@@ -407,14 +407,14 @@ export class Sidebar {
   /** Aberto agora, esperando você em alguma etapa, todo aprovado ou parado. */
   protected dot(project: ProjectSummary): string {
     if (this.isOpen(project)) return 'atual';
-    if (project.stages.some((s) => s.status === 'esperando-voce')) return 'esperando';
+    if (project.stages.some((s) => needsYou(s.status))) return 'esperando';
     return project.stages.every((s) => s.status === 'aprovada') ? 'feito' : '';
   }
 
   protected stageLabel(project: ProjectSummary): string {
     const stage = currentStage(project.stages);
     if (!stage) return '';
-    return stage.status === 'esperando-voce' ? statusLabel[stage.status] : stage.label;
+    return needsYou(stage.status) ? statusLabel[stage.status] : stage.label;
   }
 }
 

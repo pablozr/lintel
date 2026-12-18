@@ -36,9 +36,35 @@ export class GitRepo {
     return result.commit || null;
   }
 
-  /** Tag anotada, usada para marcar uma aprovação (ADR-0008). */
-  async tag(name: string, message: string): Promise<void> {
-    await this.git.addAnnotatedTag(name, message);
+  /** Tag anotada, usada para marcar uma aprovação (ADR-0008). Sem `ref`, marca o HEAD. */
+  async tag(name: string, message: string, ref?: string): Promise<void> {
+    if (ref) await this.git.raw(['tag', '-a', name, '-m', message, ref]);
+    else await this.git.addAnnotatedTag(name, message);
+  }
+
+  /** Tags anotadas que casam com o padrão, com o commit marcado, a data e a mensagem. */
+  async annotatedTags(pattern: string): Promise<TagInfo[]> {
+    const out = await this.git.raw([
+      'for-each-ref',
+      '--format=%(refname:short)%1f%(*objectname)%1f%(taggerdate:iso-strict)%1f%(contents)%1e',
+      `refs/tags/${pattern}`,
+    ]);
+    return out
+      .split('\x1e')
+      .map((record) => record.replace(/^\n/, '').split('\x1f'))
+      .filter((fields): fields is [string, string, string, string] => fields.length === 4 && !!fields[1])
+      .map(([name, commit, date, message]) => ({ name, commit, date, message }));
+  }
+
+  /** Quantos commits depois de `hash` mexeram nos caminhos. */
+  async commitsSince(hash: string, paths: readonly string[]): Promise<number> {
+    const out = await this.git.raw(['rev-list', '--count', `${hash}..HEAD`, '--', ...paths]);
+    return Number(out.trim()) || 0;
+  }
+
+  /** O último commit que mexeu no caminho, ou null se nenhum mexeu. */
+  async lastCommit(path: string): Promise<string | null> {
+    return (await this.git.raw(['log', '-1', '--format=%H', '--', path])).trim() || null;
   }
 
   async tags(): Promise<string[]> {
@@ -105,6 +131,14 @@ export class GitRepo {
     const out = await this.git.raw(['ls-files', '-z', '--', ...paths]);
     return out.split('\0').filter(Boolean);
   }
+}
+
+export interface TagInfo {
+  name: string;
+  /** O commit para onde a tag aponta. */
+  commit: string;
+  date: string;
+  message: string;
 }
 
 export interface FileChange {

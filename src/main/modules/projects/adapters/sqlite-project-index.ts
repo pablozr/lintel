@@ -1,6 +1,6 @@
 import { STAGES, type StageStatus } from '../../../../shared/contracts';
 import type { Database } from '../../../platform/db';
-import { initialStageStatuses, type Project } from '../domain/project';
+import { initialStageStatuses, type Project, type StageStatuses } from '../domain/project';
 import type { IndexedProject, ProjectIndex } from '../ports';
 
 interface ProjectRow {
@@ -36,6 +36,12 @@ export class SqliteProjectIndex implements ProjectIndex {
     const insertStage = this.db.prepare('INSERT OR IGNORE INTO stages (project_id, stage) VALUES (?, ?)');
     for (const stage of STAGES) insertStage.run(project.id, stage.id);
     return this.get(project.id)!;
+  }
+
+  setStages(id: string, stages: StageStatuses): IndexedProject {
+    const update = this.db.prepare('UPDATE stages SET status = ? WHERE project_id = ? AND stage = ?');
+    for (const stage of STAGES) update.run(stages[stage.id], id, stage.id);
+    return this.get(id)!;
   }
 
   count(): number {

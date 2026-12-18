@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import type { StageId, StageSummary } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
-import { statusLabel } from '../core/format';
+import { needsYou, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
@@ -194,7 +194,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
           <ng-container [ngTemplateOutlet]="acoes" />
         </header>
         @if (viewed(); as s) {
-          <app-stage-chat [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" (finished)="revision.set(revision() + 1)" />
+          <app-stage-chat [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" (finished)="changed(p.id)" />
         }
       </section>
     }
@@ -527,7 +527,7 @@ export class ProjectView {
   protected railClass(stage: StageSummary): string {
     if (stage.id === this.viewed()?.id) return 'vista';
     if (stage.status === 'aprovada') return 'feito';
-    return stage.status === 'esperando-voce' ? 'esperando' : '';
+    return needsYou(stage.status) ? 'esperando' : '';
   }
 
   /**
@@ -638,6 +638,12 @@ export class ProjectView {
     const share = this.conversationWidth() / area;
     this.share.set(share);
     localStorage.setItem(SHARE_KEY, share.toFixed(4));
+  }
+
+  /** Uma execução terminou: o documento e o estado das etapas podem ter mudado. */
+  protected changed(projectId: string): void {
+    this.revision.set(this.revision() + 1);
+    void this.ws.refresh(projectId);
   }
 
   private async checkDocument(projectId: string, stage: StageId): Promise<void> {
