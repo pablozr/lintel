@@ -13,22 +13,22 @@ import { MarkdownView } from './markdown-view';
 /** Abas do painel: a etapa vista e até duas antes dela. */
 const TABS = 3;
 
-/** Painel do artefato à direita: os `.md` da etapa, as reuniões na etapa Reuniões e as versões. */
+/** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
   imports: [MeetingsPanel, MarkdownView, TranscriptView],
   template: `
-    <header class="barra arrastar">
-      <nav class="abas" aria-label="Artefatos">
-        @for (tab of tabs(); track tab.id) {
-          <button [class.ativa]="tab.id === shown()" [attr.aria-pressed]="tab.id === shown()" (click)="shown.set(tab.id)">
-            {{ tab.label }}
-          </button>
-        }
-      </nav>
-    </header>
-
     <div class="rolagem">
+      <div class="folha">
+      @if (tabs().length > 1) {
+        <nav class="abas" aria-label="Documentos das etapas">
+          @for (tab of tabs(); track tab.id) {
+            <button [class.ativa]="tab.id === shown()" [attr.aria-pressed]="tab.id === shown()" (click)="shown.set(tab.id)">
+              {{ tab.label }}
+            </button>
+          }
+        </nav>
+      }
       @if (reading()) {
         <app-transcript-view />
       } @else {
@@ -63,6 +63,7 @@ const TABS = 3;
         </div>
       }
       }
+      </div>
     </div>
 
     <details class="versoes">
@@ -94,22 +95,12 @@ const TABS = 3;
       display: flex;
       flex-direction: column;
       min-height: 0;
-      background: var(--canvas);
-      border-left: 1px solid var(--hair);
-    }
-    .barra {
-      height: 44px;
-      flex: none;
-      display: flex;
-      align-items: center;
-      padding: 0 var(--controles) 0 10px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--hair);
     }
     .abas {
       display: flex;
       gap: 2px;
       min-width: 0;
+      margin-left: -10px;
     }
     .abas button {
       height: 26px;
@@ -132,7 +123,12 @@ const TABS = 3;
     .rolagem {
       flex: 1;
       overflow-y: auto;
-      padding: 22px var(--space-6);
+    }
+    /* Largura de leitura: o documento não estica com a coluna. */
+    .folha {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 28px 40px 40px;
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
@@ -167,7 +163,7 @@ const TABS = 3;
     .versoes {
       flex: none;
       border-top: 1px solid var(--hair);
-      padding: var(--space-2) var(--space-4);
+      padding: var(--space-2) var(--space-6);
     }
     .versoes summary {
       display: flex;

@@ -1,5 +1,18 @@
-import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
-import type { StageSummary } from '../../../shared/contracts';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import type { StageId, StageSummary } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
 import { statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
@@ -8,100 +21,164 @@ import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import { StageChat } from './stage-chat';
 
-const PANEL_KEY = 'lintel.painel';
+const SHARE_KEY = 'lintel.conversa';
+/** A conversa ocupa 44% da área por padrão, nunca menos de 400px; o documento fica com o resto. */
+const DEFAULT_SHARE = 0.44;
+const CONVERSATION_MIN = 400;
+const DOCUMENT_MIN = 360;
+/** Arrastar o divisor até deixar um lado com menos que isto recolhe esse lado. */
+const COLLAPSE_AT = 200;
+/** Passo das setas no divisor focado. */
+const KEY_STEP = 32;
 
-/** Projeto aberto: barra de título com o trilho, a conversa da etapa e o painel do artefato. */
+/** Os dois lados, ou um deles sozinho (o outro vira uma alça fina na borda). */
+type Focus = 'ambos' | 'documento' | 'conversa';
+
+/**
+ * Projeto aberto: o documento da etapa à esquerda e a conversa à direita, com um divisor entre os
+ * dois. Uma etapa sem documento é só conversa; ela se divide quando o primeiro documento chega.
+ */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel],
-  host: { '(document:pointerdown)': 'closeMenu($event)' },
+  imports: [StageChat, ArtifactPanel, NgTemplateOutlet],
+  host: {
+    '(document:pointerdown)': 'closeMenu($event)',
+    '(document:keydown)': 'shortcut($event)',
+    '[class.arrastando]': 'dragging()',
+  },
   template: `
     @if (project(); as p) {
-      <section class="centro">
-        <header class="barra arrastar" [class.sem-painel]="!panelOpen()">
-          @if (renaming()) {
-            <input
-              class="input titulo-input"
-              data-testid="rename-input"
-              [value]="p.name"
-              (keydown.enter)="saveName($any($event.target).value)"
-              (keydown.escape)="renaming.set(false)"
-              (blur)="renaming.set(false)"
-              #nameInput
-            />
-          } @else {
-            <h1 class="titulo" [title]="p.dir" (dblclick)="startRename()">{{ p.name }}</h1>
-          }
-          <nav class="trilho" aria-label="Etapas">
-            @for (stage of p.stages; track stage.id; let first = $first; let i = $index) {
-              @if (!first) {
-                <span class="liga" [class.feita]="p.stages[i - 1]?.status === 'aprovada'"></span>
-              }
-              <button
-                class="passo"
-                [attr.aria-label]="stage.label"
-                [attr.aria-current]="stage.id === viewed()?.id ? 'step' : null"
-                [title]="stage.label + ': ' + statusLabel[stage.status]"
-                (click)="ws.open(p.id, stage.id)"
-              >
-                <span class="n" [class]="railClass(stage)"></span>
-              </button>
+      <ng-template #identidade>
+        @if (renaming()) {
+          <input
+            class="input titulo-input"
+            data-testid="rename-input"
+            [value]="p.name"
+            (keydown.enter)="saveName($any($event.target).value)"
+            (keydown.escape)="renaming.set(false)"
+            (blur)="renaming.set(false)"
+            #nameInput
+          />
+        } @else {
+          <h1 class="titulo" [title]="p.dir" (dblclick)="startRename()">{{ p.name }}</h1>
+        }
+        <nav class="trilho" aria-label="Etapas">
+          @for (stage of p.stages; track stage.id; let first = $first; let i = $index) {
+            @if (!first) {
+              <span class="liga" [class.feita]="p.stages[i - 1]?.status === 'aprovada'"></span>
             }
-          </nav>
-          @if (viewed(); as s) {
-            <span class="etapa"><b>{{ s.label }}</b><span>{{ viewedIndex() }}/{{ p.stages.length }}</span></span>
-          }
-          <span class="espaco"></span>
-          @if (recording()) {
-            <button class="ao-vivo" data-testid="rec-titlebar" title="Voltar para a gravação" (click)="openRecording()">
-              <span class="onda" aria-hidden="true">
-                @for (bar of rec.wave(); track $index) {
-                  <i [style.height.%]="25 + bar * 0.75"></i>
-                }
-              </span>
-              {{ clock(rec.elapsed()) }}
+            <button
+              class="passo"
+              [attr.aria-label]="stage.label"
+              [attr.aria-current]="stage.id === viewed()?.id ? 'step' : null"
+              [title]="stage.label + ': ' + statusLabel[stage.status]"
+              (click)="ws.open(p.id, stage.id)"
+            >
+              <span class="n" [class]="railClass(stage)"></span>
             </button>
           }
-          @if (p.archived) {
-            <span class="caption">Arquivado</span>
-          } @else {
-            <div class="menu-host">
-              <button
-                class="btn btn-ghost icone"
-                title="Mais ações"
-                aria-label="Mais ações"
-                [attr.aria-expanded]="menuOpen()"
-                (click)="menuOpen.set(!menuOpen())"
-              >
-                <svg viewBox="0 0 24 24"><path [attr.d]="icons.more" /></svg>
-              </button>
-              @if (menuOpen()) {
-                <div class="menu" role="menu">
-                  <button role="menuitem" (click)="startRename()">Renomear</button>
-                  <button role="menuitem" (click)="archive()">Arquivar</button>
-                </div>
-              }
-            </div>
-          }
-          <button
-            class="btn btn-ghost icone"
-            data-testid="toggle-panel"
-            [title]="panelOpen() ? 'Fechar o painel' : 'Abrir o painel'"
-            [attr.aria-pressed]="panelOpen()"
-            (click)="togglePanel()"
-          >
-            <svg viewBox="0 0 24 24"><path [attr.d]="icons.panel" /></svg>
-          </button>
-        </header>
+        </nav>
+        @if (viewed(); as s) {
+          <span class="etapa"><b>{{ s.label }}</b><span>{{ viewedIndex() }}/{{ p.stages.length }}</span></span>
+        }
+      </ng-template>
 
+      <ng-template #acoes>
+        <span class="espaco"></span>
+        @if (recording()) {
+          <button class="ao-vivo" data-testid="rec-titlebar" title="Voltar para a gravação" (click)="openRecording()">
+            <span class="onda" aria-hidden="true">
+              @for (bar of rec.wave(); track $index) {
+                <i [style.height.%]="25 + bar * 0.75"></i>
+              }
+            </span>
+            {{ clock(rec.elapsed()) }}
+          </button>
+        }
+        @if (p.archived) {
+          <span class="caption">Arquivado</span>
+        } @else {
+          <div class="menu-host">
+            <button
+              class="btn btn-ghost icone"
+              title="Mais ações"
+              aria-label="Mais ações"
+              [attr.aria-expanded]="menuOpen()"
+              (click)="menuOpen.set(!menuOpen())"
+            >
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.more" /></svg>
+            </button>
+            @if (menuOpen()) {
+              <div class="menu" role="menu">
+                <button role="menuitem" (click)="startRename()">Renomear</button>
+                <button role="menuitem" (click)="archive()">Arquivar</button>
+              </div>
+            }
+          </div>
+        }
+        <button
+          class="btn btn-ghost icone painel-btn"
+          data-testid="toggle-conversation"
+          [title]="toggleTitle()"
+          [attr.aria-label]="toggleTitle()"
+          [attr.aria-pressed]="conversationShown()"
+          [disabled]="!split()"
+          (click)="toggleConversation()"
+        >
+          <svg viewBox="0 0 24 24">
+            @if (conversationShown()) {
+              <path class="faixa" [attr.d]="icons.panelPane" />
+            }
+            <path [attr.d]="icons.panel" />
+          </svg>
+        </button>
+      </ng-template>
+
+      @if (split()) {
+        <section class="documento" data-testid="document-column" [class.fora]="focus() === 'conversa'">
+          <header class="barra arrastar" [class.ultima]="focus() === 'documento'">
+            <ng-container [ngTemplateOutlet]="identidade" />
+            @if (focus() === 'documento') {
+              <ng-container [ngTemplateOutlet]="acoes" />
+            }
+          </header>
+          @if (viewed(); as s) {
+            <app-artifact-panel [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" />
+          }
+        </section>
+        <div
+          class="divisor"
+          data-testid="divider"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label="Divisor entre o documento e a conversa"
+          [attr.aria-valuenow]="focus() === 'ambos' ? conversationWidth() : null"
+          [class.recolhido]="focus() !== 'ambos'"
+          [title]="dividerTitle()"
+          (pointerdown)="startDrag($event)"
+          (dblclick)="resetWidth()"
+          (keydown)="nudge($event)"
+        ></div>
+      }
+
+      <section
+        class="conversa"
+        data-testid="conversation-column"
+        [class.fora]="split() && focus() === 'documento'"
+        [class.lado]="split() && focus() === 'ambos'"
+        [style.width.px]="split() && focus() === 'ambos' ? conversationWidth() : null"
+      >
+        <header class="barra arrastar ultima">
+          @if (!split() || focus() === 'conversa') {
+            <ng-container [ngTemplateOutlet]="identidade" />
+          }
+          <ng-container [ngTemplateOutlet]="acoes" />
+        </header>
         @if (viewed(); as s) {
           <app-stage-chat [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" (finished)="revision.set(revision() + 1)" />
         }
       </section>
-
-      @if (panelOpen() && viewed(); as s) {
-        <app-artifact-panel class="painel" [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" />
-      }
     }
   `,
   styles: `
@@ -110,13 +187,28 @@ const PANEL_KEY = 'lintel.painel';
       flex: 1;
       min-width: 0;
       min-height: 0;
+      background: var(--surface);
     }
-    .centro {
+    :host(.arrastando) {
+      cursor: col-resize;
+      user-select: none;
+    }
+    .documento,
+    .conversa {
       display: flex;
       flex-direction: column;
       flex: 1;
       min-width: 0;
-      background: var(--surface);
+    }
+    .conversa.lado {
+      flex: none;
+    }
+    .fora {
+      display: none;
+    }
+    app-artifact-panel {
+      flex: 1;
+      min-height: 0;
     }
     .barra {
       height: 44px;
@@ -127,8 +219,63 @@ const PANEL_KEY = 'lintel.painel';
       padding: 0 var(--space-3) 0 20px;
       border-bottom: 1px solid var(--hair);
     }
-    .barra.sem-painel {
+    /* A barra da última coluna visível fica embaixo dos controles do Windows. */
+    .barra.ultima {
       padding-right: calc(var(--controles) + var(--space-2));
+    }
+    /* Um filete de 1px, com 9px de pega; recolhido, vira uma alça fina na borda que traz o lado de volta. */
+    .divisor {
+      position: relative;
+      z-index: 2;
+      flex: none;
+      width: 1px;
+      background: var(--hair);
+      outline-offset: -1px;
+    }
+    .divisor::before {
+      content: '';
+      position: absolute;
+      top: 44px;
+      bottom: 0;
+      left: -4px;
+      right: -4px;
+      cursor: col-resize;
+    }
+    .divisor:hover,
+    :host(.arrastando) .divisor {
+      background: var(--border-strong);
+    }
+    .divisor.recolhido {
+      width: 8px;
+      background: var(--canvas);
+      box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);
+    }
+    .divisor.recolhido::before {
+      left: 0;
+      right: 0;
+      cursor: pointer;
+    }
+    .divisor.recolhido::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 2px;
+      width: 4px;
+      height: 32px;
+      margin-top: -16px;
+      border-radius: 2px;
+      background: var(--border-strong);
+      opacity: 0.6;
+    }
+    .divisor.recolhido:hover {
+      background: var(--hover);
+    }
+    .painel-btn[aria-pressed='true'] {
+      color: var(--text);
+    }
+    .painel-btn .faixa {
+      fill: currentColor;
+      stroke: none;
     }
     .titulo {
       margin: 0;
@@ -269,26 +416,29 @@ const PANEL_KEY = 'lintel.painel';
     .menu button:hover {
       background: var(--hover);
     }
-    .painel {
-      width: clamp(372px, 32vw, 560px);
-      flex: none;
-    }
   `,
 })
 export class ProjectView {
   protected readonly ws = inject(Workspace);
   protected readonly rec = inject(Recorder);
+  private readonly api = inject(LINTEL_API);
   private readonly nav = inject(MeetingNav);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = icons;
   protected readonly statusLabel = statusLabel;
   protected readonly clock = clock;
 
   protected readonly renaming = signal(false);
   protected readonly menuOpen = signal(false);
-  protected readonly panelOpen = signal(localStorage.getItem(PANEL_KEY) !== 'fechado');
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+
+  protected readonly focus = signal<Focus>('ambos');
+  /** Fração da área que a conversa ocupa, lembrada entre sessões. */
+  private readonly share = signal(readShare());
+  private readonly areaWidth = signal(0);
+  protected readonly dragging = signal(false);
 
   protected readonly project = this.ws.openProject;
   protected readonly viewed = computed(() => {
@@ -301,12 +451,52 @@ export class ProjectView {
   });
   protected readonly recording = computed(() => this.rec.state() === 'gravando' || this.rec.state() === 'parando');
 
+  /** `projeto/etapa` que já mostraram documento nesta sessão: a divisão, uma vez feita, fica. */
+  private readonly withDocument = signal<ReadonlyMap<string, boolean>>(new Map());
+  private readonly key = computed(() => `${this.project()?.id}/${this.viewed()?.id}`);
+  /**
+   * Documento e conversa lado a lado. A Reunião sempre (o painel dela grava); as outras etapas
+   * quando têm documento ou quando pediram um trecho de reunião. Enquanto a etapa nova carrega,
+   * fica o que estava, para a troca de etapa não piscar.
+   */
+  protected readonly split = linkedSignal<{ forced: boolean; known: boolean | undefined }, boolean>({
+    source: () => ({
+      forced: this.viewed()?.id === 'reunioes' || this.nav.reading()?.projectId === this.project()?.id,
+      known: this.withDocument().get(this.key()),
+    }),
+    computation: (s, previous) => s.forced || (s.known ?? previous?.value ?? false),
+  });
+  protected readonly conversationShown = computed(() => !this.split() || this.focus() !== 'documento');
+  protected readonly conversationWidth = computed(() => {
+    const area = this.areaWidth();
+    return Math.round(Math.max(CONVERSATION_MIN, Math.min(this.share() * area, area - DOCUMENT_MIN)));
+  });
+  protected readonly toggleTitle = computed(() => {
+    if (!this.split()) return 'A etapa ainda não tem documento: a conversa ocupa a tela';
+    return this.conversationShown() ? 'Esconder conversa (Ctrl+\\)' : 'Mostrar conversa (Ctrl+\\)';
+  });
+  protected readonly dividerTitle = computed(() => {
+    if (this.focus() === 'documento') return 'Mostrar conversa';
+    if (this.focus() === 'conversa') return 'Mostrar documento';
+    return 'Arraste para ajustar; duplo clique volta ao padrão';
+  });
+
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
-    // Pediram um trecho de reunião: o painel fechado abre para mostrar a transcrição.
+    // Pediram um trecho de reunião: o documento escondido volta para mostrar a transcrição.
     effect(() => {
-      if (this.nav.reading() && !untracked(this.panelOpen)) untracked(() => this.togglePanel());
+      if (this.nav.reading() && untracked(this.focus) === 'conversa') this.focus.set('ambos');
     });
+    // A etapa tem documento? Relê ao trocar de etapa e quando uma execução termina, nunca no meio dela.
+    effect(() => {
+      const projectId = this.project()?.id;
+      const stage = this.viewed()?.id;
+      this.revision();
+      if (projectId && stage) untracked(() => void this.checkDocument(projectId, stage));
+    });
+    const observer = new ResizeObserver(([entry]) => this.areaWidth.set(entry?.contentRect.width ?? 0));
+    observer.observe(this.host.nativeElement);
+    inject(DestroyRef).onDestroy(() => observer.disconnect());
   }
 
   /** A vista agora, feita, esperando você ou ainda por fazer. */
@@ -316,16 +506,76 @@ export class ProjectView {
     return stage.status === 'esperando-voce' ? 'esperando' : '';
   }
 
-  protected togglePanel(): void {
-    const open = !this.panelOpen();
-    this.panelOpen.set(open);
-    localStorage.setItem(PANEL_KEY, open ? 'aberto' : 'fechado');
+  /** O ícone da barra e o Ctrl+\: a conversa some e o documento fica sozinho, ou volta. */
+  protected toggleConversation(): void {
+    if (!this.split()) return;
+    this.focus.set(this.conversationShown() ? 'documento' : 'ambos');
+  }
+
+  protected shortcut(event: KeyboardEvent): void {
+    const backslash = event.code === 'Backslash' || event.code === 'IntlBackslash' || event.key === '\\';
+    if (!event.ctrlKey || event.shiftKey || event.altKey || !backslash) return;
+    event.preventDefault();
+    this.toggleConversation();
+  }
+
+  /** Arrastar ajusta a largura; até a borda recolhe aquele lado. Um clique na alça recolhida traz o lado de volta. */
+  protected startDrag(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
+    const box = this.host.nativeElement.getBoundingClientRect();
+    const startX = event.clientX;
+    let moved = false;
+    const move = (e: PointerEvent) => {
+      if (!moved && Math.abs(e.clientX - startX) < 3) return;
+      moved = true;
+      this.dragging.set(true);
+      const conversation = box.right - e.clientX;
+      if (e.clientX - box.left < COLLAPSE_AT) this.focus.set('conversa');
+      else if (conversation < COLLAPSE_AT) this.focus.set('documento');
+      else {
+        this.focus.set('ambos');
+        this.share.set(conversation / box.width);
+      }
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      this.dragging.set(false);
+      if (moved) this.saveShare();
+      else if (this.focus() !== 'ambos') this.focus.set('ambos');
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  }
+
+  protected resetWidth(): void {
+    this.focus.set('ambos');
+    this.share.set(DEFAULT_SHARE);
+    localStorage.removeItem(SHARE_KEY);
+  }
+
+  /** Setas no divisor focado: a conversa cresce para a esquerda e encolhe para a direita. */
+  protected nudge(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && this.focus() !== 'ambos') {
+      this.focus.set('ambos');
+      return;
+    }
+    const step = event.key === 'ArrowLeft' ? KEY_STEP : event.key === 'ArrowRight' ? -KEY_STEP : 0;
+    if (!step || this.focus() !== 'ambos' || !this.areaWidth()) return;
+    event.preventDefault();
+    this.share.set((this.conversationWidth() + step) / this.areaWidth());
+    this.saveShare();
   }
 
   protected openRecording(): void {
     const id = this.rec.projectId();
     if (!id) return;
-    if (!this.panelOpen()) this.togglePanel();
+    if (this.focus() === 'conversa') this.focus.set('ambos');
     void this.ws.open(id, 'reunioes');
   }
 
@@ -349,4 +599,27 @@ export class ProjectView {
     if (project && confirm(`Arquivar "${project.name}"? A pasta e o histórico continuam no disco.`))
       await this.ws.archive(project.id);
   }
+
+  /** Guarda a largura que ficou na tela (já com os mínimos), não a do ponteiro. */
+  private saveShare(): void {
+    const area = this.areaWidth();
+    if (!area) return;
+    const share = this.conversationWidth() / area;
+    this.share.set(share);
+    localStorage.setItem(SHARE_KEY, share.toFixed(4));
+  }
+
+  private async checkDocument(projectId: string, stage: StageId): Promise<void> {
+    const key = `${projectId}/${stage}`;
+    if (this.withDocument().get(key)) return;
+    await this.ws.run(async () => {
+      const has = (await this.api.projects.documents(projectId, stage)).length > 0;
+      this.withDocument.update((known) => new Map(known).set(key, has));
+    });
+  }
+}
+
+function readShare(): number {
+  const saved = Number(localStorage.getItem(SHARE_KEY));
+  return saved > 0 && saved < 1 ? saved : DEFAULT_SHARE;
 }

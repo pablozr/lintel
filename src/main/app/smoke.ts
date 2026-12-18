@@ -33,7 +33,8 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  *   notas e o commit sem áudio;
  * - gravar-queda: começa outra gravação e sai no meio, como numa queda;
  * - gravar-reabrir: a gravação derrubada volta como interrompida, com o áudio até a queda;
- * - tour: passa pelas telas (início, configurações, etapas, paleta, sidebar recolhida)
+ * - tour: passa pelas telas (início, configurações, etapas, paleta, sidebar automática e fixa), confere o
+ *   layout documento | conversa (ordem, 400px, Ctrl+\, ícone, arrasto do divisor, 1280 e 1920)
  *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
@@ -254,8 +255,19 @@ async function tourThroughUi(
   writeFileSync(join(project.dir, 'requisitos', 'requisitos.md'), SAMPLE_REQUIREMENTS);
   await js(`document.querySelectorAll('.trilho .passo')[2].click()`);
   await shot('requisitos');
+  // Com documento: ele à esquerda, a conversa à direita com 400px ou mais, e a sidebar recolhida sozinha em 1280.
+  const layout = () => js<SplitLayout>(`(${splitLayout})()`);
+  report['layout1280'] = await layout();
+  checks['documentoAEsquerda'] = isSideBySide(report['layout1280'] as SplitLayout);
+  checks['sidebarAuto1280'] = (report['layout1280'] as SplitLayout).sidebar <= 60;
   // Vazia, a conversa põe o composer no meio; com mensagem, ele fica no rodapé.
   checks['composerNoMeio'] = await js<boolean>(`document.querySelector('app-stage-chat').classList.contains('inicio')`);
+  await layoutGestures(win, js, report, checks, shot);
+  win.setContentSize(1920, 1080);
+  await shot('requisitos-1920');
+  report['layout1920'] = await layout();
+  checks['lado1920'] = isSideBySide(report['layout1920'] as SplitLayout) && (report['layout1920'] as SplitLayout).sidebar >= 240;
+  win.setContentSize(1280, 800);
   const base = { model: null, runId: null, tools: [], files: [], diff: null, commit: null, thinking: null };
   services.workflow.chat.addMessage(project.id, 'ata', { ...base, role: 'voce', provider: 'claude', text: 'Gere a ata da última reunião' });
   services.workflow.chat.addMessage(project.id, 'ata', {
@@ -266,6 +278,10 @@ async function tourThroughUi(
   });
   await js(`document.querySelectorAll('.trilho .passo')[1].click()`);
   await shot('conversa');
+  // A Ata ainda não tem documento: só a conversa, na área toda, e o ícone desligado.
+  report['layoutSemDocumento'] = await layout();
+  checks['soConversa'] =
+    !(report['layoutSemDocumento'] as SplitLayout).document && (report['layoutSemDocumento'] as SplitLayout).toggleDisabled;
   checks['composerNoRodape'] = await js<boolean>(`(() => {
     const chat = document.querySelector('app-stage-chat');
     const composer = chat.querySelector('.composer').getBoundingClientRect();
@@ -274,11 +290,115 @@ async function tourThroughUi(
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
   await shot('paleta');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
+  await js(`document.querySelectorAll('.trilho .passo')[2].click()`);
   win.setContentSize(1100, 700);
-  await shot('recolhida');
-  await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
   await shot('minima');
+  // Fixa aberta pelo botão, mesmo abaixo de 1440px; o segundo clique volta ao automático.
+  await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
+  await shot('sidebar-fixa');
+  checks['sidebarFixa'] = (await layout()).sidebar >= 240;
+  await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  checks['sidebarVoltaAuto'] = (await layout()).sidebar <= 60;
+}
+
+interface SplitLayout {
+  document: { left: number; right: number } | null;
+  conversation: { left: number; right: number; width: number } | null;
+  sidebar: number;
+  divider: { x: number; y: number } | null;
+  toggleDisabled: boolean;
+  togglePressed: string | null;
+  saved: string | null;
+  viewport: number;
+}
+
+/** Colunas na tela: o que está escondido (display: none) volta como null. */
+const splitLayout = `() => {
+  const box = (sel) => {
+    const el = document.querySelector(sel);
+    if (!el || !el.offsetWidth) return null;
+    const r = el.getBoundingClientRect();
+    return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+  };
+  const divider = document.querySelector('[data-testid="divider"]')?.getBoundingClientRect();
+  const toggle = document.querySelector('[data-testid="toggle-conversation"]');
+  return {
+    document: box('[data-testid="document-column"]'),
+    conversation: box('[data-testid="conversation-column"]'),
+    sidebar: Math.round(document.querySelector('app-sidebar').getBoundingClientRect().width),
+    divider: divider ? { x: Math.round(divider.left + divider.width / 2), y: Math.round(divider.top + divider.height / 2) } : null,
+    toggleDisabled: !!toggle?.disabled,
+    togglePressed: toggle?.getAttribute('aria-pressed') ?? null,
+    saved: localStorage.getItem('lintel.conversa'),
+    viewport: innerWidth,
+  };
+}`;
+
+function isSideBySide(layout: SplitLayout): boolean {
+  return !!layout.document && !!layout.conversation && layout.document.right <= layout.conversation.left && layout.conversation.width >= 400;
+}
+
+/**
+ * O ícone e o Ctrl+\ escondem e mostram a conversa; arrastar o divisor (eventos de mouse de
+ * verdade) até a borda recolhe a conversa, e um clique na alça traz de volta.
+ */
+async function layoutGestures(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+  shot: (name: string) => Promise<void>,
+): Promise<void> {
+  const layout = () => js<SplitLayout>(`(${splitLayout})()`);
+  const wait = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms));
+  const backslash = `document.dispatchEvent(new KeyboardEvent('keydown', { key: '\\\\', code: 'Backslash', ctrlKey: true, bubbles: true }))`;
+
+  await js(backslash);
+  await wait();
+  const hidden = await layout();
+  await shot('so-documento');
+  checks['atalhoEsconde'] = !hidden.conversation && !!hidden.document && hidden.togglePressed === 'false';
+  await js(backslash);
+  await wait();
+  checks['atalhoMostra'] = isSideBySide(await layout());
+
+  await js(`document.querySelector('[data-testid="toggle-conversation"]').click()`);
+  await wait();
+  checks['iconeEsconde'] = !(await layout()).conversation;
+  await js(`document.querySelector('[data-testid="toggle-conversation"]').click()`);
+  await wait();
+  const shown = await layout();
+  checks['iconeMostra'] = isSideBySide(shown) && shown.togglePressed === 'true';
+
+  const drag = async (from: { x: number; y: number }, toX: number) => {
+    win.webContents.sendInputEvent({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
+    for (let i = 1; i <= 6; i++)
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(from.x + ((toX - from.x) * i) / 6), y: from.y, modifiers: ['leftbuttondown'] });
+    win.webContents.sendInputEvent({ type: 'mouseUp', x: toX, y: from.y, button: 'left', clickCount: 1 });
+    await wait();
+  };
+  if (!shown.divider) throw new Error('sem divisor');
+  await drag(shown.divider, shown.divider.x - 120);
+  const wider = await layout();
+  report['arrasto'] = { antes: shown.conversation?.width, depois: wider.conversation?.width, salvo: wider.saved };
+  checks['arrastoAlarga'] = (wider.conversation?.width ?? 0) - (shown.conversation?.width ?? 0) > 100 && !!wider.saved;
+  const [width] = win.getContentSize();
+  await drag(wider.divider ?? shown.divider, (width ?? 1280) - 40);
+  const collapsed = await layout();
+  await shot('conversa-recolhida');
+  checks['arrastoRecolhe'] = !collapsed.conversation && !!collapsed.divider;
+  if (collapsed.divider) {
+    win.webContents.sendInputEvent({ type: 'mouseDown', x: collapsed.divider.x, y: collapsed.divider.y, button: 'left', clickCount: 1 });
+    win.webContents.sendInputEvent({ type: 'mouseUp', x: collapsed.divider.x, y: collapsed.divider.y, button: 'left', clickCount: 1 });
+    await wait();
+  }
+  checks['alcaTraz'] = isSideBySide(await layout());
+  // Duplo clique volta aos 44%.
+  await js(`document.querySelector('[data-testid="divider"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+  await wait();
+  const reset = await layout();
+  checks['duploCliquePadrao'] = !reset.saved;
 }
 
 const SAMPLE_REQUIREMENTS = `# Agenda online
@@ -424,8 +544,12 @@ const waitForInRenderer = `
 `;
 
 const isolationProbe = `async () => {
-  const waitFor = ${waitForInRenderer};
-  const version = await waitFor('[data-testid="app-version"]').then((el) => el.textContent.trim(), () => null);
+  // Na sidebar: no rodapé quando aberta e no atributo sempre (recolhida, ela não mostra a versão).
+  let version = null;
+  for (let i = 0; i < 200 && !version; i++) {
+    version = document.querySelector('app-sidebar')?.dataset.version || null;
+    if (!version) await new Promise((r) => setTimeout(r, 50));
+  }
   return {
     require: typeof require,
     process: typeof process,
@@ -440,7 +564,8 @@ const createThroughUi = `async (name) => {
   const waitFor = ${waitForInRenderer};
   (await waitFor('[data-testid="new-project"]')).click();
   await waitFor('[data-testid="stage-version"]');
-  const names = [...document.querySelectorAll('app-sidebar .projeto')].map((el) => el.textContent);
+  // Recolhida, a sidebar mostra só a inicial; o nome fica no title.
+  const names = [...document.querySelectorAll('app-sidebar .projeto')].map((el) => el.textContent + ' ' + el.title);
   if (!names.some((text) => text.includes(name))) throw new Error('o projeto não apareceu na sidebar: ' + names);
 }`;
 
@@ -646,7 +771,15 @@ const meetingItems = `async () => {
 /** Colunas e barras que não podem estourar na largura; abre a paleta pelo atalho. */
 const layoutAtMinimum = `async () => {
   await new Promise((r) => setTimeout(r, 300));
-  const boxes = ['html', 'app-sidebar', '.centro', 'app-artifact-panel', '.centro .barra', 'app-artifact-panel .barra', '.composer'];
+  const boxes = [
+    'html',
+    'app-sidebar',
+    '[data-testid="document-column"]',
+    '[data-testid="conversation-column"]',
+    '.documento .barra',
+    '.conversa .barra',
+    '.composer',
+  ];
   const overflow = boxes.filter((sel) => {
     const el = document.querySelector(sel);
     return !el || el.scrollWidth > el.clientWidth + 1;
@@ -659,5 +792,6 @@ const layoutAtMinimum = `async () => {
 const sidebarProjects = `async () => {
   const waitFor = ${waitForInRenderer};
   await waitFor('app-sidebar .projeto');
-  return [...document.querySelectorAll('app-sidebar .projeto .nome')].map((el) => el.textContent.trim());
+  // O title ("nome · pasta") existe com a sidebar aberta ou recolhida.
+  return [...document.querySelectorAll('app-sidebar .projeto')].map((el) => el.title.split(' · ')[0]);
 }`;
