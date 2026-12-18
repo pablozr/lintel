@@ -8,6 +8,7 @@ export const projectsChannels = {
   restore: 'projects:restore',
   documents: 'projects:documents',
   approve: 'projects:approve',
+  diff: 'projects:diff',
 } as const;
 
 /** As etapas na ordem do fluxo. O id é também o nome da pasta da etapa no projeto. */
@@ -84,4 +85,20 @@ export interface ProjectsApi {
   documents(id: string, stage: StageId): Promise<StageDocument[]>;
   /** Marca a versão atual da etapa como aprovada por `by` e devolve o projeto com os estados novos. */
   approve(id: string, stage: StageId, by: string): Promise<ProjectSummary>;
+  /** O que a versão `hash` mudou nos documentos da etapa, comparada com a versão anterior dela. */
+  diff(id: string, stage: StageId, hash: string): Promise<DiffFile[]>;
+}
+
+/** Um documento mudado numa versão, com o caminho relativo à pasta da etapa. */
+export interface DiffFile {
+  path: string;
+  /** `novo` e `apagado` quando o arquivo entrou ou saiu inteiro. */
+  change: 'novo' | 'mudou' | 'apagado';
+  lines: DiffLine[];
+}
+
+/** `salto` marca o trecho sem mudança que ficou de fora entre dois blocos. */
+export interface DiffLine {
+  kind: 'entrou' | 'saiu' | 'igual' | 'salto';
+  text: string;
 }

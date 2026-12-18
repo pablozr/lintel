@@ -9,6 +9,9 @@ export interface CommitInfo {
 /** Identidade usada quando o usuário não configurou `user.name` e `user.email` no git. */
 const fallbackIdentity = { name: 'Lintel', email: 'lintel@localhost' };
 
+/** O hash da árvore vazia do git, base do diff da primeira versão. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
 /** O git do sistema (ADR-0008). Cada instância trabalha numa pasta de projeto. */
 export class GitRepo {
   private readonly git: SimpleGit;
@@ -124,6 +127,14 @@ export class GitRepo {
     if (!staged.trim()) return null;
     const result = await this.git.commit(message);
     return result.commit || null;
+  }
+
+  /**
+   * Diff unificado entre dois commits, nos caminhos dados (aceita pathspec `:(glob)`). Sem `from`,
+   * compara com a árvore vazia: tudo do `to` aparece como entrado.
+   */
+  async diff(from: string | null, to: string, paths: readonly string[]): Promise<string> {
+    return this.git.raw(['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-renames', '--unified=3', from ?? EMPTY_TREE, to, '--', ...paths]);
   }
 
   /** Arquivos versionados dentro dos caminhos dados. */

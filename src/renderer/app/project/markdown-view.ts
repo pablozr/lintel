@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { icons } from '../core/icons';
-import { meetingBefore } from '../core/format';
+import { humanizeMeetingIds, meetingBefore } from '../core/format';
 import type { Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
@@ -31,16 +31,16 @@ export interface TimeRef {
             }
           }
           @case ('strong') {
-            <strong>{{ part.text }}</strong>
+            <strong>{{ human(part.text) }}</strong>
           }
           @case ('em') {
-            <em>{{ part.text }}</em>
+            <em>{{ human(part.text) }}</em>
           }
           @case ('mark') {
-            <span class="nota" title="Das suas notas">{{ part.text }}</span>
+            <span class="nota" title="Das suas notas">{{ human(part.text) }}</span>
           }
           @default {
-            {{ part.text }}
+            {{ human(part.text) }}
           }
         }
       }
@@ -185,6 +185,8 @@ export interface TimeRef {
 export class MarkdownView {
   protected readonly icons = icons;
   protected readonly meetingBefore = meetingBefore;
+  /** O id da reunião no texto (`2026-12-17-1430`) aparece como no resto do app: "reunião de ontem, 14:30". */
+  protected readonly human = (text: string) => humanizeMeetingIds(text);
   readonly blocks = input.required<Block[]>();
   /**
    * Os tempos em código (`12:34`) viram botão: as notas de uma reunião e a origem de um requisito

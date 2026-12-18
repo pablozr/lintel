@@ -19,6 +19,8 @@ export interface ProjectStore {
   documents(dir: string, folder: string): Promise<StageDocument[]>;
   /** Põe a pasta como estava no commit dado e grava isso num commit novo. */
   restore(dir: string, folder: string, hash: string, message: string): Promise<void>;
+  /** O diff unificado dos `.md` da pasta entre dois commits; `from` null compara com o vazio. */
+  diff(dir: string, folder: string, from: string | null, to: string): Promise<string>;
   /** As tags `<etapa>-aprovado-vN` do projeto (ADR-0011). */
   approvals(dir: string): Promise<ApprovalTag[]>;
   /** Marca com a tag o último commit que mexeu na pasta. */

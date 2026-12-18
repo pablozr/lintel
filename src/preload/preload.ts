@@ -26,6 +26,7 @@ const api: LintelApi = {
     documents: (id, stage) => ipcRenderer.invoke(projectsChannels.documents, id, stage),
     restore: (id, stage, hash) => ipcRenderer.invoke(projectsChannels.restore, id, stage, hash),
     approve: (id, stage, by) => ipcRenderer.invoke(projectsChannels.approve, id, stage, by),
+    diff: (id, stage, hash) => ipcRenderer.invoke(projectsChannels.diff, id, stage, hash),
   },
   settings: {
     get: () => ipcRenderer.invoke(settingsChannels.get),

@@ -4,6 +4,7 @@ import type { ProjectsDeps } from './ports';
 import { approveStage } from './usecases/approve-stage';
 import { archiveProject } from './usecases/archive-project';
 import { createProject } from './usecases/create-project';
+import { diffStageVersion } from './usecases/diff-stage-version';
 import { listProjects } from './usecases/list-projects';
 import { listStageDocuments } from './usecases/list-stage-documents';
 import { listStageHistory } from './usecases/list-stage-history';
@@ -27,6 +28,9 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   );
   ipc.handle(projectsChannels.approve, (_e, id, stage, by) =>
     approveStage(deps, expectString(id, 'id'), toStage(stage), expectString(by, 'quem aprovou')),
+  );
+  ipc.handle(projectsChannels.diff, (_e, id, stage, hash) =>
+    diffStageVersion(deps, expectString(id, 'id'), toStage(stage), expectString(hash, 'versão')),
   );
   ipc.handle(projectsChannels.restore, (_e, id, stage, hash) =>
     restoreStageVersion(deps, expectString(id, 'id'), toStage(stage), expectString(hash, 'versão')),

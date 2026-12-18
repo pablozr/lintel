@@ -1,5 +1,5 @@
 import { Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
-import type { StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
+import type { DiffFile, StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
@@ -9,6 +9,7 @@ import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
 import { MarkdownView, type TimeRef } from './markdown-view';
+import { VersionDiff } from './version-diff';
 
 /** Abas do painel: a etapa vista e até duas antes dela. */
 const TABS = 3;
@@ -16,7 +17,7 @@ const TABS = 3;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [MeetingsPanel, MarkdownView, TranscriptView],
+  imports: [MeetingsPanel, MarkdownView, TranscriptView, VersionDiff],
   template: `
     <div class="rolagem">
       <div class="folha">
@@ -31,6 +32,8 @@ const TABS = 3;
       }
       @if (reading()) {
         <app-transcript-view />
+      } @else if (comparing(); as c) {
+        <app-version-diff [files]="c.files" [hash]="c.version.hash" [title]="humanize(c.version.message)" (closed)="comparing.set(null)" />
       } @else {
       @if (shown() === 'reunioes') {
         <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
@@ -114,6 +117,14 @@ const TABS = 3;
             @if (version.approval; as a) {
               <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada v{{ a.version }}</span>
             }
+            <button
+              class="btn btn-ghost"
+              data-testid="version-diff"
+              [disabled]="busy()"
+              (click)="compare(version)"
+            >
+              Mudanças
+            </button>
             @if (first) {
               <span class="caption">atual</span>
             } @else {
@@ -277,6 +288,8 @@ export class ArtifactPanel {
   protected readonly busy = signal(false);
   /** O campo "Quem aprovou?" aberto no lugar do botão. */
   protected readonly approving = signal(false);
+  /** As mudanças de uma versão, mostradas no lugar do documento. */
+  protected readonly comparing = signal<{ version: StageVersion; files: DiffFile[] } | null>(null);
   /** Onde o último PDF desta etapa foi salvo. */
   protected readonly exported = signal<string | null>(null);
   private readonly approver = viewChild<ElementRef<HTMLInputElement>>('approver');
@@ -337,6 +350,7 @@ export class ArtifactPanel {
       untracked(() => {
         this.approving.set(false);
         this.exported.set(null);
+        this.comparing.set(null);
         this.docs.set([]);
         this.versions.set([]);
         this.selected.set(null);
@@ -370,10 +384,20 @@ export class ArtifactPanel {
     });
   }
 
+  protected async compare(version: StageVersion): Promise<void> {
+    const id = this.projectId();
+    const stage = this.shown();
+    await this.ws.run(async () => {
+      const files = await this.api.projects.diff(id, stage, version.hash);
+      if (id === this.projectId() && stage === this.shown()) this.comparing.set({ version, files });
+    });
+  }
+
   protected async restore(version: StageVersion): Promise<void> {
     const id = this.projectId();
     const stage = this.shown();
     this.busy.set(true);
+    this.comparing.set(null);
     await this.ws.run(async () => {
       this.versions.set(await this.api.projects.restore(id, stage, version.hash));
       this.docs.set(await this.api.projects.documents(id, stage));

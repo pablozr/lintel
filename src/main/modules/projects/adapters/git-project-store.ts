@@ -106,6 +106,10 @@ export class GitProjectStore implements ProjectStore {
     await git.commitAll(message);
   }
 
+  async diff(dir: string, folder: string, from: string | null, to: string): Promise<string> {
+    return new GitRepo(dir).diff(from, to, [`:(glob)${folder}/**/*.md`]);
+  }
+
   async approvals(dir: string): Promise<ApprovalTag[]> {
     const tags = await new GitRepo(dir).annotatedTags('*-aprovado-v*');
     return tags.flatMap((tag) => {

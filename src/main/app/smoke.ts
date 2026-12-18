@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { app, type BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import { FakeDiarizer, FakeTranscriber } from '../modules/meetings';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
@@ -221,6 +221,16 @@ async function approveThroughUi(
   const stale = await js<string>(`(${staleInRenderer})()`);
   report['desatualizadaDepois'] = stale;
   checks['desatualizadaDepois'] = stale.includes('Uma etapa anterior mudou');
+
+  // Os requisitos mudam: "Mudanças" na versão nova mostra a linha que saiu e a que entrou.
+  await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto e o pix.');
+  const shown = await js<{ added: string[]; removed: string[] }>(`(${diffInRenderer})()`);
+  const win = BrowserWindow.getAllWindows()[0];
+  if (shots && win) writeFileSync(join(shots, 'aprovar-diff.png'), (await win.webContents.capturePage()).toPNG());
+  const diff = { ...shown, closed: await js<boolean>(`(${closeDiffInRenderer})()`) };
+  report['diff'] = diff;
+  checks['diffEntreVersoes'] =
+    diff.added.some((t) => t.includes('boleto e o pix')) && diff.removed.some((t) => t.includes('o boleto.')) && diff.closed;
 }
 
 /** Passa pelas telas principais e captura cada uma em LINTEL_SMOKE_SCREENSHOT/tour-<tela>.png. */
@@ -671,6 +681,34 @@ const exportPdfInRenderer = `async () => {
   document.querySelectorAll('.trilho .passo')[2].click();
   (await waitFor('[data-testid="export-pdf"]')).click();
   return (await waitFor('[data-testid="pdf-saved"]', 20000)).textContent.trim();
+}`;
+
+const diffInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.querySelectorAll('.trilho .passo')[3].click();
+  await sleep(200);
+  document.querySelectorAll('.trilho .passo')[2].click();
+  // Espera a lista com a versão nova e o painel livre (o botão fica desabilitado enquanto ele carrega).
+  const started = Date.now();
+  let button = null;
+  while (Date.now() - started < 10000) {
+    button = document.querySelector('[data-testid="version-diff"]');
+    if (button && !button.disabled && document.querySelectorAll('[data-testid="stage-version"]').length >= 3) break;
+    await sleep(50);
+  }
+  document.querySelector('details.versoes').open = true;
+  button.click();
+  await waitFor('[data-testid="diff-added"]');
+  const texts = (id) => [...document.querySelectorAll('[data-testid="' + id + '"]')].map((el) => el.textContent.trim());
+  const result = { added: texts('diff-added'), removed: texts('diff-removed') };
+  return result;
+}`;
+
+const closeDiffInRenderer = `async () => {
+  document.querySelector('[data-testid="diff-close"]').click();
+  await new Promise((r) => setTimeout(r, 200));
+  return !document.querySelector('app-version-diff') && !!document.querySelector('app-markdown-view');
 }`;
 
 const staleInRenderer = `async () => {

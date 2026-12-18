@@ -8,6 +8,7 @@ import { initialStageStatuses, type ProjectMeta } from '../domain/project';
 import type { ProjectsDeps } from '../ports';
 import { approveStage } from '../usecases/approve-stage';
 import { createProject } from '../usecases/create-project';
+import { diffStageVersion } from '../usecases/diff-stage-version';
 import { listProjects } from '../usecases/list-projects';
 import { listStageHistory } from '../usecases/list-stage-history';
 import { openProject } from '../usecases/open-project';
@@ -178,5 +179,42 @@ describe('aprovação por tag', () => {
     deps.index = new SqliteProjectIndex(db);
     await rebuildIndex(deps);
     expect(listProjects(deps)[0]?.stages.find((s) => s.id === 'requisitos')?.status).toBe('aprovada');
+  });
+});
+
+describe('diff entre versões', () => {
+  it('compara a versão com a anterior da etapa, só nos documentos', async () => {
+    const deps: ProjectsDeps = {
+      store,
+      index: new SqliteProjectIndex(db),
+      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
+      clock: { now: () => new Date().toISOString() },
+      ids: { newId: () => 'p1' },
+    };
+    const project = await createProject(deps, { name: 'Portal' });
+    const git = simpleGit(project.dir);
+    const save = async (files: Record<string, string>) => {
+      for (const [path, text] of Object.entries(files)) writeFileSync(join(project.dir, path), text);
+      await git.add('-A');
+      await git.commit('muda');
+    };
+    await save({ 'requisitos/requisitos.md': '# Requisitos\n\nRF-01\n', 'requisitos/requisitos.yaml': 'a: 1\n' });
+    await save({ 'requisitos/requisitos.md': '# Requisitos\n\nRF-01 com boleto\n', 'requisitos/glossário.md': '# Termos\n' });
+
+    const [latest, first] = await listStageHistory(deps, 'p1', 'requisitos');
+    const changed = await diffStageVersion(deps, 'p1', 'requisitos', latest!.hash);
+    expect(changed.map((f) => [f.path, f.change])).toEqual([
+      ['glossário.md', 'novo'],
+      ['requisitos.md', 'mudou'],
+    ]);
+    expect(changed[1]?.lines.filter((l) => l.kind !== 'igual')).toEqual([
+      { kind: 'saiu', text: 'RF-01' },
+      { kind: 'entrou', text: 'RF-01 com boleto' },
+    ]);
+    // A primeira versão da etapa entra inteira.
+    const created = await diffStageVersion(deps, 'p1', 'requisitos', first!.hash);
+    expect(created.map((f) => f.path)).toContain('requisitos.md');
+    expect(created.find((f) => f.path === 'requisitos.md')?.change).toBe('novo');
+    await expect(diffStageVersion(deps, 'p1', 'requisitos', 'abc')).rejects.toThrow('não é desta etapa');
   });
 });
