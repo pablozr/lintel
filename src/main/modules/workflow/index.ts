@@ -5,8 +5,9 @@ export { GitWorkspace } from './adapters/git-workspace';
 export { OpencodeAgent } from './adapters/opencode-agent';
 export { SkillFiles } from './adapters/skill-files';
 export { SqliteChatStore } from './adapters/sqlite-chat-store';
-export type { ConsentRecord, RunCheckpoint, WorkflowDeps, WorkflowPrefs } from './ports';
+export type { AgentPort, ConsentRecord, RunCheckpoint, WorkflowDeps, WorkflowPrefs } from './ports';
 export { runAgent } from './usecases/run-agent';
+export { sendMessage } from './usecases/send-message';
 export { registerWorkflowIpc } from './workflow.ipc';
 
 /** O tipo do job de uma execução na fila (ADR-0021). */

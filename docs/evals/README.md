@@ -77,11 +77,22 @@ Os limites iniciais são palpites. Ajuste-os depois da primeira rodada e registr
 ## Rodar
 
 ```
-npm run eval -- --etapa requisitos --agente claude --vezes 3
-npm run eval -- --etapa transcricao
+npm run eval -- --etapa ata
+npm run eval -- --etapa requisitos --agente claude,codex,opencode --vezes 3
 ```
 
-O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma tabela por caso e por agente e a lista dos itens que falharam com o trecho. Ele é comitado, para comparar rodadas.
+Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>` e `--dataset <pasta>`. Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles.
+
+Como uma execução roda (`evals/run.ts`):
+
+1. Cria um projeto temporário com a reunião do caso: o `transcricao-ref.json` entra como `transcricao.json` (com o `transcricao.md` gerado) e o `notas.md` do caso, se houver. O id da reunião vem de `reuniao:` no `meta.yaml`; sem ele, `2026-01-05-1000`.
+2. Manda o pedido que a pessoa faria no chat ("Gere a ata da última reunião", "Gere os requisitos a partir da ata") e roda a fila como o app: mesmas skills, checagem da etapa e volta de revisão. Nos requisitos, o caso pode trazer `ata-ref.md`; sem ele, o mesmo agente gera a ata antes, e o relatório avisa.
+3. O juiz recebe numa pasta só dele o documento (`ata/<id>.md` ou o `requisitos.md` gerado) e os itens do gabarito, sem a transcrição nem a conversa. A skill dele fica em `evals/juiz/SKILL.md`. Cada nota `presente` ou `contradito` precisa de um trecho que é conferido contra o documento: trecho que não está lá vira `ausente`.
+4. A invenção soma os proibidos presentes e as fontes inválidas, conferidas sem juiz: na ata, tempo citado que não começa nenhuma fala; nos requisitos, origem que a checagem do app recusa. O formato dos requisitos é a fração de itens sem nenhum problema na checagem.
+
+O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
+
+O eval de transcrição (WER, falante, DER) ainda não está no `npm run eval`.
 
 ## Quando rodar
 

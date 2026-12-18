@@ -1,0 +1,144 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ProviderId } from '../src/shared/contracts';
+import { FakeAgent, type FakeStep } from '../src/main/modules/workflow/adapters/fake-agent';
+import type { AgentRunInput } from '../src/main/modules/workflow/ports';
+import { runEval, type EvalOptions } from './run';
+
+const MEETING = '2026-01-05-1000';
+const TRANSCRIPT = {
+  versao: 2,
+  modelo: 'ref',
+  falantes: {},
+  segmentos: [
+    { inicioMs: 0, fimMs: 4000, falante: 'voce', trilha: 'mic', texto: 'Vamos validar as notas numa fila.', palavras: [] },
+    { inicioMs: 5000, fimMs: 9000, falante: 'outros', trilha: 'sistema', texto: 'Nota com CNPJ inválido volta para o fornecedor.', palavras: [] },
+  ],
+};
+const CHECKLIST = `
+ata:
+  obrigatorios:
+    - { id: A1, fato: "Decidiram validar as notas numa fila", fonte: "00:00" }
+  proibidos:
+    - "Qualquer prazo de entrega"
+requisitos:
+  obrigatorios:
+    - { id: R1, fato: "Nota com CNPJ inválido é rejeitada", fonte: "00:05" }
+  perguntas_em_aberto:
+    - "Quem avisa o fornecedor?"
+  proibidos:
+    - "Integração com SAP"
+`;
+const ATA = `# Ata da reunião ${MEETING}\n\n## Decisões\n- **D1.** Validar as notas numa fila. Você \`00:00\`\n- **D2.** Entregar em março. \`00:07\`\n`;
+const REQUIREMENTS = `projeto: Eval
+regras:
+  - id: RN-01
+    texto: Nota com CNPJ inválido é rejeitada.
+    criterios:
+      - Uma nota com CNPJ inválido volta ao fornecedor.
+    origem: { reuniao: ${MEETING}, t: "00:05" }
+perguntas:
+  - id: PA-01
+    pergunta: Quem avisa o fornecedor?
+`;
+
+let dir: string;
+let options: EvalOptions;
+let authored: string[];
+
+/** O avaliado escreve pela skill; o juiz dá "presente" a tudo que acha no documento e cita a primeira palavra-chave. */
+function agents(): Record<ProviderId, FakeAgent> {
+  const author = (input: AgentRunInput): FakeStep[] => {
+    authored.push(input.skill.name);
+    if (input.skill.name === 'ata') return [{ type: 'escrever', path: `ata/${MEETING}.md`, content: ATA }, { type: 'fim' }];
+    if (input.skill.name === 'requisitos') return [{ type: 'escrever', path: 'requisitos/requisitos.yaml', content: REQUIREMENTS }, { type: 'fim' }];
+    return [{ type: 'fim' }];
+  };
+  const judge = (input: AgentRunInput): FakeStep[] => {
+    const doc = readFileSync(join(input.cwd, 'documento.md'), 'utf8');
+    const quotes: Record<string, string> = { A1: 'Validar as notas numa fila', R1: 'Nota com CNPJ inválido é rejeitada', Q1: 'Quem avisa o fornecedor?' };
+    const items = JSON.parse(readFileSync(join(input.cwd, 'itens.json'), 'utf8')) as { id: string }[];
+    const verdicts = items.map(({ id }) => {
+      const quote = quotes[id];
+      return quote && doc.includes(quote) ? { id, veredito: 'presente', trecho: quote } : { id, veredito: 'ausente', trecho: null };
+    });
+    return [{ type: 'escrever', path: 'veredito.json', content: JSON.stringify(verdicts) }, { type: 'fim' }];
+  };
+  const either = (input: AgentRunInput) => (input.skill.name === 'juiz' ? judge(input) : author(input));
+  return { claude: new FakeAgent('claude', either), codex: new FakeAgent('codex', either), opencode: new FakeAgent('opencode', either) };
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'lintel-eval-test-'));
+  const caso = join(dir, 'dataset', 'online-2p');
+  mkdirSync(caso, { recursive: true });
+  writeFileSync(join(caso, 'checklist.yaml'), CHECKLIST);
+  writeFileSync(join(caso, 'transcricao-ref.json'), JSON.stringify(TRANSCRIPT));
+  authored = [];
+  options = {
+    root: resolve(__dirname, '..'),
+    dataset: join(dir, 'dataset'),
+    reports: join(dir, 'reports'),
+    stage: 'ata',
+    agents: ['claude'],
+    judge: null,
+    vezes: 2,
+    cases: null,
+    model: null,
+    date: '2026-12-18',
+    signal: new AbortController().signal,
+  };
+});
+
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('runEval', () => {
+  it('ata: roda a etapa e o juiz em cada execução, confere as fontes e grava o relatório', async () => {
+    const { path, cases } = await runEval(options, agents(), () => undefined);
+    expect(path).toBe(join(dir, 'reports', '2026-12-18-ata.md'));
+    expect(authored).toEqual(['ata', 'ata']);
+    const [result] = cases;
+    expect(result?.runs.map((r) => r.erro)).toEqual([null, null]);
+    expect(result?.summary.cobertura).toEqual({ media: 1, pior: 1 });
+    // `00:07` não começa nenhuma fala: uma invenção por execução, e o caso não passa.
+    expect(result?.summary.invencoes).toEqual({ media: 1, pior: 1 });
+    expect(result?.summary.passa).toBe(false);
+    const report = readFileSync(path, 'utf8');
+    expect(report).toContain('| online-2p | 2 | 100% · 100% | 1 · 1 | **não** |');
+    expect(report).toContain('- Fonte inválida: `00:07` não é o começo de nenhuma fala da transcrição.');
+  });
+
+  it('requisitos sem ata-ref: gera a ata antes e mede perguntas e formato', async () => {
+    const { cases } = await runEval({ ...options, stage: 'requisitos', vezes: 1 }, agents(), () => undefined);
+    // Ata, requisitos e a volta de revisão (o revisor falso não escreve, e a volta para).
+    expect(authored).toEqual(['ata', 'requisitos', 'revisor']);
+    const [result] = cases;
+    expect(result?.runs[0]?.erro).toBeNull();
+    expect(result?.notas).toEqual(['sem `ata-ref.md`, a ata foi gerada pelo mesmo agente antes dos requisitos.']);
+    expect(result?.summary).toMatchObject({
+      cobertura: { media: 1, pior: 1 },
+      invencoes: { media: 0, pior: 0 },
+      perguntas: { media: 1, pior: 1 },
+      formato: { media: 1, pior: 1 },
+      passa: true,
+    });
+  });
+
+  it('vários agentes no mesmo relatório, cada um julgado por outro', async () => {
+    const fakes = agents();
+    const { path, cases } = await runEval({ ...options, agents: ['claude', 'opencode'], vezes: 1 }, fakes, () => undefined);
+    expect(cases.map((c) => `${c.agente}/${c.juiz}`)).toEqual(['claude/codex', 'opencode/claude']);
+    expect(fakes.codex.runs.map((r) => r.skill.name)).toEqual(['juiz']);
+    expect(fakes.claude.runs.map((r) => r.skill.name)).toEqual(['ata', 'juiz']);
+    expect(readFileSync(path, 'utf8')).toContain('| opencode | claude | online-2p | 1 |');
+  });
+
+  it('documento que não sai vira erro da execução, sem parar o eval', async () => {
+    const silent = { ...agents(), claude: new FakeAgent('claude', () => [{ type: 'fim' }]) };
+    const { cases } = await runEval({ ...options, vezes: 1 }, silent, () => undefined);
+    expect(cases[0]?.runs[0]?.erro).toBe(`O agente não escreveu ata/${MEETING}.md.`);
+    expect(cases[0]?.summary.passa).toBe(false);
+  });
+});

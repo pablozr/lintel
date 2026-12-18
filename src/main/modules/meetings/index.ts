@@ -10,7 +10,14 @@ export { SqliteVoiceStore } from './adapters/sqlite-voice-store';
 export { WebRtcEchoCanceller } from './adapters/webrtc-echo-canceller';
 export { WhisperTranscriber } from './adapters/whisper-transcriber';
 export { MEETINGS_FOLDER } from './domain/meeting';
-export { quotableSegments, transcriptFiles, type QuotableSegment, type TranscribeCheckpoint } from './domain/transcript';
+export {
+  quotableSegments,
+  readTranscriptJson,
+  transcriptFiles,
+  transcriptMarkdown,
+  type QuotableSegment,
+  type TranscribeCheckpoint,
+} from './domain/transcript';
 export { registerMeetingsIpc } from './meetings.ipc';
 export type { Diarizer, MeetingsDeps, TranscribeInput, Transcriber } from './ports';
 export { readMeetingAudio } from './usecases/read-meeting-audio';

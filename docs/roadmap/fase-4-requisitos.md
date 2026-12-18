@@ -19,7 +19,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] Exportar PDF com `webContents.printToPDF` a partir de um modelo HTML formal (capa, versão, data). (Botão "Exportar PDF" em qualquer documento de etapa. A capa traz a etapa, o título, o projeto, a versão, a data por extenso, quem aprovou e o commit. O rodapé de cada página tem o projeto, a etapa, a versão, o commit e o número da página. A página é impressa numa janela oculta, sem JavaScript.)
 - [x] Botão "Marcar como aprovado": quem aprovou (texto livre), a data e uma tag git `requisitos-aprovado-vN`. (Vale para toda etapa: a tag anotada `<etapa>-aprovado-vN` vai no último commit da pasta, com quem aprovou na mensagem e a data da tag. O estado sai das tags, e o índice se reconstrói delas.)
 - [x] Desatualização: se a ata mudar depois dos requisitos aprovados, a etapa fica marcada como "desatualizada". (Qualquer etapa anterior com commit depois da versão aprovada. Se a própria etapa muda, ela volta a esperar aprovação.)
-- [ ] Eval (ADR-0014 e `docs/evals/README.md`): o dataset de 3 reuniões, `npm run eval` para as etapas `ata` e `requisitos` e um relatório em markdown.
+- [ ] Eval (ADR-0014 e `docs/evals/README.md`): o dataset de 3 reuniões, `npm run eval` para as etapas `ata` e `requisitos` e um relatório em markdown. (Feito: o `npm run eval` com juiz por citação conferida, vários agentes num relatório e teste de ponta a ponta com agentes falsos em `evals/run.test.ts`. Falta o dataset: gravar as 3 reuniões, corrigir as transcrições e escrever os checklists.)
 
 ## Fica fora
 - Assinatura digital ou aprovação dentro do app por outra pessoa (ADR-0011).
