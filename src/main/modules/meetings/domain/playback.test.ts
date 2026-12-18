@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byteRange, MAX_RANGE_BYTES, mixTracks, sampleSpan, wavSlice } from './playback';
+import { addPeaks, byteRange, DUCK_GAIN, duckGains, MAX_RANGE_BYTES, mixTracks, sampleSpan, wavSlice, waveformHeights } from './playback';
 import { wavHeader } from './wav';
 
 describe('pedaço pedido pelo player', () => {
@@ -24,8 +24,37 @@ describe('pedaço pedido pelo player', () => {
 
 describe('mistura das trilhas', () => {
   it('soma, completa a mais curta com silêncio e satura', () => {
+    // Menos de um quadro de 10 ms: sem nível medido, sem ducking.
     const mixed = mixTracks([Int16Array.from([1, 30_000, -30_000]), Int16Array.from([2, 10_000])], 3);
     expect([...mixed]).toEqual([3, 32_767, -30_000]);
+  });
+
+  it('abaixa a trilha calada enquanto só a outra fala, com rampa', () => {
+    const talk = (from: number, to: number, frames = 300) => Float32Array.from({ length: frames }, (_, f) => (f >= from && f < to ? -20 : -70));
+    // O microfone fala até 1 s; a chamada fala de 2 s em diante.
+    const [mic, sys] = duckGains([talk(0, 100), talk(200, 300)]);
+    expect(mic![50]).toBe(1);
+    expect(sys![50]).toBeCloseTo(DUCK_GAIN);
+    expect(mic![250]).toBeCloseTo(DUCK_GAIN);
+    expect(sys![250]).toBe(1);
+    // No silêncio entre as falas, depois da folga de 200 ms, ninguém abaixa.
+    expect(mic![150]).toBe(1);
+    expect(sys![150]).toBe(1);
+    // A queda é uma rampa: no meio dela o ganho está entre os dois.
+    const ramp = [...sys!.slice(100, 140)];
+    expect(ramp.some((g) => g > DUCK_GAIN + 0.05 && g < 0.95)).toBe(true);
+    // Falando junto, ninguém abaixa.
+    const [a, b] = duckGains([talk(0, 300), talk(0, 300)]);
+    expect(Math.min(...a!, ...b!)).toBe(1);
+  });
+
+  it('a onda guarda o pico de cada barra em dB', () => {
+    const peaks = new Float32Array(4);
+    addPeaks(peaks, Int16Array.from([100, -32_768]), 0, 8);
+    addPeaks(peaks, Int16Array.from([0, 0, 33, 0]), 4, 8);
+    expect([...peaks].map((p) => +p.toFixed(4))).toEqual([1, 0, 0, 0.001]);
+    // 33/32768 é -60 dBFS: o piso da escala, quase zero.
+    expect(waveformHeights(peaks).map((h) => +h.toFixed(2))).toEqual([1, 0, 0, 0]);
   });
 
   it('monta os bytes do WAV com o cabeçalho e o áudio no lugar certo', () => {

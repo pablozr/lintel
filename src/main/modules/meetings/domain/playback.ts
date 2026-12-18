@@ -1,3 +1,5 @@
+import { SAMPLE_RATE } from '../../../../shared/contracts';
+import { FRAME_MS, frameLevels, SILENCE_DB } from './echo';
 import { WAV_HEADER_BYTES, wavHeader } from './wav';
 
 /** Uma resposta parcial leva até 1 MiB (32 s de áudio): o player pede o resto quando precisa. */
@@ -40,18 +42,91 @@ export function sampleSpan(range: ByteRange): { from: number; count: number } {
   return { from, count: Math.floor(last / 2) - from + 1 };
 }
 
+export const FRAME_SAMPLES = (FRAME_MS * SAMPLE_RATE) / 1000;
+/** A trilha calada enquanto só a outra fala cai 12 dB: some o ruído e o resto de eco dela. */
+export const DUCK_GAIN = 0.25;
+/** Uma fala segura a trilha aberta 200 ms depois de parar (e antes de começar), para não bombear entre palavras. */
+const HOLD_FRAMES = 20;
+/** O ganho muda numa rampa de ~100 ms (média de 5 quadros para cada lado), sem estalo. */
+const RAMP_FRAMES = 5;
+/**
+ * Quanto áudio ler antes e depois de um pedaço para o ganho dele sair igual ao do arquivo inteiro.
+ * O ganho de um quadro só depende dos quadros a até HOLD + RAMP dele.
+ */
+export const DUCK_PAD_SAMPLES = (HOLD_FRAMES + RAMP_FRAMES + 2) * FRAME_SAMPLES;
+
+/**
+ * O ganho de cada trilha a cada quadro de 10 ms (ADR-0015: o ducking só existe na reprodução).
+ * Fala só uma trilha: a outra abaixa. Falam as duas, ou nenhuma: as duas ficam inteiras.
+ */
+export function duckGains(levels: readonly Float32Array[]): Float32Array[] {
+  const frames = Math.max(0, ...levels.map((l) => l.length));
+  const held = levels.map((l) => {
+    const out = new Uint8Array(frames);
+    for (let f = 0; f < l.length; f++) {
+      if (l[f]! <= SILENCE_DB) continue;
+      out.fill(1, Math.max(0, f - HOLD_FRAMES), Math.min(frames, f + HOLD_FRAMES + 1));
+    }
+    return out;
+  });
+  return held.map((own, t) => {
+    const raw = new Float32Array(frames);
+    for (let f = 0; f < frames; f++) {
+      const othersTalk = held.some((other, o) => o !== t && other[f] === 1);
+      raw[f] = othersTalk && own[f] === 0 ? DUCK_GAIN : 1;
+    }
+    const smooth = new Float32Array(frames);
+    for (let f = 0; f < frames; f++) {
+      let sum = 0;
+      for (let k = -RAMP_FRAMES; k <= RAMP_FRAMES; k++) sum += raw[Math.max(0, Math.min(frames - 1, f + k))]!;
+      smooth[f] = sum / (2 * RAMP_FRAMES + 1);
+    }
+    return smooth;
+  });
+}
+
 /**
  * As trilhas somadas, para ouvir a reunião inteira (ADR-0015: no disco elas ficam separadas).
- * Uma trilha mais curta completa com silêncio; a soma satura em vez de dar a volta.
+ * Com mais de uma trilha, entra o ducking de `duckGains`; os quadros são contados do começo de
+ * `tracks`, que precisa começar num múltiplo de FRAME_SAMPLES do arquivo para o ganho bater
+ * entre pedaços. Uma trilha mais curta completa com silêncio; a soma satura em vez de dar a volta.
  */
 export function mixTracks(tracks: readonly Int16Array[], samples: number): Int16Array {
+  const gains = tracks.length > 1 ? duckGains(tracks.map((t) => frameLevels(t))) : null;
   const out = new Int16Array(samples);
   for (let i = 0; i < samples; i++) {
     let sum = 0;
-    for (const track of tracks) sum += track[i] ?? 0;
-    out[i] = Math.max(-32768, Math.min(32767, sum));
+    for (let t = 0; t < tracks.length; t++) sum += (tracks[t]![i] ?? 0) * (gains ? gainAt(gains[t]!, i) : 1);
+    out[i] = Math.max(-32768, Math.min(32767, Math.round(sum)));
   }
   return out;
+}
+
+/** O ganho na amostra `i`, interpolado entre os centros dos quadros. */
+function gainAt(gains: Float32Array, i: number): number {
+  if (gains.length === 0) return 1;
+  const pos = i / FRAME_SAMPLES - 0.5;
+  const f = Math.max(0, Math.min(gains.length - 1, Math.floor(pos)));
+  const next = Math.min(gains.length - 1, f + 1);
+  const t = Math.max(0, Math.min(1, pos - f));
+  return gains[f]! + (gains[next]! - gains[f]!) * t;
+}
+
+/** Quantas barras tem a onda da transcrição. */
+export const WAVEFORM_BARS = 120;
+
+/** Acumula em `peaks` o maior valor absoluto de cada barra, para um bloco que começa na amostra `from`. */
+export function addPeaks(peaks: Float32Array, block: Int16Array, from: number, total: number): void {
+  for (let i = 0; i < block.length; i++) {
+    const bar = Math.min(peaks.length - 1, Math.floor(((from + i) * peaks.length) / total));
+    const value = Math.abs(block[i]!) / 32768;
+    if (value > peaks[bar]!) peaks[bar] = value;
+  }
+}
+
+/** A altura de cada barra, de 0 a 1, na mesma escala em dB do medidor da gravação (-60 a 0 dBFS). */
+export function waveformHeights(peaks: Float32Array): number[] {
+  return [...peaks].map((p) => (p <= 0 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(p) + 60) / 60))));
 }
 
 /**

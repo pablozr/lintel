@@ -61,6 +61,7 @@ const api: LintelApi = {
     prefs: (next) => ipcRenderer.invoke(meetingsChannels.prefs, next),
     transcribe: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.transcribe, projectId, meetingId),
     transcript: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.transcript, projectId, meetingId),
+    waveform: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.waveform, projectId, meetingId),
   },
 };
 

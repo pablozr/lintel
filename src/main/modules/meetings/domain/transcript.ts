@@ -199,10 +199,16 @@ export function parseTranscriptJson(text: string): TranscriptLine[] {
   const segments = (data as { segmentos?: unknown } | null)?.segmentos;
   if (!Array.isArray(segments)) return [];
   return segments.flatMap((s: unknown) => {
-    const { inicioMs, fimMs, falante, texto } = (s ?? {}) as Record<string, unknown>;
+    const { inicioMs, fimMs, falante, texto, palavras } = (s ?? {}) as Record<string, unknown>;
     if (typeof inicioMs !== 'number' || typeof fimMs !== 'number' || typeof texto !== 'string') return [];
     if (!(typeof falante === 'string' && falante in SPEAKER_LABEL)) return [];
-    return [{ speaker: falante as Speaker, start: inicioMs / 1000, end: fimMs / 1000, text: texto }];
+    const words = (Array.isArray(palavras) ? palavras : []).flatMap((p: unknown) => {
+      const { inicioMs: start, fimMs: end, texto: text } = (p ?? {}) as Record<string, unknown>;
+      return typeof start === 'number' && typeof end === 'number' && typeof text === 'string'
+        ? [{ start: start / 1000, end: end / 1000, text }]
+        : [];
+    });
+    return [{ speaker: falante as Speaker, start: inicioMs / 1000, end: fimMs / 1000, text: texto, words }];
   });
 }
 

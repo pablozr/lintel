@@ -354,9 +354,11 @@ async function recordThroughUi(
   checks['transcricaoMd'] = readFileSync(join(dir, 'transcricao.md'), 'utf8').includes('**Você**');
   const playback = await js<PlaybackResult>(`(${playTranscript})()`);
   report['reproducao'] = playback;
-  checks['transcricaoClicavel'] = playback.lines >= 2 && playback.played && !playback.error;
+  checks['transcricaoClicavel'] = playback.lines >= 2 && playback.played;
+  checks['ondaTranscricao'] = playback.bars >= 20 && playback.tallBars > 5;
   // Pular para o fim só funciona se o protocolo do áudio atende pedidos parciais.
-  checks['audioPula'] = playback.seekable > 7 && playback.afterSeek >= 6;
+  checks['audioPula'] = playback.afterSeek >= 6;
+  checks['controlesReproducao'] = playback.rate === '1,25×' && playback.paused;
   // Sem fone, o AEC3 roda no utilityProcess e devolve o microfone limpo do mesmo tamanho.
   checks['micSemEco'] = size(join(dir, 'mic-sem-eco.wav')) === size(join(dir, 'mic.wav'));
   const repo = new GitRepo(project.dir);
@@ -540,32 +542,56 @@ const recordInRenderer = `async ({ seconds, stop }) => {
 interface PlaybackResult {
   lines: number;
   played: boolean;
-  /** Até onde o player consegue pular, em segundos. */
-  seekable: number;
+  bars: number;
+  /** Barras com mais da metade da altura da onda: a fala aparece nela. */
+  tallBars: number;
+  /** Onde a reprodução está depois do clique na onda a 80%, em segundos. */
   afterSeek: number;
-  error: string | null;
+  rate: string;
+  paused: boolean;
 }
 
-/** Abre a transcrição da reunião mais nova, clica na primeira fala e confere que o áudio toca e pula. */
+/**
+ * Abre a transcrição da reunião mais nova, clica na primeira fala e confere que toca; depois clica
+ * na onda a 80% (pular só funciona se o protocolo do áudio atende pedidos parciais) e muda a velocidade.
+ */
 const playTranscript = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   (await waitFor('[data-testid="open-transcript"]')).click();
   await waitFor('[data-testid="transcript-line"]');
-  const audio = document.querySelector('[data-testid="transcript-audio"]');
+  const player = document.querySelector('[data-testid="transcript"]');
   const lines = document.querySelectorAll('[data-testid="transcript-line"]').length;
   document.querySelector('[data-testid="transcript-line"]').click();
   let played = false;
   for (let i = 0; i < 50 && !played; i++) {
-    played = !audio.paused && audio.currentTime > 0.2;
+    played = player.dataset.state === 'tocando' && Number(player.dataset.time) > 0.2;
     await sleep(100);
   }
-  const seekable = audio.seekable.length ? audio.seekable.end(0) : 0;
-  audio.currentTime = 6;
+  const wave = document.querySelector('[data-testid="transcript-wave"]');
+  const bars = [...wave.querySelectorAll('i')];
+  const box = wave.getBoundingClientRect();
+  const at = { clientX: box.left + box.width * 0.8, clientY: box.top + box.height / 2, pointerId: 1, button: 0, bubbles: true };
+  wave.dispatchEvent(new PointerEvent('pointerdown', at));
+  wave.dispatchEvent(new PointerEvent('pointerup', at));
   await sleep(500);
-  const afterSeek = audio.currentTime;
-  audio.pause();
-  return { lines, played, seekable, afterSeek, error: audio.error ? String(audio.error.code) : null };
+  const afterSeek = Number(player.dataset.time);
+  const speed = document.querySelector('[data-testid="transcript-speed"]');
+  speed.click();
+  await sleep(50);
+  const rate = speed.textContent.trim();
+  const play = document.querySelector('[data-testid="transcript-play"]');
+  if (player.dataset.state === 'tocando') play.click();
+  await sleep(100);
+  return {
+    lines,
+    played,
+    bars: bars.length,
+    tallBars: bars.filter((b) => b.getBoundingClientRect().height > box.height * 0.5).length,
+    afterSeek,
+    rate,
+    paused: player.dataset.state === 'parado',
+  };
 }`;
 
 const meetingItems = `async () => {

@@ -7,6 +7,7 @@ export const meetingsChannels = {
   prefs: 'meetings:prefs',
   transcribe: 'meetings:transcribe',
   transcript: 'meetings:transcript',
+  waveform: 'meetings:waveform',
 } as const;
 
 /** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
@@ -109,6 +110,14 @@ export interface TranscriptLine {
   start: number;
   end: number;
   text: string;
+  /** As palavras com os tempos do Whisper, para acender a que está tocando. */
+  words: TranscriptWord[];
+}
+
+export interface TranscriptWord {
+  start: number;
+  end: number;
+  text: string;
 }
 
 export interface MeetingNote {
@@ -140,4 +149,6 @@ export interface MeetingsApi {
   transcribe(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
   /** As falas da transcrição final; vazio se a reunião ainda não tem. */
   transcript(projectId: string, meetingId: string): Promise<TranscriptLine[]>;
+  /** A onda do áudio misturado, para a faixa de reprodução: a altura de cada barra, de 0 a 1. */
+  waveform(projectId: string, meetingId: string): Promise<number[]>;
 }

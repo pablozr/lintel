@@ -114,7 +114,16 @@ describe('palavras e falas', () => {
     );
     expect(transcriptMarkdown('x', { model: 'small', segments: [] })).toContain('Nenhuma fala detectada');
     // A tela lê de volta só o que precisa para tocar cada fala.
-    expect(parseTranscriptJson(transcriptJson(transcript))[1]).toEqual({ speaker: 'outros', start: 2, end: 3, text: 'Olá, pessoal.' });
+    expect(parseTranscriptJson(transcriptJson(transcript))[1]).toEqual({
+      speaker: 'outros',
+      start: 2,
+      end: 3,
+      text: 'Olá, pessoal.',
+      words: [
+        { start: 2, end: 2.6, text: 'Olá,' },
+        { start: 2.6, end: 3, text: 'pessoal.' },
+      ],
+    });
     expect(parseTranscriptJson('{')).toEqual([]);
     expect(parseTranscriptJson('{"segmentos":[{"inicioMs":0,"fimMs":1,"falante":"x","texto":"a"}]}')).toEqual([]);
   });

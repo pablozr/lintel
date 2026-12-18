@@ -11,6 +11,7 @@ import type { MeetingsDeps } from './ports';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
 import { listMeetings } from './usecases/list-meetings';
+import { readMeetingWaveform } from './usecases/read-meeting-waveform';
 import { readTranscript } from './usecases/read-transcript';
 import { saveRecordingPrefs } from './usecases/save-recording-prefs';
 import { startRecording } from './usecases/start-recording';
@@ -35,6 +36,9 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   );
   ipc.handle(meetingsChannels.transcript, (_e, projectId, meetingId) =>
     readTranscript(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
+  );
+  ipc.handle(meetingsChannels.waveform, (_e, projectId, meetingId) =>
+    readMeetingWaveform(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
   );
   ipc.handle(meetingsChannels.prefs, (_e, next) =>
     next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),

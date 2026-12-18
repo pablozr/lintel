@@ -14,6 +14,7 @@ import { appendAudioChunk } from './append-audio-chunk';
 import { deleteMeetingAudio } from './delete-meeting-audio';
 import { listMeetings } from './list-meetings';
 import { readMeetingAudio } from './read-meeting-audio';
+import { readMeetingWaveform } from './read-meeting-waveform';
 import { readTranscript } from './read-transcript';
 import { recoverRecordings } from './recover-recordings';
 import { startRecording } from './start-recording';
@@ -333,6 +334,32 @@ describe('passada final', () => {
     expect([...part.bytes]).toEqual([0x02, 0x02, 0x02, 0x02]);
     expect((await readMeetingAudio(deps, 'p', id, 'bytes=96044-')).range).toBeNull();
     await expect(readMeetingAudio(deps, 'p', '../fora', null)).rejects.toThrow('Reunião inválida');
+    expect(await readMeetingWaveform(deps, 'p', id)).toHaveLength(120);
+  });
+
+  it('o ducking de um pedaço sai igual ao do arquivo inteiro, e a onda segue as falas', async () => {
+    // Você fala nos 2 primeiros segundos, a chamada nos 2 últimos.
+    const mic = pcm(speechLike(4, 2).map((v, i) => (i < 32_000 ? v : 0)));
+    const sys = pcm(speechLike(4, 1, 2));
+    const meeting = await start();
+    for (let i = 0; i < 4; i++) {
+      const part = (p: Int16Array) => p.slice(i * 16_000, (i + 1) * 16_000).buffer;
+      await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: part(mic), sistema: part(sys) });
+    }
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    const whole = (await readMeetingAudio(deps, 'p', meeting.id, null)).bytes;
+    for (const [start, end] of [[44 + 61_111, 44 + 81_234], [44 + 1, 44 + 999], [100_000, 128_043]] as const) {
+      const part = await readMeetingAudio(deps, 'p', meeting.id, `bytes=${start}-${end}`);
+      expect(Buffer.from(part.bytes).equals(Buffer.from(whole.subarray(start, end + 1)))).toBe(true);
+    }
+    // Só a chamada fala no fim: o chiado do microfone abaixa e a mistura fica quase igual à chamada.
+    const mixed = new Int16Array(whole.slice(44).buffer);
+    let diff = 0;
+    for (let i = 56_000; i < 64_000; i++) diff = Math.max(diff, Math.abs(mixed[i]! - sys[i]!));
+    expect(diff).toBeLessThan(20);
+    const bars = await readMeetingWaveform(deps, 'p', meeting.id);
+    expect(Math.max(...bars.slice(0, 60))).toBeGreaterThan(0.5);
+    expect(Math.max(...bars.slice(60))).toBeGreaterThan(0.5);
   });
 
   it('retoma da primeira janela que falta, sem repetir as prontas', async () => {
