@@ -1,15 +1,21 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
 import { currentStage, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
+import { Viewport } from '../core/viewport';
 import { Workspace } from '../core/workspace';
 
-const COLLAPSED_KEY = 'lintel.sidebar';
+const MODE_KEY = 'lintel.sidebar.modo';
+/** Abaixo disto a sidebar recolhe sozinha, para o documento e a conversa caberem lado a lado. */
+const AUTO_COLLAPSE_BELOW = 1440;
+
+/** Automática (segue a largura da janela), fixa aberta ou fixa recolhida. */
+type SidebarMode = 'auto' | 'aberta' | 'recolhida';
 
 /** Sidebar da prévia: marca, busca, projetos com a etapa atual e o rodapé. Recolhe para 56px. */
 @Component({
   selector: 'app-sidebar',
-  host: { '[class.recolhida]': 'collapsed()' },
+  host: { '[class.recolhida]': 'collapsed()', '[attr.data-version]': 'version()' },
   template: `
     <div class="topo arrastar">
       @if (!collapsed()) {
@@ -29,7 +35,7 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       <button
         class="btn btn-ghost icone"
         data-testid="toggle-sidebar"
-        [title]="collapsed() ? 'Abrir a barra lateral' : 'Recolher a barra lateral'"
+        [title]="toggleTitle()"
         [attr.aria-pressed]="collapsed()"
         (click)="toggle()"
       >
@@ -38,12 +44,26 @@ const COLLAPSED_KEY = 'lintel.sidebar';
     </div>
 
     <div class="corpo">
+      @if (collapsed()) {
+        <button class="btn btn-ghost icone solto" title="Início" data-testid="go-home" (click)="ws.show({ kind: 'inicio' })">
+          <svg class="marca" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="3.2" rx="1" />
+            <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
+            <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
+          </svg>
+        </button>
+      }
       <button class="busca" data-testid="open-palette" title="Buscar (Ctrl K)" (click)="ws.paletteOpen.set(true)">
         <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
         @if (!collapsed()) {
           Buscar<kbd>Ctrl K</kbd>
         }
       </button>
+      @if (collapsed()) {
+        <button class="btn btn-ghost icone solto" title="Novo projeto" data-testid="new-project" (click)="ws.createFromFolder()">
+          <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
+        </button>
+      }
 
       <nav class="lista" aria-label="Projetos">
         @if (!collapsed()) {
@@ -167,6 +187,17 @@ const COLLAPSED_KEY = 'lintel.sidebar';
       width: 28px;
       justify-content: center;
       padding: 0;
+    }
+    /* Recolhida: Início e Novo projeto viram ícones na coluna, com a busca no meio. */
+    .solto {
+      align-self: center;
+      width: 36px;
+      height: 32px;
+      margin-bottom: var(--space-2);
+    }
+    .solto .marca {
+      fill: currentColor;
+      stroke: none;
     }
     .corpo {
       flex: 1;
@@ -347,17 +378,26 @@ export class Sidebar {
   protected readonly ws = inject(Workspace);
   protected readonly icons = icons;
   protected readonly showArchived = signal(false);
-  protected readonly collapsed = signal(localStorage.getItem(COLLAPSED_KEY) === 'recolhida');
+  private readonly viewport = inject(Viewport);
+  private readonly mode = signal<SidebarMode>(readMode());
+  private readonly narrow = computed(() => this.viewport.width() < AUTO_COLLAPSE_BELOW);
+  protected readonly collapsed = computed(() => (this.mode() === 'auto' ? this.narrow() : this.mode() === 'recolhida'));
+  protected readonly toggleTitle = computed(() => {
+    if (!this.collapsed()) return 'Recolher a barra lateral';
+    return this.narrow() ? 'Abrir e manter aberta' : 'Abrir a barra lateral';
+  });
   readonly version = input('');
 
   protected initial(project: ProjectSummary): string {
     return project.name.trim().charAt(0).toUpperCase() || '·';
   }
 
+  /** Volta ao automático quando ele já dá o que a pessoa pediu; senão fixa aberta ou recolhida. */
   protected toggle(): void {
-    const collapsed = !this.collapsed();
-    this.collapsed.set(collapsed);
-    localStorage.setItem(COLLAPSED_KEY, collapsed ? 'recolhida' : 'aberta');
+    const collapse = !this.collapsed();
+    const mode: SidebarMode = collapse === this.narrow() ? 'auto' : collapse ? 'recolhida' : 'aberta';
+    this.mode.set(mode);
+    localStorage.setItem(MODE_KEY, mode);
   }
 
   protected isOpen(project: ProjectSummary): boolean {
@@ -376,4 +416,9 @@ export class Sidebar {
     if (!stage) return '';
     return stage.status === 'esperando-voce' ? statusLabel[stage.status] : stage.label;
   }
+}
+
+function readMode(): SidebarMode {
+  const saved = localStorage.getItem(MODE_KEY);
+  return saved === 'aberta' || saved === 'recolhida' ? saved : 'auto';
 }
