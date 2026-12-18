@@ -14,6 +14,7 @@ import { listMeetings } from './usecases/list-meetings';
 import { saveRecordingPrefs } from './usecases/save-recording-prefs';
 import { startRecording } from './usecases/start-recording';
 import { stopRecording } from './usecases/stop-recording';
+import { transcribeAgain } from './usecases/transcribe-again';
 
 const MODES: MeetingMode[] = ['online', 'presencial', 'hibrida'];
 
@@ -27,6 +28,9 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   });
   ipc.handle(meetingsChannels.deleteAudio, (_e, projectId, meetingId) =>
     deleteMeetingAudio(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
+  );
+  ipc.handle(meetingsChannels.transcribe, (_e, projectId, meetingId) =>
+    transcribeAgain(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
   );
   ipc.handle(meetingsChannels.prefs, (_e, next) =>
     next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),

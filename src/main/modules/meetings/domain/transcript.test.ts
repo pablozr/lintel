@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildTranscript,
+  parseVadOutput,
+  parseWhisperJson,
+  planWindows,
+  segmentWords,
+  speakerFor,
+  transcriptJson,
+  transcriptMarkdown,
+  transcriptStatus,
+  type Word,
+} from './transcript';
+
+const word = (startMs: number, endMs: number, text: string): Word => ({ startMs, endMs, text });
+
+describe('VAD e janelas', () => {
+  it('lê a saída do VAD em centésimos de segundo', () => {
+    const stdout = 'whisper_vad: ...\nSpeech segment 0: start = 10.00, end = 96.50\nSpeech segment 1: start = 120.00, end = 130.00\n';
+    expect(parseVadOutput(stdout)).toEqual([
+      { startMs: 100, endMs: 965 },
+      { startMs: 1200, endMs: 1300 },
+    ]);
+  });
+
+  it('junta as falas em janelas cortadas no silêncio, com folga e sem passar do fim', () => {
+    const spans = [
+      { startMs: 1_000, endMs: 5_000 },
+      { startMs: 6_000, endMs: 9_000 },
+      { startMs: 12_000, endMs: 19_900 },
+    ];
+    expect(planWindows('mic', spans, 20_000, 10_000)).toEqual([
+      { track: 'mic', startMs: 800, endMs: 9_200 },
+      { track: 'mic', startMs: 11_800, endMs: 20_000 },
+    ]);
+  });
+
+  it('parte uma fala mais longa que a janela', () => {
+    const windows = planWindows('sistema', [{ startMs: 0, endMs: 25_000 }], 25_000, 10_000);
+    expect(windows.map((w) => [w.startMs, w.endMs])).toEqual([
+      [0, 10_200],
+      [9_800, 20_200],
+      [19_800, 25_000],
+    ]);
+  });
+
+  it('sem fala, sem janela: o silêncio não vai para o Whisper', () => {
+    expect(planWindows('mic', [], 120_000)).toEqual([]);
+  });
+});
+
+describe('palavras e falas', () => {
+  it('soma o início da janela e descarta vazios e marcas', () => {
+    const json = {
+      transcription: [
+        { offsets: { from: 0, to: 0 }, text: '' },
+        { offsets: { from: 100, to: 400 }, text: ' Bom' },
+        { offsets: { from: 400, to: 900 }, text: ' dia.' },
+        { offsets: { from: 900, to: 2000 }, text: ' [MÚSICA]' },
+      ],
+    };
+    expect(parseWhisperJson(json, 60_000)).toEqual([word(60_100, 60_400, ' Bom'), word(60_400, 60_900, ' dia.')]);
+    expect(() => parseWhisperJson({}, 0)).toThrow('não devolveu');
+  });
+
+  it('pausa longa e ponto final fecham a fala', () => {
+    const words = [
+      word(0, 300, ' Bom'),
+      word(300, 600, ' dia.'),
+      word(700, 900, ' Tudo'),
+      word(900, 1200, ' bem'),
+      word(3000, 3400, ' certo'),
+    ];
+    const segments = segmentWords('mic', 'voce', words);
+    expect(segments.map((s) => s.text)).toEqual(['Bom dia.', 'Tudo bem', 'certo']);
+    expect(segments[1]).toMatchObject({ startMs: 700, endMs: 1200, speaker: 'voce', track: 'mic' });
+  });
+
+  it('o falante vem da trilha e do modo', () => {
+    expect(speakerFor('online', 'mic')).toBe('voce');
+    expect(speakerFor('presencial', 'mic')).toBe('sala');
+    expect(speakerFor('hibrida', 'sistema')).toBe('outros');
+  });
+
+  it('mescla as trilhas pelo início e gera o json e o markdown', () => {
+    const windows = [
+      { track: 'mic' as const, startMs: 0, endMs: 10_000 },
+      { track: 'sistema' as const, startMs: 0, endMs: 10_000 },
+      { track: 'mic' as const, startMs: 20_000, endMs: 30_000 },
+    ];
+    const words = [[word(1_000, 1_500, ' Oi.')], [word(2_000, 2_600, ' Olá,'), word(2_600, 3_000, ' pessoal.')], [word(21_000, 21_400, ' Tchau.')]];
+    const transcript = buildTranscript('small', 'online', windows, words);
+    expect(transcript.segments.map((s) => [s.speaker, s.text])).toEqual([
+      ['voce', 'Oi.'],
+      ['outros', 'Olá, pessoal.'],
+      ['voce', 'Tchau.'],
+    ]);
+    const json = JSON.parse(transcriptJson(transcript));
+    expect(json).toMatchObject({ versao: 1, modelo: 'small' });
+    expect(json.segmentos[1]).toEqual({
+      inicioMs: 2_000,
+      fimMs: 3_000,
+      falante: 'outros',
+      trilha: 'sistema',
+      texto: 'Olá, pessoal.',
+      palavras: [
+        { inicioMs: 2_000, fimMs: 2_600, texto: 'Olá,' },
+        { inicioMs: 2_600, fimMs: 3_000, texto: 'pessoal.' },
+      ],
+    });
+    expect(transcriptMarkdown('2026-12-17-1430', transcript)).toBe(
+      '# Transcrição da reunião 2026-12-17-1430\n\n**Você** `00:01`\n\nOi.\n\n**Outros** `00:02`\n\nOlá, pessoal.\n\n**Você** `00:21`\n\nTchau.\n',
+    );
+    expect(transcriptMarkdown('x', { model: 'small', segments: [] })).toContain('Nenhuma fala detectada');
+  });
+});
+
+describe('estado da transcrição', () => {
+  it('vem do job e, sem job, do arquivo', () => {
+    expect(transcriptStatus(null, false)).toBeNull();
+    expect(transcriptStatus(null, true)).toEqual({ state: 'pronta', progress: 1, error: null });
+    const job = { progress: 0.4, error: null, checkpoint: { stage: 'modelo' } };
+    expect(transcriptStatus({ ...job, state: 'rodando' }, false)?.state).toBe('baixando');
+    expect(transcriptStatus({ ...job, state: 'rodando', checkpoint: null }, false)?.state).toBe('transcrevendo');
+    expect(transcriptStatus({ ...job, state: 'pausado' }, false)?.state).toBe('na-fila');
+    expect(transcriptStatus({ ...job, state: 'falhou', error: 'x' }, false)).toEqual({ state: 'falhou', progress: 0.4, error: 'x' });
+  });
+});

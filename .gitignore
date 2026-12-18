@@ -10,3 +10,5 @@ coverage/
 .claude/settings.local.json
 # Áudio de reuniões nunca vai para o git (ADR-0018)
 *.wav
+# whisper.cpp, baixado por `npm run fetch:whisper` e levado pelo instalador
+resources/whisper/

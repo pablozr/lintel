@@ -81,6 +81,10 @@ export class FsMeetingFiles implements MeetingFiles {
     await writeFile(path, text);
   }
 
+  async exists(path: string): Promise<boolean> {
+    return existsSync(path);
+  }
+
   async deleteAudio(dir: string): Promise<void> {
     for (const name of await readdir(dir)) {
       if (/\.(wav|mp3|m4a|ogg|opus|flac|webm)$/i.test(name) && (await stat(join(dir, name))).isFile())

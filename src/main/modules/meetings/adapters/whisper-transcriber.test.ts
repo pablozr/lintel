@@ -1,0 +1,87 @@
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { planWindows } from '../domain/transcript';
+import type { MeetingsDeps } from '../ports';
+import { transcribeMeeting } from '../usecases/transcribe-meeting';
+import { FsMeetingFiles } from './fs-meeting-files';
+import { WhisperTranscriber } from './whisper-transcriber';
+
+// Roda o whisper.cpp de verdade: precisa de `npm run fetch:whisper`, de uma pasta com o
+// ggml-small-q5_1 e o Silero (LINTEL_WHISPER_MODELS) e de um WAV 16 kHz com fala em português
+// (LINTEL_WHISPER_WAV). Fora disso, é pulado: não roda no CI.
+const models = process.env['LINTEL_WHISPER_MODELS'];
+const wav = process.env['LINTEL_WHISPER_WAV'];
+const bin = join(__dirname, '../../../../../resources/whisper');
+const ready = Boolean(models && wav && existsSync(join(bin, 'whisper-cli.exe')));
+
+describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
+  it('acha a fala com o VAD e transcreve com tempo por palavra', async () => {
+    const whisper = new WhisperTranscriber(bin, models!);
+    const signal = new AbortController().signal;
+    await whisper.prepare('small', () => undefined, signal);
+    const speech = await whisper.speech(wav!, signal);
+    expect(speech.length).toBeGreaterThan(0);
+    const [window] = planWindows('mic', speech, speech.at(-1)!.endMs + 1_000);
+    const words = await whisper.transcribe(wav!, window!, { model: 'small' }, signal);
+    expect(words.length).toBeGreaterThan(5);
+    expect(words.every((w) => w.endMs >= w.startMs && w.startMs >= window!.startMs)).toBe(true);
+    console.log(words.map((w) => w.text).join('').trim());
+  }, 120_000);
+
+  it('baixa o que falta continuando o .part, e confere o hash', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lintel-modelos-'));
+    try {
+      copyFileSync(join(models!, 'ggml-small-q5_1.bin'), join(dir, 'ggml-small-q5_1.bin'));
+      // Um download do VAD que parou no meio.
+      const vad = readFileSync(join(models!, 'ggml-silero-v6.2.0.bin'));
+      writeFileSync(join(dir, 'ggml-silero-v6.2.0.bin.part'), vad.subarray(0, 300_000));
+      const progress: number[] = [];
+      await new WhisperTranscriber(bin, dir).prepare('small', (f) => progress.push(f), new AbortController().signal);
+      expect(statSync(join(dir, 'ggml-silero-v6.2.0.bin')).size).toBe(vad.length);
+      expect(progress.at(-1)).toBe(1);
+      expect(progress[0]).toBeGreaterThan(0.3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('a passada final de uma reunião com fala de verdade gera a transcrição', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'lintel-passada-'));
+    try {
+      const dir = join(root, 'reunioes', '2026-12-17-1430');
+      const files = new FsMeetingFiles();
+      await files.writeMeta(dir, {
+        id: '2026-12-17-1430',
+        mode: 'online',
+        headphones: true,
+        micLabel: '',
+        startedAt: '2026-12-17T17:30:00.000Z',
+        endedAt: '2026-12-17T17:31:00.000Z',
+        durationSec: (statSync(wav!).size - 44) / 32_000,
+        interrupted: false,
+      });
+      copyFileSync(wav!, join(dir, 'mic.wav'));
+      const deps = {
+        files,
+        git: { commit: async () => undefined },
+        transcriber: new WhisperTranscriber(bin, models!),
+        notify: () => undefined,
+      } as unknown as MeetingsDeps;
+      const saves: number[] = [];
+      await transcribeMeeting(
+        deps,
+        { projectDir: root, meetingId: '2026-12-17-1430', model: 'small' },
+        { checkpoint: null, save: (_cp, progress) => void saves.push(progress), signal: new AbortController().signal },
+      );
+      const markdown = readFileSync(join(dir, 'transcricao.md'), 'utf8');
+      console.log(markdown);
+      expect(markdown).toMatch(/\*\*Você\*\* `00:0\d`/);
+      expect(markdown.toLowerCase()).toContain('agenda');
+      expect(saves.at(-1)).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

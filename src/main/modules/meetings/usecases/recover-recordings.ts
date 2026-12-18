@@ -5,7 +5,8 @@ import type { MeetingsDeps } from '../ports';
 
 /**
  * Ao abrir o app: uma reunião sem `endedAt` é uma gravação que caiu no meio. O cabeçalho dos WAVs
- * é acertado pelo tamanho do arquivo e a ficha é fechada como interrompida. Devolve os ids recuperados.
+ * é acertado pelo tamanho do arquivo, a ficha é fechada como interrompida e o que foi gravado entra
+ * na fila da transcrição. Devolve os ids recuperados.
  */
 export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
   const recovered: string[] = [];
@@ -25,6 +26,7 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
       await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
       await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
+      deps.transcripts.enqueue({ projectDir, meetingId: meta.id, model: deps.transcriptModel() });
       recovered.push(meta.id);
     }
   }

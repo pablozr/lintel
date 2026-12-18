@@ -5,6 +5,7 @@ export const meetingsChannels = {
   stop: 'meetings:stop',
   deleteAudio: 'meetings:delete-audio',
   prefs: 'meetings:prefs',
+  transcribe: 'meetings:transcribe',
 } as const;
 
 /** Online: você no microfone, a chamada no sistema. Presencial: só o microfone. Híbrida: os dois com gente (ADR-0019). */
@@ -26,6 +27,18 @@ export interface MeetingSummary {
   interrupted: boolean;
   /** Trilhas com o WAV ainda no disco. Vazio depois de "Apagar áudio". */
   audio: Track[];
+  /** A passada final do Whisper, ou null se a reunião nunca foi transcrita. */
+  transcript: TranscriptStatus | null;
+}
+
+/** `baixando`: o modelo do Whisper ainda está vindo, na primeira transcrição da máquina. */
+export type TranscriptState = 'na-fila' | 'baixando' | 'transcrevendo' | 'pronta' | 'falhou';
+
+export interface TranscriptStatus {
+  state: TranscriptState;
+  /** De 0 a 1 dentro do estado: o download em `baixando`, os trechos em `transcrevendo`. */
+  progress: number;
+  error: string | null;
 }
 
 export interface StartRecordingInput {
@@ -73,4 +86,6 @@ export interface MeetingsApi {
   stop(input: StopRecordingInput): Promise<MeetingSummary>;
   deleteAudio(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
   prefs(next?: RecordingPrefs): Promise<RecordingPrefs>;
+  /** Põe a passada final na fila: numa reunião sem transcrição ou depois de uma falha. Devolve a lista atualizada. */
+  transcribe(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
 }

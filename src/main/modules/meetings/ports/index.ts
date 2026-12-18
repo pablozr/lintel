@@ -1,5 +1,6 @@
 import type { RecordingPrefs, Track } from '../../../../shared/contracts';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
+import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
 
 /** Uma trilha WAV sendo gravada. O cabeçalho é atualizado a cada pedaço: uma queda perde só o último. */
 export interface TrackWriter {
@@ -23,6 +24,7 @@ export interface MeetingFiles {
   audioTracks(dir: string): Promise<Track[]>;
   writeCapture(dir: string, entries: readonly CaptureEntry[]): Promise<void>;
   writeText(path: string, text: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
   /** Apaga os WAVs; ficha, notas e transcrição continuam. */
   deleteAudio(dir: string): Promise<void>;
 }
@@ -42,6 +44,46 @@ export interface ActiveRecording {
   capture: CaptureEntry[];
 }
 
+/** O Whisper local (ADR-0009). Os tempos são milissegundos desde o início da trilha. */
+export interface Transcriber {
+  /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
+  prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** As falas da trilha pelo Silero VAD: o silêncio não vai para o Whisper (ADR-0015). */
+  speech(wavPath: string, signal: AbortSignal): Promise<Span[]>;
+  /** As palavras de um trecho da trilha. */
+  transcribe(wavPath: string, window: Span, options: { model: string; prompt?: string }, signal: AbortSignal): Promise<Word[]>;
+}
+
+/** O que a fila de jobs guarda da passada final de uma reunião. */
+export interface TranscribeInput {
+  projectDir: string;
+  meetingId: string;
+  model: string;
+}
+
+export interface TranscriptJob {
+  id: string;
+  state: string;
+  progress: number;
+  error: string | null;
+  checkpoint: unknown;
+}
+
+/** A fila durável da transcrição (ADR-0021), separada da fila dos agentes. */
+export interface TranscriptJobs {
+  enqueue(input: TranscribeInput): void;
+  /** O último job da reunião, ou null se ela nunca entrou na fila. */
+  latest(projectDir: string, meetingId: string): TranscriptJob | null;
+  retry(jobId: string): void;
+}
+
+/** O pedaço do job que o caso de uso enxerga. */
+export interface TranscribeContext {
+  readonly checkpoint: TranscribeCheckpoint | null;
+  save(checkpoint: TranscribeCheckpoint, progress: number): void;
+  readonly signal: AbortSignal;
+}
+
 export interface MeetingsDeps {
   files: MeetingFiles;
   git: MeetingCommits;
@@ -52,4 +94,10 @@ export interface MeetingsDeps {
   prefs: { get(): RecordingPrefs; set(prefs: RecordingPrefs): void };
   recordings: Map<string, ActiveRecording>;
   clock: { now(): Date };
+  transcriber: Transcriber;
+  transcripts: TranscriptJobs;
+  /** O modelo da passada final. Até o benchmark existir, um fixo. */
+  transcriptModel(): string;
+  /** Notificação do Windows, para quando a transcrição termina com o app em segundo plano. */
+  notify(title: string, body: string): void;
 }

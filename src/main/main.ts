@@ -35,6 +35,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    // As notificações do Windows saem com o nome do app, também em dev.
+    app.setAppUserModelId('io.github.pablozr.lintel');
     const services = createServices(smoke ? smokeOptions : {});
     applyTheme(services.settings.get().appearance.theme);
     // LINTEL_SMOKE_THEME=light|dark força o tema, para capturar as duas telas no smoke.
@@ -43,13 +45,14 @@ if (!app.requestSingleInstanceLock()) {
     app.on('will-quit', () => {
       // Sem pausar: o job fica como `rodando` e retoma do checkpoint ao abrir, como numa queda.
       void services.jobs.discard();
+      void services.transcripts.discard();
       services.db.close();
     });
     serveRenderer(join(__dirname, '../renderer/browser'));
     registerIpc(services, smoke ? smokeOptions : {});
     await startServices(services);
     const win = createMainWindow(devServerUrl);
-    confirmCloseWithJobs(win, services.jobs);
+    confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
     if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();
   });

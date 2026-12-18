@@ -31,6 +31,26 @@ afterEach(() => {
 });
 
 describe('SqliteJobQueue', () => {
+  it('duas filas no mesmo banco: cada uma roda só os tipos dela, ao mesmo tempo', async () => {
+    const db = openDatabase(join(dir, 'lintel.sqlite'));
+    open.push(db);
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => (release = resolve));
+    const agents = new SqliteJobQueue(db, { lento: () => blocked });
+    const transcripts = new SqliteJobQueue(db, { [COUNT_JOB]: countJob() });
+    const slow = agents.enqueue('lento', null);
+    const first = transcripts.enqueue(COUNT_JOB, { total: 2, stepMs: 1, meetingId: 'a' });
+    const second = transcripts.enqueue(COUNT_JOB, { total: 2, stepMs: 1, meetingId: 'a' });
+    await transcripts.idle();
+    expect(transcripts.get(first)?.state).toBe('pronto');
+    expect(agents.get(slow)?.state).toBe('rodando');
+    expect(transcripts.latest(COUNT_JOB, { meetingId: 'a' })?.id).toBe(second);
+    expect(transcripts.latest(COUNT_JOB, { meetingId: 'b' })).toBeNull();
+    expect(() => transcripts.latest(COUNT_JOB, { "x') OR 1=1 --": 'a' })).toThrow('inválido');
+    release();
+    await agents.idle();
+  });
+
   it('roda o job até o fim', async () => {
     const queue = openQueue({ [COUNT_JOB]: countJob() });
     const id = queue.enqueue(COUNT_JOB, { total: 3, stepMs: 1 });

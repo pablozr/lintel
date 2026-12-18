@@ -9,6 +9,10 @@ files:
   - '!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**'
   - '!**/node_modules/@openai/codex/**'
   - '!**/node_modules/@openai/codex-win32-*/**'
+# O whisper.cpp fica fora do asar: é um executável que o main chama (ADR-0009).
+extraResources:
+  - from: resources/whisper
+    to: whisper
 win:
   target: nsis
 nsis:

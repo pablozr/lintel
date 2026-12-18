@@ -28,11 +28,20 @@ export class SqliteJobQueue implements JobQueue {
   private current: { id: string; controller: AbortController; done: Promise<void> } | null = null;
   private draining: Promise<void> | null = null;
   private stopped = false;
+  /**
+   * Cada fila só pega os tipos que ela sabe rodar. Assim a transcrição tem a fila dela no mesmo
+   * banco e não espera a execução de um agente terminar, nem o contrário.
+   */
+  private readonly types: string;
 
   constructor(
     private readonly db: Database,
     private readonly handlers: Record<string, JobHandler<never, never>>,
-  ) {}
+  ) {
+    this.types = Object.keys(handlers)
+      .map((type) => `'${type.replace(/'/g, "''")}'`)
+      .join(', ');
+  }
 
   enqueue(type: string, input: unknown): string {
     if (!this.handlers[type]) throw new Error(`Tipo de job desconhecido: ${type}`);
@@ -57,9 +66,22 @@ export class SqliteJobQueue implements JobQueue {
     return row ? { ...toSummary(row), checkpoint: row.checkpoint ? JSON.parse(row.checkpoint) : null } : null;
   }
 
+  /** O job mais recente do tipo cujo input tem esses campos de texto, como `{ meetingId }`. */
+  latest(type: string, match: Record<string, string>): (JobSummary & { checkpoint: unknown }) | null {
+    const keys = Object.keys(match);
+    if (keys.some((key) => !/^\w+$/.test(key))) throw new Error('Campo de input inválido.');
+    const where = keys.map((key) => ` AND json_extract(input, '$.${key}') = ?`).join('');
+    const row = this.db
+      .prepare(`SELECT id FROM jobs WHERE type = ?${where} ORDER BY created_at DESC, rowid DESC LIMIT 1`)
+      .get(type, ...keys.map((key) => match[key]!)) as { id: string } | undefined;
+    return row ? this.get(row.id) : null;
+  }
+
   retry(id: string): void {
     this.db
-      .prepare("UPDATE jobs SET state = 'na-fila', attempts = 0, error = NULL, updated_at = ? WHERE id = ? AND state = 'falhou'")
+      .prepare(
+        `UPDATE jobs SET state = 'na-fila', attempts = 0, error = NULL, updated_at = ? WHERE id = ? AND state = 'falhou' AND type IN (${this.types})`,
+      )
       .run(new Date().toISOString(), id);
     this.drain();
   }
@@ -67,7 +89,7 @@ export class SqliteJobQueue implements JobQueue {
   /** Ao abrir o app: o que estava rodando (o app caiu) ou pausado volta para a fila e roda. */
   resume(): void {
     this.db
-      .prepare("UPDATE jobs SET state = 'na-fila', updated_at = ? WHERE state IN ('rodando', 'pausado')")
+      .prepare(`UPDATE jobs SET state = 'na-fila', updated_at = ? WHERE state IN ('rodando', 'pausado') AND type IN (${this.types})`)
       .run(new Date().toISOString());
     this.drain();
   }
@@ -134,7 +156,7 @@ export class SqliteJobQueue implements JobQueue {
 
   private nextQueued(): JobRow | undefined {
     return this.db
-      .prepare("SELECT * FROM jobs WHERE state = 'na-fila' ORDER BY created_at LIMIT 1")
+      .prepare(`SELECT * FROM jobs WHERE state = 'na-fila' AND type IN (${this.types}) ORDER BY created_at LIMIT 1`)
       .get() as unknown as JobRow | undefined;
   }
 

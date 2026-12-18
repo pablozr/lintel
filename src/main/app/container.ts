@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { workflowChannels, type RunEvent } from '../../shared/contracts';
 import {
   FsMeetingFiles,
   GitMeetingCommits,
   recoverRecordings,
   registerMeetingsIpc,
+  TRANSCRIBE_JOB,
+  transcribeMeeting,
+  WhisperTranscriber,
   type MeetingsDeps,
+  type TranscribeCheckpoint,
+  type TranscribeInput,
+  type Transcriber,
 } from '../modules/meetings';
 import {
   GitProjectStore,
@@ -43,6 +49,8 @@ export interface Services {
   settings: SettingsFile;
   projects: ProjectsDeps;
   jobs: SqliteJobQueue;
+  /** A transcrição tem a fila dela, para uma reunião longa não segurar as etapas dos agentes. */
+  transcripts: SqliteJobQueue;
   workflow: WorkflowDeps;
   meetings: MeetingsDeps;
 }
@@ -52,6 +60,8 @@ export interface ServicesOptions {
   onCountStep?: (step: number) => void;
   /** Troca o seletor de pasta do Windows, que o smoke não tem como clicar. */
   chooseFolder?: () => Promise<string | null>;
+  /** Troca o Whisper por um falso: o smoke confere o caminho do job sem baixar modelo. */
+  transcriber?: Transcriber;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -114,6 +124,11 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     clock: { now: () => new Date().toISOString() },
   };
+  const transcripts: SqliteJobQueue = new SqliteJobQueue(db, {
+    [TRANSCRIBE_JOB]: (input: TranscribeInput, ctx: JobContext<TranscribeCheckpoint>) => transcribeMeeting(meetings, input, ctx),
+  });
+  // Instalado, o binário vem em resources/whisper; em dev, de `npm run fetch:whisper`.
+  const whisperDir = app.isPackaged ? join(process.resourcesPath, 'whisper') : join(app.getAppPath(), 'resources', 'whisper');
   const meetings: MeetingsDeps = {
     files: new FsMeetingFiles(),
     git: new GitMeetingCommits(),
@@ -126,14 +141,33 @@ export function createServices(options: ServicesOptions = {}): Services {
     prefs: { get: () => settings.get().recording, set: (recording) => settings.update({ recording }) },
     recordings: new Map(),
     clock: { now: () => new Date() },
+    transcriber: options.transcriber ?? new WhisperTranscriber(whisperDir, join(userData, 'modelos')),
+    transcripts: {
+      enqueue: (input) => void transcripts.enqueue(TRANSCRIBE_JOB, input),
+      latest: (projectDir, meetingId) => transcripts.latest(TRANSCRIBE_JOB, { projectDir, meetingId }),
+      retry: (jobId) => transcripts.retry(jobId),
+    },
+    // Até o benchmark existir, o small: roda em qualquer notebook.
+    transcriptModel: () => 'small',
+    notify: (title, body) => {
+      if (!Notification.isSupported()) return;
+      const notification = new Notification({ title, body });
+      notification.on('click', () => {
+        const [win] = BrowserWindow.getAllWindows();
+        if (win?.isMinimized()) win.restore();
+        win?.focus();
+      });
+      notification.show();
+    },
   };
-  return { db, settings, projects, jobs, workflow, meetings };
+  return { db, settings, projects, jobs, transcripts, workflow, meetings };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
 export async function startServices(services: Services): Promise<void> {
   if (services.projects.index.count() === 0) await rebuildIndex(services.projects);
   services.jobs.resume();
+  services.transcripts.resume();
   // Uma gravação que caiu no meio volta com o cabeçalho do WAV acertado (fase 3a).
   // Falhar aqui não pode impedir o app de abrir.
   await recoverRecordings(services.meetings).catch((error: unknown) => console.error('Recuperar gravações:', error));
@@ -157,7 +191,15 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
         return result.canceled ? null : (result.filePaths[0] ?? null);
       }),
   });
-  registerJobsIpc(ipcMain, services.jobs);
+  registerJobsIpc(ipcMain, {
+    list: () => services.jobs.list(),
+    enqueue: (type, input) => services.jobs.enqueue(type, input),
+    // Cada fila só aceita os tipos dela: a que não conhece o job ignora.
+    retry: (id) => {
+      services.jobs.retry(id);
+      services.transcripts.retry(id);
+    },
+  });
   registerWorkflowIpc(ipcMain, services.workflow);
   registerMeetingsIpc(ipcMain, services.meetings);
 }
@@ -166,10 +208,10 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
  * Fechar com um job rodando pergunta o que fazer (ADR-0021):
  * "continuar depois" pausa e retoma ao abrir; "cancelar" para e deixa o job como falhou.
  */
-export function confirmCloseWithJobs(win: BrowserWindow, jobs: SqliteJobQueue): void {
+export function confirmCloseWithJobs(win: BrowserWindow, queues: readonly SqliteJobQueue[]): void {
   let asked = false;
   win.on('close', (event) => {
-    if (asked || !jobs.hasRunning()) return;
+    if (asked || !queues.some((q) => q.hasRunning())) return;
     event.preventDefault();
     void (async () => {
       const { response } = await dialog.showMessageBox(win, {
@@ -182,7 +224,7 @@ export function confirmCloseWithJobs(win: BrowserWindow, jobs: SqliteJobQueue): 
         detail: 'Continuar depois guarda onde ele parou e retoma quando você abrir o Lintel de novo.',
       });
       if (response === 2) return;
-      await (response === 0 ? jobs.pause() : jobs.cancel());
+      await Promise.all(queues.map((q) => (response === 0 ? q.pause() : q.cancel())));
       asked = true;
       win.close();
     })();

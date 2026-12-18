@@ -1,5 +1,5 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import type { MeetingMode, MeetingSummary } from '../../../shared/contracts';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import type { MeetingMode, MeetingSummary, TranscriptState } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
@@ -10,6 +10,10 @@ const MODES: { id: MeetingMode; label: string }[] = [
   { id: 'presencial', label: 'Presencial' },
   { id: 'hibrida', label: 'Híbrida' },
 ];
+
+/** Enquanto alguma transcrição anda, a lista é relida para mostrar o progresso. */
+const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'transcrevendo'];
+const POLL_MS = 2_000;
 
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
@@ -135,6 +139,11 @@ const MODES: { id: MeetingMode; label: string }[] = [
               <span class="selo">áudio apagado</span>
             }
             <span class="espaco"></span>
+            @if (m.audio.length && (!m.transcript || m.transcript.state === 'falhou')) {
+              <button class="btn btn-ghost" data-testid="transcribe" (click)="transcribe(m)">
+                {{ m.transcript ? 'Tentar de novo' : 'Transcrever' }}
+              </button>
+            }
             @if (m.audio.length) {
               <button class="btn btn-ghost" data-testid="delete-audio" title="Apagar áudio" aria-label="Apagar áudio" (click)="deleteAudio(m)">
                 <svg viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
@@ -143,6 +152,17 @@ const MODES: { id: MeetingMode; label: string }[] = [
           </div>
           <span class="caption">
             {{ formatDate(m.startedAt) }} · <span class="mono tempo">{{ clock(m.durationSec) }}</span> · {{ modeLabel(m.mode) }}
+            @if (m.transcript; as t) {
+              ·
+              <span
+                class="transcricao"
+                [class.aviso]="t.state === 'falhou'"
+                [attr.title]="t.error"
+                [attr.data-state]="t.state"
+                data-testid="meeting-transcript"
+                >{{ transcriptLabel(t.state, t.progress) }}</span
+              >
+            }
           </span>
         </div>
       } @empty {
@@ -274,8 +294,17 @@ const MODES: { id: MeetingMode; label: string }[] = [
       gap: var(--space-2);
       min-height: 28px;
     }
+    .linha .mono {
+      white-space: nowrap;
+    }
     .espaco {
       flex: 1;
+    }
+    .transcricao {
+      font-variant-numeric: tabular-nums;
+    }
+    .transcricao.aviso {
+      color: var(--warning);
     }
     .selo {
       padding: 0 var(--space-2);
@@ -298,7 +327,7 @@ export class MeetingsPanel {
   protected readonly formatDate = formatDate;
 
   readonly projectId = input.required<string>();
-  /** Uma gravação terminou: a pasta da etapa ganhou arquivos. */
+  /** Uma gravação ou uma transcrição terminou: a pasta da etapa ganhou arquivos. */
   readonly stopped = output();
 
   protected readonly meetings = signal<MeetingSummary[]>([]);
@@ -312,11 +341,35 @@ export class MeetingsPanel {
   protected readonly micLevel = computed(() => meter(this.rec.levels().mic));
   protected readonly sysLevel = computed(() => meter(this.rec.levels().sistema));
 
+  private poll: ReturnType<typeof setTimeout> | undefined;
+
   constructor() {
     effect(() => {
       const projectId = this.projectId();
       untracked(() => void this.load(projectId));
     });
+    effect(() => {
+      const busy = this.meetings().some((m) => BUSY.includes(m.transcript?.state));
+      clearTimeout(this.poll);
+      if (busy) this.poll = setTimeout(() => void this.load(untracked(this.projectId)), POLL_MS);
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.poll));
+  }
+
+  protected transcriptLabel(state: TranscriptState, progress: number): string {
+    const percent = `${Math.round(progress * 100)}%`;
+    switch (state) {
+      case 'na-fila':
+        return 'transcrição na fila';
+      case 'baixando':
+        return `baixando modelo ${percent}`;
+      case 'transcrevendo':
+        return `transcrevendo ${percent}`;
+      case 'pronta':
+        return 'transcrita';
+      case 'falhou':
+        return 'transcrição falhou';
+    }
   }
 
   protected modeLabel(mode: MeetingMode): string {
@@ -325,7 +378,14 @@ export class MeetingsPanel {
 
   private async load(projectId: string): Promise<void> {
     try {
-      this.meetings.set(await this.api.meetings.list(projectId));
+      const before = this.meetings();
+      const meetings = await this.api.meetings.list(projectId);
+      this.meetings.set(meetings);
+      // Uma transcrição que acabou de ficar pronta pôs arquivos na pasta da etapa.
+      const finished = meetings.some(
+        (m) => m.transcript?.state === 'pronta' && BUSY.includes(before.find((b) => b.id === m.id)?.transcript?.state),
+      );
+      if (finished) this.stopped.emit();
     } catch (error) {
       this.error.set(errorMessage(error));
     }
@@ -376,6 +436,15 @@ export class MeetingsPanel {
     await this.rec.stop();
     await this.load(this.projectId());
     this.stopped.emit();
+  }
+
+  protected async transcribe(meeting: MeetingSummary): Promise<void> {
+    this.error.set(null);
+    try {
+      this.meetings.set(await this.api.meetings.transcribe(this.projectId(), meeting.id));
+    } catch (error) {
+      this.error.set(errorMessage(error));
+    }
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {

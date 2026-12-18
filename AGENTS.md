@@ -24,6 +24,7 @@ App desktop para Windows (Electron + Angular + Node/TypeScript). Ele grava reuni
 - `npm run dev`: abre o app em modo dev.
 - `npm test`: testes unitários (vitest).
 - `npm run typecheck`, `npm run lint`, `npm run lint:deps`.
+- `npm run fetch:whisper`: baixa o whisper.cpp para `resources/whisper/` (fora do git). Sem ele, a transcrição falha com essa instrução.
 - `npm run eval -- --etapa <nome>`: eval das etapas de agente (ver `docs/evals/README.md`). Não roda no CI, porque gasta assinatura.
 
 ## Documentos

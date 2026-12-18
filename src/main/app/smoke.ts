@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
+import { FakeTranscriber } from '../modules/meetings';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
@@ -13,6 +14,8 @@ export const smokeOptions: ServicesOptions = {
   onCountStep: (step) => countSteps.push(step),
   // O "seletor" devolve <base>/projetos/Projeto do smoke, a pasta-raiz que o scripts/smoke.mjs monta.
   chooseFolder: async () => join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
+  // O tom do microfone falso do Chromium não é fala: o smoke confere o caminho do job, não o Whisper.
+  transcriber: new FakeTranscriber({ downloadSteps: 3 }),
 };
 
 type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour';
@@ -310,7 +313,8 @@ async function recordThroughUi(
     checks['audioAteQueda'] = size(join(dir, 'mic.wav')) > 44 + 16000 * 2;
     const log = (await new GitRepo(project.dir).log()).map((c) => c.message);
     report['gitLog'] = log;
-    checks['commitRecupera'] = log[0]?.startsWith('reunioes: recupera') ?? false;
+    // A reunião recuperada também entra na fila da transcrição, que pode commitar logo depois.
+    checks['commitRecupera'] = log.slice(0, 2).some((m) => m.startsWith('reunioes: recupera'));
     return;
   }
 
@@ -339,10 +343,17 @@ async function recordThroughUi(
   checks['captura'] = existsSync(join(dir, 'captura.json'));
   checks['notas'] = readFileSync(join(dir, 'notas.md'), 'utf8').includes('nota do smoke');
   checks['lista'] = result.items === 1;
+  // A passada final entra na fila ao parar; a lista mostra o estado até ficar pronta.
+  await until(() => existsSync(join(dir, 'transcricao.json')));
+  const transcript = await js<string | null>(`(${transcriptState})()`);
+  report['transcricao'] = transcript;
+  checks['transcricaoNaLista'] = transcript === 'pronta';
+  checks['transcricaoMd'] = readFileSync(join(dir, 'transcricao.md'), 'utf8').includes('**Você**');
   const repo = new GitRepo(project.dir);
   const log = (await repo.log()).map((c) => c.message);
   report['gitLog'] = log;
-  checks['commit'] = log[0]?.startsWith('reunioes: grava') ?? false;
+  checks['commit'] = log[1]?.startsWith('reunioes: grava') ?? false;
+  checks['commitTranscreve'] = log[0]?.startsWith('reunioes: transcreve') ?? false;
   checks['audioFora'] = !(await repo.changes()).some((c) => c.path.endsWith('.wav'));
 }
 
@@ -355,6 +366,16 @@ async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
 }
 
 // As funções abaixo rodam dentro do renderer, via executeJavaScript: só usam o DOM.
+
+/** O estado da transcrição da reunião mais nova, esperando a lista sair de "na fila" e "transcrevendo". */
+const transcriptState = `async () => {
+  const started = Date.now();
+  for (;;) {
+    const state = document.querySelector('[data-testid="meeting-transcript"]')?.getAttribute('data-state') ?? null;
+    if (state === 'pronta' || state === 'falhou' || Date.now() - started > 10000) return state;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}`;
 
 const waitForInRenderer = `
   (selector, timeout = 10000) => new Promise((resolve, reject) => {

@@ -1,4 +1,4 @@
-import type { MeetingMode, MeetingNote, MeetingSummary, Track } from '../../../../shared/contracts';
+import type { MeetingMode, MeetingNote, MeetingSummary, TranscriptStatus, Track } from '../../../../shared/contracts';
 
 /** A ficha da reunião, em `reunioes/<id>/meta.yaml` (entra no git; o áudio não, ADR-0018). */
 export interface MeetingMeta {
@@ -60,7 +60,7 @@ export function notesMarkdown(meetingId: string, notes: readonly MeetingNote[]):
   return `# Notas da reunião ${meetingId}\n\n${lines.join('\n')}\n`;
 }
 
-export function toSummary(meta: MeetingMeta, audio: Track[]): MeetingSummary {
+export function toSummary(meta: MeetingMeta, audio: Track[], transcript: TranscriptStatus | null = null): MeetingSummary {
   return {
     id: meta.id,
     mode: meta.mode,
@@ -70,10 +70,12 @@ export function toSummary(meta: MeetingMeta, audio: Track[]): MeetingSummary {
     durationSec: meta.durationSec,
     interrupted: meta.interrupted,
     audio,
+    transcript,
   };
 }
 
 export const commitMessage = {
   record: (id: string) => `reunioes: grava ${id}`,
   recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
+  transcribe: (id: string) => `reunioes: transcreve ${id}`,
 } as const;

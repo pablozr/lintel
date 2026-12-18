@@ -19,14 +19,14 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] O `.gitignore` do projeto ignora o áudio (ADR-0018). Botão "Apagar áudio desta reunião", que mantém a transcrição.
 - [x] Microfone com ganho fixo e limitador suave (anticlipping). As trilhas ficam separadas no disco; mistura e ducking só na reprodução (ADR-0015).
 - [ ] Detecção de vazamento nos primeiros 30 s e cancelamento de eco por referência sobre os WAVs salvos, atrás do port `EchoCanceller` (ADR-0019).
-- [ ] Rodar o `whisper-cli` (whisper.cpp) como processo filho (sidecar), com o binário em `resources/`.
-- [ ] Modelos baixados na primeira execução, com barra de progresso e checagem de hash, em `%APPDATA%`.
+- [x] Rodar o `whisper-cli` (whisper.cpp) como processo filho (sidecar), com o binário em `resources/`. (`npm run fetch:whisper` baixa o build de CPU `b5907` com sha256 fixado para `resources/whisper/`, que o `extraResources` leva ao instalador)
+- [x] Modelos baixados na primeira execução, com barra de progresso e checagem de hash, em `%APPDATA%`. (`%APPDATA%/Lintel/modelos`; o download continua o `.part` com `Range` e confere tamanho e sha256; a lista mostra "baixando modelo N%")
 - [ ] Benchmark na primeira execução: transcreve 30 s de teste, mede o fator de tempo real e escolhe o modelo (turbo q5, medium ou small) e se o ao vivo fica ligado.
 - [ ] Ao vivo (se o benchmark permitir): pedaços de 5 a 10 s com modelo small, mostrados como rascunho.
-- [ ] Passada final ao parar, como job durável (ADR-0021): modelo escolhido pelo benchmark, processo de prioridade baixa, checkpoint por trecho, retomada ao reabrir e notificação do Windows ao terminar.
-- [ ] Silero VAD em cada trilha antes do Whisper: o silêncio não é transcrito (ADR-0015).
-- [ ] Transcrição com tempos por palavra. Nesta fase, o falante vem da trilha: `mic` = você, `sistema` = outros.
-- [ ] `reunioes/<data>/transcricao.json` (segmentos com início, fim, falante e texto) e `transcricao.md`.
+- [ ] Passada final ao parar, como job durável (ADR-0021): modelo escolhido pelo benchmark, processo de prioridade baixa, checkpoint por trecho, retomada ao reabrir e notificação do Windows ao terminar. (feito tudo menos a escolha pelo benchmark: por ora o modelo é sempre o small q5_1. A transcrição tem a fila dela no mesmo SQLite, para não esperar os agentes)
+- [x] Silero VAD em cada trilha antes do Whisper: o silêncio não é transcrito (ADR-0015). (`whisper-vad-speech-segments` planeja janelas de até 10 min cortadas no silêncio, e o `whisper-cli --vad` pula o silêncio dentro delas)
+- [x] Transcrição com tempos por palavra. Nesta fase, o falante vem da trilha: `mic` = você, `sistema` = outros. (na presencial e na híbrida o microfone pega a sala inteira, então sai como "Sala" até a diarização da 3b)
+- [x] `reunioes/<data>/transcricao.json` (segmentos com início, fim, falante e texto) e `transcricao.md`. (`npm test`; `npm run smoke -- gravar`, checks `transcricaoNaLista`, `transcricaoMd` e `commitTranscreve`: true em 2026-12-17; com o whisper.cpp de verdade, `LINTEL_WHISPER_MODELS=… LINTEL_WHISPER_WAV=… npx vitest run src/main/modules/meetings/adapters`: 3 passaram)
 - [x] Notas durante a gravação: um campo de texto em que cada linha recebe o tempo da gravação. A ata da fase 4 parte delas (como o Granola).
 - [ ] Transcrição clicável: clicar numa fala toca o áudio daquele ponto (como o Otter e o Scriberr).
 - [x] Lista de reuniões dentro do projeto.
@@ -56,6 +56,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 
 ## Notas para o agente
 - Vulkan: o build do whisper.cpp com Vulkan usa a GPU integrada e costuma acelerar bem. Se não houver binário pronto, compile no CI. Tente o Vulkan primeiro e caia para o build de CPU se ele falhar.
+  - Situação em 2026-12-17: o release `b5907` só traz CPU, BLAS e CUDA. Por enquanto vai o de CPU; compilar o Vulkan no CI fica junto do benchmark.
 - Referências abertas com a mesma stack: OpenWhispr (Electron + whisper.cpp + sherpa-onnx) e Meetily (captura e anticlipping). Ambos MIT: pode copiar código, mantendo o aviso de licença.
 - Passe `-l pt` ao Whisper. Não deixe ele detectar o idioma.
 - Use o prompt inicial do Whisper com os nomes da rodada de apresentação e os termos do projeto: isso melhora a grafia.

@@ -3,15 +3,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RecordingPrefs } from '../../../../shared/contracts';
+import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
+import type { TranscribeCheckpoint } from '../domain/transcript';
 import { headerDataBytes } from '../domain/wav';
-import type { MeetingsDeps } from '../ports';
+import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
 import { appendAudioChunk } from './append-audio-chunk';
 import { deleteMeetingAudio } from './delete-meeting-audio';
 import { listMeetings } from './list-meetings';
 import { recoverRecordings } from './recover-recordings';
 import { startRecording } from './start-recording';
 import { stopRecording } from './stop-recording';
+import { transcribeAgain } from './transcribe-again';
+import { transcribeMeeting } from './transcribe-meeting';
 
 /** Um segundo de áudio a 16 kHz, 16 bits. */
 const SECOND = new Uint8Array(32_000).fill(1).buffer;
@@ -20,11 +24,18 @@ let root: string;
 let deps: MeetingsDeps;
 let commits: { paths: readonly string[]; message: string }[];
 let prefs: RecordingPrefs;
+let transcriber: FakeTranscriber;
+/** A fila da transcrição na memória: o teste roda o job na mão com `transcribeMeeting`. */
+let jobs: (TranscriptJob & { input: TranscribeInput })[];
+let notices: string[];
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
   commits = [];
   prefs = { mode: 'online', micId: null, headphones: false };
+  transcriber = new FakeTranscriber();
+  jobs = [];
+  notices = [];
   deps = {
     files: new FsMeetingFiles(),
     git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
@@ -33,6 +44,19 @@ beforeEach(() => {
     prefs: { get: () => prefs, set: (next) => (prefs = next) },
     recordings: new Map(),
     clock: { now: () => new Date(2026, 11, 17, 14, 30) },
+    transcriber,
+    transcripts: {
+      enqueue: (input) =>
+        void jobs.push({ id: `job-${jobs.length + 1}`, state: 'na-fila', progress: 0, error: null, checkpoint: null, input }),
+      latest: (projectDir, meetingId) =>
+        jobs.filter((j) => j.input.projectDir === projectDir && j.input.meetingId === meetingId).at(-1) ?? null,
+      retry: (jobId) => {
+        const job = jobs.find((j) => j.id === jobId);
+        if (job?.state === 'falhou') Object.assign(job, { state: 'na-fila', error: null });
+      },
+    },
+    transcriptModel: () => 'small',
+    notify: (title, body) => void notices.push(`${title}: ${body}`),
   };
 });
 
@@ -85,6 +109,7 @@ describe('gravação', () => {
     const meeting = await start();
     await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
     await stopRecording(deps, { meetingId: meeting.id, notes: [{ at: 0, text: 'oi' }] });
+    Object.assign(jobs[0]!, { state: 'pronto' });
     const [after] = await deleteMeetingAudio(deps, 'p', meeting.id);
     expect(after?.audio).toEqual([]);
     expect(after?.durationSec).toBe(1);
@@ -110,5 +135,107 @@ describe('queda no meio da gravação', () => {
     expect(commits.at(-1)?.message).toBe(`reunioes: recupera ${meeting.id}, gravação interrompida`);
     // Já fechada: abrir de novo não mexe.
     expect(await recoverRecordings(deps)).toEqual([]);
+  });
+});
+
+/** Um contexto de job na memória, como o da fila: guarda o checkpoint e aborta quando pedido. */
+function jobContext(checkpoint: TranscribeCheckpoint | null = null) {
+  const controller = new AbortController();
+  const saves: { checkpoint: TranscribeCheckpoint; progress: number }[] = [];
+  const ctx: TranscribeContext & { saves: typeof saves; controller: AbortController } = {
+    get checkpoint() {
+      return saves.at(-1)?.checkpoint ?? checkpoint;
+    },
+    save: (next, progress) => void saves.push({ checkpoint: next, progress }),
+    signal: controller.signal,
+    saves,
+    controller,
+  };
+  return ctx;
+}
+
+async function recordOnline(seconds = 3) {
+  const meeting = await start();
+  for (let i = 0; i < seconds; i++)
+    await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: SECOND, sistema: SECOND });
+  await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+  return meeting.id;
+}
+
+describe('passada final', () => {
+  it('parar a gravação põe a transcrição na fila, e o job grava json, markdown e commit', async () => {
+    const id = await recordOnline();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.input).toEqual({ projectDir: root, meetingId: id, model: 'small' });
+    expect((await listMeetings(deps, 'p'))[0]?.transcript).toEqual({ state: 'na-fila', progress: 0, error: null });
+
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs[0]!.input, ctx);
+    const dir = join(root, 'reunioes', id);
+    const json = JSON.parse(readFileSync(join(dir, 'transcricao.json'), 'utf8'));
+    expect(json.segmentos.map((s: { falante: string; texto: string }) => `${s.falante}: ${s.texto}`)).toEqual([
+      'voce: mic.',
+      'outros: sistema.',
+    ]);
+    expect(readFileSync(join(dir, 'transcricao.md'), 'utf8')).toContain('**Você** `00:00`');
+    expect(commits.at(-1)?.message).toBe(`reunioes: transcreve ${id}`);
+    expect(notices).toEqual([`Transcrição pronta: A reunião ${id} tem 2 falas.`]);
+    expect(ctx.saves.at(-1)?.progress).toBe(1);
+
+    Object.assign(jobs[0]!, { state: 'pronto' });
+    expect((await listMeetings(deps, 'p'))[0]?.transcript?.state).toBe('pronta');
+  });
+
+  it('retoma da primeira janela que falta, sem repetir as prontas', async () => {
+    const id = await recordOnline();
+    transcriber = new FakeTranscriber({ speech: () => [{ startMs: 0, endMs: 1_000 }, { startMs: 2_000, endMs: 2_900 }] });
+    deps.transcriber = transcriber;
+    const input = jobs[0]!.input;
+
+    // Primeira tentativa: o VAD planeja e a primeira janela termina antes da queda.
+    const first = jobContext();
+    let calls = 0;
+    const original = transcriber.transcribe.bind(transcriber);
+    transcriber.transcribe = async (...args) => {
+      if (++calls === 2) first.controller.abort('descartar');
+      return original(...args);
+    };
+    await expect(transcribeMeeting(deps, input, first)).rejects.toThrow();
+    const saved = first.saves.at(-1)!.checkpoint;
+    expect(saved.windows).toHaveLength(2);
+    expect(saved.words).toHaveLength(1);
+
+    // Reabriu: segue da segunda janela.
+    transcriber.transcribe = original;
+    transcriber.windows.length = 0;
+    await transcribeMeeting(deps, input, jobContext(saved));
+    expect(transcriber.windows).toHaveLength(1);
+    const json = JSON.parse(readFileSync(join(root, 'reunioes', id, 'transcricao.json'), 'utf8'));
+    expect(json.segmentos).toHaveLength(2);
+  });
+
+  it('mostra o download do modelo e "transcrever" volta a fila depois de uma falha', async () => {
+    const id = await recordOnline();
+    deps.transcriber = new FakeTranscriber({ downloadSteps: 4 });
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs[0]!.input, ctx);
+    expect(ctx.saves.filter((s) => s.checkpoint.stage === 'modelo').map((s) => s.progress)).toEqual([0.25, 0.5, 0.75, 1]);
+
+    Object.assign(jobs[0]!, { state: 'falhou', error: 'whisper-cli saiu com o código 1' });
+    expect((await listMeetings(deps, 'p'))[0]?.transcript).toMatchObject({ state: 'falhou', error: 'whisper-cli saiu com o código 1' });
+    await expect(deleteMeetingAudio(deps, 'p', id)).resolves.toBeDefined();
+    await expect(transcribeAgain(deps, 'p', id)).rejects.toThrow('apagado');
+  });
+
+  it('com o job na fila não deixa apagar o áudio, e uma reunião antiga entra na fila', async () => {
+    const id = await recordOnline();
+    await expect(deleteMeetingAudio(deps, 'p', id)).rejects.toThrow('ainda não terminou');
+    Object.assign(jobs[0]!, { state: 'falhou' });
+    await transcribeAgain(deps, 'p', id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.state).toBe('na-fila');
+    jobs.length = 0;
+    const [listed] = await transcribeAgain(deps, 'p', id);
+    expect(listed?.transcript?.state).toBe('na-fila');
   });
 });
