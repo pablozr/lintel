@@ -63,10 +63,13 @@ export class WhisperTranscriber implements Transcriber {
   }
 
   async speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {
+    // O VAD é 2 s de um núcleo e sai igual com uma thread. Ele pode rodar ao lado do Whisper da outra
+    // trilha: em prioridade baixa e com 4 threads, ficava minutos esperando a vez.
     const { stdout, stderr } = await this.run(
       'whisper-vad-speech-segments.exe',
-      ['-vm', join(this.modelsDir, VAD_MODEL.file), '-f', wavPath, '-np'],
+      ['-vm', join(this.modelsDir, VAD_MODEL.file), '-f', wavPath, '-np', '-t', '1'],
       signal,
+      { lowPriority: false },
     );
     return parseVadOutput(`${stdout}\n${stderr}`);
   }
@@ -123,10 +126,10 @@ export class WhisperTranscriber implements Transcriber {
     }
   }
 
-  private run(exe: string, args: string[], signal: AbortSignal): Promise<{ stdout: string; stderr: string }> {
+  private run(exe: string, args: string[], signal: AbortSignal, { lowPriority = true } = {}): Promise<{ stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
       const child = spawn(join(this.binDir, exe), args, { cwd: this.binDir, windowsHide: true, signal });
-      if (child.pid) {
+      if (child.pid && lowPriority) {
         try {
           setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
         } catch {

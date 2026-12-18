@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { benchmarkSample } from '../domain/benchmark';
-import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs } from '../domain/echo';
+import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
+import type { Span } from '../domain/span';
 import { channelOf, diarizedTracks, meetingKey, renumberSpeakers, speakerId, type SpeakerTurn } from '../domain/speakers';
 import {
   buildTranscript,
@@ -20,8 +21,9 @@ export const TRANSCRIBE_JOB = 'transcricao';
 
 /**
  * A passada final de uma reunião, como job durável (ADR-0021). Sem fone, ou com o microfone
- * captando a chamada, o eco sai do microfone antes do VAD (ADR-0019). O VAD planeja as janelas uma
- * vez; depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
+ * captando a chamada, o eco sai do microfone antes do VAD dele (ADR-0019); enquanto isso a chamada,
+ * que não depende do eco, já vai para o Whisper. O VAD planeja as janelas de cada trilha uma vez;
+ * depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
  * Na primeira transcrição da máquina, um benchmark sobre a fala da própria reunião escolhe o modelo.
  * A trilha com várias vozes passa pela diarização (3b) ao mesmo tempo que o Whisper, cada trilha
  * no checkpoint quando termina.
@@ -45,96 +47,136 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   const denoise = deps.denoise();
   await deps.diarizer.prepare({ denoise }, download, ctx.signal);
 
-  let windows = checkpoint.windows;
-  if (!windows) {
-    const tracks = await deps.files.audioTracks(dir);
-    if (tracks.length === 0) throw new Error('O áudio desta reunião foi apagado: não há o que transcrever.');
-    let echo = false;
-    if (tracks.includes('mic') && tracks.includes('sistema')) {
-      const check = detectLeak(
-        await deps.files.readSamples(micPath, LEAK_SEARCH_SAMPLES),
-        await deps.files.readSamples(systemPath, LEAK_SEARCH_SAMPLES),
-      );
-      echo = needsEchoCancel(meta.headphones, check);
-      if (echo) {
-        const progress = (fraction: number) => ctx.save({ ...checkpoint, stage: 'eco' }, fraction);
-        progress(0);
-        const files = { micPath, systemPath, outPath: cleanMicPath, shiftMs: referenceShiftMs(check) };
-        await deps.echo.cancel(files, progress, ctx.signal);
-      }
-    }
-    windows = [];
-    for (const track of tracks) {
-      const path = track === 'mic' && echo ? cleanMicPath : join(dir, meetingFiles.track(track));
-      const speech = await deps.transcriber.speech(path, ctx.signal);
-      windows.push(...planWindows(track, speech, meta.durationSec * 1000));
-    }
-    checkpoint = { stage: 'trechos', model, echo, windows, words: [] };
-    ctx.save(checkpoint, 0);
-  }
-
-  if (!model) {
-    ctx.save({ ...checkpoint, stage: 'medindo' }, 0);
-    const sample = benchmarkSample(windows);
-    // Pouca fala para medir: esta vai no small, e a próxima reunião mede.
-    if (!sample) model = 'small';
-    else {
-      const result = await benchmarkWhisper(
-        deps,
-        { wavPath: trackPath(sample), sample, now: deps.clock.now().toISOString() },
-        { signal: ctx.signal, onDownload: (_model, fraction) => download(fraction) },
-      );
-      deps.benchmark.set(result);
-      model = result.model;
-    }
-    checkpoint = { ...checkpoint, stage: 'trechos', model };
-    ctx.save(checkpoint, 0);
-  }
-
-  // A diarização só precisa do VAD e do áudio: ela corre ao lado do Whisper, cada uma no seu
-  // processo, e as duas gravam no mesmo checkpoint. Se uma falha, a outra para.
+  // O eco, o Whisper e a diarização correm lado a lado, cada um no seu processo, e gravam no mesmo
+  // checkpoint. Se um falha, os outros param.
   const failed = new AbortController();
   const signal = AbortSignal.any([ctx.signal, failed.signal]);
-  // O progresso anda pelo tempo de áudio, não pela contagem de janelas.
-  const total = windows.reduce((sum, w) => sum + (w.endMs - w.startMs), 0) || 1;
-  let done = windows.slice(0, checkpoint.words.length).reduce((sum, w) => sum + (w.endMs - w.startMs), 0);
   let failure: unknown = null;
   const fail = (error: unknown) => {
     failure ??= error;
     failed.abort(error);
     throw error;
   };
-  const pending = diarizedTracks(meta.mode, tracksOf(windows)).filter((t) => !checkpoint.speakers?.[t]);
-  const separating = separateSpeakers(deps, input, meta, windows, pending, pathOf, denoise, signal, (track, turns) => {
-    checkpoint = { ...checkpoint, speakers: { ...checkpoint.speakers, [track]: turns } };
-    ctx.save(checkpoint, done / total);
-  }).catch(fail);
-  separating.catch(() => {});
   try {
-    for (let i = checkpoint.words.length; i < windows.length; i++) {
-      const window = windows[i]!;
+    const leak = async () =>
+      detectLeak(await deps.files.readSamples(micPath, LEAK_SEARCH_SAMPLES), await deps.files.readSamples(systemPath, LEAK_SEARCH_SAMPLES));
+    const plan = async (track: Track) => planWindows(track, await deps.transcriber.speech(pathOf(track), signal), meta.durationSec * 1000);
+    // A barra só mostra o eco enquanto o Whisper não tem janela para transcrever.
+    let waitingEcho = true;
+    const cleanMic = async (check: LeakCheck | null) => {
+      const progress = (fraction: number) => {
+        if (waitingEcho) ctx.save({ ...checkpoint, stage: 'eco' }, fraction);
+      };
+      progress(0);
+      await deps.echo.cancel({ micPath, systemPath, outPath: cleanMicPath, shiftMs: referenceShiftMs(check) }, progress, signal);
+      return plan('mic');
+    };
+
+    let windows: TranscriptWindow[];
+    // As janelas do microfone que ainda espera o eco sair.
+    let lateMic: Promise<TranscriptWindow[]> | null = null;
+    if (checkpoint.windows) {
+      windows = checkpoint.windows;
+      // Parou com o eco no meio: ele recomeça, e a chamada segue de onde estava.
+      if (checkpoint.micPending) lateMic = cleanMic(await leak()).catch(fail);
+    } else {
+      const tracks = await deps.files.audioTracks(dir);
+      if (tracks.length === 0) throw new Error('O áudio desta reunião foi apagado: não há o que transcrever.');
+      let ready = tracks;
+      if (tracks.includes('mic') && tracks.includes('sistema')) {
+        const check = await leak();
+        if (needsEchoCancel(meta.headphones, check)) {
+          checkpoint = { ...checkpoint, echo: true };
+          lateMic = cleanMic(check).catch(fail);
+          ready = tracks.filter((t) => t !== 'mic');
+        }
+      }
+      windows = (await Promise.all(ready.map(plan))).flat();
+      checkpoint = { stage: 'trechos', model, echo: Boolean(checkpoint.echo), windows, words: [], micPending: lateMic !== null };
+      ctx.save(checkpoint, 0);
+    }
+    lateMic?.catch(() => {});
+
+    // O progresso anda pelo tempo de áudio, não pela contagem de janelas. Do microfone que ainda
+    // não tem janelas, conta a reunião inteira.
+    const length = (list: readonly TranscriptWindow[]) => list.reduce((sum, w) => sum + (w.endMs - w.startMs), 0);
+    const total = () => length(windows) + (micJoined ? meta.durationSec * 1000 : 0) || 1;
+    let done = length(windows.slice(0, checkpoint.words.length));
+    // As janelas do microfone entram no fim do plano quando o eco termina, no meio do Whisper da chamada.
+    let micJoined: Promise<void> | null =
+      lateMic?.then((mic) => {
+        micJoined = null;
+        windows = [...windows, ...mic];
+        checkpoint = { ...checkpoint, windows, micPending: false };
+        ctx.save(checkpoint, done / total());
+      }) ?? null;
+    micJoined?.catch(() => {});
+
+    if (!model) {
+      // O benchmark mede a máquina sem o eco ao lado, e sobre as duas trilhas.
+      await micJoined;
+      ctx.save({ ...checkpoint, stage: 'medindo' }, 0);
+      const sample = benchmarkSample(windows);
+      // Pouca fala para medir: esta vai no small, e a próxima reunião mede.
+      if (!sample) model = 'small';
+      else {
+        const result = await benchmarkWhisper(
+          deps,
+          { wavPath: trackPath(sample), sample, now: deps.clock.now().toISOString() },
+          { signal, onDownload: (_model, fraction) => download(fraction) },
+        );
+        deps.benchmark.set(result);
+        model = result.model;
+      }
+      checkpoint = { ...checkpoint, stage: 'trechos', model };
+      ctx.save(checkpoint, 0);
+    }
+
+    // O microfone que espera o eco fica por último, para a diarização da outra trilha não esperar.
+    const micLate = micJoined !== null;
+    const pending = diarizedTracks(meta.mode, micLate ? [...tracksOf(windows), 'mic'] : tracksOf(windows))
+      .filter((t) => !checkpoint.speakers?.[t])
+      .sort((a, b) => Number(micLate && a === 'mic') - Number(micLate && b === 'mic'));
+    const speechOf = (track: Track) => windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
+    const readyOf = (track: Track) => (track === 'mic' ? micJoined : null);
+    const separating = separateSpeakers(deps, input, meta, pending, readyOf, speechOf, pathOf, denoise, signal, (track, turns) => {
+      checkpoint = { ...checkpoint, speakers: { ...checkpoint.speakers, [track]: turns } };
+      ctx.save(checkpoint, done / total());
+    }).catch(fail);
+    separating.catch(() => {});
+
+    for (let i = checkpoint.words.length; ; i++) {
+      if (i >= windows.length && micJoined) {
+        waitingEcho = true;
+        await micJoined;
+      }
+      const window = windows[i];
+      if (!window) break;
+      waitingEcho = false;
       const words = await deps.transcriber.transcribe(trackPath(window), window, { model }, signal).catch(fail);
       done += window.endMs - window.startMs;
       checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
-      ctx.save(checkpoint, done / total);
+      ctx.save(checkpoint, done / total());
     }
     // O Whisper terminou antes: o que falta é só a separação de falantes.
     if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);
     await separating;
+
+    const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
+    await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
+    await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
+    await deps.git.commit(input.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.transcribe(meta.id));
+    const count = transcript.segments.length;
+    deps.notify(
+      'Transcrição pronta',
+      count ? `A reunião ${meta.id} tem ${count} ${count === 1 ? 'fala' : 'falas'}.` : `Nenhuma fala detectada na reunião ${meta.id}.`,
+    );
   } catch (error) {
-    // A falha que parou a outra metade é a que conta, não o cancelamento que veio depois.
+    // O que ainda corre ao lado para junto; e a falha que parou os outros é a que conta, não o
+    // cancelamento que veio depois.
+    failed.abort(error);
     throw failure ?? error;
   }
-
-  const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
-  await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
-  await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
-  await deps.git.commit(input.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.transcribe(meta.id));
-  const count = transcript.segments.length;
-  deps.notify(
-    'Transcrição pronta',
-    count ? `A reunião ${meta.id} tem ${count} ${count === 1 ? 'fala' : 'falas'}.` : `Nenhuma fala detectada na reunião ${meta.id}.`,
-  );
 }
 
 const tracksOf = (windows: readonly TranscriptWindow[]) => [...new Set(windows.map((w) => w.track))];
@@ -144,8 +186,9 @@ async function separateSpeakers(
   deps: MeetingsDeps,
   input: TranscribeInput,
   meta: MeetingMeta,
-  windows: readonly TranscriptWindow[],
   tracks: readonly Track[],
+  readyOf: (track: Track) => Promise<void> | null,
+  speechOf: (track: Track) => Span[],
   pathOf: (track: Track) => string,
   denoise: boolean,
   signal: AbortSignal,
@@ -153,7 +196,11 @@ async function separateSpeakers(
 ): Promise<void> {
   const key = meetingKey(input.projectDir, meta.id);
   for (const track of tracks) {
-    const speech = windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
+    const ready = readyOf(track);
+    if (ready) await ready;
+    const speech = speechOf(track);
+    // O microfone saiu do eco sem fala: não há quem separar.
+    if (speech.length === 0) continue;
     const speakers = meta.speakers?.[track];
     const result = renumberSpeakers(await deps.diarizer.diarize(pathOf(track), { speech, denoise, ...(speakers ? { speakers } : {}) }, signal));
     // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).

@@ -58,6 +58,8 @@ export interface TranscribeCheckpoint {
   /** As janelas do microfone foram planejadas sobre `mic-sem-eco.wav`, e o Whisper lê dele. */
   echo?: boolean;
   windows: TranscriptWindow[] | null;
+  /** O microfone ainda está no cancelamento de eco: as janelas dele entram no fim de `windows` quando ele termina. */
+  micPending?: boolean;
   /** `words[i]` são as palavras da janela `i`; o tamanho diz quantas já terminaram. */
   words: Word[][];
   /**
@@ -245,7 +247,9 @@ export function buildTranscript(
     list.push(...(window.speech ? snapWords(words[i] ?? [], window.speech) : (words[i] ?? [])));
     byTrack.set(window.track, list);
   });
-  const segments = [...byTrack].flatMap(([track, list]) => {
+  // As trilhas sempre na mesma ordem, o microfone antes: a ordem das janelas no plano muda com o eco.
+  const tracks = [...byTrack].sort(([a], [b]) => a.localeCompare(b));
+  const segments = tracks.flatMap(([track, list]) => {
     const trackTurns = turns[track];
     const labeled: SpeakerWordInput[] = trackTurns
       ? assignSpeakers(list, trackTurns).map((w) => ({ ...w, speaker: speakerId(track, w.speaker) }))

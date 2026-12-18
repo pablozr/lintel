@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
@@ -318,6 +318,60 @@ describe('passada final', () => {
     expect(json.segmentos.map((s: { texto: string }) => s.texto)).toEqual(['mic-sem-eco.', 'sistema.']);
     // O microfone limpo é derivado: a ficha segue mostrando as duas trilhas gravadas.
     expect((await listMeetings(deps, 'p'))[0]?.audio).toEqual(['mic', 'sistema']);
+  });
+
+  it('a chamada vai para o Whisper enquanto o eco sai do microfone', async () => {
+    const id = await recordOnline(3, false);
+    const events: string[] = [];
+    deps.echo = {
+      cancel: async (input, onProgress) => {
+        events.push('eco:começo');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await echo.cancel(input, onProgress);
+        events.push('eco:fim');
+      },
+    };
+    const transcribe = transcriber.transcribe.bind(transcriber);
+    transcriber.transcribe = async (path, ...rest) => {
+      events.push(`whisper:${basename(path)}`);
+      return transcribe(path, ...rest);
+    };
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs[0]!.input, ctx);
+    expect(events).toEqual(['eco:começo', 'whisper:sistema.wav', 'eco:fim', 'whisper:mic-sem-eco.wav']);
+    // As janelas do microfone entram no fim do plano, e a transcrição sai na mesma ordem de sempre.
+    const last = ctx.saves.at(-1)!.checkpoint;
+    expect(last.windows?.map((w) => w.track)).toEqual(['sistema', 'mic']);
+    expect(last.micPending).toBe(false);
+    const json = JSON.parse(readFileSync(join(root, 'reunioes', id, 'transcricao.json'), 'utf8'));
+    expect(json.segmentos.map((s: { texto: string }) => s.texto)).toEqual(['mic-sem-eco.', 'sistema.']);
+  });
+
+  it('se cai com o eco no meio, a retomada refaz o eco e não repete a chamada', async () => {
+    const id = await recordOnline(3, false);
+    const input = jobs[0]!.input;
+    const first = jobContext();
+    deps.echo = {
+      cancel: async (_input, _onProgress, signal) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        first.controller.abort(new Error('descartar'));
+        signal.throwIfAborted();
+      },
+    };
+    await expect(transcribeMeeting(deps, input, first)).rejects.toThrow('descartar');
+    const saved = first.saves.at(-1)!.checkpoint;
+    expect(saved.micPending).toBe(true);
+    expect(saved.windows?.map((w) => w.track)).toEqual(['sistema']);
+    expect(saved.words).toHaveLength(1);
+
+    deps.echo = echo;
+    transcriber.windows.length = 0;
+    await transcribeMeeting(deps, input, jobContext(saved));
+    expect(echo.calls).toHaveLength(1);
+    expect(transcriber.windows).toHaveLength(1);
+    expect(diarizer.calls).toHaveLength(1);
+    const json = JSON.parse(readFileSync(join(root, 'reunioes', id, 'transcricao.json'), 'utf8'));
+    expect(json.segmentos.map((s: { texto: string }) => s.texto)).toEqual(['mic-sem-eco.', 'sistema.']);
   });
 
   it('de fone sem vazamento, e no presencial, o microfone vai como está', async () => {
