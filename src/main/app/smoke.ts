@@ -309,7 +309,9 @@ interface SplitLayout {
   divider: { x: number; y: number } | null;
   toggleDisabled: boolean;
   togglePressed: string | null;
+  docTogglePressed: string | null;
   saved: string | null;
+  focus: string | null;
   viewport: number;
 }
 
@@ -330,7 +332,9 @@ const splitLayout = `() => {
     divider: divider ? { x: Math.round(divider.left + divider.width / 2), y: Math.round(divider.top + divider.height / 2) } : null,
     toggleDisabled: !!toggle?.disabled,
     togglePressed: toggle?.getAttribute('aria-pressed') ?? null,
+    docTogglePressed: document.querySelector('[data-testid="toggle-document"]')?.getAttribute('aria-pressed') ?? null,
     saved: localStorage.getItem('lintel.conversa'),
+    focus: localStorage.getItem('lintel.foco'),
     viewport: innerWidth,
   };
 }`;
@@ -370,6 +374,18 @@ async function layoutGestures(
   await wait();
   const shown = await layout();
   checks['iconeMostra'] = isSideBySide(shown) && shown.togglePressed === 'true';
+
+  // O outro ícone faz o mesmo com o documento, e o lado escondido fica salvo para a próxima sessão.
+  await js(`document.querySelector('[data-testid="toggle-document"]').click()`);
+  await wait();
+  const onlyChat = await layout();
+  await shot('so-conversa');
+  checks['iconeDocumentoEsconde'] = !onlyChat.document && !!onlyChat.conversation && onlyChat.docTogglePressed === 'false';
+  checks['focoLembrado'] = onlyChat.focus === 'conversa';
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '|', code: 'Backslash', ctrlKey: true, shiftKey: true, bubbles: true }))`);
+  await wait();
+  const back = await layout();
+  checks['atalhoDocumentoMostra'] = isSideBySide(back) && back.docTogglePressed === 'true' && back.focus === 'ambos';
 
   const drag = async (from: { x: number; y: number }, toX: number) => {
     win.webContents.sendInputEvent({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });

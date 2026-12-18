@@ -22,6 +22,8 @@ import { ArtifactPanel } from './artifact-panel';
 import { StageChat } from './stage-chat';
 
 const SHARE_KEY = 'lintel.conversa';
+/** O lado escondido, lembrado entre sessões. */
+const FOCUS_KEY = 'lintel.foco';
 /** A conversa ocupa 44% da área por padrão, nunca menos de 400px; o documento fica com o resto. */
 const DEFAULT_SHARE = 0.44;
 const CONVERSATION_MIN = 400;
@@ -116,6 +118,22 @@ type Focus = 'ambos' | 'documento' | 'conversa';
             }
           </div>
         }
+        <button
+          class="btn btn-ghost icone painel-btn"
+          data-testid="toggle-document"
+          [title]="documentTitle()"
+          [attr.aria-label]="documentTitle()"
+          [attr.aria-pressed]="documentShown()"
+          [disabled]="!split()"
+          (click)="toggleDocument()"
+        >
+          <svg viewBox="0 0 24 24">
+            @if (documentShown()) {
+              <path class="faixa" [attr.d]="icons.panelMain" />
+            }
+            <path [attr.d]="icons.panel" />
+          </svg>
+        </button>
         <button
           class="btn btn-ghost icone painel-btn"
           data-testid="toggle-conversation"
@@ -434,7 +452,7 @@ export class ProjectView {
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
-  protected readonly focus = signal<Focus>('ambos');
+  protected readonly focus = signal<Focus>(readFocus());
   /** Fração da área que a conversa ocupa, lembrada entre sessões. */
   private readonly share = signal(readShare());
   private readonly areaWidth = signal(0);
@@ -467,6 +485,7 @@ export class ProjectView {
     computation: (s, previous) => s.forced || (s.known ?? previous?.value ?? false),
   });
   protected readonly conversationShown = computed(() => !this.split() || this.focus() !== 'documento');
+  protected readonly documentShown = computed(() => this.split() && this.focus() !== 'conversa');
   protected readonly conversationWidth = computed(() => {
     const area = this.areaWidth();
     return Math.round(Math.max(CONVERSATION_MIN, Math.min(this.share() * area, area - DOCUMENT_MIN)));
@@ -474,6 +493,10 @@ export class ProjectView {
   protected readonly toggleTitle = computed(() => {
     if (!this.split()) return 'A etapa ainda não tem documento: a conversa ocupa a tela';
     return this.conversationShown() ? 'Esconder conversa (Ctrl+\\)' : 'Mostrar conversa (Ctrl+\\)';
+  });
+  protected readonly documentTitle = computed(() => {
+    if (!this.split()) return 'A etapa ainda não tem documento';
+    return this.documentShown() ? 'Esconder documento (Ctrl+Shift+\\)' : 'Mostrar documento (Ctrl+Shift+\\)';
   });
   protected readonly dividerTitle = computed(() => {
     if (this.focus() === 'documento') return 'Mostrar conversa';
@@ -483,6 +506,7 @@ export class ProjectView {
 
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
+    effect(() => localStorage.setItem(FOCUS_KEY, this.focus()));
     // Pediram um trecho de reunião: o documento escondido volta para mostrar a transcrição.
     effect(() => {
       if (this.nav.reading() && untracked(this.focus) === 'conversa') this.focus.set('ambos');
@@ -506,17 +530,24 @@ export class ProjectView {
     return stage.status === 'esperando-voce' ? 'esperando' : '';
   }
 
-  /** O ícone da barra e o Ctrl+\: a conversa some e o documento fica sozinho, ou volta. */
+  /**
+   * Os ícones da barra (Ctrl+\ e Ctrl+Shift+\) escondem ou mostram cada um o seu lado. Esconder um
+   * lado com o outro já escondido troca qual fica na tela, para nunca sobrar a tela vazia.
+   */
   protected toggleConversation(): void {
-    if (!this.split()) return;
-    this.focus.set(this.conversationShown() ? 'documento' : 'ambos');
+    if (this.split()) this.focus.set(this.focus() === 'documento' ? 'ambos' : 'documento');
+  }
+
+  protected toggleDocument(): void {
+    if (this.split()) this.focus.set(this.focus() === 'conversa' ? 'ambos' : 'conversa');
   }
 
   protected shortcut(event: KeyboardEvent): void {
     const backslash = event.code === 'Backslash' || event.code === 'IntlBackslash' || event.key === '\\';
-    if (!event.ctrlKey || event.shiftKey || event.altKey || !backslash) return;
+    if (!event.ctrlKey || event.altKey || !backslash) return;
     event.preventDefault();
-    this.toggleConversation();
+    if (event.shiftKey) this.toggleDocument();
+    else this.toggleConversation();
   }
 
   /** Arrastar ajusta a largura; até a borda recolhe aquele lado. Um clique na alça recolhida traz o lado de volta. */
@@ -617,6 +648,11 @@ export class ProjectView {
       this.withDocument.update((known) => new Map(known).set(key, has));
     });
   }
+}
+
+function readFocus(): Focus {
+  const saved = localStorage.getItem(FOCUS_KEY);
+  return saved === 'documento' || saved === 'conversa' ? saved : 'ambos';
 }
 
 function readShare(): number {

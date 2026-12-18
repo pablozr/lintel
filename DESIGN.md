@@ -286,10 +286,13 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   setas com o divisor em foco movem 32px. Arrastar a menos de 200px de uma
   borda esconde aquele lado; o divisor vira uma alça de 8px na borda, e um
   clique nela traz o lado de volta.
-- **Botão de painel** sempre visível no fim da barra de título (ícone de
-  painel com a faixa da direita cheia quando a conversa está aberta, vazada
-  quando está fechada). Mostra e esconde a conversa; o atalho é Ctrl+\ e
-  aparece no tooltip. Fica desativado quando a etapa não tem documento.
+- **Dois botões de painel** sempre visíveis no fim da barra de título, com o
+  mesmo contorno de painel: o primeiro enche o lado esquerdo quando o
+  documento está aberto (Ctrl+Shift+\), o segundo enche a faixa da direita
+  quando a conversa está aberta (Ctrl+\). Vazado é fechado; o atalho aparece
+  no tooltip. Esconder um lado com o outro já escondido troca os dois, para a
+  tela nunca ficar vazia. O lado escondido fica gravado entre sessões, como a
+  largura. Os dois ficam desativados quando a etapa não tem documento.
 - O layout só se divide quando chega o primeiro documento da etapa, uma vez,
   no fim da execução do agente: nunca muda enquanto ele escreve. A etapa
   Reunião sempre abre dividida (a lista de gravações é o documento dela).
