@@ -532,6 +532,11 @@ async function recordThroughUi(
   checks['nomeNaTela'] = naming.label === 'Ana Smoke' && !naming.panelAfter;
   checks['nomeNaTranscricao'] = readFileSync(join(dir, 'transcricao.md'), 'utf8').includes('**Ana Smoke**');
   checks['commitNomes'] = (await repo.log())[0]?.message.startsWith('reunioes: dá nome') ?? false;
+
+  const voices = await js<{ listed: string | null; deleted: boolean }>(`(${manageVoices})()`);
+  report['vozes'] = voices;
+  checks['vozListada'] = voices.listed?.includes('Ana Smoke') ?? false;
+  checks['vozApagada'] = voices.deleted;
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {
@@ -812,6 +817,20 @@ const nameSpeaker = `async () => {
     label: labels.find((l) => l === 'Ana Smoke') ?? labels.join('|'),
     panelAfter: !!document.querySelector('[data-testid="speaker-names"]'),
   };
+}`;
+
+/** Nas configurações, a voz salva pelo nome aparece e some ao apagar (o confirm é aceito). */
+const manageVoices = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  (await waitFor('[data-testid="open-settings"]')).click();
+  const row = await waitFor('[data-testid="saved-voice"]').catch(() => null);
+  const listed = row ? row.innerText.replace(/\\s+/g, ' ').trim() : null;
+  if (!row) return { listed, deleted: false };
+  window.confirm = () => true;
+  row.querySelector('[data-testid="delete-voice"]').click();
+  for (let i = 0; i < 50 && !document.querySelector('[data-testid="no-voices"]'); i++) await sleep(100);
+  return { listed, deleted: !!document.querySelector('[data-testid="no-voices"]') };
 }`;
 
 const meetingItems = `async () => {

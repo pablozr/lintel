@@ -1,5 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
-import { STAGES, type ProviderId, type ProviderStatus, type StageId, type WorkflowSettings } from '../../../shared/contracts';
+import {
+  STAGES,
+  type ProviderId,
+  type ProviderStatus,
+  type SavedVoiceInfo,
+  type StageId,
+  type VoiceChannel,
+  type WorkflowSettings,
+} from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
@@ -67,6 +75,34 @@ const MODE_LABEL = {
           Escolher pasta
         </button>
       </div>
+
+      <h2 class="doc-title secao">Vozes</h2>
+      <p class="caption nota">
+        Quando você dá nome a um falante, a voz dele fica salva só neste computador, para sugerir o nome na próxima reunião. Apagar a voz
+        não muda as transcrições.
+      </p>
+      @for (v of voices(); track v.id) {
+        <div class="linha" data-testid="saved-voice">
+          <div class="info">
+            <span class="ui">{{ v.name }}</span>
+            <span class="caption">
+              {{ channelLabel[v.channel] }} · {{ v.meetings === 1 ? '1 reunião' : v.meetings + ' reuniões' }} · atualizada em
+              {{ formatDate(v.updatedAt) }}
+            </span>
+          </div>
+          <button
+            class="btn btn-ghost"
+            data-testid="delete-voice"
+            [title]="'Apagar a voz de ' + v.name"
+            [attr.aria-label]="'Apagar a voz de ' + v.name"
+            (click)="deleteVoice(v)"
+          >
+            <svg viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
+          </button>
+        </div>
+      } @empty {
+        <p class="caption vazio" data-testid="no-voices">Nenhuma voz salva.</p>
+      }
 
       <div class="secao cabeca">
         <div>
@@ -271,6 +307,11 @@ const MODE_LABEL = {
     .seletor {
       width: 200px;
     }
+    .vazio {
+      margin: 0;
+      padding: var(--space-3) 0;
+      border-top: 1px solid var(--hair);
+    }
   `,
 })
 export class SettingsView {
@@ -295,9 +336,12 @@ export class SettingsView {
   protected readonly providers = signal<ProviderStatus[]>([]);
   protected readonly settings = signal<WorkflowSettings | null>(null);
   protected readonly checking = signal(false);
+  protected readonly voices = signal<SavedVoiceInfo[]>([]);
+  protected readonly channelLabel: Record<VoiceChannel, string> = { microfone: 'Pelo microfone', sistema: 'Pela chamada' };
 
   constructor() {
     void this.api.settings.get().then((s) => this.root.set(s.defaultRoot));
+    void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
     void this.loadProviders();
   }
@@ -312,6 +356,11 @@ export class SettingsView {
     const folder = await this.api.settings.chooseFolder();
     if (!folder) return;
     await this.ws.run(async () => this.root.set((await this.api.settings.setDefaultRoot(folder)).defaultRoot));
+  }
+
+  protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {
+    if (!confirm(`Apagar a voz de ${voice.name}? O Lintel deixa de sugerir esse nome pela voz.`)) return;
+    await this.ws.run(async () => this.voices.set(await this.api.meetings.deleteVoice(voice.id)));
   }
 
   protected async setDefault(provider: ProviderId): Promise<void> {
