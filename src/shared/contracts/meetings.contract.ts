@@ -120,6 +120,12 @@ export interface TranscriptWord {
   text: string;
 }
 
+/** A transcrição para ler e ouvir: as falas e as notas que o usuário tomou durante a gravação. */
+export interface MeetingTranscript {
+  lines: TranscriptLine[];
+  notes: MeetingNote[];
+}
+
 export interface MeetingNote {
   /** Segundos desde o início da gravação. */
   at: number;
@@ -147,8 +153,8 @@ export interface MeetingsApi {
   prefs(next?: RecordingPrefs): Promise<RecordingPrefs>;
   /** Põe a passada final na fila: numa reunião sem transcrição ou depois de uma falha. Devolve a lista atualizada. */
   transcribe(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
-  /** As falas da transcrição final; vazio se a reunião ainda não tem. */
-  transcript(projectId: string, meetingId: string): Promise<TranscriptLine[]>;
+  /** As falas da transcrição final (vazio se a reunião ainda não tem) e as notas da gravação. */
+  transcript(projectId: string, meetingId: string): Promise<MeetingTranscript>;
   /** A onda do áudio misturado, para a faixa de reprodução: a altura de cada barra, de 0 a 1. */
   waveform(projectId: string, meetingId: string): Promise<number[]>;
 }

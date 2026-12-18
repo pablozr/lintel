@@ -1,0 +1,719 @@
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import {
+  meetingAudioUrl,
+  type MeetingNote,
+  type MeetingSummary,
+  type TranscriptLine,
+  type TranscriptSpeaker,
+} from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { Appearance } from '../core/appearance';
+import { errorMessage } from '../core/format';
+import { icons } from '../core/icons';
+import { Workspace } from '../core/workspace';
+import { MeetingNav } from './meeting-nav';
+import { clock } from './recorder';
+
+const SPEAKER_LABEL: Record<TranscriptSpeaker, string> = { voce: 'Você', sala: 'Sala', outros: 'Outros' };
+const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
+const RATES = [1, 1.25, 1.5, 2];
+const SKIP_SEC = 5;
+/** Largura de cada barra da onda com o vão, em px: a onda mostra quantas cabem. */
+const BAR_PX = 4;
+
+/** Um turno: falas seguidas do mesmo falante, lidas como um parágrafo. Uma nota no meio corta o turno. */
+type Item =
+  | { kind: 'turno'; speaker: TranscriptSpeaker; start: number; falas: { line: TranscriptLine; index: number }[] }
+  | { kind: 'nota'; note: MeetingNote };
+
+interface Loaded {
+  key: string;
+  meeting: MeetingSummary;
+  lines: TranscriptLine[];
+  notes: MeetingNote[];
+}
+
+/**
+ * A reunião para ler e ouvir, no painel do artefato: as falas em turnos, as notas do usuário no
+ * tempo em que foram escritas e a faixa de reprodução presa no rodapé. Clicar numa fala toca
+ * dali; aberta por um trecho citado (`MeetingNav`), marca a fala em `mark` e toca. O `<audio>`
+ * fica só na memória.
+ */
+@Component({
+  selector: 'app-transcript-view',
+  host: {
+    'data-testid': 'transcript',
+    '[attr.data-state]': "playing() ? 'tocando' : 'parado'",
+    '[attr.data-time]': 'time().toFixed(2)',
+    '[attr.data-cited]': 'cited()',
+  },
+  template: `
+    <header class="topo">
+      <button class="btn btn-ghost voltar" data-testid="transcript-back" (click)="nav.close()">
+        <svg viewBox="0 0 24 24"><path [attr.d]="icons.arrowLeft" /></svg>
+        Reuniões
+      </button>
+      <p class="label">Transcrição · {{ nav.reading()?.meetingId }}</p>
+      @if (data(); as d) {
+        <h2 class="titulo">{{ title(d.meeting) }}</h2>
+        <p class="meta">
+          <span class="mono">{{ clock(d.meeting.durationSec) }}</span> · {{ modeLabel[d.meeting.mode] }} · {{ speakers() }}
+          @if (d.notes.length) {
+            · {{ d.notes.length }} {{ d.notes.length === 1 ? 'nota' : 'notas' }}
+          }
+        </p>
+      }
+    </header>
+
+    @if (data(); as d) {
+      <div class="corpo">
+        @for (item of items(); track $index) {
+          @if (item.kind === 'nota') {
+            <button class="nota" data-testid="transcript-note" [disabled]="!hasAudio()" (click)="playAt(item.note.at)">
+              <span class="nota-topo">
+                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg>
+                Sua nota
+                <span class="mono tempo">{{ clock(item.note.at) }}</span>
+              </span>
+              <span class="nota-texto">{{ item.note.text }}</span>
+            </button>
+          } @else {
+            <section class="turno" [class.tocando]="isCurrentTurn(item)">
+              <p class="turno-topo">
+                <span class="falante">{{ speakerLabel[item.speaker] }}</span>
+                <button class="mono tempo" [disabled]="!hasAudio()" [title]="'Tocar de ' + clock(item.start)" (click)="playAt(item.start)">
+                  {{ clock(item.start) }}
+                </button>
+              </p>
+              <p class="texto">
+                @for (f of item.falas; track f.index) {
+                  <span
+                    #fala
+                    class="fala"
+                    data-testid="transcript-line"
+                    [attr.role]="hasAudio() ? 'button' : null"
+                    [attr.tabindex]="hasAudio() ? 0 : null"
+                    [attr.data-index]="f.index"
+                    [attr.title]="hasAudio() ? 'Tocar de ' + clock(f.line.start) : null"
+                    [class.atual]="f.index === current()"
+                    [class.citada]="f.index === cited()"
+                    (click)="playFrom(f.line)"
+                    (keydown.enter)="playFrom(f.line)"
+                    >@if (f.index === current() && f.line.words.length) {
+                      @for (w of f.line.words; track $index) {
+                        <span class="palavra" [class.dita]="w.start <= time()">{{ $index ? w.text : w.text.trimStart() }}</span>
+                      }
+                    } @else {
+                      {{ f.line.text }}
+                    }</span
+                  >{{ ' ' }}
+                }
+              </p>
+            </section>
+          }
+        } @empty {
+          <p class="caption vazio">{{ emptyLabel(d.meeting) }}</p>
+        }
+      </div>
+
+      @if (hasAudio()) {
+        <div class="faixa">
+          <button
+            class="tocar"
+            data-testid="transcript-play"
+            [attr.aria-label]="playing() ? 'Pausar' : 'Tocar'"
+            [attr.title]="playing() ? 'Pausar' : 'Tocar'"
+            (click)="toggle()"
+          >
+            <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="playing() ? icons.pause : icons.play" /></svg>
+          </button>
+          <div
+            #onda
+            class="onda"
+            role="slider"
+            tabindex="0"
+            data-testid="transcript-wave"
+            aria-label="Posição no áudio"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="duration()"
+            [attr.aria-valuenow]="time()"
+            [attr.aria-valuetext]="clock(time())"
+            (pointerdown)="grab($event)"
+            (pointermove)="drag($event)"
+            (pointerup)="release($event)"
+            (pointercancel)="release($event)"
+            (keydown)="key($event)"
+          >
+            @for (bar of shown(); track $index) {
+              <i [style.height.%]="10 + bar * 90" [class.tocada]="$index < playedBars()"></i>
+            }
+            <span class="cabeca" [style.left.%]="progress() * 100"></span>
+          </div>
+          <span class="mono relogio">{{ clock(time()) }} / {{ clock(duration()) }}</span>
+          <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
+        </div>
+      } @else {
+        <p class="caption sem-audio">O áudio desta reunião foi apagado: a transcrição fica só para ler.</p>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
+    .topo {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding-bottom: var(--space-4);
+      border-bottom: 1px solid var(--hair);
+    }
+    .voltar {
+      margin: 0 0 var(--space-3) calc(var(--space-2) * -1);
+    }
+    .titulo {
+      margin: 6px 0 2px;
+      font: 600 20px/26px var(--font-sans);
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .meta {
+      margin: 0;
+      font: 400 12px/16px var(--font-sans);
+      color: var(--text-subtle);
+    }
+    .meta .mono {
+      font-size: 11px;
+    }
+    .corpo {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+      padding: var(--space-4) 0 var(--space-6);
+    }
+    .turno-topo {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-2);
+      margin: 0 0 2px;
+    }
+    .falante {
+      font: 600 14px/21px var(--font-sans);
+      color: var(--text);
+    }
+    .tempo {
+      padding: 0 var(--space-1);
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-subtle);
+      font: 500 12px/18px var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .tempo:hover:not(:disabled) {
+      background: var(--hover);
+      color: var(--text);
+    }
+    .tempo:disabled {
+      cursor: default;
+    }
+    .texto {
+      margin: 0;
+      font: 400 14px/23px var(--font-sans);
+      color: var(--text);
+      text-wrap: pretty;
+    }
+    .fala {
+      padding: 1px 2px;
+      margin: 0 -2px;
+      border-radius: var(--radius-sm);
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+      scroll-margin: 72px 0 88px;
+      transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .fala[role='button'] {
+      cursor: pointer;
+    }
+    .fala[role='button']:hover,
+    .fala.atual {
+      background: var(--hover);
+    }
+    .fala.citada {
+      background: var(--mark);
+      color: var(--mark-ink);
+    }
+    .fala.atual .palavra {
+      color: var(--text-muted);
+      transition: color var(--motion-fast) linear;
+    }
+    .fala.atual .palavra.dita {
+      color: inherit;
+    }
+    .fala.citada.atual .palavra {
+      color: color-mix(in srgb, var(--mark-ink) 55%, transparent);
+    }
+    .fala.citada.atual .palavra.dita {
+      color: var(--mark-ink);
+    }
+    .nota {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--hair);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      color: var(--text);
+      font: var(--font-body);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color var(--motion-fast) var(--motion-easing);
+    }
+    .nota:hover:not(:disabled) {
+      border-color: var(--border-strong);
+    }
+    .nota:disabled {
+      cursor: default;
+    }
+    .nota-topo {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+      font: var(--font-caption);
+      color: var(--text-subtle);
+    }
+    .nota-topo .icon {
+      width: 14px;
+      height: 14px;
+    }
+    .nota-topo .tempo {
+      padding: 0;
+      font-size: 11px;
+    }
+    .vazio {
+      margin: 0;
+    }
+    .faixa {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      height: 44px;
+      margin-top: auto;
+      padding: 0 var(--space-2) 0 var(--space-2);
+      border: 1px solid var(--hair);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: 0 -12px 24px -8px var(--canvas);
+    }
+    .tocar {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--on-accent);
+      cursor: pointer;
+      transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .tocar:hover {
+      background: var(--accent-hover);
+    }
+    .tocar .icon {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+      stroke: none;
+    }
+    .onda {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2px;
+      height: 24px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      touch-action: none;
+    }
+    .onda i {
+      flex: 1;
+      min-width: 1px;
+      max-width: 3px;
+      border-radius: 1px;
+      background: var(--border-strong);
+      opacity: 0.45;
+      transition:
+        background var(--motion-fast) linear,
+        opacity var(--motion-fast) linear;
+    }
+    .onda i.tocada {
+      background: var(--text);
+      opacity: 1;
+    }
+    .cabeca {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 2px;
+      margin-left: -1px;
+      border-radius: 1px;
+      background: var(--accent);
+      pointer-events: none;
+    }
+    .relogio {
+      flex: none;
+      color: var(--text-subtle);
+      font: 500 12px/16px var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .velocidade {
+      flex: none;
+      min-width: 44px;
+      height: 24px;
+      padding: 0 var(--space-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-muted);
+      font: 500 12px/16px var(--font-mono);
+      cursor: pointer;
+    }
+    .velocidade:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+    .sem-audio {
+      margin: auto 0 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .fala,
+      .fala.atual .palavra,
+      .onda i,
+      .nota {
+        transition: none;
+      }
+    }
+  `,
+})
+export class TranscriptView {
+  private readonly api = inject(LINTEL_API);
+  private readonly ws = inject(Workspace);
+  private readonly appearance = inject(Appearance);
+  protected readonly nav = inject(MeetingNav);
+  protected readonly icons = icons;
+  protected readonly clock = clock;
+  protected readonly speakerLabel = SPEAKER_LABEL;
+  protected readonly modeLabel = MODE_LABEL;
+
+  /** A reunião lida, quando bate com a pedida em `nav.reading`. */
+  private readonly loaded = signal<Loaded | null>(null);
+  protected readonly data = computed(() => {
+    const reading = this.nav.reading();
+    const loaded = this.loaded();
+    return reading && loaded?.key === keyOf(reading.projectId, reading.meetingId) ? loaded : null;
+  });
+  protected readonly hasAudio = computed(() => (this.data()?.meeting.audio.length ?? 0) > 0);
+  protected readonly items = computed(() => itemsOf(this.data()?.lines ?? [], this.data()?.notes ?? []));
+  protected readonly speakers = computed(() => {
+    const present = [...new Set((this.data()?.lines ?? []).map((l) => SPEAKER_LABEL[l.speaker]))];
+    return present.length ? present.join(' e ') : 'sem falas';
+  });
+
+  protected readonly playing = signal(false);
+  protected readonly time = signal(0);
+  private readonly audioDuration = signal(0);
+  protected readonly duration = computed(() => this.audioDuration() || (this.data()?.meeting.durationSec ?? 0));
+  private readonly rate = signal(1);
+  protected readonly rateLabel = computed(() => `${String(this.rate()).replace('.', ',')}×`);
+  /** As 120 barras do main; a tela junta grupos vizinhos pelo pico para caber na largura. */
+  private readonly bars = signal<number[]>([]);
+  private readonly waveWidth = signal(0);
+  protected readonly shown = computed(() => fitBars(this.bars(), Math.floor(this.waveWidth() / BAR_PX)));
+  protected readonly progress = computed(() => (this.duration() ? Math.min(1, this.time() / this.duration()) : 0));
+  protected readonly playedBars = computed(() => Math.round(this.progress() * this.shown().length));
+  /** A fala que toca: a última que já começou, enquanto não acabou. */
+  protected readonly current = computed(() => {
+    const t = this.time();
+    const lines = this.data()?.lines ?? [];
+    for (let i = lines.length - 1; i >= 0; i--) if (t >= lines[i]!.start && t < lines[i]!.end) return i;
+    return -1;
+  });
+  /** A fala do trecho citado, marcada em `mark` até abrir outra reunião. */
+  protected readonly cited = signal<number | null>(null);
+
+  private readonly falas = viewChildren<ElementRef<HTMLElement>>('fala');
+  private readonly wave = viewChild<ElementRef<HTMLElement>>('onda');
+  private audio: HTMLAudioElement | null = null;
+  private frame = 0;
+  private dragging = false;
+  private resume = false;
+  private handledSeq = 0;
+
+  constructor() {
+    // Lê a reunião pedida: a ficha (data, modo, se ainda tem áudio), as falas e as notas.
+    effect(() => {
+      const reading = this.nav.reading();
+      if (!reading) return;
+      const key = keyOf(reading.projectId, reading.meetingId);
+      if (untracked(this.loaded)?.key === key) return;
+      untracked(() => this.cited.set(null));
+      void this.ws.run(async () => {
+        const [list, transcript] = await Promise.all([
+          this.api.meetings.list(reading.projectId),
+          this.api.meetings.transcript(reading.projectId, reading.meetingId),
+        ]);
+        const meeting = list.find((m) => m.id === reading.meetingId);
+        if (!meeting) throw new Error(`Reunião não encontrada: ${reading.meetingId}`);
+        this.loaded.set({ key, meeting, ...transcript });
+      });
+    });
+
+    // O motor de áudio da reunião lida; troca de reunião ou apagar o áudio o desmonta.
+    effect((onCleanup) => {
+      const d = this.data();
+      if (!d || !d.meeting.audio.length) return;
+      const reading = untracked(this.nav.reading)!;
+      const audio = new Audio(meetingAudioUrl(reading.projectId, reading.meetingId));
+      audio.preload = 'metadata';
+      audio.playbackRate = untracked(this.rate);
+      audio.addEventListener('loadedmetadata', () => this.audioDuration.set(Number.isFinite(audio.duration) ? audio.duration : 0));
+      audio.addEventListener('play', () => this.startTicking());
+      audio.addEventListener('pause', () => this.stopTicking());
+      audio.addEventListener('ended', () => this.stopTicking());
+      audio.addEventListener('timeupdate', () => this.time.set(audio.currentTime));
+      audio.addEventListener('error', () => this.ws.error.set('Não deu para tocar o áudio desta reunião.'));
+      this.audio = audio;
+      let alive = true;
+      this.api.meetings
+        .waveform(reading.projectId, reading.meetingId)
+        .then((bars) => alive && this.bars.set(bars))
+        .catch((error: unknown) => this.ws.error.set(errorMessage(error)));
+      onCleanup(() => {
+        alive = false;
+        this.stopTicking();
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+        this.audio = null;
+        this.time.set(0);
+        this.audioDuration.set(0);
+        this.bars.set([]);
+      });
+    });
+
+    // Aberta por um trecho citado: marca a fala, rola até ela e toca dali.
+    effect(() => {
+      const reading = this.nav.reading();
+      const d = this.data();
+      const falas = this.falas();
+      if (!reading || !d || reading.seq === this.handledSeq) return;
+      if (d.lines.length && !falas.length) return;
+      this.handledSeq = reading.seq;
+      if (reading.at === null) return;
+      const index = lineAt(d.lines, reading.at);
+      untracked(() => {
+        this.cited.set(index);
+        const line = index === null ? null : d.lines[index];
+        this.seek(line ? line.start : reading.at!);
+        if (index !== null)
+          falas.find((f) => f.nativeElement.dataset['index'] === String(index))?.nativeElement.scrollIntoView({ block: 'center' });
+        this.start();
+      });
+    });
+
+    effect((onCleanup) => {
+      const wave = this.wave()?.nativeElement;
+      if (!wave) return;
+      const observer = new ResizeObserver(([entry]) => this.waveWidth.set(entry?.contentRect.width ?? 0));
+      observer.observe(wave);
+      onCleanup(() => observer.disconnect());
+    });
+
+    // O texto acompanha a fala que toca, sem roubar a rolagem de quem está parado lendo.
+    effect(() => {
+      const index = this.current();
+      if (index < 0 || !untracked(this.playing)) return;
+      untracked(this.falas)
+        .find((f) => f.nativeElement.dataset['index'] === String(index))
+        ?.nativeElement.scrollIntoView({ block: 'nearest', behavior: untracked(this.appearance.reducedMotion) ? 'auto' : 'smooth' });
+    });
+
+    inject(DestroyRef).onDestroy(() => this.stopTicking());
+  }
+
+  protected title(meeting: MeetingSummary): string {
+    const date = new Date(meeting.startedAt);
+    if (Number.isNaN(date.getTime())) return meeting.id;
+    const day = date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+    const hour = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `Reunião de ${day}, ${hour}`;
+  }
+
+  protected emptyLabel(meeting: MeetingSummary): string {
+    if (meeting.transcript?.state === 'pronta') return 'Nenhuma fala detectada nesta reunião.';
+    return meeting.audio.length
+      ? 'A transcrição ainda não saiu. O áudio já dá para ouvir aqui embaixo.'
+      : 'Esta reunião não tem transcrição.';
+  }
+
+  protected isCurrentTurn(item: Item): boolean {
+    const current = this.current();
+    return item.kind === 'turno' && item.falas.some((f) => f.index === current);
+  }
+
+  protected toggle(): void {
+    const audio = this.audio;
+    if (!audio) return;
+    if (audio.paused) this.start();
+    else audio.pause();
+  }
+
+  protected playFrom(line: TranscriptLine): void {
+    this.playAt(line.start);
+  }
+
+  protected playAt(seconds: number): void {
+    if (!this.audio) return;
+    this.seek(seconds);
+    this.start();
+  }
+
+  protected nextRate(): void {
+    const next = RATES[(RATES.indexOf(this.rate()) + 1) % RATES.length] ?? 1;
+    this.rate.set(next);
+    if (this.audio) this.audio.playbackRate = next;
+  }
+
+  protected grab(event: PointerEvent): void {
+    if (event.button !== 0 || !this.audio) return;
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      // Um ponteiro sintético não tem captura; o clique ainda pula.
+    }
+    this.dragging = true;
+    this.resume = !this.audio.paused;
+    this.audio.pause();
+    this.seekTo(event);
+  }
+
+  protected drag(event: PointerEvent): void {
+    if (this.dragging) this.seekTo(event);
+  }
+
+  protected release(event: PointerEvent): void {
+    if (!this.dragging) return;
+    this.dragging = false;
+    if (event.type === 'pointerup') this.seekTo(event);
+    if (this.resume) this.start();
+  }
+
+  protected key(event: KeyboardEvent): void {
+    const audio = this.audio;
+    if (!audio) return;
+    const moves: Record<string, number> = {
+      ArrowLeft: audio.currentTime - SKIP_SEC,
+      ArrowRight: audio.currentTime + SKIP_SEC,
+      Home: 0,
+      End: this.duration(),
+    };
+    const to = moves[event.key];
+    if (to !== undefined) this.seek(to);
+    else if (event.key === ' ' || event.key === 'Enter') this.toggle();
+    else return;
+    event.preventDefault();
+  }
+
+  private seekTo(event: PointerEvent): void {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (!box.width) return;
+    this.seek(((event.clientX - box.left) / box.width) * this.duration());
+  }
+
+  private seek(seconds: number): void {
+    if (!this.audio) return;
+    const t = Math.max(0, Math.min(seconds, this.duration() || seconds));
+    this.audio.currentTime = t;
+    this.time.set(t);
+  }
+
+  private start(): void {
+    void this.audio?.play().catch((error: unknown) => this.ws.error.set(errorMessage(error)));
+  }
+
+  /** O `timeupdate` vem a cada ~250 ms; a cada quadro, a cabeça e as palavras andam lisas. */
+  private startTicking(): void {
+    this.playing.set(true);
+    cancelAnimationFrame(this.frame);
+    const tick = (): void => {
+      if (!this.audio) return;
+      this.time.set(this.audio.currentTime);
+      this.frame = requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
+
+  private stopTicking(): void {
+    this.playing.set(false);
+    cancelAnimationFrame(this.frame);
+    if (this.audio) this.time.set(this.audio.currentTime);
+  }
+}
+
+function keyOf(projectId: string, meetingId: string): string {
+  return `${projectId}\n${meetingId}`;
+}
+
+/** Falas em ordem de tempo, juntas em turnos por falante, com as notas cortando no tempo delas. */
+function itemsOf(lines: readonly TranscriptLine[], notes: readonly MeetingNote[]): Item[] {
+  const order = lines.map((line, index) => ({ line, index })).sort((a, b) => a.line.start - b.line.start);
+  const pending = [...notes].sort((a, b) => a.at - b.at);
+  const items: Item[] = [];
+  let turn = null as Extract<Item, { kind: 'turno' }> | null;
+  for (const fala of order) {
+    while (pending.length && pending[0]!.at < fala.line.start) {
+      items.push({ kind: 'nota', note: pending.shift()! });
+      turn = null;
+    }
+    if (turn?.speaker !== fala.line.speaker) {
+      turn = { kind: 'turno', speaker: fala.line.speaker, start: fala.line.start, falas: [] };
+      items.push(turn);
+    }
+    turn.falas.push(fala);
+  }
+  for (const note of pending) items.push({ kind: 'nota', note });
+  return items;
+}
+
+/** A fala do trecho: a que contém o tempo, ou a última que começou antes dele. */
+function lineAt(lines: readonly TranscriptLine[], at: number): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (at >= line.start && at < line.end) return i;
+    if (line.start <= at && (best === null || line.start > lines[best]!.start)) best = i;
+  }
+  return best ?? (lines.length ? 0 : null);
+}
+
+/** Junta as barras em `count` grupos, cada um com o pico do grupo: um estalo curto não some ao encolher. */
+function fitBars(bars: readonly number[], count: number): number[] {
+  if (count <= 0) return [];
+  if (bars.length <= count) return [...bars];
+  return Array.from({ length: count }, (_, i) =>
+    Math.max(...bars.slice(Math.floor((i * bars.length) / count), Math.floor(((i + 1) * bars.length) / count))),
+  );
+}

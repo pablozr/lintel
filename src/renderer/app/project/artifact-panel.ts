@@ -5,7 +5,9 @@ import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { documentTitle, parseMarkdown } from '../core/markdown';
 import { Workspace } from '../core/workspace';
+import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
+import { TranscriptView } from '../meetings/transcript-view';
 import { MarkdownView } from './markdown-view';
 
 /** Abas do painel: a etapa vista e até duas antes dela. */
@@ -14,7 +16,7 @@ const TABS = 3;
 /** Painel do artefato à direita: os `.md` da etapa, as reuniões na etapa Reuniões e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [MeetingsPanel, MarkdownView],
+  imports: [MeetingsPanel, MarkdownView, TranscriptView],
   template: `
     <header class="barra arrastar">
       <nav class="abas" aria-label="Artefatos">
@@ -27,6 +29,9 @@ const TABS = 3;
     </header>
 
     <div class="rolagem">
+      @if (reading()) {
+        <app-transcript-view />
+      } @else {
       @if (shown() === 'reunioes') {
         <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
       }
@@ -48,13 +53,14 @@ const TABS = 3;
               }
             </select>
           }
-          <app-markdown-view [blocks]="d.blocks" />
+          <app-markdown-view [blocks]="d.blocks" [times]="!!notesOf()" (time)="openNote($event)" />
         </article>
       } @else if (shown() !== 'reunioes') {
         <div class="vazio">
           <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.file" /></svg>
           <p class="caption">Nenhum documento em {{ stageLabel() }} ainda. Peça na conversa ao lado.</p>
         </div>
+      }
       }
     </div>
 
@@ -200,6 +206,7 @@ const TABS = 3;
 export class ArtifactPanel {
   private readonly api = inject(LINTEL_API);
   private readonly ws = inject(Workspace);
+  private readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
 
@@ -231,7 +238,22 @@ export class ArtifactPanel {
     return { path: doc.path, title: title ?? doc.path, blocks: title ? blocks.slice(1) : blocks };
   });
 
+  /** Uma reunião aberta para ler neste projeto: a transcrição toma o lugar da lista. */
+  protected readonly reading = computed(() => {
+    const reading = this.nav.reading();
+    return reading?.projectId === this.projectId() && this.shown() === 'reunioes' ? reading : null;
+  });
+  /** A reunião das notas abertas (`<reunião>/notas.md`): os tempos delas levam ao trecho. */
+  protected readonly notesOf = computed(() => {
+    const path = this.doc()?.path;
+    return this.shown() === 'reunioes' && path ? (/^([^/]+)\/notas\.md$/.exec(path)?.[1] ?? null) : null;
+  });
+
   constructor() {
+    // Pediram um trecho de reunião (uma nota, a origem de um requisito): o painel vai para a Reunião.
+    effect(() => {
+      if (this.nav.reading()?.projectId === this.projectId()) untracked(() => this.shown.set('reunioes'));
+    });
     effect(() => {
       const viewed = this.viewed();
       untracked(() => this.shown.set(viewed));
@@ -251,6 +273,11 @@ export class ArtifactPanel {
       this.revision();
       untracked(() => this.reload());
     });
+  }
+
+  protected openNote(seconds: number): void {
+    const meetingId = this.notesOf();
+    if (meetingId) this.nav.open(this.projectId(), meetingId, seconds);
   }
 
   protected reload(): void {

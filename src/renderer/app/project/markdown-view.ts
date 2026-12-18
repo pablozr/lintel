@@ -1,6 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
+import { icons } from '../core/icons';
 import type { Block } from '../core/markdown';
+
+/** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
+const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
 
 /** Mostra os blocos de `parseMarkdown` com os tipos do DESIGN.md. Só texto: nada vira HTML. */
 @Component({
@@ -11,7 +15,13 @@ import type { Block } from '../core/markdown';
       @for (part of parts; track $index) {
         @switch (part.kind) {
           @case ('code') {
-            <code>{{ part.text }}</code>
+            @if (times() && isClock(part.text)) {
+              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit(seconds(part.text))">
+                <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>{{ part.text }}
+              </button>
+            } @else {
+              <code>{{ part.text }}</code>
+            }
           }
           @case ('strong') {
             <strong>{{ part.text }}</strong>
@@ -102,6 +112,38 @@ import type { Block } from '../core/markdown';
       background: var(--hair);
       font: 500 12px/18px var(--font-mono);
     }
+    .tempo {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 20px;
+      padding: 0 6px 0 4px;
+      border: 1px solid var(--hair);
+      border-radius: var(--radius-sm);
+      background: var(--hair);
+      color: var(--text);
+      font: 500 12px/18px var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      vertical-align: 1px;
+      cursor: pointer;
+      transition:
+        background var(--motion-fast) var(--motion-easing),
+        border-color var(--motion-fast) var(--motion-easing);
+    }
+    .tempo:hover {
+      background: var(--hover);
+      border-color: var(--border-strong);
+    }
+    .tempo svg {
+      width: 10px;
+      height: 10px;
+      fill: currentColor;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tempo {
+        transition: none;
+      }
+    }
     pre {
       padding: var(--space-2) var(--space-3);
       border-radius: var(--radius-md);
@@ -126,5 +168,18 @@ import type { Block } from '../core/markdown';
   `,
 })
 export class MarkdownView {
+  protected readonly icons = icons;
   readonly blocks = input.required<Block[]>();
+  /** Os tempos em código (`12:34`) viram botão: as notas de uma reunião levam ao trecho do áudio. */
+  readonly times = input(false);
+  /** Clicaram num tempo: os segundos dele. */
+  readonly time = output<number>();
+
+  protected isClock(text: string): boolean {
+    return CLOCK.test(text);
+  }
+
+  protected seconds(text: string): number {
+    return text.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  }
 }

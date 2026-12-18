@@ -1,8 +1,9 @@
-import { Component, computed, effect, type ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import type { StageSummary } from '../../../shared/contracts';
 import { statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { MeetingNav } from '../meetings/meeting-nav';
 import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import { StageChat } from './stage-chat';
@@ -277,6 +278,7 @@ const PANEL_KEY = 'lintel.painel';
 export class ProjectView {
   protected readonly ws = inject(Workspace);
   protected readonly rec = inject(Recorder);
+  private readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly statusLabel = statusLabel;
   protected readonly clock = clock;
@@ -301,6 +303,10 @@ export class ProjectView {
 
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
+    // Pediram um trecho de reunião: o painel fechado abre para mostrar a transcrição.
+    effect(() => {
+      if (this.nav.reading() && !untracked(this.panelOpen)) untracked(() => this.togglePanel());
+    });
   }
 
   /** A vista agora, feita, esperando você ou ainda por fazer. */

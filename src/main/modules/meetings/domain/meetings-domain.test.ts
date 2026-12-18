@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, meetingFolder, notesMarkdown, tracksFor } from './meeting';
+import { formatClock, meetingFolder, notesMarkdown, parseNotesMarkdown, tracksFor } from './meeting';
 import { dataBytesFromFileSize, durationSec, headerDataBytes, wavHeader } from './wav';
 
 describe('wav', () => {
@@ -42,5 +42,11 @@ describe('reunião', () => {
       { at: 3700, text: 'PIX no checkout ' },
     ]);
     expect(md).toBe('# Notas da reunião 2026-12-17-0905\n\n- `00:12` prazo é março\n- `1:01:40` PIX no checkout\n');
+    expect(parseNotesMarkdown(md)).toEqual([
+      { at: 12, text: 'prazo é março' },
+      { at: 3700, text: 'PIX no checkout' },
+    ]);
+    // Linha editada pelo usuário sem o tempo fica de fora; CRLF do Bloco de Notas passa.
+    expect(parseNotesMarkdown('- sem tempo\r\n* `02:05` outra\r\n')).toEqual([{ at: 125, text: 'outra' }]);
   });
 });

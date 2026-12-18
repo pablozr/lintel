@@ -68,6 +68,19 @@ export function notesMarkdown(meetingId: string, notes: readonly MeetingNote[]):
   return `# Notas da reunião ${meetingId}\n\n${lines.join('\n')}\n`;
 }
 
+/**
+ * As notas de volta do `notas.md`, para aparecerem na transcrição no tempo em que foram escritas.
+ * O arquivo é do usuário: uma linha que ele editou sem o tempo na frente fica de fora.
+ */
+export function parseNotesMarkdown(text: string): MeetingNote[] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const match = /^\s*[-*]\s+`(?:(\d+):)?(\d{1,2}):(\d{2})`\s+(.+)$/.exec(line);
+    if (!match) return [];
+    const [, h, m, s, note] = match;
+    return [{ at: Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s), text: (note ?? '').trim() }];
+  });
+}
+
 export function toSummary(meta: MeetingMeta, audio: Track[], transcript: TranscriptStatus | null = null): MeetingSummary {
   return {
     id: meta.id,

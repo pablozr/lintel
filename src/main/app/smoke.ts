@@ -359,6 +359,9 @@ async function recordThroughUi(
   // Pular para o fim só funciona se o protocolo do áudio atende pedidos parciais.
   checks['audioPula'] = playback.afterSeek >= 6;
   checks['controlesReproducao'] = playback.rate === '1,25×' && playback.paused;
+  // A nota "00:01" aparece entre as falas e o tempo dela, no notas.md, leva ao trecho tocando.
+  checks['notaNaTranscricao'] = playback.notes === 1;
+  checks['notaLevaAoTrecho'] = playback.fromNote && playback.citedMarked;
   // Sem fone, o AEC3 roda no utilityProcess e devolve o microfone limpo do mesmo tamanho.
   checks['micSemEco'] = size(join(dir, 'mic-sem-eco.wav')) === size(join(dir, 'mic.wav'));
   const repo = new GitRepo(project.dir);
@@ -549,48 +552,70 @@ interface PlaybackResult {
   afterSeek: number;
   rate: string;
   paused: boolean;
+  notes: number;
+  /** O tempo da nota abriu a transcrição tocando, com a fala citada marcada. */
+  fromNote: boolean;
+  citedMarked: boolean;
 }
 
 /**
  * Abre a transcrição da reunião mais nova, clica na primeira fala e confere que toca; depois clica
- * na onda a 80% (pular só funciona se o protocolo do áudio atende pedidos parciais) e muda a velocidade.
+ * na onda a 80% (pular só funciona se o protocolo do áudio atende pedidos parciais) e muda a
+ * velocidade. Volta para a lista e clica no tempo da nota: a transcrição abre com a fala citada
+ * marcada e tocando.
  */
 const playTranscript = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const tocando = async (view) => {
+    for (let i = 0; i < 50; i++) {
+      if (view.dataset.state === 'tocando' && Number(view.dataset.time) > 0.2) return true;
+      await sleep(100);
+    }
+    return false;
+  };
   (await waitFor('[data-testid="open-transcript"]')).click();
   await waitFor('[data-testid="transcript-line"]');
-  const player = document.querySelector('[data-testid="transcript"]');
+  const view = document.querySelector('[data-testid="transcript"]');
   const lines = document.querySelectorAll('[data-testid="transcript-line"]').length;
+  const notes = document.querySelectorAll('[data-testid="transcript-note"]').length;
   document.querySelector('[data-testid="transcript-line"]').click();
-  let played = false;
-  for (let i = 0; i < 50 && !played; i++) {
-    played = player.dataset.state === 'tocando' && Number(player.dataset.time) > 0.2;
-    await sleep(100);
-  }
+  const played = await tocando(view);
   const wave = document.querySelector('[data-testid="transcript-wave"]');
   const bars = [...wave.querySelectorAll('i')];
   const box = wave.getBoundingClientRect();
+  const tallBars = bars.filter((b) => b.getBoundingClientRect().height > box.height * 0.5).length;
   const at = { clientX: box.left + box.width * 0.8, clientY: box.top + box.height / 2, pointerId: 1, button: 0, bubbles: true };
   wave.dispatchEvent(new PointerEvent('pointerdown', at));
   wave.dispatchEvent(new PointerEvent('pointerup', at));
   await sleep(500);
-  const afterSeek = Number(player.dataset.time);
+  const afterSeek = Number(view.dataset.time);
   const speed = document.querySelector('[data-testid="transcript-speed"]');
   speed.click();
   await sleep(50);
   const rate = speed.textContent.trim();
-  const play = document.querySelector('[data-testid="transcript-play"]');
-  if (player.dataset.state === 'tocando') play.click();
+  document.querySelector('[data-testid="transcript-play"]').click();
   await sleep(100);
+  const paused = view.dataset.state === 'parado';
+
+  document.querySelector('[data-testid="transcript-back"]').click();
+  (await waitFor('[data-testid="note-time"]')).click();
+  const cited = await waitFor('[data-testid="transcript"]');
+  const fromNote = await tocando(cited);
+  const citedMarked = cited.dataset.cited !== undefined && !!cited.querySelector('.fala.citada');
+  // Pausa e deixa a transcrição aberta: a captura do passo mostra a fala citada.
+  document.querySelector('[data-testid="transcript-play"]').click();
   return {
     lines,
+    notes,
     played,
     bars: bars.length,
-    tallBars: bars.filter((b) => b.getBoundingClientRect().height > box.height * 0.5).length,
+    tallBars,
     afterSeek,
     rate,
-    paused: player.dataset.state === 'parado',
+    paused,
+    fromNote,
+    citedMarked,
   };
 }`;
 

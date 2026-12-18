@@ -2,14 +2,13 @@ import { Component, computed, DestroyRef, effect, inject, input, output, signal,
 import {
   type MeetingMode,
   type MeetingSummary,
-  type TranscriptLine,
   type TranscriptState,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { clock, meter, Recorder } from './recorder';
-import { TranscriptPlayer } from './transcript-player';
+import { MeetingNav } from './meeting-nav';
 
 const MODES: { id: MeetingMode; label: string }[] = [
   { id: 'online', label: 'Online' },
@@ -24,7 +23,6 @@ const POLL_MS = 2_000;
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
   selector: 'app-meetings-panel',
-  imports: [TranscriptPlayer],
   template: `
     <section class="painel">
       @if (state() === 'fechado') {
@@ -166,9 +164,7 @@ const POLL_MS = 2_000;
             }
             <span class="espaco"></span>
             @if (m.transcript?.state === 'pronta') {
-              <button class="btn btn-ghost" data-testid="open-transcript" [attr.aria-expanded]="opened()?.id === m.id" (click)="toggleTranscript(m)">
-                {{ opened()?.id === m.id ? 'Fechar transcrição' : 'Ver transcrição' }}
-              </button>
+              <button class="btn btn-ghost" data-testid="open-transcript" (click)="nav.open(projectId(), m.id)">Ver transcrição</button>
             }
             @if (m.audio.length && (!m.transcript || m.transcript.state === 'falhou')) {
               <button class="btn btn-ghost" data-testid="transcribe" (click)="transcribe(m)">
@@ -195,18 +191,6 @@ const POLL_MS = 2_000;
               >
             }
           </span>
-          @if (opened(); as o) {
-            @if (o.id === m.id) {
-              <app-transcript-player
-                [projectId]="projectId()"
-                [meetingId]="m.id"
-                [lines]="o.lines"
-                [hasAudio]="m.audio.length > 0"
-                [durationSec]="m.durationSec"
-                (failed)="error.set($event)"
-              />
-            }
-          }
         </div>
       } @empty {
         @if (state() === 'fechado') {
@@ -381,6 +365,7 @@ const POLL_MS = 2_000;
 export class MeetingsPanel {
   private readonly api = inject(LINTEL_API);
   protected readonly rec = inject(Recorder);
+  protected readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly modes = MODES;
   protected readonly clock = clock;
@@ -402,8 +387,6 @@ export class MeetingsPanel {
   /** As últimas falas do rascunho: o cartão não cresce sem fim numa reunião longa. */
   protected readonly draft = computed(() => this.rec.draft().slice(-8));
   protected readonly sysLevel = computed(() => meter(this.rec.levels().sistema));
-  /** A transcrição aberta na lista, uma de cada vez. */
-  protected readonly opened = signal<{ id: string; lines: TranscriptLine[] } | null>(null);
 
   private poll: ReturnType<typeof setTimeout> | undefined;
 
@@ -510,18 +493,6 @@ export class MeetingsPanel {
     this.error.set(null);
     try {
       this.meetings.set(await this.api.meetings.transcribe(this.projectId(), meeting.id));
-    } catch (error) {
-      this.error.set(errorMessage(error));
-    }
-  }
-
-  protected async toggleTranscript(meeting: MeetingSummary): Promise<void> {
-    if (this.opened()?.id === meeting.id) {
-      this.opened.set(null);
-      return;
-    }
-    try {
-      this.opened.set({ id: meeting.id, lines: await this.api.meetings.transcript(this.projectId(), meeting.id) });
     } catch (error) {
       this.error.set(errorMessage(error));
     }

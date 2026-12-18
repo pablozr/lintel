@@ -317,9 +317,9 @@ describe('passada final', () => {
 
   it('a tela lê as falas e ouve as trilhas misturadas, aos pedaços', async () => {
     const id = await recordOnline(3, false);
-    expect(await readTranscript(deps, 'p', id)).toEqual([]);
+    expect(await readTranscript(deps, 'p', id)).toEqual({ lines: [], notes: [] });
     await transcribeMeeting(deps, jobs[0]!.input, jobContext());
-    expect((await readTranscript(deps, 'p', id)).map((l) => `${l.speaker} ${l.start}: ${l.text}`)).toEqual([
+    expect((await readTranscript(deps, 'p', id)).lines.map((l) => `${l.speaker} ${l.start}: ${l.text}`)).toEqual([
       'voce 0: mic-sem-eco.',
       'outros 0: sistema.',
     ]);
