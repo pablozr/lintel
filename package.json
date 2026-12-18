@@ -22,6 +22,7 @@
     "dist": "npm run fetch:whisper && npm run build && electron-builder --win nsis --publish never",
     "fetch:whisper": "node scripts/fetch-whisper.mjs",
     "bench:whisper": "node scripts/bench-whisper.mjs",
+    "bench:pipeline": "node scripts/bench-pipeline.mjs",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint .",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
