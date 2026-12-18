@@ -83,6 +83,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     recording: { mode: 'online', micId: null, headphones: false },
     appearance: { theme: 'escuro', materials: true },
     whisper: null,
+    denoise: false,
   });
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
@@ -160,6 +161,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       retry: (jobId) => transcripts.retry(jobId),
     },
     benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },
+    denoise: () => settings.get().denoise,
     notify: (title, body) => {
       if (!Notification.isSupported()) return;
       const notification = new Notification({ title, body });

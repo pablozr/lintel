@@ -22,6 +22,14 @@ const EMBEDDING: ModelFile = {
   url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx',
 };
 
+/** A redução de ruído do sherpa-onnx (GTCRN), baixada só quando ligada nas configurações (fase 3b). */
+const DENOISER: ModelFile = {
+  file: 'gtcrn_simple.onnx',
+  bytes: 535_638,
+  sha256: 'e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534',
+  url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx',
+};
+
 /** O limiar de distância do clustering quando não se sabe quantas pessoas falam (guia de diarização). */
 const CLUSTER_THRESHOLD = 0.5;
 /** Um processo que cai no meio é começado de novo até este número de vezes antes de o job falhar. */
@@ -38,8 +46,9 @@ export class SherpaDiarizer implements Diarizer {
     private readonly modelsDir: string,
   ) {}
 
-  prepare(onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
-    return ensureModels(this.modelsDir, [SEGMENTATION, EMBEDDING], onProgress, signal);
+  prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+    const models = options.denoise ? [SEGMENTATION, EMBEDDING, DENOISER] : [SEGMENTATION, EMBEDDING];
+    return ensureModels(this.modelsDir, models, onProgress, signal);
   }
 
   async diarize(wavPath: string, options: DiarizeOptions, signal: AbortSignal): Promise<Diarization> {
@@ -50,6 +59,7 @@ export class SherpaDiarizer implements Diarizer {
       threshold: CLUSTER_THRESHOLD,
       segmentationModel: join(this.modelsDir, SEGMENTATION.file),
       embeddingModel: join(this.modelsDir, EMBEDDING.file),
+      denoiseModel: options.denoise ? join(this.modelsDir, DENOISER.file) : null,
       threads: Math.max(1, Math.min(4, availableParallelism() - 1)),
     };
     for (let attempt = 1; ; attempt++) {

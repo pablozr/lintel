@@ -22,6 +22,7 @@ function setup() {
     recording: { mode: 'online', micId: null, headphones: false },
     appearance: { theme: 'sistema', materials: true },
     whisper: null,
+    denoise: false,
   });
   const applied: ThemeChoice[] = [];
   registerSettingsIpc(ipc, { settings, applyTheme: (t) => applied.push(t), chooseFolder: async () => null });
@@ -35,6 +36,7 @@ describe('registerSettingsIpc', () => {
     expect(invoke(settingsChannels.setAppearance, { theme: 'claro', materials: false })).toEqual({
       defaultRoot: 'C:/Lintel',
       appearance: { theme: 'claro', materials: false },
+      denoise: false,
     });
     expect(settings.get().appearance).toEqual({ theme: 'claro', materials: false });
     expect(applied).toEqual(['claro']);
@@ -44,5 +46,12 @@ describe('registerSettingsIpc', () => {
     const { applied, invoke } = setup();
     expect(() => invoke(settingsChannels.setAppearance, { theme: 'roxo', materials: true })).toThrow('Aparência inválida.');
     expect(applied).toEqual([]);
+  });
+
+  it('liga a redução de ruído e recusa o que não é booleano', () => {
+    const { settings, invoke } = setup();
+    expect(invoke(settingsChannels.setDenoise, true)).toMatchObject({ denoise: true });
+    expect(settings.get().denoise).toBe(true);
+    expect(() => invoke(settingsChannels.setDenoise, 'sim')).toThrow('Redução de ruído inválida.');
   });
 });

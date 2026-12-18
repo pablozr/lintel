@@ -76,7 +76,24 @@ const MODE_LABEL = {
         </button>
       </div>
 
-      <h2 class="doc-title secao">Vozes</h2>
+      <h2 class="doc-title secao">Falantes</h2>
+      <div class="linha">
+        <div class="info">
+          <span class="ui">Reduzir ruído</span>
+          <span class="caption">Limpa o áudio antes de separar quem falou. Experimental: fica desligado até o teste mostrar ganho.</span>
+        </div>
+        <button
+          class="interruptor"
+          role="switch"
+          data-testid="denoise-toggle"
+          aria-label="Reduzir ruído"
+          [attr.aria-checked]="denoise()"
+          (click)="toggleDenoise()"
+        >
+          <span></span>
+        </button>
+      </div>
+      <h3 class="ui vozes-titulo">Vozes salvas</h3>
       <p class="caption nota">
         Quando você dá nome a um falante, a voz dele fica salva só neste computador, para sugerir o nome na próxima reunião. Apagar a voz
         não muda as transcrições.
@@ -307,6 +324,10 @@ const MODE_LABEL = {
     .seletor {
       width: 200px;
     }
+    .vozes-titulo {
+      margin: var(--space-4) 0 var(--space-1);
+      font-weight: 600;
+    }
     .vazio {
       margin: 0;
       padding: var(--space-3) 0;
@@ -337,10 +358,14 @@ export class SettingsView {
   protected readonly settings = signal<WorkflowSettings | null>(null);
   protected readonly checking = signal(false);
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
+  protected readonly denoise = signal(false);
   protected readonly channelLabel: Record<VoiceChannel, string> = { microfone: 'Pelo microfone', sistema: 'Pela chamada' };
 
   constructor() {
-    void this.api.settings.get().then((s) => this.root.set(s.defaultRoot));
+    void this.api.settings.get().then((s) => {
+      this.root.set(s.defaultRoot);
+      this.denoise.set(s.denoise);
+    });
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
     void this.loadProviders();
@@ -356,6 +381,10 @@ export class SettingsView {
     const folder = await this.api.settings.chooseFolder();
     if (!folder) return;
     await this.ws.run(async () => this.root.set((await this.api.settings.setDefaultRoot(folder)).defaultRoot));
+  }
+
+  protected async toggleDenoise(): Promise<void> {
+    await this.ws.run(async () => this.denoise.set((await this.api.settings.setDenoise(!this.denoise())).denoise));
   }
 
   protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {

@@ -41,7 +41,8 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   let model = checkpoint.model ?? deps.benchmark.get()?.model;
   await deps.transcriber.prepare(model ?? 'small', download, ctx.signal);
   // Os modelos da diarização vêm junto: sem rede, a falha aparece antes de uma hora de Whisper.
-  await deps.diarizer.prepare(download, ctx.signal);
+  const denoise = deps.denoise();
+  await deps.diarizer.prepare({ denoise }, download, ctx.signal);
 
   let windows = checkpoint.windows;
   if (!windows) {
@@ -109,7 +110,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     const speech = windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
     const speakers = meta.speakers?.[track];
     const result = renumberSpeakers(
-      await deps.diarizer.diarize(pathOf(track), { speech, ...(speakers ? { speakers } : {}) }, ctx.signal),
+      await deps.diarizer.diarize(pathOf(track), { speech, denoise, ...(speakers ? { speakers } : {}) }, ctx.signal),
     );
     // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).
     const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({

@@ -1,7 +1,7 @@
 // Processo da diarização (utilityProcess, ADR-0015). O sherpa-onnx é um addon nativo: se ele
 // cair, cai só este processo, e o main começa outro. Recebe um job, manda o resultado e o main
 // encerra o processo.
-import { OfflineSpeakerDiarization, SpeakerEmbeddingExtractor } from 'sherpa-onnx-node';
+import { OfflineSpeakerDiarization, OfflineSpeechDenoiser, SpeakerEmbeddingExtractor } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
 import { meanVector, unpackTurns, type Diarization, type PackedSpan, type SpeakerTurn } from '../domain/speakers';
 import { FsMeetingFiles } from './fs-meeting-files';
@@ -15,6 +15,8 @@ export interface DiarizeJob {
   threshold: number;
   segmentationModel: string;
   embeddingModel: string;
+  /** O GTCRN, quando a redução de ruído está ligada; null, sem ela. */
+  denoiseModel: string | null;
   threads: number;
 }
 
@@ -65,8 +67,17 @@ function centroids(samples: Float32Array, turns: readonly SpeakerTurn[], job: Di
   return out;
 }
 
+/** O GTCRN trabalha em 16 kHz, a mesma taxa das trilhas: a saída tem o mesmo tamanho e o relógio não muda. */
+function denoised(samples: Float32Array, model: string, threads: number): Float32Array {
+  const denoiser = new OfflineSpeechDenoiser({ model: { gtcrn: { model }, numThreads: threads } });
+  const out = denoiser.run({ samples, sampleRate: SAMPLE_RATE, enableExternalBuffer: false });
+  if (out.sampleRate !== SAMPLE_RATE || out.samples.length !== samples.length) return samples;
+  return out.samples;
+}
+
 async function diarize(job: DiarizeJob): Promise<Diarization> {
-  const samples = await readPacked(job);
+  const read = await readPacked(job);
+  const samples = job.denoiseModel && read.length ? denoised(read, job.denoiseModel, job.threads) : read;
   if (samples.length === 0) return { turns: [], centroids: {} };
   const engine = new OfflineSpeakerDiarization({
     segmentation: { pyannote: { model: job.segmentationModel }, numThreads: job.threads },

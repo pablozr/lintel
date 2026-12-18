@@ -40,6 +40,7 @@ let transcriber: FakeTranscriber;
 let jobs: (TranscriptJob & { input: TranscribeInput })[];
 let notices: string[];
 let benchmark: WhisperBenchmark | null;
+let denoise: boolean;
 let echo: NoEchoCanceller;
 let diarizer: FakeDiarizer;
 let voices: MemoryVoiceStore;
@@ -55,6 +56,7 @@ beforeEach(() => {
   jobs = [];
   notices = [];
   benchmark = { model: 'small', live: false, rtf: { small: 0.5 }, measuredAt: '2026-12-17T14:00:00.000Z' };
+  denoise = false;
   deps = {
     files: new FsMeetingFiles(),
     git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
@@ -78,6 +80,7 @@ beforeEach(() => {
       },
     },
     benchmark: { get: () => benchmark, set: (next) => (benchmark = next) },
+    denoise: () => denoise,
     notify: (title, body) => void notices.push(`${title}: ${body}`),
   };
 });
@@ -540,6 +543,15 @@ describe('falantes', () => {
     writeFileSync(meta, `${readFileSync(meta, 'utf8').trimEnd()}\nspeakers:\n  sistema: 3\n`);
     await transcribeLatest();
     expect(diarizer.calls.map((c) => c.options.speakers)).toEqual([3]);
+  });
+
+  it('a redução de ruído só entra ligada nas configurações', async () => {
+    await meetingAt(14);
+    await transcribeLatest();
+    denoise = true;
+    await meetingAt(15);
+    await transcribeLatest();
+    expect(diarizer.calls.map((c) => c.options.denoise)).toEqual([false, true]);
   });
 
   it('dar nome salva a voz, e na reunião seguinte o nome vem pela voz', async () => {

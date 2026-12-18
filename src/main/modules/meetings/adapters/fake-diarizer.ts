@@ -15,7 +15,7 @@ export class FakeDiarizer implements Diarizer {
 
   constructor(private readonly options: FakeDiarizerOptions = {}) {}
 
-  async prepare(_onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+  async prepare(_options: { denoise: boolean }, _onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
   }
 

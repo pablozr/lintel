@@ -14,6 +14,7 @@ const defaults: AppSettings = {
   recording: { mode: 'online', micId: null, headphones: false },
   appearance: { theme: 'sistema', materials: true },
   whisper: null,
+  denoise: false,
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));

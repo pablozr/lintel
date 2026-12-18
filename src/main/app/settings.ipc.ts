@@ -11,8 +11,8 @@ export interface SettingsIpcDeps {
 
 export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): void {
   const view = (): Settings => {
-    const { defaultRoot, appearance } = deps.settings.get();
-    return { defaultRoot, appearance };
+    const { defaultRoot, appearance, denoise } = deps.settings.get();
+    return { defaultRoot, appearance, denoise };
   };
   ipc.handle(settingsChannels.get, view);
   ipc.handle(settingsChannels.setDefaultRoot, (_e, path) => {
@@ -27,6 +27,11 @@ export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): vo
     if (!appearance) throw new TypeError('Aparência inválida.');
     deps.settings.update({ appearance: appearance satisfies Appearance });
     deps.applyTheme(appearance.theme);
+    return view();
+  });
+  ipc.handle(settingsChannels.setDenoise, (_e, on) => {
+    if (typeof on !== 'boolean') throw new TypeError('Redução de ruído inválida.');
+    deps.settings.update({ denoise: on });
     return view();
   });
 }

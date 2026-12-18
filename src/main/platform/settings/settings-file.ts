@@ -26,6 +26,8 @@ export interface AppSettings {
   appearance: Appearance;
   /** O benchmark do Whisper nesta máquina (ADR-0009). Null até a primeira transcrição. */
   whisper: WhisperBenchmark | null;
+  /** Redução de ruído antes da separação de falantes (fase 3b). */
+  denoise: boolean;
 }
 
 /**
@@ -59,7 +61,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -71,6 +73,7 @@ export class SettingsFile {
         ...readRecording(recording),
         ...readAppearance(appearance),
         ...readWhisper(whisper),
+        ...(typeof denoise === 'boolean' ? { denoise } : {}),
       };
     } catch {
       return {};

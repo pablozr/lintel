@@ -3,6 +3,7 @@ export const settingsChannels = {
   setDefaultRoot: 'settings:set-default-root',
   chooseFolder: 'settings:choose-folder',
   setAppearance: 'settings:set-appearance',
+  setDenoise: 'settings:set-denoise',
 } as const;
 
 /** Tema da janela: o do Windows ou um fixo. */
@@ -18,6 +19,8 @@ export interface Settings {
   /** Onde os projetos novos são criados. */
   defaultRoot: string;
   appearance: Appearance;
+  /** Redução de ruído (GTCRN) antes da separação de falantes. Desligada até o eval mostrar ganho (fase 3b). */
+  denoise: boolean;
 }
 
 export interface SettingsApi {
@@ -26,4 +29,5 @@ export interface SettingsApi {
   /** Abre o seletor de pasta do sistema. Devolve null se o usuário cancelar. */
   chooseFolder(): Promise<string | null>;
   setAppearance(appearance: Appearance): Promise<Settings>;
+  setDenoise(on: boolean): Promise<Settings>;
 }

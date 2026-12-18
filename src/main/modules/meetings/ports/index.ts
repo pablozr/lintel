@@ -106,6 +106,8 @@ export interface DiarizeOptions {
   speakers?: number;
   /** As falas do VAD: só elas vão para a diarização. */
   speech: Span[];
+  /** Passa a redução de ruído antes de separar, quando ligada nas configurações. */
+  denoise?: boolean;
 }
 
 /**
@@ -114,7 +116,7 @@ export interface DiarizeOptions {
  */
 export interface Diarizer {
   /** Baixa o que falta dos modelos, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
-  prepare(onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
   /** Os turnos de cada falante, com o relógio da trilha, e o centroide de cada um. */
   diarize(wavPath: string, options: DiarizeOptions, signal: AbortSignal): Promise<Diarization>;
 }
@@ -194,6 +196,8 @@ export interface MeetingsDeps {
   transcripts: TranscriptJobs;
   /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };
+  /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
+  denoise(): boolean;
   /** Notificação do Windows, para quando a transcrição termina com o app em segundo plano. */
   notify(title: string, body: string): void;
 }

@@ -1,4 +1,4 @@
-// Só o pedaço do sherpa-onnx-node que a diarização usa: o pacote não traz tipos.
+// Só o pedaço do sherpa-onnx-node que a diarização e a redução de ruído usam: o pacote não traz tipos.
 declare module 'sherpa-onnx-node' {
   export interface DiarizationSegment {
     /** Segundos. */
@@ -31,5 +31,11 @@ declare module 'sherpa-onnx-node' {
     isReady(stream: EmbeddingStream): boolean;
     /** No Electron, `enableExternalBuffer` precisa ser false: o V8 dele recusa buffer externo. */
     compute(stream: EmbeddingStream, enableExternalBuffer?: boolean): Float32Array;
+  }
+
+  export class OfflineSpeechDenoiser {
+    constructor(config: { model: { gtcrn: { model: string }; numThreads?: number } });
+    readonly sampleRate: number;
+    run(audio: { samples: Float32Array; sampleRate: number; enableExternalBuffer?: boolean }): { samples: Float32Array; sampleRate: number };
   }
 }
