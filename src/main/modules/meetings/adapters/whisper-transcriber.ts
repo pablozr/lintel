@@ -56,10 +56,15 @@ export class WhisperTranscriber implements Transcriber {
     private readonly modelsDir: string,
   ) {}
 
-  async prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+  prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+    return this.prepareWith([modelFile(model)], onProgress, signal);
+  }
+
+  /** Confere o whisper.cpp e baixa o VAD junto com `files`, num progresso só: o Parakeet usa o VAD daqui. */
+  async prepareWith(files: readonly ModelFile[], onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     if (!existsSync(join(this.binDir, 'whisper-cli.exe')))
       throw new Error(`O whisper.cpp não está em ${this.binDir}. Rode "npm run fetch:whisper" ou reinstale o Lintel.`);
-    await ensureModels(this.modelsDir, [modelFile(model), VAD_MODEL], onProgress, signal);
+    await ensureModels(this.modelsDir, [...files, VAD_MODEL], onProgress, signal);
   }
 
   async speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {
@@ -153,7 +158,7 @@ export class WhisperTranscriber implements Transcriber {
 }
 
 /** Deixa um núcleo livre para o resto da máquina, e passar de 8 quase não acelera o whisper.cpp. */
-function threads(): number {
+export function threads(): number {
   return Math.max(1, Math.min(8, availableParallelism() - 1));
 }
 

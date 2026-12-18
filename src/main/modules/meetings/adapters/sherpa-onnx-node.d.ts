@@ -1,4 +1,4 @@
-// Só o pedaço do sherpa-onnx-node que a diarização e a redução de ruído usam: o pacote não traz tipos.
+// Só o pedaço do sherpa-onnx-node que a diarização, a redução de ruído e o Parakeet usam: o pacote não traz tipos.
 declare module 'sherpa-onnx-node' {
   export interface DiarizationSegment {
     /** Segundos. */
@@ -31,6 +31,36 @@ declare module 'sherpa-onnx-node' {
     isReady(stream: EmbeddingStream): boolean;
     /** No Electron, `enableExternalBuffer` precisa ser false: o V8 dele recusa buffer externo. */
     compute(stream: EmbeddingStream, enableExternalBuffer?: boolean): Float32Array;
+  }
+
+  export interface OfflineStream {
+    acceptWaveform(wave: { sampleRate: number; samples: Float32Array }): void;
+  }
+
+  export interface OfflineRecognizerResult {
+    text: string;
+    tokens: string[];
+    /** Início de cada token, em segundos desde o começo do áudio. */
+    timestamps: number[];
+    durations?: number[];
+  }
+
+  export class OfflineRecognizer {
+    constructor(config: {
+      featConfig: { sampleRate: number; featureDim: number };
+      modelConfig: {
+        transducer: { encoder: string; decoder: string; joiner: string };
+        tokens: string;
+        numThreads?: number;
+        provider?: string;
+        debug?: number;
+        modelType?: string;
+      };
+      decodingMethod?: string;
+    });
+    createStream(): OfflineStream;
+    decode(stream: OfflineStream): void;
+    getResult(stream: OfflineStream): OfflineRecognizerResult;
   }
 
   export class OfflineSpeechDenoiser {

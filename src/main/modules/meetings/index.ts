@@ -5,6 +5,7 @@ export { FsMeetingFiles } from './adapters/fs-meeting-files';
 export { GitMeetingCommits } from './adapters/git-meeting-commits';
 export { MemoryVoiceStore } from './adapters/memory-voice-store';
 export { NoEchoCanceller } from './adapters/no-echo-canceller';
+export { ParakeetTranscriber } from './adapters/parakeet-transcriber';
 export { SherpaDiarizer } from './adapters/sherpa-diarizer';
 export { SqliteVoiceStore } from './adapters/sqlite-voice-store';
 export { WebRtcEchoCanceller } from './adapters/webrtc-echo-canceller';

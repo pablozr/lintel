@@ -2,7 +2,7 @@
 // Uso: npm run bench:whisper -- arquivo.wav [--modelos <pasta>] [--todos]
 //   arquivo.wav  WAV 16 kHz mono 16 bits com pelo menos 15 s de fala seguida
 //   --modelos    onde ficam os modelos (padrão: a pasta do app, %APPDATA%/Lintel/modelos)
-//   --todos      mede também o turbo e o medium, mesmo quando a regra pararia no small
+//   --todos      mede também o turbo e o medium, para comparar (a passada final é do Parakeet, ADR-0026)
 // Baixa o modelo que faltar. Precisa de `npm run fetch:whisper` antes.
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';

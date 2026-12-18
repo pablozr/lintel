@@ -1,5 +1,5 @@
 import type { WhisperBenchmark } from '../../../../shared/contracts';
-import { chooseModel, MODELS_BY_QUALITY, nextToMeasure, realTimeFactor } from '../domain/benchmark';
+import { chooseModel, OTHER_MODELS, realTimeFactor } from '../domain/benchmark';
 import type { TranscriptWindow } from '../domain/transcript';
 import type { Transcriber } from '../ports';
 
@@ -7,7 +7,7 @@ export interface BenchmarkInput {
   wavPath: string;
   /** O bloco de fala medido, de `benchmarkSample`. */
   sample: TranscriptWindow;
-  /** Mede os três modelos em vez de parar no que decide (o `npm run bench:whisper -- --todos`). */
+  /** Mede também o turbo e o medium, para comparar (o `npm run bench:whisper -- --todos`). */
   all?: boolean;
   now: string;
 }
@@ -20,8 +20,8 @@ export interface BenchmarkProgress {
 }
 
 /**
- * Mede a máquina (ADR-0009): o small sempre, porque é o do ao vivo e o de reserva; o turbo e o
- * medium só quando as medidas anteriores indicam que eles cabem. Baixa o modelo antes de medir, se faltar.
+ * Mede a máquina: o small, que decide se o ao vivo liga (ADR-0009). A passada final é sempre do
+ * Parakeet (ADR-0026). Baixa o modelo antes de medir, se faltar.
  */
 export async function benchmarkWhisper(
   deps: { transcriber: Transcriber },
@@ -35,7 +35,6 @@ export async function benchmarkWhisper(
     rtf[model] = realTimeFactor(await deps.transcriber.measure(input.wavPath, input.sample, model, progress.signal));
   };
   await measure('small');
-  if (input.all) for (const model of MODELS_BY_QUALITY.filter((m) => m !== 'small')) await measure(model);
-  for (let next = nextToMeasure(rtf); next; next = nextToMeasure(rtf)) await measure(next);
+  if (input.all) for (const model of OTHER_MODELS) await measure(model);
   return chooseModel(rtf, input.now);
 }

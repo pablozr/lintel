@@ -9,19 +9,24 @@ export interface FakeTranscriberOptions {
   words?: (wavPath: string, window: Span) => Word[];
   /** Quantos passos de download o `prepare` finge. Padrão: nenhum, como com o modelo já baixado. */
   downloadSteps?: number;
-  /** O fator de tempo real de cada modelo no benchmark. Padrão: uma máquina que só aguenta o small. */
+  /** O fator de tempo real de cada modelo no benchmark. Padrão: uma máquina em que o ao vivo não liga. */
   rtf?: Record<string, number>;
 }
 
 /** Whisper de mentira para os testes e o smoke: não baixa nada e devolve palavras previsíveis. */
 export class FakeTranscriber implements Transcriber {
   readonly windows: Span[] = [];
+  /** O modelo e as falas do VAD de cada janela transcrita, na ordem. */
+  readonly calls: { model: string; speech?: Span[] }[] = [];
+  /** Os modelos que o `prepare` recebeu, na ordem. */
+  readonly prepared: string[] = [];
   /** Os modelos que o benchmark mediu, na ordem. */
   readonly measured: string[] = [];
 
   constructor(private readonly options: FakeTranscriberOptions = {}) {}
 
-  async prepare(_model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+  async prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+    this.prepared.push(model);
     const steps = this.options.downloadSteps ?? 0;
     for (let i = 1; i <= steps; i++) {
       signal.throwIfAborted();
@@ -41,9 +46,10 @@ export class FakeTranscriber implements Transcriber {
     return (rtf[model] ?? 1) * 30_000;
   }
 
-  async transcribe(wavPath: string, window: Span, _options: { model: string }, signal: AbortSignal): Promise<Word[]> {
+  async transcribe(wavPath: string, window: Span, options: { model: string; speech?: Span[] }, signal: AbortSignal): Promise<Word[]> {
     signal.throwIfAborted();
     this.windows.push(window);
+    this.calls.push({ model: options.model, ...(options.speech ? { speech: options.speech } : {}) });
     const words = this.options.words?.(wavPath, window);
     return words ?? [{ startMs: window.startMs, endMs: window.startMs + 400, text: ` ${basename(wavPath, '.wav')}.` }];
   }

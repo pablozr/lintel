@@ -14,6 +14,7 @@ import {
 import {
   FsMeetingFiles,
   GitMeetingCommits,
+  ParakeetTranscriber,
   recoverRecordings,
   registerMeetingsIpc,
   SherpaDiarizer,
@@ -182,7 +183,11 @@ export function createServices(options: ServicesOptions = {}): Services {
     prefs: { get: () => settings.get().recording, set: (recording) => settings.update({ recording }) },
     recordings: new Map(),
     clock: { now: () => new Date() },
-    transcriber: options.transcriber ?? new WhisperTranscriber(whisperDir, join(userData, 'modelos')),
+    // A passada final no Parakeet (ADR-0026), num processo que o build põe ao lado do main.js; o
+    // VAD e o ao vivo no whisper.cpp.
+    transcriber:
+      options.transcriber ??
+      new ParakeetTranscriber(new WhisperTranscriber(whisperDir, join(userData, 'modelos')), join(__dirname, 'parakeet-worker.js'), join(userData, 'modelos')),
     // O build põe o processo da separação de falantes ao lado do main.js, como o do eco.
     diarizer: options.diarizer ?? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), join(userData, 'modelos')),
     voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),

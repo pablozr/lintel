@@ -1,9 +1,9 @@
-import { availableParallelism, constants, setPriority } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
-import { utilityProcess } from 'electron';
 import { packSpans, type Diarization } from '../domain/speakers';
 import type { DiarizeOptions, Diarizer } from '../ports';
-import type { DiarizeJob, DiarizeMessage } from './diarize-worker';
+import type { DiarizeJob } from './diarize-worker';
+import { runJobWorker } from './job-worker';
 import { ensureModels, type ModelFile } from './model-files';
 
 /** A segmentação do pyannote 3.0 em ONNX, sem Python e sem aceitar termos no Hugging Face (ADR-0015). */
@@ -32,22 +32,24 @@ const DENOISER: ModelFile = {
 
 /** O limiar de distância do clustering quando não se sabe quantas pessoas falam (guia de diarização). */
 const CLUSTER_THRESHOLD = 0.5;
-/** Um processo que cai no meio é começado de novo até este número de vezes antes de o job falhar. */
-const MAX_ATTEMPTS = 3;
 
 /**
  * A diarização do sherpa-onnx num `utilityProcess` de prioridade baixa (ADR-0015): o addon nativo
  * cai sozinho, sem levar o main, e o processo é começado de novo.
  */
 export class SherpaDiarizer implements Diarizer {
-  /** `workerPath`: o `diarize-worker.js` que o build põe ao lado do main. */
+  /**
+   * `workerPath`: o `diarize-worker.js` que o build põe ao lado do main. `embedding`: outro modelo
+   * de falante, só para o `bench-pipeline` comparar.
+   */
   constructor(
     private readonly workerPath: string,
     private readonly modelsDir: string,
+    private readonly embedding: ModelFile = EMBEDDING,
   ) {}
 
   prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
-    const models = options.denoise ? [SEGMENTATION, EMBEDDING, DENOISER] : [SEGMENTATION, EMBEDDING];
+    const models = options.denoise ? [SEGMENTATION, this.embedding, DENOISER] : [SEGMENTATION, this.embedding];
     return ensureModels(this.modelsDir, models, onProgress, signal);
   }
 
@@ -58,55 +60,10 @@ export class SherpaDiarizer implements Diarizer {
       numClusters: options.speakers ?? -1,
       threshold: CLUSTER_THRESHOLD,
       segmentationModel: join(this.modelsDir, SEGMENTATION.file),
-      embeddingModel: join(this.modelsDir, EMBEDDING.file),
+      embeddingModel: join(this.modelsDir, this.embedding.file),
       denoiseModel: options.denoise ? join(this.modelsDir, DENOISER.file) : null,
       threads: Math.max(1, Math.min(4, availableParallelism() - 1)),
     };
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.run(job, signal);
-      } catch (error) {
-        if (!(error instanceof WorkerCrash) || attempt >= MAX_ATTEMPTS) throw error;
-        console.error(`Diarização: o processo caiu (tentativa ${attempt} de ${MAX_ATTEMPTS}). Começando de novo.`);
-      }
-    }
-  }
-
-  private run(job: DiarizeJob, signal: AbortSignal): Promise<Diarization> {
-    signal.throwIfAborted();
-    return new Promise((resolve, reject) => {
-      const child = utilityProcess.fork(this.workerPath, [], { serviceName: 'Lintel: separação de falantes', stdio: 'ignore' });
-      let settled = false;
-      const finish = (result: Diarization | Error) => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener('abort', abort);
-        child.kill();
-        if (result instanceof Error) reject(result);
-        else resolve(result);
-      };
-      const abort = () => finish(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
-      signal.addEventListener('abort', abort, { once: true });
-      child.once('spawn', () => {
-        try {
-          if (child.pid) setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
-        } catch {
-          // Sem permissão para baixar a prioridade: segue na normal.
-        }
-        child.postMessage(job);
-      });
-      child.on('message', (message: DiarizeMessage) => {
-        if ('done' in message) finish(message.done);
-        else finish(new Error(`A separação de falantes falhou: ${message.error}`));
-      });
-      child.once('exit', (code) => finish(new WorkerCrash(code)));
-    });
-  }
-}
-
-/** O processo saiu sem responder: o addon caiu ou alguém o matou. Vale começar de novo. */
-class WorkerCrash extends Error {
-  constructor(code: number) {
-    super(`A separação de falantes parou no meio (código ${code}).`);
+    return runJobWorker<DiarizeJob, Diarization>(this.workerPath, { name: 'A separação de falantes', service: 'separação de falantes' }, job, signal);
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { benchmarkSample, chooseModel, nextToMeasure, realTimeFactor } from './benchmark';
+import { benchmarkSample, chooseModel, realTimeFactor } from './benchmark';
 
 const now = '2026-12-17T21:00:00.000Z';
 
@@ -20,23 +20,9 @@ describe('benchmark do Whisper', () => {
     expect(realTimeFactor(30_000)).toBe(1);
   });
 
-  it('mede o turbo quando o small indica que ele cabe, e o medium quando o turbo quase coube', () => {
-    expect(nextToMeasure({})).toBeNull();
-    expect(nextToMeasure({ small: 0.24 })).toBe('turbo');
-    expect(nextToMeasure({ small: 0.5 })).toBe('turbo');
-    expect(nextToMeasure({ small: 0.6 })).toBeNull();
-    expect(nextToMeasure({ small: 0.24, turbo: 0.7 })).toBeNull();
-    expect(nextToMeasure({ small: 0.4, turbo: 1.3 })).toBe('medium');
-    expect(nextToMeasure({ small: 0.45, turbo: 1.6 })).toBeNull();
-    expect(nextToMeasure({ small: 0.4, turbo: 1.3, medium: 0.9 })).toBeNull();
-  });
-
-  it('escolhe o melhor modelo que cabe no tempo e liga o ao vivo só numa máquina folgada', () => {
-    expect(chooseModel({ small: 0.24, turbo: 0.7 }, now)).toEqual({ model: 'turbo', live: false, rtf: { small: 0.24, turbo: 0.7 }, measuredAt: now });
-    expect(chooseModel({ small: 0.1, turbo: 0.3 }, now)).toMatchObject({ model: 'turbo', live: true });
-    expect(chooseModel({ small: 0.4, turbo: 1.3 }, now).model).toBe('small');
-    expect(chooseModel({ small: 0.4, turbo: 1.3, medium: 0.9 }, now).model).toBe('medium');
-    // Nem o small cabe: vai ele mesmo, que é o mais leve.
-    expect(chooseModel({ small: 1.4 }, now).model).toBe('small');
+  it('fica sempre com o Parakeet e liga o ao vivo só numa máquina folgada', () => {
+    expect(chooseModel({ small: 0.24 }, now)).toEqual({ model: 'parakeet', live: false, rtf: { small: 0.24 }, measuredAt: now });
+    expect(chooseModel({ small: 0.1 }, now)).toMatchObject({ model: 'parakeet', live: true });
+    expect(chooseModel({}, now).live).toBe(false);
   });
 });

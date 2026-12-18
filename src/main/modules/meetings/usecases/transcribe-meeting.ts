@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { benchmarkSample } from '../domain/benchmark';
+import { benchmarkSample, FINAL_MODEL } from '../domain/benchmark';
 import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import type { Span } from '../domain/span';
@@ -22,10 +22,11 @@ export const TRANSCRIBE_JOB = 'transcricao';
 /**
  * A passada final de uma reunião, como job durável (ADR-0021). Sem fone, ou com o microfone
  * captando a chamada, o eco sai do microfone antes do VAD dele (ADR-0019); enquanto isso a chamada,
- * que não depende do eco, já vai para o Whisper. O VAD planeja as janelas de cada trilha uma vez;
+ * que não depende do eco, já vai para a transcrição. O VAD planeja as janelas de cada trilha uma vez;
  * depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
- * Na primeira transcrição da máquina, um benchmark sobre a fala da própria reunião escolhe o modelo.
- * A trilha com várias vozes passa pela diarização (3b) ao mesmo tempo que o Whisper, cada trilha
+ * O Parakeet transcreve (ADR-0026); na primeira transcrição da máquina, um benchmark sobre a fala
+ * da própria reunião decide se o ao vivo liga.
+ * A trilha com várias vozes passa pela diarização (3b) ao mesmo tempo que a transcrição, cada trilha
  * no checkpoint quando termina.
  */
 export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInput, ctx: TranscribeContext): Promise<void> {
@@ -40,14 +41,14 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
 
   let checkpoint: TranscribeCheckpoint = ctx.checkpoint ?? { stage: 'modelo', windows: null, words: [] };
   const download = (fraction: number) => ctx.save({ ...checkpoint, stage: 'modelo' }, fraction);
-  // Sem benchmark ainda, o small vem primeiro: ele é o primeiro medido e o de reserva.
-  let model = checkpoint.model ?? deps.benchmark.get()?.model;
-  await deps.transcriber.prepare(model ?? 'small', download, ctx.signal);
-  // Os modelos da diarização vêm junto: sem rede, a falha aparece antes de uma hora de Whisper.
+  // Uma passada que começou com um modelo do Whisper termina com ele (ADR-0026).
+  const model = checkpoint.model ?? FINAL_MODEL;
+  await deps.transcriber.prepare(model, download, ctx.signal);
+  // Os modelos da diarização vêm junto: sem rede, a falha aparece antes de uma hora de transcrição.
   const denoise = deps.denoise();
   await deps.diarizer.prepare({ denoise }, download, ctx.signal);
 
-  // O eco, o Whisper e a diarização correm lado a lado, cada um no seu processo, e gravam no mesmo
+  // O eco, a transcrição e a diarização correm lado a lado, cada um no seu processo, e gravam no mesmo
   // checkpoint. Se um falha, os outros param.
   const failed = new AbortController();
   const signal = AbortSignal.any([ctx.signal, failed.signal]);
@@ -61,7 +62,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     const leak = async () =>
       detectLeak(await deps.files.readSamples(micPath, LEAK_SEARCH_SAMPLES), await deps.files.readSamples(systemPath, LEAK_SEARCH_SAMPLES));
     const plan = async (track: Track) => planWindows(track, await deps.transcriber.speech(pathOf(track), signal), meta.durationSec * 1000);
-    // A barra só mostra o eco enquanto o Whisper não tem janela para transcrever.
+    // A barra só mostra o eco enquanto a transcrição não tem janela para transcrever.
     let waitingEcho = true;
     const cleanMic = async (check: LeakCheck | null) => {
       const progress = (fraction: number) => {
@@ -102,7 +103,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     const length = (list: readonly TranscriptWindow[]) => list.reduce((sum, w) => sum + (w.endMs - w.startMs), 0);
     const total = () => length(windows) + (micJoined ? meta.durationSec * 1000 : 0) || 1;
     let done = length(windows.slice(0, checkpoint.words.length));
-    // As janelas do microfone entram no fim do plano quando o eco termina, no meio do Whisper da chamada.
+    // As janelas do microfone entram no fim do plano quando o eco termina, no meio da transcrição da chamada.
     let micJoined: Promise<void> | null =
       lateMic?.then((mic) => {
         micJoined = null;
@@ -112,24 +113,19 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       }) ?? null;
     micJoined?.catch(() => {});
 
-    if (!model) {
-      // O benchmark mede a máquina sem o eco ao lado, e sobre as duas trilhas.
-      await micJoined;
+    // Na primeira transcrição da máquina, o benchmark decide se o ao vivo liga. Ele mede sem o eco
+    // ao lado, e sobre as duas trilhas. Com pouca fala, a próxima reunião mede.
+    if (!deps.benchmark.get()) await micJoined;
+    const sample = deps.benchmark.get() ? null : benchmarkSample(windows);
+    if (sample) {
       ctx.save({ ...checkpoint, stage: 'medindo' }, 0);
-      const sample = benchmarkSample(windows);
-      // Pouca fala para medir: esta vai no small, e a próxima reunião mede.
-      if (!sample) model = 'small';
-      else {
-        const result = await benchmarkWhisper(
-          deps,
-          { wavPath: trackPath(sample), sample, now: deps.clock.now().toISOString() },
-          { signal, onDownload: (_model, fraction) => download(fraction) },
-        );
-        deps.benchmark.set(result);
-        model = result.model;
-      }
-      checkpoint = { ...checkpoint, stage: 'trechos', model };
-      ctx.save(checkpoint, 0);
+      const result = await benchmarkWhisper(
+        deps,
+        { wavPath: trackPath(sample), sample, now: deps.clock.now().toISOString() },
+        { signal, onDownload: (_model, fraction) => download(fraction) },
+      );
+      deps.benchmark.set(result);
+      ctx.save({ ...checkpoint, stage: 'trechos' }, 0);
     }
 
     // O microfone que espera o eco fica por último, para a diarização da outra trilha não esperar.
@@ -153,12 +149,14 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       const window = windows[i];
       if (!window) break;
       waitingEcho = false;
-      const words = await deps.transcriber.transcribe(trackPath(window), window, { model }, signal).catch(fail);
+      const words = await deps.transcriber
+        .transcribe(trackPath(window), window, { model, speech: window.speech ?? [] }, signal)
+        .catch(fail);
       done += window.endMs - window.startMs;
       checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
       ctx.save(checkpoint, done / total());
     }
-    // O Whisper terminou antes: o que falta é só a separação de falantes.
+    // A transcrição terminou antes: o que falta é só a separação de falantes.
     if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);
     await separating;
 

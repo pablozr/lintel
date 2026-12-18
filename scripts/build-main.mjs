@@ -31,6 +31,13 @@ const builds = [
     outfile: 'dist/main/diarize-worker.js',
     packages: 'external',
   },
+  // E a passada final com o Parakeet (ADR-0026), também com o sherpa-onnx.
+  {
+    ...shared,
+    entryPoints: ['src/main/modules/meetings/adapters/parakeet-worker.ts'],
+    outfile: 'dist/main/parakeet-worker.js',
+    packages: 'external',
+  },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
   { ...shared, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload/preload.js' },
 ];

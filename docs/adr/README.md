@@ -12,7 +12,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0006](0006-agentes-por-assinatura.md) | Três agentes pelo login de assinatura, via SDKs oficiais | aceita |
 | [0007](0007-skills-portaveis.md) | Skills em SKILL.md como fonte única | aceita |
 | [0008](0008-pasta-git-fonte-da-verdade.md) | Pasta do projeto com git é a fonte da verdade | aceita |
-| [0009](0009-transcricao-local-whisper.md) | Transcrição 100% local com whisper.cpp como sidecar | aceita |
+| [0009](0009-transcricao-local-whisper.md) | Transcrição 100% local com whisper.cpp como sidecar | passada final substituída por 0026 |
 | [0010](0010-falantes-por-trilhas.md) | Falantes por trilhas separadas e sherpa-onnx | aceita |
 | [0011](0011-aprovacao-fora-do-app.md) | Aprovação fora do app: PDF e marcação manual | aceita |
 | [0012](0012-diagrama-dados-e-render-proprio.md) | Diagrama como dados (Mermaid restrito e YAML), render próprio | aceita |
@@ -29,6 +29,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0023](0023-codigo-aberto-mit.md) | Código aberto sob MIT, releases no próprio repositório (complementa a 0013) | aceita |
 | [0024](0024-sqlite-embutido-do-node.md) | SQLite embutido do Node (`node:sqlite`) no lugar do better-sqlite3 | aceita |
 | [0025](0025-opencode-serve-e-clis-instalados.md) | OpenCode pelo `opencode serve` e os SDKs usando os CLIs instalados (corrige a 0006) | aceita |
+| [0026](0026-passada-final-parakeet.md) | Passada final com o Parakeet via sherpa-onnx, num processo isolado (substitui em parte a 0009) | aceita |
 
 ## Modelo
 

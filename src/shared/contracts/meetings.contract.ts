@@ -39,13 +39,13 @@ export interface MeetingSummary {
   interrupted: boolean;
   /** Trilhas com o WAV ainda no disco. Vazio depois de "Apagar áudio". */
   audio: Track[];
-  /** A passada final do Whisper, ou null se a reunião nunca foi transcrita. */
+  /** A passada final, ou null se a reunião nunca foi transcrita. */
   transcript: TranscriptStatus | null;
 }
 
 /**
- * `baixando`: o modelo do Whisper ainda está vindo. `removendo-eco`: o som da chamada sai do
- * microfone (ADR-0019). `medindo`: o benchmark da primeira transcrição da máquina, que escolhe o modelo.
+ * `baixando`: o modelo de transcrição ainda está vindo. `removendo-eco`: o som da chamada sai do
+ * microfone (ADR-0019). `medindo`: o benchmark da primeira transcrição da máquina, que decide o ao vivo.
  * `separando-falantes`: a diarização, que diz quem falou cada palavra (fase 3b).
  */
 export type TranscriptState =
@@ -67,7 +67,7 @@ export interface TranscriptStatus {
 
 /** O que o benchmark do Whisper mediu nesta máquina (ADR-0009). Fica nas configurações. */
 export interface WhisperBenchmark {
-  /** O modelo da passada final. */
+  /** O modelo da passada final: `parakeet` desde a ADR-0026. Os benchmarks de antes guardam o do Whisper, que não vale mais. */
   model: string;
   /** Se o rascunho ao vivo pode ligar durante a gravação. */
   live: boolean;

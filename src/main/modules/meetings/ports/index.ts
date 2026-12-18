@@ -72,14 +72,22 @@ export interface LiveDraft {
   controller: AbortController;
 }
 
-/** O Whisper local (ADR-0009). Os tempos são milissegundos desde o início da trilha. */
+/**
+ * A transcrição local: o Whisper no VAD e no ao vivo (ADR-0009), o Parakeet na passada final
+ * (ADR-0026). Os tempos são milissegundos desde o início da trilha.
+ */
 export interface Transcriber {
   /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
   /** As falas da trilha pelo Silero VAD: o silêncio não vai para o Whisper (ADR-0015). */
   speech(wavPath: string, signal: AbortSignal): Promise<Span[]>;
-  /** As palavras de um trecho da trilha. */
-  transcribe(wavPath: string, window: Span, options: { model: string; prompt?: string }, signal: AbortSignal): Promise<Word[]>;
+  /** As palavras de um trecho da trilha. `speech`, as falas do VAD nele: o Parakeet corta os pedaços entre elas. */
+  transcribe(
+    wavPath: string,
+    window: Span,
+    options: { model: string; prompt?: string; speech?: Span[] },
+    signal: AbortSignal,
+  ): Promise<Word[]>;
   /** Quanto o modelo leva para transcrever o trecho, em ms de processamento, sem contar a carga do modelo. */
   measure(wavPath: string, window: Span, model: string, signal: AbortSignal): Promise<number>;
 }

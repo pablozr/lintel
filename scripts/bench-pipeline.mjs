@@ -5,7 +5,7 @@
 // qualidade: WER por trilha e acerto de falantes nas trilhas diarizadas.
 //
 // Uso: node scripts/bench-pipeline.mjs <pasta-do-projeto> <id-da-reuniao> [opções]
-//   --modelo <nome>      modelo do Whisper (padrão: turbo), sem rodar o benchmark da máquina
+//   --modelo <nome>      modelo da passada (padrão: parakeet; turbo, medium ou small para o Whisper)
 //   --modelos <pasta>    onde ficam os modelos (padrão: %APPDATA%/Lintel/modelos)
 //   --verdade <json>     [[falante, início s, fim s, texto], ...] para o WER e o acerto de falantes
 //   --falantes <trilha>=<n>  número de falantes conhecido, como no meta.yaml
@@ -14,9 +14,10 @@
 //   --detalhe            mede também os custos fixos (processo, carga de modelo, diarização por dentro)
 //   --so-falantes <json> retoma do checkpoint final de outra rodada (--saida) sem os falantes: só a
 //                        diarização roda de novo, sobre as mesmas palavras
+//   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do ERes2Net
 // Precisa de `npm run fetch:whisper` antes. Apaga a transcrição e o mic-sem-eco.wav da reunião antes de rodar.
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -33,7 +34,7 @@ async function nodeMain() {
     return i === -1 ? null : (args.splice(i, 2)[1] ?? null);
   };
   const config = {
-    model: flag('--modelo') ?? 'turbo',
+    model: flag('--modelo') ?? 'parakeet',
     modelsDir: resolve(flag('--modelos') ?? join(process.env.APPDATA ?? '', 'Lintel', 'modelos')),
     truth: flag('--verdade'),
     speakers: flag('--falantes'),
@@ -41,10 +42,11 @@ async function nodeMain() {
     compare: flag('--comparar'),
     detail: args.includes('--detalhe'),
     speakersOnly: flag('--so-falantes'),
+    embedding: flag('--embedding'),
   };
   const [projectDir, meetingId] = args.filter((a) => !a.startsWith('--'));
   if (!projectDir || !meetingId) {
-    console.error('Uso: node scripts/bench-pipeline.mjs <pasta-do-projeto> <id-da-reuniao> [--modelo turbo] [--verdade v.json] [--saida r.json] [--detalhe]');
+    console.error('Uso: node scripts/bench-pipeline.mjs <pasta-do-projeto> <id-da-reuniao> [--modelo parakeet] [--verdade v.json] [--saida r.json] [--detalhe]');
     process.exit(1);
   }
   config.projectDir = resolve(projectDir);
@@ -96,6 +98,7 @@ async function buildBundles() {
         contents: [
           `export { transcribeMeeting } from '${meetings}/usecases/transcribe-meeting';`,
           `export { WhisperTranscriber } from '${meetings}/adapters/whisper-transcriber';`,
+          `export { ParakeetTranscriber } from '${meetings}/adapters/parakeet-transcriber';`,
           `export { SherpaDiarizer } from '${meetings}/adapters/sherpa-diarizer';`,
           `export { WebRtcEchoCanceller } from '${meetings}/adapters/webrtc-echo-canceller';`,
           `export { FsMeetingFiles } from '${meetings}/adapters/fs-meeting-files';`,
@@ -109,6 +112,7 @@ async function buildBundles() {
     }),
     build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/diarize-worker.ts')], outfile: join(work, 'diarize-worker.js') }),
     build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/echo-worker.ts')], outfile: join(work, 'echo-worker.js') }),
+    build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/parakeet-worker.ts')], outfile: join(work, 'parakeet-worker.js') }),
   ]);
   // Os processos que só o --detalhe usa: um vazio (custo de abrir) e um que abre a diarização por dentro.
   writeFileSync(join(work, 'empty-worker.js'), `process.parentPort.once('message', () => process.parentPort.postMessage('ok'));\n`);
@@ -134,7 +138,7 @@ async function electronMain() {
 
 async function runPipeline(config, utilityProcess) {
   const p = await import(pathToFileURL(join(config.workerDir, 'pipeline.cjs')).href);
-  const { transcribeMeeting, WhisperTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore } = p.default ?? p;
+  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore } = p.default ?? p;
   const dir = join(config.projectDir, 'reunioes', config.meetingId);
   for (const file of ['transcricao.json', 'transcricao.md', 'mic-sem-eco.wav', 'mic-sem-eco.wav.part']) rmSync(join(dir, file), { force: true });
   const meta = readFileSync(join(dir, 'meta.yaml'), 'utf8');
@@ -154,8 +158,14 @@ async function runPipeline(config, utilityProcess) {
     }
   };
 
-  const whisper = new WhisperTranscriber(join(root, 'resources', 'whisper'), config.modelsDir);
-  const diarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir);
+  const whisper = new ParakeetTranscriber(
+    new WhisperTranscriber(join(root, 'resources', 'whisper'), config.modelsDir),
+    join(config.workerDir, 'parakeet-worker.js'),
+    config.modelsDir,
+  );
+  // O modelo de --embedding já está na pasta: o tamanho dele basta para o download não começar.
+  const embedding = config.embedding && { file: config.embedding, bytes: statSync(join(config.modelsDir, config.embedding)).size, sha256: '', url: '' };
+  const diarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir, embedding || undefined);
   const echo = new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
   const files = new FsMeetingFiles();
   // Cada port medido por fora, sem mexer no adapter: o que o caso de uso chama é o que conta.
@@ -194,7 +204,8 @@ async function runPipeline(config, utilityProcess) {
   const speakers = config.speakers ? Object.fromEntries([config.speakers.split('=')].map(([t, n]) => [t, Number(n)])) : null;
   if (speakers) writeFileSync(join(dir, 'meta.yaml'), `${meta.replace(/\nspeakers:[\s\S]*$/, '')}\nspeakers:\n${Object.entries(speakers).map(([t, n]) => `  ${t}: ${n}`).join('\n')}\n`);
 
-  let checkpoint = null;
+  // O modelo entra pelo checkpoint, como numa passada que começou com ele: o caso de uso não escolhe outro.
+  let checkpoint = { stage: 'modelo', model: config.model, windows: null, words: [] };
   if (config.speakersOnly) {
     const saved = JSON.parse(readFileSync(config.speakersOnly, 'utf8')).checkpoint;
     checkpoint = { ...saved, stage: 'trechos', speakers: undefined };
@@ -301,7 +312,7 @@ async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
           wavPath: path,
           packed: p.packSpans(speech),
           segmentationModel: join(config.modelsDir, 'pyannote-segmentation-3.0.onnx'),
-          embeddingModel: join(config.modelsDir, '3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx'),
+          embeddingModel: join(config.modelsDir, config.embedding ?? '3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx'),
           threads: Number(process.env.BENCH_DIARIZE_THREADS ?? Math.max(1, Math.min(4, availableParallelism() - 1))),
         }),
       );
