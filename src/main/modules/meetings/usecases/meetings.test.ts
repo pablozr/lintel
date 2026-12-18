@@ -13,6 +13,8 @@ import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } 
 import { appendAudioChunk } from './append-audio-chunk';
 import { deleteMeetingAudio } from './delete-meeting-audio';
 import { listMeetings } from './list-meetings';
+import { readMeetingAudio } from './read-meeting-audio';
+import { readTranscript } from './read-transcript';
 import { recoverRecordings } from './recover-recordings';
 import { startRecording } from './start-recording';
 import { stopRecording } from './stop-recording';
@@ -310,6 +312,27 @@ describe('passada final', () => {
     await stopRecording(deps, { meetingId: meeting.id, notes: [] });
     await transcribeMeeting(deps, jobs[1]!.input, jobContext());
     expect(echo.calls).toEqual([]);
+  });
+
+  it('a tela lê as falas e ouve as trilhas misturadas, aos pedaços', async () => {
+    const id = await recordOnline(3, false);
+    expect(await readTranscript(deps, 'p', id)).toEqual([]);
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect((await readTranscript(deps, 'p', id)).map((l) => `${l.speaker} ${l.start}: ${l.text}`)).toEqual([
+      'voce 0: mic-sem-eco.',
+      'outros 0: sistema.',
+    ]);
+
+    // Cada trilha tem 257 em toda amostra (bytes 0x01): a mistura dá 514.
+    const whole = await readMeetingAudio(deps, 'p', id, null);
+    expect(whole.total).toBe(44 + 96_000);
+    expect(whole.bytes.byteLength).toBe(whole.total);
+    expect(headerDataBytes(whole.bytes.subarray(0, 44))).toBe(96_000);
+    const part = await readMeetingAudio(deps, 'p', id, 'bytes=64001-64004');
+    expect(part.range).toEqual({ start: 64_001, end: 64_004 });
+    expect([...part.bytes]).toEqual([0x02, 0x02, 0x02, 0x02]);
+    expect((await readMeetingAudio(deps, 'p', id, 'bytes=96044-')).range).toBeNull();
+    await expect(readMeetingAudio(deps, 'p', '../fora', null)).rejects.toThrow('Reunião inválida');
   });
 
   it('retoma da primeira janela que falta, sem repetir as prontas', async () => {

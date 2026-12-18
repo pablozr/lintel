@@ -29,6 +29,12 @@ export const meetingFiles = {
   micWithoutEcho: 'mic-sem-eco.wav',
 } as const;
 
+/** Recusa um id que sairia de `reunioes/` (ele vem do renderer). */
+export function assertMeetingId(meetingId: string): void {
+  if (!meetingId || meetingId.includes('/') || meetingId.includes('\\') || meetingId.startsWith('.'))
+    throw new Error(`Reunião inválida: ${meetingId}`);
+}
+
 /** Presencial não tem chamada: só o microfone grava. */
 export function tracksFor(mode: MeetingMode): Track[] {
   return mode === 'presencial' ? ['mic'] : ['mic', 'sistema'];

@@ -8,5 +8,6 @@ export { WhisperTranscriber } from './adapters/whisper-transcriber';
 export type { TranscribeCheckpoint } from './domain/transcript';
 export { registerMeetingsIpc } from './meetings.ipc';
 export type { MeetingsDeps, TranscribeInput, Transcriber } from './ports';
+export { readMeetingAudio } from './usecases/read-meeting-audio';
 export { recoverRecordings } from './usecases/recover-recordings';
 export { TRANSCRIBE_JOB, transcribeMeeting } from './usecases/transcribe-meeting';

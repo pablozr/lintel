@@ -81,6 +81,11 @@ export class FsMeetingFiles implements MeetingFiles {
     await writeFile(path, text);
   }
 
+  async readText(path: string): Promise<string | null> {
+    if (!existsSync(path)) return null;
+    return readFile(path, 'utf8');
+  }
+
   async exists(path: string): Promise<boolean> {
     return existsSync(path);
   }
@@ -92,16 +97,22 @@ export class FsMeetingFiles implements MeetingFiles {
     }
   }
 
-  async readSamples(path: string, samples: number): Promise<Int16Array> {
+  async readSamples(path: string, samples: number, from = 0): Promise<Int16Array> {
     const handle = await open(path, 'r');
     try {
-      const bytes = Math.min(samples * 2, dataBytesFromFileSize((await handle.stat()).size));
-      const buffer = Buffer.alloc(bytes);
-      await handle.read(buffer, 0, bytes, WAV_HEADER_BYTES);
-      return new Int16Array(buffer.buffer, buffer.byteOffset, bytes / 2);
+      const available = dataBytesFromFileSize((await handle.stat()).size) - from * 2;
+      const bytes = Math.max(0, Math.min(samples * 2, available));
+      const out = new Int16Array(bytes / 2);
+      await handle.read(new Uint8Array(out.buffer), 0, bytes, WAV_HEADER_BYTES + from * 2);
+      return out;
     } finally {
       await handle.close();
     }
+  }
+
+  async trackSamples(path: string): Promise<number | null> {
+    if (!existsSync(path)) return null;
+    return dataBytesFromFileSize((await stat(path)).size) / 2;
   }
 }
 

@@ -24,11 +24,15 @@ export interface MeetingFiles {
   audioTracks(dir: string): Promise<Track[]>;
   writeCapture(dir: string, entries: readonly CaptureEntry[]): Promise<void>;
   writeText(path: string, text: string): Promise<void>;
+  /** O texto do arquivo, ou null se ele não existe. */
+  readText(path: string): Promise<string | null>;
   exists(path: string): Promise<boolean>;
   /** Apaga os WAVs; ficha, notas e transcrição continuam. */
   deleteAudio(dir: string): Promise<void>;
-  /** As primeiras `samples` amostras de um WAV, ou menos se ele for mais curto. */
-  readSamples(path: string, samples: number): Promise<Int16Array>;
+  /** `samples` amostras de um WAV a partir da amostra `from`, ou menos se ele acabar antes. */
+  readSamples(path: string, samples: number, from?: number): Promise<Int16Array>;
+  /** Quantas amostras o WAV tem, pelo tamanho do arquivo, ou null se ele não existe. */
+  trackSamples(path: string): Promise<number | null>;
 }
 
 /** Commit da pasta da reunião no git do projeto. O .gitignore já tira o áudio (ADR-0018). */

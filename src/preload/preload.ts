@@ -60,6 +60,7 @@ const api: LintelApi = {
     deleteAudio: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.deleteAudio, projectId, meetingId),
     prefs: (next) => ipcRenderer.invoke(meetingsChannels.prefs, next),
     transcribe: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.transcribe, projectId, meetingId),
+    transcript: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.transcript, projectId, meetingId),
   },
 };
 

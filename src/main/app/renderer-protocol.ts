@@ -1,14 +1,17 @@
 import { net, protocol } from 'electron';
 import { join, normalize, relative, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { MEETING_AUDIO_SCHEME } from '../../shared/contracts';
 
 export const rendererScheme = 'app';
 export const rendererOrigin = `${rendererScheme}://renderer`;
 
-/** Chamar antes do `app.whenReady()`. */
-export function registerRendererScheme(): void {
+/** Chamar antes do `app.whenReady()`, uma vez só: cada chamada troca a lista da anterior. */
+export function registerSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: rendererScheme, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    // `stream`: o `<audio>` só pula para um ponto se o esquema entrega respostas parciais.
+    { scheme: MEETING_AUDIO_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   ]);
 }
 

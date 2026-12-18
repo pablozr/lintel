@@ -1,4 +1,4 @@
-import type { MeetingMode, TranscriptStatus, Track } from '../../../../shared/contracts';
+import type { MeetingMode, TranscriptLine, TranscriptSpeaker, TranscriptStatus, Track } from '../../../../shared/contracts';
 import { formatClock } from './meeting';
 
 /** Um trecho de áudio, em milissegundos desde o início da trilha. */
@@ -21,7 +21,7 @@ export interface TranscriptWindow extends Span {
  * Nesta fase o falante vem da trilha (ADR-0010). Na reunião online o microfone é você; na
  * presencial e na híbrida ele pega a sala inteira, e separar as vozes fica para a diarização (3b).
  */
-export type Speaker = 'voce' | 'sala' | 'outros';
+export type Speaker = TranscriptSpeaker;
 
 export interface TranscriptSegment extends Span {
   speaker: Speaker;
@@ -186,6 +186,24 @@ export function transcriptJson(transcript: Transcript): string {
     })),
   };
   return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/** As falas do `transcricao.json`, para a tela. Um arquivo estragado ou de outra versão não tem falas. */
+export function parseTranscriptJson(text: string): TranscriptLine[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const segments = (data as { segmentos?: unknown } | null)?.segmentos;
+  if (!Array.isArray(segments)) return [];
+  return segments.flatMap((s: unknown) => {
+    const { inicioMs, fimMs, falante, texto } = (s ?? {}) as Record<string, unknown>;
+    if (typeof inicioMs !== 'number' || typeof fimMs !== 'number' || typeof texto !== 'string') return [];
+    if (!(typeof falante === 'string' && falante in SPEAKER_LABEL)) return [];
+    return [{ speaker: falante as Speaker, start: inicioMs / 1000, end: fimMs / 1000, text: texto }];
+  });
 }
 
 /** O `transcricao.md`: falas seguidas do mesmo falante viram um parágrafo. */

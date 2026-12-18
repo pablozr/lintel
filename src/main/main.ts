@@ -1,7 +1,8 @@
 import { app, BrowserWindow, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
-import { registerRendererScheme, serveRenderer } from './app/renderer-protocol';
+import { serveMeetingAudio } from './app/meeting-audio-protocol';
+import { registerSchemes, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
 import { applyTheme, createMainWindow } from './app/window';
@@ -13,7 +14,7 @@ const smoke = process.env['LINTEL_SMOKE'] === '1';
 const userData = process.env['LINTEL_USER_DATA'];
 if (userData) app.setPath('userData', userData);
 
-registerRendererScheme();
+registerSchemes();
 
 if (smoke) {
   // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
@@ -49,6 +50,7 @@ if (!app.requestSingleInstanceLock()) {
       services.db.close();
     });
     serveRenderer(join(__dirname, '../renderer/browser'));
+    serveMeetingAudio(services.meetings);
     registerIpc(services, smoke ? smokeOptions : {});
     await startServices(services);
     const win = createMainWindow(devServerUrl);

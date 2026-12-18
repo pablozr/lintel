@@ -6,7 +6,15 @@ export const meetingsChannels = {
   deleteAudio: 'meetings:delete-audio',
   prefs: 'meetings:prefs',
   transcribe: 'meetings:transcribe',
+  transcript: 'meetings:transcript',
 } as const;
+
+/** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
+export const MEETING_AUDIO_SCHEME = 'lintel-audio';
+
+export function meetingAudioUrl(projectId: string, meetingId: string): string {
+  return `${MEETING_AUDIO_SCHEME}://reuniao/${encodeURIComponent(projectId)}/${encodeURIComponent(meetingId)}`;
+}
 
 /** Online: você no microfone, a chamada no sistema. Presencial: só o microfone. Híbrida: os dois com gente (ADR-0019). */
 export type MeetingMode = 'online' | 'presencial' | 'hibrida';
@@ -92,6 +100,17 @@ export interface AudioChunkAck {
   draft: DraftLine[];
 }
 
+/** Nesta fase o falante vem da trilha (ADR-0010): você no microfone da online, a sala na presencial, os outros na chamada. */
+export type TranscriptSpeaker = 'voce' | 'sala' | 'outros';
+
+/** Uma fala da transcrição final. Os tempos são segundos desde o início da gravação. */
+export interface TranscriptLine {
+  speaker: TranscriptSpeaker;
+  start: number;
+  end: number;
+  text: string;
+}
+
 export interface MeetingNote {
   /** Segundos desde o início da gravação. */
   at: number;
@@ -119,4 +138,6 @@ export interface MeetingsApi {
   prefs(next?: RecordingPrefs): Promise<RecordingPrefs>;
   /** Põe a passada final na fila: numa reunião sem transcrição ou depois de uma falha. Devolve a lista atualizada. */
   transcribe(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
+  /** As falas da transcrição final; vazio se a reunião ainda não tem. */
+  transcript(projectId: string, meetingId: string): Promise<TranscriptLine[]>;
 }

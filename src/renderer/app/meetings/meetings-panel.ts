@@ -1,5 +1,12 @@
-import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
-import type { MeetingMode, MeetingSummary, TranscriptState } from '../../../shared/contracts';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  meetingAudioUrl,
+  type MeetingMode,
+  type MeetingSummary,
+  type TranscriptLine,
+  type TranscriptSpeaker,
+  type TranscriptState,
+} from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
@@ -14,6 +21,8 @@ const MODES: { id: MeetingMode; label: string }[] = [
 /** Enquanto alguma transcrição anda, a lista é relida para mostrar o progresso. */
 const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'removendo-eco', 'medindo', 'transcrevendo'];
 const POLL_MS = 2_000;
+
+const SPEAKER_LABEL: Record<TranscriptSpeaker, string> = { voce: 'Você', sala: 'Sala', outros: 'Outros' };
 
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
@@ -158,6 +167,11 @@ const POLL_MS = 2_000;
               <span class="selo">áudio apagado</span>
             }
             <span class="espaco"></span>
+            @if (m.transcript?.state === 'pronta') {
+              <button class="btn btn-ghost" data-testid="open-transcript" [attr.aria-expanded]="opened()?.id === m.id" (click)="toggleTranscript(m)">
+                {{ opened()?.id === m.id ? 'Fechar transcrição' : 'Ver transcrição' }}
+              </button>
+            }
             @if (m.audio.length && (!m.transcript || m.transcript.state === 'falhou')) {
               <button class="btn btn-ghost" data-testid="transcribe" (click)="transcribe(m)">
                 {{ m.transcript ? 'Tentar de novo' : 'Transcrever' }}
@@ -183,6 +197,39 @@ const POLL_MS = 2_000;
               >
             }
           </span>
+          @if (opened(); as o) {
+            @if (o.id === m.id) {
+              <div class="transcricao-aberta" data-testid="transcript">
+                @if (m.audio.length) {
+                  <audio
+                    #player
+                    controls
+                    preload="metadata"
+                    data-testid="transcript-audio"
+                    [src]="audioUrl(m)"
+                    (timeupdate)="playhead.set(player.currentTime)"
+                  ></audio>
+                } @else {
+                  <p class="caption">O áudio foi apagado: a transcrição fica só para ler.</p>
+                }
+                @for (line of o.lines; track $index) {
+                  <button
+                    class="fala clicavel"
+                    data-testid="transcript-line"
+                    [class.atual]="playhead() >= line.start && playhead() < line.end"
+                    [disabled]="!m.audio.length"
+                    (click)="play(line)"
+                  >
+                    <span class="mono tempo">{{ clock(line.start) }}</span>
+                    <span class="falante">{{ speakerLabel[line.speaker] }}</span>
+                    {{ line.text }}
+                  </button>
+                } @empty {
+                  <p class="caption">Nenhuma fala detectada.</p>
+                }
+              </div>
+            }
+          }
         </div>
       } @empty {
         @if (state() === 'fechado') {
@@ -313,6 +360,37 @@ const POLL_MS = 2_000;
     .falante {
       font-weight: 600;
     }
+    .transcricao-aberta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-top: var(--space-2);
+    }
+    .transcricao-aberta audio {
+      width: 100%;
+      height: 32px;
+      margin-bottom: var(--space-1);
+    }
+    .clicavel {
+      padding: var(--space-1) var(--space-2);
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+    }
+    .clicavel:hover:not(:disabled),
+    .clicavel.atual {
+      background: var(--hover);
+      color: var(--text);
+    }
+    .clicavel:disabled {
+      cursor: default;
+    }
+    .clicavel .tempo,
+    .clicavel .falante {
+      margin-right: var(--space-2);
+    }
     .tempo {
       color: var(--text-subtle);
       font-variant-numeric: tabular-nums;
@@ -361,6 +439,7 @@ export class MeetingsPanel {
   protected readonly modes = MODES;
   protected readonly clock = clock;
   protected readonly formatDate = formatDate;
+  protected readonly speakerLabel = SPEAKER_LABEL;
 
   readonly projectId = input.required<string>();
   /** Uma gravação ou uma transcrição terminou: a pasta da etapa ganhou arquivos. */
@@ -378,6 +457,11 @@ export class MeetingsPanel {
   /** As últimas falas do rascunho: o cartão não cresce sem fim numa reunião longa. */
   protected readonly draft = computed(() => this.rec.draft().slice(-8));
   protected readonly sysLevel = computed(() => meter(this.rec.levels().sistema));
+  /** A transcrição aberta na lista, uma de cada vez. */
+  protected readonly opened = signal<{ id: string; lines: TranscriptLine[] } | null>(null);
+  /** Onde o player está, em segundos, para destacar a fala que toca. */
+  protected readonly playhead = signal(0);
+  private readonly player = viewChild<ElementRef<HTMLAudioElement>>('player');
 
   private poll: ReturnType<typeof setTimeout> | undefined;
 
@@ -487,6 +571,31 @@ export class MeetingsPanel {
     } catch (error) {
       this.error.set(errorMessage(error));
     }
+  }
+
+  protected audioUrl(meeting: MeetingSummary): string {
+    return meetingAudioUrl(this.projectId(), meeting.id);
+  }
+
+  protected async toggleTranscript(meeting: MeetingSummary): Promise<void> {
+    this.playhead.set(0);
+    if (this.opened()?.id === meeting.id) {
+      this.opened.set(null);
+      return;
+    }
+    try {
+      this.opened.set({ id: meeting.id, lines: await this.api.meetings.transcript(this.projectId(), meeting.id) });
+    } catch (error) {
+      this.error.set(errorMessage(error));
+    }
+  }
+
+  /** Clicar numa fala toca o áudio daquele ponto. */
+  protected play(line: TranscriptLine): void {
+    const audio = this.player()?.nativeElement;
+    if (!audio) return;
+    audio.currentTime = line.start;
+    void audio.play().catch((error: unknown) => this.error.set(errorMessage(error)));
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {

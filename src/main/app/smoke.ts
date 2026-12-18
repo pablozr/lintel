@@ -352,6 +352,11 @@ async function recordThroughUi(
   report['transcricao'] = transcript;
   checks['transcricaoNaLista'] = transcript === 'pronta';
   checks['transcricaoMd'] = readFileSync(join(dir, 'transcricao.md'), 'utf8').includes('**Você**');
+  const playback = await js<PlaybackResult>(`(${playTranscript})()`);
+  report['reproducao'] = playback;
+  checks['transcricaoClicavel'] = playback.lines >= 2 && playback.played && !playback.error;
+  // Pular para o fim só funciona se o protocolo do áudio atende pedidos parciais.
+  checks['audioPula'] = playback.seekable > 7 && playback.afterSeek >= 6;
   // Sem fone, o AEC3 roda no utilityProcess e devolve o microfone limpo do mesmo tamanho.
   checks['micSemEco'] = size(join(dir, 'mic-sem-eco.wav')) === size(join(dir, 'mic.wav'));
   const repo = new GitRepo(project.dir);
@@ -530,6 +535,37 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   document.querySelector('[data-testid="rec-stop"]').click();
   await waitFor('[data-testid="meeting-item"]', 20000);
   return { timer, level, wave, notes, draft, items: document.querySelectorAll('[data-testid="meeting-item"]').length, error: errorText() };
+}`;
+
+interface PlaybackResult {
+  lines: number;
+  played: boolean;
+  /** Até onde o player consegue pular, em segundos. */
+  seekable: number;
+  afterSeek: number;
+  error: string | null;
+}
+
+/** Abre a transcrição da reunião mais nova, clica na primeira fala e confere que o áudio toca e pula. */
+const playTranscript = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  (await waitFor('[data-testid="open-transcript"]')).click();
+  await waitFor('[data-testid="transcript-line"]');
+  const audio = document.querySelector('[data-testid="transcript-audio"]');
+  const lines = document.querySelectorAll('[data-testid="transcript-line"]').length;
+  document.querySelector('[data-testid="transcript-line"]').click();
+  let played = false;
+  for (let i = 0; i < 50 && !played; i++) {
+    played = !audio.paused && audio.currentTime > 0.2;
+    await sleep(100);
+  }
+  const seekable = audio.seekable.length ? audio.seekable.end(0) : 0;
+  audio.currentTime = 6;
+  await sleep(500);
+  const afterSeek = audio.currentTime;
+  audio.pause();
+  return { lines, played, seekable, afterSeek, error: audio.error ? String(audio.error.code) : null };
 }`;
 
 const meetingItems = `async () => {
