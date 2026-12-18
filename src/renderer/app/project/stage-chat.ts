@@ -1,4 +1,19 @@
-import { Component, computed, DestroyRef, effect, type ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  type ElementRef,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import type {
   ProviderId,
   ProviderStatus,
@@ -10,6 +25,7 @@ import type {
   WorkflowSettings,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
+import { Appearance } from '../core/appearance';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
 import { Models } from '../core/models';
@@ -45,7 +61,7 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
 const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = {
   reunioes: {
     title: 'Comece pela reunião',
-    text: 'Grave no painel ao lado ou peça ao agente para ler as notas que você já tem.',
+    text: 'Grave no painel ao lado, ou peça para ler as notas que você já tem.',
     asks: ['Resuma as notas da última reunião', 'Liste o que ficou sem resposta'],
   },
   ata: {
@@ -74,6 +90,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
 @Component({
   selector: 'app-stage-chat',
   imports: [AgentTurn, ConsentDialog, ChatPicker, ModelPicker, RecStrip],
+  host: { '[class.inicio]': 'start()' },
   template: `
     <div class="rolagem" #scroller>
       <div class="coluna">
@@ -96,7 +113,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
                 @if (message.files.length) {
                   <details class="diff" data-testid="chat-diff">
                     <summary class="caption">
-                      {{ message.files.length }} arquivo(s) alterado(s)
+                      {{ message.files.length }} {{ message.files.length === 1 ? 'arquivo alterado' : 'arquivos alterados' }}
                       @if (message.commit) {
                         · commit <span class="mono">{{ message.commit.slice(0, 7) }}</span>
                       }
@@ -128,25 +145,17 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
               [text]="draft()?.text ?? ''"
             />
           </div>
-        } @else if (!thread()?.messages?.length) {
+        } @else if (start()) {
           <div class="vazio" data-testid="chat-empty">
             <p class="label">Etapa {{ stageLabel() }}</p>
             <h2>{{ hint().title }}</h2>
             <p>{{ hint().text }}</p>
-            <div class="sugestoes">
-              @for (ask of hint().asks; track ask) {
-                <button class="sugestao" (click)="suggest(ask)">
-                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
-                  {{ ask }}
-                </button>
-              }
-            </div>
           </div>
         }
       </div>
     </div>
 
-    <div class="coluna rodape">
+    <div class="coluna rodape" #rodape>
       @if (status(); as s) {
         @if (!s.installed || !s.loggedIn) {
           <div class="alerta" data-testid="provider-missing">
@@ -199,6 +208,16 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
           }
         </div>
       </div>
+      @if (start()) {
+        <div class="sugestoes">
+          @for (ask of hint().asks; track ask) {
+            <button class="sugestao" (click)="suggest(ask)">
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
+              {{ ask }}
+            </button>
+          }
+        </div>
+      }
     </div>
 
     @if (consentFor(); as p) {
@@ -212,9 +231,18 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       flex: 1;
       min-height: 0;
     }
+    /* Conversa vazia: título, composer e sugestões no meio da coluna, um pouco acima do centro. */
+    :host(.inicio) {
+      justify-content: center;
+      padding-bottom: 8vh;
+    }
     .rolagem {
       flex: 1;
       overflow-y: auto;
+    }
+    :host(.inicio) .rolagem {
+      flex: none;
+      overflow: visible;
     }
     .coluna {
       width: 100%;
@@ -263,12 +291,12 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       white-space: pre-wrap;
     }
     .vazio {
-      margin-top: 16vh;
+      text-align: center;
     }
     .vazio h2 {
       margin: var(--space-2) 0 var(--space-1);
-      font: 600 24px/30px var(--font-sans);
-      letter-spacing: -0.03em;
+      font: 600 22px/28px var(--font-sans);
+      letter-spacing: -0.025em;
     }
     .vazio p {
       margin: 0;
@@ -280,8 +308,9 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
     .sugestoes {
       display: flex;
       flex-wrap: wrap;
+      justify-content: center;
       gap: var(--space-2);
-      margin-top: var(--space-6);
+      margin-top: var(--space-2);
     }
     .sugestao {
       display: inline-flex;
@@ -315,8 +344,11 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       stroke-width: 1.5;
     }
     .rodape {
-      padding: 14px 28px 22px;
+      padding: var(--space-3) 28px 22px;
       gap: var(--space-2);
+    }
+    :host(.inicio) .rodape {
+      padding-top: var(--space-6);
     }
     .alerta {
       display: flex;
@@ -388,6 +420,8 @@ export class StageChat {
   protected readonly ws = inject(Workspace);
   private readonly rec = inject(Recorder);
   private readonly models = inject(Models);
+  private readonly appearance = inject(Appearance);
+  private readonly injector = inject(Injector);
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
   readonly stageLabel = input('');
@@ -408,6 +442,7 @@ export class StageChat {
   protected readonly error = signal<string | null>(null);
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
+  private readonly rodape = viewChild.required<ElementRef<HTMLElement>>('rodape');
   private providersLoad: Promise<void> | null = null;
   /** Gravando a reunião deste projeto: a onda aparece em cima do composer, em qualquer etapa. */
   protected readonly recordingHere = computed(
@@ -427,6 +462,15 @@ export class StageChat {
   });
   protected readonly status = computed(() => this.providers().find((p) => p.id === this.provider()));
   protected readonly hint = computed(() => HINTS[this.stage()]);
+  /**
+   * Conversa sem mensagem: o composer fica no meio, com o título e as sugestões. Enquanto a thread
+   * carrega, segue o que estava, para a troca de etapa não piscar o composer entre o meio e o rodapé.
+   */
+  protected readonly start = linkedSignal<ThreadView | null, boolean>({
+    source: this.thread,
+    computation: (thread, previous) =>
+      thread ? !thread.messages.length && !thread.activeRun : (previous?.value ?? true),
+  });
   protected readonly streamPhase = computed<TurnPhase>(() => {
     if (this.thread()?.activeRun?.state === 'na-fila') return 'na-fila';
     const last = this.draft()?.last;
@@ -532,13 +576,31 @@ export class StageChat {
         skill: this.skill(),
         ...this.models.choice(this.provider()),
       });
-      this.thread.set(thread);
+      this.settle(() => this.thread.set(thread));
       this.text.set('');
       this.chosen.set(null);
       const run = thread.activeRun;
       if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));
     });
     this.sending.set(false);
+  }
+
+  /** A primeira mensagem tira o composer do meio: ele desce até o rodapé em vez de pular. */
+  private settle(change: () => void): void {
+    const box = this.rodape().nativeElement;
+    const before = this.start() ? box.getBoundingClientRect().top : null;
+    change();
+    if (before === null || this.start() || this.appearance.reducedMotion()) return;
+    afterNextRender(
+      () => {
+        const offset = before - box.getBoundingClientRect().top;
+        box.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], {
+          duration: 180,
+          easing: 'cubic-bezier(0.2, 0, 0, 1)',
+        });
+      },
+      { injector: this.injector },
+    );
   }
 
   private onEvent({ runId, projectId, stage, event }: RunEvent): void {

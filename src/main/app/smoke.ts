@@ -253,6 +253,23 @@ async function tourThroughUi(
   writeFileSync(join(project.dir, 'requisitos', 'requisitos.md'), SAMPLE_REQUIREMENTS);
   await js(`document.querySelectorAll('.trilho .passo')[2].click()`);
   await shot('requisitos');
+  // Vazia, a conversa põe o composer no meio; com mensagem, ele fica no rodapé.
+  checks['composerNoMeio'] = await js<boolean>(`document.querySelector('app-stage-chat').classList.contains('inicio')`);
+  const base = { model: null, runId: null, tools: [], files: [], diff: null, commit: null, thinking: null };
+  services.workflow.chat.addMessage(project.id, 'ata', { ...base, role: 'voce', provider: 'claude', text: 'Gere a ata da última reunião' });
+  services.workflow.chat.addMessage(project.id, 'ata', {
+    ...base,
+    role: 'agente',
+    provider: 'claude',
+    text: 'Escrevi a ata em `ata/ata.md`, com as três decisões e as duas pendências.',
+  });
+  await js(`document.querySelectorAll('.trilho .passo')[1].click()`);
+  await shot('conversa');
+  checks['composerNoRodape'] = await js<boolean>(`(() => {
+    const chat = document.querySelector('app-stage-chat');
+    const composer = chat.querySelector('.composer').getBoundingClientRect();
+    return !chat.classList.contains('inicio') && chat.getBoundingClientRect().bottom - composer.bottom < 40;
+  })()`);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
   await shot('paleta');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

@@ -21,6 +21,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] Configurações → Aparência: tema (sistema, claro ou escuro) e materiais ligados ou não.
 - [x] Tela inicial com o hero da prévia (símbolo, wordmark e shader).
 - [x] Pedido no meio da fase: "Novo projeto" abre o seletor de pasta do Windows (como no T3 Code). A pasta escolhida ou criada vira o projeto com o nome dela; uma pasta que já é projeto do Lintel volta para a lista. Gravando, uma onda do áudio de verdade corre em cima do composer. Evidência: `npm run smoke` → `gitLog: true` (criado pelo seletor); `npm run smoke -- gravar` → `ondaNoChat: true`.
+- [x] Pedido no meio da fase (polimento): datas humanas no lugar de ids e ISO ("hoje, 23:58", "ontem", "17 de dez.") na lista de reuniões, na transcrição, no seletor e nos títulos das notas, em `core/format.ts` com testes; conversa vazia com título, composer e sugestões no meio, e o composer desce ao rodapé na primeira mensagem (180 ms, sem animação com movimento reduzido); seletor de modelo como um chip só ("Opus 5.5 Medium") que abre para baixo quando não cabe em cima; plural nos arquivos alterados e sem texto de carregamento duplicado nas Configurações. Evidência (2026-12-18): `npm test` → 146 passaram; `npm run smoke -- tour` → `composerNoMeio: true` e `composerNoRodape: true` nos dois temas; `npm run smoke -- gravar` → `ok: true` nos dois temas.
 
 ## Fica fora
 - Mini janela de gravação (backlog).

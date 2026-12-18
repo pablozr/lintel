@@ -100,7 +100,9 @@ const MODE_LABEL = {
           </div>
         </div>
       } @empty {
-        <p class="caption">Conferindo os provedores…</p>
+        @if (!checking()) {
+          <p class="caption">Nenhum provedor respondeu. Confira de novo.</p>
+        }
       }
 
       @if (settings(); as s) {
