@@ -202,9 +202,10 @@ ata, requisitos, ADRs) e conversar com uma IA sobre ele. Quatro regras:
 4. **Denso, mas respirando.** Densidade de ferramenta (linhas de 30px, texto
    de 14px) com espaçamento em múltiplos de 4px.
 
-Layout de três colunas, como o T3 Code: sidebar de projetos e threads à
-esquerda, conversa da etapa no centro, artefato da etapa (transcrição, ata,
-requisitos, diagrama) num painel à direita que abre e fecha.
+Layout de três colunas: sidebar de projetos à esquerda, documento da etapa
+(transcrição, ata, requisitos, diagrama) no meio, com largura de leitura, e a
+conversa da etapa à direita. O documento é o que a pessoa revisa; a conversa é
+como ela pede mudanças. Etapa sem documento: a conversa ocupa a área toda.
 
 O tema escuro é o padrão.
 
@@ -273,17 +274,37 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
 
 ## Layout
 
-- Janela mínima 1100×700. Sidebar 244px (recolhível para 56px), painel do
-  artefato 372–560px, conversa no meio com largura de leitura máxima de 720px.
+- Janela mínima 1100×700. Sidebar 244px; abaixo de 1440px de janela ela
+  recolhe sozinha para 56px (símbolo, busca, novo projeto e as iniciais dos
+  projetos). O botão da sidebar fixa a escolha: aberta ou recolhida fica
+  gravada até a pessoa voltar ao automático.
+- **Documento | conversa.** A conversa fica à direita com 44% da área (sem a
+  sidebar) e nunca menos de 400px; o documento fica com o resto, no mínimo
+  360px, e o texto dele numa folha de no máximo 720px, centrada.
+- **Divisor** de 1px entre os dois, com área de pegar de 8px. Arrastar muda a
+  largura e ela fica gravada (fração da área); duplo clique volta aos 44%;
+  setas com o divisor em foco movem 32px. Arrastar a menos de 200px de uma
+  borda esconde aquele lado; o divisor vira uma alça de 8px na borda, e um
+  clique nela traz o lado de volta.
+- **Botão de painel** sempre visível no fim da barra de título (ícone de
+  painel com a faixa da direita cheia quando a conversa está aberta, vazada
+  quando está fechada). Mostra e esconde a conversa; o atalho é Ctrl+\ e
+  aparece no tooltip. Fica desativado quando a etapa não tem documento.
+- O layout só se divide quando chega o primeiro documento da etapa, uma vez,
+  no fim da execução do agente: nunca muda enquanto ele escreve. A etapa
+  Reunião sempre abre dividida (a lista de gravações é o documento dela).
 - Grade de 4px; espaçamentos usados: 4, 8, 12, 16, 24, 32.
 - **Barra de título de 44px**, dividida pelas mesmas colunas da janela:
-  1. sobre a sidebar: símbolo + seletor de projeto;
-  2. sobre a conversa: título da thread, trilho de 5 pontos das etapas e o
-     nome da etapa atual com a contagem ("Requisitos 3/5"); à direita, quando
-     gravando, a forma de onda ao vivo e o timer em mono `danger`;
-  3. sobre o painel: abas do artefato (Transcrição, Ata, Requisitos…) em
-     segmentado e os controles de janela do Windows.
-  Sem pílulas grandes nem texto de status sobrando.
+  1. sobre a sidebar: símbolo + busca e novo projeto;
+  2. sobre o documento: título do projeto, trilho de 5 pontos das etapas e o
+     nome da etapa atual com a contagem ("Requisitos 3/5");
+  3. sobre a conversa: quando gravando, a forma de onda ao vivo e o timer em
+     mono `danger`; o menu do projeto, o botão de painel e os controles de
+     janela do Windows.
+  Quando um lado está escondido, a barra segue a coluna que sobrou. Sem
+  pílulas grandes, sem seletor segmentado de modo nem texto de status
+  sobrando. As abas dos documentos (Reunião, Ata, Requisitos…) ficam no topo
+  da folha, só quando há mais de uma.
 - Ctrl+K abre a paleta de comandos para projetos, threads e ações.
 
 ## Elevation & Depth
