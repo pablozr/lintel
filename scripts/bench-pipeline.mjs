@@ -165,6 +165,7 @@ async function runPipeline(config, utilityProcess) {
     voices: new MemoryVoiceStore(),
     benchmark: { get: () => ({ model: config.model }), set: () => {} },
     notify: () => {},
+    denoise: () => false,
     transcriber: {
       prepare: (...a) => timed('preparo', { what: 'whisper' }, () => whisper.prepare(...a)),
       speech: (path, signal) => timed('vad', { track: trackOf(path) }, () => whisper.speech(path, signal)),
