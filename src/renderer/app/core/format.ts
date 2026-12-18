@@ -25,9 +25,73 @@ export function errorMessage(error: unknown): string {
   return text.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '');
 }
 
-export function formatDate(iso: string): string {
+const MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'maio', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** O dia, perto de hoje em palavras: "hoje", "ontem", "17 de dez." e, de outro ano, "17 de dez. de 2025". */
+export function humanDay(date: Date, now = new Date()): string {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((day(now) - day(date)) / 86_400_000);
+  if (diff === 0) return 'hoje';
+  if (diff === 1) return 'ontem';
+  const short = `${date.getDate()} de ${MONTHS[date.getMonth()]}`;
+  return date.getFullYear() === now.getFullYear() ? short : `${short} de ${date.getFullYear()}`;
+}
+
+/** Dia e hora, como a pessoa diria: "hoje, 23:58", "ontem, 14:30", "17 de dez., 09:05". */
+export function humanDate(date: Date, now = new Date()): string {
+  return `${humanDay(date, now)}, ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Uma data ISO em `humanDate`; o que não for data volta como veio. */
+export function formatDate(iso: string, now = new Date()): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  return Number.isNaN(date.getTime()) ? iso : humanDate(date, now);
+}
+
+/** O id de reunião é a pasta dela: `2026-12-17-2358`, com `-2` se duas começaram no mesmo minuto. */
+const MEETING_ID = /^(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})(?:-\d+)?$/;
+
+/** A hora em que a reunião começou, lida do id; null se o id não tem esse formato. */
+export function meetingStart(id: string): Date | null {
+  const match = MEETING_ID.exec(id);
+  if (!match) return null;
+  const [, y, mo, d, h, mi] = match.map(Number);
+  return new Date(y!, mo! - 1, d, h, mi);
+}
+
+/** O nome da reunião na tela: "hoje, 23:58", e "hoje, 23:58 (2)" para a segunda do mesmo minuto. */
+export function meetingName(id: string, now = new Date()): string {
+  const start = meetingStart(id);
+  if (!start) return id;
+  const copy = /-(\d+)$/.exec(id.slice(15))?.[1];
+  return humanDate(start, now) + (copy ? ` (${copy})` : '');
+}
+
+/** Troca os ids de reunião no meio de um texto: "Notas da reunião 2026-12-17-2358" → "Notas da reunião de hoje, 23:58". */
+export function humanizeMeetingIds(text: string, now = new Date()): string {
+  return text.replace(/(reunião )?\b\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?\b/g, (found: string, prefix?: string) => {
+    const id = prefix ? found.slice(prefix.length) : found;
+    const name = meetingName(id, now);
+    return prefix ? `${prefix}de ${name}` : name;
+  });
+}
+
+const FILE_NAMES: Record<string, string> = { 'notas.md': 'Notas', 'transcricao.md': 'Transcrição' };
+
+/**
+ * O arquivo de uma etapa como a pessoa reconhece: `2026-12-17-2358/notas.md` vira "Notas · hoje, 23:58"
+ * e `requisitos.md` vira "Requisitos". O caminho continua no title de quem mostra.
+ */
+export function documentLabel(path: string, now = new Date()): string {
+  const parts = path.split('/');
+  const file = parts.at(-1) ?? path;
+  const name = FILE_NAMES[file] ?? capitalize(file.replace(/\.md$/, '').replace(/[-_]+/g, ' '));
+  const folder = parts.length > 1 ? parts.at(-2)! : null;
+  if (!folder) return name;
+  return `${name} · ${meetingStart(folder) ? meetingName(folder, now) : folder}`;
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

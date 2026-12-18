@@ -5,7 +5,7 @@ import {
   type TranscriptState,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
-import { errorMessage, formatDate } from '../core/format';
+import { errorMessage, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { clock, meter, Recorder } from './recorder';
 import { MeetingNav } from './meeting-nav';
@@ -155,7 +155,7 @@ const POLL_MS = 2_000;
       @for (m of meetings(); track m.id) {
         <div class="item" data-testid="meeting-item">
           <div class="linha">
-            <span class="mono">{{ m.id }}</span>
+            <span class="nome" [title]="m.id">{{ name(m) }}</span>
             @if (m.interrupted) {
               <span class="selo aviso" data-testid="meeting-interrupted">interrompida</span>
             }
@@ -178,7 +178,7 @@ const POLL_MS = 2_000;
             }
           </div>
           <span class="caption">
-            {{ formatDate(m.startedAt) }} · <span class="mono tempo">{{ clock(m.durationSec) }}</span> · {{ modeLabel(m.mode) }}
+            <span class="tempo">{{ clock(m.durationSec) }}</span> · {{ modeLabel(m.mode) }}
             @if (m.transcript; as t) {
               ·
               <span
@@ -338,7 +338,8 @@ const POLL_MS = 2_000;
       gap: var(--space-2);
       min-height: 28px;
     }
-    .linha .mono {
+    .nome {
+      font: 550 14px/21px var(--font-sans);
       white-space: nowrap;
     }
     .espaco {
@@ -369,7 +370,6 @@ export class MeetingsPanel {
   protected readonly icons = icons;
   protected readonly modes = MODES;
   protected readonly clock = clock;
-  protected readonly formatDate = formatDate;
 
   readonly projectId = input.required<string>();
   /** Uma gravação ou uma transcrição terminou: a pasta da etapa ganhou arquivos. */
@@ -421,6 +421,12 @@ export class MeetingsPanel {
       case 'falhou':
         return 'transcrição falhou';
     }
+  }
+
+  /** "Hoje, 23:58": o id da pasta só no title. */
+  protected name(meeting: MeetingSummary): string {
+    const name = meetingName(meeting.id);
+    return name.charAt(0).toUpperCase() + name.slice(1);
   }
 
   protected modeLabel(mode: MeetingMode): string {
@@ -499,7 +505,7 @@ export class MeetingsPanel {
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {
-    if (!confirm(`Apagar o áudio de ${meeting.id}? As notas e a transcrição continuam.`)) return;
+    if (!confirm(`Apagar o áudio da reunião de ${meetingName(meeting.id)}? As notas e a transcrição continuam.`)) return;
     try {
       await this.api.meetings.deleteAudio(this.projectId(), meeting.id);
       await this.load(this.projectId());

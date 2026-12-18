@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, meetingName, meetingStart } from './format';
+
+const NOW = new Date(2026, 11, 18, 10, 0);
+
+describe('humanDate', () => {
+  it('diz hoje e ontem com a hora', () => {
+    expect(humanDate(new Date(2026, 11, 18, 0, 2), NOW)).toBe('hoje, 00:02');
+    expect(humanDate(new Date(2026, 11, 17, 23, 58), NOW)).toBe('ontem, 23:58');
+  });
+
+  it('mostra dia e mês curto no ano corrente e o ano nos outros', () => {
+    expect(humanDate(new Date(2026, 11, 1, 9, 5), NOW)).toBe('1 de dez., 09:05');
+    expect(humanDate(new Date(2026, 4, 3, 14, 30), NOW)).toBe('3 de maio, 14:30');
+    expect(humanDate(new Date(2025, 11, 17, 8, 0), NOW)).toBe('17 de dez. de 2025, 08:00');
+  });
+});
+
+describe('formatDate', () => {
+  it('lê ISO e devolve o que não é data como veio', () => {
+    expect(formatDate(new Date(2026, 11, 17, 14, 30).toISOString(), NOW)).toBe('ontem, 14:30');
+    expect(formatDate('sem data', NOW)).toBe('sem data');
+  });
+});
+
+describe('reuniões', () => {
+  it('lê a hora do id da pasta', () => {
+    expect(meetingStart('2026-12-17-2358')).toEqual(new Date(2026, 11, 17, 23, 58));
+    expect(meetingStart('2026-12-17-2358-2')).toEqual(new Date(2026, 11, 17, 23, 58));
+    expect(meetingStart('reuniao')).toBeNull();
+  });
+
+  it('dá nome humano à reunião, com o número da cópia do mesmo minuto', () => {
+    expect(meetingName('2026-12-18-0002', NOW)).toBe('hoje, 00:02');
+    expect(meetingName('2026-12-17-2358-2', NOW)).toBe('ontem, 23:58 (2)');
+    expect(meetingName('outra', NOW)).toBe('outra');
+  });
+
+  it('troca o id no meio do texto', () => {
+    expect(humanizeMeetingIds('Notas da reunião 2026-12-18-0002', NOW)).toBe('Notas da reunião de hoje, 00:02');
+    expect(humanizeMeetingIds('Áudio 2026-12-01-0905 apagado', NOW)).toBe('Áudio 1 de dez., 09:05 apagado');
+    expect(humanizeMeetingIds('Agenda online', NOW)).toBe('Agenda online');
+  });
+});
+
+describe('documentLabel', () => {
+  it('nomeia os arquivos da reunião pela data', () => {
+    expect(documentLabel('2026-12-18-0002/notas.md', NOW)).toBe('Notas · hoje, 00:02');
+    expect(documentLabel('2026-12-17-2358/transcricao.md', NOW)).toBe('Transcrição · ontem, 23:58');
+  });
+
+  it('nomeia os outros pelo nome do arquivo', () => {
+    expect(documentLabel('requisitos.md', NOW)).toBe('Requisitos');
+    expect(documentLabel('regras-de-negocio.md', NOW)).toBe('Regras de negocio');
+    expect(documentLabel('adr/0001-banco.md', NOW)).toBe('0001 banco · adr');
+  });
+});

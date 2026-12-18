@@ -8,7 +8,7 @@ import {
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
-import { errorMessage } from '../core/format';
+import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from './meeting-nav';
@@ -53,7 +53,7 @@ interface Loaded {
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.arrowLeft" /></svg>
         Reuniões
       </button>
-      <p class="label">Transcrição · {{ nav.reading()?.meetingId }}</p>
+      <p class="label">Transcrição</p>
       @if (data(); as d) {
         <h2 class="titulo">{{ title(d.meeting) }}</h2>
         <p class="meta">
@@ -555,11 +555,7 @@ export class TranscriptView {
   }
 
   protected title(meeting: MeetingSummary): string {
-    const date = new Date(meeting.startedAt);
-    if (Number.isNaN(date.getTime())) return meeting.id;
-    const day = date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
-    const hour = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return `Reunião de ${day}, ${hour}`;
+    return `Reunião de ${formatDate(meeting.startedAt)}`;
   }
 
   protected emptyLabel(meeting: MeetingSummary): string {

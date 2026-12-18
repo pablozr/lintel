@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
-import { formatDate } from '../core/format';
+import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
 import { documentTitle, parseMarkdown } from '../core/markdown';
 import { Workspace } from '../core/workspace';
@@ -40,16 +40,17 @@ const TABS = 3;
         <article class="doc" data-testid="artifact-doc">
           <p class="label">{{ stageLabel() }} · V{{ versions().length }}</p>
           <h2 class="doc-title">{{ d.title }}</h2>
-          <p class="meta">
-            <span class="mono">{{ d.path }}</span>
+          <p class="meta" [title]="d.path">
             @if (versions()[0]; as last) {
-              · atualizado {{ formatDate(last.date) }}
+              Atualizado {{ formatDate(last.date) }}
+            } @else {
+              {{ d.label }}
             }
           </p>
           @if (docs().length > 1) {
             <select class="input arquivo" aria-label="Arquivo" [value]="d.path" (change)="selected.set($any($event.target).value)">
               @for (option of docs(); track option.path) {
-                <option [value]="option.path" [selected]="option.path === d.path">{{ option.path }}</option>
+                <option [value]="option.path" [selected]="option.path === d.path">{{ documentLabel(option.path) }}</option>
               }
             </select>
           }
@@ -73,7 +74,7 @@ const TABS = 3;
         @for (version of versions(); track version.hash; let first = $first) {
           <div class="versao" data-testid="stage-version">
             <span class="mono hash">{{ version.hash.slice(0, 7) }}</span>
-            <span class="msg" [title]="version.message">{{ version.message }}</span>
+            <span class="msg" [title]="version.message">{{ humanize(version.message) }}</span>
             @if (first) {
               <span class="caption">atual</span>
             } @else {
@@ -147,9 +148,6 @@ const TABS = 3;
       color: var(--text-subtle);
       overflow-wrap: anywhere;
     }
-    .meta .mono {
-      font-size: 11px;
-    }
     .arquivo {
       margin-bottom: var(--space-3);
     }
@@ -209,6 +207,8 @@ export class ArtifactPanel {
   private readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
+  protected readonly documentLabel = documentLabel;
+  protected readonly humanize = humanizeMeetingIds;
 
   readonly projectId = input.required<string>();
   readonly stages = input.required<StageSummary[]>();
@@ -235,7 +235,8 @@ export class ArtifactPanel {
     if (!doc) return null;
     const blocks = parseMarkdown(doc.content);
     const title = documentTitle(blocks);
-    return { path: doc.path, title: title ?? doc.path, blocks: title ? blocks.slice(1) : blocks };
+    const label = documentLabel(doc.path);
+    return { path: doc.path, label, title: title ? humanizeMeetingIds(title) : label, blocks: title ? blocks.slice(1) : blocks };
   });
 
   /** Uma reunião aberta para ler neste projeto: a transcrição toma o lugar da lista. */
