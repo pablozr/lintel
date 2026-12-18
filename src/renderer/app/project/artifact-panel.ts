@@ -3,7 +3,7 @@ import type { StageDocument, StageId, StageSummary, StageVersion } from '../../.
 import { LINTEL_API } from '../core/api';
 import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
-import { documentTitle, parseMarkdown } from '../core/markdown';
+import { documentTitle, parseMarkdown } from '../../../shared/markdown';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
@@ -72,6 +72,14 @@ const TABS = 3;
               <button class="btn btn-ghost" data-testid="approve" [disabled]="busy()" (click)="approving.set(true)">
                 Marcar como aprovado
               </button>
+            }
+            @if (!approving()) {
+              <button class="btn btn-ghost pdf" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf(d.path)">
+                Exportar PDF
+              </button>
+              @if (exported(); as file) {
+                <span class="caption" data-testid="pdf-saved" [title]="file">PDF salvo</span>
+              }
             }
           </div>
           @if (docs().length > 1) {
@@ -187,6 +195,9 @@ const TABS = 3;
     .aprovacao .btn {
       margin-left: -10px;
     }
+    .aprovacao .pdf {
+      margin-left: auto;
+    }
     .aprovacao .input {
       max-width: 280px;
     }
@@ -266,6 +277,8 @@ export class ArtifactPanel {
   protected readonly busy = signal(false);
   /** O campo "Quem aprovou?" aberto no lugar do botão. */
   protected readonly approving = signal(false);
+  /** Onde o último PDF desta etapa foi salvo. */
+  protected readonly exported = signal<string | null>(null);
   private readonly approver = viewChild<ElementRef<HTMLInputElement>>('approver');
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
@@ -323,6 +336,7 @@ export class ArtifactPanel {
       this.shown();
       untracked(() => {
         this.approving.set(false);
+        this.exported.set(null);
         this.docs.set([]);
         this.versions.set([]);
         this.selected.set(null);
@@ -364,6 +378,18 @@ export class ArtifactPanel {
       this.docs.set(await this.api.projects.documents(id, stage));
     });
     await this.ws.refresh(id);
+    this.busy.set(false);
+  }
+
+  protected async exportPdf(path: string): Promise<void> {
+    const id = this.projectId();
+    const stage = this.shown();
+    this.busy.set(true);
+    this.exported.set(null);
+    await this.ws.run(async () => {
+      const file = await this.api.artifacts.exportPdf(id, stage, path);
+      if (id === this.projectId() && stage === this.shown()) this.exported.set(file);
+    });
     this.busy.set(false);
   }
 

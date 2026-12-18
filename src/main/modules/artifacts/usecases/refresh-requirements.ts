@@ -20,7 +20,7 @@ export interface RequirementsRefresh {
  * Depois de uma execução na etapa de requisitos: gera o `requisitos.md` do yaml (só reescreve se
  * mudou), roda a checagem da ADR-0016 e conta o que a revisão apontou.
  */
-export async function refreshRequirements(deps: ArtifactsDeps, dir: string): Promise<RequirementsRefresh> {
+export async function refreshRequirements(deps: Pick<ArtifactsDeps, 'files'>, dir: string): Promise<RequirementsRefresh> {
   const review = await deps.files.read(dir, REQUIREMENTS_FILES.review);
   const result: RequirementsRefresh = { written: [], problems: [], reviewFindings: review === null ? null : countReviewFindings(review) };
   const source = await deps.files.read(dir, REQUIREMENTS_FILES.source);

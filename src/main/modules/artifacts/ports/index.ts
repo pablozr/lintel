@@ -1,3 +1,4 @@
+import type { StageId, StageVersion } from '../../../../shared/contracts';
 import type { MeetingSegments } from '../domain/requirements';
 
 /** Os arquivos do projeto que os artefatos leem e geram, por caminho relativo à pasta dele. */
@@ -8,6 +9,28 @@ export interface ArtifactFiles {
   meetingSegments(dir: string): Promise<MeetingSegments>;
 }
 
+/** O projeto e as versões de uma etapa, que o módulo projects conhece. */
+export interface StageSource {
+  /** Versões do mais novo para o mais antigo, com as aprovações. */
+  stage(projectId: string, stage: StageId): Promise<{ dir: string; projectName: string; versions: StageVersion[] }>;
+}
+
+/** Imprime uma página HTML em PDF (o `printToPDF` do Electron). */
+export interface PdfPrinter {
+  print(html: string, footer: string): Promise<Uint8Array>;
+}
+
+/** Onde o PDF vai: o usuário escolhe o arquivo, e ele é gravado lá. */
+export interface PdfTarget {
+  /** Devolve o caminho escolhido, ou null se o usuário cancelou. */
+  choose(defaultName: string): Promise<string | null>;
+  write(path: string, bytes: Uint8Array): Promise<void>;
+}
+
 export interface ArtifactsDeps {
   files: ArtifactFiles;
+  stages: StageSource;
+  printer: PdfPrinter;
+  pdf: PdfTarget;
+  clock: { now(): string };
 }

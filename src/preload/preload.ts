@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   appChannels,
+  artifactsChannels,
   jobsChannels,
   meetingsChannels,
   projectsChannels,
@@ -67,6 +68,9 @@ const api: LintelApi = {
     nameSpeakers: (input) => ipcRenderer.invoke(meetingsChannels.nameSpeakers, input),
     voices: () => ipcRenderer.invoke(meetingsChannels.voices),
     deleteVoice: (voiceId) => ipcRenderer.invoke(meetingsChannels.deleteVoice, voiceId),
+  },
+  artifacts: {
+    exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),
   },
 };
 

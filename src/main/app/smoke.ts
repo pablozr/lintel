@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { FakeDiarizer, FakeTranscriber } from '../modules/meetings';
@@ -17,6 +17,11 @@ export const smokeOptions: ServicesOptions = {
   // O tom do microfone falso do Chromium não é fala: o smoke confere o caminho do job, não o Whisper.
   transcriber: new FakeTranscriber({ downloadSteps: 3 }),
   diarizer: new FakeDiarizer(),
+  // O "Salvar como" do PDF grava em <base>/smoke.pdf, que o passo aprovar confere.
+  pdfTarget: {
+    choose: async () => join(dirname(app.getPath('userData')), 'smoke.pdf'),
+    write: async (path, bytes) => writeFileSync(path, bytes),
+  },
 };
 
 type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar';
@@ -36,7 +41,7 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - tour: passa pelas telas (início, configurações, etapas, paleta, sidebar automática e fixa), confere o
  *   layout documento | conversa (ordem, 400px, Ctrl+\, ícone, arrasto do divisor, 1280 e 1920)
  *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
- * - aprovar: aprova os requisitos pela tela, confere a tag e, com a ata mudada depois, a etapa desatualizada.
+ * - aprovar: aprova os requisitos pela tela, confere a tag, exporta o PDF e, com a ata mudada depois, a etapa desatualizada.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -203,6 +208,13 @@ async function approveThroughUi(
   checks['aprovadaNaTela'] = result.approved.includes('Aprovada por Marina (Financeiro)');
   checks['tag'] = (await git.annotatedTags('*')).some((t) => t.name === 'requisitos-aprovado-v1');
   checks['trilhoFeito'] = result.rail === 'feito';
+
+  const pdf = join(dirname(app.getPath('userData')), 'smoke.pdf');
+  const saved = await js<string>(`(${exportPdfInRenderer})()`);
+  report['pdf'] = { saved, path: pdf, bytes: existsSync(pdf) ? statSync(pdf).size : 0 };
+  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
+  if (shots && existsSync(pdf)) copyFileSync(pdf, join(shots, 'aprovar.pdf'));
+  checks['pdf'] = saved === 'PDF salvo' && existsSync(pdf) && readFileSync(pdf).subarray(0, 5).toString() === '%PDF-';
 
   // A ata muda depois da aprovação: ao reabrir a etapa, os requisitos ficam desatualizados.
   await save('ata/ata.md', '# Ata\n\nDecidimos o portal e o app.');
@@ -641,6 +653,13 @@ const approveInRenderer = `async () => {
   await sleep(300);
   const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
   return { approved, rail };
+}`;
+
+const exportPdfInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  document.querySelectorAll('.trilho .passo')[2].click();
+  (await waitFor('[data-testid="export-pdf"]')).click();
+  return (await waitFor('[data-testid="pdf-saved"]', 20000)).textContent.trim();
 }`;
 
 const staleInRenderer = `async () => {

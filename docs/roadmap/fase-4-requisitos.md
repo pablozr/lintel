@@ -16,7 +16,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] Revisão em lote antes do PDF (como o Review do Kiro): o usuário comenta vários itens de uma vez no documento e manda tudo junto ao agente, em vez de pedir item a item no chat.
 - [ ] Rastreabilidade: clicar na origem de um requisito abre a transcrição e toca o áudio daquele trecho. No PDF, a fala citada aparece sob o requisito.
 - [ ] Chat da etapa: pedir mudanças, e cada versão vira um commit. Mostrar o diff entre versões.
-- [ ] Exportar PDF com `webContents.printToPDF` a partir de um modelo HTML formal (capa, versão, data).
+- [x] Exportar PDF com `webContents.printToPDF` a partir de um modelo HTML formal (capa, versão, data). (Botão "Exportar PDF" em qualquer documento de etapa. A capa traz a etapa, o título, o projeto, a versão, a data por extenso, quem aprovou e o commit. O rodapé de cada página tem o projeto, a etapa, a versão, o commit e o número da página. A página é impressa numa janela oculta, sem JavaScript.)
 - [x] Botão "Marcar como aprovado": quem aprovou (texto livre), a data e uma tag git `requisitos-aprovado-vN`. (Vale para toda etapa: a tag anotada `<etapa>-aprovado-vN` vai no último commit da pasta, com quem aprovou na mensagem e a data da tag. O estado sai das tags, e o índice se reconstrói delas.)
 - [x] Desatualização: se a ata mudar depois dos requisitos aprovados, a etapa fica marcada como "desatualizada". (Qualquer etapa anterior com commit depois da versão aprovada. Se a própria etapa muda, ela volta a esperar aprovação.)
 - [ ] Eval (ADR-0014 e `docs/evals/README.md`): o dataset de 3 reuniões, `npm run eval` para as etapas `ata` e `requisitos` e um relatório em markdown.

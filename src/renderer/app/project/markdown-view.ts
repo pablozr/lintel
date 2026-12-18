@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { icons } from '../core/icons';
-import type { Block } from '../core/markdown';
+import type { Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
 const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;

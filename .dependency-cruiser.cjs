@@ -35,7 +35,7 @@ module.exports = {
     },
     {
       name: 'shared-sem-dependencias',
-      comment: 'src/shared só tem tipos e constantes usados pelos dois lados.',
+      comment: 'src/shared só tem tipos, constantes e funções puras usados pelos dois lados.',
       severity: 'error',
       from: { path: '(?:^|/)src/shared/' },
       to: { path: ['(?:^|/)src/(main|preload|renderer)/', '(^|/)node_modules/electron/'] },

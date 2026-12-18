@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { workflowChannels, type RunEvent } from '../../shared/contracts';
-import { FsArtifactFiles, refreshRequirements, type ArtifactsDeps } from '../modules/artifacts';
+import {
+  DialogPdfTarget,
+  ElectronPdfPrinter,
+  FsArtifactFiles,
+  refreshRequirements,
+  registerArtifactsIpc,
+  type ArtifactsDeps,
+  type PdfTarget,
+} from '../modules/artifacts';
 import {
   FsMeetingFiles,
   GitMeetingCommits,
@@ -22,9 +30,11 @@ import {
 } from '../modules/meetings';
 import {
   GitProjectStore,
+  loadProject,
   rebuildIndex,
   registerProjectsIpc,
   SqliteProjectIndex,
+  stageHistory,
   type ProjectsDeps,
 } from '../modules/projects';
 import {
@@ -58,6 +68,7 @@ export interface Services {
   transcripts: SqliteJobQueue;
   workflow: WorkflowDeps;
   meetings: MeetingsDeps;
+  artifacts: ArtifactsDeps;
 }
 
 export interface ServicesOptions {
@@ -69,6 +80,8 @@ export interface ServicesOptions {
   transcriber?: Transcriber;
   /** Troca a separação de falantes por uma falsa, pelo mesmo motivo. */
   diarizer?: Diarizer;
+  /** Troca o "Salvar como" do PDF, que o smoke também não clica. */
+  pdfTarget?: PdfTarget;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -104,7 +117,18 @@ export function createServices(options: ServicesOptions = {}): Services {
     [COUNT_JOB]: countJob(options.onCountStep),
     [AGENT_JOB]: (input: { runId: string }, ctx: JobContext<RunCheckpoint>) => runAgent(workflow, input.runId, ctx),
   });
-  const artifacts: ArtifactsDeps = { files: new FsArtifactFiles() };
+  const artifacts: ArtifactsDeps = {
+    files: new FsArtifactFiles(),
+    stages: {
+      stage: async (projectId, stage) => {
+        const project = await loadProject(projects, projectId);
+        return { dir: project.dir, projectName: project.name, versions: await stageHistory(projects, project.dir, stage) };
+      },
+    },
+    printer: new ElectronPdfPrinter(),
+    pdf: options.pdfTarget ?? new DialogPdfTarget(() => app.getPath('documents')),
+    clock: { now: () => new Date().toISOString() },
+  };
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
     chat: new SqliteChatStore(db),
@@ -182,7 +206,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       notification.show();
     },
   };
-  return { db, settings, projects, jobs, transcripts, workflow, meetings };
+  return { db, settings, projects, jobs, transcripts, workflow, meetings, artifacts };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
@@ -224,6 +248,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   });
   registerWorkflowIpc(ipcMain, services.workflow);
   registerMeetingsIpc(ipcMain, services.meetings);
+  registerArtifactsIpc(ipcMain, services.artifacts);
 }
 
 /**
