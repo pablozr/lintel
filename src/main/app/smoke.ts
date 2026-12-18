@@ -349,6 +349,8 @@ async function recordThroughUi(
   report['transcricao'] = transcript;
   checks['transcricaoNaLista'] = transcript === 'pronta';
   checks['transcricaoMd'] = readFileSync(join(dir, 'transcricao.md'), 'utf8').includes('**Você**');
+  // Sem fone, o AEC3 roda no utilityProcess e devolve o microfone limpo do mesmo tamanho.
+  checks['micSemEco'] = size(join(dir, 'mic-sem-eco.wav')) === size(join(dir, 'mic.wav'));
   const repo = new GitRepo(project.dir);
   const log = (await repo.log()).map((c) => c.message);
   report['gitLog'] = log;

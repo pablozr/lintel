@@ -32,10 +32,10 @@ export interface MeetingSummary {
 }
 
 /**
- * `baixando`: o modelo do Whisper ainda está vindo. `medindo`: o benchmark da primeira
- * transcrição da máquina, que escolhe o modelo.
+ * `baixando`: o modelo do Whisper ainda está vindo. `removendo-eco`: o som da chamada sai do
+ * microfone (ADR-0019). `medindo`: o benchmark da primeira transcrição da máquina, que escolhe o modelo.
  */
-export type TranscriptState = 'na-fila' | 'baixando' | 'medindo' | 'transcrevendo' | 'pronta' | 'falhou';
+export type TranscriptState = 'na-fila' | 'baixando' | 'removendo-eco' | 'medindo' | 'transcrevendo' | 'pronta' | 'falhou';
 
 export interface TranscriptStatus {
   state: TranscriptState;
@@ -75,6 +75,11 @@ export interface AudioChunk {
   sistema: ArrayBuffer | null;
 }
 
+/** A resposta a cada pedaço. `leak`: de fone, o microfone está captando a chamada (ADR-0019). */
+export interface AudioChunkAck {
+  leak: boolean;
+}
+
 export interface MeetingNote {
   /** Segundos desde o início da gravação. */
   at: number;
@@ -96,7 +101,7 @@ export interface RecordingPrefs {
 export interface MeetingsApi {
   list(projectId: string): Promise<MeetingSummary[]>;
   start(input: StartRecordingInput): Promise<MeetingSummary>;
-  chunk(chunk: AudioChunk): Promise<void>;
+  chunk(chunk: AudioChunk): Promise<AudioChunkAck>;
   stop(input: StopRecordingInput): Promise<MeetingSummary>;
   deleteAudio(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
   prefs(next?: RecordingPrefs): Promise<RecordingPrefs>;

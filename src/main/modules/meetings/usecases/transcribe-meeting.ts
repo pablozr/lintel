@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { benchmarkSample } from '../domain/benchmark';
+import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER } from '../domain/meeting';
 import {
   buildTranscript,
@@ -16,15 +17,20 @@ import { benchmarkWhisper } from './benchmark-whisper';
 export const TRANSCRIBE_JOB = 'transcricao';
 
 /**
- * A passada final de uma reunião, como job durável (ADR-0021). O VAD planeja as janelas uma vez;
- * depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
+ * A passada final de uma reunião, como job durável (ADR-0021). Sem fone, ou com o microfone
+ * captando a chamada, o eco sai do microfone antes do VAD (ADR-0019). O VAD planeja as janelas uma
+ * vez; depois cada janela transcrita vai para o checkpoint, e a retomada segue da primeira que falta.
  * Na primeira transcrição da máquina, um benchmark sobre a fala da própria reunião escolhe o modelo.
  */
 export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInput, ctx: TranscribeContext): Promise<void> {
   const dir = join(input.projectDir, MEETINGS_FOLDER, input.meetingId);
   const meta = await deps.files.readMeta(dir);
   if (!meta) throw new Error(`Reunião não encontrada: ${input.meetingId}`);
-  const trackPath = (window: TranscriptWindow) => join(dir, meetingFiles.track(window.track));
+  const micPath = join(dir, meetingFiles.track('mic'));
+  const cleanMicPath = join(dir, meetingFiles.micWithoutEcho);
+  const systemPath = join(dir, meetingFiles.track('sistema'));
+  const trackPath = (window: TranscriptWindow) =>
+    window.track === 'mic' && checkpoint.echo ? cleanMicPath : join(dir, meetingFiles.track(window.track));
 
   let checkpoint: TranscribeCheckpoint = ctx.checkpoint ?? { stage: 'modelo', windows: null, words: [] };
   const download = (fraction: number) => ctx.save({ ...checkpoint, stage: 'modelo' }, fraction);
@@ -36,12 +42,27 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   if (!windows) {
     const tracks = await deps.files.audioTracks(dir);
     if (tracks.length === 0) throw new Error('O áudio desta reunião foi apagado: não há o que transcrever.');
+    let echo = false;
+    if (tracks.includes('mic') && tracks.includes('sistema')) {
+      const check = detectLeak(
+        await deps.files.readSamples(micPath, LEAK_SEARCH_SAMPLES),
+        await deps.files.readSamples(systemPath, LEAK_SEARCH_SAMPLES),
+      );
+      echo = needsEchoCancel(meta.headphones, check);
+      if (echo) {
+        const progress = (fraction: number) => ctx.save({ ...checkpoint, stage: 'eco' }, fraction);
+        progress(0);
+        const files = { micPath, systemPath, outPath: cleanMicPath, shiftMs: referenceShiftMs(check) };
+        await deps.echo.cancel(files, progress, ctx.signal);
+      }
+    }
     windows = [];
     for (const track of tracks) {
-      const speech = await deps.transcriber.speech(join(dir, meetingFiles.track(track)), ctx.signal);
+      const path = track === 'mic' && echo ? cleanMicPath : join(dir, meetingFiles.track(track));
+      const speech = await deps.transcriber.speech(path, ctx.signal);
       windows.push(...planWindows(track, speech, meta.durationSec * 1000));
     }
-    checkpoint = { stage: 'trechos', model, windows, words: [] };
+    checkpoint = { stage: 'trechos', model, echo, windows, words: [] };
     ctx.save(checkpoint, 0);
   }
 

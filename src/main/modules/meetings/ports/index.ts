@@ -27,6 +27,8 @@ export interface MeetingFiles {
   exists(path: string): Promise<boolean>;
   /** Apaga os WAVs; ficha, notas e transcrição continuam. */
   deleteAudio(dir: string): Promise<void>;
+  /** As primeiras `samples` amostras de um WAV, ou menos se ele for mais curto. */
+  readSamples(path: string, samples: number): Promise<Int16Array>;
 }
 
 /** Commit da pasta da reunião no git do projeto. O .gitignore já tira o áudio (ADR-0018). */
@@ -42,6 +44,11 @@ export interface ActiveRecording {
   meta: MeetingMeta;
   writers: Partial<Record<Track, TrackWriter>>;
   capture: CaptureEntry[];
+  /**
+   * A escuta do vazamento (ADR-0019), só de fone: os pedaços desde o primeiro som da chamada,
+   * até dar a janela. `found` diz se o microfone capta a chamada.
+   */
+  leak: { listening: boolean; found: boolean; mic: Int16Array[]; system: Int16Array[]; samples: number };
 }
 
 /** O Whisper local (ADR-0009). Os tempos são milissegundos desde o início da trilha. */
@@ -54,6 +61,23 @@ export interface Transcriber {
   transcribe(wavPath: string, window: Span, options: { model: string; prompt?: string }, signal: AbortSignal): Promise<Word[]>;
   /** Quanto o modelo leva para transcrever o trecho, em ms de processamento, sem contar a carga do modelo. */
   measure(wavPath: string, window: Span, model: string, signal: AbortSignal): Promise<number>;
+}
+
+export interface EchoInput {
+  micPath: string;
+  /** A trilha do sistema: o que saiu do alto-falante, a referência do eco. */
+  systemPath: string;
+  outPath: string;
+  /** Quanto adiantar a referência antes do motor, em ms. Zero deixa o motor achar o atraso. */
+  shiftMs: number;
+}
+
+/**
+ * Cancelamento de eco por referência (ADR-0019): grava em `outPath` o microfone sem o som da
+ * chamada, com o mesmo tamanho e o mesmo relógio do original.
+ */
+export interface EchoCanceller {
+  cancel(input: EchoInput, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
 }
 
 /** O que a fila de jobs guarda da passada final de uma reunião. O modelo sai do benchmark na hora de rodar. */
@@ -96,6 +120,7 @@ export interface MeetingsDeps {
   recordings: Map<string, ActiveRecording>;
   clock: { now(): Date };
   transcriber: Transcriber;
+  echo: EchoCanceller;
   transcripts: TranscriptJobs;
   /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };

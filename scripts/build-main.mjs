@@ -17,6 +17,13 @@ const shared = {
 const builds = [
   // O main pode usar node_modules em runtime (electron-updater e, depois, módulos nativos).
   { ...shared, entryPoints: ['src/main/main.ts'], outfile: 'dist/main/main.js', packages: 'external' },
+  // O cancelamento de eco roda num utilityProcess (ADR-0019); o AEC3 em WASM vem do node_modules.
+  {
+    ...shared,
+    entryPoints: ['src/main/modules/meetings/adapters/echo-worker.ts'],
+    outfile: 'dist/main/echo-worker.js',
+    packages: 'external',
+  },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
   { ...shared, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload/preload.js' },
 ];

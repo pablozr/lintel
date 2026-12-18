@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
+import { NoEchoCanceller } from '../adapters/no-echo-canceller';
 import type { TranscribeCheckpoint } from '../domain/transcript';
+import { echoOf, pcm, speechLike } from '../domain/test-signals';
 import { headerDataBytes } from '../domain/wav';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
 import { appendAudioChunk } from './append-audio-chunk';
@@ -29,12 +31,14 @@ let transcriber: FakeTranscriber;
 let jobs: (TranscriptJob & { input: TranscribeInput })[];
 let notices: string[];
 let benchmark: WhisperBenchmark | null;
+let echo: NoEchoCanceller;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
   commits = [];
   prefs = { mode: 'online', micId: null, headphones: false };
   transcriber = new FakeTranscriber();
+  echo = new NoEchoCanceller();
   jobs = [];
   notices = [];
   benchmark = { model: 'small', live: false, rtf: { small: 0.5 }, measuredAt: '2026-12-17T14:00:00.000Z' };
@@ -47,6 +51,7 @@ beforeEach(() => {
     recordings: new Map(),
     clock: { now: () => new Date(2026, 11, 17, 14, 30) },
     transcriber,
+    echo,
     transcripts: {
       enqueue: (input) =>
         void jobs.push({ id: `job-${jobs.length + 1}`, state: 'na-fila', progress: 0, error: null, checkpoint: null, input }),
@@ -64,8 +69,8 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const start = (mode: 'online' | 'presencial' = 'online') =>
-  startRecording(deps, { projectId: 'p', mode, headphones: true, micLabel: 'Microfone USB' });
+const start = (mode: 'online' | 'presencial' = 'online', headphones = true) =>
+  startRecording(deps, { projectId: 'p', mode, headphones, micLabel: 'Microfone USB' });
 
 const header = (path: string) => headerDataBytes(new Uint8Array(readFileSync(path).subarray(0, 44)));
 
@@ -120,6 +125,35 @@ describe('gravação', () => {
   });
 });
 
+describe('vazamento ao vivo', () => {
+  /** Grava 32 s de chamada em pedaços de 1 s e devolve o aviso de cada pedaço. */
+  async function recordCall(mic: Int16Array, system: Int16Array) {
+    const meeting = await start();
+    const acks: boolean[] = [];
+    for (let i = 0; i < 32; i++) {
+      const part = (pcm: Int16Array) => pcm.slice(i * 16_000, (i + 1) * 16_000).buffer;
+      const ack = await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: part(mic), sistema: part(system) });
+      acks.push(ack.leak);
+    }
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    return acks;
+  }
+
+  const system = speechLike(32, 1);
+  const user = speechLike(32, 2);
+
+  it('de fone, avisa quando o microfone capta a chamada, logo depois dos primeiros 30 s', async () => {
+    const acks = await recordCall(pcm(user, echoOf(system, 120, 0.1)), pcm(system));
+    expect(acks.indexOf(true)).toBe(30);
+    expect(acks.at(-1)).toBe(true);
+  });
+
+  it('não avisa quando o fone isola a chamada', async () => {
+    const acks = await recordCall(pcm(user), pcm(system));
+    expect(acks).not.toContain(true);
+  });
+});
+
 describe('queda no meio da gravação', () => {
   it('ao reabrir, acerta o cabeçalho pelo tamanho e fecha a ficha como interrompida', async () => {
     const meeting = await start();
@@ -159,8 +193,8 @@ function jobContext(checkpoint: TranscribeCheckpoint | null = null) {
   return ctx;
 }
 
-async function recordOnline(seconds = 3) {
-  const meeting = await start();
+async function recordOnline(seconds = 3, headphones = true) {
+  const meeting = await start('online', headphones);
   for (let i = 0; i < seconds; i++)
     await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: SECOND, sistema: SECOND });
   await stopRecording(deps, { meetingId: meeting.id, notes: [] });
@@ -189,6 +223,32 @@ describe('passada final', () => {
 
     Object.assign(jobs[0]!, { state: 'pronto' });
     expect((await listMeetings(deps, 'p'))[0]?.transcript?.state).toBe('pronta');
+  });
+
+  it('sem fone, tira o eco do microfone e transcreve a trilha limpa', async () => {
+    const id = await recordOnline(3, false);
+    const ctx = jobContext();
+    await transcribeMeeting(deps, jobs[0]!.input, ctx);
+    const dir = join(root, 'reunioes', id);
+    expect(echo.calls).toEqual([
+      { micPath: join(dir, 'mic.wav'), systemPath: join(dir, 'sistema.wav'), outPath: join(dir, 'mic-sem-eco.wav'), shiftMs: 0 },
+    ]);
+    expect(ctx.saves.some((s) => s.checkpoint.stage === 'eco')).toBe(true);
+    const json = JSON.parse(readFileSync(join(dir, 'transcricao.json'), 'utf8'));
+    expect(json.segmentos.map((s: { texto: string }) => s.texto)).toEqual(['mic-sem-eco.', 'sistema.']);
+    // O microfone limpo é derivado: a ficha segue mostrando as duas trilhas gravadas.
+    expect((await listMeetings(deps, 'p'))[0]?.audio).toEqual(['mic', 'sistema']);
+  });
+
+  it('de fone sem vazamento, e no presencial, o microfone vai como está', async () => {
+    await recordOnline();
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
+    const meeting = await start('presencial', false);
+    await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: null });
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    await transcribeMeeting(deps, jobs[1]!.input, jobContext());
+    expect(echo.calls).toEqual([]);
   });
 
   it('retoma da primeira janela que falta, sem repetir as prontas', async () => {

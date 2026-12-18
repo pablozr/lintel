@@ -37,9 +37,11 @@ export interface Transcript {
 
 /** O que a passada final guarda para retomar: o modelo, as janelas planejadas e as palavras de cada uma pronta. */
 export interface TranscribeCheckpoint {
-  stage: 'modelo' | 'medindo' | 'trechos';
+  stage: 'modelo' | 'eco' | 'medindo' | 'trechos';
   /** O modelo escolhido; vazio até o benchmark decidir. Checkpoints de antes do benchmark não têm. */
   model?: string;
+  /** As janelas do microfone foram planejadas sobre `mic-sem-eco.wav`, e o Whisper lê dele. */
+  echo?: boolean;
   windows: TranscriptWindow[] | null;
   /** `words[i]` são as palavras da janela `i`; o tamanho diz quantas já terminaram. */
   words: Word[][];
@@ -213,7 +215,8 @@ export function transcriptStatus(
       return { state: 'falhou', progress: job.progress, error: job.error };
     case 'rodando': {
       const stage = (job.checkpoint as TranscribeCheckpoint | null)?.stage;
-      const state = stage === 'modelo' ? 'baixando' : stage === 'medindo' ? 'medindo' : 'transcrevendo';
+      const state =
+        stage === 'modelo' ? 'baixando' : stage === 'eco' ? 'removendo-eco' : stage === 'medindo' ? 'medindo' : 'transcrevendo';
       return { state, progress: job.progress, error: null };
     }
     default:

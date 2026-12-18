@@ -58,6 +58,8 @@ export class Recorder {
   /** Segundos gravados, contados pelas amostras (o mesmo relógio das trilhas). */
   readonly elapsed = signal(0);
   readonly error = signal<string | null>(null);
+  /** De fone, o microfone está captando o som da chamada: o main achou vazamento (ADR-0019). */
+  readonly leak = signal(false);
   readonly meeting = signal<MeetingSummary | null>(null);
   /** Projeto da gravação em curso: a barra de título volta para ele. */
   readonly projectId = signal<string | null>(null);
@@ -138,6 +140,7 @@ export class Recorder {
       return;
     }
     this.elapsed.set(0);
+    this.leak.set(false);
     this.notes.set([]);
     this.projectId.set(projectId);
     this.state.set('gravando');
@@ -224,6 +227,9 @@ export class Recorder {
       };
       this.sending = this.sending
         .then(() => this.api.meetings.chunk(chunk))
+        .then((ack) => {
+          if (ack.leak) this.leak.set(true);
+        })
         .catch((error: unknown) => {
           this.error.set(`Não deu para gravar no disco: ${errorMessage(error)}`);
         });

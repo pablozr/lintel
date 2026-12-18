@@ -9,6 +9,7 @@ import {
   registerMeetingsIpc,
   TRANSCRIBE_JOB,
   transcribeMeeting,
+  WebRtcEchoCanceller,
   WhisperTranscriber,
   type MeetingsDeps,
   type TranscribeCheckpoint,
@@ -143,6 +144,8 @@ export function createServices(options: ServicesOptions = {}): Services {
     recordings: new Map(),
     clock: { now: () => new Date() },
     transcriber: options.transcriber ?? new WhisperTranscriber(whisperDir, join(userData, 'modelos')),
+    // O build põe o processo do cancelamento de eco ao lado do main.js.
+    echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {
       enqueue: (input) => void transcripts.enqueue(TRANSCRIBE_JOB, input),
       latest: (projectDir, meetingId) => transcripts.latest(TRANSCRIBE_JOB, { projectDir, meetingId }),

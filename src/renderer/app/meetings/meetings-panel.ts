@@ -12,7 +12,7 @@ const MODES: { id: MeetingMode; label: string }[] = [
 ];
 
 /** Enquanto alguma transcrição anda, a lista é relida para mostrar o progresso. */
-const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'medindo', 'transcrevendo'];
+const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'removendo-eco', 'medindo', 'transcrevendo'];
 const POLL_MS = 2_000;
 
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
@@ -118,6 +118,11 @@ const POLL_MS = 2_000;
             [disabled]="state() === 'parando'"
             (keydown.enter)="addNote($any($event.target))"
           />
+          @if (rec.leak()) {
+            <p class="caption vazamento" data-testid="rec-leak">
+              O microfone está captando o som da chamada, mesmo de fone. O eco sai na transcrição.
+            </p>
+          }
           @for (note of rec.notes(); track $index) {
             <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span> {{ note.text }}</p>
           }
@@ -277,6 +282,10 @@ const POLL_MS = 2_000;
       margin: 0;
       font: var(--font-body);
     }
+    .vazamento {
+      margin: 0;
+      color: var(--warning);
+    }
     .tempo {
       color: var(--text-subtle);
       font-variant-numeric: tabular-nums;
@@ -363,6 +372,8 @@ export class MeetingsPanel {
         return 'transcrição na fila';
       case 'baixando':
         return `baixando modelo ${percent}`;
+      case 'removendo-eco':
+        return `removendo o eco ${percent}`;
       case 'medindo':
         return 'medindo o computador';
       case 'transcrevendo':

@@ -91,6 +91,18 @@ export class FsMeetingFiles implements MeetingFiles {
         await rm(join(dir, name));
     }
   }
+
+  async readSamples(path: string, samples: number): Promise<Int16Array> {
+    const handle = await open(path, 'r');
+    try {
+      const bytes = Math.min(samples * 2, dataBytesFromFileSize((await handle.stat()).size));
+      const buffer = Buffer.alloc(bytes);
+      await handle.read(buffer, 0, bytes, WAV_HEADER_BYTES);
+      return new Int16Array(buffer.buffer, buffer.byteOffset, bytes / 2);
+    } finally {
+      await handle.close();
+    }
+  }
 }
 
 /**

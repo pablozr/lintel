@@ -25,6 +25,8 @@ export const meetingFiles = {
   capture: 'captura.json',
   notes: 'notas.md',
   track: (track: Track) => `${track}.wav`,
+  /** O microfone depois do cancelamento de eco (ADR-0019). O original fica, para refazer com outro ajuste. */
+  micWithoutEcho: 'mic-sem-eco.wav',
 } as const;
 
 /** Presencial não tem chamada: só o microfone grava. */

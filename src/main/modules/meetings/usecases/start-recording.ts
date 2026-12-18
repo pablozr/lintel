@@ -26,6 +26,7 @@ export async function startRecording(deps: MeetingsDeps, input: StartRecordingIn
   for (const track of tracks) writers[track] = await deps.files.openTrack(join(dir, meetingFiles.track(track)));
   // Sem `endedAt`: se o app cair, é assim que a reabertura sabe que precisa recuperar.
   await deps.files.writeMeta(dir, meta);
-  deps.recordings.set(id, { projectDir, dir, meta, writers, capture: [] });
+  const leak = { listening: input.headphones && tracks.includes('sistema'), found: false, mic: [], system: [], samples: 0 };
+  deps.recordings.set(id, { projectDir, dir, meta, writers, capture: [], leak });
   return toSummary(meta, tracks);
 }
