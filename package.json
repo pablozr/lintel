@@ -23,6 +23,7 @@
     "fetch:whisper": "node scripts/fetch-whisper.mjs",
     "bench:whisper": "node scripts/bench-whisper.mjs",
     "bench:pipeline": "node scripts/bench-pipeline.mjs",
+    "calibrar:vozes": "node scripts/calibrar-vozes.mjs",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint .",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs",

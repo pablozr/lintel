@@ -42,7 +42,7 @@ requisitos:
 
 ### Calibração de vozes
 
-`evals/vozes/` é separado das reuniões: 10 a 20 colegas, cada um com dois trechos de ~30 s pelo Teams e dois pelo microfone de mesa. Serve para fixar os limiares da impressão de voz (ADR-0015 e ADR-0019), que precisam de muitos pares "mesma pessoa" e "pessoas diferentes" — três reuniões não dão isso.
+`evals/vozes/` é separado das reuniões: 10 a 20 colegas, cada um com dois trechos de ~30 s pelo Teams e dois pelo microfone de mesa. Serve para fixar os limiares da impressão de voz (ADR-0015 e ADR-0019), que precisam de muitos pares "mesma pessoa" e "pessoas diferentes" — três reuniões não dão isso. Como gravar e rodar: `evals/vozes/README.md` (`npm run calibrar:vozes`).
 
 Cada caso deve ter de 10 a 20 obrigatórios, de 3 a 5 proibidos e de 1 a 3 perguntas em aberto por etapa.
 
