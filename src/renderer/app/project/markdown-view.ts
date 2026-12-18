@@ -46,7 +46,19 @@ export interface TimeRef {
       }
     </ng-template>
 
-    @for (block of blocks(); track $index) {
+    @for (block of blocks(); track $index; let i = $index) {
+      <div class="bloco" [class.marcado]="marked().includes(i)">
+      @if (comments() && block.kind !== 'rule') {
+        <button
+          class="comentar"
+          data-testid="block-comment"
+          title="Comentar este trecho na revisão"
+          aria-label="Comentar este trecho na revisão"
+          (click)="comment.emit(i)"
+        >
+          <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.comment" /></svg>
+        </button>
+      }
       @switch (block.kind) {
         @case ('heading') {
           <p class="titulo" role="heading" [attr.aria-level]="block.level + 1" [class.menor]="block.level > 2">
@@ -81,6 +93,7 @@ export interface TimeRef {
           <hr />
         }
       }
+      </div>
     }
   `,
   styles: `
@@ -175,6 +188,53 @@ export interface TimeRef {
     strong {
       font-weight: 600;
     }
+    /* O botão de comentar fica na margem direita do bloco e aparece com o mouse em cima. */
+    .bloco {
+      position: relative;
+    }
+    .comentar {
+      position: absolute;
+      top: 0;
+      right: -30px;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-subtle);
+      opacity: 0;
+      cursor: pointer;
+    }
+    .bloco:hover .comentar,
+    .comentar:focus-visible {
+      opacity: 1;
+    }
+    .comentar:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+    .comentar svg {
+      width: 14px;
+      height: 14px;
+    }
+    /* Bloco com comentário na revisão: um filete na margem esquerda. */
+    .bloco.marcado::before {
+      content: '';
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      left: -12px;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--accent);
+    }
+    .bloco.marcado .comentar {
+      opacity: 1;
+      color: var(--accent-ink);
+    }
     /* O que veio das notas do usuário; o resto da ata é da IA. */
     .nota {
       color: var(--accent-ink);
@@ -195,6 +255,12 @@ export class MarkdownView {
   readonly times = input(false);
   /** Clicaram num tempo: os segundos dele e a reunião citada antes, se houver. */
   readonly time = output<TimeRef>();
+  /** Cada bloco ganha o botão de comentar da revisão em lote. */
+  readonly comments = input(false);
+  /** Os blocos que já têm comentário na revisão. */
+  readonly marked = input<readonly number[]>([]);
+  /** Pediram para comentar um bloco: a posição dele em `blocks`. */
+  readonly comment = output<number>();
 
   protected isClock(text: string): boolean {
     return CLOCK.test(text);

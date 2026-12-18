@@ -554,6 +554,15 @@ export class StageChat {
     return { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }[id ?? 'claude'];
   }
 
+  /**
+   * A revisão em lote do documento: entra no composer e sai como uma mensagem sua. Com uma execução
+   * em andamento, ela espera no composer.
+   */
+  async sendReview(text: string): Promise<void> {
+    this.suggest(text);
+    await this.send();
+  }
+
   protected async send(): Promise<void> {
     if (!this.text().trim() || this.sending() || this.thread()?.activeRun) return;
     await this.loadProviders();

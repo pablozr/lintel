@@ -161,7 +161,13 @@ type Focus = 'ambos' | 'documento' | 'conversa';
             }
           </header>
           @if (viewed(); as s) {
-            <app-artifact-panel [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" />
+            <app-artifact-panel
+              [projectId]="p.id"
+              [stages]="p.stages"
+              [viewed]="s.id"
+              [revision]="revision()"
+              (reviewed)="sendReview($event)"
+            />
           }
         </section>
         <div
@@ -451,6 +457,7 @@ export class ProjectView {
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly chat = viewChild(StageChat);
 
   protected readonly focus = signal<Focus>(readFocus());
   /** Fração da área que a conversa ocupa, lembrada entre sessões. */
@@ -638,6 +645,12 @@ export class ProjectView {
     const share = this.conversationWidth() / area;
     this.share.set(share);
     localStorage.setItem(SHARE_KEY, share.toFixed(4));
+  }
+
+  /** A revisão em lote do documento vai para a conversa, que volta à tela se estava escondida. */
+  protected sendReview(text: string): void {
+    if (this.focus() === 'documento') this.focus.set('ambos');
+    void this.chat()?.sendReview(text);
   }
 
   /** Uma execução terminou: o documento e o estado das etapas podem ter mudado. */

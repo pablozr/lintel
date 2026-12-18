@@ -229,6 +229,19 @@ async function approveThroughUi(
   if (shots && win) writeFileSync(join(shots, 'aprovar-diff.png'), (await win.webContents.capturePage()).toPNG());
   const diff = { ...shown, closed: await js<boolean>(`(${closeDiffInRenderer})()`) };
   report['diff'] = diff;
+
+  // Revisão em lote: dois blocos comentados viram uma mensagem só na conversa da etapa. Sem o aviso
+  // de uso aceito, ela para no aviso, com a revisão no composer; o smoke não roda o agente.
+  const marked = await js<number>(`(${reviewInRenderer})()`);
+  if (shots && win) writeFileSync(join(shots, 'aprovar-revisao.png'), (await win.webContents.capturePage()).toPNG());
+  const reviewed = await js<{ composer: string; consent: boolean; trayGone: boolean }>(`(${sendReviewInRenderer})()`);
+  report['revisao'] = { marked, ...reviewed };
+  checks['revisaoEmLote'] =
+    marked === 2 &&
+    reviewed.composer.startsWith('Revisão em Requisitos: 2 comentários.') &&
+    reviewed.composer.includes('Sobre "RF-01":\n   Separe em dois requisitos.') &&
+    reviewed.composer.includes('Sobre "O sistema deve emitir o boleto e o pix.":\n   Diga o prazo.') &&
+    reviewed.trayGone;
   checks['diffEntreVersoes'] =
     diff.added.some((t) => t.includes('boleto e o pix')) && diff.removed.some((t) => t.includes('o boleto.')) && diff.closed;
 }
@@ -709,6 +722,40 @@ const closeDiffInRenderer = `async () => {
   document.querySelector('[data-testid="diff-close"]').click();
   await new Promise((r) => setTimeout(r, 200));
   return !document.querySelector('app-version-diff') && !!document.querySelector('app-markdown-view');
+}`;
+
+/** Comenta os dois primeiros blocos do documento e devolve quantos ficaram marcados. */
+const reviewInRenderer = `async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const notes = ['Separe em dois requisitos.', 'Diga o prazo.'];
+  const buttons = [...document.querySelectorAll('[data-testid="block-comment"]')];
+  for (const [i, note] of notes.entries()) {
+    buttons[i].click();
+    await sleep(100);
+    const field = document.querySelectorAll('[data-testid="review-note"]')[i];
+    field.value = note;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  await sleep(100);
+  return document.querySelectorAll('app-markdown-view .bloco.marcado').length;
+}`;
+
+/** "Enviar revisão": a mensagem vai ao composer da conversa e para no aviso de uso. */
+const sendReviewInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  (await waitFor('[data-testid="review-send"]')).click();
+  const started = Date.now();
+  let consent = false;
+  while (Date.now() - started < 5000 && !consent) {
+    consent = !!document.querySelector('[data-testid="consent-dialog"][open]');
+    await sleep(50);
+  }
+  return {
+    composer: document.querySelector('[data-testid="chat-input"]').value,
+    consent,
+    trayGone: !document.querySelector('[data-testid="review"]'),
+  };
 }`;
 
 const staleInRenderer = `async () => {

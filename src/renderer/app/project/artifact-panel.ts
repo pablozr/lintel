@@ -1,8 +1,22 @@
-import { Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import type { DiffFile, StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
+import { blockText, reviewMessage, type ReviewComment } from '../core/review';
 import { documentTitle, parseMarkdown } from '../../../shared/markdown';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
@@ -92,7 +106,14 @@ const TABS = 3;
               }
             </select>
           }
-          <app-markdown-view [blocks]="d.blocks" [times]="!!notesOf() || shown() === 'requisitos'" (time)="openTime($event)" />
+          <app-markdown-view
+            [blocks]="d.blocks"
+            [times]="!!notesOf() || shown() === 'requisitos'"
+            [comments]="reviewable()"
+            [marked]="marked()"
+            (time)="openTime($event)"
+            (comment)="addComment($event)"
+          />
         </article>
       } @else if (shown() !== 'reunioes') {
         <div class="vazio">
@@ -103,6 +124,41 @@ const TABS = 3;
       }
       </div>
     </div>
+
+    @if (review().length) {
+      <section class="revisao" data-testid="review" aria-label="Revisão">
+        <div class="cabeca">
+          <span class="caption">Revisão · {{ review().length }}</span>
+          <span class="caption dica">Os comentários vão juntos para o agente da etapa.</span>
+          <button class="btn btn-ghost" (click)="discardReview()">Descartar</button>
+          <button class="btn btn-primary" data-testid="review-send" [disabled]="!reviewReady()" (click)="sendReview()">
+            Enviar revisão
+          </button>
+        </div>
+        <div class="itens">
+          @for (c of review(); track c.path + '#' + c.block) {
+            <div class="item">
+              <div class="corpo">
+                <p class="trecho" [title]="c.excerpt">{{ humanize(c.excerpt) }}</p>
+                <textarea
+                  class="input nota"
+                  data-testid="review-note"
+                  rows="2"
+                  placeholder="O que mudar aqui? Ctrl+Enter envia a revisão"
+                  [attr.data-review]="c.path + '#' + c.block"
+                  [value]="c.note"
+                  (input)="setNote(c, $any($event.target).value)"
+                  (keydown.control.enter)="sendReview()"
+                ></textarea>
+              </div>
+              <button class="btn btn-ghost icone" title="Tirar o comentário" aria-label="Tirar o comentário" (click)="removeComment(c)">
+                <svg viewBox="0 0 24 24"><path [attr.d]="icons.x" /></svg>
+              </button>
+            </div>
+          }
+        </div>
+      </section>
+    }
 
     <details class="versoes">
       <summary class="caption">
@@ -228,6 +284,61 @@ const TABS = 3;
       margin: 0;
       max-width: 240px;
     }
+    .revisao {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      max-height: 45%;
+      border-top: 1px solid var(--hair);
+      padding: var(--space-2) var(--space-6) var(--space-3);
+    }
+    .cabeca {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 32px;
+    }
+    .cabeca .dica {
+      flex: 1;
+      color: var(--text-subtle);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .itens {
+      overflow-y: auto;
+    }
+    .item {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-2);
+      padding: var(--space-2) 0;
+      border-top: 1px solid var(--hair);
+    }
+    .corpo {
+      flex: 1;
+      min-width: 0;
+    }
+    .trecho {
+      margin: 0 0 6px;
+      padding-left: var(--space-2);
+      border-left: 2px solid var(--accent);
+      font: var(--font-caption);
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .nota {
+      height: auto;
+      padding: 6px var(--space-3);
+      resize: vertical;
+    }
+    .icone {
+      width: 28px;
+      justify-content: center;
+      padding: 0;
+    }
     .versoes {
       flex: none;
       border-top: 1px solid var(--hair);
@@ -293,6 +404,24 @@ export class ArtifactPanel {
   /** Onde o último PDF desta etapa foi salvo. */
   protected readonly exported = signal<string | null>(null);
   private readonly approver = viewChild<ElementRef<HTMLInputElement>>('approver');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /**
+   * Os comentários da revisão em lote, por `projeto/etapa`: sobrevivem à troca de etapa enquanto o
+   * app está aberto e saem quando a revisão é enviada.
+   */
+  private readonly reviews = signal<ReadonlyMap<string, readonly ReviewComment[]>>(new Map());
+  private readonly reviewKey = computed(() => `${this.projectId()}/${this.shown()}`);
+  protected readonly review = computed(() => this.reviews().get(this.reviewKey()) ?? []);
+  protected readonly reviewReady = computed(() => this.review().some((c) => c.note.trim()));
+  /** Só a etapa aberta na conversa recebe revisão: é o agente dela que vai ajustar o documento. */
+  protected readonly reviewable = computed(() => this.shown() === this.viewed() && this.shown() !== 'reunioes');
+  protected readonly marked = computed(() => {
+    const path = this.doc()?.path;
+    return this.review().flatMap((c) => (c.path === path ? [c.block] : []));
+  });
+  /** A revisão pronta, para a conversa da etapa enviar. */
+  readonly reviewed = output<string>();
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
   protected readonly status = computed(() => this.stages().find((s) => s.id === this.shown())?.status);
@@ -381,6 +510,48 @@ export class ArtifactPanel {
       if (id !== this.projectId() || stage !== this.shown()) return;
       this.docs.set(docs);
       this.versions.set(versions);
+    });
+  }
+
+  /** Comentar um bloco abre o campo dele na revisão; o bloco já comentado só ganha o foco. */
+  protected addComment(block: number): void {
+    const doc = this.doc();
+    const target = doc?.blocks[block];
+    if (!doc || !target) return;
+    if (!this.review().some((c) => c.path === doc.path && c.block === block))
+      this.setReview([...this.review(), { path: doc.path, block, excerpt: blockText(target), note: '' }]);
+    const key = `${doc.path}#${block}`;
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLTextAreaElement>(`[data-review="${CSS.escape(key)}"]`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected setNote(comment: ReviewComment, note: string): void {
+    this.setReview(this.review().map((c) => (c === comment ? { ...c, note } : c)));
+  }
+
+  protected removeComment(comment: ReviewComment): void {
+    this.setReview(this.review().filter((c) => c !== comment));
+  }
+
+  protected discardReview(): void {
+    this.setReview([]);
+  }
+
+  protected sendReview(): void {
+    if (!this.reviewReady()) return;
+    this.reviewed.emit(reviewMessage(this.review(), documentLabel));
+    this.setReview([]);
+  }
+
+  private setReview(comments: readonly ReviewComment[]): void {
+    const key = this.reviewKey();
+    this.reviews.update((all) => {
+      const next = new Map(all);
+      if (comments.length) next.set(key, comments);
+      else next.delete(key);
+      return next;
     });
   }
 
