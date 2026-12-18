@@ -88,7 +88,11 @@ export class WhisperTranscriber implements Transcriber {
         '-t', String(threads()),
         '-np',
       ];
+      // Sem o texto anterior como contexto: com ele o Whisper às vezes pula uma frase inteira, conforme
+      // onde caem os blocos de 30 s, e decodifica mais devagar. Mediu 23% mais rápido e menos erro. O
+      // whisper.cpp corta o prompt inicial pelo mesmo limite, então com prompt o contexto fica.
       if (options.prompt) args.push('--prompt', options.prompt);
+      else args.push('-mc', '0');
       await this.run('whisper-cli.exe', args, signal);
       const json: unknown = JSON.parse(await readFile(join(dir, 'saida.json'), 'utf8'));
       return parseWhisperJson(json, window.startMs);
