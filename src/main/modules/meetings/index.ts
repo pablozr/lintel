@@ -1,4 +1,5 @@
 // API pública do módulo meetings. Outros módulos importam só daqui (ADR-0004).
+export { readMachine } from './adapters/electron-machine';
 export { FakeDiarizer } from './adapters/fake-diarizer';
 export { FakeTranscriber } from './adapters/fake-transcriber';
 export { FsMeetingFiles } from './adapters/fs-meeting-files';
@@ -10,6 +11,7 @@ export { SherpaDiarizer } from './adapters/sherpa-diarizer';
 export { SqliteVoiceStore } from './adapters/sqlite-voice-store';
 export { WebRtcEchoCanceller } from './adapters/webrtc-echo-canceller';
 export { WhisperTranscriber } from './adapters/whisper-transcriber';
+export { planWork, type MachineInfo } from './domain/machine';
 export { MEETINGS_FOLDER } from './domain/meeting';
 export {
   quotableSegments,

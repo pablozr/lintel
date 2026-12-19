@@ -82,7 +82,7 @@ export class WhisperTranscriber implements Transcriber {
   async transcribe(
     wavPath: string,
     window: Span,
-    options: { model: string; prompt?: string },
+    options: { model: string; prompt?: string; threads?: number },
     signal: AbortSignal,
   ): Promise<Word[]> {
     const dir = await mkdtemp(join(tmpdir(), 'lintel-whisper-'));
@@ -96,7 +96,7 @@ export class WhisperTranscriber implements Transcriber {
         '--vad', '-vm', join(this.modelsDir, VAD_MODEL.file),
         '-ml', '1', '-sow', // Uma palavra por item, para os tempos por palavra.
         '-oj', '-of', join(dir, 'saida'),
-        '-t', String(threads()),
+        '-t', String(options.threads ?? threads()),
         '-np',
       ];
       // Sem o texto anterior como contexto: com ele o Whisper às vezes pula uma frase inteira, conforme

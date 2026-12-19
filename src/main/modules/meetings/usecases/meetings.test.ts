@@ -27,6 +27,7 @@ import { startRecording } from './start-recording';
 import { stopRecording } from './stop-recording';
 import { transcribeAgain } from './transcribe-again';
 import { transcribeMeeting } from './transcribe-meeting';
+import type { MachineInfo } from '../domain/machine';
 
 /** Um segundo de áudio a 16 kHz, 16 bits. */
 const SECOND = new Uint8Array(32_000).fill(1).buffer;
@@ -44,6 +45,7 @@ let denoise: boolean;
 let echo: NoEchoCanceller;
 let diarizer: FakeDiarizer;
 let voices: MemoryVoiceStore;
+let machine: MachineInfo;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
@@ -55,8 +57,9 @@ beforeEach(() => {
   voices = new MemoryVoiceStore();
   jobs = [];
   notices = [];
-  benchmark = { model: 'small', live: false, rtf: { small: 0.5 }, measuredAt: '2026-12-17T14:00:00.000Z' };
+  benchmark = { model: 'small', live: false, rtf: { small: 0.2 }, measuredAt: '2026-12-17T14:00:00.000Z' };
   denoise = false;
+  machine = { cpus: 8, memoryGb: 16, onBattery: false, gpus: [] };
   deps = {
     files: new FsMeetingFiles(),
     git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
@@ -69,6 +72,7 @@ beforeEach(() => {
     diarizer,
     voices,
     echo,
+    machine: async () => machine,
     transcripts: {
       enqueue: (input) =>
         void jobs.push({ id: `job-${jobs.length + 1}`, state: 'na-fila', progress: 0, error: null, checkpoint: null, input }),
@@ -528,7 +532,7 @@ describe('passada final', () => {
     expect(benchmark).toMatchObject({ model: 'parakeet', live: true, rtf: { small: 0.1 } });
     expect(ctx.saves.some((s) => s.checkpoint.stage === 'medindo')).toBe(true);
     // As falas do VAD vão junto com a janela: o Parakeet corta os pedaços entre elas.
-    expect(transcriber.calls[0]).toEqual({ model: 'parakeet', speech: [{ startMs: 1_000, endMs: 39_000 }] });
+    expect(transcriber.calls[0]).toEqual({ model: 'parakeet', speech: [{ startMs: 1_000, endMs: 39_000 }], threads: 5 });
     expect(ctx.saves.at(-1)?.checkpoint.model).toBe('parakeet');
     expect(JSON.parse(readFileSync(join(root, 'reunioes', id, 'transcricao.json'), 'utf8')).modelo).toBe('parakeet');
 
@@ -597,6 +601,22 @@ describe('falantes', () => {
     deps.clock = { now: () => new Date(2026, 11, 17, hour, 0) };
     return recordOnline();
   };
+
+  it('divide os núcleos da máquina entre a transcrição e a separação de falantes (ADR-0027)', async () => {
+    deps.transcriber = transcriber = twoOnCall(true);
+    await recordOnline();
+    await transcribeLatest();
+    expect(transcriber.calls.map((c) => c.threads)).toEqual(transcriber.calls.map(() => 5));
+    expect(diarizer.calls.map((c) => c.options.threads)).toEqual([2]);
+
+    machine = { cpus: 4, memoryGb: 8, onBattery: false, gpus: [] };
+    deps.transcriber = transcriber = twoOnCall(true);
+    diarizer.calls.length = 0;
+    await recordOnline();
+    await transcribeLatest();
+    expect(transcriber.calls.map((c) => c.threads)).toEqual(transcriber.calls.map(() => 3));
+    expect(diarizer.calls.map((c) => c.options.threads)).toEqual([3]);
+  });
 
   it('separa a chamada em falantes, guarda os centroides só no vozes.sqlite e sugere o nome da apresentação', async () => {
     deps.transcriber = transcriber = twoOnCall(true);

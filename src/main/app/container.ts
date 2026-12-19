@@ -15,6 +15,7 @@ import {
   FsMeetingFiles,
   GitMeetingCommits,
   ParakeetTranscriber,
+  readMachine,
   recoverRecordings,
   registerMeetingsIpc,
   SherpaDiarizer,
@@ -200,6 +201,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },
     denoise: () => settings.get().denoise,
+    machine: readMachine,
     notify: (title, body) => {
       if (!Notification.isSupported()) return;
       const notification = new Notification({ title, body });

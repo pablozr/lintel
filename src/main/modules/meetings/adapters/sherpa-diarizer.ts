@@ -62,7 +62,7 @@ export class SherpaDiarizer implements Diarizer {
       segmentationModel: join(this.modelsDir, SEGMENTATION.file),
       embeddingModel: join(this.modelsDir, this.embedding.file),
       denoiseModel: options.denoise ? join(this.modelsDir, DENOISER.file) : null,
-      threads: Math.max(1, Math.min(4, availableParallelism() - 1)),
+      threads: options.threads ?? Math.max(1, Math.min(4, availableParallelism() - 1)),
     };
     return runJobWorker<DiarizeJob, Diarization>(this.workerPath, { name: 'A separação de falantes', service: 'separação de falantes' }, job, signal);
   }

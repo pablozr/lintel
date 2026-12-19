@@ -104,6 +104,8 @@ async function buildBundles() {
           `export { FsMeetingFiles } from '${meetings}/adapters/fs-meeting-files';`,
           `export { MemoryVoiceStore } from '${meetings}/adapters/memory-voice-store';`,
           `export { packSpans } from '${meetings}/domain/speakers';`,
+          `export { readMachine } from '${meetings}/adapters/electron-machine';`,
+          `export { planWork } from '${meetings}/domain/machine';`,
         ].join('\n'),
         resolveDir: root,
         loader: 'ts',
@@ -138,7 +140,7 @@ async function electronMain() {
 
 async function runPipeline(config, utilityProcess) {
   const p = await import(pathToFileURL(join(config.workerDir, 'pipeline.cjs')).href);
-  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore } = p.default ?? p;
+  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, readMachine, planWork } = p.default ?? p;
   const dir = join(config.projectDir, 'reunioes', config.meetingId);
   for (const file of ['transcricao.json', 'transcricao.md', 'mic-sem-eco.wav', 'mic-sem-eco.wav.part']) rmSync(join(dir, file), { force: true });
   const meta = readFileSync(join(dir, 'meta.yaml'), 'utf8');
@@ -168,14 +170,21 @@ async function runPipeline(config, utilityProcess) {
   const diarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir, embedding || undefined);
   const echo = new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
   const files = new FsMeetingFiles();
+  let plan = null;
   // Cada port medido por fora, sem mexer no adapter: o que o caso de uso chama é o que conta.
   const deps = {
     git: { commit: () => timed('montagem', { what: 'commit' }, async () => {}) },
     clock: { now: () => new Date() },
     voices: new MemoryVoiceStore(),
-    benchmark: { get: () => ({ model: config.model }), set: () => {} },
+    benchmark: { get: () => ({ model: config.model, rtf: {} }), set: () => {} },
     notify: () => {},
     denoise: () => false,
+    // A máquina de verdade, como no app: o plano de trabalho sai no relatório.
+    machine: async () => {
+      const info = await readMachine();
+      plan = { info, ...planWork(info, null) };
+      return info;
+    },
     transcriber: {
       prepare: (...a) => timed('preparo', { what: 'whisper' }, () => whisper.prepare(...a)),
       speech: (path, signal) => timed('vad', { track: trackOf(path) }, () => whisper.speech(path, signal)),
@@ -230,7 +239,7 @@ async function runPipeline(config, utilityProcess) {
     meeting: config.meetingId,
     mode,
     model: config.model,
-    machine: { cpu: cpus()[0]?.model.trim(), threads: cpus().length },
+    machine: { cpu: cpus()[0]?.model.trim(), threads: cpus().length, plan },
     totalMs,
     totalCpu: cpu.since(before),
     speechMs: checkpoint.windows.reduce((s, w) => s + w.endMs - w.startMs, 0),

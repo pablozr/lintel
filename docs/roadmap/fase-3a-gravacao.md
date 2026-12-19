@@ -57,6 +57,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 ## Notas para o agente
 - Vulkan: o build do whisper.cpp com Vulkan usa a GPU integrada e costuma acelerar bem. Se não houver binário pronto, compile no CI. Tente o Vulkan primeiro e caia para o build de CPU se ele falhar.
   - Situação em 2026-12-17: o release `b5907` só traz CPU, BLAS e CUDA. Por enquanto vai o de CPU; compilar o Vulkan no CI fica junto do benchmark.
+  - Situação em 2026-12-18: a passada final lê a máquina e divide a CPU entre a transcrição e a diarização (ADR-0027). A GPU só é registrada; no 5600G, o plano é 7 threads para a transcrição e 4 para a diarização, em paralelo. Os limiares do notebook fraco ainda precisam de um notebook de verdade.
 - Referências abertas com a mesma stack: OpenWhispr (Electron + whisper.cpp + sherpa-onnx) e Meetily (captura e anticlipping). Ambos MIT: pode copiar código, mantendo o aviso de licença.
 - Passe `-l pt` ao Whisper. Não deixe ele detectar o idioma.
 - Use o prompt inicial do Whisper com os nomes da rodada de apresentação e os termos do projeto: isso melhora a grafia.

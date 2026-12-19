@@ -30,6 +30,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0024](0024-sqlite-embutido-do-node.md) | SQLite embutido do Node (`node:sqlite`) no lugar do better-sqlite3 | aceita |
 | [0025](0025-opencode-serve-e-clis-instalados.md) | OpenCode pelo `opencode serve` e os SDKs usando os CLIs instalados (corrige a 0006) | aceita |
 | [0026](0026-passada-final-parakeet.md) | Passada final com o Parakeet via sherpa-onnx, num processo isolado (substitui em parte a 0009) | aceita |
+| [0027](0027-perfil-da-maquina.md) | Perfil da máquina para dividir a CPU na passada final | aceita |
 
 ## Modelo
 

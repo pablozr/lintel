@@ -1,6 +1,7 @@
 import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
+import type { MachineInfo } from '../domain/machine';
 import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
 
 /** Uma trilha WAV sendo gravada. O cabeçalho é atualizado a cada pedaço: uma queda perde só o último. */
@@ -85,7 +86,7 @@ export interface Transcriber {
   transcribe(
     wavPath: string,
     window: Span,
-    options: { model: string; prompt?: string; speech?: Span[] },
+    options: { model: string; prompt?: string; speech?: Span[]; threads?: number },
     signal: AbortSignal,
   ): Promise<Word[]>;
   /** Quanto o modelo leva para transcrever o trecho, em ms de processamento, sem contar a carga do modelo. */
@@ -116,6 +117,8 @@ export interface DiarizeOptions {
   speech: Span[];
   /** Passa a redução de ruído antes de separar, quando ligada nas configurações. */
   denoise?: boolean;
+  /** Do plano de trabalho da máquina (ADR-0027). */
+  threads?: number;
 }
 
 /**
@@ -206,6 +209,8 @@ export interface MeetingsDeps {
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };
   /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
   denoise(): boolean;
+  /** Núcleos, memória, bateria e placas de vídeo, lidos na hora de rodar a passada final (ADR-0027). */
+  machine(): Promise<MachineInfo>;
   /** Notificação do Windows, para quando a transcrição termina com o app em segundo plano. */
   notify(title: string, body: string): void;
 }

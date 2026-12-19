@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { benchmarkSample, FINAL_MODEL } from '../domain/benchmark';
+import { planWork } from '../domain/machine';
 import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import type { Span } from '../domain/span';
@@ -128,6 +129,9 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       ctx.save({ ...checkpoint, stage: 'trechos' }, 0);
     }
 
+    // Quantas threads cada etapa usa, e se a diarização corre ao lado ou espera (ADR-0027).
+    const work = planWork(await deps.machine(), deps.benchmark.get());
+
     // O microfone que espera o eco fica por último, para a diarização da outra trilha não esperar.
     const micLate = micJoined !== null;
     const pending = diarizedTracks(meta.mode, micLate ? [...tracksOf(windows), 'mic'] : tracksOf(windows))
@@ -135,11 +139,16 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       .sort((a, b) => Number(micLate && a === 'mic') - Number(micLate && b === 'mic'));
     const speechOf = (track: Track) => windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
     const readyOf = (track: Track) => (track === 'mic' ? micJoined : null);
-    const separating = separateSpeakers(deps, input, meta, pending, readyOf, speechOf, pathOf, denoise, signal, (track, turns) => {
-      checkpoint = { ...checkpoint, speakers: { ...checkpoint.speakers, [track]: turns } };
-      ctx.save(checkpoint, done / total());
-    }).catch(fail);
-    separating.catch(() => {});
+    const separate = () => {
+      const running = separateSpeakers(deps, input, meta, pending, readyOf, speechOf, pathOf, { denoise, threads: work.diarizeThreads }, signal, (track, turns) => {
+        checkpoint = { ...checkpoint, speakers: { ...checkpoint.speakers, [track]: turns } };
+        ctx.save(checkpoint, done / total());
+      }).catch(fail);
+      running.catch(() => {});
+      return running;
+    };
+    // Na máquina fraca, a diarização só começa quando a transcrição termina.
+    const separating = work.parallel ? separate() : null;
 
     for (let i = checkpoint.words.length; ; i++) {
       if (i >= windows.length && micJoined) {
@@ -150,7 +159,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       if (!window) break;
       waitingEcho = false;
       const words = await deps.transcriber
-        .transcribe(trackPath(window), window, { model, speech: window.speech ?? [] }, signal)
+        .transcribe(trackPath(window), window, { model, speech: window.speech ?? [], threads: work.transcribeThreads }, signal)
         .catch(fail);
       done += window.endMs - window.startMs;
       checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
@@ -158,7 +167,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     }
     // A transcrição terminou antes: o que falta é só a separação de falantes.
     if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);
-    await separating;
+    await (separating ?? separate());
 
     const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
     await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
@@ -188,7 +197,7 @@ async function separateSpeakers(
   readyOf: (track: Track) => Promise<void> | null,
   speechOf: (track: Track) => Span[],
   pathOf: (track: Track) => string,
-  denoise: boolean,
+  options: { denoise: boolean; threads: number },
   signal: AbortSignal,
   onDone: (track: Track, turns: SpeakerTurn[]) => void,
 ): Promise<void> {
@@ -200,7 +209,7 @@ async function separateSpeakers(
     // O microfone saiu do eco sem fala: não há quem separar.
     if (speech.length === 0) continue;
     const speakers = meta.speakers?.[track];
-    const result = renumberSpeakers(await deps.diarizer.diarize(pathOf(track), { speech, denoise, ...(speakers ? { speakers } : {}) }, signal));
+    const result = renumberSpeakers(await deps.diarizer.diarize(pathOf(track), { speech, ...options, ...(speakers ? { speakers } : {}) }, signal));
     // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).
     const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({
       speaker: speakerId(track, Number(n)),
