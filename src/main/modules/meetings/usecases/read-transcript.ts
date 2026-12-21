@@ -36,7 +36,7 @@ function suggestNames(deps: MeetingsDeps, key: string, transcript: Transcript): 
   const voices = deps.voices.voices().filter((v) => !named.some((n) => sameName(n, v.name)));
   const clusters = deps.voices.clusters(key).filter((c) => open.some((s) => s.id === c.speaker));
   const matches = matchClusters(
-    clusters.map((c) => ({ id: c.speaker, channel: c.channel, centroid: c.centroid })),
+    clusters.map((c) => ({ id: c.speaker, channel: c.channel, model: c.model, centroid: c.centroid })),
     voices,
   );
   const intro = introNames(transcript.segments);

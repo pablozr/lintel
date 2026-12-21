@@ -160,15 +160,19 @@ export function blendCentroid(saved: readonly number[], count: number, next: rea
 }
 
 /**
- * Limiares da similaridade cosseno (ADR-0015). Provisórios: os de verdade saem do conjunto de
- * calibração (`evals/vozes/`). Com o ERes2Net, vozes diferentes ficaram entre 0,2 e 0,3.
+ * Limiares da similaridade cosseno para o TitaNet (ADR-0015, ADR-0028). Em 13 vozes do AMI a mesma
+ * pessoa deu 0,79 a 0,95 e pessoas diferentes até 0,51. No Certas Palavras (poucos segundos de fita por pessoa)
+ * o alto em 0,8 deixou 2 nomes errados em 3.456 pares, contra 8 com 0,75: na dúvida o app pergunta.
+ * O conjunto de calibração dos colegas (`evals/vozes/`) ainda pode mudar os dois.
  */
-export const VOICE_THRESHOLDS = { high: 0.75, doubt: 0.55 } as const;
+export const VOICE_THRESHOLDS = { high: 0.8, doubt: 0.55 } as const;
 
 export interface SavedVoice {
   id: string;
   name: string;
   channel: VoiceChannel;
+  /** O modelo de embedding do centroide: vetores de modelos diferentes não se comparam (ADR-0028). */
+  model: string;
   centroid: number[];
 }
 
@@ -179,16 +183,17 @@ export interface VoiceMatch {
   sure: boolean;
 }
 
-/** A voz salva mais parecida no mesmo canal, se passar da faixa de dúvida. Abaixo dela, é pessoa nova. */
+/** A voz salva mais parecida no mesmo canal e modelo, se passar da faixa de dúvida. Abaixo dela, é pessoa nova. */
 export function matchVoice(
   centroid: readonly number[],
   channel: VoiceChannel,
+  model: string,
   voices: readonly SavedVoice[],
   thresholds: { high: number; doubt: number } = VOICE_THRESHOLDS,
 ): VoiceMatch | null {
   let best: VoiceMatch | null = null;
   for (const voice of voices) {
-    if (voice.channel !== channel) continue;
+    if (voice.channel !== channel || voice.model !== model) continue;
     const score = cosine(centroid, voice.centroid);
     if (score >= thresholds.doubt && (!best || score > best.score)) best = { voice, score, sure: score >= thresholds.high };
   }
@@ -200,13 +205,13 @@ export function matchVoice(
  * os pares de maior similaridade escolhem primeiro.
  */
 export function matchClusters(
-  clusters: readonly { id: string; channel: VoiceChannel; centroid: readonly number[] }[],
+  clusters: readonly { id: string; channel: VoiceChannel; model: string; centroid: readonly number[] }[],
   voices: readonly SavedVoice[],
   thresholds: { high: number; doubt: number } = VOICE_THRESHOLDS,
 ): Map<string, VoiceMatch> {
   const pairs = clusters.flatMap((cluster) =>
     voices
-      .filter((v) => v.channel === cluster.channel)
+      .filter((v) => v.channel === cluster.channel && v.model === cluster.model)
       .map((voice) => ({ cluster: cluster.id, voice, score: cosine(cluster.centroid, voice.centroid) }))
       .filter((p) => p.score >= thresholds.doubt),
   );

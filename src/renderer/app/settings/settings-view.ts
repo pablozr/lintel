@@ -104,7 +104,9 @@ const MODE_LABEL = {
             <span class="ui">{{ v.name }}</span>
             <span class="caption">
               {{ channelLabel[v.channel] }} · {{ v.meetings === 1 ? '1 reunião' : v.meetings + ' reuniões' }} · atualizada em
-              {{ formatDate(v.updatedAt) }}
+              {{ formatDate(v.updatedAt) }}@if (v.outdated) {
+                · modelo de voz antigo: dê o nome de novo numa reunião
+              }
             </span>
           </div>
           <button

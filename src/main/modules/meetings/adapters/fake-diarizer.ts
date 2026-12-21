@@ -2,6 +2,8 @@ import type { Diarization } from '../domain/speakers';
 import type { DiarizeOptions, Diarizer } from '../ports';
 
 export interface FakeDiarizerOptions {
+  /** O `Diarizer.model`. Padrão: `falso`. */
+  model?: string;
   /** Quantas pessoas se revezam quando a reunião não diz. Padrão: 2. */
   speakers?: number;
   /** O centroide de cada falante. Padrão: um vetor de uma coordenada só por falante, todos distantes. */
@@ -12,8 +14,11 @@ export interface FakeDiarizerOptions {
 export class FakeDiarizer implements Diarizer {
   /** As trilhas diarizadas, na ordem, e o que cada chamada recebeu. */
   readonly calls: { wavPath: string; options: DiarizeOptions }[] = [];
+  readonly model: string;
 
-  constructor(private readonly options: FakeDiarizerOptions = {}) {}
+  constructor(private readonly options: FakeDiarizerOptions = {}) {
+    this.model = options.model ?? 'falso';
+  }
 
   async prepare(_options: { denoise: boolean }, _onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();

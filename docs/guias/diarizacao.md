@@ -80,7 +80,7 @@ Saída: pedaços curtos de "uma voz contínua" (ex.: 00:12,3–00:15,8).
 - trechos da **mesma pessoa** gerem vetores **próximos**;
 - trechos de **pessoas diferentes** gerem vetores **distantes**.
 
-Nomes que você vai ver: *x-vector* e *d-vector* (gerações antigas), **ECAPA-TDNN**, **NeMo TitaNet** e **3D-Speaker (ERes2Net / CAM++)**. O sherpa-onnx aceita vários, e o eval decide qual vai para o Lintel.
+Nomes que você vai ver: *x-vector* e *d-vector* (gerações antigas), **ECAPA-TDNN**, **NeMo TitaNet** e **3D-Speaker (ERes2Net / CAM++)**. O sherpa-onnx aceita vários. O Lintel usa o TitaNet small, que no Certas Palavras (pt-BR) errou menos e rodou três vezes mais rápido que o ERes2Net (ADR-0028).
 
 Cada pedaço da segmentação vira um embedding.
 
@@ -118,7 +118,7 @@ import sherpa from 'sherpa-onnx-node';
 
 const sd = new sherpa.OfflineSpeakerDiarization({
   segmentation: { pyannote: { model: 'segmentation-3.0.onnx' } },
-  embedding:   { model: '3dspeaker_eres2net.onnx' },
+  embedding:   { model: 'nemo_en_titanet_small.onnx' },
   clustering:  { numClusters: falantesConhecidos ?? -1, threshold: 0.9 },
   minDurationOn: 0.3, minDurationOff: 0.5,
 });
@@ -180,7 +180,7 @@ reunioes/2026-12-10-kickoff/
 ```json
 {
   "versao": 1,
-  "modelo": { "whisper": "large-v3-turbo-q8_0", "embedding": "3dspeaker_eres2net" },
+  "modelo": { "whisper": "large-v3-turbo-q8_0", "embedding": "nemo_en_titanet_small" },
   "falantes": { "mic:0": "Pablo", "sistema:0": "Ana", "sistema:1": "Bruno" },
   "falas": [
     { "inicio": 11.8, "fim": 15.2, "falante": "sistema:1", "trilha": "sistema",

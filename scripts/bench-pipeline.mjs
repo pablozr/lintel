@@ -14,7 +14,7 @@
 //   --detalhe            mede também os custos fixos (processo, carga de modelo, diarização por dentro)
 //   --so-falantes <json> retoma do checkpoint final de outra rodada (--saida) sem os falantes: só a
 //                        diarização roda de novo, sobre as mesmas palavras
-//   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do ERes2Net
+//   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do TitaNet
 //   --threads <T>/<D>    troca as threads do plano da máquina (transcrição/diarização), para comparar planos
 // O relatório traz também a folga do PC: um processo de prioridade normal (este, o do Node) mede o
 // atraso de um timer de 10 ms e quanto uma conta fixa demora, antes e durante a passada.
@@ -372,7 +372,7 @@ async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
           wavPath: path,
           packed: p.packSpans(speech),
           segmentationModel: join(config.modelsDir, 'pyannote-segmentation-3.0.onnx'),
-          embeddingModel: join(config.modelsDir, config.embedding ?? '3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx'),
+          embeddingModel: join(config.modelsDir, config.embedding ?? 'nemo_en_titanet_small.onnx'),
           threads: Number(process.env.BENCH_DIARIZE_THREADS ?? Math.max(1, Math.min(4, availableParallelism() - 1))),
         }),
       );

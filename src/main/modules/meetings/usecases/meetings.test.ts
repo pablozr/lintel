@@ -721,6 +721,29 @@ describe('falantes', () => {
     expect(listVoices(deps)).toHaveLength(1);
   });
 
+  it('a voz salva com outro modelo de embedding não é sugerida, e dar o nome de novo troca por ela (ADR-0028)', async () => {
+    const first = await meetingAt(14);
+    await transcribeLatest();
+    await nameSpeakers(deps, { projectId: 'p', meetingId: first, names: { 'sistema:0': 'Ana' } });
+    expect(listVoices(deps)[0]).toMatchObject({ name: 'Ana', outdated: false });
+
+    // A mesma voz, tirada por outro modelo: o vetor não se compara com o salvo.
+    deps.diarizer = diarizer = new FakeDiarizer({ model: 'outro' });
+    expect(listVoices(deps)[0]?.outdated).toBe(true);
+    const second = await meetingAt(15);
+    await transcribeLatest();
+    const { speakers } = await readTranscript(deps, 'p', second);
+    expect(speakers[1]?.suggestion).toBeNull();
+    await nameSpeakers(deps, { projectId: 'p', meetingId: second, names: { 'sistema:0': 'Ana' } });
+    expect(voices.voices()).toMatchObject([{ name: 'Ana', model: 'outro', meetings: 1 }]);
+    expect(listVoices(deps)[0]?.outdated).toBe(false);
+
+    // Um nome dado na reunião de antes da troca não devolve a voz ao modelo antigo.
+    await nameSpeakers(deps, { projectId: 'p', meetingId: first, names: { 'sistema:0': '' } });
+    await nameSpeakers(deps, { projectId: 'p', meetingId: first, names: { 'sistema:0': 'Ana' } });
+    expect(voices.voices()).toMatchObject([{ name: 'Ana', model: 'outro', meetings: 1 }]);
+  });
+
   it('na híbrida separa as duas trilhas, e uma queda na segunda retoma sem refazer o Whisper nem a primeira', async () => {
     const meeting = await startRecording(deps, { projectId: 'p', mode: 'hibrida', headphones: true, micLabel: 'Mesa' });
     for (let i = 0; i < 3; i++)

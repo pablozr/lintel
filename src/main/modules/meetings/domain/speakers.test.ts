@@ -87,23 +87,26 @@ describe('numeração e vozes salvas', () => {
     id,
     name,
     channel,
+    model: 'm',
     centroid,
   });
 
   it('acima do limiar alto o nome é certo, na faixa de dúvida é pergunta, abaixo dela é pessoa nova', () => {
     const ana = voice('1', 'Ana', [1, 0]);
-    expect(matchVoice([1, 0.1], 'sistema', [ana])?.sure).toBe(true);
-    expect(matchVoice([1, 1.2], 'sistema', [ana])).toMatchObject({ sure: false });
-    expect(matchVoice([0.2, 1], 'sistema', [ana])).toBeNull();
+    expect(matchVoice([1, 0.1], 'sistema', 'm', [ana])?.sure).toBe(true);
+    expect(matchVoice([1, 1.2], 'sistema', 'm', [ana])).toMatchObject({ sure: false });
+    expect(matchVoice([0.2, 1], 'sistema', 'm', [ana])).toBeNull();
     // A voz do microfone de mesa não serve para a chamada (ADR-0019).
-    expect(matchVoice([1, 0], 'sistema', [voice('2', 'Ana', [1, 0], 'microfone')])).toBeNull();
+    expect(matchVoice([1, 0], 'sistema', 'm', [voice('2', 'Ana', [1, 0], 'microfone')])).toBeNull();
+    // Nem a de outro modelo de embedding: os vetores não se comparam (ADR-0028).
+    expect(matchVoice([1, 0], 'sistema', 'outro', [ana])).toBeNull();
   });
 
   it('a mesma pessoa não vai para dois falantes: o par mais parecido escolhe primeiro', () => {
     const matches = matchClusters(
       [
-        { id: 'sistema:0', channel: 'sistema', centroid: [1, 0.3] },
-        { id: 'sistema:1', channel: 'sistema', centroid: [1, 0] },
+        { id: 'sistema:0', channel: 'sistema', model: 'm', centroid: [1, 0.3] },
+        { id: 'sistema:1', channel: 'sistema', model: 'm', centroid: [1, 0] },
       ],
       [voice('1', 'Ana', [1, 0]), voice('2', 'Bruno', [0, 1])],
     );

@@ -28,12 +28,18 @@ export const voiceMigrations: string[] = [
     PRIMARY KEY (meeting, speaker)
   );
   `,
+  // ADR-0028: o modelo de embedding de cada centroide. O que já existia veio do ERes2Net.
+  `
+  ALTER TABLE voices ADD COLUMN model TEXT NOT NULL DEFAULT '3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k';
+  ALTER TABLE clusters ADD COLUMN model TEXT NOT NULL DEFAULT '3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k';
+  `,
 ];
 
 interface VoiceRow {
   id: string;
   name: string;
   channel: VoiceChannel;
+  model: string;
   centroid: Uint8Array;
   meetings: number;
   updated_at: string;
@@ -42,6 +48,7 @@ interface VoiceRow {
 interface ClusterRow {
   speaker: string;
   channel: VoiceChannel;
+  model: string;
   centroid: Uint8Array;
 }
 
@@ -63,11 +70,11 @@ export class SqliteVoiceStore implements VoiceStore {
   }
 
   saveClusters(meeting: string, clusters: readonly SpeakerCluster[]): void {
-    const insert = this.db.prepare('INSERT INTO clusters (meeting, speaker, channel, centroid) VALUES (?, ?, ?, ?)');
+    const insert = this.db.prepare('INSERT INTO clusters (meeting, speaker, channel, model, centroid) VALUES (?, ?, ?, ?, ?)');
     this.db.exec('BEGIN');
     try {
       this.db.prepare('DELETE FROM clusters WHERE meeting = ?').run(meeting);
-      for (const c of clusters) insert.run(meeting, c.speaker, c.channel, toBlob(c.centroid));
+      for (const c of clusters) insert.run(meeting, c.speaker, c.channel, c.model, toBlob(c.centroid));
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');
@@ -77,33 +84,34 @@ export class SqliteVoiceStore implements VoiceStore {
 
   clusters(meeting: string): SpeakerCluster[] {
     const rows = this.db
-      .prepare('SELECT speaker, channel, centroid FROM clusters WHERE meeting = ? ORDER BY rowid')
+      .prepare('SELECT speaker, channel, model, centroid FROM clusters WHERE meeting = ? ORDER BY rowid')
       .all(meeting) as unknown as ClusterRow[];
-    return rows.map((r) => ({ speaker: r.speaker, channel: r.channel, centroid: fromBlob(r.centroid) }));
+    return rows.map((r) => ({ speaker: r.speaker, channel: r.channel, model: r.model, centroid: fromBlob(r.centroid) }));
   }
 
   voices(): StoredVoice[] {
     const rows = this.db
-      .prepare('SELECT id, name, channel, centroid, meetings, updated_at FROM voices ORDER BY name_key, channel')
+      .prepare('SELECT id, name, channel, model, centroid, meetings, updated_at FROM voices ORDER BY name_key, channel')
       .all() as unknown as VoiceRow[];
     return rows.map((r) => ({
       id: r.id,
       name: r.name,
       channel: r.channel,
+      model: r.model,
       centroid: fromBlob(r.centroid),
       meetings: r.meetings,
       updatedAt: r.updated_at,
     }));
   }
 
-  saveVoice(voice: { name: string; channel: VoiceChannel; centroid: number[]; meetings: number; updatedAt: string }): void {
+  saveVoice(voice: { name: string; channel: VoiceChannel; model: string; centroid: number[]; meetings: number; updatedAt: string }): void {
     this.db
       .prepare(
-        `INSERT INTO voices (id, name, name_key, channel, centroid, meetings, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO voices (id, name, name_key, channel, model, centroid, meetings, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (name_key, channel) DO UPDATE SET
-           name = excluded.name, centroid = excluded.centroid, meetings = excluded.meetings, updated_at = excluded.updated_at`,
+           name = excluded.name, model = excluded.model, centroid = excluded.centroid, meetings = excluded.meetings, updated_at = excluded.updated_at`,
       )
-      .run(randomUUID(), voice.name, nameKey(voice.name), voice.channel, toBlob(voice.centroid), voice.meetings, voice.updatedAt);
+      .run(randomUUID(), voice.name, nameKey(voice.name), voice.channel, voice.model, toBlob(voice.centroid), voice.meetings, voice.updatedAt);
   }
 
   deleteVoice(id: string): void {

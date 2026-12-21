@@ -214,6 +214,7 @@ async function separateSpeakers(
     const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({
       speaker: speakerId(track, Number(n)),
       channel: channelOf(track),
+      model: deps.diarizer.model,
       centroid,
     }));
     const others = deps.voices.clusters(key).filter((c) => !c.speaker.startsWith(`${track}:`));

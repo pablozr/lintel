@@ -126,6 +126,8 @@ export interface DiarizeOptions {
  * adapter novo: o caso de uso só vê os turnos e os centroides.
  */
 export interface Diarizer {
+  /** O modelo de embedding: um centroide só se compara com outro do mesmo modelo (ADR-0028). */
+  readonly model: string;
   /** Baixa o que falta dos modelos, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
   /** Os turnos de cada falante, com o relógio da trilha, e o centroide de cada um. */
@@ -137,6 +139,8 @@ export interface SpeakerCluster {
   /** O id na transcrição, como `sistema:1`. */
   speaker: string;
   channel: VoiceChannel;
+  /** O `Diarizer.model` que tirou o centroide. */
+  model: string;
   centroid: number[];
 }
 
@@ -157,7 +161,7 @@ export interface VoiceStore {
   clusters(meeting: string): SpeakerCluster[];
   voices(): StoredVoice[];
   /** Cria a voz da pessoa no canal, ou troca o centroide da que já existe (mesmo nome, sem caixa). */
-  saveVoice(voice: { name: string; channel: VoiceChannel; centroid: number[]; meetings: number; updatedAt: string }): void;
+  saveVoice(voice: { name: string; channel: VoiceChannel; model: string; centroid: number[]; meetings: number; updatedAt: string }): void;
   deleteVoice(id: string): void;
 }
 

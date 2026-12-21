@@ -187,6 +187,8 @@ export interface SavedVoiceInfo {
   /** Em quantas reuniões a voz foi confirmada acima do limiar alto. */
   meetings: number;
   updatedAt: string;
+  /** Salva com um modelo de voz antigo: não é sugerida até a pessoa ganhar nome de novo numa reunião (ADR-0028). */
+  outdated: boolean;
 }
 
 export interface MeetingNote {

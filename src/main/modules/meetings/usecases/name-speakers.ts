@@ -10,7 +10,9 @@ import { readTranscript } from './read-transcript';
  * Dá nome aos falantes da diarização: reescreve a transcrição com os nomes e faz o commit. A voz
  * de quem ganhou nome vai para o `vozes.sqlite` (ADR-0015): pessoa nova no canal, a voz é salva;
  * pessoa conhecida, o centroide só se mexe se a voz passou do limiar alto, para um nome errado
- * na faixa de dúvida não estragar a voz salva (ADR-0019).
+ * na faixa de dúvida não estragar a voz salva (ADR-0019). Voz salva e cluster de modelos de embedding
+ * diferentes não se comparam: a voz é trocada se o cluster é do modelo atual, e fica como está se é
+ * de uma reunião transcrita antes da troca (ADR-0028).
  */
 export async function nameSpeakers(deps: MeetingsDeps, input: NameSpeakersInput): Promise<MeetingTranscript> {
   assertMeetingId(input.meetingId);
@@ -37,11 +39,12 @@ export async function nameSpeakers(deps: MeetingsDeps, input: NameSpeakersInput)
     const cluster = clusters.find((c) => c.speaker === id);
     if (!cluster) continue;
     const saved = deps.voices.voices().find((v) => v.channel === cluster.channel && sameName(v.name, name));
-    if (!saved) {
-      deps.voices.saveVoice({ name, channel: cluster.channel, centroid: cluster.centroid, meetings: 1, updatedAt: now });
+    if (saved && saved.model !== cluster.model && cluster.model !== deps.diarizer.model) continue;
+    if (!saved || saved.model !== cluster.model) {
+      deps.voices.saveVoice({ name, channel: cluster.channel, model: cluster.model, centroid: cluster.centroid, meetings: 1, updatedAt: now });
     } else if (cosine(cluster.centroid, saved.centroid) >= VOICE_THRESHOLDS.high) {
       const centroid = blendCentroid(saved.centroid, saved.meetings, cluster.centroid);
-      deps.voices.saveVoice({ name: saved.name, channel: saved.channel, centroid, meetings: saved.meetings + 1, updatedAt: now });
+      deps.voices.saveVoice({ name: saved.name, channel: saved.channel, model: saved.model, centroid, meetings: saved.meetings + 1, updatedAt: now });
     }
   }
 
