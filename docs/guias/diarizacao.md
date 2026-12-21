@@ -99,7 +99,7 @@ Com dezenas ou centenas de embeddings, é preciso juntar os que são da mesma pe
 2. junta os dois grupos mais próximos;
 3. repete até que
    - restem **N grupos**, se você informou o número de falantes (`numClusters`), ou
-   - os grupos mais próximos fiquem **mais distantes que o limiar** (`threshold`, padrão ~0,5).
+   - os grupos mais próximos fiquem **mais distantes que o limiar** (`threshold`; o padrão do sherpa-onnx é 0,5, mas o Lintel usa 0,9, medido no AMI: com 0,5 uma reunião real de 4 pessoas vira dezenas de falantes).
 
 Cada grupo final é um **falante**. Informar N quando se sabe (rodada de apresentação, `meta.yaml` da reunião) é a forma mais barata de melhorar o resultado: elimina o erro mais comum, que é dividir uma pessoa em duas ou fundir duas em uma.
 
@@ -119,7 +119,7 @@ import sherpa from 'sherpa-onnx-node';
 const sd = new sherpa.OfflineSpeakerDiarization({
   segmentation: { pyannote: { model: 'segmentation-3.0.onnx' } },
   embedding:   { model: '3dspeaker_eres2net.onnx' },
-  clustering:  { numClusters: falantesConhecidos ?? -1, threshold: 0.5 },
+  clustering:  { numClusters: falantesConhecidos ?? -1, threshold: 0.9 },
   minDurationOn: 0.3, minDurationOff: 0.5,
 });
 const segmentos = sd.process(amostras16k); // [{ start, end, speaker }]

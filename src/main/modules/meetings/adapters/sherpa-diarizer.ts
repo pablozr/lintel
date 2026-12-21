@@ -30,8 +30,13 @@ const DENOISER: ModelFile = {
   url: 'https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx',
 };
 
-/** O limiar de distância do clustering quando não se sabe quantas pessoas falam (guia de diarização). */
-const CLUSTER_THRESHOLD = 0.5;
+/**
+ * O limiar de distância do clustering quando não se sabe quantas pessoas falam (guia de diarização).
+ * Medido no AMI (5 reuniões reais de 4 pessoas, 10 min cada): com 0,5 cada reunião virava de 16 a 45
+ * falantes e o DER ia a 61%; com 0,9 saem de 3 a 6 e o DER fica em 20%, o mesmo de quando se informa o
+ * número de pessoas. 0,8 e 1,0 já pioram: 36% e 21%.
+ */
+const CLUSTER_THRESHOLD = 0.9;
 
 /**
  * A diarização do sherpa-onnx num `utilityProcess` de prioridade baixa (ADR-0015): o addon nativo

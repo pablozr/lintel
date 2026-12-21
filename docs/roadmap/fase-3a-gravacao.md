@@ -58,6 +58,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - Vulkan: o build do whisper.cpp com Vulkan usa a GPU integrada e costuma acelerar bem. Se não houver binário pronto, compile no CI. Tente o Vulkan primeiro e caia para o build de CPU se ele falhar.
   - Situação em 2026-12-17: o release `b5907` só traz CPU, BLAS e CUDA. Por enquanto vai o de CPU; compilar o Vulkan no CI fica junto do benchmark.
   - Situação em 2026-12-18: a passada final lê a máquina e divide a CPU entre a transcrição e a diarização (ADR-0027). A GPU só é registrada; no 5600G, o plano é 7 threads para a transcrição e 4 para a diarização, em paralelo. Os limiares do notebook fraco ainda precisam de um notebook de verdade.
+- Diarização em reunião real (AMI, 5 reuniões de 4 pessoas, 10 min cada, em 2026-12-21): com o limiar 0,5 do sherpa-onnx cada reunião virava de 16 a 45 falantes (DER 61%). Com 0,9, o DER fica em 20%, o mesmo de quando se informa o número de pessoas. Da fala sobreposta (9% do áudio), o pyannote marca 63%, com 83% de acerto; 59% da fala que fica sem falante está na sobreposição. O TitaNet small dá o mesmo DER na metade do tempo, mas trocar exige migrar as vozes guardadas.
 - Referências abertas com a mesma stack: OpenWhispr (Electron + whisper.cpp + sherpa-onnx) e Meetily (captura e anticlipping). Ambos MIT: pode copiar código, mantendo o aviso de licença.
 - Passe `-l pt` ao Whisper. Não deixe ele detectar o idioma.
 - Use o prompt inicial do Whisper com os nomes da rodada de apresentação e os termos do projeto: isso melhora a grafia.
