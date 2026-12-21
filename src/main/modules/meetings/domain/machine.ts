@@ -4,6 +4,8 @@ import type { WhisperBenchmark } from '../../../../shared/contracts';
 export interface MachineInfo {
   /** Núcleos lógicos. */
   cpus: number;
+  /** Núcleos físicos. Com SMT, dois lógicos dividem um físico e o segundo rende pouco no ONNX. */
+  cores: number;
   memoryGb: number;
   onBattery: boolean;
   /** As placas de vídeo que o Electron vê. Só registradas por enquanto: tudo roda na CPU (ADR-0027). */
@@ -34,12 +36,13 @@ const MAX_TRANSCRIBE_THREADS = 8;
 const MAX_DIARIZE_THREADS = 4;
 
 /**
- * Um núcleo fica sempre para o sistema e o Teams; na bateria, só metade dos núcleos trabalha. Na
- * máquina normal, a diarização leva um terço do que sobra e corre ao lado; na fraca, cada etapa
- * usa tudo, uma depois da outra.
+ * O orçamento conta núcleos físicos: com uma thread por físico, o segundo lógico de cada um fica para
+ * o que a pessoa está usando, e o PC não trava. Um físico fica sempre para o sistema e o Teams; na
+ * bateria, só metade deles trabalha. Na máquina normal, a diarização leva um terço do orçamento e
+ * corre ao lado; na fraca, cada etapa usa tudo, uma depois da outra.
  */
 export function planWork(info: MachineInfo, benchmark: WhisperBenchmark | null): WorkPlan {
-  const budget = Math.max(1, info.onBattery ? Math.floor(info.cpus / 2) : info.cpus - 1);
+  const budget = Math.max(1, info.onBattery ? Math.floor(info.cores / 2) : info.cores - 1);
   const small = benchmark?.rtf['small'];
   const weak = info.cpus <= WEAK_CPUS || info.memoryGb < WEAK_MEMORY_GB || (small !== undefined && small > WEAK_SMALL_RTF);
   if (weak || budget < 3) {

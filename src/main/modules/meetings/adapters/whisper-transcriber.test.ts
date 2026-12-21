@@ -82,7 +82,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
         transcriber: new WhisperTranscriber(bin, models!),
         notify: () => undefined,
         benchmark: { get: () => ({ model: 'small', live: false, rtf: {}, measuredAt: '' }) },
-        machine: async () => ({ cpus: 8, memoryGb: 16, onBattery: false, gpus: [] }),
+        machine: async () => ({ cpus: 8, cores: 8, memoryGb: 16, onBattery: false, gpus: [] }),
       } as unknown as MeetingsDeps;
       const saves: number[] = [];
       await transcribeMeeting(

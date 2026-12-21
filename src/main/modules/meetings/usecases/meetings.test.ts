@@ -59,7 +59,7 @@ beforeEach(() => {
   notices = [];
   benchmark = { model: 'small', live: false, rtf: { small: 0.2 }, measuredAt: '2026-12-17T14:00:00.000Z' };
   denoise = false;
-  machine = { cpus: 8, memoryGb: 16, onBattery: false, gpus: [] };
+  machine = { cpus: 8, cores: 8, memoryGb: 16, onBattery: false, gpus: [] };
   deps = {
     files: new FsMeetingFiles(),
     git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
@@ -609,7 +609,7 @@ describe('falantes', () => {
     expect(transcriber.calls.map((c) => c.threads)).toEqual(transcriber.calls.map(() => 5));
     expect(diarizer.calls.map((c) => c.options.threads)).toEqual([2]);
 
-    machine = { cpus: 4, memoryGb: 8, onBattery: false, gpus: [] };
+    machine = { cpus: 4, cores: 4, memoryGb: 8, onBattery: false, gpus: [] };
     deps.transcriber = transcriber = twoOnCall(true);
     diarizer.calls.length = 0;
     await recordOnline();

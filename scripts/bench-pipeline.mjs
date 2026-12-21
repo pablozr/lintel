@@ -15,6 +15,9 @@
 //   --so-falantes <json> retoma do checkpoint final de outra rodada (--saida) sem os falantes: só a
 //                        diarização roda de novo, sobre as mesmas palavras
 //   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do ERes2Net
+//   --threads <T>/<D>    troca as threads do plano da máquina (transcrição/diarização), para comparar planos
+// O relatório traz também a folga do PC: um processo de prioridade normal (este, o do Node) mede o
+// atraso de um timer de 10 ms e quanto uma conta fixa demora, antes e durante a passada.
 // Precisa de `npm run fetch:whisper` antes. Apaga a transcrição e o mic-sem-eco.wav da reunião antes de rodar.
 import { spawn } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -43,6 +46,7 @@ async function nodeMain() {
     detail: args.includes('--detalhe'),
     speakersOnly: flag('--so-falantes'),
     embedding: flag('--embedding'),
+    threads: flag('--threads'),
   };
   const [projectDir, meetingId] = args.filter((a) => !a.startsWith('--'));
   if (!projectDir || !meetingId) {
@@ -59,6 +63,11 @@ async function nodeMain() {
   const electron = (await import('electron')).default;
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
+  // 5 s parado antes, como referência do que este PC já sofre com os outros programas abertos.
+  const before = responsiveness();
+  await new Promise((r) => setTimeout(r, 5_000));
+  const idle = before.stop();
+  const during = responsiveness();
   const output = await new Promise((done, fail) => {
     const child = spawn(electron, [join(root, 'scripts', 'bench-pipeline.mjs'), '--config', configPath], { env, cwd: root });
     let stdout = '';
@@ -75,6 +84,7 @@ async function nodeMain() {
     });
   });
 
+  output.responsiveness = { idle, during: during.stop() };
   const dir = join(config.projectDir, 'reunioes', meetingId);
   const transcript = JSON.parse(readFileSync(join(dir, 'transcricao.json'), 'utf8'));
   if (config.truth) output.quality = quality(transcript, JSON.parse(readFileSync(config.truth, 'utf8')), output.mode);
@@ -84,6 +94,46 @@ async function nodeMain() {
     writeFileSync(config.out, JSON.stringify(output, null, 2));
     copyFileSync(join(dir, 'transcricao.json'), config.out.replace(/\.json$/, '.transcricao.json'));
   }
+}
+
+/**
+ * A folga do PC para quem está usando: a cada 10 ms, o atraso do timer (o que trava a interface) e,
+ * a cada 100 ms, o tempo de uma conta fixa (o que fica lento quando o núcleo está dividido).
+ */
+function responsiveness() {
+  const lags = [];
+  const works = [];
+  let last = performance.now();
+  let tick = 0;
+  let stopped = false;
+  const loop = () => {
+    if (stopped) return;
+    const now = performance.now();
+    lags.push(now - last - 10);
+    if (++tick % 10 === 0) {
+      const t0 = performance.now();
+      let x = 0;
+      for (let i = 0; i < 300_000; i++) x += Math.sqrt(i) * Math.sin(i);
+      if (x === 42) console.log(x);
+      works.push(performance.now() - t0);
+    }
+    last = performance.now();
+    setTimeout(loop, 10);
+  };
+  setTimeout(loop, 10);
+  const pct = (list, p) => {
+    const sorted = [...list].sort((a, b) => a - b);
+    return sorted.length ? Number(sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))].toFixed(1)) : 0;
+  };
+  return {
+    stop() {
+      stopped = true;
+      return {
+        lagMs: { p50: pct(lags, 50), p95: pct(lags, 95), p99: pct(lags, 99), max: pct(lags, 100), over50: lags.filter((l) => l > 50).length },
+        workMs: { p50: pct(works, 50), p95: pct(works, 95) },
+      };
+    },
+  };
 }
 
 async function buildBundles() {
@@ -171,6 +221,7 @@ async function runPipeline(config, utilityProcess) {
   const echo = new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
   const files = new FsMeetingFiles();
   let plan = null;
+  const forced = config.threads ? config.threads.split('/').map(Number) : null;
   // Cada port medido por fora, sem mexer no adapter: o que o caso de uso chama é o que conta.
   const deps = {
     git: { commit: () => timed('montagem', { what: 'commit' }, async () => {}) },
@@ -182,7 +233,7 @@ async function runPipeline(config, utilityProcess) {
     // A máquina de verdade, como no app: o plano de trabalho sai no relatório.
     machine: async () => {
       const info = await readMachine();
-      plan = { info, ...planWork(info, null) };
+      plan = { info, ...planWork(info, null), ...(forced ? { transcribeThreads: forced[0], diarizeThreads: forced[1], forced: true } : {}) };
       return info;
     },
     transcriber: {
@@ -190,7 +241,7 @@ async function runPipeline(config, utilityProcess) {
       speech: (path, signal) => timed('vad', { track: trackOf(path) }, () => whisper.speech(path, signal)),
       transcribe: (path, window, options, signal) =>
         timed('whisper', { track: window.track ?? trackOf(path), audioMs: window.endMs - window.startMs }, () =>
-          whisper.transcribe(path, window, options, signal),
+          whisper.transcribe(path, window, forced ? { ...options, threads: forced[0] } : options, signal),
         ),
       measure: (...a) => whisper.measure(...a),
     },
@@ -198,7 +249,7 @@ async function runPipeline(config, utilityProcess) {
       prepare: (...a) => timed('preparo', { what: 'diarizacao' }, () => diarizer.prepare(...a)),
       diarize: (path, options, signal) =>
         timed('diarizacao', { track: trackOf(path), audioMs: options.speech.reduce((s, w) => s + w.endMs - w.startMs, 0) }, () =>
-          diarizer.diarize(path, options, signal),
+          diarizer.diarize(path, forced ? { ...options, threads: forced[1] } : options, signal),
         ),
     },
     echo: { cancel: (input, progress, signal) => timed('eco', {}, () => echo.cancel(input, progress, signal)) },
@@ -487,6 +538,14 @@ function report(r) {
     console.log(`  ${w.track.padEnd(8)} áudio ${s(w.audioMs).padStart(7)}  levou ${s(w.ms).padStart(7)}  fator ${(w.ms / w.audioMs).toFixed(2)}  CPU ${w.cpu}%`);
   for (const d of r.spans.filter((x) => x.phase === 'diarizacao'))
     console.log(`Diarização ${d.track}: fala ${s(d.audioMs)}, levou ${s(d.ms)} (fator ${(d.ms / d.audioMs).toFixed(2)}), CPU ${d.cpu}%`);
+  const plan = r.machine.plan;
+  if (plan) console.log(`\nPlano: ${plan.tier}, ${plan.transcribeThreads} threads na transcrição e ${plan.diarizeThreads} na diarização, ${plan.parallel ? 'em paralelo' : 'uma depois da outra'}${plan.forced ? ' (forçado)' : ''}`);
+  if (r.responsiveness) {
+    const { idle, during } = r.responsiveness;
+    const line = (x) => `timer atrasa p50 ${x.lagMs.p50} ms, p95 ${x.lagMs.p95}, p99 ${x.lagMs.p99}, máx ${x.lagMs.max} (${x.lagMs.over50} acima de 50 ms); conta fixa p50 ${x.workMs.p50} ms, p95 ${x.workMs.p95}`;
+    console.log(`Folga do PC antes:   ${line(idle)}`);
+    console.log(`Folga do PC durante: ${line(during)}`);
+  }
   if (r.detail) console.log('\nCustos fixos:', JSON.stringify(r.detail, null, 2));
   if (r.quality) console.log('\nQualidade:', JSON.stringify(r.quality, null, 2));
   if (r.compared) console.log('\nDiferença de palavras contra a outra rodada (%):', JSON.stringify(r.compared));
