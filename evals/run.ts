@@ -76,6 +76,8 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
     else log(`${caso}: sem gabarito de ${options.stage} no checklist.yaml, fica fora.`);
   }
 
+  const documents = join(options.reports, `${options.date}-${options.stage}`);
+  rmSync(documents, { recursive: true, force: true });
   const cases: CaseResult[] = [];
   for (const agent of options.agents)
     for (const [caso, checklist] of checklists) {
@@ -87,7 +89,10 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
         log(`${agent} · ${caso}: execução ${n} de ${options.vezes}…`);
         const started = Date.now();
         try {
-          const result = await runCase(run, agents, join(options.dataset, caso), checklist, notas);
+          const { document, ...result } = await runCase(run, agents, join(options.dataset, caso), checklist, notas);
+          // O documento fica ao lado do relatório, para conferir as notas do juiz à mão.
+          mkdirSync(documents, { recursive: true });
+          writeFileSync(join(documents, `${agent}-${caso}-${n}.md`), document);
           runs.push({ n, ...result, erro: null, segundos: (Date.now() - started) / 1000 });
         } catch (error) {
           runs.push({ n, score: null, judged: [], erro: error instanceof Error ? error.message : String(error), segundos: (Date.now() - started) / 1000 });
@@ -131,7 +136,7 @@ async function runCase(options: RunOptions, agents: Record<ProviderId, AgentPort
     const items = judgeItems(options.stage, checklist);
     const raw = await judge(options, agents[options.judgeId], join(tmp, 'juiz'), document, items);
     const judged = readVerdicts(raw, items, document);
-    return { score: scoreRun(judged, check), judged };
+    return { score: scoreRun(judged, check), judged, document };
   } finally {
     db.close();
     rmSync(tmp, { recursive: true, force: true });
@@ -229,6 +234,8 @@ async function judge(options: EvalOptions, agent: AgentPort, dir: string, docume
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, JUDGE_FILES.document), document);
   writeFileSync(join(dir, JUDGE_FILES.items), JSON.stringify(items.map(({ id, kind, texto }) => ({ id, tipo: kind, texto })), null, 2));
+  // O Codex recusa trabalhar fora de um repositório git.
+  await new GitRepo(dir).init();
   let text = '';
   const events = agent.run({
     cwd: dir,

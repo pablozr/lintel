@@ -90,7 +90,7 @@ Como uma execução roda (`evals/run.ts`):
 3. O juiz recebe numa pasta só dele o documento (`ata/<id>.md` ou o `requisitos.md` gerado) e os itens do gabarito, sem a transcrição nem a conversa. A skill dele fica em `evals/juiz/SKILL.md`. Cada nota `presente` ou `contradito` precisa de um trecho que é conferido contra o documento: trecho que não está lá vira `ausente`.
 4. A invenção soma os proibidos presentes e as fontes inválidas, conferidas sem juiz: na ata, tempo citado que não começa nenhuma fala; nos requisitos, origem que a checagem do app recusa. O formato dos requisitos é a fração de itens sem nenhum problema na checagem.
 
-O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
+O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O documento de cada execução fica em `evals/reports/AAAA-MM-DD-<etapa>/<agente>-<caso>-<n>.md`, para conferir as notas do juiz à mão. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
 
 O eval de transcrição (WER, falante, DER) ainda não está no `npm run eval`.
 

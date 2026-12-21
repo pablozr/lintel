@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -108,6 +108,7 @@ describe('runEval', () => {
     const report = readFileSync(path, 'utf8');
     expect(report).toContain('| online-2p | 2 | 100% · 100% | 1 · 1 | **não** |');
     expect(report).toContain('- Fonte inválida: `00:07` não é o começo de nenhuma fala da transcrição.');
+    expect(existsSync(join(dir, 'reports', '2026-12-18-ata', 'claude-online-2p-2.md'))).toBe(true);
   });
 
   it('requisitos sem ata-ref: gera a ata antes e mede perguntas e formato', async () => {
