@@ -1,6 +1,6 @@
 ---
 name: ata
-description: Escreve a ata de uma reunião (resumo, decisões, pendências e quem disse o quê) a partir das notas do usuário e da transcrição, citando o tempo de cada fala.
+description: Escreve a ata de uma reunião (resumo, contexto, decisões, pendências e quem disse o quê) a partir das notas do usuário e da transcrição, citando o tempo de cada fala.
 etapas: [ata]
 ---
 
@@ -14,7 +14,7 @@ As reuniões ficam em `reunioes/<id>/`, com o id na forma `2026-12-17-2358` (dat
 
 ## O que ler
 
-- `reunioes/<id>/transcricao.json`: as falas em `segmentos`, cada uma com `inicioMs`, `falante` e `texto`. O nome dado a cada falante está em `falantes`; sem nome, use o rótulo que aparece no `transcricao.md` (por exemplo "Falante 1" ou "Você").
+- `reunioes/<id>/transcricao.json`: as falas em `segmentos`, cada uma com `inicioMs`, `falante` e `texto`. O nome dado a cada falante está em `falantes`; sem nome, use o rótulo que aparece no `transcricao.md` (por exemplo "Falante 1" ou "Você"). Se os outros chamam um falante sem nome pelo nome ("Oi, Ana" respondido por "Você"), use o nome com o rótulo na primeira vez, como "Ana (Você)", e só o nome depois.
 - `reunioes/<id>/transcricao.md`: a mesma transcrição para ler corrido.
 - `reunioes/<id>/notas.md`, se existir: as notas da pessoa, uma por linha, na forma `` - `mm:ss` texto ``. O tempo é quando ela escreveu, não quando falaram.
 
@@ -35,6 +35,10 @@ Escreva `ata/<id>.md` (o mesmo id da reunião). Se ele já existir e o pedido fo
 
 ## Resumo
 Um parágrafo de 3 a 6 frases: o assunto, o que se decidiu e o que ficou para depois.
+
+## Contexto
+- **Participantes:** cada pessoa com o papel ou a área que a reunião deixa claro ("Bruno, do jurídico"). Papel que ninguém disse fica de fora.
+- **Como é hoje:** o processo atual e o problema dele, com os números ditos (volume, tempo perdido, quem faz). `mm:ss`
 
 ## Decisões
 - **D1.** O que foi decidido. Falante `mm:ss`

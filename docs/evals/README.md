@@ -74,6 +74,19 @@ Os limites iniciais são palpites. Ajuste-os depois da primeira rodada e registr
 4. **Três execuções por caso:** o relatório mostra a média e o pior resultado. Uma mudança só é melhor se melhora a média sem piorar o pior caso.
 5. **O juiz não é o avaliado:** use como juiz um agente diferente do que gerou a saída (por exemplo, o Codex julga o Claude) ou, no mínimo, uma sessão nova sem o contexto da geração.
 
+## Sem overfitting
+
+Com 3 casos, é fácil melhorar o número sem melhorar o app: basta ensinar as skills a responder a esses casos. As regras:
+
+1. **Os casos de hoje são de desenvolvimento.** Pode olhar as falhas deles à vontade. Uma melhora neles não prova nada sozinha.
+2. **Reserva lacrada.** Casos de reserva, escritos por quem não mexe nas skills, ficam fora das iterações. Eles rodam só para confirmar uma mudança já pronta, e só o número entra na conversa. Quem lê a falha de um caso de reserva o transforma em caso de desenvolvimento, e alguém escreve outro para o lugar dele.
+3. **Nada do dataset nas skills.** Exemplos de skill usam nomes, empresas e assuntos que não aparecem em nenhum caso. O `evals/lib/vazamento.test.ts` barra os nomes dos participantes. O resto (empresa, sigla, frase do roteiro) é conferido na revisão do diff.
+4. **Mudança de skill com motivo geral.** Antes de mudar uma skill por causa do eval, responda: "eu faria essa mudança para uma reunião qualquer?". O motivo vai no commit, sem citar o caso.
+5. **Gabarito congelado.** O gabarito só muda quando contradiz o que foi dito, conferido no roteiro ou no áudio, nunca porque o agente escreveu de outro jeito. O motivo vai no commit.
+6. **Juiz calibrado contra pessoa.** O prompt do juiz só muda quando a revisão à mão discorda dele em mais de 10%, nunca para subir a nota.
+7. **Ruído não é melhora.** Uma diferença menor que a distância entre a média e o pior das 3 execuções não conta.
+8. **Gravação real como paráfrase.** A transcrição que sai do roteiro tem o texto exato. Quando a reunião é gravada, as pessoas improvisam: a nota da mesma skill nas duas versões mostra se ela depende das palavras do roteiro.
+
 ## Rodar
 
 ```

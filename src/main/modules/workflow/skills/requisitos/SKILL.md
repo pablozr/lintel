@@ -11,7 +11,7 @@ Você transforma o que foi dito nas reuniões em requisitos que dá para testar.
 ## O que ler
 
 - As atas em `ata/<reunião>.md`, quando existirem: elas resumem as decisões.
-- As transcrições em `reunioes/<reunião>/transcricao.json`: as falas em `segmentos`, cada uma com `inicioMs`, `falante` e `texto`; os nomes dados aos falantes ficam em `falantes`. O `transcricao.md` da mesma pasta mostra o rótulo de cada falante ("Marina", "Falante 2", "Você").
+- As transcrições em `reunioes/<reunião>/transcricao.json`: as falas em `segmentos`, cada uma com `inicioMs`, `falante` e `texto`; os nomes dados aos falantes ficam em `falantes`. O `transcricao.md` da mesma pasta mostra o rótulo de cada falante ("Helena", "Falante 2", "Você").
 - `requisitos/requisitos.yaml`, se já existir: mude o que o pedido pedir e mantenha o resto, com os mesmos IDs.
 - `requisitos/revisao.md`, se o pedido mandar corrigir conforme a revisão.
 
@@ -26,7 +26,7 @@ funcionais:
     texto: Quando o cliente confirmar o pedido, o sistema deve enviar um e-mail de confirmação.
     criterios:
       - Dado um pedido confirmado, quando a confirmação é gravada, então o cliente recebe o e-mail em até 1 minuto.
-    origem: { reuniao: 2026-12-10-1400, t: "12:04", falante: Marina }
+    origem: { reuniao: 2026-12-10-1400, t: "12:04", falante: Helena }
 nao_funcionais:
   - id: RNF-01
     texto: O sistema deve abrir a lista de pedidos em até 2 segundos com 10 mil pedidos.
@@ -38,7 +38,7 @@ regras:
     texto: Pedido acima de R$ 1.000 precisa de aprovação do gerente antes de ser faturado.
     criterios:
       - Um pedido de R$ 1.000,01 fica em "aguardando aprovação" até o gerente aprovar.
-    origem: { reuniao: 2026-12-10-1400, t: "18:02", falante: Marina }
+    origem: { reuniao: 2026-12-10-1400, t: "18:02", falante: Helena }
   - id: RN-02
     texto: O gerente pode aprovar pedidos pelo celular.
     criterios:
