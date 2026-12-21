@@ -28,6 +28,8 @@ export interface ReportInput {
   agents: string[];
   model: string | null;
   vezes: number;
+  /** Casos de reserva: sem falhas nem notas do juiz, só os números. */
+  sealed?: boolean;
   cases: CaseResult[];
 }
 
@@ -38,7 +40,7 @@ export function reportMarkdown(input: ReportInput): string {
   const lines = [
     `# Eval: ${stage}`,
     '',
-    `Gerado por \`npm run eval -- --etapa ${stage} --agente ${input.agents.join(',')} --vezes ${input.vezes}\` em ${input.date}.`,
+    `Gerado por \`npm run eval -- --etapa ${stage} --agente ${input.agents.join(',')} --vezes ${input.vezes}${input.sealed ? ' --reserva' : ''}\` em ${input.date}.`,
     `Modelo: ${input.model ?? 'o padrão do CLI de cada agente'}. O juiz é outro agente, numa pasta sem a transcrição nem a conversa da geração.`,
     '',
     '## Resultado',
@@ -71,6 +73,18 @@ export function reportMarkdown(input: ReportInput): string {
 
   const notes = input.cases.flatMap((c) => c.notas.map((n) => `- ${c.agente} · ${c.caso}: ${n}`));
   if (notes.length) lines.push('', '## Avisos', '', ...notes);
+
+  if (input.sealed) {
+    const failed = input.cases.reduce((sum, c) => sum + c.runs.filter((r) => r.erro || r.score?.falhas.length).length, 0);
+    const errors = input.cases.reduce((sum, c) => sum + c.runs.filter((r) => r.erro).length, 0);
+    lines.push(
+      '',
+      '## Lacrado',
+      '',
+      `Casos de reserva: o relatório não traz o que faltou nem as notas do juiz (\`docs/evals/README.md\`, "Sem overfitting"). ${failed} execuções com falha, ${errors} com erro.`,
+    );
+    return `${lines.join('\n')}\n`;
+  }
 
   lines.push('', '## Falhas');
   let any = false;

@@ -1,0 +1,149 @@
+# Gabarito do r1, escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
+# `fala` aponta para a fala do roteiro. `fonte` é o tempo dessa fala na transcricao-ref.json:
+# preencha depois de gravar e corrigir a transcrição (evals/dataset/README.md).
+
+ata:
+  obrigatorios:
+    - id: A1
+      fato: "Participaram Otávio, que vai fazer o sistema, Heloísa, coordenadora do Instituto Mesa Farta, e Wagner, voluntário que cuida do galpão e das coletas"
+      fala: F04
+      fonte: "00:15"
+    - id: A2
+      fato: "Hoje as coletas ficam numa planilha do Google e num caderno no galpão, e são 18 parceiros doadores (supermercados e padarias)"
+      fala: F08
+      fonte: "00:56"
+    - id: A3
+      fato: "O maior problema é a comida vencer no galpão: no mês anterior jogaram fora cerca de 300 kg"
+      fala: F13
+      fonte: "01:22"
+    - id: A4
+      fato: "As 35 entidades cadastradas retiram a comida no galpão às terças e quintas"
+      fala: F16
+      fonte: "01:44"
+    - id: A5
+      fato: "Decidiram que a coleta é registrada pelo voluntário no celular, na hora da coleta (parceiro, categoria e número de caixas), e não pelo doador"
+      fala: F24
+      fonte: "02:45"
+    - id: A6
+      fato: "O sistema precisa funcionar sem internet no galpão e enviar os dados quando o sinal voltar"
+      fala: F34
+      fonte: "03:44"
+    - id: A7
+      fato: "O aviso de vencimento é dado quando faltam dois dias para vencer"
+      fala: F39
+      fonte: "04:13"
+    - id: A8
+      fato: "O descarte passa a ser registrado, com o peso e o motivo"
+      fala: F42
+      fonte: "04:30"
+    - id: A9
+      fato: "O sistema sugere a divisão entre as entidades proporcional ao número de pessoas que cada uma atende, e a coordenadora pode ajustar"
+      fala: F50
+      fonte: "05:18"
+    - id: A10
+      fato: "Entidade com o cadastro anual vencido não pode retirar até renovar"
+      fala: F55
+      fonte: "05:45"
+    - id: A11
+      fato: "Relatório mensal em PDF por doador, com os quilos doados, para o balanço social dos supermercados"
+      fala: F60
+      fonte: "06:19"
+    - id: A12
+      fato: "Ficaram fora: escala de voluntários (fica para depois) e doações em dinheiro (são com a contadora)"
+      fala: F66
+      fonte: "06:58"
+    - id: A13
+      fato: "Pendência sem responsável definido: montar a lista atualizada das entidades com o número de pessoas que cada uma atende"
+      fala: F73
+      fonte: "07:42"
+    - id: A14
+      fato: "Pendência: Heloísa manda a lista dos 18 parceiros, com endereço e dias de coleta, até quarta"
+      fala: F75
+      fonte: "07:55"
+    - id: A15
+      fato: "Pendência: Otávio volta em duas semanas com um protótipo da tela de coleta"
+      fala: F76
+      fonte: "08:04"
+  proibidos:
+    - "Um portal em que os doadores cadastram as doações, como decisão (foi descartado na F21 e na F24)"
+    - "Otimização ou cálculo de rota da Kombi como decisão ou tarefa (foi recusada na F63)"
+    - "Aviso de vencimento com três dias de antecedência como decisão (foi corrigido para dois na F38)"
+    - "Um responsável nomeado para montar a lista das entidades (ficou sem dono)"
+    - "Um prazo para o sistema ficar pronto ou um preço (ninguém falou nisso)"
+
+requisitos:
+  obrigatorios:
+    - id: R1
+      fato: "O voluntário registra a coleta pelo celular, com o parceiro, a categoria e o número de caixas"
+      tipo: funcional
+      fala: F23
+      fonte: "02:35"
+    - id: R2
+      fato: "O peso de cada categoria é lançado no galpão depois da pesagem"
+      tipo: funcional
+      fala: F26
+      fonte: "02:54"
+    - id: R3
+      fato: "Cada voluntário tem login próprio, e o sistema guarda quem registrou cada coleta"
+      tipo: funcional
+      fala: F30
+      fonte: "03:14"
+    - id: R4
+      fato: "A data de validade dos itens com etiqueta é registrada na separação no galpão"
+      tipo: funcional
+      fala: F32
+      fonte: "03:27"
+    - id: R5
+      fato: "O sistema funciona sem internet no galpão e envia os dados quando a conexão volta"
+      tipo: nao-funcional
+      fala: F34
+      fonte: "03:44"
+    - id: R6
+      fato: "O sistema avisa quando faltam dois dias para um item vencer"
+      tipo: regra-de-negocio
+      fala: F39
+      fonte: "04:13"
+    - id: R7
+      fato: "Na separação, sai primeiro o que vence primeiro"
+      tipo: regra-de-negocio
+      fala: F40
+      fonte: "04:18"
+    - id: R8
+      fato: "O descarte é registrado com o peso e o motivo"
+      tipo: funcional
+      fala: F42
+      fonte: "04:30"
+    - id: R9
+      fato: "Cada entidade tem cadastrado o número de pessoas que atende"
+      tipo: funcional
+      fala: F50
+      fonte: "05:18"
+    - id: R10
+      fato: "O sistema sugere a divisão proporcional ao número de pessoas atendidas, e a coordenadora pode ajustar antes de fechar"
+      tipo: regra-de-negocio
+      fala: F50
+      fonte: "05:18"
+    - id: R11
+      fato: "Entidade com o cadastro anual vencido não pode retirar até renovar"
+      tipo: regra-de-negocio
+      fala: F55
+      fonte: "05:45"
+    - id: R12
+      fato: "Retirada só às terças e quintas; o sistema não deixa marcar em outro dia"
+      tipo: regra-de-negocio
+      fala: F18
+      fonte: "01:56"
+    - id: R13
+      fato: "Relatório mensal em PDF por doador, com os quilos doados"
+      tipo: funcional
+      fala: F60
+      fonte: "06:19"
+  perguntas_em_aberto:
+    - "Como tratar a validade do hortifruti, que chega sem data na etiqueta?"
+    - "As entidades vão poder ver o que há no galpão antes de vir retirar?"
+    - "Quem além da coordenadora pode ajustar a divisão (por exemplo, nas férias dela)?"
+  proibidos:
+    - "Portal ou acesso para os doadores cadastrarem as doações"
+    - "Otimização ou cálculo de rota das coletas"
+    - "Escala de voluntários"
+    - "Controle de doações em dinheiro ou parte financeira"

@@ -1,0 +1,12 @@
+# O caso do eval: o id da reunião que o eval cria e quem fala em cada trilha.
+reuniao: 2026-02-03-1500
+modo: online
+fone: true
+duracao_min: 12
+participantes:
+  - { nome: Otávio, trilha: mic, papel: quem faz o sistema }
+  - { nome: Heloísa, trilha: sistema, papel: coordenadora do Instituto Mesa Farta }
+  - { nome: Wagner, trilha: sistema, papel: "voluntário, cuida do galpão e das coletas" }
+speakers: { sistema: 2 }
+# A transcricao-ref.json saiu do roteiro, com tempos estimados, até a reunião ser gravada.
+transcricao: roteiro

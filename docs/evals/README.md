@@ -79,7 +79,7 @@ Os limites iniciais são palpites. Ajuste-os depois da primeira rodada e registr
 Com 3 casos, é fácil melhorar o número sem melhorar o app: basta ensinar as skills a responder a esses casos. As regras:
 
 1. **Os casos de hoje são de desenvolvimento.** Pode olhar as falhas deles à vontade. Uma melhora neles não prova nada sozinha.
-2. **Reserva lacrada.** Casos de reserva, escritos por quem não mexe nas skills, ficam fora das iterações. Eles rodam só para confirmar uma mudança já pronta, e só o número entra na conversa. Quem lê a falha de um caso de reserva o transforma em caso de desenvolvimento, e alguém escreve outro para o lugar dele.
+2. **Reserva lacrada.** Casos de reserva, escritos por quem não mexe nas skills, ficam fora das iterações. Eles rodam só para confirmar uma mudança já pronta, e só o número entra na conversa. Quem lê a falha de um caso de reserva o transforma em caso de desenvolvimento, e alguém escreve outro para o lugar dele. Eles ficam em `evals/reserva/` e rodam com `--reserva` (ver o `LACRADO.md` de lá).
 3. **Nada do dataset nas skills.** Exemplos de skill usam nomes, empresas e assuntos que não aparecem em nenhum caso. O `evals/lib/vazamento.test.ts` barra os nomes dos participantes. O resto (empresa, sigla, frase do roteiro) é conferido na revisão do diff.
 4. **Mudança de skill com motivo geral.** Antes de mudar uma skill por causa do eval, responda: "eu faria essa mudança para uma reunião qualquer?". O motivo vai no commit, sem citar o caso.
 5. **Gabarito congelado.** O gabarito só muda quando contradiz o que foi dito, conferido no roteiro ou no áudio, nunca porque o agente escreveu de outro jeito. O motivo vai no commit.
@@ -92,9 +92,10 @@ Com 3 casos, é fácil melhorar o número sem melhorar o app: basta ensinar as s
 ```
 npm run eval -- --etapa ata
 npm run eval -- --etapa requisitos --agente claude,codex,opencode --vezes 3
+npm run eval -- --etapa ata --reserva
 ```
 
-Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>` e `--dataset <pasta>`. Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles.
+Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>`, `--dataset <pasta>` e `--reserva` (os casos lacrados de `evals/reserva/`). Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles.
 
 Como uma execução roda (`evals/run.ts`):
 
@@ -103,7 +104,7 @@ Como uma execução roda (`evals/run.ts`):
 3. O juiz recebe numa pasta só dele o documento (`ata/<id>.md` ou o `requisitos.md` gerado) e os itens do gabarito, sem a transcrição nem a conversa. A skill dele fica em `evals/juiz/SKILL.md`. Cada nota `presente` ou `contradito` precisa de um trecho que é conferido contra o documento: trecho que não está lá vira `ausente`.
 4. A invenção soma os proibidos presentes e as fontes inválidas, conferidas sem juiz: na ata, tempo citado que não começa nenhuma fala; nos requisitos, origem que a checagem do app recusa. O formato dos requisitos é a fração de itens sem nenhum problema na checagem.
 
-O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O documento de cada execução fica em `evals/reports/AAAA-MM-DD-<etapa>/<agente>-<caso>-<n>.md`, para conferir as notas do juiz à mão. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
+O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O documento de cada execução fica em `evals/reports/AAAA-MM-DD-<etapa>/<agente>-<caso>-<n>.md`, para conferir as notas do juiz à mão. Com `--reserva` (ou um `LACRADO.md` na pasta do dataset), o relatório sai em `AAAA-MM-DD-<etapa>-reserva.md` só com a tabela e a contagem de execuções com falha, e os documentos não ficam salvos. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
 
 O eval de transcrição (WER, falante, DER) ainda não está no `npm run eval`.
 

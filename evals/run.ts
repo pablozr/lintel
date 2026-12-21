@@ -65,6 +65,8 @@ const REQUESTS: Record<EvalStage, string> = {
 /** Reunião sem `reuniao` no `meta.yaml` do caso ganha este id. */
 const DEFAULT_MEETING = '2026-01-05-1000';
 const PROJECT_ID = 'eval';
+/** O arquivo que lacra um dataset, como o `evals/reserva/`. */
+export const SEALED_MARK = 'LACRADO.md';
 
 export async function runEval(options: EvalOptions, agents: Record<ProviderId, AgentPort>, log: (line: string) => void = console.log) {
   const names = listCases(options.dataset).filter((c) => !options.cases || options.cases.includes(c));
@@ -76,8 +78,11 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
     else log(`${caso}: sem gabarito de ${options.stage} no checklist.yaml, fica fora.`);
   }
 
-  const documents = join(options.reports, `${options.date}-${options.stage}`);
-  rmSync(documents, { recursive: true, force: true });
+  // Caso de reserva mostra só o número: nem o documento nem o que faltou nele (docs/evals/README.md, "Sem overfitting").
+  const sealed = existsSync(join(options.dataset, SEALED_MARK));
+  const name = `${options.date}-${options.stage}${sealed ? '-reserva' : ''}`;
+  const documents = join(options.reports, name);
+  if (!sealed) rmSync(documents, { recursive: true, force: true });
   const cases: CaseResult[] = [];
   for (const agent of options.agents)
     for (const [caso, checklist] of checklists) {
@@ -91,8 +96,10 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
         try {
           const { document, ...result } = await runCase(run, agents, join(options.dataset, caso), checklist, notas);
           // O documento fica ao lado do relatório, para conferir as notas do juiz à mão.
-          mkdirSync(documents, { recursive: true });
-          writeFileSync(join(documents, `${agent}-${caso}-${n}.md`), document);
+          if (!sealed) {
+            mkdirSync(documents, { recursive: true });
+            writeFileSync(join(documents, `${agent}-${caso}-${n}.md`), document);
+          }
           runs.push({ n, ...result, erro: null, segundos: (Date.now() - started) / 1000 });
         } catch (error) {
           runs.push({ n, score: null, judged: [], erro: error instanceof Error ? error.message : String(error), segundos: (Date.now() - started) / 1000 });
@@ -108,10 +115,11 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
     agents: options.agents,
     model: options.model,
     vezes: options.vezes,
+    sealed,
     cases,
   });
   mkdirSync(options.reports, { recursive: true });
-  const path = join(options.reports, `${options.date}-${options.stage}.md`);
+  const path = join(options.reports, `${name}.md`);
   writeFileSync(path, report);
   return { path, report, cases };
 }
@@ -270,6 +278,7 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos> [opções]
   --vezes <n>                        execuções por caso (padrão: 3)
   --casos <a,b>                      só estes casos
   --modelo <id>                      modelo do agente avaliado (padrão: o do CLI)
+  --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
 
@@ -287,7 +296,8 @@ export async function main(argv: string[], root: string): Promise<number> {
   const vezes = Number(flag('--vezes') ?? 3);
   const cases = flag('--casos')?.split(',').map((c) => c.trim()).filter(Boolean) ?? null;
   const model = flag('--modelo');
-  const dataset = flag('--dataset') ?? join(root, 'evals', 'dataset');
+  const reserva = args.includes('--reserva');
+  const dataset = flag('--dataset') ?? join(root, 'evals', reserva ? 'reserva' : 'dataset');
   const reports = flag('--saida') ?? join(root, 'evals', 'reports');
 
   if (stage === 'transcricao') {

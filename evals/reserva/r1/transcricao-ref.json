@@ -1,0 +1,6566 @@
+{
+  "versao": 2,
+  "modelo": "roteiro",
+  "falantes": {
+    "sistema:0": "Heloísa",
+    "sistema:1": "Wagner"
+  },
+  "segmentos": [
+    {
+      "inicioMs": 1500,
+      "fimMs": 4120,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Oi, gente, boa tarde. Tão me ouvindo?",
+      "palavras": [
+        {
+          "inicioMs": 1500,
+          "fimMs": 1840,
+          "texto": "Oi,"
+        },
+        {
+          "inicioMs": 1880,
+          "fimMs": 2220,
+          "texto": "gente,"
+        },
+        {
+          "inicioMs": 2260,
+          "fimMs": 2600,
+          "texto": "boa"
+        },
+        {
+          "inicioMs": 2640,
+          "fimMs": 2980,
+          "texto": "tarde."
+        },
+        {
+          "inicioMs": 3020,
+          "fimMs": 3360,
+          "texto": "Tão"
+        },
+        {
+          "inicioMs": 3400,
+          "fimMs": 3740,
+          "texto": "me"
+        },
+        {
+          "inicioMs": 3780,
+          "fimMs": 4120,
+          "texto": "ouvindo?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 4860,
+      "fimMs": 9000,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Oi, Otávio, tô te ouvindo sim. O Wagner tá entrando, acho.",
+      "palavras": [
+        {
+          "inicioMs": 4860,
+          "fimMs": 5200,
+          "texto": "Oi,"
+        },
+        {
+          "inicioMs": 5240,
+          "fimMs": 5580,
+          "texto": "Otávio,"
+        },
+        {
+          "inicioMs": 5620,
+          "fimMs": 5960,
+          "texto": "tô"
+        },
+        {
+          "inicioMs": 6000,
+          "fimMs": 6340,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 6380,
+          "fimMs": 6720,
+          "texto": "ouvindo"
+        },
+        {
+          "inicioMs": 6760,
+          "fimMs": 7100,
+          "texto": "sim."
+        },
+        {
+          "inicioMs": 7140,
+          "fimMs": 7480,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 7520,
+          "fimMs": 7860,
+          "texto": "Wagner"
+        },
+        {
+          "inicioMs": 7900,
+          "fimMs": 8240,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 8280,
+          "fimMs": 8620,
+          "texto": "entrando,"
+        },
+        {
+          "inicioMs": 8660,
+          "fimMs": 9000,
+          "texto": "acho."
+        }
+      ]
+    },
+    {
+      "inicioMs": 9740,
+      "fimMs": 14640,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Tô aqui, tô aqui. Desculpa, tava descarregando a Kombi, cheguei agora no galpão.",
+      "palavras": [
+        {
+          "inicioMs": 9740,
+          "fimMs": 10080,
+          "texto": "Tô"
+        },
+        {
+          "inicioMs": 10120,
+          "fimMs": 10460,
+          "texto": "aqui,"
+        },
+        {
+          "inicioMs": 10500,
+          "fimMs": 10840,
+          "texto": "tô"
+        },
+        {
+          "inicioMs": 10880,
+          "fimMs": 11220,
+          "texto": "aqui."
+        },
+        {
+          "inicioMs": 11260,
+          "fimMs": 11600,
+          "texto": "Desculpa,"
+        },
+        {
+          "inicioMs": 11640,
+          "fimMs": 11980,
+          "texto": "tava"
+        },
+        {
+          "inicioMs": 12020,
+          "fimMs": 12360,
+          "texto": "descarregando"
+        },
+        {
+          "inicioMs": 12400,
+          "fimMs": 12740,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 12780,
+          "fimMs": 13120,
+          "texto": "Kombi,"
+        },
+        {
+          "inicioMs": 13160,
+          "fimMs": 13500,
+          "texto": "cheguei"
+        },
+        {
+          "inicioMs": 13540,
+          "fimMs": 13880,
+          "texto": "agora"
+        },
+        {
+          "inicioMs": 13920,
+          "fimMs": 14260,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 14300,
+          "fimMs": 14640,
+          "texto": "galpão."
+        }
+      ]
+    },
+    {
+      "inicioMs": 15380,
+      "fimMs": 30920,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Sem problema. Então, só pra gente alinhar: eu sou o Otávio, vou fazer o sistema de vocês. A Heloísa é a coordenadora do Instituto Mesa Farta, e o Wagner, se eu entendi, é quem toca o galpão e as coletas, né?",
+      "palavras": [
+        {
+          "inicioMs": 15380,
+          "fimMs": 15720,
+          "texto": "Sem"
+        },
+        {
+          "inicioMs": 15760,
+          "fimMs": 16100,
+          "texto": "problema."
+        },
+        {
+          "inicioMs": 16140,
+          "fimMs": 16480,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 16520,
+          "fimMs": 16860,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 16900,
+          "fimMs": 17240,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 17280,
+          "fimMs": 17620,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 17660,
+          "fimMs": 18000,
+          "texto": "alinhar:"
+        },
+        {
+          "inicioMs": 18040,
+          "fimMs": 18380,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 18420,
+          "fimMs": 18760,
+          "texto": "sou"
+        },
+        {
+          "inicioMs": 18800,
+          "fimMs": 19140,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 19180,
+          "fimMs": 19520,
+          "texto": "Otávio,"
+        },
+        {
+          "inicioMs": 19560,
+          "fimMs": 19900,
+          "texto": "vou"
+        },
+        {
+          "inicioMs": 19940,
+          "fimMs": 20280,
+          "texto": "fazer"
+        },
+        {
+          "inicioMs": 20320,
+          "fimMs": 20660,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 20700,
+          "fimMs": 21040,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 21080,
+          "fimMs": 21420,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 21460,
+          "fimMs": 21800,
+          "texto": "vocês."
+        },
+        {
+          "inicioMs": 21840,
+          "fimMs": 22180,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 22220,
+          "fimMs": 22560,
+          "texto": "Heloísa"
+        },
+        {
+          "inicioMs": 22600,
+          "fimMs": 22940,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 22980,
+          "fimMs": 23320,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 23360,
+          "fimMs": 23700,
+          "texto": "coordenadora"
+        },
+        {
+          "inicioMs": 23740,
+          "fimMs": 24080,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 24120,
+          "fimMs": 24460,
+          "texto": "Instituto"
+        },
+        {
+          "inicioMs": 24500,
+          "fimMs": 24840,
+          "texto": "Mesa"
+        },
+        {
+          "inicioMs": 24880,
+          "fimMs": 25220,
+          "texto": "Farta,"
+        },
+        {
+          "inicioMs": 25260,
+          "fimMs": 25600,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 25640,
+          "fimMs": 25980,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 26020,
+          "fimMs": 26360,
+          "texto": "Wagner,"
+        },
+        {
+          "inicioMs": 26400,
+          "fimMs": 26740,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 26780,
+          "fimMs": 27120,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 27160,
+          "fimMs": 27500,
+          "texto": "entendi,"
+        },
+        {
+          "inicioMs": 27540,
+          "fimMs": 27880,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 27920,
+          "fimMs": 28260,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 28300,
+          "fimMs": 28640,
+          "texto": "toca"
+        },
+        {
+          "inicioMs": 28680,
+          "fimMs": 29020,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 29060,
+          "fimMs": 29400,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 29440,
+          "fimMs": 29780,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 29820,
+          "fimMs": 30160,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 30200,
+          "fimMs": 30540,
+          "texto": "coletas,"
+        },
+        {
+          "inicioMs": 30580,
+          "fimMs": 30920,
+          "texto": "né?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 31660,
+      "fimMs": 38460,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Isso. Eu sou voluntário, mas fico no galpão quase todo dia e faço as coletas com a Kombi.",
+      "palavras": [
+        {
+          "inicioMs": 31660,
+          "fimMs": 32000,
+          "texto": "Isso."
+        },
+        {
+          "inicioMs": 32040,
+          "fimMs": 32380,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 32420,
+          "fimMs": 32760,
+          "texto": "sou"
+        },
+        {
+          "inicioMs": 32800,
+          "fimMs": 33140,
+          "texto": "voluntário,"
+        },
+        {
+          "inicioMs": 33180,
+          "fimMs": 33520,
+          "texto": "mas"
+        },
+        {
+          "inicioMs": 33560,
+          "fimMs": 33900,
+          "texto": "fico"
+        },
+        {
+          "inicioMs": 33940,
+          "fimMs": 34280,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 34320,
+          "fimMs": 34660,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 34700,
+          "fimMs": 35040,
+          "texto": "quase"
+        },
+        {
+          "inicioMs": 35080,
+          "fimMs": 35420,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 35460,
+          "fimMs": 35800,
+          "texto": "dia"
+        },
+        {
+          "inicioMs": 35840,
+          "fimMs": 36180,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 36220,
+          "fimMs": 36560,
+          "texto": "faço"
+        },
+        {
+          "inicioMs": 36600,
+          "fimMs": 36940,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 36980,
+          "fimMs": 37320,
+          "texto": "coletas"
+        },
+        {
+          "inicioMs": 37360,
+          "fimMs": 37700,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 37740,
+          "fimMs": 38080,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 38120,
+          "fimMs": 38460,
+          "texto": "Kombi."
+        }
+      ]
+    },
+    {
+      "inicioMs": 39200,
+      "fimMs": 42580,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Ótimo. Heloísa, me conta como funciona hoje, do começo.",
+      "palavras": [
+        {
+          "inicioMs": 39200,
+          "fimMs": 39540,
+          "texto": "Ótimo."
+        },
+        {
+          "inicioMs": 39580,
+          "fimMs": 39920,
+          "texto": "Heloísa,"
+        },
+        {
+          "inicioMs": 39960,
+          "fimMs": 40300,
+          "texto": "me"
+        },
+        {
+          "inicioMs": 40340,
+          "fimMs": 40680,
+          "texto": "conta"
+        },
+        {
+          "inicioMs": 40720,
+          "fimMs": 41060,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 41100,
+          "fimMs": 41440,
+          "texto": "funciona"
+        },
+        {
+          "inicioMs": 41480,
+          "fimMs": 41820,
+          "texto": "hoje,"
+        },
+        {
+          "inicioMs": 41860,
+          "fimMs": 42200,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 42240,
+          "fimMs": 42580,
+          "texto": "começo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 43320,
+      "fimMs": 55820,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Então, hoje a gente busca doação em catorze parceiros, supermercado e padaria. As coletas ficam numa planilha do Google que eu mantenho, e no galpão o Wagner anota num caderno o que chegou.",
+      "palavras": [
+        {
+          "inicioMs": 43320,
+          "fimMs": 43660,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 43700,
+          "fimMs": 44040,
+          "texto": "hoje"
+        },
+        {
+          "inicioMs": 44080,
+          "fimMs": 44420,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 44460,
+          "fimMs": 44800,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 44840,
+          "fimMs": 45180,
+          "texto": "busca"
+        },
+        {
+          "inicioMs": 45220,
+          "fimMs": 45560,
+          "texto": "doação"
+        },
+        {
+          "inicioMs": 45600,
+          "fimMs": 45940,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 45980,
+          "fimMs": 46320,
+          "texto": "catorze"
+        },
+        {
+          "inicioMs": 46360,
+          "fimMs": 46700,
+          "texto": "parceiros,"
+        },
+        {
+          "inicioMs": 46740,
+          "fimMs": 47080,
+          "texto": "supermercado"
+        },
+        {
+          "inicioMs": 47120,
+          "fimMs": 47460,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 47500,
+          "fimMs": 47840,
+          "texto": "padaria."
+        },
+        {
+          "inicioMs": 47880,
+          "fimMs": 48220,
+          "texto": "As"
+        },
+        {
+          "inicioMs": 48260,
+          "fimMs": 48600,
+          "texto": "coletas"
+        },
+        {
+          "inicioMs": 48640,
+          "fimMs": 48980,
+          "texto": "ficam"
+        },
+        {
+          "inicioMs": 49020,
+          "fimMs": 49360,
+          "texto": "numa"
+        },
+        {
+          "inicioMs": 49400,
+          "fimMs": 49740,
+          "texto": "planilha"
+        },
+        {
+          "inicioMs": 49780,
+          "fimMs": 50120,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 50160,
+          "fimMs": 50500,
+          "texto": "Google"
+        },
+        {
+          "inicioMs": 50540,
+          "fimMs": 50880,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 50920,
+          "fimMs": 51260,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 51300,
+          "fimMs": 51640,
+          "texto": "mantenho,"
+        },
+        {
+          "inicioMs": 51680,
+          "fimMs": 52020,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 52060,
+          "fimMs": 52400,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 52440,
+          "fimMs": 52780,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 52820,
+          "fimMs": 53160,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 53200,
+          "fimMs": 53540,
+          "texto": "Wagner"
+        },
+        {
+          "inicioMs": 53580,
+          "fimMs": 53920,
+          "texto": "anota"
+        },
+        {
+          "inicioMs": 53960,
+          "fimMs": 54300,
+          "texto": "num"
+        },
+        {
+          "inicioMs": 54340,
+          "fimMs": 54680,
+          "texto": "caderno"
+        },
+        {
+          "inicioMs": 54720,
+          "fimMs": 55060,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 55100,
+          "fimMs": 55440,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 55480,
+          "fimMs": 55820,
+          "texto": "chegou."
+        }
+      ]
+    },
+    {
+      "inicioMs": 56560,
+      "fimMs": 61080,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Dezoito, Heloísa. São dezoito parceiros agora. Entraram aquelas quatro padarias em outubro.",
+      "palavras": [
+        {
+          "inicioMs": 56560,
+          "fimMs": 56900,
+          "texto": "Dezoito,"
+        },
+        {
+          "inicioMs": 56940,
+          "fimMs": 57280,
+          "texto": "Heloísa."
+        },
+        {
+          "inicioMs": 57320,
+          "fimMs": 57660,
+          "texto": "São"
+        },
+        {
+          "inicioMs": 57700,
+          "fimMs": 58040,
+          "texto": "dezoito"
+        },
+        {
+          "inicioMs": 58080,
+          "fimMs": 58420,
+          "texto": "parceiros"
+        },
+        {
+          "inicioMs": 58460,
+          "fimMs": 58800,
+          "texto": "agora."
+        },
+        {
+          "inicioMs": 58840,
+          "fimMs": 59180,
+          "texto": "Entraram"
+        },
+        {
+          "inicioMs": 59220,
+          "fimMs": 59560,
+          "texto": "aquelas"
+        },
+        {
+          "inicioMs": 59600,
+          "fimMs": 59940,
+          "texto": "quatro"
+        },
+        {
+          "inicioMs": 59980,
+          "fimMs": 60320,
+          "texto": "padarias"
+        },
+        {
+          "inicioMs": 60360,
+          "fimMs": 60700,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 60740,
+          "fimMs": 61080,
+          "texto": "outubro."
+        }
+      ]
+    },
+    {
+      "inicioMs": 61820,
+      "fimMs": 64440,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ah, é verdade, dezoito. Esqueci das padarias.",
+      "palavras": [
+        {
+          "inicioMs": 61820,
+          "fimMs": 62160,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 62200,
+          "fimMs": 62540,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 62580,
+          "fimMs": 62920,
+          "texto": "verdade,"
+        },
+        {
+          "inicioMs": 62960,
+          "fimMs": 63300,
+          "texto": "dezoito."
+        },
+        {
+          "inicioMs": 63340,
+          "fimMs": 63680,
+          "texto": "Esqueci"
+        },
+        {
+          "inicioMs": 63720,
+          "fimMs": 64060,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 64100,
+          "fimMs": 64440,
+          "texto": "padarias."
+        }
+      ]
+    },
+    {
+      "inicioMs": 65180,
+      "fimMs": 68940,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Dezoito parceiros. E o que chega é de que tipo?",
+      "palavras": [
+        {
+          "inicioMs": 65180,
+          "fimMs": 65520,
+          "texto": "Dezoito"
+        },
+        {
+          "inicioMs": 65560,
+          "fimMs": 65900,
+          "texto": "parceiros."
+        },
+        {
+          "inicioMs": 65940,
+          "fimMs": 66280,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 66320,
+          "fimMs": 66660,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 66700,
+          "fimMs": 67040,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 67080,
+          "fimMs": 67420,
+          "texto": "chega"
+        },
+        {
+          "inicioMs": 67460,
+          "fimMs": 67800,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 67840,
+          "fimMs": 68180,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 68220,
+          "fimMs": 68560,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 68600,
+          "fimMs": 68940,
+          "texto": "tipo?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 69680,
+      "fimMs": 78000,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "De tudo um pouco. Hortifruti, que é o grosso, pão, laticínio, e uns secos, arroz, macarrão, enlatado que tá perto de vencer.",
+      "palavras": [
+        {
+          "inicioMs": 69680,
+          "fimMs": 70020,
+          "texto": "De"
+        },
+        {
+          "inicioMs": 70060,
+          "fimMs": 70400,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 70440,
+          "fimMs": 70780,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 70820,
+          "fimMs": 71160,
+          "texto": "pouco."
+        },
+        {
+          "inicioMs": 71200,
+          "fimMs": 71540,
+          "texto": "Hortifruti,"
+        },
+        {
+          "inicioMs": 71580,
+          "fimMs": 71920,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 71960,
+          "fimMs": 72300,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 72340,
+          "fimMs": 72680,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 72720,
+          "fimMs": 73060,
+          "texto": "grosso,"
+        },
+        {
+          "inicioMs": 73100,
+          "fimMs": 73440,
+          "texto": "pão,"
+        },
+        {
+          "inicioMs": 73480,
+          "fimMs": 73820,
+          "texto": "laticínio,"
+        },
+        {
+          "inicioMs": 73860,
+          "fimMs": 74200,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 74240,
+          "fimMs": 74580,
+          "texto": "uns"
+        },
+        {
+          "inicioMs": 74620,
+          "fimMs": 74960,
+          "texto": "secos,"
+        },
+        {
+          "inicioMs": 75000,
+          "fimMs": 75340,
+          "texto": "arroz,"
+        },
+        {
+          "inicioMs": 75380,
+          "fimMs": 75720,
+          "texto": "macarrão,"
+        },
+        {
+          "inicioMs": 75760,
+          "fimMs": 76100,
+          "texto": "enlatado"
+        },
+        {
+          "inicioMs": 76140,
+          "fimMs": 76480,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 76520,
+          "fimMs": 76860,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 76900,
+          "fimMs": 77240,
+          "texto": "perto"
+        },
+        {
+          "inicioMs": 77280,
+          "fimMs": 77620,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 77660,
+          "fimMs": 78000,
+          "texto": "vencer."
+        }
+      ]
+    },
+    {
+      "inicioMs": 78740,
+      "fimMs": 81360,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E qual é o maior problema hoje?",
+      "palavras": [
+        {
+          "inicioMs": 78740,
+          "fimMs": 79080,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 79120,
+          "fimMs": 79460,
+          "texto": "qual"
+        },
+        {
+          "inicioMs": 79500,
+          "fimMs": 79840,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 79880,
+          "fimMs": 80220,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 80260,
+          "fimMs": 80600,
+          "texto": "maior"
+        },
+        {
+          "inicioMs": 80640,
+          "fimMs": 80980,
+          "texto": "problema"
+        },
+        {
+          "inicioMs": 81020,
+          "fimMs": 81360,
+          "texto": "hoje?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 82100,
+      "fimMs": 94980,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "O maior problema é que a comida vence no galpão. A gente não sabe o que tá perto de vencer. Mês passado a gente jogou fora uns trezentos quilos. É de cortar o coração.",
+      "palavras": [
+        {
+          "inicioMs": 82100,
+          "fimMs": 82440,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 82480,
+          "fimMs": 82820,
+          "texto": "maior"
+        },
+        {
+          "inicioMs": 82860,
+          "fimMs": 83200,
+          "texto": "problema"
+        },
+        {
+          "inicioMs": 83240,
+          "fimMs": 83580,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 83620,
+          "fimMs": 83960,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 84000,
+          "fimMs": 84340,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 84380,
+          "fimMs": 84720,
+          "texto": "comida"
+        },
+        {
+          "inicioMs": 84760,
+          "fimMs": 85100,
+          "texto": "vence"
+        },
+        {
+          "inicioMs": 85140,
+          "fimMs": 85480,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 85520,
+          "fimMs": 85860,
+          "texto": "galpão."
+        },
+        {
+          "inicioMs": 85900,
+          "fimMs": 86240,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 86280,
+          "fimMs": 86620,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 86660,
+          "fimMs": 87000,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 87040,
+          "fimMs": 87380,
+          "texto": "sabe"
+        },
+        {
+          "inicioMs": 87420,
+          "fimMs": 87760,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 87800,
+          "fimMs": 88140,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 88180,
+          "fimMs": 88520,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 88560,
+          "fimMs": 88900,
+          "texto": "perto"
+        },
+        {
+          "inicioMs": 88940,
+          "fimMs": 89280,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 89320,
+          "fimMs": 89660,
+          "texto": "vencer."
+        },
+        {
+          "inicioMs": 89700,
+          "fimMs": 90040,
+          "texto": "Mês"
+        },
+        {
+          "inicioMs": 90080,
+          "fimMs": 90420,
+          "texto": "passado"
+        },
+        {
+          "inicioMs": 90460,
+          "fimMs": 90800,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 90840,
+          "fimMs": 91180,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 91220,
+          "fimMs": 91560,
+          "texto": "jogou"
+        },
+        {
+          "inicioMs": 91600,
+          "fimMs": 91940,
+          "texto": "fora"
+        },
+        {
+          "inicioMs": 91980,
+          "fimMs": 92320,
+          "texto": "uns"
+        },
+        {
+          "inicioMs": 92360,
+          "fimMs": 92700,
+          "texto": "trezentos"
+        },
+        {
+          "inicioMs": 92740,
+          "fimMs": 93080,
+          "texto": "quilos."
+        },
+        {
+          "inicioMs": 93120,
+          "fimMs": 93460,
+          "texto": "É"
+        },
+        {
+          "inicioMs": 93500,
+          "fimMs": 93840,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 93880,
+          "fimMs": 94220,
+          "texto": "cortar"
+        },
+        {
+          "inicioMs": 94260,
+          "fimMs": 94600,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 94640,
+          "fimMs": 94980,
+          "texto": "coração."
+        }
+      ]
+    },
+    {
+      "inicioMs": 95720,
+      "fimMs": 99860,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "E ninguém sabe direito quanto entrou. O caderno molha, some página...",
+      "palavras": [
+        {
+          "inicioMs": 95720,
+          "fimMs": 96060,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 96100,
+          "fimMs": 96440,
+          "texto": "ninguém"
+        },
+        {
+          "inicioMs": 96480,
+          "fimMs": 96820,
+          "texto": "sabe"
+        },
+        {
+          "inicioMs": 96860,
+          "fimMs": 97200,
+          "texto": "direito"
+        },
+        {
+          "inicioMs": 97240,
+          "fimMs": 97580,
+          "texto": "quanto"
+        },
+        {
+          "inicioMs": 97620,
+          "fimMs": 97960,
+          "texto": "entrou."
+        },
+        {
+          "inicioMs": 98000,
+          "fimMs": 98340,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 98380,
+          "fimMs": 98720,
+          "texto": "caderno"
+        },
+        {
+          "inicioMs": 98760,
+          "fimMs": 99100,
+          "texto": "molha,"
+        },
+        {
+          "inicioMs": 99140,
+          "fimMs": 99480,
+          "texto": "some"
+        },
+        {
+          "inicioMs": 99520,
+          "fimMs": 99860,
+          "texto": "página..."
+        }
+      ]
+    },
+    {
+      "inicioMs": 100600,
+      "fimMs": 103600,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Entendi. E pra onde vai a comida depois?",
+      "palavras": [
+        {
+          "inicioMs": 100600,
+          "fimMs": 100940,
+          "texto": "Entendi."
+        },
+        {
+          "inicioMs": 100980,
+          "fimMs": 101320,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 101360,
+          "fimMs": 101700,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 101740,
+          "fimMs": 102080,
+          "texto": "onde"
+        },
+        {
+          "inicioMs": 102120,
+          "fimMs": 102460,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 102500,
+          "fimMs": 102840,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 102880,
+          "fimMs": 103220,
+          "texto": "comida"
+        },
+        {
+          "inicioMs": 103260,
+          "fimMs": 103600,
+          "texto": "depois?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 104340,
+      "fimMs": 113040,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Pras entidades. São trinta e cinco entidades cadastradas, creche, asilo, casa de acolhida. Elas vêm retirar aqui no galpão às terças e quintas.",
+      "palavras": [
+        {
+          "inicioMs": 104340,
+          "fimMs": 104680,
+          "texto": "Pras"
+        },
+        {
+          "inicioMs": 104720,
+          "fimMs": 105060,
+          "texto": "entidades."
+        },
+        {
+          "inicioMs": 105100,
+          "fimMs": 105440,
+          "texto": "São"
+        },
+        {
+          "inicioMs": 105480,
+          "fimMs": 105820,
+          "texto": "trinta"
+        },
+        {
+          "inicioMs": 105860,
+          "fimMs": 106200,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 106240,
+          "fimMs": 106580,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 106620,
+          "fimMs": 106960,
+          "texto": "entidades"
+        },
+        {
+          "inicioMs": 107000,
+          "fimMs": 107340,
+          "texto": "cadastradas,"
+        },
+        {
+          "inicioMs": 107380,
+          "fimMs": 107720,
+          "texto": "creche,"
+        },
+        {
+          "inicioMs": 107760,
+          "fimMs": 108100,
+          "texto": "asilo,"
+        },
+        {
+          "inicioMs": 108140,
+          "fimMs": 108480,
+          "texto": "casa"
+        },
+        {
+          "inicioMs": 108520,
+          "fimMs": 108860,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 108900,
+          "fimMs": 109240,
+          "texto": "acolhida."
+        },
+        {
+          "inicioMs": 109280,
+          "fimMs": 109620,
+          "texto": "Elas"
+        },
+        {
+          "inicioMs": 109660,
+          "fimMs": 110000,
+          "texto": "vêm"
+        },
+        {
+          "inicioMs": 110040,
+          "fimMs": 110380,
+          "texto": "retirar"
+        },
+        {
+          "inicioMs": 110420,
+          "fimMs": 110760,
+          "texto": "aqui"
+        },
+        {
+          "inicioMs": 110800,
+          "fimMs": 111140,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 111180,
+          "fimMs": 111520,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 111560,
+          "fimMs": 111900,
+          "texto": "às"
+        },
+        {
+          "inicioMs": 111940,
+          "fimMs": 112280,
+          "texto": "terças"
+        },
+        {
+          "inicioMs": 112320,
+          "fimMs": 112660,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 112700,
+          "fimMs": 113040,
+          "texto": "quintas."
+        }
+      ]
+    },
+    {
+      "inicioMs": 113780,
+      "fimMs": 115260,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Só terça e quinta?",
+      "palavras": [
+        {
+          "inicioMs": 113780,
+          "fimMs": 114120,
+          "texto": "Só"
+        },
+        {
+          "inicioMs": 114160,
+          "fimMs": 114500,
+          "texto": "terça"
+        },
+        {
+          "inicioMs": 114540,
+          "fimMs": 114880,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 114920,
+          "fimMs": 115260,
+          "texto": "quinta?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 116000,
+      "fimMs": 121660,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Só. Nem precisa deixar marcar retirada em outro dia, porque não tem voluntário pra atender.",
+      "palavras": [
+        {
+          "inicioMs": 116000,
+          "fimMs": 116340,
+          "texto": "Só."
+        },
+        {
+          "inicioMs": 116380,
+          "fimMs": 116720,
+          "texto": "Nem"
+        },
+        {
+          "inicioMs": 116760,
+          "fimMs": 117100,
+          "texto": "precisa"
+        },
+        {
+          "inicioMs": 117140,
+          "fimMs": 117480,
+          "texto": "deixar"
+        },
+        {
+          "inicioMs": 117520,
+          "fimMs": 117860,
+          "texto": "marcar"
+        },
+        {
+          "inicioMs": 117900,
+          "fimMs": 118240,
+          "texto": "retirada"
+        },
+        {
+          "inicioMs": 118280,
+          "fimMs": 118620,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 118660,
+          "fimMs": 119000,
+          "texto": "outro"
+        },
+        {
+          "inicioMs": 119040,
+          "fimMs": 119380,
+          "texto": "dia,"
+        },
+        {
+          "inicioMs": 119420,
+          "fimMs": 119760,
+          "texto": "porque"
+        },
+        {
+          "inicioMs": 119800,
+          "fimMs": 120140,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 120180,
+          "fimMs": 120520,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 120560,
+          "fimMs": 120900,
+          "texto": "voluntário"
+        },
+        {
+          "inicioMs": 120940,
+          "fimMs": 121280,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 121320,
+          "fimMs": 121660,
+          "texto": "atender."
+        }
+      ]
+    },
+    {
+      "inicioMs": 122400,
+      "fimMs": 126540,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Beleza. Vamos começar pela coleta, então. Como você imagina o registro?",
+      "palavras": [
+        {
+          "inicioMs": 122400,
+          "fimMs": 122740,
+          "texto": "Beleza."
+        },
+        {
+          "inicioMs": 122780,
+          "fimMs": 123120,
+          "texto": "Vamos"
+        },
+        {
+          "inicioMs": 123160,
+          "fimMs": 123500,
+          "texto": "começar"
+        },
+        {
+          "inicioMs": 123540,
+          "fimMs": 123880,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 123920,
+          "fimMs": 124260,
+          "texto": "coleta,"
+        },
+        {
+          "inicioMs": 124300,
+          "fimMs": 124640,
+          "texto": "então."
+        },
+        {
+          "inicioMs": 124680,
+          "fimMs": 125020,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 125060,
+          "fimMs": 125400,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 125440,
+          "fimMs": 125780,
+          "texto": "imagina"
+        },
+        {
+          "inicioMs": 125820,
+          "fimMs": 126160,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 126200,
+          "fimMs": 126540,
+          "texto": "registro?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 127280,
+      "fimMs": 136740,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Olha, eu pensei assim: cada supermercado entra num portal e cadastra o que vai doar. Aí a gente já sabe antes o que vai chegar.",
+      "palavras": [
+        {
+          "inicioMs": 127280,
+          "fimMs": 127620,
+          "texto": "Olha,"
+        },
+        {
+          "inicioMs": 127660,
+          "fimMs": 128000,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 128040,
+          "fimMs": 128380,
+          "texto": "pensei"
+        },
+        {
+          "inicioMs": 128420,
+          "fimMs": 128760,
+          "texto": "assim:"
+        },
+        {
+          "inicioMs": 128800,
+          "fimMs": 129140,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 129180,
+          "fimMs": 129520,
+          "texto": "supermercado"
+        },
+        {
+          "inicioMs": 129560,
+          "fimMs": 129900,
+          "texto": "entra"
+        },
+        {
+          "inicioMs": 129940,
+          "fimMs": 130280,
+          "texto": "num"
+        },
+        {
+          "inicioMs": 130320,
+          "fimMs": 130660,
+          "texto": "portal"
+        },
+        {
+          "inicioMs": 130700,
+          "fimMs": 131040,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 131080,
+          "fimMs": 131420,
+          "texto": "cadastra"
+        },
+        {
+          "inicioMs": 131460,
+          "fimMs": 131800,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 131840,
+          "fimMs": 132180,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 132220,
+          "fimMs": 132560,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 132600,
+          "fimMs": 132940,
+          "texto": "doar."
+        },
+        {
+          "inicioMs": 132980,
+          "fimMs": 133320,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 133360,
+          "fimMs": 133700,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 133740,
+          "fimMs": 134080,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 134120,
+          "fimMs": 134460,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 134500,
+          "fimMs": 134840,
+          "texto": "sabe"
+        },
+        {
+          "inicioMs": 134880,
+          "fimMs": 135220,
+          "texto": "antes"
+        },
+        {
+          "inicioMs": 135260,
+          "fimMs": 135600,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 135640,
+          "fimMs": 135980,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 136020,
+          "fimMs": 136360,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 136400,
+          "fimMs": 136740,
+          "texto": "chegar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 137480,
+      "fimMs": 149220,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Heloísa, com todo respeito, gerente de supermercado não vai entrar em portal nenhum. Eles mal respondem o WhatsApp. Quando eu chego lá, as caixas tão no fundo da doca e pronto.",
+      "palavras": [
+        {
+          "inicioMs": 137480,
+          "fimMs": 137820,
+          "texto": "Heloísa,"
+        },
+        {
+          "inicioMs": 137860,
+          "fimMs": 138200,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 138240,
+          "fimMs": 138580,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 138620,
+          "fimMs": 138960,
+          "texto": "respeito,"
+        },
+        {
+          "inicioMs": 139000,
+          "fimMs": 139340,
+          "texto": "gerente"
+        },
+        {
+          "inicioMs": 139380,
+          "fimMs": 139720,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 139760,
+          "fimMs": 140100,
+          "texto": "supermercado"
+        },
+        {
+          "inicioMs": 140140,
+          "fimMs": 140480,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 140520,
+          "fimMs": 140860,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 140900,
+          "fimMs": 141240,
+          "texto": "entrar"
+        },
+        {
+          "inicioMs": 141280,
+          "fimMs": 141620,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 141660,
+          "fimMs": 142000,
+          "texto": "portal"
+        },
+        {
+          "inicioMs": 142040,
+          "fimMs": 142380,
+          "texto": "nenhum."
+        },
+        {
+          "inicioMs": 142420,
+          "fimMs": 142760,
+          "texto": "Eles"
+        },
+        {
+          "inicioMs": 142800,
+          "fimMs": 143140,
+          "texto": "mal"
+        },
+        {
+          "inicioMs": 143180,
+          "fimMs": 143520,
+          "texto": "respondem"
+        },
+        {
+          "inicioMs": 143560,
+          "fimMs": 143900,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 143940,
+          "fimMs": 144280,
+          "texto": "WhatsApp."
+        },
+        {
+          "inicioMs": 144320,
+          "fimMs": 144660,
+          "texto": "Quando"
+        },
+        {
+          "inicioMs": 144700,
+          "fimMs": 145040,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 145080,
+          "fimMs": 145420,
+          "texto": "chego"
+        },
+        {
+          "inicioMs": 145460,
+          "fimMs": 145800,
+          "texto": "lá,"
+        },
+        {
+          "inicioMs": 145840,
+          "fimMs": 146180,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 146220,
+          "fimMs": 146560,
+          "texto": "caixas"
+        },
+        {
+          "inicioMs": 146600,
+          "fimMs": 146940,
+          "texto": "tão"
+        },
+        {
+          "inicioMs": 146980,
+          "fimMs": 147320,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 147360,
+          "fimMs": 147700,
+          "texto": "fundo"
+        },
+        {
+          "inicioMs": 147740,
+          "fimMs": 148080,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 148120,
+          "fimMs": 148460,
+          "texto": "doca"
+        },
+        {
+          "inicioMs": 148500,
+          "fimMs": 148840,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 148880,
+          "fimMs": 149220,
+          "texto": "pronto."
+        }
+      ]
+    },
+    {
+      "inicioMs": 149960,
+      "fimMs": 154860,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "É... isso é verdade. O do mercado da avenida nem sabe meu nome.",
+      "palavras": [
+        {
+          "inicioMs": 149960,
+          "fimMs": 150300,
+          "texto": "É..."
+        },
+        {
+          "inicioMs": 150340,
+          "fimMs": 150680,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 150720,
+          "fimMs": 151060,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 151100,
+          "fimMs": 151440,
+          "texto": "verdade."
+        },
+        {
+          "inicioMs": 151480,
+          "fimMs": 151820,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 151860,
+          "fimMs": 152200,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 152240,
+          "fimMs": 152580,
+          "texto": "mercado"
+        },
+        {
+          "inicioMs": 152620,
+          "fimMs": 152960,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 153000,
+          "fimMs": 153340,
+          "texto": "avenida"
+        },
+        {
+          "inicioMs": 153380,
+          "fimMs": 153720,
+          "texto": "nem"
+        },
+        {
+          "inicioMs": 153760,
+          "fimMs": 154100,
+          "texto": "sabe"
+        },
+        {
+          "inicioMs": 154140,
+          "fimMs": 154480,
+          "texto": "meu"
+        },
+        {
+          "inicioMs": 154520,
+          "fimMs": 154860,
+          "texto": "nome."
+        }
+      ]
+    },
+    {
+      "inicioMs": 155600,
+      "fimMs": 165060,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Então que tal assim: quem registra é o voluntário, no celular, na hora da coleta. Ele marca o parceiro, a categoria e quantas caixas pegou.",
+      "palavras": [
+        {
+          "inicioMs": 155600,
+          "fimMs": 155940,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 155980,
+          "fimMs": 156320,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 156360,
+          "fimMs": 156700,
+          "texto": "tal"
+        },
+        {
+          "inicioMs": 156740,
+          "fimMs": 157080,
+          "texto": "assim:"
+        },
+        {
+          "inicioMs": 157120,
+          "fimMs": 157460,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 157500,
+          "fimMs": 157840,
+          "texto": "registra"
+        },
+        {
+          "inicioMs": 157880,
+          "fimMs": 158220,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 158260,
+          "fimMs": 158600,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 158640,
+          "fimMs": 158980,
+          "texto": "voluntário,"
+        },
+        {
+          "inicioMs": 159020,
+          "fimMs": 159360,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 159400,
+          "fimMs": 159740,
+          "texto": "celular,"
+        },
+        {
+          "inicioMs": 159780,
+          "fimMs": 160120,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 160160,
+          "fimMs": 160500,
+          "texto": "hora"
+        },
+        {
+          "inicioMs": 160540,
+          "fimMs": 160880,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 160920,
+          "fimMs": 161260,
+          "texto": "coleta."
+        },
+        {
+          "inicioMs": 161300,
+          "fimMs": 161640,
+          "texto": "Ele"
+        },
+        {
+          "inicioMs": 161680,
+          "fimMs": 162020,
+          "texto": "marca"
+        },
+        {
+          "inicioMs": 162060,
+          "fimMs": 162400,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 162440,
+          "fimMs": 162780,
+          "texto": "parceiro,"
+        },
+        {
+          "inicioMs": 162820,
+          "fimMs": 163160,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 163200,
+          "fimMs": 163540,
+          "texto": "categoria"
+        },
+        {
+          "inicioMs": 163580,
+          "fimMs": 163920,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 163960,
+          "fimMs": 164300,
+          "texto": "quantas"
+        },
+        {
+          "inicioMs": 164340,
+          "fimMs": 164680,
+          "texto": "caixas"
+        },
+        {
+          "inicioMs": 164720,
+          "fimMs": 165060,
+          "texto": "pegou."
+        }
+      ]
+    },
+    {
+      "inicioMs": 165800,
+      "fimMs": 171080,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Melhor. Fica assim então, quem registra é o voluntário na coleta. Esquece o portal.",
+      "palavras": [
+        {
+          "inicioMs": 165800,
+          "fimMs": 166140,
+          "texto": "Melhor."
+        },
+        {
+          "inicioMs": 166180,
+          "fimMs": 166520,
+          "texto": "Fica"
+        },
+        {
+          "inicioMs": 166560,
+          "fimMs": 166900,
+          "texto": "assim"
+        },
+        {
+          "inicioMs": 166940,
+          "fimMs": 167280,
+          "texto": "então,"
+        },
+        {
+          "inicioMs": 167320,
+          "fimMs": 167660,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 167700,
+          "fimMs": 168040,
+          "texto": "registra"
+        },
+        {
+          "inicioMs": 168080,
+          "fimMs": 168420,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 168460,
+          "fimMs": 168800,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 168840,
+          "fimMs": 169180,
+          "texto": "voluntário"
+        },
+        {
+          "inicioMs": 169220,
+          "fimMs": 169560,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 169600,
+          "fimMs": 169940,
+          "texto": "coleta."
+        },
+        {
+          "inicioMs": 169980,
+          "fimMs": 170320,
+          "texto": "Esquece"
+        },
+        {
+          "inicioMs": 170360,
+          "fimMs": 170700,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 170740,
+          "fimMs": 171080,
+          "texto": "portal."
+        }
+      ]
+    },
+    {
+      "inicioMs": 171820,
+      "fimMs": 173680,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E o peso? Vocês pesam?",
+      "palavras": [
+        {
+          "inicioMs": 171820,
+          "fimMs": 172160,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 172200,
+          "fimMs": 172540,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 172580,
+          "fimMs": 172920,
+          "texto": "peso?"
+        },
+        {
+          "inicioMs": 172960,
+          "fimMs": 173300,
+          "texto": "Vocês"
+        },
+        {
+          "inicioMs": 173340,
+          "fimMs": 173680,
+          "texto": "pesam?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 174420,
+      "fimMs": 182360,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Pesa no galpão. Tem uma balança grande aqui. Então o peso só dá pra lançar quando chega e pesa, por categoria.",
+      "palavras": [
+        {
+          "inicioMs": 174420,
+          "fimMs": 174760,
+          "texto": "Pesa"
+        },
+        {
+          "inicioMs": 174800,
+          "fimMs": 175140,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 175180,
+          "fimMs": 175520,
+          "texto": "galpão."
+        },
+        {
+          "inicioMs": 175560,
+          "fimMs": 175900,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 175940,
+          "fimMs": 176280,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 176320,
+          "fimMs": 176660,
+          "texto": "balança"
+        },
+        {
+          "inicioMs": 176700,
+          "fimMs": 177040,
+          "texto": "grande"
+        },
+        {
+          "inicioMs": 177080,
+          "fimMs": 177420,
+          "texto": "aqui."
+        },
+        {
+          "inicioMs": 177460,
+          "fimMs": 177800,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 177840,
+          "fimMs": 178180,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 178220,
+          "fimMs": 178560,
+          "texto": "peso"
+        },
+        {
+          "inicioMs": 178600,
+          "fimMs": 178940,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 178980,
+          "fimMs": 179320,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 179360,
+          "fimMs": 179700,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 179740,
+          "fimMs": 180080,
+          "texto": "lançar"
+        },
+        {
+          "inicioMs": 180120,
+          "fimMs": 180460,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 180500,
+          "fimMs": 180840,
+          "texto": "chega"
+        },
+        {
+          "inicioMs": 180880,
+          "fimMs": 181220,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 181260,
+          "fimMs": 181600,
+          "texto": "pesa,"
+        },
+        {
+          "inicioMs": 181640,
+          "fimMs": 181980,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 182020,
+          "fimMs": 182360,
+          "texto": "categoria."
+        }
+      ]
+    },
+    {
+      "inicioMs": 183100,
+      "fimMs": 188000,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Perfeito. Registro das caixas na coleta e o peso na chegada ao galpão.",
+      "palavras": [
+        {
+          "inicioMs": 183100,
+          "fimMs": 183440,
+          "texto": "Perfeito."
+        },
+        {
+          "inicioMs": 183480,
+          "fimMs": 183820,
+          "texto": "Registro"
+        },
+        {
+          "inicioMs": 183860,
+          "fimMs": 184200,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 184240,
+          "fimMs": 184580,
+          "texto": "caixas"
+        },
+        {
+          "inicioMs": 184620,
+          "fimMs": 184960,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 185000,
+          "fimMs": 185340,
+          "texto": "coleta"
+        },
+        {
+          "inicioMs": 185380,
+          "fimMs": 185720,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 185760,
+          "fimMs": 186100,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 186140,
+          "fimMs": 186480,
+          "texto": "peso"
+        },
+        {
+          "inicioMs": 186520,
+          "fimMs": 186860,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 186900,
+          "fimMs": 187240,
+          "texto": "chegada"
+        },
+        {
+          "inicioMs": 187280,
+          "fimMs": 187620,
+          "texto": "ao"
+        },
+        {
+          "inicioMs": 187660,
+          "fimMs": 188000,
+          "texto": "galpão."
+        }
+      ]
+    },
+    {
+      "inicioMs": 188740,
+      "fimMs": 189080,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Isso.",
+      "palavras": [
+        {
+          "inicioMs": 188740,
+          "fimMs": 189080,
+          "texto": "Isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 189820,
+      "fimMs": 193580,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E cada voluntário que faz coleta usaria o próprio celular?",
+      "palavras": [
+        {
+          "inicioMs": 189820,
+          "fimMs": 190160,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 190200,
+          "fimMs": 190540,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 190580,
+          "fimMs": 190920,
+          "texto": "voluntário"
+        },
+        {
+          "inicioMs": 190960,
+          "fimMs": 191300,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 191340,
+          "fimMs": 191680,
+          "texto": "faz"
+        },
+        {
+          "inicioMs": 191720,
+          "fimMs": 192060,
+          "texto": "coleta"
+        },
+        {
+          "inicioMs": 192100,
+          "fimMs": 192440,
+          "texto": "usaria"
+        },
+        {
+          "inicioMs": 192480,
+          "fimMs": 192820,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 192860,
+          "fimMs": 193200,
+          "texto": "próprio"
+        },
+        {
+          "inicioMs": 193240,
+          "fimMs": 193580,
+          "texto": "celular?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 194320,
+      "fimMs": 202260,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Usa. E eu quero que cada um tenha o seu login, pra saber quem registrou cada coleta. Já teve confusão disso.",
+      "palavras": [
+        {
+          "inicioMs": 194320,
+          "fimMs": 194660,
+          "texto": "Usa."
+        },
+        {
+          "inicioMs": 194700,
+          "fimMs": 195040,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 195080,
+          "fimMs": 195420,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 195460,
+          "fimMs": 195800,
+          "texto": "quero"
+        },
+        {
+          "inicioMs": 195840,
+          "fimMs": 196180,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 196220,
+          "fimMs": 196560,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 196600,
+          "fimMs": 196940,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 196980,
+          "fimMs": 197320,
+          "texto": "tenha"
+        },
+        {
+          "inicioMs": 197360,
+          "fimMs": 197700,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 197740,
+          "fimMs": 198080,
+          "texto": "seu"
+        },
+        {
+          "inicioMs": 198120,
+          "fimMs": 198460,
+          "texto": "login,"
+        },
+        {
+          "inicioMs": 198500,
+          "fimMs": 198840,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 198880,
+          "fimMs": 199220,
+          "texto": "saber"
+        },
+        {
+          "inicioMs": 199260,
+          "fimMs": 199600,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 199640,
+          "fimMs": 199980,
+          "texto": "registrou"
+        },
+        {
+          "inicioMs": 200020,
+          "fimMs": 200360,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 200400,
+          "fimMs": 200740,
+          "texto": "coleta."
+        },
+        {
+          "inicioMs": 200780,
+          "fimMs": 201120,
+          "texto": "Já"
+        },
+        {
+          "inicioMs": 201160,
+          "fimMs": 201500,
+          "texto": "teve"
+        },
+        {
+          "inicioMs": 201540,
+          "fimMs": 201880,
+          "texto": "confusão"
+        },
+        {
+          "inicioMs": 201920,
+          "fimMs": 202260,
+          "texto": "disso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 203000,
+      "fimMs": 206380,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Combinado. Agora, a validade. Como vocês sabem quando vence?",
+      "palavras": [
+        {
+          "inicioMs": 203000,
+          "fimMs": 203340,
+          "texto": "Combinado."
+        },
+        {
+          "inicioMs": 203380,
+          "fimMs": 203720,
+          "texto": "Agora,"
+        },
+        {
+          "inicioMs": 203760,
+          "fimMs": 204100,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 204140,
+          "fimMs": 204480,
+          "texto": "validade."
+        },
+        {
+          "inicioMs": 204520,
+          "fimMs": 204860,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 204900,
+          "fimMs": 205240,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 205280,
+          "fimMs": 205620,
+          "texto": "sabem"
+        },
+        {
+          "inicioMs": 205660,
+          "fimMs": 206000,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 206040,
+          "fimMs": 206380,
+          "texto": "vence?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 207120,
+      "fimMs": 213540,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "O que tem etiqueta, tem a data. Aí dá pra anotar a validade quando separa no galpão.",
+      "palavras": [
+        {
+          "inicioMs": 207120,
+          "fimMs": 207460,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 207500,
+          "fimMs": 207840,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 207880,
+          "fimMs": 208220,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 208260,
+          "fimMs": 208600,
+          "texto": "etiqueta,"
+        },
+        {
+          "inicioMs": 208640,
+          "fimMs": 208980,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 209020,
+          "fimMs": 209360,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 209400,
+          "fimMs": 209740,
+          "texto": "data."
+        },
+        {
+          "inicioMs": 209780,
+          "fimMs": 210120,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 210160,
+          "fimMs": 210500,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 210540,
+          "fimMs": 210880,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 210920,
+          "fimMs": 211260,
+          "texto": "anotar"
+        },
+        {
+          "inicioMs": 211300,
+          "fimMs": 211640,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 211680,
+          "fimMs": 212020,
+          "texto": "validade"
+        },
+        {
+          "inicioMs": 212060,
+          "fimMs": 212400,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 212440,
+          "fimMs": 212780,
+          "texto": "separa"
+        },
+        {
+          "inicioMs": 212820,
+          "fimMs": 213160,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 213200,
+          "fimMs": 213540,
+          "texto": "galpão."
+        }
+      ]
+    },
+    {
+      "inicioMs": 214280,
+      "fimMs": 223740,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Agora uma coisa que eu já falo logo: aqui no galpão a internet é péssima. O sinal some lá no fundo, perto da câmara fria.",
+      "palavras": [
+        {
+          "inicioMs": 214280,
+          "fimMs": 214620,
+          "texto": "Agora"
+        },
+        {
+          "inicioMs": 214660,
+          "fimMs": 215000,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 215040,
+          "fimMs": 215380,
+          "texto": "coisa"
+        },
+        {
+          "inicioMs": 215420,
+          "fimMs": 215760,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 215800,
+          "fimMs": 216140,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 216180,
+          "fimMs": 216520,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 216560,
+          "fimMs": 216900,
+          "texto": "falo"
+        },
+        {
+          "inicioMs": 216940,
+          "fimMs": 217280,
+          "texto": "logo:"
+        },
+        {
+          "inicioMs": 217320,
+          "fimMs": 217660,
+          "texto": "aqui"
+        },
+        {
+          "inicioMs": 217700,
+          "fimMs": 218040,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 218080,
+          "fimMs": 218420,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 218460,
+          "fimMs": 218800,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 218840,
+          "fimMs": 219180,
+          "texto": "internet"
+        },
+        {
+          "inicioMs": 219220,
+          "fimMs": 219560,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 219600,
+          "fimMs": 219940,
+          "texto": "péssima."
+        },
+        {
+          "inicioMs": 219980,
+          "fimMs": 220320,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 220360,
+          "fimMs": 220700,
+          "texto": "sinal"
+        },
+        {
+          "inicioMs": 220740,
+          "fimMs": 221080,
+          "texto": "some"
+        },
+        {
+          "inicioMs": 221120,
+          "fimMs": 221460,
+          "texto": "lá"
+        },
+        {
+          "inicioMs": 221500,
+          "fimMs": 221840,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 221880,
+          "fimMs": 222220,
+          "texto": "fundo,"
+        },
+        {
+          "inicioMs": 222260,
+          "fimMs": 222600,
+          "texto": "perto"
+        },
+        {
+          "inicioMs": 222640,
+          "fimMs": 222980,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 223020,
+          "fimMs": 223360,
+          "texto": "câmara"
+        },
+        {
+          "inicioMs": 223400,
+          "fimMs": 223740,
+          "texto": "fria."
+        }
+      ]
+    },
+    {
+      "inicioMs": 224480,
+      "fimMs": 230520,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Então o sistema precisa funcionar sem internet no galpão e mandar tudo quando o sinal voltar.",
+      "palavras": [
+        {
+          "inicioMs": 224480,
+          "fimMs": 224820,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 224860,
+          "fimMs": 225200,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 225240,
+          "fimMs": 225580,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 225620,
+          "fimMs": 225960,
+          "texto": "precisa"
+        },
+        {
+          "inicioMs": 226000,
+          "fimMs": 226340,
+          "texto": "funcionar"
+        },
+        {
+          "inicioMs": 226380,
+          "fimMs": 226720,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 226760,
+          "fimMs": 227100,
+          "texto": "internet"
+        },
+        {
+          "inicioMs": 227140,
+          "fimMs": 227480,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 227520,
+          "fimMs": 227860,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 227900,
+          "fimMs": 228240,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 228280,
+          "fimMs": 228620,
+          "texto": "mandar"
+        },
+        {
+          "inicioMs": 228660,
+          "fimMs": 229000,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 229040,
+          "fimMs": 229380,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 229420,
+          "fimMs": 229760,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 229800,
+          "fimMs": 230140,
+          "texto": "sinal"
+        },
+        {
+          "inicioMs": 230180,
+          "fimMs": 230520,
+          "texto": "voltar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 231260,
+      "fimMs": 235020,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Isso, porque se depender do sinal daqui não registra nada.",
+      "palavras": [
+        {
+          "inicioMs": 231260,
+          "fimMs": 231600,
+          "texto": "Isso,"
+        },
+        {
+          "inicioMs": 231640,
+          "fimMs": 231980,
+          "texto": "porque"
+        },
+        {
+          "inicioMs": 232020,
+          "fimMs": 232360,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 232400,
+          "fimMs": 232740,
+          "texto": "depender"
+        },
+        {
+          "inicioMs": 232780,
+          "fimMs": 233120,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 233160,
+          "fimMs": 233500,
+          "texto": "sinal"
+        },
+        {
+          "inicioMs": 233540,
+          "fimMs": 233880,
+          "texto": "daqui"
+        },
+        {
+          "inicioMs": 233920,
+          "fimMs": 234260,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 234300,
+          "fimMs": 234640,
+          "texto": "registra"
+        },
+        {
+          "inicioMs": 234680,
+          "fimMs": 235020,
+          "texto": "nada."
+        }
+      ]
+    },
+    {
+      "inicioMs": 235760,
+      "fimMs": 240660,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E o aviso de vencimento? Com quantos dias de antecedência vocês querem saber?",
+      "palavras": [
+        {
+          "inicioMs": 235760,
+          "fimMs": 236100,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 236140,
+          "fimMs": 236480,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 236520,
+          "fimMs": 236860,
+          "texto": "aviso"
+        },
+        {
+          "inicioMs": 236900,
+          "fimMs": 237240,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 237280,
+          "fimMs": 237620,
+          "texto": "vencimento?"
+        },
+        {
+          "inicioMs": 237660,
+          "fimMs": 238000,
+          "texto": "Com"
+        },
+        {
+          "inicioMs": 238040,
+          "fimMs": 238380,
+          "texto": "quantos"
+        },
+        {
+          "inicioMs": 238420,
+          "fimMs": 238760,
+          "texto": "dias"
+        },
+        {
+          "inicioMs": 238800,
+          "fimMs": 239140,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 239180,
+          "fimMs": 239520,
+          "texto": "antecedência"
+        },
+        {
+          "inicioMs": 239560,
+          "fimMs": 239900,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 239940,
+          "fimMs": 240280,
+          "texto": "querem"
+        },
+        {
+          "inicioMs": 240320,
+          "fimMs": 240660,
+          "texto": "saber?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 241400,
+      "fimMs": 243260,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Acho que com três dias.",
+      "palavras": [
+        {
+          "inicioMs": 241400,
+          "fimMs": 241740,
+          "texto": "Acho"
+        },
+        {
+          "inicioMs": 241780,
+          "fimMs": 242120,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 242160,
+          "fimMs": 242500,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 242540,
+          "fimMs": 242880,
+          "texto": "três"
+        },
+        {
+          "inicioMs": 242920,
+          "fimMs": 243260,
+          "texto": "dias."
+        }
+      ]
+    },
+    {
+      "inicioMs": 244000,
+      "fimMs": 252700,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Três dá alerta demais, Heloísa, vai apitar tudo todo dia. Dois dias. Com dois dias ainda dá tempo de mandar na próxima retirada.",
+      "palavras": [
+        {
+          "inicioMs": 244000,
+          "fimMs": 244340,
+          "texto": "Três"
+        },
+        {
+          "inicioMs": 244380,
+          "fimMs": 244720,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 244760,
+          "fimMs": 245100,
+          "texto": "alerta"
+        },
+        {
+          "inicioMs": 245140,
+          "fimMs": 245480,
+          "texto": "demais,"
+        },
+        {
+          "inicioMs": 245520,
+          "fimMs": 245860,
+          "texto": "Heloísa,"
+        },
+        {
+          "inicioMs": 245900,
+          "fimMs": 246240,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 246280,
+          "fimMs": 246620,
+          "texto": "apitar"
+        },
+        {
+          "inicioMs": 246660,
+          "fimMs": 247000,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 247040,
+          "fimMs": 247380,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 247420,
+          "fimMs": 247760,
+          "texto": "dia."
+        },
+        {
+          "inicioMs": 247800,
+          "fimMs": 248140,
+          "texto": "Dois"
+        },
+        {
+          "inicioMs": 248180,
+          "fimMs": 248520,
+          "texto": "dias."
+        },
+        {
+          "inicioMs": 248560,
+          "fimMs": 248900,
+          "texto": "Com"
+        },
+        {
+          "inicioMs": 248940,
+          "fimMs": 249280,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 249320,
+          "fimMs": 249660,
+          "texto": "dias"
+        },
+        {
+          "inicioMs": 249700,
+          "fimMs": 250040,
+          "texto": "ainda"
+        },
+        {
+          "inicioMs": 250080,
+          "fimMs": 250420,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 250460,
+          "fimMs": 250800,
+          "texto": "tempo"
+        },
+        {
+          "inicioMs": 250840,
+          "fimMs": 251180,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 251220,
+          "fimMs": 251560,
+          "texto": "mandar"
+        },
+        {
+          "inicioMs": 251600,
+          "fimMs": 251940,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 251980,
+          "fimMs": 252320,
+          "texto": "próxima"
+        },
+        {
+          "inicioMs": 252360,
+          "fimMs": 252700,
+          "texto": "retirada."
+        }
+      ]
+    },
+    {
+      "inicioMs": 253440,
+      "fimMs": 257960,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Tá, pode ser dois dias. Aviso quando faltar dois dias pra vencer.",
+      "palavras": [
+        {
+          "inicioMs": 253440,
+          "fimMs": 253780,
+          "texto": "Tá,"
+        },
+        {
+          "inicioMs": 253820,
+          "fimMs": 254160,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 254200,
+          "fimMs": 254540,
+          "texto": "ser"
+        },
+        {
+          "inicioMs": 254580,
+          "fimMs": 254920,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 254960,
+          "fimMs": 255300,
+          "texto": "dias."
+        },
+        {
+          "inicioMs": 255340,
+          "fimMs": 255680,
+          "texto": "Aviso"
+        },
+        {
+          "inicioMs": 255720,
+          "fimMs": 256060,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 256100,
+          "fimMs": 256440,
+          "texto": "faltar"
+        },
+        {
+          "inicioMs": 256480,
+          "fimMs": 256820,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 256860,
+          "fimMs": 257200,
+          "texto": "dias"
+        },
+        {
+          "inicioMs": 257240,
+          "fimMs": 257580,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 257620,
+          "fimMs": 257960,
+          "texto": "vencer."
+        }
+      ]
+    },
+    {
+      "inicioMs": 258700,
+      "fimMs": 265880,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "E na separação tem que sair primeiro o que vence primeiro. Senão o fresquinho vai e o velho fica.",
+      "palavras": [
+        {
+          "inicioMs": 258700,
+          "fimMs": 259040,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 259080,
+          "fimMs": 259420,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 259460,
+          "fimMs": 259800,
+          "texto": "separação"
+        },
+        {
+          "inicioMs": 259840,
+          "fimMs": 260180,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 260220,
+          "fimMs": 260560,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 260600,
+          "fimMs": 260940,
+          "texto": "sair"
+        },
+        {
+          "inicioMs": 260980,
+          "fimMs": 261320,
+          "texto": "primeiro"
+        },
+        {
+          "inicioMs": 261360,
+          "fimMs": 261700,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 261740,
+          "fimMs": 262080,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 262120,
+          "fimMs": 262460,
+          "texto": "vence"
+        },
+        {
+          "inicioMs": 262500,
+          "fimMs": 262840,
+          "texto": "primeiro."
+        },
+        {
+          "inicioMs": 262880,
+          "fimMs": 263220,
+          "texto": "Senão"
+        },
+        {
+          "inicioMs": 263260,
+          "fimMs": 263600,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 263640,
+          "fimMs": 263980,
+          "texto": "fresquinho"
+        },
+        {
+          "inicioMs": 264020,
+          "fimMs": 264360,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 264400,
+          "fimMs": 264740,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 264780,
+          "fimMs": 265120,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 265160,
+          "fimMs": 265500,
+          "texto": "velho"
+        },
+        {
+          "inicioMs": 265540,
+          "fimMs": 265880,
+          "texto": "fica."
+        }
+      ]
+    },
+    {
+      "inicioMs": 266620,
+      "fimMs": 270000,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Anotado. E o que vence mesmo assim, vocês registram?",
+      "palavras": [
+        {
+          "inicioMs": 266620,
+          "fimMs": 266960,
+          "texto": "Anotado."
+        },
+        {
+          "inicioMs": 267000,
+          "fimMs": 267340,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 267380,
+          "fimMs": 267720,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 267760,
+          "fimMs": 268100,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 268140,
+          "fimMs": 268480,
+          "texto": "vence"
+        },
+        {
+          "inicioMs": 268520,
+          "fimMs": 268860,
+          "texto": "mesmo"
+        },
+        {
+          "inicioMs": 268900,
+          "fimMs": 269240,
+          "texto": "assim,"
+        },
+        {
+          "inicioMs": 269280,
+          "fimMs": 269620,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 269660,
+          "fimMs": 270000,
+          "texto": "registram?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 270740,
+      "fimMs": 279440,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hoje não, mas eu quero. Quero registrar o descarte, com o peso e o motivo, pra saber quanto a gente perde de verdade.",
+      "palavras": [
+        {
+          "inicioMs": 270740,
+          "fimMs": 271080,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 271120,
+          "fimMs": 271460,
+          "texto": "não,"
+        },
+        {
+          "inicioMs": 271500,
+          "fimMs": 271840,
+          "texto": "mas"
+        },
+        {
+          "inicioMs": 271880,
+          "fimMs": 272220,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 272260,
+          "fimMs": 272600,
+          "texto": "quero."
+        },
+        {
+          "inicioMs": 272640,
+          "fimMs": 272980,
+          "texto": "Quero"
+        },
+        {
+          "inicioMs": 273020,
+          "fimMs": 273360,
+          "texto": "registrar"
+        },
+        {
+          "inicioMs": 273400,
+          "fimMs": 273740,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 273780,
+          "fimMs": 274120,
+          "texto": "descarte,"
+        },
+        {
+          "inicioMs": 274160,
+          "fimMs": 274500,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 274540,
+          "fimMs": 274880,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 274920,
+          "fimMs": 275260,
+          "texto": "peso"
+        },
+        {
+          "inicioMs": 275300,
+          "fimMs": 275640,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 275680,
+          "fimMs": 276020,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 276060,
+          "fimMs": 276400,
+          "texto": "motivo,"
+        },
+        {
+          "inicioMs": 276440,
+          "fimMs": 276780,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 276820,
+          "fimMs": 277160,
+          "texto": "saber"
+        },
+        {
+          "inicioMs": 277200,
+          "fimMs": 277540,
+          "texto": "quanto"
+        },
+        {
+          "inicioMs": 277580,
+          "fimMs": 277920,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 277960,
+          "fimMs": 278300,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 278340,
+          "fimMs": 278680,
+          "texto": "perde"
+        },
+        {
+          "inicioMs": 278720,
+          "fimMs": 279060,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 279100,
+          "fimMs": 279440,
+          "texto": "verdade."
+        }
+      ]
+    },
+    {
+      "inicioMs": 280180,
+      "fimMs": 283180,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "E pra parar de chutar os trezentos quilos.",
+      "palavras": [
+        {
+          "inicioMs": 280180,
+          "fimMs": 280520,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 280560,
+          "fimMs": 280900,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 280940,
+          "fimMs": 281280,
+          "texto": "parar"
+        },
+        {
+          "inicioMs": 281320,
+          "fimMs": 281660,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 281700,
+          "fimMs": 282040,
+          "texto": "chutar"
+        },
+        {
+          "inicioMs": 282080,
+          "fimMs": 282420,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 282460,
+          "fimMs": 282800,
+          "texto": "trezentos"
+        },
+        {
+          "inicioMs": 282840,
+          "fimMs": 283180,
+          "texto": "quilos."
+        }
+      ]
+    },
+    {
+      "inicioMs": 283920,
+      "fimMs": 285400,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Pra parar de chutar.",
+      "palavras": [
+        {
+          "inicioMs": 283920,
+          "fimMs": 284260,
+          "texto": "Pra"
+        },
+        {
+          "inicioMs": 284300,
+          "fimMs": 284640,
+          "texto": "parar"
+        },
+        {
+          "inicioMs": 284680,
+          "fimMs": 285020,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 285060,
+          "fimMs": 285400,
+          "texto": "chutar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 286140,
+      "fimMs": 291420,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Ah, e outra coisa: hortifruti não tem etiqueta, né. Alface não vem com data.",
+      "palavras": [
+        {
+          "inicioMs": 286140,
+          "fimMs": 286480,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 286520,
+          "fimMs": 286860,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 286900,
+          "fimMs": 287240,
+          "texto": "outra"
+        },
+        {
+          "inicioMs": 287280,
+          "fimMs": 287620,
+          "texto": "coisa:"
+        },
+        {
+          "inicioMs": 287660,
+          "fimMs": 288000,
+          "texto": "hortifruti"
+        },
+        {
+          "inicioMs": 288040,
+          "fimMs": 288380,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 288420,
+          "fimMs": 288760,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 288800,
+          "fimMs": 289140,
+          "texto": "etiqueta,"
+        },
+        {
+          "inicioMs": 289180,
+          "fimMs": 289520,
+          "texto": "né."
+        },
+        {
+          "inicioMs": 289560,
+          "fimMs": 289900,
+          "texto": "Alface"
+        },
+        {
+          "inicioMs": 289940,
+          "fimMs": 290280,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 290320,
+          "fimMs": 290660,
+          "texto": "vem"
+        },
+        {
+          "inicioMs": 290700,
+          "fimMs": 291040,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 291080,
+          "fimMs": 291420,
+          "texto": "data."
+        }
+      ]
+    },
+    {
+      "inicioMs": 292160,
+      "fimMs": 294400,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Verdade. Como vocês fazem com isso?",
+      "palavras": [
+        {
+          "inicioMs": 292160,
+          "fimMs": 292500,
+          "texto": "Verdade."
+        },
+        {
+          "inicioMs": 292540,
+          "fimMs": 292880,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 292920,
+          "fimMs": 293260,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 293300,
+          "fimMs": 293640,
+          "texto": "fazem"
+        },
+        {
+          "inicioMs": 293680,
+          "fimMs": 294020,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 294060,
+          "fimMs": 294400,
+          "texto": "isso?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 295140,
+      "fimMs": 300420,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Boa pergunta. Hoje é no olho. Não sei como ficaria no sistema, preciso pensar.",
+      "palavras": [
+        {
+          "inicioMs": 295140,
+          "fimMs": 295480,
+          "texto": "Boa"
+        },
+        {
+          "inicioMs": 295520,
+          "fimMs": 295860,
+          "texto": "pergunta."
+        },
+        {
+          "inicioMs": 295900,
+          "fimMs": 296240,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 296280,
+          "fimMs": 296620,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 296660,
+          "fimMs": 297000,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 297040,
+          "fimMs": 297380,
+          "texto": "olho."
+        },
+        {
+          "inicioMs": 297420,
+          "fimMs": 297760,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 297800,
+          "fimMs": 298140,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 298180,
+          "fimMs": 298520,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 298560,
+          "fimMs": 298900,
+          "texto": "ficaria"
+        },
+        {
+          "inicioMs": 298940,
+          "fimMs": 299280,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 299320,
+          "fimMs": 299660,
+          "texto": "sistema,"
+        },
+        {
+          "inicioMs": 299700,
+          "fimMs": 300040,
+          "texto": "preciso"
+        },
+        {
+          "inicioMs": 300080,
+          "fimMs": 300420,
+          "texto": "pensar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 301160,
+      "fimMs": 307580,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá, deixo isso em aberto. Vamos pra distribuição. Como vocês dividem entre as trinta e cinco entidades?",
+      "palavras": [
+        {
+          "inicioMs": 301160,
+          "fimMs": 301500,
+          "texto": "Tá,"
+        },
+        {
+          "inicioMs": 301540,
+          "fimMs": 301880,
+          "texto": "deixo"
+        },
+        {
+          "inicioMs": 301920,
+          "fimMs": 302260,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 302300,
+          "fimMs": 302640,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 302680,
+          "fimMs": 303020,
+          "texto": "aberto."
+        },
+        {
+          "inicioMs": 303060,
+          "fimMs": 303400,
+          "texto": "Vamos"
+        },
+        {
+          "inicioMs": 303440,
+          "fimMs": 303780,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 303820,
+          "fimMs": 304160,
+          "texto": "distribuição."
+        },
+        {
+          "inicioMs": 304200,
+          "fimMs": 304540,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 304580,
+          "fimMs": 304920,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 304960,
+          "fimMs": 305300,
+          "texto": "dividem"
+        },
+        {
+          "inicioMs": 305340,
+          "fimMs": 305680,
+          "texto": "entre"
+        },
+        {
+          "inicioMs": 305720,
+          "fimMs": 306060,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 306100,
+          "fimMs": 306440,
+          "texto": "trinta"
+        },
+        {
+          "inicioMs": 306480,
+          "fimMs": 306820,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 306860,
+          "fimMs": 307200,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 307240,
+          "fimMs": 307580,
+          "texto": "entidades?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 308320,
+      "fimMs": 317780,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hoje eu divido igual pra todo mundo. Mas não é justo, tem creche com vinte crianças e casa de acolhida com cento e vinte pessoas.",
+      "palavras": [
+        {
+          "inicioMs": 308320,
+          "fimMs": 308660,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 308700,
+          "fimMs": 309040,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 309080,
+          "fimMs": 309420,
+          "texto": "divido"
+        },
+        {
+          "inicioMs": 309460,
+          "fimMs": 309800,
+          "texto": "igual"
+        },
+        {
+          "inicioMs": 309840,
+          "fimMs": 310180,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 310220,
+          "fimMs": 310560,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 310600,
+          "fimMs": 310940,
+          "texto": "mundo."
+        },
+        {
+          "inicioMs": 310980,
+          "fimMs": 311320,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 311360,
+          "fimMs": 311700,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 311740,
+          "fimMs": 312080,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 312120,
+          "fimMs": 312460,
+          "texto": "justo,"
+        },
+        {
+          "inicioMs": 312500,
+          "fimMs": 312840,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 312880,
+          "fimMs": 313220,
+          "texto": "creche"
+        },
+        {
+          "inicioMs": 313260,
+          "fimMs": 313600,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 313640,
+          "fimMs": 313980,
+          "texto": "vinte"
+        },
+        {
+          "inicioMs": 314020,
+          "fimMs": 314360,
+          "texto": "crianças"
+        },
+        {
+          "inicioMs": 314400,
+          "fimMs": 314740,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 314780,
+          "fimMs": 315120,
+          "texto": "casa"
+        },
+        {
+          "inicioMs": 315160,
+          "fimMs": 315500,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 315540,
+          "fimMs": 315880,
+          "texto": "acolhida"
+        },
+        {
+          "inicioMs": 315920,
+          "fimMs": 316260,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 316300,
+          "fimMs": 316640,
+          "texto": "cento"
+        },
+        {
+          "inicioMs": 316680,
+          "fimMs": 317020,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 317060,
+          "fimMs": 317400,
+          "texto": "vinte"
+        },
+        {
+          "inicioMs": 317440,
+          "fimMs": 317780,
+          "texto": "pessoas."
+        }
+      ]
+    },
+    {
+      "inicioMs": 318520,
+      "fimMs": 328740,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Então eu queria que cada entidade tivesse cadastrado quantas pessoas atende, e o sistema sugerisse a divisão proporcional a isso. Mas eu quero poder ajustar no final.",
+      "palavras": [
+        {
+          "inicioMs": 318520,
+          "fimMs": 318860,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 318900,
+          "fimMs": 319240,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 319280,
+          "fimMs": 319620,
+          "texto": "queria"
+        },
+        {
+          "inicioMs": 319660,
+          "fimMs": 320000,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 320040,
+          "fimMs": 320380,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 320420,
+          "fimMs": 320760,
+          "texto": "entidade"
+        },
+        {
+          "inicioMs": 320800,
+          "fimMs": 321140,
+          "texto": "tivesse"
+        },
+        {
+          "inicioMs": 321180,
+          "fimMs": 321520,
+          "texto": "cadastrado"
+        },
+        {
+          "inicioMs": 321560,
+          "fimMs": 321900,
+          "texto": "quantas"
+        },
+        {
+          "inicioMs": 321940,
+          "fimMs": 322280,
+          "texto": "pessoas"
+        },
+        {
+          "inicioMs": 322320,
+          "fimMs": 322660,
+          "texto": "atende,"
+        },
+        {
+          "inicioMs": 322700,
+          "fimMs": 323040,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 323080,
+          "fimMs": 323420,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 323460,
+          "fimMs": 323800,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 323840,
+          "fimMs": 324180,
+          "texto": "sugerisse"
+        },
+        {
+          "inicioMs": 324220,
+          "fimMs": 324560,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 324600,
+          "fimMs": 324940,
+          "texto": "divisão"
+        },
+        {
+          "inicioMs": 324980,
+          "fimMs": 325320,
+          "texto": "proporcional"
+        },
+        {
+          "inicioMs": 325360,
+          "fimMs": 325700,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 325740,
+          "fimMs": 326080,
+          "texto": "isso."
+        },
+        {
+          "inicioMs": 326120,
+          "fimMs": 326460,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 326500,
+          "fimMs": 326840,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 326880,
+          "fimMs": 327220,
+          "texto": "quero"
+        },
+        {
+          "inicioMs": 327260,
+          "fimMs": 327600,
+          "texto": "poder"
+        },
+        {
+          "inicioMs": 327640,
+          "fimMs": 327980,
+          "texto": "ajustar"
+        },
+        {
+          "inicioMs": 328020,
+          "fimMs": 328360,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 328400,
+          "fimMs": 328740,
+          "texto": "final."
+        }
+      ]
+    },
+    {
+      "inicioMs": 329480,
+      "fimMs": 333240,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "A sugestão é proporcional e você ajusta antes de fechar.",
+      "palavras": [
+        {
+          "inicioMs": 329480,
+          "fimMs": 329820,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 329860,
+          "fimMs": 330200,
+          "texto": "sugestão"
+        },
+        {
+          "inicioMs": 330240,
+          "fimMs": 330580,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 330620,
+          "fimMs": 330960,
+          "texto": "proporcional"
+        },
+        {
+          "inicioMs": 331000,
+          "fimMs": 331340,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 331380,
+          "fimMs": 331720,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 331760,
+          "fimMs": 332100,
+          "texto": "ajusta"
+        },
+        {
+          "inicioMs": 332140,
+          "fimMs": 332480,
+          "texto": "antes"
+        },
+        {
+          "inicioMs": 332520,
+          "fimMs": 332860,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 332900,
+          "fimMs": 333240,
+          "texto": "fechar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 333980,
+      "fimMs": 334320,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso.",
+      "palavras": [
+        {
+          "inicioMs": 333980,
+          "fimMs": 334320,
+          "texto": "Isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 335060,
+      "fimMs": 337680,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E só você ajusta, ou mais alguém?",
+      "palavras": [
+        {
+          "inicioMs": 335060,
+          "fimMs": 335400,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 335440,
+          "fimMs": 335780,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 335820,
+          "fimMs": 336160,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 336200,
+          "fimMs": 336540,
+          "texto": "ajusta,"
+        },
+        {
+          "inicioMs": 336580,
+          "fimMs": 336920,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 336960,
+          "fimMs": 337300,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 337340,
+          "fimMs": 337680,
+          "texto": "alguém?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 338420,
+      "fimMs": 344460,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hum... hoje sou eu. Mas quando eu tô de férias... não sei. Deixa eu pensar nisso.",
+      "palavras": [
+        {
+          "inicioMs": 338420,
+          "fimMs": 338760,
+          "texto": "Hum..."
+        },
+        {
+          "inicioMs": 338800,
+          "fimMs": 339140,
+          "texto": "hoje"
+        },
+        {
+          "inicioMs": 339180,
+          "fimMs": 339520,
+          "texto": "sou"
+        },
+        {
+          "inicioMs": 339560,
+          "fimMs": 339900,
+          "texto": "eu."
+        },
+        {
+          "inicioMs": 339940,
+          "fimMs": 340280,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 340320,
+          "fimMs": 340660,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 340700,
+          "fimMs": 341040,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 341080,
+          "fimMs": 341420,
+          "texto": "tô"
+        },
+        {
+          "inicioMs": 341460,
+          "fimMs": 341800,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 341840,
+          "fimMs": 342180,
+          "texto": "férias..."
+        },
+        {
+          "inicioMs": 342220,
+          "fimMs": 342560,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 342600,
+          "fimMs": 342940,
+          "texto": "sei."
+        },
+        {
+          "inicioMs": 342980,
+          "fimMs": 343320,
+          "texto": "Deixa"
+        },
+        {
+          "inicioMs": 343360,
+          "fimMs": 343700,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 343740,
+          "fimMs": 344080,
+          "texto": "pensar"
+        },
+        {
+          "inicioMs": 344120,
+          "fimMs": 344460,
+          "texto": "nisso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 345200,
+      "fimMs": 353900,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Outra regra: a entidade tem que renovar o cadastro todo ano, com a documentação. Se o cadastro venceu, não pode retirar até renovar.",
+      "palavras": [
+        {
+          "inicioMs": 345200,
+          "fimMs": 345540,
+          "texto": "Outra"
+        },
+        {
+          "inicioMs": 345580,
+          "fimMs": 345920,
+          "texto": "regra:"
+        },
+        {
+          "inicioMs": 345960,
+          "fimMs": 346300,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 346340,
+          "fimMs": 346680,
+          "texto": "entidade"
+        },
+        {
+          "inicioMs": 346720,
+          "fimMs": 347060,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 347100,
+          "fimMs": 347440,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 347480,
+          "fimMs": 347820,
+          "texto": "renovar"
+        },
+        {
+          "inicioMs": 347860,
+          "fimMs": 348200,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 348240,
+          "fimMs": 348580,
+          "texto": "cadastro"
+        },
+        {
+          "inicioMs": 348620,
+          "fimMs": 348960,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 349000,
+          "fimMs": 349340,
+          "texto": "ano,"
+        },
+        {
+          "inicioMs": 349380,
+          "fimMs": 349720,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 349760,
+          "fimMs": 350100,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 350140,
+          "fimMs": 350480,
+          "texto": "documentação."
+        },
+        {
+          "inicioMs": 350520,
+          "fimMs": 350860,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 350900,
+          "fimMs": 351240,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 351280,
+          "fimMs": 351620,
+          "texto": "cadastro"
+        },
+        {
+          "inicioMs": 351660,
+          "fimMs": 352000,
+          "texto": "venceu,"
+        },
+        {
+          "inicioMs": 352040,
+          "fimMs": 352380,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 352420,
+          "fimMs": 352760,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 352800,
+          "fimMs": 353140,
+          "texto": "retirar"
+        },
+        {
+          "inicioMs": 353180,
+          "fimMs": 353520,
+          "texto": "até"
+        },
+        {
+          "inicioMs": 353560,
+          "fimMs": 353900,
+          "texto": "renovar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 354640,
+      "fimMs": 357260,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Bloqueia a retirada com o cadastro vencido.",
+      "palavras": [
+        {
+          "inicioMs": 354640,
+          "fimMs": 354980,
+          "texto": "Bloqueia"
+        },
+        {
+          "inicioMs": 355020,
+          "fimMs": 355360,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 355400,
+          "fimMs": 355740,
+          "texto": "retirada"
+        },
+        {
+          "inicioMs": 355780,
+          "fimMs": 356120,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 356160,
+          "fimMs": 356500,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 356540,
+          "fimMs": 356880,
+          "texto": "cadastro"
+        },
+        {
+          "inicioMs": 356920,
+          "fimMs": 357260,
+          "texto": "vencido."
+        }
+      ]
+    },
+    {
+      "inicioMs": 358000,
+      "fimMs": 365560,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "E as entidades vão poder ver o que tem no galpão antes de vir? Elas me ligam toda segunda perguntando.",
+      "palavras": [
+        {
+          "inicioMs": 358000,
+          "fimMs": 358340,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 358380,
+          "fimMs": 358720,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 358760,
+          "fimMs": 359100,
+          "texto": "entidades"
+        },
+        {
+          "inicioMs": 359140,
+          "fimMs": 359480,
+          "texto": "vão"
+        },
+        {
+          "inicioMs": 359520,
+          "fimMs": 359860,
+          "texto": "poder"
+        },
+        {
+          "inicioMs": 359900,
+          "fimMs": 360240,
+          "texto": "ver"
+        },
+        {
+          "inicioMs": 360280,
+          "fimMs": 360620,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 360660,
+          "fimMs": 361000,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 361040,
+          "fimMs": 361380,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 361420,
+          "fimMs": 361760,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 361800,
+          "fimMs": 362140,
+          "texto": "galpão"
+        },
+        {
+          "inicioMs": 362180,
+          "fimMs": 362520,
+          "texto": "antes"
+        },
+        {
+          "inicioMs": 362560,
+          "fimMs": 362900,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 362940,
+          "fimMs": 363280,
+          "texto": "vir?"
+        },
+        {
+          "inicioMs": 363320,
+          "fimMs": 363660,
+          "texto": "Elas"
+        },
+        {
+          "inicioMs": 363700,
+          "fimMs": 364040,
+          "texto": "me"
+        },
+        {
+          "inicioMs": 364080,
+          "fimMs": 364420,
+          "texto": "ligam"
+        },
+        {
+          "inicioMs": 364460,
+          "fimMs": 364800,
+          "texto": "toda"
+        },
+        {
+          "inicioMs": 364840,
+          "fimMs": 365180,
+          "texto": "segunda"
+        },
+        {
+          "inicioMs": 365220,
+          "fimMs": 365560,
+          "texto": "perguntando."
+        }
+      ]
+    },
+    {
+      "inicioMs": 366300,
+      "fimMs": 372720,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ai, isso eu não sei. Se elas virem, vão querer escolher, e aí vira briga. Preciso pensar.",
+      "palavras": [
+        {
+          "inicioMs": 366300,
+          "fimMs": 366640,
+          "texto": "Ai,"
+        },
+        {
+          "inicioMs": 366680,
+          "fimMs": 367020,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 367060,
+          "fimMs": 367400,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 367440,
+          "fimMs": 367780,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 367820,
+          "fimMs": 368160,
+          "texto": "sei."
+        },
+        {
+          "inicioMs": 368200,
+          "fimMs": 368540,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 368580,
+          "fimMs": 368920,
+          "texto": "elas"
+        },
+        {
+          "inicioMs": 368960,
+          "fimMs": 369300,
+          "texto": "virem,"
+        },
+        {
+          "inicioMs": 369340,
+          "fimMs": 369680,
+          "texto": "vão"
+        },
+        {
+          "inicioMs": 369720,
+          "fimMs": 370060,
+          "texto": "querer"
+        },
+        {
+          "inicioMs": 370100,
+          "fimMs": 370440,
+          "texto": "escolher,"
+        },
+        {
+          "inicioMs": 370480,
+          "fimMs": 370820,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 370860,
+          "fimMs": 371200,
+          "texto": "aí"
+        },
+        {
+          "inicioMs": 371240,
+          "fimMs": 371580,
+          "texto": "vira"
+        },
+        {
+          "inicioMs": 371620,
+          "fimMs": 371960,
+          "texto": "briga."
+        },
+        {
+          "inicioMs": 372000,
+          "fimMs": 372340,
+          "texto": "Preciso"
+        },
+        {
+          "inicioMs": 372380,
+          "fimMs": 372720,
+          "texto": "pensar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 373460,
+      "fimMs": 378360,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Fica em aberto também. E os doadores, eles pedem alguma coisa de volta?",
+      "palavras": [
+        {
+          "inicioMs": 373460,
+          "fimMs": 373800,
+          "texto": "Fica"
+        },
+        {
+          "inicioMs": 373840,
+          "fimMs": 374180,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 374220,
+          "fimMs": 374560,
+          "texto": "aberto"
+        },
+        {
+          "inicioMs": 374600,
+          "fimMs": 374940,
+          "texto": "também."
+        },
+        {
+          "inicioMs": 374980,
+          "fimMs": 375320,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 375360,
+          "fimMs": 375700,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 375740,
+          "fimMs": 376080,
+          "texto": "doadores,"
+        },
+        {
+          "inicioMs": 376120,
+          "fimMs": 376460,
+          "texto": "eles"
+        },
+        {
+          "inicioMs": 376500,
+          "fimMs": 376840,
+          "texto": "pedem"
+        },
+        {
+          "inicioMs": 376880,
+          "fimMs": 377220,
+          "texto": "alguma"
+        },
+        {
+          "inicioMs": 377260,
+          "fimMs": 377600,
+          "texto": "coisa"
+        },
+        {
+          "inicioMs": 377640,
+          "fimMs": 377980,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 378020,
+          "fimMs": 378360,
+          "texto": "volta?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 379100,
+      "fimMs": 388180,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Pedem. Os supermercados pedem um relatório pro balanço social deles. Eu queria tirar todo mês, um PDF por doador, com quantos quilos ele doou.",
+      "palavras": [
+        {
+          "inicioMs": 379100,
+          "fimMs": 379440,
+          "texto": "Pedem."
+        },
+        {
+          "inicioMs": 379480,
+          "fimMs": 379820,
+          "texto": "Os"
+        },
+        {
+          "inicioMs": 379860,
+          "fimMs": 380200,
+          "texto": "supermercados"
+        },
+        {
+          "inicioMs": 380240,
+          "fimMs": 380580,
+          "texto": "pedem"
+        },
+        {
+          "inicioMs": 380620,
+          "fimMs": 380960,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 381000,
+          "fimMs": 381340,
+          "texto": "relatório"
+        },
+        {
+          "inicioMs": 381380,
+          "fimMs": 381720,
+          "texto": "pro"
+        },
+        {
+          "inicioMs": 381760,
+          "fimMs": 382100,
+          "texto": "balanço"
+        },
+        {
+          "inicioMs": 382140,
+          "fimMs": 382480,
+          "texto": "social"
+        },
+        {
+          "inicioMs": 382520,
+          "fimMs": 382860,
+          "texto": "deles."
+        },
+        {
+          "inicioMs": 382900,
+          "fimMs": 383240,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 383280,
+          "fimMs": 383620,
+          "texto": "queria"
+        },
+        {
+          "inicioMs": 383660,
+          "fimMs": 384000,
+          "texto": "tirar"
+        },
+        {
+          "inicioMs": 384040,
+          "fimMs": 384380,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 384420,
+          "fimMs": 384760,
+          "texto": "mês,"
+        },
+        {
+          "inicioMs": 384800,
+          "fimMs": 385140,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 385180,
+          "fimMs": 385520,
+          "texto": "PDF"
+        },
+        {
+          "inicioMs": 385560,
+          "fimMs": 385900,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 385940,
+          "fimMs": 386280,
+          "texto": "doador,"
+        },
+        {
+          "inicioMs": 386320,
+          "fimMs": 386660,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 386700,
+          "fimMs": 387040,
+          "texto": "quantos"
+        },
+        {
+          "inicioMs": 387080,
+          "fimMs": 387420,
+          "texto": "quilos"
+        },
+        {
+          "inicioMs": 387460,
+          "fimMs": 387800,
+          "texto": "ele"
+        },
+        {
+          "inicioMs": 387840,
+          "fimMs": 388180,
+          "texto": "doou."
+        }
+      ]
+    },
+    {
+      "inicioMs": 388920,
+      "fimMs": 391540,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Por mês, por doador, em quilos. Tranquilo.",
+      "palavras": [
+        {
+          "inicioMs": 388920,
+          "fimMs": 389260,
+          "texto": "Por"
+        },
+        {
+          "inicioMs": 389300,
+          "fimMs": 389640,
+          "texto": "mês,"
+        },
+        {
+          "inicioMs": 389680,
+          "fimMs": 390020,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 390060,
+          "fimMs": 390400,
+          "texto": "doador,"
+        },
+        {
+          "inicioMs": 390440,
+          "fimMs": 390780,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 390820,
+          "fimMs": 391160,
+          "texto": "quilos."
+        },
+        {
+          "inicioMs": 391200,
+          "fimMs": 391540,
+          "texto": "Tranquilo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 392280,
+      "fimMs": 398700,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Wagner, uma ideia: dá pra eu montar a melhor rota da Kombi pelos parceiros, otimizar o caminho.",
+      "palavras": [
+        {
+          "inicioMs": 392280,
+          "fimMs": 392620,
+          "texto": "Wagner,"
+        },
+        {
+          "inicioMs": 392660,
+          "fimMs": 393000,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 393040,
+          "fimMs": 393380,
+          "texto": "ideia:"
+        },
+        {
+          "inicioMs": 393420,
+          "fimMs": 393760,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 393800,
+          "fimMs": 394140,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 394180,
+          "fimMs": 394520,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 394560,
+          "fimMs": 394900,
+          "texto": "montar"
+        },
+        {
+          "inicioMs": 394940,
+          "fimMs": 395280,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 395320,
+          "fimMs": 395660,
+          "texto": "melhor"
+        },
+        {
+          "inicioMs": 395700,
+          "fimMs": 396040,
+          "texto": "rota"
+        },
+        {
+          "inicioMs": 396080,
+          "fimMs": 396420,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 396460,
+          "fimMs": 396800,
+          "texto": "Kombi"
+        },
+        {
+          "inicioMs": 396840,
+          "fimMs": 397180,
+          "texto": "pelos"
+        },
+        {
+          "inicioMs": 397220,
+          "fimMs": 397560,
+          "texto": "parceiros,"
+        },
+        {
+          "inicioMs": 397600,
+          "fimMs": 397940,
+          "texto": "otimizar"
+        },
+        {
+          "inicioMs": 397980,
+          "fimMs": 398320,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 398360,
+          "fimMs": 398700,
+          "texto": "caminho."
+        }
+      ]
+    },
+    {
+      "inicioMs": 399440,
+      "fimMs": 408520,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Não precisa, não. Eu faço essa rota há seis anos, sei de cor onde tem fila e onde dá pra parar. Isso aí não.",
+      "palavras": [
+        {
+          "inicioMs": 399440,
+          "fimMs": 399780,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 399820,
+          "fimMs": 400160,
+          "texto": "precisa,"
+        },
+        {
+          "inicioMs": 400200,
+          "fimMs": 400540,
+          "texto": "não."
+        },
+        {
+          "inicioMs": 400580,
+          "fimMs": 400920,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 400960,
+          "fimMs": 401300,
+          "texto": "faço"
+        },
+        {
+          "inicioMs": 401340,
+          "fimMs": 401680,
+          "texto": "essa"
+        },
+        {
+          "inicioMs": 401720,
+          "fimMs": 402060,
+          "texto": "rota"
+        },
+        {
+          "inicioMs": 402100,
+          "fimMs": 402440,
+          "texto": "há"
+        },
+        {
+          "inicioMs": 402480,
+          "fimMs": 402820,
+          "texto": "seis"
+        },
+        {
+          "inicioMs": 402860,
+          "fimMs": 403200,
+          "texto": "anos,"
+        },
+        {
+          "inicioMs": 403240,
+          "fimMs": 403580,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 403620,
+          "fimMs": 403960,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 404000,
+          "fimMs": 404340,
+          "texto": "cor"
+        },
+        {
+          "inicioMs": 404380,
+          "fimMs": 404720,
+          "texto": "onde"
+        },
+        {
+          "inicioMs": 404760,
+          "fimMs": 405100,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 405140,
+          "fimMs": 405480,
+          "texto": "fila"
+        },
+        {
+          "inicioMs": 405520,
+          "fimMs": 405860,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 405900,
+          "fimMs": 406240,
+          "texto": "onde"
+        },
+        {
+          "inicioMs": 406280,
+          "fimMs": 406620,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 406660,
+          "fimMs": 407000,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 407040,
+          "fimMs": 407380,
+          "texto": "parar."
+        },
+        {
+          "inicioMs": 407420,
+          "fimMs": 407760,
+          "texto": "Isso"
+        },
+        {
+          "inicioMs": 407800,
+          "fimMs": 408140,
+          "texto": "aí"
+        },
+        {
+          "inicioMs": 408180,
+          "fimMs": 408520,
+          "texto": "não."
+        }
+      ]
+    },
+    {
+      "inicioMs": 409260,
+      "fimMs": 411880,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "É, a rota deixa com o Wagner.",
+      "palavras": [
+        {
+          "inicioMs": 409260,
+          "fimMs": 409600,
+          "texto": "É,"
+        },
+        {
+          "inicioMs": 409640,
+          "fimMs": 409980,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 410020,
+          "fimMs": 410360,
+          "texto": "rota"
+        },
+        {
+          "inicioMs": 410400,
+          "fimMs": 410740,
+          "texto": "deixa"
+        },
+        {
+          "inicioMs": 410780,
+          "fimMs": 411120,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 411160,
+          "fimMs": 411500,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 411540,
+          "fimMs": 411880,
+          "texto": "Wagner."
+        }
+      ]
+    },
+    {
+      "inicioMs": 412620,
+      "fimMs": 417900,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá bom, sem rota então. E escala de voluntários? Quem vai em qual dia?",
+      "palavras": [
+        {
+          "inicioMs": 412620,
+          "fimMs": 412960,
+          "texto": "Tá"
+        },
+        {
+          "inicioMs": 413000,
+          "fimMs": 413340,
+          "texto": "bom,"
+        },
+        {
+          "inicioMs": 413380,
+          "fimMs": 413720,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 413760,
+          "fimMs": 414100,
+          "texto": "rota"
+        },
+        {
+          "inicioMs": 414140,
+          "fimMs": 414480,
+          "texto": "então."
+        },
+        {
+          "inicioMs": 414520,
+          "fimMs": 414860,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 414900,
+          "fimMs": 415240,
+          "texto": "escala"
+        },
+        {
+          "inicioMs": 415280,
+          "fimMs": 415620,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 415660,
+          "fimMs": 416000,
+          "texto": "voluntários?"
+        },
+        {
+          "inicioMs": 416040,
+          "fimMs": 416380,
+          "texto": "Quem"
+        },
+        {
+          "inicioMs": 416420,
+          "fimMs": 416760,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 416800,
+          "fimMs": 417140,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 417180,
+          "fimMs": 417520,
+          "texto": "qual"
+        },
+        {
+          "inicioMs": 417560,
+          "fimMs": 417900,
+          "texto": "dia?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 418640,
+      "fimMs": 426960,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso fica pra depois. E doação em dinheiro também não entra, isso quem cuida é a contadora. Agora é só a comida.",
+      "palavras": [
+        {
+          "inicioMs": 418640,
+          "fimMs": 418980,
+          "texto": "Isso"
+        },
+        {
+          "inicioMs": 419020,
+          "fimMs": 419360,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 419400,
+          "fimMs": 419740,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 419780,
+          "fimMs": 420120,
+          "texto": "depois."
+        },
+        {
+          "inicioMs": 420160,
+          "fimMs": 420500,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 420540,
+          "fimMs": 420880,
+          "texto": "doação"
+        },
+        {
+          "inicioMs": 420920,
+          "fimMs": 421260,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 421300,
+          "fimMs": 421640,
+          "texto": "dinheiro"
+        },
+        {
+          "inicioMs": 421680,
+          "fimMs": 422020,
+          "texto": "também"
+        },
+        {
+          "inicioMs": 422060,
+          "fimMs": 422400,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 422440,
+          "fimMs": 422780,
+          "texto": "entra,"
+        },
+        {
+          "inicioMs": 422820,
+          "fimMs": 423160,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 423200,
+          "fimMs": 423540,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 423580,
+          "fimMs": 423920,
+          "texto": "cuida"
+        },
+        {
+          "inicioMs": 423960,
+          "fimMs": 424300,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 424340,
+          "fimMs": 424680,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 424720,
+          "fimMs": 425060,
+          "texto": "contadora."
+        },
+        {
+          "inicioMs": 425100,
+          "fimMs": 425440,
+          "texto": "Agora"
+        },
+        {
+          "inicioMs": 425480,
+          "fimMs": 425820,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 425860,
+          "fimMs": 426200,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 426240,
+          "fimMs": 426580,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 426620,
+          "fimMs": 426960,
+          "texto": "comida."
+        }
+      ]
+    },
+    {
+      "inicioMs": 427700,
+      "fimMs": 432220,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Falando nisso, a Kombi tá com a embreagem fazendo barulho de novo.",
+      "palavras": [
+        {
+          "inicioMs": 427700,
+          "fimMs": 428040,
+          "texto": "Falando"
+        },
+        {
+          "inicioMs": 428080,
+          "fimMs": 428420,
+          "texto": "nisso,"
+        },
+        {
+          "inicioMs": 428460,
+          "fimMs": 428800,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 428840,
+          "fimMs": 429180,
+          "texto": "Kombi"
+        },
+        {
+          "inicioMs": 429220,
+          "fimMs": 429560,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 429600,
+          "fimMs": 429940,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 429980,
+          "fimMs": 430320,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 430360,
+          "fimMs": 430700,
+          "texto": "embreagem"
+        },
+        {
+          "inicioMs": 430740,
+          "fimMs": 431080,
+          "texto": "fazendo"
+        },
+        {
+          "inicioMs": 431120,
+          "fimMs": 431460,
+          "texto": "barulho"
+        },
+        {
+          "inicioMs": 431500,
+          "fimMs": 431840,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 431880,
+          "fimMs": 432220,
+          "texto": "novo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 432960,
+      "fimMs": 435960,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "De novo? Semana passada que foi pra oficina!",
+      "palavras": [
+        {
+          "inicioMs": 432960,
+          "fimMs": 433300,
+          "texto": "De"
+        },
+        {
+          "inicioMs": 433340,
+          "fimMs": 433680,
+          "texto": "novo?"
+        },
+        {
+          "inicioMs": 433720,
+          "fimMs": 434060,
+          "texto": "Semana"
+        },
+        {
+          "inicioMs": 434100,
+          "fimMs": 434440,
+          "texto": "passada"
+        },
+        {
+          "inicioMs": 434480,
+          "fimMs": 434820,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 434860,
+          "fimMs": 435200,
+          "texto": "foi"
+        },
+        {
+          "inicioMs": 435240,
+          "fimMs": 435580,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 435620,
+          "fimMs": 435960,
+          "texto": "oficina!"
+        }
+      ]
+    },
+    {
+      "inicioMs": 436700,
+      "fimMs": 439320,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Pois é. Depois a gente vê isso.",
+      "palavras": [
+        {
+          "inicioMs": 436700,
+          "fimMs": 437040,
+          "texto": "Pois"
+        },
+        {
+          "inicioMs": 437080,
+          "fimMs": 437420,
+          "texto": "é."
+        },
+        {
+          "inicioMs": 437460,
+          "fimMs": 437800,
+          "texto": "Depois"
+        },
+        {
+          "inicioMs": 437840,
+          "fimMs": 438180,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 438220,
+          "fimMs": 438560,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 438600,
+          "fimMs": 438940,
+          "texto": "vê"
+        },
+        {
+          "inicioMs": 438980,
+          "fimMs": 439320,
+          "texto": "isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 440060,
+      "fimMs": 450660,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Essa eu não resolvo com sistema. Bom, pra eu montar o cadastro das entidades, eu preciso da lista atualizada, com quantas pessoas cada uma atende. Quem tem isso?",
+      "palavras": [
+        {
+          "inicioMs": 440060,
+          "fimMs": 440400,
+          "texto": "Essa"
+        },
+        {
+          "inicioMs": 440440,
+          "fimMs": 440780,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 440820,
+          "fimMs": 441160,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 441200,
+          "fimMs": 441540,
+          "texto": "resolvo"
+        },
+        {
+          "inicioMs": 441580,
+          "fimMs": 441920,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 441960,
+          "fimMs": 442300,
+          "texto": "sistema."
+        },
+        {
+          "inicioMs": 442340,
+          "fimMs": 442680,
+          "texto": "Bom,"
+        },
+        {
+          "inicioMs": 442720,
+          "fimMs": 443060,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 443100,
+          "fimMs": 443440,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 443480,
+          "fimMs": 443820,
+          "texto": "montar"
+        },
+        {
+          "inicioMs": 443860,
+          "fimMs": 444200,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 444240,
+          "fimMs": 444580,
+          "texto": "cadastro"
+        },
+        {
+          "inicioMs": 444620,
+          "fimMs": 444960,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 445000,
+          "fimMs": 445340,
+          "texto": "entidades,"
+        },
+        {
+          "inicioMs": 445380,
+          "fimMs": 445720,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 445760,
+          "fimMs": 446100,
+          "texto": "preciso"
+        },
+        {
+          "inicioMs": 446140,
+          "fimMs": 446480,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 446520,
+          "fimMs": 446860,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 446900,
+          "fimMs": 447240,
+          "texto": "atualizada,"
+        },
+        {
+          "inicioMs": 447280,
+          "fimMs": 447620,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 447660,
+          "fimMs": 448000,
+          "texto": "quantas"
+        },
+        {
+          "inicioMs": 448040,
+          "fimMs": 448380,
+          "texto": "pessoas"
+        },
+        {
+          "inicioMs": 448420,
+          "fimMs": 448760,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 448800,
+          "fimMs": 449140,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 449180,
+          "fimMs": 449520,
+          "texto": "atende."
+        },
+        {
+          "inicioMs": 449560,
+          "fimMs": 449900,
+          "texto": "Quem"
+        },
+        {
+          "inicioMs": 449940,
+          "fimMs": 450280,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 450320,
+          "fimMs": 450660,
+          "texto": "isso?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 451400,
+      "fimMs": 456300,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Então, tá espalhado. A Sueli tinha uma planilha, mas ela saiu do instituto.",
+      "palavras": [
+        {
+          "inicioMs": 451400,
+          "fimMs": 451740,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 451780,
+          "fimMs": 452120,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 452160,
+          "fimMs": 452500,
+          "texto": "espalhado."
+        },
+        {
+          "inicioMs": 452540,
+          "fimMs": 452880,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 452920,
+          "fimMs": 453260,
+          "texto": "Sueli"
+        },
+        {
+          "inicioMs": 453300,
+          "fimMs": 453640,
+          "texto": "tinha"
+        },
+        {
+          "inicioMs": 453680,
+          "fimMs": 454020,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 454060,
+          "fimMs": 454400,
+          "texto": "planilha,"
+        },
+        {
+          "inicioMs": 454440,
+          "fimMs": 454780,
+          "texto": "mas"
+        },
+        {
+          "inicioMs": 454820,
+          "fimMs": 455160,
+          "texto": "ela"
+        },
+        {
+          "inicioMs": 455200,
+          "fimMs": 455540,
+          "texto": "saiu"
+        },
+        {
+          "inicioMs": 455580,
+          "fimMs": 455920,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 455960,
+          "fimMs": 456300,
+          "texto": "instituto."
+        }
+      ]
+    },
+    {
+      "inicioMs": 457040,
+      "fimMs": 461560,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Eu não tenho. Tem umas fichas de papel no armário do escritório.",
+      "palavras": [
+        {
+          "inicioMs": 457040,
+          "fimMs": 457380,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 457420,
+          "fimMs": 457760,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 457800,
+          "fimMs": 458140,
+          "texto": "tenho."
+        },
+        {
+          "inicioMs": 458180,
+          "fimMs": 458520,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 458560,
+          "fimMs": 458900,
+          "texto": "umas"
+        },
+        {
+          "inicioMs": 458940,
+          "fimMs": 459280,
+          "texto": "fichas"
+        },
+        {
+          "inicioMs": 459320,
+          "fimMs": 459660,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 459700,
+          "fimMs": 460040,
+          "texto": "papel"
+        },
+        {
+          "inicioMs": 460080,
+          "fimMs": 460420,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 460460,
+          "fimMs": 460800,
+          "texto": "armário"
+        },
+        {
+          "inicioMs": 460840,
+          "fimMs": 461180,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 461220,
+          "fimMs": 461560,
+          "texto": "escritório."
+        }
+      ]
+    },
+    {
+      "inicioMs": 462300,
+      "fimMs": 470240,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Alguém vai ter que juntar isso, montar a lista das entidades com o número de pessoas. Mas agora não sei quem.",
+      "palavras": [
+        {
+          "inicioMs": 462300,
+          "fimMs": 462640,
+          "texto": "Alguém"
+        },
+        {
+          "inicioMs": 462680,
+          "fimMs": 463020,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 463060,
+          "fimMs": 463400,
+          "texto": "ter"
+        },
+        {
+          "inicioMs": 463440,
+          "fimMs": 463780,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 463820,
+          "fimMs": 464160,
+          "texto": "juntar"
+        },
+        {
+          "inicioMs": 464200,
+          "fimMs": 464540,
+          "texto": "isso,"
+        },
+        {
+          "inicioMs": 464580,
+          "fimMs": 464920,
+          "texto": "montar"
+        },
+        {
+          "inicioMs": 464960,
+          "fimMs": 465300,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 465340,
+          "fimMs": 465680,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 465720,
+          "fimMs": 466060,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 466100,
+          "fimMs": 466440,
+          "texto": "entidades"
+        },
+        {
+          "inicioMs": 466480,
+          "fimMs": 466820,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 466860,
+          "fimMs": 467200,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 467240,
+          "fimMs": 467580,
+          "texto": "número"
+        },
+        {
+          "inicioMs": 467620,
+          "fimMs": 467960,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 468000,
+          "fimMs": 468340,
+          "texto": "pessoas."
+        },
+        {
+          "inicioMs": 468380,
+          "fimMs": 468720,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 468760,
+          "fimMs": 469100,
+          "texto": "agora"
+        },
+        {
+          "inicioMs": 469140,
+          "fimMs": 469480,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 469520,
+          "fimMs": 469860,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 469900,
+          "fimMs": 470240,
+          "texto": "quem."
+        }
+      ]
+    },
+    {
+      "inicioMs": 470980,
+      "fimMs": 474360,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá, fica anotado que precisa de alguém pra isso.",
+      "palavras": [
+        {
+          "inicioMs": 470980,
+          "fimMs": 471320,
+          "texto": "Tá,"
+        },
+        {
+          "inicioMs": 471360,
+          "fimMs": 471700,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 471740,
+          "fimMs": 472080,
+          "texto": "anotado"
+        },
+        {
+          "inicioMs": 472120,
+          "fimMs": 472460,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 472500,
+          "fimMs": 472840,
+          "texto": "precisa"
+        },
+        {
+          "inicioMs": 472880,
+          "fimMs": 473220,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 473260,
+          "fimMs": 473600,
+          "texto": "alguém"
+        },
+        {
+          "inicioMs": 473640,
+          "fimMs": 473980,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 474020,
+          "fimMs": 474360,
+          "texto": "isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 475100,
+      "fimMs": 483800,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "E eu te mando a lista dos dezoito parceiros, com endereço e os dias de coleta de cada um. Até quarta te mando.",
+      "palavras": [
+        {
+          "inicioMs": 475100,
+          "fimMs": 475440,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 475480,
+          "fimMs": 475820,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 475860,
+          "fimMs": 476200,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 476240,
+          "fimMs": 476580,
+          "texto": "mando"
+        },
+        {
+          "inicioMs": 476620,
+          "fimMs": 476960,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 477000,
+          "fimMs": 477340,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 477380,
+          "fimMs": 477720,
+          "texto": "dos"
+        },
+        {
+          "inicioMs": 477760,
+          "fimMs": 478100,
+          "texto": "dezoito"
+        },
+        {
+          "inicioMs": 478140,
+          "fimMs": 478480,
+          "texto": "parceiros,"
+        },
+        {
+          "inicioMs": 478520,
+          "fimMs": 478860,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 478900,
+          "fimMs": 479240,
+          "texto": "endereço"
+        },
+        {
+          "inicioMs": 479280,
+          "fimMs": 479620,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 479660,
+          "fimMs": 480000,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 480040,
+          "fimMs": 480380,
+          "texto": "dias"
+        },
+        {
+          "inicioMs": 480420,
+          "fimMs": 480760,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 480800,
+          "fimMs": 481140,
+          "texto": "coleta"
+        },
+        {
+          "inicioMs": 481180,
+          "fimMs": 481520,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 481560,
+          "fimMs": 481900,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 481940,
+          "fimMs": 482280,
+          "texto": "um."
+        },
+        {
+          "inicioMs": 482320,
+          "fimMs": 482660,
+          "texto": "Até"
+        },
+        {
+          "inicioMs": 482700,
+          "fimMs": 483040,
+          "texto": "quarta"
+        },
+        {
+          "inicioMs": 483080,
+          "fimMs": 483420,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 483460,
+          "fimMs": 483800,
+          "texto": "mando."
+        }
+      ]
+    },
+    {
+      "inicioMs": 484540,
+      "fimMs": 491720,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E eu volto daqui a duas semanas com um protótipo da tela de coleta pra vocês verem no celular.",
+      "palavras": [
+        {
+          "inicioMs": 484540,
+          "fimMs": 484880,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 484920,
+          "fimMs": 485260,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 485300,
+          "fimMs": 485640,
+          "texto": "volto"
+        },
+        {
+          "inicioMs": 485680,
+          "fimMs": 486020,
+          "texto": "daqui"
+        },
+        {
+          "inicioMs": 486060,
+          "fimMs": 486400,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 486440,
+          "fimMs": 486780,
+          "texto": "duas"
+        },
+        {
+          "inicioMs": 486820,
+          "fimMs": 487160,
+          "texto": "semanas"
+        },
+        {
+          "inicioMs": 487200,
+          "fimMs": 487540,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 487580,
+          "fimMs": 487920,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 487960,
+          "fimMs": 488300,
+          "texto": "protótipo"
+        },
+        {
+          "inicioMs": 488340,
+          "fimMs": 488680,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 488720,
+          "fimMs": 489060,
+          "texto": "tela"
+        },
+        {
+          "inicioMs": 489100,
+          "fimMs": 489440,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 489480,
+          "fimMs": 489820,
+          "texto": "coleta"
+        },
+        {
+          "inicioMs": 489860,
+          "fimMs": 490200,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 490240,
+          "fimMs": 490580,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 490620,
+          "fimMs": 490960,
+          "texto": "verem"
+        },
+        {
+          "inicioMs": 491000,
+          "fimMs": 491340,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 491380,
+          "fimMs": 491720,
+          "texto": "celular."
+        }
+      ]
+    },
+    {
+      "inicioMs": 492460,
+      "fimMs": 496220,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Show. Mostra pra mim primeiro, que eu que vou usar.",
+      "palavras": [
+        {
+          "inicioMs": 492460,
+          "fimMs": 492800,
+          "texto": "Show."
+        },
+        {
+          "inicioMs": 492840,
+          "fimMs": 493180,
+          "texto": "Mostra"
+        },
+        {
+          "inicioMs": 493220,
+          "fimMs": 493560,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 493600,
+          "fimMs": 493940,
+          "texto": "mim"
+        },
+        {
+          "inicioMs": 493980,
+          "fimMs": 494320,
+          "texto": "primeiro,"
+        },
+        {
+          "inicioMs": 494360,
+          "fimMs": 494700,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 494740,
+          "fimMs": 495080,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 495120,
+          "fimMs": 495460,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 495500,
+          "fimMs": 495840,
+          "texto": "vou"
+        },
+        {
+          "inicioMs": 495880,
+          "fimMs": 496220,
+          "texto": "usar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 496960,
+      "fimMs": 498440,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Obrigada, Otávio. Até mais!",
+      "palavras": [
+        {
+          "inicioMs": 496960,
+          "fimMs": 497300,
+          "texto": "Obrigada,"
+        },
+        {
+          "inicioMs": 497340,
+          "fimMs": 497680,
+          "texto": "Otávio."
+        },
+        {
+          "inicioMs": 497720,
+          "fimMs": 498060,
+          "texto": "Até"
+        },
+        {
+          "inicioMs": 498100,
+          "fimMs": 498440,
+          "texto": "mais!"
+        }
+      ]
+    },
+    {
+      "inicioMs": 499180,
+      "fimMs": 500280,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Até, gente. Obrigado.",
+      "palavras": [
+        {
+          "inicioMs": 499180,
+          "fimMs": 499520,
+          "texto": "Até,"
+        },
+        {
+          "inicioMs": 499560,
+          "fimMs": 499900,
+          "texto": "gente."
+        },
+        {
+          "inicioMs": 499940,
+          "fimMs": 500280,
+          "texto": "Obrigado."
+        }
+      ]
+    }
+  ]
+}

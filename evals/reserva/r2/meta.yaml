@@ -1,0 +1,13 @@
+# O caso do eval: o id da reunião que o eval cria e quem fala em cada trilha.
+reuniao: 2026-02-10-0930
+modo: presencial
+fone: false
+duracao_min: 15
+participantes:
+  - { nome: Gilberto, trilha: mic, papel: quem faz o sistema }
+  - { nome: Rosângela, trilha: mic, papel: síndica do Residencial Parque das Paineiras }
+  - { nome: Ademir, trilha: mic, papel: "chefe da portaria, cuida da escala dos porteiros" }
+  - { nome: Kátia, trilha: mic, papel: "da Prisma, a administradora do condomínio" }
+speakers: { mic: 4 }
+# A transcricao-ref.json saiu do roteiro, com tempos estimados, até a reunião ser gravada.
+transcricao: roteiro

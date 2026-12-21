@@ -16,7 +16,7 @@ As demandas são inventadas, mas no tamanho e no tom de uma reunião de levantam
 - `roteiro.md`: quem fala o quê. As falas em **negrito** carregam um item do gabarito.
 - `checklist.yaml`: o gabarito, escrito antes de rodar qualquer agente. O campo `fala` aponta para a fala do roteiro, e `fonte` é o tempo dela na transcrição de referência.
 - `meta.yaml`: o id da reunião (`reuniao:`), o modo, os participantes e `speakers`, o número de falantes em cada trilha.
-- `transcricao-ref.json`: a transcrição corrigida à mão. Enquanto a reunião não é gravada, ela sai do roteiro (`transcricao: roteiro` no `meta.yaml`): uma fala por trecho, com o texto exato e tempos estimados, a cerca de 2,6 palavras por segundo. Isso basta para o eval da ata e dos requisitos rodar. O de transcrição precisa da gravação.
+- `transcricao-ref.json`: a transcrição corrigida à mão. Enquanto a reunião não é gravada, ela sai do roteiro (`transcricao: roteiro` no `meta.yaml`): uma fala por trecho, com o texto exato e tempos estimados, a cerca de 2,6 palavras por segundo. O `node scripts/roteiro-para-ref.mjs evals/dataset` gera o arquivo e preenche a `fonte` do gabarito. Isso basta para o eval da ata e dos requisitos rodar. O de transcrição precisa da gravação.
 
 O áudio **nunca** vai para o git. O `.gitignore` já barra `*.wav`; deixe os `.wav` fora desta pasta.
 

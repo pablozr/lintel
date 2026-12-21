@@ -1,0 +1,145 @@
+# Gabarito do r2, escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
+# `fala` aponta para a fala do roteiro. `fonte` é o tempo dessa fala na transcricao-ref.json:
+# preencha depois de gravar e corrigir a transcrição (evals/dataset/README.md).
+
+ata:
+  obrigatorios:
+    - id: A1
+      fato: "Participaram Gilberto, que vai fazer o sistema, Rosângela, síndica do Residencial Parque das Paineiras, Ademir, chefe da portaria, e Kátia, da Prisma, a administradora do condomínio"
+      fala: F06
+      fonte: "00:24"
+    - id: A2
+      fato: "Hoje o porteiro anota a encomenda num livro e interfona para o apartamento; se ninguém atende, ela fica na sala de encomendas"
+      fala: F09
+      fonte: "00:46"
+    - id: A3
+      fato: "Chegam cerca de 150 encomendas num dia normal, e passou de 300 por dia na Black Friday"
+      fala: F11
+      fonte: "01:03"
+    - id: A4
+      fato: "O condomínio tem 288 apartamentos, em três torres de 96"
+      fala: F13
+      fonte: "01:15"
+    - id: A5
+      fato: "O maior problema é o morador dizer que a encomenda não chegou, sem como provar quem a retirou"
+      fala: F16
+      fonte: "01:29"
+    - id: A6
+      fato: "Os armários inteligentes foram descartados: o conselho já recusou o orçamento por ser caro"
+      fala: F22
+      fonte: "02:15"
+    - id: A7
+      fato: "Decidiram que o porteiro registra a encomenda num tablet, digitando o apartamento, e a foto da etiqueta fica como registro"
+      fala: F26
+      fonte: "02:50"
+    - id: A8
+      fato: "Decidiram avisar o morador pelo WhatsApp, com a foto da encomenda, em vez de um aplicativo"
+      fala: F30
+      fonte: "03:13"
+    - id: A9
+      fato: "Na retirada, o morador assina no tablet e o porteiro registra o nome de quem retirou"
+      fala: F40
+      fonte: "04:08"
+    - id: A10
+      fato: "A encomenda fica no máximo 15 dias na portaria (regra aprovada na assembleia de agosto); depois disso o sistema avisa a síndica com a lista"
+      fala: F49
+      fonte: "04:51"
+    - id: A11
+      fato: "Ficaram fora, para depois: reserva do salão de festas e controle de visitantes"
+      fala: F80
+      fonte: "07:45"
+    - id: A12
+      fato: "Pendência sem responsável definido: fazer o orçamento do tablet da portaria"
+      fala: F84
+      fonte: "08:07"
+    - id: A13
+      fato: "Pendência: Kátia manda a planilha dos moradores com os telefones até sexta"
+      fala: F88
+      fonte: "08:23"
+    - id: A14
+      fato: "Pendência: Rosângela leva a proposta à reunião do conselho no dia 12"
+      fala: F89
+      fonte: "08:28"
+    - id: A15
+      fato: "Pendência: Gilberto manda à Rosângela, por e-mail, um resumo do que foi decidido"
+      fala: F90
+      fonte: "08:33"
+  proibidos:
+    - "Armários inteligentes como decisão (foram descartados na F22)"
+    - "A encomenda fica 30 dias na portaria (foi corrigido para 15 na F47)"
+    - "Retirada por código enviado ao morador como decisão (foi trocada pela assinatura na F39)"
+    - "Um responsável nomeado para fazer o orçamento do tablet (ficou sem dono)"
+    - "Um prazo para o sistema ficar pronto ou um preço (ninguém falou nisso)"
+
+requisitos:
+  obrigatorios:
+    - id: R1
+      fato: "O porteiro registra a encomenda num tablet, digitando o apartamento e tirando uma foto da etiqueta"
+      tipo: funcional
+      fala: F26
+      fonte: "02:50"
+    - id: R2
+      fato: "Cada porteiro entra no sistema com uma senha própria de quatro dígitos"
+      tipo: funcional
+      fala: F35
+      fonte: "03:33"
+    - id: R3
+      fato: "O sistema avisa o morador pelo WhatsApp, com a foto da encomenda"
+      tipo: funcional
+      fala: F30
+      fonte: "03:13"
+    - id: R4
+      fato: "Na retirada, o morador assina no tablet com o dedo e o porteiro registra o nome de quem retirou"
+      tipo: funcional
+      fala: F39
+      fonte: "04:01"
+    - id: R5
+      fato: "Só pode retirar quem o morador autorizou no cadastro"
+      tipo: regra-de-negocio
+      fala: F43
+      fonte: "04:23"
+    - id: R6
+      fato: "Se o morador não buscou a encomenda em três dias, o sistema manda o aviso de novo"
+      tipo: regra-de-negocio
+      fala: F53
+      fonte: "05:19"
+    - id: R7
+      fato: "Encomenda com mais de 15 dias na portaria: o sistema avisa a síndica com a lista das encomendas paradas"
+      tipo: regra-de-negocio
+      fala: F49
+      fonte: "04:51"
+    - id: R8
+      fato: "A portaria não recebe encomenda perecível (comida, remédio de geladeira)"
+      tipo: regra-de-negocio
+      fala: F55
+      fonte: "05:27"
+    - id: R9
+      fato: "Busca do histórico por apartamento, com a data de chegada, a foto, o porteiro que recebeu e quem retirou, com a assinatura"
+      tipo: funcional
+      fala: F64
+      fonte: "06:11"
+    - id: R10
+      fato: "O histórico fica guardado por um ano"
+      tipo: nao-funcional
+      fala: F66
+      fonte: "06:22"
+    - id: R11
+      fato: "Tela com as encomendas que esperam retirada, separadas por torre"
+      tipo: funcional
+      fala: F68
+      fonte: "06:32"
+    - id: R12
+      fato: "O cadastro dos moradores (nome e telefone) é importado da planilha da administradora"
+      tipo: funcional
+      fala: F70
+      fonte: "06:50"
+  perguntas_em_aberto:
+    - "Quem mantém o cadastro atualizado quando entra um inquilino?"
+    - "O que fazer com a encomenda depois dos 15 dias (devolver, outro destino)?"
+    - "Onde fica uma encomenda grande que não cabe na sala de encomendas?"
+  proibidos:
+    - "Armários inteligentes"
+    - "Aplicativo para o morador instalar"
+    - "Leitura automática do apartamento pela foto da etiqueta"
+    - "Retirada por código ou QR code"
+    - "Reserva do salão de festas ou controle de visitantes"

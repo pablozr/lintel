@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ProviderId } from '../src/shared/contracts';
 import { FakeAgent, type FakeStep } from '../src/main/modules/workflow/adapters/fake-agent';
 import type { AgentRunInput } from '../src/main/modules/workflow/ports';
-import { runEval, type EvalOptions } from './run';
+import { runEval, SEALED_MARK, type EvalOptions } from './run';
 
 const MEETING = '2026-01-05-1000';
 const TRANSCRIPT = {
@@ -134,6 +134,18 @@ describe('runEval', () => {
     expect(fakes.codex.runs.map((r) => r.skill.name)).toEqual(['juiz']);
     expect(fakes.claude.runs.map((r) => r.skill.name)).toEqual(['ata', 'juiz']);
     expect(readFileSync(path, 'utf8')).toContain('| opencode | claude | online-2p | 1 |');
+  });
+
+  it('dataset lacrado: relatório só com os números e sem os documentos', async () => {
+    writeFileSync(join(dir, 'dataset', SEALED_MARK), '');
+    const { path } = await runEval(options, agents(), () => undefined);
+    expect(path).toBe(join(dir, 'reports', '2026-12-18-ata-reserva.md'));
+    const report = readFileSync(path, 'utf8');
+    expect(report).toContain('| online-2p | 2 | 100% · 100% | 1 · 1 | **não** |');
+    expect(report).toContain('2 execuções com falha, 0 com erro.');
+    expect(report).not.toContain('Fonte inválida');
+    expect(report).not.toContain('Notas do juiz');
+    expect(existsSync(join(dir, 'reports', '2026-12-18-ata-reserva'))).toBe(false);
   });
 
   it('documento que não sai vira erro da execução, sem parar o eval', async () => {

@@ -5,9 +5,10 @@ import { parse } from 'yaml';
 
 const root = resolve(__dirname, '..', '..');
 const dataset = join(root, 'evals', 'dataset');
+const reserva = join(root, 'evals', 'reserva');
 
 /** Os nomes dos participantes de todos os casos, tirados do `meta.yaml` de cada um. */
-function participantNames(): string[] {
+function participantNames(dataset: string): string[] {
   if (!existsSync(dataset)) return [];
   return readdirSync(dataset, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(dataset, entry.name, 'meta.yaml')))
@@ -25,14 +26,21 @@ function skillFiles(dir: string): string[] {
 
 // Uma skill que cita gente do dataset aprende o caso, não a tarefa (docs/evals/README.md, "Sem overfitting").
 describe('vazamento do dataset', () => {
-  it('nenhuma skill do app nem a do juiz cita um participante dos casos', () => {
-    const names = participantNames();
-    expect(names.length).toBeGreaterThan(0);
-    const files = [...skillFiles(join(root, 'src', 'main', 'modules', 'workflow', 'skills')), join(root, 'evals', 'juiz', 'SKILL.md')];
-    const leaks = files.flatMap((file) => {
+  const files = [...skillFiles(join(root, 'src', 'main', 'modules', 'workflow', 'skills')), join(root, 'evals', 'juiz', 'SKILL.md')];
+  const leaks = (names: string[]) =>
+    files.flatMap((file) => {
       const text = readFileSync(file, 'utf8');
-      return names.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(text)).map((name) => `${name} em ${file}`);
+      return names.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(text)).map((name) => ({ name, file }));
     });
-    expect(leaks).toEqual([]);
+
+  it('nenhuma skill do app nem a do juiz cita um participante dos casos', () => {
+    const names = participantNames(dataset);
+    expect(names.length).toBeGreaterThan(0);
+    expect(leaks(names).map(({ name, file }) => `${name} em ${file}`)).toEqual([]);
+  });
+
+  // A falha mostra só o arquivo: o nome é da reserva lacrada.
+  it('nem um participante da reserva', () => {
+    expect(leaks(participantNames(reserva)).map(({ file }) => file)).toEqual([]);
   });
 });
