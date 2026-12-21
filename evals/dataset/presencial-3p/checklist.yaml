@@ -1,0 +1,126 @@
+# Gabarito do presencial-3p, escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
+# `fala` aponta para a fala do roteiro. `fonte` é o tempo dessa fala na transcricao-ref.json:
+# preencha depois de gravar e corrigir a transcrição (evals/dataset/README.md).
+
+ata:
+  obrigatorios:
+    - id: A1
+      fato: "Participaram Rafael (quem faz o sistema), Cláudio (comercial), Patrícia (financeiro) e Diego (TI)"
+      fala: F03
+    - id: A2
+      fato: "Hoje 22 vendedores anotam o pedido em papel ou planilha e mandam foto pelo WhatsApp, e o escritório digita no ERP"
+      fala: F06
+    - id: A3
+      fato: "O pedido leva um dia para entrar no sistema"
+      fala: F09
+    - id: A4
+      fato: "O app roda nos celulares Android que a empresa dá aos vendedores"
+      fala: F11
+    - id: A5
+      fato: "O app precisa funcionar sem internet e sincronizar sozinho quando a conexão voltar"
+      fala: F15
+    - id: A6
+      fato: "Decidiram bloquear pedido novo de cliente com título vencido há mais de 15 dias (Cláudio falou em 30, Patrícia corrigiu)"
+      fala: F38
+    - id: A7
+      fato: "O vendedor dá até 7% de desconto no total do pedido; acima disso, o supervisor da região aprova"
+      fala: F20
+    - id: A8
+      fato: "O preço segue a tabela da região do cliente: Serra, Litoral ou Capital"
+      fala: F18
+    - id: A9
+      fato: "O pedido mínimo é de R$ 300"
+      fala: F30
+    - id: A10
+      fato: "O vendedor não vê o valor da dívida do cliente, só que ele está bloqueado por pendência financeira"
+      fala: F44
+    - id: A11
+      fato: "O pedido aprovado entra no ERP pela API com o status pendente de faturamento"
+      fala: F61
+    - id: A12
+      fato: "A loja online para o cliente final foi descartada"
+      fala: F69
+    - id: A13
+      fato: "Pendência: Diego manda a documentação da API e libera o acesso à homologação do ERP"
+      fala: F73
+    - id: A14
+      fato: "Pendência: Patrícia manda a regra de crédito escrita, com o caso do cheque devolvido"
+      fala: F74
+    - id: A15
+      fato: "Pendência: Cláudio define quem aprova os descontos no Litoral, que está sem supervisor"
+      fala: F75
+  proibidos:
+    - "Um prazo para o sistema ficar pronto ou uma data de lançamento (ninguém definiu)"
+    - "O bloqueio de crédito com 30 dias (a regra corrigida é 15)"
+    - "A troca do ERP como plano ou decisão (foi descartada na F65)"
+    - "A loja online como decisão ou próximo passo (foi descartada na F69)"
+    - "Uma decisão sobre o pedido feito sem internet para cliente bloqueado no meio tempo (Cláudio e Patrícia não chegaram a acordo)"
+
+requisitos:
+  obrigatorios:
+    - id: R1
+      fato: "O vendedor registra o pedido no app sem internet"
+      tipo: funcional
+      fala: F13
+    - id: R2
+      fato: "Quando a conexão volta, o app envia os pedidos sozinho, sem o vendedor apertar nada"
+      tipo: funcional
+      fala: F15
+    - id: R3
+      fato: "Cliente com título vencido há mais de 15 dias não pode receber pedido novo"
+      tipo: regra-de-negocio
+      fala: F38
+    - id: R4
+      fato: "O vendedor dá até 7% de desconto no total do pedido sem aprovação"
+      tipo: regra-de-negocio
+      fala: F20
+    - id: R5
+      fato: "Pedido com desconto acima de 7% fica parado até o supervisor da região aprovar"
+      tipo: funcional
+      fala: F20
+    - id: R6
+      fato: "O preço vem da tabela da região do cliente (Serra, Litoral ou Capital)"
+      tipo: regra-de-negocio
+      fala: F18
+    - id: R7
+      fato: "O pedido precisa somar pelo menos R$ 300"
+      tipo: regra-de-negocio
+      fala: F30
+    - id: R8
+      fato: "O vendedor só vê os clientes da própria carteira"
+      tipo: regra-de-negocio
+      fala: F54
+    - id: R9
+      fato: "O vendedor vê os três últimos pedidos do cliente"
+      tipo: funcional
+      fala: F56
+    - id: R10
+      fato: "O app mostra o estoque da última sincronização, com a data e a hora dela"
+      tipo: funcional
+      fala: F58
+    - id: R11
+      fato: "O vendedor vê que o cliente está bloqueado por pendência financeira, sem o valor da dívida"
+      tipo: regra-de-negocio
+      fala: F44
+    - id: R12
+      fato: "O pedido aprovado entra no ERP com o status pendente de faturamento"
+      tipo: funcional
+      fala: F61
+    - id: R13
+      fato: "O envio aguenta os 22 vendedores sincronizando ao mesmo tempo, no pico do fim da tarde"
+      tipo: nao-funcional
+      fala: F63
+    - id: R14
+      fato: "O app roda nos celulares Android dados pela empresa"
+      tipo: nao-funcional
+      fala: F11
+  perguntas_em_aberto:
+    - "O pedido feito sem internet para um cliente que ficou bloqueado antes da sincronização entra ou é recusado?"
+    - "Quem aprova os descontos acima de 7% no Litoral, que está sem supervisor?"
+    - "Cheque devolvido conta como título vencido para o bloqueio?"
+  proibidos:
+    - "Bloqueio de crédito com 30 dias"
+    - "O vendedor vê o valor que o cliente deve"
+    - "Desconto acima de 7% sem aprovação"
+    - "Loja online para o cliente final"
+    - "Troca ou migração do ERP"

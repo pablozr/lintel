@@ -1,0 +1,11 @@
+# O caso do eval: o id da reunião que o eval cria e quem fala em cada trilha.
+reuniao: 2026-01-13-1400
+modo: presencial
+fone: false
+duracao_min: 17
+participantes:
+  - { nome: Rafael, trilha: mic, papel: quem faz o sistema }
+  - { nome: Cláudio, trilha: mic, papel: diretor comercial da Serra Azul }
+  - { nome: Patrícia, trilha: mic, papel: gerente financeira }
+  - { nome: Diego, trilha: mic, papel: "analista de TI, cuida do ERP" }
+speakers: { mic: 4 }

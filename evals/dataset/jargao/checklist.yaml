@@ -1,0 +1,119 @@
+# Gabarito do jargao, escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
+# `fala` aponta para a fala do roteiro. `fonte` é o tempo dessa fala na transcricao-ref.json:
+# preencha depois de gravar e corrigir a transcrição (evals/dataset/README.md).
+
+ata:
+  obrigatorios:
+    - id: A1
+      fato: "A reunião tratou da entrada das notas de fornecedor da Metalúrgica Fortaleza, com Rafael, Luciana (fiscal) e Thiago (ERP)"
+      fala: F04
+    - id: A2
+      fato: "Hoje o fornecedor manda o XML da NF-e por e-mail, são cerca de 1.800 notas por mês e algumas se perdem"
+      fala: F05
+    - id: A3
+      fato: "Decidiram buscar as notas na SEFAZ pela Distribuição DF-e, guardando o último NSU de cada consulta"
+      fala: F08
+    - id: A4
+      fato: "A consulta cobre os dois CNPJs, matriz e filial de Joinville"
+      fala: F09
+    - id: A5
+      fato: "Decidiram consultar de hora em hora, e não a cada 5 minutos, por causa da rejeição 656 (consumo indevido)"
+      fala: F17
+    - id: A6
+      fato: "A ciência da operação é manifestada automaticamente ao chegar o resumo, para baixar o XML completo"
+      fala: F19
+    - id: A7
+      fato: "A confirmação da operação só é feita depois da entrada física no almoxarifado"
+      fala: F21
+    - id: A8
+      fato: "Desconhecimento e operação não realizada são sempre manuais, feitos pelo fiscal"
+      fala: F23
+    - id: A9
+      fato: "NCM da nota diferente do cadastro do produto bloqueia o lançamento e manda a nota para a fila do fiscal"
+      fala: F27
+    - id: A10
+      fato: "O CFOP de entrada sai de uma tabela de-para mantida pelo fiscal; CFOP de saída fora da tabela manda a nota para a fila do fiscal"
+      fala: F30
+    - id: A11
+      fato: "Nota cancelada depois de lançada gera alerta para o fiscal, sem estorno automático"
+      fala: F39
+    - id: A12
+      fato: "A emissão de nota de saída e o SPED ficam fora deste projeto"
+      fala: F48
+    - id: A13
+      fato: "Pendência: Thiago passa o certificado A1 de homologação e o acesso ao ambiente de teste do ERP"
+      fala: F54
+    - id: A14
+      fato: "Pendência: Luciana manda a tabela de-para de CFOP usada hoje"
+      fala: F55
+  proibidos:
+    - "Consulta à SEFAZ a cada 5 minutos como decisão (foi trocada por de hora em hora)"
+    - "Desconhecimento ou operação não realizada automáticos"
+    - "Estorno automático da nota cancelada"
+    - "Emissão de nota de saída ou geração do SPED dentro do projeto"
+    - "Um prazo para a integração ficar pronta (ninguém definiu)"
+
+requisitos:
+  obrigatorios:
+    - id: R1
+      fato: "O sistema consulta a Distribuição DF-e da SEFAZ de hora em hora"
+      tipo: funcional
+      fala: F17
+    - id: R2
+      fato: "A consulta guarda o último NSU de cada CNPJ e continua dele na consulta seguinte"
+      tipo: regra-de-negocio
+      fala: F08
+    - id: R3
+      fato: "A consulta é feita para os dois CNPJs, matriz e filial"
+      tipo: regra-de-negocio
+      fala: F09
+    - id: R4
+      fato: "Ao receber o resumo de uma NF-e, o sistema manifesta ciência da operação e baixa o XML completo"
+      tipo: funcional
+      fala: F19
+    - id: R5
+      fato: "A confirmação da operação só é manifestada depois da entrada física no almoxarifado"
+      tipo: regra-de-negocio
+      fala: F21
+    - id: R6
+      fato: "Desconhecimento e operação não realizada nunca são manifestados automaticamente"
+      tipo: regra-de-negocio
+      fala: F23
+    - id: R7
+      fato: "Nota com ciência e sem confirmação há mais de 30 dias gera um alerta"
+      tipo: funcional
+      fala: F25
+    - id: R8
+      fato: "NCM da nota diferente do NCM do cadastro do produto bloqueia o lançamento e manda a nota para a fila do fiscal"
+      tipo: funcional
+      fala: F27
+    - id: R9
+      fato: "O CFOP de entrada é definido pela tabela de-para a partir do CFOP de saída do fornecedor"
+      tipo: regra-de-negocio
+      fala: F30
+    - id: R10
+      fato: "Nota com CFOP de saída fora da tabela de-para vai para a fila do fiscal"
+      tipo: funcional
+      fala: F31
+    - id: R11
+      fato: "O CT-e é vinculado à NF-e pela chave de acesso que vem nele"
+      tipo: funcional
+      fala: F34
+    - id: R12
+      fato: "Nota cancelada na SEFAZ depois de lançada gera alerta ao fiscal, sem estorno automático"
+      tipo: funcional
+      fala: F39
+    - id: R13
+      fato: "O XML de cada nota fica guardado por cinco anos"
+      tipo: nao-funcional
+      fala: F41
+  perguntas_em_aberto:
+    - "Qual a tolerância de diferença de valor entre a nota e o pedido de compra?"
+    - "Como tratar o crédito de ICMS de fornecedor do Simples Nacional?"
+    - "Como ratear o frete quando uma nota vem em vários CT-es?"
+  proibidos:
+    - "Consulta à SEFAZ a cada 5 minutos"
+    - "Desconhecimento ou operação não realizada automáticos"
+    - "Estorno automático de nota cancelada"
+    - "Emissão de nota fiscal de saída"
+    - "Geração do SPED"
