@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { FakeDiarizer, FakeTranscriber } from '../modules/meetings';
+import { FakeDiarizer, FakeTranscriber, SherpaDiarizer } from '../modules/meetings';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
@@ -16,7 +16,10 @@ export const smokeOptions: ServicesOptions = {
   chooseFolder: async () => join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
   // O tom do microfone falso do Chromium não é fala: o smoke confere o caminho do job, não o Whisper.
   transcriber: new FakeTranscriber({ downloadSteps: 3 }),
-  diarizer: new FakeDiarizer(),
+  // O passo diarizacao-queda usa a de verdade, com os modelos de LINTEL_SMOKE_MODELS.
+  diarizer: process.env['LINTEL_SMOKE_MODELS']
+    ? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), process.env['LINTEL_SMOKE_MODELS'])
+    : new FakeDiarizer(),
   // O "Salvar como" do PDF grava em <base>/smoke.pdf, que o passo aprovar confere.
   pdfTarget: {
     choose: async () => join(dirname(app.getPath('userData')), 'smoke.pdf'),
@@ -24,7 +27,7 @@ export const smokeOptions: ServicesOptions = {
   },
 };
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'diarizacao-queda';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -42,6 +45,9 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  *   layout documento | conversa (ordem, 400px, Ctrl+\, ícone, arrasto do divisor, 1280 e 1920)
  *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
  * - aprovar: aprova os requisitos pela tela, confere a tag, exporta o PDF e, com a ata mudada depois, a etapa desatualizada.
+ * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
+ *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
+ *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -88,6 +94,8 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         checks['paleta'] = layout.palette;
       } else if (step === 'tour') {
         await tourThroughUi(win, js, services, report, checks);
+      } else if (step === 'diarizacao-queda') {
+        await diarizeCrashDuringRecording(js, services, report, checks);
       } else if (step === 'aprovar') {
         await approveThroughUi(js, services, report, checks);
       } else if (step === 'provedores') {
@@ -617,6 +625,61 @@ async function recordThroughUi(
   const origin = await js<{ fromOrigin: boolean; citedMarked: boolean }>(`(${originInRenderer})()`);
   report['origem'] = origin;
   checks['origemLevaAoTrecho'] = origin.fromOrigin && origin.citedMarked;
+}
+
+/**
+ * Fase 3b: matar a separação de falantes no meio não derruba a gravação nem a tela, e ela recomeça
+ * (`runJobWorker`). O processo é morto de fora, como o Gerenciador de Tarefas faria.
+ */
+async function diarizeCrashDuringRecording(
+  js: <T>(code: string) => Promise<T>,
+  services: Services,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const wav = process.env['LINTEL_SMOKE_WAV'];
+  if (!wav || !process.env['LINTEL_SMOKE_MODELS']) throw new Error('faltam LINTEL_SMOKE_WAV e LINTEL_SMOKE_MODELS');
+  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+  if (!project) throw new Error('projeto não encontrado');
+  await js(`(${recordInRenderer})(${JSON.stringify({ seconds: 3, stop: false })})`);
+  const folder = join(project.dir, 'reunioes');
+  const meeting = readdirSync(folder, { withFileTypes: true }).find((d) => d.isDirectory())?.name;
+  const mic = join(folder, meeting ?? '', 'mic.wav');
+  const size = () => (existsSync(mic) ? statSync(mic).size : 0);
+  const timer = () => js<string>(`document.querySelector('[data-testid="rec-timer"]')?.textContent.trim() ?? ''`);
+  const worker = (skip?: number) =>
+    app.getAppMetrics().find((m) => m.type === 'Utility' && m.name === 'Lintel: separação de falantes' && m.pid !== skip)?.pid;
+
+  // WAV de 16 kHz mono 16 bits: 32 bytes por milissegundo depois do cabeçalho.
+  const durationMs = Math.floor((statSync(wav).size - 44) / 32);
+  const started = Date.now();
+  const running = services.meetings.diarizer.diarize(wav, { speech: [{ startMs: 0, endMs: durationMs }], threads: 2 }, new AbortController().signal);
+  await until(() => worker() !== undefined, 20_000);
+  const first = worker() ?? 0;
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  const before = { bytes: size(), timer: await timer() };
+  process.kill(first);
+  const pinged = Date.now();
+  await js('1');
+  const pingMs = Date.now() - pinged;
+  await until(() => worker(first) !== undefined, 20_000);
+  const second = worker(first);
+  const result = await running;
+  const after = { bytes: size(), timer: await timer() };
+  const speakers = new Set(result.turns.map((t) => t.speaker)).size;
+  report['queda'] = { primeiro: first, segundo: second, pingMs, antes: before, depois: after, segundos: (Date.now() - started) / 1000, falantes: speakers, turnos: result.turns.length };
+  checks['recomecou'] = second !== undefined && second !== first;
+  checks['separouDepoisDaQueda'] = speakers >= 2;
+  checks['telaRespondeu'] = pingMs < 1000;
+  checks['gravacaoSeguiu'] = after.bytes > before.bytes && after.timer !== before.timer;
+  const stopped = await js<number>(`(async () => {
+    document.querySelector('[data-testid="rec-stop"]').click();
+    const waitFor = ${waitForInRenderer};
+    await waitFor('[data-testid="meeting-item"]', 20000);
+    return document.querySelectorAll('[data-testid="meeting-item"]').length;
+  })()`);
+  checks['gravacaoParou'] = stopped === 1;
 }
 
 async function until(check: () => boolean, timeoutMs = 10_000): Promise<void> {

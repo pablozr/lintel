@@ -32,7 +32,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] Uma reunião presencial de 10 min com 3 pessoas gera pelo menos 3 falantes distintos.
 - [ ] Numa segunda reunião com as mesmas pessoas, os nomes vêm sugeridos sem o usuário digitar, e o acerto de falante fica dentro da meta do eval.
 - [ ] No conjunto de calibração, nenhum nome errado fica acima do limiar alto.
-- [ ] Matar o processo da diarização no meio não derruba a gravação nem a UI, e o job retoma.
+- [x] Matar o processo da diarização no meio não derruba a gravação nem a UI, e o job retoma. (`npm run smoke -- diarizacao-queda` com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, em 2026-12-21: com uma gravação rodando pela tela, a separação de verdade do áudio de 3 vozes sintéticas teve o processo morto de fora depois de 3 s. Saiu "o processo caiu (tentativa 1 de 3). Começando de novo.", um processo novo terminou em 21,8 s no total, a tela respondeu em 1 ms, o mic.wav foi de 192 kB a 768 kB e o timer de 00:06 a 00:24, e a gravação parou normal: ok true)
 
 ## Notas para o agente
 - Trocar a diarização por outra técnica deve ser só um adapter novo de `Diarizer`. Se precisar mexer em caso de uso, o port está errado.
