@@ -7,45 +7,59 @@ ata:
     - id: A1
       fato: "Participaram Rafael e Marina, da Clínica Movimento"
       fala: F03
+      fonte: "00:11"
     - id: A2
       fato: "Hoje o agendamento é feito pela recepção, por WhatsApp e telefone, e a recepcionista perde cerca de duas horas por dia com isso"
       fala: F04
+      fonte: "00:21"
     - id: A3
       fato: "Decidiram fazer o agendamento por um link aberto no navegador do celular, sem aplicativo para instalar"
       fala: F16
+      fonte: "01:43"
     - id: A4
       fato: "Decidiram que a recepção define o fisioterapeuta na avaliação e o paciente só escolhe horário na agenda desse fisioterapeuta"
       fala: F28
+      fonte: "02:52"
     - id: A5
       fato: "A avaliação inicial continua sendo marcada pela recepção, não pelo link"
       fala: F23
+      fonte: "02:16"
     - id: A6
       fato: "Cancelamento com 24 horas ou mais de antecedência não é cobrado; com menos de 24 horas, ou sem aviso, conta como falta"
       fala: F34
+      fonte: "03:23"
     - id: A7
       fato: "O sistema manda um lembrete pelo WhatsApp na véspera, e o paciente pode confirmar ou cancelar por ali"
       fala: F44
+      fonte: "04:32"
     - id: A8
       fato: "O pagamento continua na recepção, como hoje"
       fala: F57
+      fonte: "06:19"
     - id: A9
       fato: "Paciente de convênio só marca se ainda tiver sessões autorizadas na guia, e o sistema mostra quantas faltam"
       fala: F46
+      fonte: "04:48"
     - id: A10
       fato: "O fisioterapeuta pode bloquear os próprios horários (férias, curso)"
       fala: F52
+      fonte: "05:40"
     - id: A11
       fato: "A recepção vê a agenda dos quatro fisioterapeutas do dia numa tela só"
       fala: F55
+      fonte: "06:03"
     - id: A12
       fato: "Pendência: Marina manda a lista dos convênios e as regras de cada um até sexta"
       fala: F63
+      fonte: "07:03"
     - id: A13
       fato: "Pendência: Rafael manda um protótipo das telas na semana seguinte"
       fala: F64
+      fonte: "07:09"
     - id: A14
       fato: "Pendência: Marina define com a recepcionista quantas faltas bloqueiam o agendamento pelo link"
       fala: F42
+      fonte: "04:23"
   proibidos:
     - "Um prazo para o sistema ficar pronto ou uma data de lançamento (ninguém definiu)"
     - "Preço ou orçamento do projeto (ninguém falou nisso)"
@@ -59,62 +73,77 @@ requisitos:
       fato: "O paciente marca a sessão por um link no navegador, sem instalar aplicativo"
       tipo: funcional
       fala: F16
+      fonte: "01:43"
     - id: R2
       fato: "O link funciona no celular, com letra grande"
       tipo: nao-funcional
       fala: F17
+      fonte: "01:48"
     - id: R3
       fato: "O paciente só vê e escolhe horários do fisioterapeuta que a recepção definiu para ele"
       tipo: regra-de-negocio
       fala: F28
+      fonte: "02:52"
     - id: R4
       fato: "A avaliação inicial não pode ser marcada pelo link"
       tipo: regra-de-negocio
       fala: F23
+      fonte: "02:16"
     - id: R5
       fato: "O paciente tem no máximo uma sessão por dia"
       tipo: regra-de-negocio
       fala: F32
+      fonte: "03:14"
     - id: R6
       fato: "Cada sessão dura 50 minutos"
       tipo: regra-de-negocio
       fala: F10
+      fonte: "00:59"
     - id: R7
       fato: "Só há horários de segunda a sexta, das 7h às 19h, e no sábado, das 8h às 12h"
       tipo: regra-de-negocio
       fala: F08
+      fonte: "00:48"
     - id: R8
       fato: "Cancelar com menos de 24 horas de antecedência, ou não comparecer, conta como falta"
       tipo: regra-de-negocio
       fala: F34
+      fonte: "03:23"
     - id: R9
       fato: "Quando o paciente cancela, o horário volta a ficar livre na agenda"
       tipo: funcional
       fala: F37
+      fonte: "03:49"
     - id: R10
       fato: "Na véspera da sessão, o sistema manda um lembrete pelo WhatsApp com a opção de confirmar ou cancelar"
       tipo: funcional
       fala: F44
+      fonte: "04:32"
     - id: R11
       fato: "Paciente de convênio só marca sessão se ainda tiver sessões autorizadas na guia"
       tipo: regra-de-negocio
       fala: F46
+      fonte: "04:48"
     - id: R12
       fato: "O sistema mostra quantas sessões autorizadas ainda restam na guia do paciente"
       tipo: funcional
       fala: F46
+      fonte: "04:48"
     - id: R13
       fato: "O fisioterapeuta bloqueia os próprios horários"
       tipo: funcional
       fala: F52
+      fonte: "05:40"
     - id: R14
       fato: "A recepção vê a agenda dos quatro fisioterapeutas de um dia numa tela só"
       tipo: funcional
       fala: F55
+      fonte: "06:03"
     - id: R15
       fato: "A recepção digita os dados da guia do convênio no sistema"
       tipo: funcional
       fala: F48
+      fonte: "05:09"
   perguntas_em_aberto:
     - "Quantas faltas bloqueiam o agendamento pelo link: três ou quatro?"
     - "Com a guia do convênio vencida, o paciente pode marcar como particular?"

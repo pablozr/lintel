@@ -1,0 +1,5112 @@
+{
+  "versao": 2,
+  "modelo": "roteiro",
+  "falantes": {
+    "sistema:0": "Luciana",
+    "sistema:1": "Thiago"
+  },
+  "segmentos": [
+    {
+      "inicioMs": 1500,
+      "fimMs": 4120,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Oi, Luciana, oi, Thiago. Tão me ouvindo?",
+      "palavras": [
+        {
+          "inicioMs": 1500,
+          "fimMs": 1840,
+          "texto": "Oi,"
+        },
+        {
+          "inicioMs": 1880,
+          "fimMs": 2220,
+          "texto": "Luciana,"
+        },
+        {
+          "inicioMs": 2260,
+          "fimMs": 2600,
+          "texto": "oi,"
+        },
+        {
+          "inicioMs": 2640,
+          "fimMs": 2980,
+          "texto": "Thiago."
+        },
+        {
+          "inicioMs": 3020,
+          "fimMs": 3360,
+          "texto": "Tão"
+        },
+        {
+          "inicioMs": 3400,
+          "fimMs": 3740,
+          "texto": "me"
+        },
+        {
+          "inicioMs": 3780,
+          "fimMs": 4120,
+          "texto": "ouvindo?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 4860,
+      "fimMs": 6340,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Oi, Rafael, tô sim.",
+      "palavras": [
+        {
+          "inicioMs": 4860,
+          "fimMs": 5200,
+          "texto": "Oi,"
+        },
+        {
+          "inicioMs": 5240,
+          "fimMs": 5580,
+          "texto": "Rafael,"
+        },
+        {
+          "inicioMs": 5620,
+          "fimMs": 5960,
+          "texto": "tô"
+        },
+        {
+          "inicioMs": 6000,
+          "fimMs": 6340,
+          "texto": "sim."
+        }
+      ]
+    },
+    {
+      "inicioMs": 7080,
+      "fimMs": 8560,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Tô também, pode ir.",
+      "palavras": [
+        {
+          "inicioMs": 7080,
+          "fimMs": 7420,
+          "texto": "Tô"
+        },
+        {
+          "inicioMs": 7460,
+          "fimMs": 7800,
+          "texto": "também,"
+        },
+        {
+          "inicioMs": 7840,
+          "fimMs": 8180,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 8220,
+          "fimMs": 8560,
+          "texto": "ir."
+        }
+      ]
+    },
+    {
+      "inicioMs": 9300,
+      "fimMs": 16100,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Então, o assunto hoje é a entrada das notas de fornecedor da Metalúrgica Fortaleza. Luciana, como é hoje?",
+      "palavras": [
+        {
+          "inicioMs": 9300,
+          "fimMs": 9640,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 9680,
+          "fimMs": 10020,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 10060,
+          "fimMs": 10400,
+          "texto": "assunto"
+        },
+        {
+          "inicioMs": 10440,
+          "fimMs": 10780,
+          "texto": "hoje"
+        },
+        {
+          "inicioMs": 10820,
+          "fimMs": 11160,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 11200,
+          "fimMs": 11540,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 11580,
+          "fimMs": 11920,
+          "texto": "entrada"
+        },
+        {
+          "inicioMs": 11960,
+          "fimMs": 12300,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 12340,
+          "fimMs": 12680,
+          "texto": "notas"
+        },
+        {
+          "inicioMs": 12720,
+          "fimMs": 13060,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 13100,
+          "fimMs": 13440,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 13480,
+          "fimMs": 13820,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 13860,
+          "fimMs": 14200,
+          "texto": "Metalúrgica"
+        },
+        {
+          "inicioMs": 14240,
+          "fimMs": 14580,
+          "texto": "Fortaleza."
+        },
+        {
+          "inicioMs": 14620,
+          "fimMs": 14960,
+          "texto": "Luciana,"
+        },
+        {
+          "inicioMs": 15000,
+          "fimMs": 15340,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 15380,
+          "fimMs": 15720,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 15760,
+          "fimMs": 16100,
+          "texto": "hoje?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 16840,
+      "fimMs": 33520,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hoje o fornecedor manda o XML da NF-e por e-mail, pra uma caixa do fiscal. São umas mil e oitocentas notas por mês. E tem fornecedor que esquece de mandar, aí a nota só aparece quando chega o boleto, e a gente perde nota.",
+      "palavras": [
+        {
+          "inicioMs": 16840,
+          "fimMs": 17180,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 17220,
+          "fimMs": 17560,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 17600,
+          "fimMs": 17940,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 17980,
+          "fimMs": 18320,
+          "texto": "manda"
+        },
+        {
+          "inicioMs": 18360,
+          "fimMs": 18700,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 18740,
+          "fimMs": 19080,
+          "texto": "XML"
+        },
+        {
+          "inicioMs": 19120,
+          "fimMs": 19460,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 19500,
+          "fimMs": 19840,
+          "texto": "NF-e"
+        },
+        {
+          "inicioMs": 19880,
+          "fimMs": 20220,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 20260,
+          "fimMs": 20600,
+          "texto": "e-mail,"
+        },
+        {
+          "inicioMs": 20640,
+          "fimMs": 20980,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 21020,
+          "fimMs": 21360,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 21400,
+          "fimMs": 21740,
+          "texto": "caixa"
+        },
+        {
+          "inicioMs": 21780,
+          "fimMs": 22120,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 22160,
+          "fimMs": 22500,
+          "texto": "fiscal."
+        },
+        {
+          "inicioMs": 22540,
+          "fimMs": 22880,
+          "texto": "São"
+        },
+        {
+          "inicioMs": 22920,
+          "fimMs": 23260,
+          "texto": "umas"
+        },
+        {
+          "inicioMs": 23300,
+          "fimMs": 23640,
+          "texto": "mil"
+        },
+        {
+          "inicioMs": 23680,
+          "fimMs": 24020,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 24060,
+          "fimMs": 24400,
+          "texto": "oitocentas"
+        },
+        {
+          "inicioMs": 24440,
+          "fimMs": 24780,
+          "texto": "notas"
+        },
+        {
+          "inicioMs": 24820,
+          "fimMs": 25160,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 25200,
+          "fimMs": 25540,
+          "texto": "mês."
+        },
+        {
+          "inicioMs": 25580,
+          "fimMs": 25920,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 25960,
+          "fimMs": 26300,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 26340,
+          "fimMs": 26680,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 26720,
+          "fimMs": 27060,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 27100,
+          "fimMs": 27440,
+          "texto": "esquece"
+        },
+        {
+          "inicioMs": 27480,
+          "fimMs": 27820,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 27860,
+          "fimMs": 28200,
+          "texto": "mandar,"
+        },
+        {
+          "inicioMs": 28240,
+          "fimMs": 28580,
+          "texto": "aí"
+        },
+        {
+          "inicioMs": 28620,
+          "fimMs": 28960,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 29000,
+          "fimMs": 29340,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 29380,
+          "fimMs": 29720,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 29760,
+          "fimMs": 30100,
+          "texto": "aparece"
+        },
+        {
+          "inicioMs": 30140,
+          "fimMs": 30480,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 30520,
+          "fimMs": 30860,
+          "texto": "chega"
+        },
+        {
+          "inicioMs": 30900,
+          "fimMs": 31240,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 31280,
+          "fimMs": 31620,
+          "texto": "boleto,"
+        },
+        {
+          "inicioMs": 31660,
+          "fimMs": 32000,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 32040,
+          "fimMs": 32380,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 32420,
+          "fimMs": 32760,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 32800,
+          "fimMs": 33140,
+          "texto": "perde"
+        },
+        {
+          "inicioMs": 33180,
+          "fimMs": 33520,
+          "texto": "nota."
+        }
+      ]
+    },
+    {
+      "inicioMs": 34260,
+      "fimMs": 36500,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E vocês não buscam na SEFAZ?",
+      "palavras": [
+        {
+          "inicioMs": 34260,
+          "fimMs": 34600,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 34640,
+          "fimMs": 34980,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 35020,
+          "fimMs": 35360,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 35400,
+          "fimMs": 35740,
+          "texto": "buscam"
+        },
+        {
+          "inicioMs": 35780,
+          "fimMs": 36120,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 36160,
+          "fimMs": 36500,
+          "texto": "SEFAZ?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 37240,
+      "fimMs": 39860,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não, hoje não. É tudo pelo e-mail.",
+      "palavras": [
+        {
+          "inicioMs": 37240,
+          "fimMs": 37580,
+          "texto": "Não,"
+        },
+        {
+          "inicioMs": 37620,
+          "fimMs": 37960,
+          "texto": "hoje"
+        },
+        {
+          "inicioMs": 38000,
+          "fimMs": 38340,
+          "texto": "não."
+        },
+        {
+          "inicioMs": 38380,
+          "fimMs": 38720,
+          "texto": "É"
+        },
+        {
+          "inicioMs": 38760,
+          "fimMs": 39100,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 39140,
+          "fimMs": 39480,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 39520,
+          "fimMs": 39860,
+          "texto": "e-mail."
+        }
+      ]
+    },
+    {
+      "inicioMs": 40600,
+      "fimMs": 50440,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "A ideia é buscar direto na SEFAZ pela Distribuição DF-e. Consulta pelo CNPJ, vai guardando o último NSU, e na próxima consulta continua de onde parou.",
+      "palavras": [
+        {
+          "inicioMs": 40600,
+          "fimMs": 40940,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 40980,
+          "fimMs": 41320,
+          "texto": "ideia"
+        },
+        {
+          "inicioMs": 41360,
+          "fimMs": 41700,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 41740,
+          "fimMs": 42080,
+          "texto": "buscar"
+        },
+        {
+          "inicioMs": 42120,
+          "fimMs": 42460,
+          "texto": "direto"
+        },
+        {
+          "inicioMs": 42500,
+          "fimMs": 42840,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 42880,
+          "fimMs": 43220,
+          "texto": "SEFAZ"
+        },
+        {
+          "inicioMs": 43260,
+          "fimMs": 43600,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 43640,
+          "fimMs": 43980,
+          "texto": "Distribuição"
+        },
+        {
+          "inicioMs": 44020,
+          "fimMs": 44360,
+          "texto": "DF-e."
+        },
+        {
+          "inicioMs": 44400,
+          "fimMs": 44740,
+          "texto": "Consulta"
+        },
+        {
+          "inicioMs": 44780,
+          "fimMs": 45120,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 45160,
+          "fimMs": 45500,
+          "texto": "CNPJ,"
+        },
+        {
+          "inicioMs": 45540,
+          "fimMs": 45880,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 45920,
+          "fimMs": 46260,
+          "texto": "guardando"
+        },
+        {
+          "inicioMs": 46300,
+          "fimMs": 46640,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 46680,
+          "fimMs": 47020,
+          "texto": "último"
+        },
+        {
+          "inicioMs": 47060,
+          "fimMs": 47400,
+          "texto": "NSU,"
+        },
+        {
+          "inicioMs": 47440,
+          "fimMs": 47780,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 47820,
+          "fimMs": 48160,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 48200,
+          "fimMs": 48540,
+          "texto": "próxima"
+        },
+        {
+          "inicioMs": 48580,
+          "fimMs": 48920,
+          "texto": "consulta"
+        },
+        {
+          "inicioMs": 48960,
+          "fimMs": 49300,
+          "texto": "continua"
+        },
+        {
+          "inicioMs": 49340,
+          "fimMs": 49680,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 49720,
+          "fimMs": 50060,
+          "texto": "onde"
+        },
+        {
+          "inicioMs": 50100,
+          "fimMs": 50440,
+          "texto": "parou."
+        }
+      ]
+    },
+    {
+      "inicioMs": 51180,
+      "fimMs": 57980,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "E são dois CNPJs, viu, Thiago? A matriz e a filial de Joinville. Tem que consultar os dois.",
+      "palavras": [
+        {
+          "inicioMs": 51180,
+          "fimMs": 51520,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 51560,
+          "fimMs": 51900,
+          "texto": "são"
+        },
+        {
+          "inicioMs": 51940,
+          "fimMs": 52280,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 52320,
+          "fimMs": 52660,
+          "texto": "CNPJs,"
+        },
+        {
+          "inicioMs": 52700,
+          "fimMs": 53040,
+          "texto": "viu,"
+        },
+        {
+          "inicioMs": 53080,
+          "fimMs": 53420,
+          "texto": "Thiago?"
+        },
+        {
+          "inicioMs": 53460,
+          "fimMs": 53800,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 53840,
+          "fimMs": 54180,
+          "texto": "matriz"
+        },
+        {
+          "inicioMs": 54220,
+          "fimMs": 54560,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 54600,
+          "fimMs": 54940,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 54980,
+          "fimMs": 55320,
+          "texto": "filial"
+        },
+        {
+          "inicioMs": 55360,
+          "fimMs": 55700,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 55740,
+          "fimMs": 56080,
+          "texto": "Joinville."
+        },
+        {
+          "inicioMs": 56120,
+          "fimMs": 56460,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 56500,
+          "fimMs": 56840,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 56880,
+          "fimMs": 57220,
+          "texto": "consultar"
+        },
+        {
+          "inicioMs": 57260,
+          "fimMs": 57600,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 57640,
+          "fimMs": 57980,
+          "texto": "dois."
+        }
+      ]
+    },
+    {
+      "inicioMs": 58720,
+      "fimMs": 62100,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Isso, os dois. Cada um com o seu NSU.",
+      "palavras": [
+        {
+          "inicioMs": 58720,
+          "fimMs": 59060,
+          "texto": "Isso,"
+        },
+        {
+          "inicioMs": 59100,
+          "fimMs": 59440,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 59480,
+          "fimMs": 59820,
+          "texto": "dois."
+        },
+        {
+          "inicioMs": 59860,
+          "fimMs": 60200,
+          "texto": "Cada"
+        },
+        {
+          "inicioMs": 60240,
+          "fimMs": 60580,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 60620,
+          "fimMs": 60960,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 61000,
+          "fimMs": 61340,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 61380,
+          "fimMs": 61720,
+          "texto": "seu"
+        },
+        {
+          "inicioMs": 61760,
+          "fimMs": 62100,
+          "texto": "NSU."
+        }
+      ]
+    },
+    {
+      "inicioMs": 62840,
+      "fimMs": 64700,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E com que frequência consulta?",
+      "palavras": [
+        {
+          "inicioMs": 62840,
+          "fimMs": 63180,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 63220,
+          "fimMs": 63560,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 63600,
+          "fimMs": 63940,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 63980,
+          "fimMs": 64320,
+          "texto": "frequência"
+        },
+        {
+          "inicioMs": 64360,
+          "fimMs": 64700,
+          "texto": "consulta?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 65440,
+      "fimMs": 70340,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Eu pensei a cada cinco minutos. Assim a nota aparece quase na hora.",
+      "palavras": [
+        {
+          "inicioMs": 65440,
+          "fimMs": 65780,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 65820,
+          "fimMs": 66160,
+          "texto": "pensei"
+        },
+        {
+          "inicioMs": 66200,
+          "fimMs": 66540,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 66580,
+          "fimMs": 66920,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 66960,
+          "fimMs": 67300,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 67340,
+          "fimMs": 67680,
+          "texto": "minutos."
+        },
+        {
+          "inicioMs": 67720,
+          "fimMs": 68060,
+          "texto": "Assim"
+        },
+        {
+          "inicioMs": 68100,
+          "fimMs": 68440,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 68480,
+          "fimMs": 68820,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 68860,
+          "fimMs": 69200,
+          "texto": "aparece"
+        },
+        {
+          "inicioMs": 69240,
+          "fimMs": 69580,
+          "texto": "quase"
+        },
+        {
+          "inicioMs": 69620,
+          "fimMs": 69960,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 70000,
+          "fimMs": 70340,
+          "texto": "hora."
+        }
+      ]
+    },
+    {
+      "inicioMs": 71080,
+      "fimMs": 74080,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Cinco minutos não dá, Thiago. A SEFAZ bloqueia.",
+      "palavras": [
+        {
+          "inicioMs": 71080,
+          "fimMs": 71420,
+          "texto": "Cinco"
+        },
+        {
+          "inicioMs": 71460,
+          "fimMs": 71800,
+          "texto": "minutos"
+        },
+        {
+          "inicioMs": 71840,
+          "fimMs": 72180,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 72220,
+          "fimMs": 72560,
+          "texto": "dá,"
+        },
+        {
+          "inicioMs": 72600,
+          "fimMs": 72940,
+          "texto": "Thiago."
+        },
+        {
+          "inicioMs": 72980,
+          "fimMs": 73320,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 73360,
+          "fimMs": 73700,
+          "texto": "SEFAZ"
+        },
+        {
+          "inicioMs": 73740,
+          "fimMs": 74080,
+          "texto": "bloqueia."
+        }
+      ]
+    },
+    {
+      "inicioMs": 74820,
+      "fimMs": 75540,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Bloqueia como?",
+      "palavras": [
+        {
+          "inicioMs": 74820,
+          "fimMs": 75160,
+          "texto": "Bloqueia"
+        },
+        {
+          "inicioMs": 75200,
+          "fimMs": 75540,
+          "texto": "como?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 76280,
+      "fimMs": 89920,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Dá a rejeição seis cinco seis, consumo indevido. Se você consulta e não tem documento novo, tem que esperar uma hora. Se ficar martelando, eles bloqueiam o CNPJ por um tempo. Aconteceu com o sistema antigo.",
+      "palavras": [
+        {
+          "inicioMs": 76280,
+          "fimMs": 76620,
+          "texto": "Dá"
+        },
+        {
+          "inicioMs": 76660,
+          "fimMs": 77000,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 77040,
+          "fimMs": 77380,
+          "texto": "rejeição"
+        },
+        {
+          "inicioMs": 77420,
+          "fimMs": 77760,
+          "texto": "seis"
+        },
+        {
+          "inicioMs": 77800,
+          "fimMs": 78140,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 78180,
+          "fimMs": 78520,
+          "texto": "seis,"
+        },
+        {
+          "inicioMs": 78560,
+          "fimMs": 78900,
+          "texto": "consumo"
+        },
+        {
+          "inicioMs": 78940,
+          "fimMs": 79280,
+          "texto": "indevido."
+        },
+        {
+          "inicioMs": 79320,
+          "fimMs": 79660,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 79700,
+          "fimMs": 80040,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 80080,
+          "fimMs": 80420,
+          "texto": "consulta"
+        },
+        {
+          "inicioMs": 80460,
+          "fimMs": 80800,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 80840,
+          "fimMs": 81180,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 81220,
+          "fimMs": 81560,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 81600,
+          "fimMs": 81940,
+          "texto": "documento"
+        },
+        {
+          "inicioMs": 81980,
+          "fimMs": 82320,
+          "texto": "novo,"
+        },
+        {
+          "inicioMs": 82360,
+          "fimMs": 82700,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 82740,
+          "fimMs": 83080,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 83120,
+          "fimMs": 83460,
+          "texto": "esperar"
+        },
+        {
+          "inicioMs": 83500,
+          "fimMs": 83840,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 83880,
+          "fimMs": 84220,
+          "texto": "hora."
+        },
+        {
+          "inicioMs": 84260,
+          "fimMs": 84600,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 84640,
+          "fimMs": 84980,
+          "texto": "ficar"
+        },
+        {
+          "inicioMs": 85020,
+          "fimMs": 85360,
+          "texto": "martelando,"
+        },
+        {
+          "inicioMs": 85400,
+          "fimMs": 85740,
+          "texto": "eles"
+        },
+        {
+          "inicioMs": 85780,
+          "fimMs": 86120,
+          "texto": "bloqueiam"
+        },
+        {
+          "inicioMs": 86160,
+          "fimMs": 86500,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 86540,
+          "fimMs": 86880,
+          "texto": "CNPJ"
+        },
+        {
+          "inicioMs": 86920,
+          "fimMs": 87260,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 87300,
+          "fimMs": 87640,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 87680,
+          "fimMs": 88020,
+          "texto": "tempo."
+        },
+        {
+          "inicioMs": 88060,
+          "fimMs": 88400,
+          "texto": "Aconteceu"
+        },
+        {
+          "inicioMs": 88440,
+          "fimMs": 88780,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 88820,
+          "fimMs": 89160,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 89200,
+          "fimMs": 89540,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 89580,
+          "fimMs": 89920,
+          "texto": "antigo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 90660,
+      "fimMs": 94040,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Ah, é verdade, já vi esse seis cinco seis.",
+      "palavras": [
+        {
+          "inicioMs": 90660,
+          "fimMs": 91000,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 91040,
+          "fimMs": 91380,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 91420,
+          "fimMs": 91760,
+          "texto": "verdade,"
+        },
+        {
+          "inicioMs": 91800,
+          "fimMs": 92140,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 92180,
+          "fimMs": 92520,
+          "texto": "vi"
+        },
+        {
+          "inicioMs": 92560,
+          "fimMs": 92900,
+          "texto": "esse"
+        },
+        {
+          "inicioMs": 92940,
+          "fimMs": 93280,
+          "texto": "seis"
+        },
+        {
+          "inicioMs": 93320,
+          "fimMs": 93660,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 93700,
+          "fimMs": 94040,
+          "texto": "seis."
+        }
+      ]
+    },
+    {
+      "inicioMs": 94780,
+      "fimMs": 100820,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Então de hora em hora. Não precisa ser na hora, de hora em hora tá ótimo.",
+      "palavras": [
+        {
+          "inicioMs": 94780,
+          "fimMs": 95120,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 95160,
+          "fimMs": 95500,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 95540,
+          "fimMs": 95880,
+          "texto": "hora"
+        },
+        {
+          "inicioMs": 95920,
+          "fimMs": 96260,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 96300,
+          "fimMs": 96640,
+          "texto": "hora."
+        },
+        {
+          "inicioMs": 96680,
+          "fimMs": 97020,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 97060,
+          "fimMs": 97400,
+          "texto": "precisa"
+        },
+        {
+          "inicioMs": 97440,
+          "fimMs": 97780,
+          "texto": "ser"
+        },
+        {
+          "inicioMs": 97820,
+          "fimMs": 98160,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 98200,
+          "fimMs": 98540,
+          "texto": "hora,"
+        },
+        {
+          "inicioMs": 98580,
+          "fimMs": 98920,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 98960,
+          "fimMs": 99300,
+          "texto": "hora"
+        },
+        {
+          "inicioMs": 99340,
+          "fimMs": 99680,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 99720,
+          "fimMs": 100060,
+          "texto": "hora"
+        },
+        {
+          "inicioMs": 100100,
+          "fimMs": 100440,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 100480,
+          "fimMs": 100820,
+          "texto": "ótimo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 101560,
+      "fimMs": 106080,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "De hora em hora, fechado. E quando chega o resumo da nota?",
+      "palavras": [
+        {
+          "inicioMs": 101560,
+          "fimMs": 101900,
+          "texto": "De"
+        },
+        {
+          "inicioMs": 101940,
+          "fimMs": 102280,
+          "texto": "hora"
+        },
+        {
+          "inicioMs": 102320,
+          "fimMs": 102660,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 102700,
+          "fimMs": 103040,
+          "texto": "hora,"
+        },
+        {
+          "inicioMs": 103080,
+          "fimMs": 103420,
+          "texto": "fechado."
+        },
+        {
+          "inicioMs": 103460,
+          "fimMs": 103800,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 103840,
+          "fimMs": 104180,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 104220,
+          "fimMs": 104560,
+          "texto": "chega"
+        },
+        {
+          "inicioMs": 104600,
+          "fimMs": 104940,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 104980,
+          "fimMs": 105320,
+          "texto": "resumo"
+        },
+        {
+          "inicioMs": 105360,
+          "fimMs": 105700,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 105740,
+          "fimMs": 106080,
+          "texto": "nota?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 106820,
+      "fimMs": 115140,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Quando chega o resumo, o sistema manifesta ciência da operação automaticamente. Aí a SEFAZ libera o XML completo e o sistema baixa.",
+      "palavras": [
+        {
+          "inicioMs": 106820,
+          "fimMs": 107160,
+          "texto": "Quando"
+        },
+        {
+          "inicioMs": 107200,
+          "fimMs": 107540,
+          "texto": "chega"
+        },
+        {
+          "inicioMs": 107580,
+          "fimMs": 107920,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 107960,
+          "fimMs": 108300,
+          "texto": "resumo,"
+        },
+        {
+          "inicioMs": 108340,
+          "fimMs": 108680,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 108720,
+          "fimMs": 109060,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 109100,
+          "fimMs": 109440,
+          "texto": "manifesta"
+        },
+        {
+          "inicioMs": 109480,
+          "fimMs": 109820,
+          "texto": "ciência"
+        },
+        {
+          "inicioMs": 109860,
+          "fimMs": 110200,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 110240,
+          "fimMs": 110580,
+          "texto": "operação"
+        },
+        {
+          "inicioMs": 110620,
+          "fimMs": 110960,
+          "texto": "automaticamente."
+        },
+        {
+          "inicioMs": 111000,
+          "fimMs": 111340,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 111380,
+          "fimMs": 111720,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 111760,
+          "fimMs": 112100,
+          "texto": "SEFAZ"
+        },
+        {
+          "inicioMs": 112140,
+          "fimMs": 112480,
+          "texto": "libera"
+        },
+        {
+          "inicioMs": 112520,
+          "fimMs": 112860,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 112900,
+          "fimMs": 113240,
+          "texto": "XML"
+        },
+        {
+          "inicioMs": 113280,
+          "fimMs": 113620,
+          "texto": "completo"
+        },
+        {
+          "inicioMs": 113660,
+          "fimMs": 114000,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 114040,
+          "fimMs": 114380,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 114420,
+          "fimMs": 114760,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 114800,
+          "fimMs": 115140,
+          "texto": "baixa."
+        }
+      ]
+    },
+    {
+      "inicioMs": 115880,
+      "fimMs": 118500,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E a confirmação da operação? Também automática?",
+      "palavras": [
+        {
+          "inicioMs": 115880,
+          "fimMs": 116220,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 116260,
+          "fimMs": 116600,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 116640,
+          "fimMs": 116980,
+          "texto": "confirmação"
+        },
+        {
+          "inicioMs": 117020,
+          "fimMs": 117360,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 117400,
+          "fimMs": 117740,
+          "texto": "operação?"
+        },
+        {
+          "inicioMs": 117780,
+          "fimMs": 118120,
+          "texto": "Também"
+        },
+        {
+          "inicioMs": 118160,
+          "fimMs": 118500,
+          "texto": "automática?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 119240,
+      "fimMs": 127180,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não! A confirmação só depois que o almoxarifado der entrada física. Enquanto o material não chegou e ninguém conferiu, não confirma.",
+      "palavras": [
+        {
+          "inicioMs": 119240,
+          "fimMs": 119580,
+          "texto": "Não!"
+        },
+        {
+          "inicioMs": 119620,
+          "fimMs": 119960,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 120000,
+          "fimMs": 120340,
+          "texto": "confirmação"
+        },
+        {
+          "inicioMs": 120380,
+          "fimMs": 120720,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 120760,
+          "fimMs": 121100,
+          "texto": "depois"
+        },
+        {
+          "inicioMs": 121140,
+          "fimMs": 121480,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 121520,
+          "fimMs": 121860,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 121900,
+          "fimMs": 122240,
+          "texto": "almoxarifado"
+        },
+        {
+          "inicioMs": 122280,
+          "fimMs": 122620,
+          "texto": "der"
+        },
+        {
+          "inicioMs": 122660,
+          "fimMs": 123000,
+          "texto": "entrada"
+        },
+        {
+          "inicioMs": 123040,
+          "fimMs": 123380,
+          "texto": "física."
+        },
+        {
+          "inicioMs": 123420,
+          "fimMs": 123760,
+          "texto": "Enquanto"
+        },
+        {
+          "inicioMs": 123800,
+          "fimMs": 124140,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 124180,
+          "fimMs": 124520,
+          "texto": "material"
+        },
+        {
+          "inicioMs": 124560,
+          "fimMs": 124900,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 124940,
+          "fimMs": 125280,
+          "texto": "chegou"
+        },
+        {
+          "inicioMs": 125320,
+          "fimMs": 125660,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 125700,
+          "fimMs": 126040,
+          "texto": "ninguém"
+        },
+        {
+          "inicioMs": 126080,
+          "fimMs": 126420,
+          "texto": "conferiu,"
+        },
+        {
+          "inicioMs": 126460,
+          "fimMs": 126800,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 126840,
+          "fimMs": 127180,
+          "texto": "confirma."
+        }
+      ]
+    },
+    {
+      "inicioMs": 127920,
+      "fimMs": 130160,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E o desconhecimento? Operação não realizada?",
+      "palavras": [
+        {
+          "inicioMs": 127920,
+          "fimMs": 128260,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 128300,
+          "fimMs": 128640,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 128680,
+          "fimMs": 129020,
+          "texto": "desconhecimento?"
+        },
+        {
+          "inicioMs": 129060,
+          "fimMs": 129400,
+          "texto": "Operação"
+        },
+        {
+          "inicioMs": 129440,
+          "fimMs": 129780,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 129820,
+          "fimMs": 130160,
+          "texto": "realizada?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 130900,
+      "fimMs": 141880,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso nunca automático. Desconhecimento e operação não realizada é sempre manual, alguém do fiscal analisa e manifesta. Se o sistema desconhecer uma nota errada, é problema com o fornecedor.",
+      "palavras": [
+        {
+          "inicioMs": 130900,
+          "fimMs": 131240,
+          "texto": "Isso"
+        },
+        {
+          "inicioMs": 131280,
+          "fimMs": 131620,
+          "texto": "nunca"
+        },
+        {
+          "inicioMs": 131660,
+          "fimMs": 132000,
+          "texto": "automático."
+        },
+        {
+          "inicioMs": 132040,
+          "fimMs": 132380,
+          "texto": "Desconhecimento"
+        },
+        {
+          "inicioMs": 132420,
+          "fimMs": 132760,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 132800,
+          "fimMs": 133140,
+          "texto": "operação"
+        },
+        {
+          "inicioMs": 133180,
+          "fimMs": 133520,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 133560,
+          "fimMs": 133900,
+          "texto": "realizada"
+        },
+        {
+          "inicioMs": 133940,
+          "fimMs": 134280,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 134320,
+          "fimMs": 134660,
+          "texto": "sempre"
+        },
+        {
+          "inicioMs": 134700,
+          "fimMs": 135040,
+          "texto": "manual,"
+        },
+        {
+          "inicioMs": 135080,
+          "fimMs": 135420,
+          "texto": "alguém"
+        },
+        {
+          "inicioMs": 135460,
+          "fimMs": 135800,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 135840,
+          "fimMs": 136180,
+          "texto": "fiscal"
+        },
+        {
+          "inicioMs": 136220,
+          "fimMs": 136560,
+          "texto": "analisa"
+        },
+        {
+          "inicioMs": 136600,
+          "fimMs": 136940,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 136980,
+          "fimMs": 137320,
+          "texto": "manifesta."
+        },
+        {
+          "inicioMs": 137360,
+          "fimMs": 137700,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 137740,
+          "fimMs": 138080,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 138120,
+          "fimMs": 138460,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 138500,
+          "fimMs": 138840,
+          "texto": "desconhecer"
+        },
+        {
+          "inicioMs": 138880,
+          "fimMs": 139220,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 139260,
+          "fimMs": 139600,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 139640,
+          "fimMs": 139980,
+          "texto": "errada,"
+        },
+        {
+          "inicioMs": 140020,
+          "fimMs": 140360,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 140400,
+          "fimMs": 140740,
+          "texto": "problema"
+        },
+        {
+          "inicioMs": 140780,
+          "fimMs": 141120,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 141160,
+          "fimMs": 141500,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 141540,
+          "fimMs": 141880,
+          "texto": "fornecedor."
+        }
+      ]
+    },
+    {
+      "inicioMs": 142620,
+      "fimMs": 143340,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Faz sentido.",
+      "palavras": [
+        {
+          "inicioMs": 142620,
+          "fimMs": 142960,
+          "texto": "Faz"
+        },
+        {
+          "inicioMs": 143000,
+          "fimMs": 143340,
+          "texto": "sentido."
+        }
+      ]
+    },
+    {
+      "inicioMs": 144080,
+      "fimMs": 156960,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ah, e outra coisa: se a nota ficar com ciência e sem confirmação por mais de trinta dias, eu quero um alerta. Às vezes o material chega e o almoxarifado esquece de dar entrada.",
+      "palavras": [
+        {
+          "inicioMs": 144080,
+          "fimMs": 144420,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 144460,
+          "fimMs": 144800,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 144840,
+          "fimMs": 145180,
+          "texto": "outra"
+        },
+        {
+          "inicioMs": 145220,
+          "fimMs": 145560,
+          "texto": "coisa:"
+        },
+        {
+          "inicioMs": 145600,
+          "fimMs": 145940,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 145980,
+          "fimMs": 146320,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 146360,
+          "fimMs": 146700,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 146740,
+          "fimMs": 147080,
+          "texto": "ficar"
+        },
+        {
+          "inicioMs": 147120,
+          "fimMs": 147460,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 147500,
+          "fimMs": 147840,
+          "texto": "ciência"
+        },
+        {
+          "inicioMs": 147880,
+          "fimMs": 148220,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 148260,
+          "fimMs": 148600,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 148640,
+          "fimMs": 148980,
+          "texto": "confirmação"
+        },
+        {
+          "inicioMs": 149020,
+          "fimMs": 149360,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 149400,
+          "fimMs": 149740,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 149780,
+          "fimMs": 150120,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 150160,
+          "fimMs": 150500,
+          "texto": "trinta"
+        },
+        {
+          "inicioMs": 150540,
+          "fimMs": 150880,
+          "texto": "dias,"
+        },
+        {
+          "inicioMs": 150920,
+          "fimMs": 151260,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 151300,
+          "fimMs": 151640,
+          "texto": "quero"
+        },
+        {
+          "inicioMs": 151680,
+          "fimMs": 152020,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 152060,
+          "fimMs": 152400,
+          "texto": "alerta."
+        },
+        {
+          "inicioMs": 152440,
+          "fimMs": 152780,
+          "texto": "Às"
+        },
+        {
+          "inicioMs": 152820,
+          "fimMs": 153160,
+          "texto": "vezes"
+        },
+        {
+          "inicioMs": 153200,
+          "fimMs": 153540,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 153580,
+          "fimMs": 153920,
+          "texto": "material"
+        },
+        {
+          "inicioMs": 153960,
+          "fimMs": 154300,
+          "texto": "chega"
+        },
+        {
+          "inicioMs": 154340,
+          "fimMs": 154680,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 154720,
+          "fimMs": 155060,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 155100,
+          "fimMs": 155440,
+          "texto": "almoxarifado"
+        },
+        {
+          "inicioMs": 155480,
+          "fimMs": 155820,
+          "texto": "esquece"
+        },
+        {
+          "inicioMs": 155860,
+          "fimMs": 156200,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 156240,
+          "fimMs": 156580,
+          "texto": "dar"
+        },
+        {
+          "inicioMs": 156620,
+          "fimMs": 156960,
+          "texto": "entrada."
+        }
+      ]
+    },
+    {
+      "inicioMs": 157700,
+      "fimMs": 161460,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá. Agora, a validação. O que vocês conferem na nota?",
+      "palavras": [
+        {
+          "inicioMs": 157700,
+          "fimMs": 158040,
+          "texto": "Tá."
+        },
+        {
+          "inicioMs": 158080,
+          "fimMs": 158420,
+          "texto": "Agora,"
+        },
+        {
+          "inicioMs": 158460,
+          "fimMs": 158800,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 158840,
+          "fimMs": 159180,
+          "texto": "validação."
+        },
+        {
+          "inicioMs": 159220,
+          "fimMs": 159560,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 159600,
+          "fimMs": 159940,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 159980,
+          "fimMs": 160320,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 160360,
+          "fimMs": 160700,
+          "texto": "conferem"
+        },
+        {
+          "inicioMs": 160740,
+          "fimMs": 161080,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 161120,
+          "fimMs": 161460,
+          "texto": "nota?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 162200,
+      "fimMs": 173180,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "O principal é o NCM. Se o NCM da nota for diferente do NCM do cadastro do produto, não pode lançar. Bloqueia e vai pra fila do fiscal analisar.",
+      "palavras": [
+        {
+          "inicioMs": 162200,
+          "fimMs": 162540,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 162580,
+          "fimMs": 162920,
+          "texto": "principal"
+        },
+        {
+          "inicioMs": 162960,
+          "fimMs": 163300,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 163340,
+          "fimMs": 163680,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 163720,
+          "fimMs": 164060,
+          "texto": "NCM."
+        },
+        {
+          "inicioMs": 164100,
+          "fimMs": 164440,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 164480,
+          "fimMs": 164820,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 164860,
+          "fimMs": 165200,
+          "texto": "NCM"
+        },
+        {
+          "inicioMs": 165240,
+          "fimMs": 165580,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 165620,
+          "fimMs": 165960,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 166000,
+          "fimMs": 166340,
+          "texto": "for"
+        },
+        {
+          "inicioMs": 166380,
+          "fimMs": 166720,
+          "texto": "diferente"
+        },
+        {
+          "inicioMs": 166760,
+          "fimMs": 167100,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 167140,
+          "fimMs": 167480,
+          "texto": "NCM"
+        },
+        {
+          "inicioMs": 167520,
+          "fimMs": 167860,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 167900,
+          "fimMs": 168240,
+          "texto": "cadastro"
+        },
+        {
+          "inicioMs": 168280,
+          "fimMs": 168620,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 168660,
+          "fimMs": 169000,
+          "texto": "produto,"
+        },
+        {
+          "inicioMs": 169040,
+          "fimMs": 169380,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 169420,
+          "fimMs": 169760,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 169800,
+          "fimMs": 170140,
+          "texto": "lançar."
+        },
+        {
+          "inicioMs": 170180,
+          "fimMs": 170520,
+          "texto": "Bloqueia"
+        },
+        {
+          "inicioMs": 170560,
+          "fimMs": 170900,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 170940,
+          "fimMs": 171280,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 171320,
+          "fimMs": 171660,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 171700,
+          "fimMs": 172040,
+          "texto": "fila"
+        },
+        {
+          "inicioMs": 172080,
+          "fimMs": 172420,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 172460,
+          "fimMs": 172800,
+          "texto": "fiscal"
+        },
+        {
+          "inicioMs": 172840,
+          "fimMs": 173180,
+          "texto": "analisar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 173920,
+      "fimMs": 177300,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Isso acontece muito, fornecedor muda o NCM sem avisar.",
+      "palavras": [
+        {
+          "inicioMs": 173920,
+          "fimMs": 174260,
+          "texto": "Isso"
+        },
+        {
+          "inicioMs": 174300,
+          "fimMs": 174640,
+          "texto": "acontece"
+        },
+        {
+          "inicioMs": 174680,
+          "fimMs": 175020,
+          "texto": "muito,"
+        },
+        {
+          "inicioMs": 175060,
+          "fimMs": 175400,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 175440,
+          "fimMs": 175780,
+          "texto": "muda"
+        },
+        {
+          "inicioMs": 175820,
+          "fimMs": 176160,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 176200,
+          "fimMs": 176540,
+          "texto": "NCM"
+        },
+        {
+          "inicioMs": 176580,
+          "fimMs": 176920,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 176960,
+          "fimMs": 177300,
+          "texto": "avisar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 178040,
+      "fimMs": 179140,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E o CFOP?",
+      "palavras": [
+        {
+          "inicioMs": 178040,
+          "fimMs": 178380,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 178420,
+          "fimMs": 178760,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 178800,
+          "fimMs": 179140,
+          "texto": "CFOP?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 179880,
+      "fimMs": 197320,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "O CFOP de entrada sai de uma tabela de-para, a partir do CFOP de saída do fornecedor. Cinco um zero dois vira um um zero dois, seis um zero dois vira dois um zero dois, e por aí vai. Quem mantém essa tabela é o fiscal.",
+      "palavras": [
+        {
+          "inicioMs": 179880,
+          "fimMs": 180220,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 180260,
+          "fimMs": 180600,
+          "texto": "CFOP"
+        },
+        {
+          "inicioMs": 180640,
+          "fimMs": 180980,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 181020,
+          "fimMs": 181360,
+          "texto": "entrada"
+        },
+        {
+          "inicioMs": 181400,
+          "fimMs": 181740,
+          "texto": "sai"
+        },
+        {
+          "inicioMs": 181780,
+          "fimMs": 182120,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 182160,
+          "fimMs": 182500,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 182540,
+          "fimMs": 182880,
+          "texto": "tabela"
+        },
+        {
+          "inicioMs": 182920,
+          "fimMs": 183260,
+          "texto": "de-para,"
+        },
+        {
+          "inicioMs": 183300,
+          "fimMs": 183640,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 183680,
+          "fimMs": 184020,
+          "texto": "partir"
+        },
+        {
+          "inicioMs": 184060,
+          "fimMs": 184400,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 184440,
+          "fimMs": 184780,
+          "texto": "CFOP"
+        },
+        {
+          "inicioMs": 184820,
+          "fimMs": 185160,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 185200,
+          "fimMs": 185540,
+          "texto": "saída"
+        },
+        {
+          "inicioMs": 185580,
+          "fimMs": 185920,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 185960,
+          "fimMs": 186300,
+          "texto": "fornecedor."
+        },
+        {
+          "inicioMs": 186340,
+          "fimMs": 186680,
+          "texto": "Cinco"
+        },
+        {
+          "inicioMs": 186720,
+          "fimMs": 187060,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 187100,
+          "fimMs": 187440,
+          "texto": "zero"
+        },
+        {
+          "inicioMs": 187480,
+          "fimMs": 187820,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 187860,
+          "fimMs": 188200,
+          "texto": "vira"
+        },
+        {
+          "inicioMs": 188240,
+          "fimMs": 188580,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 188620,
+          "fimMs": 188960,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 189000,
+          "fimMs": 189340,
+          "texto": "zero"
+        },
+        {
+          "inicioMs": 189380,
+          "fimMs": 189720,
+          "texto": "dois,"
+        },
+        {
+          "inicioMs": 189760,
+          "fimMs": 190100,
+          "texto": "seis"
+        },
+        {
+          "inicioMs": 190140,
+          "fimMs": 190480,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 190520,
+          "fimMs": 190860,
+          "texto": "zero"
+        },
+        {
+          "inicioMs": 190900,
+          "fimMs": 191240,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 191280,
+          "fimMs": 191620,
+          "texto": "vira"
+        },
+        {
+          "inicioMs": 191660,
+          "fimMs": 192000,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 192040,
+          "fimMs": 192380,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 192420,
+          "fimMs": 192760,
+          "texto": "zero"
+        },
+        {
+          "inicioMs": 192800,
+          "fimMs": 193140,
+          "texto": "dois,"
+        },
+        {
+          "inicioMs": 193180,
+          "fimMs": 193520,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 193560,
+          "fimMs": 193900,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 193940,
+          "fimMs": 194280,
+          "texto": "aí"
+        },
+        {
+          "inicioMs": 194320,
+          "fimMs": 194660,
+          "texto": "vai."
+        },
+        {
+          "inicioMs": 194700,
+          "fimMs": 195040,
+          "texto": "Quem"
+        },
+        {
+          "inicioMs": 195080,
+          "fimMs": 195420,
+          "texto": "mantém"
+        },
+        {
+          "inicioMs": 195460,
+          "fimMs": 195800,
+          "texto": "essa"
+        },
+        {
+          "inicioMs": 195840,
+          "fimMs": 196180,
+          "texto": "tabela"
+        },
+        {
+          "inicioMs": 196220,
+          "fimMs": 196560,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 196600,
+          "fimMs": 196940,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 196980,
+          "fimMs": 197320,
+          "texto": "fiscal."
+        }
+      ]
+    },
+    {
+      "inicioMs": 198060,
+      "fimMs": 206380,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "E se vier um CFOP de saída que não está na tabela, a nota vai pra fila do fiscal também. Não chuta.",
+      "palavras": [
+        {
+          "inicioMs": 198060,
+          "fimMs": 198400,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 198440,
+          "fimMs": 198780,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 198820,
+          "fimMs": 199160,
+          "texto": "vier"
+        },
+        {
+          "inicioMs": 199200,
+          "fimMs": 199540,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 199580,
+          "fimMs": 199920,
+          "texto": "CFOP"
+        },
+        {
+          "inicioMs": 199960,
+          "fimMs": 200300,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 200340,
+          "fimMs": 200680,
+          "texto": "saída"
+        },
+        {
+          "inicioMs": 200720,
+          "fimMs": 201060,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 201100,
+          "fimMs": 201440,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 201480,
+          "fimMs": 201820,
+          "texto": "está"
+        },
+        {
+          "inicioMs": 201860,
+          "fimMs": 202200,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 202240,
+          "fimMs": 202580,
+          "texto": "tabela,"
+        },
+        {
+          "inicioMs": 202620,
+          "fimMs": 202960,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 203000,
+          "fimMs": 203340,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 203380,
+          "fimMs": 203720,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 203760,
+          "fimMs": 204100,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 204140,
+          "fimMs": 204480,
+          "texto": "fila"
+        },
+        {
+          "inicioMs": 204520,
+          "fimMs": 204860,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 204900,
+          "fimMs": 205240,
+          "texto": "fiscal"
+        },
+        {
+          "inicioMs": 205280,
+          "fimMs": 205620,
+          "texto": "também."
+        },
+        {
+          "inicioMs": 205660,
+          "fimMs": 206000,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 206040,
+          "fimMs": 206380,
+          "texto": "chuta."
+        }
+      ]
+    },
+    {
+      "inicioMs": 207120,
+      "fimMs": 209360,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso, não chuta de jeito nenhum.",
+      "palavras": [
+        {
+          "inicioMs": 207120,
+          "fimMs": 207460,
+          "texto": "Isso,"
+        },
+        {
+          "inicioMs": 207500,
+          "fimMs": 207840,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 207880,
+          "fimMs": 208220,
+          "texto": "chuta"
+        },
+        {
+          "inicioMs": 208260,
+          "fimMs": 208600,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 208640,
+          "fimMs": 208980,
+          "texto": "jeito"
+        },
+        {
+          "inicioMs": 209020,
+          "fimMs": 209360,
+          "texto": "nenhum."
+        }
+      ]
+    },
+    {
+      "inicioMs": 210100,
+      "fimMs": 212340,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E o frete? Vocês recebem CT-e?",
+      "palavras": [
+        {
+          "inicioMs": 210100,
+          "fimMs": 210440,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 210480,
+          "fimMs": 210820,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 210860,
+          "fimMs": 211200,
+          "texto": "frete?"
+        },
+        {
+          "inicioMs": 211240,
+          "fimMs": 211580,
+          "texto": "Vocês"
+        },
+        {
+          "inicioMs": 211620,
+          "fimMs": 211960,
+          "texto": "recebem"
+        },
+        {
+          "inicioMs": 212000,
+          "fimMs": 212340,
+          "texto": "CT-e?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 213080,
+      "fimMs": 221780,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Recebe. O CT-e também vem pela distribuição. Ele tem que ser vinculado à NF-e pela chave de acesso, que vem dentro do CT-e.",
+      "palavras": [
+        {
+          "inicioMs": 213080,
+          "fimMs": 213420,
+          "texto": "Recebe."
+        },
+        {
+          "inicioMs": 213460,
+          "fimMs": 213800,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 213840,
+          "fimMs": 214180,
+          "texto": "CT-e"
+        },
+        {
+          "inicioMs": 214220,
+          "fimMs": 214560,
+          "texto": "também"
+        },
+        {
+          "inicioMs": 214600,
+          "fimMs": 214940,
+          "texto": "vem"
+        },
+        {
+          "inicioMs": 214980,
+          "fimMs": 215320,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 215360,
+          "fimMs": 215700,
+          "texto": "distribuição."
+        },
+        {
+          "inicioMs": 215740,
+          "fimMs": 216080,
+          "texto": "Ele"
+        },
+        {
+          "inicioMs": 216120,
+          "fimMs": 216460,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 216500,
+          "fimMs": 216840,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 216880,
+          "fimMs": 217220,
+          "texto": "ser"
+        },
+        {
+          "inicioMs": 217260,
+          "fimMs": 217600,
+          "texto": "vinculado"
+        },
+        {
+          "inicioMs": 217640,
+          "fimMs": 217980,
+          "texto": "à"
+        },
+        {
+          "inicioMs": 218020,
+          "fimMs": 218360,
+          "texto": "NF-e"
+        },
+        {
+          "inicioMs": 218400,
+          "fimMs": 218740,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 218780,
+          "fimMs": 219120,
+          "texto": "chave"
+        },
+        {
+          "inicioMs": 219160,
+          "fimMs": 219500,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 219540,
+          "fimMs": 219880,
+          "texto": "acesso,"
+        },
+        {
+          "inicioMs": 219920,
+          "fimMs": 220260,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 220300,
+          "fimMs": 220640,
+          "texto": "vem"
+        },
+        {
+          "inicioMs": 220680,
+          "fimMs": 221020,
+          "texto": "dentro"
+        },
+        {
+          "inicioMs": 221060,
+          "fimMs": 221400,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 221440,
+          "fimMs": 221780,
+          "texto": "CT-e."
+        }
+      ]
+    },
+    {
+      "inicioMs": 222520,
+      "fimMs": 228940,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E quando o frete é fracionado? Um CT-e com várias notas, ou uma nota em vários CT-es?",
+      "palavras": [
+        {
+          "inicioMs": 222520,
+          "fimMs": 222860,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 222900,
+          "fimMs": 223240,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 223280,
+          "fimMs": 223620,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 223660,
+          "fimMs": 224000,
+          "texto": "frete"
+        },
+        {
+          "inicioMs": 224040,
+          "fimMs": 224380,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 224420,
+          "fimMs": 224760,
+          "texto": "fracionado?"
+        },
+        {
+          "inicioMs": 224800,
+          "fimMs": 225140,
+          "texto": "Um"
+        },
+        {
+          "inicioMs": 225180,
+          "fimMs": 225520,
+          "texto": "CT-e"
+        },
+        {
+          "inicioMs": 225560,
+          "fimMs": 225900,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 225940,
+          "fimMs": 226280,
+          "texto": "várias"
+        },
+        {
+          "inicioMs": 226320,
+          "fimMs": 226660,
+          "texto": "notas,"
+        },
+        {
+          "inicioMs": 226700,
+          "fimMs": 227040,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 227080,
+          "fimMs": 227420,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 227460,
+          "fimMs": 227800,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 227840,
+          "fimMs": 228180,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 228220,
+          "fimMs": 228560,
+          "texto": "vários"
+        },
+        {
+          "inicioMs": 228600,
+          "fimMs": 228940,
+          "texto": "CT-es?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 229680,
+      "fimMs": 239140,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Hum... Um CT-e com várias notas é tranquilo, a chave de cada uma tá lá. Agora uma nota em vários CT-es... Luciana, como vocês rateiam?",
+      "palavras": [
+        {
+          "inicioMs": 229680,
+          "fimMs": 230020,
+          "texto": "Hum..."
+        },
+        {
+          "inicioMs": 230060,
+          "fimMs": 230400,
+          "texto": "Um"
+        },
+        {
+          "inicioMs": 230440,
+          "fimMs": 230780,
+          "texto": "CT-e"
+        },
+        {
+          "inicioMs": 230820,
+          "fimMs": 231160,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 231200,
+          "fimMs": 231540,
+          "texto": "várias"
+        },
+        {
+          "inicioMs": 231580,
+          "fimMs": 231920,
+          "texto": "notas"
+        },
+        {
+          "inicioMs": 231960,
+          "fimMs": 232300,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 232340,
+          "fimMs": 232680,
+          "texto": "tranquilo,"
+        },
+        {
+          "inicioMs": 232720,
+          "fimMs": 233060,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 233100,
+          "fimMs": 233440,
+          "texto": "chave"
+        },
+        {
+          "inicioMs": 233480,
+          "fimMs": 233820,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 233860,
+          "fimMs": 234200,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 234240,
+          "fimMs": 234580,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 234620,
+          "fimMs": 234960,
+          "texto": "tá"
+        },
+        {
+          "inicioMs": 235000,
+          "fimMs": 235340,
+          "texto": "lá."
+        },
+        {
+          "inicioMs": 235380,
+          "fimMs": 235720,
+          "texto": "Agora"
+        },
+        {
+          "inicioMs": 235760,
+          "fimMs": 236100,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 236140,
+          "fimMs": 236480,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 236520,
+          "fimMs": 236860,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 236900,
+          "fimMs": 237240,
+          "texto": "vários"
+        },
+        {
+          "inicioMs": 237280,
+          "fimMs": 237620,
+          "texto": "CT-es..."
+        },
+        {
+          "inicioMs": 237660,
+          "fimMs": 238000,
+          "texto": "Luciana,"
+        },
+        {
+          "inicioMs": 238040,
+          "fimMs": 238380,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 238420,
+          "fimMs": 238760,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 238800,
+          "fimMs": 239140,
+          "texto": "rateiam?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 239880,
+      "fimMs": 247440,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Olha, hoje a gente faz no braço, e cada um faz de um jeito. Preciso ver isso com o contador.",
+      "palavras": [
+        {
+          "inicioMs": 239880,
+          "fimMs": 240220,
+          "texto": "Olha,"
+        },
+        {
+          "inicioMs": 240260,
+          "fimMs": 240600,
+          "texto": "hoje"
+        },
+        {
+          "inicioMs": 240640,
+          "fimMs": 240980,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 241020,
+          "fimMs": 241360,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 241400,
+          "fimMs": 241740,
+          "texto": "faz"
+        },
+        {
+          "inicioMs": 241780,
+          "fimMs": 242120,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 242160,
+          "fimMs": 242500,
+          "texto": "braço,"
+        },
+        {
+          "inicioMs": 242540,
+          "fimMs": 242880,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 242920,
+          "fimMs": 243260,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 243300,
+          "fimMs": 243640,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 243680,
+          "fimMs": 244020,
+          "texto": "faz"
+        },
+        {
+          "inicioMs": 244060,
+          "fimMs": 244400,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 244440,
+          "fimMs": 244780,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 244820,
+          "fimMs": 245160,
+          "texto": "jeito."
+        },
+        {
+          "inicioMs": 245200,
+          "fimMs": 245540,
+          "texto": "Preciso"
+        },
+        {
+          "inicioMs": 245580,
+          "fimMs": 245920,
+          "texto": "ver"
+        },
+        {
+          "inicioMs": 245960,
+          "fimMs": 246300,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 246340,
+          "fimMs": 246680,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 246720,
+          "fimMs": 247060,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 247100,
+          "fimMs": 247440,
+          "texto": "contador."
+        }
+      ]
+    },
+    {
+      "inicioMs": 248180,
+      "fimMs": 253840,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Deixo como pergunta, então. E nota cancelada? O fornecedor cancela depois que vocês já lançaram.",
+      "palavras": [
+        {
+          "inicioMs": 248180,
+          "fimMs": 248520,
+          "texto": "Deixo"
+        },
+        {
+          "inicioMs": 248560,
+          "fimMs": 248900,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 248940,
+          "fimMs": 249280,
+          "texto": "pergunta,"
+        },
+        {
+          "inicioMs": 249320,
+          "fimMs": 249660,
+          "texto": "então."
+        },
+        {
+          "inicioMs": 249700,
+          "fimMs": 250040,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 250080,
+          "fimMs": 250420,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 250460,
+          "fimMs": 250800,
+          "texto": "cancelada?"
+        },
+        {
+          "inicioMs": 250840,
+          "fimMs": 251180,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 251220,
+          "fimMs": 251560,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 251600,
+          "fimMs": 251940,
+          "texto": "cancela"
+        },
+        {
+          "inicioMs": 251980,
+          "fimMs": 252320,
+          "texto": "depois"
+        },
+        {
+          "inicioMs": 252360,
+          "fimMs": 252700,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 252740,
+          "fimMs": 253080,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 253120,
+          "fimMs": 253460,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 253500,
+          "fimMs": 253840,
+          "texto": "lançaram."
+        }
+      ]
+    },
+    {
+      "inicioMs": 254580,
+      "fimMs": 264420,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Aí o sistema avisa o fiscal. Não estorna sozinho, de jeito nenhum. Às vezes já tem pagamento programado, tem estoque movimentado. O fiscal vê e decide.",
+      "palavras": [
+        {
+          "inicioMs": 254580,
+          "fimMs": 254920,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 254960,
+          "fimMs": 255300,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 255340,
+          "fimMs": 255680,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 255720,
+          "fimMs": 256060,
+          "texto": "avisa"
+        },
+        {
+          "inicioMs": 256100,
+          "fimMs": 256440,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 256480,
+          "fimMs": 256820,
+          "texto": "fiscal."
+        },
+        {
+          "inicioMs": 256860,
+          "fimMs": 257200,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 257240,
+          "fimMs": 257580,
+          "texto": "estorna"
+        },
+        {
+          "inicioMs": 257620,
+          "fimMs": 257960,
+          "texto": "sozinho,"
+        },
+        {
+          "inicioMs": 258000,
+          "fimMs": 258340,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 258380,
+          "fimMs": 258720,
+          "texto": "jeito"
+        },
+        {
+          "inicioMs": 258760,
+          "fimMs": 259100,
+          "texto": "nenhum."
+        },
+        {
+          "inicioMs": 259140,
+          "fimMs": 259480,
+          "texto": "Às"
+        },
+        {
+          "inicioMs": 259520,
+          "fimMs": 259860,
+          "texto": "vezes"
+        },
+        {
+          "inicioMs": 259900,
+          "fimMs": 260240,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 260280,
+          "fimMs": 260620,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 260660,
+          "fimMs": 261000,
+          "texto": "pagamento"
+        },
+        {
+          "inicioMs": 261040,
+          "fimMs": 261380,
+          "texto": "programado,"
+        },
+        {
+          "inicioMs": 261420,
+          "fimMs": 261760,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 261800,
+          "fimMs": 262140,
+          "texto": "estoque"
+        },
+        {
+          "inicioMs": 262180,
+          "fimMs": 262520,
+          "texto": "movimentado."
+        },
+        {
+          "inicioMs": 262560,
+          "fimMs": 262900,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 262940,
+          "fimMs": 263280,
+          "texto": "fiscal"
+        },
+        {
+          "inicioMs": 263320,
+          "fimMs": 263660,
+          "texto": "vê"
+        },
+        {
+          "inicioMs": 263700,
+          "fimMs": 264040,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 264080,
+          "fimMs": 264420,
+          "texto": "decide."
+        }
+      ]
+    },
+    {
+      "inicioMs": 265160,
+      "fimMs": 268540,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Alerta, sem estorno automático. E o XML, guarda onde?",
+      "palavras": [
+        {
+          "inicioMs": 265160,
+          "fimMs": 265500,
+          "texto": "Alerta,"
+        },
+        {
+          "inicioMs": 265540,
+          "fimMs": 265880,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 265920,
+          "fimMs": 266260,
+          "texto": "estorno"
+        },
+        {
+          "inicioMs": 266300,
+          "fimMs": 266640,
+          "texto": "automático."
+        },
+        {
+          "inicioMs": 266680,
+          "fimMs": 267020,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 267060,
+          "fimMs": 267400,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 267440,
+          "fimMs": 267780,
+          "texto": "XML,"
+        },
+        {
+          "inicioMs": 267820,
+          "fimMs": 268160,
+          "texto": "guarda"
+        },
+        {
+          "inicioMs": 268200,
+          "fimMs": 268540,
+          "texto": "onde?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 269280,
+      "fimMs": 275700,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Tem que guardar o XML por cinco anos. É obrigação, se a fiscalização pedir, tem que ter.",
+      "palavras": [
+        {
+          "inicioMs": 269280,
+          "fimMs": 269620,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 269660,
+          "fimMs": 270000,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 270040,
+          "fimMs": 270380,
+          "texto": "guardar"
+        },
+        {
+          "inicioMs": 270420,
+          "fimMs": 270760,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 270800,
+          "fimMs": 271140,
+          "texto": "XML"
+        },
+        {
+          "inicioMs": 271180,
+          "fimMs": 271520,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 271560,
+          "fimMs": 271900,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 271940,
+          "fimMs": 272280,
+          "texto": "anos."
+        },
+        {
+          "inicioMs": 272320,
+          "fimMs": 272660,
+          "texto": "É"
+        },
+        {
+          "inicioMs": 272700,
+          "fimMs": 273040,
+          "texto": "obrigação,"
+        },
+        {
+          "inicioMs": 273080,
+          "fimMs": 273420,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 273460,
+          "fimMs": 273800,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 273840,
+          "fimMs": 274180,
+          "texto": "fiscalização"
+        },
+        {
+          "inicioMs": 274220,
+          "fimMs": 274560,
+          "texto": "pedir,"
+        },
+        {
+          "inicioMs": 274600,
+          "fimMs": 274940,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 274980,
+          "fimMs": 275320,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 275360,
+          "fimMs": 275700,
+          "texto": "ter."
+        }
+      ]
+    },
+    {
+      "inicioMs": 276440,
+      "fimMs": 280580,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Eu guardo no storage do ERP, já tem espaço pra isso.",
+      "palavras": [
+        {
+          "inicioMs": 276440,
+          "fimMs": 276780,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 276820,
+          "fimMs": 277160,
+          "texto": "guardo"
+        },
+        {
+          "inicioMs": 277200,
+          "fimMs": 277540,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 277580,
+          "fimMs": 277920,
+          "texto": "storage"
+        },
+        {
+          "inicioMs": 277960,
+          "fimMs": 278300,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 278340,
+          "fimMs": 278680,
+          "texto": "ERP,"
+        },
+        {
+          "inicioMs": 278720,
+          "fimMs": 279060,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 279100,
+          "fimMs": 279440,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 279480,
+          "fimMs": 279820,
+          "texto": "espaço"
+        },
+        {
+          "inicioMs": 279860,
+          "fimMs": 280200,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 280240,
+          "fimMs": 280580,
+          "texto": "isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 281320,
+      "fimMs": 286600,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E diferença de valor? A nota vem com valor diferente do pedido de compra?",
+      "palavras": [
+        {
+          "inicioMs": 281320,
+          "fimMs": 281660,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 281700,
+          "fimMs": 282040,
+          "texto": "diferença"
+        },
+        {
+          "inicioMs": 282080,
+          "fimMs": 282420,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 282460,
+          "fimMs": 282800,
+          "texto": "valor?"
+        },
+        {
+          "inicioMs": 282840,
+          "fimMs": 283180,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 283220,
+          "fimMs": 283560,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 283600,
+          "fimMs": 283940,
+          "texto": "vem"
+        },
+        {
+          "inicioMs": 283980,
+          "fimMs": 284320,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 284360,
+          "fimMs": 284700,
+          "texto": "valor"
+        },
+        {
+          "inicioMs": 284740,
+          "fimMs": 285080,
+          "texto": "diferente"
+        },
+        {
+          "inicioMs": 285120,
+          "fimMs": 285460,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 285500,
+          "fimMs": 285840,
+          "texto": "pedido"
+        },
+        {
+          "inicioMs": 285880,
+          "fimMs": 286220,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 286260,
+          "fimMs": 286600,
+          "texto": "compra?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 287340,
+      "fimMs": 296800,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ah, vem, frete, arredondamento... Mas qual a tolerância eu não sei te dizer agora. Um real? Um por cento? Tenho que ver com o compras.",
+      "palavras": [
+        {
+          "inicioMs": 287340,
+          "fimMs": 287680,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 287720,
+          "fimMs": 288060,
+          "texto": "vem,"
+        },
+        {
+          "inicioMs": 288100,
+          "fimMs": 288440,
+          "texto": "frete,"
+        },
+        {
+          "inicioMs": 288480,
+          "fimMs": 288820,
+          "texto": "arredondamento..."
+        },
+        {
+          "inicioMs": 288860,
+          "fimMs": 289200,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 289240,
+          "fimMs": 289580,
+          "texto": "qual"
+        },
+        {
+          "inicioMs": 289620,
+          "fimMs": 289960,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 290000,
+          "fimMs": 290340,
+          "texto": "tolerância"
+        },
+        {
+          "inicioMs": 290380,
+          "fimMs": 290720,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 290760,
+          "fimMs": 291100,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 291140,
+          "fimMs": 291480,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 291520,
+          "fimMs": 291860,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 291900,
+          "fimMs": 292240,
+          "texto": "dizer"
+        },
+        {
+          "inicioMs": 292280,
+          "fimMs": 292620,
+          "texto": "agora."
+        },
+        {
+          "inicioMs": 292660,
+          "fimMs": 293000,
+          "texto": "Um"
+        },
+        {
+          "inicioMs": 293040,
+          "fimMs": 293380,
+          "texto": "real?"
+        },
+        {
+          "inicioMs": 293420,
+          "fimMs": 293760,
+          "texto": "Um"
+        },
+        {
+          "inicioMs": 293800,
+          "fimMs": 294140,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 294180,
+          "fimMs": 294520,
+          "texto": "cento?"
+        },
+        {
+          "inicioMs": 294560,
+          "fimMs": 294900,
+          "texto": "Tenho"
+        },
+        {
+          "inicioMs": 294940,
+          "fimMs": 295280,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 295320,
+          "fimMs": 295660,
+          "texto": "ver"
+        },
+        {
+          "inicioMs": 295700,
+          "fimMs": 296040,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 296080,
+          "fimMs": 296420,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 296460,
+          "fimMs": 296800,
+          "texto": "compras."
+        }
+      ]
+    },
+    {
+      "inicioMs": 297540,
+      "fimMs": 300540,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Fica em aberto. E fornecedor do Simples Nacional?",
+      "palavras": [
+        {
+          "inicioMs": 297540,
+          "fimMs": 297880,
+          "texto": "Fica"
+        },
+        {
+          "inicioMs": 297920,
+          "fimMs": 298260,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 298300,
+          "fimMs": 298640,
+          "texto": "aberto."
+        },
+        {
+          "inicioMs": 298680,
+          "fimMs": 299020,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 299060,
+          "fimMs": 299400,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 299440,
+          "fimMs": 299780,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 299820,
+          "fimMs": 300160,
+          "texto": "Simples"
+        },
+        {
+          "inicioMs": 300200,
+          "fimMs": 300540,
+          "texto": "Nacional?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 301280,
+      "fimMs": 317200,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ih, esse é um capítulo à parte. Tem fornecedor do Simples que destaca o crédito de ICMS no campo de informações complementares, tem uns que não destacam nada... Também não sei como a gente vai tratar isso no sistema. Deixa pra próxima.",
+      "palavras": [
+        {
+          "inicioMs": 301280,
+          "fimMs": 301620,
+          "texto": "Ih,"
+        },
+        {
+          "inicioMs": 301660,
+          "fimMs": 302000,
+          "texto": "esse"
+        },
+        {
+          "inicioMs": 302040,
+          "fimMs": 302380,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 302420,
+          "fimMs": 302760,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 302800,
+          "fimMs": 303140,
+          "texto": "capítulo"
+        },
+        {
+          "inicioMs": 303180,
+          "fimMs": 303520,
+          "texto": "à"
+        },
+        {
+          "inicioMs": 303560,
+          "fimMs": 303900,
+          "texto": "parte."
+        },
+        {
+          "inicioMs": 303940,
+          "fimMs": 304280,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 304320,
+          "fimMs": 304660,
+          "texto": "fornecedor"
+        },
+        {
+          "inicioMs": 304700,
+          "fimMs": 305040,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 305080,
+          "fimMs": 305420,
+          "texto": "Simples"
+        },
+        {
+          "inicioMs": 305460,
+          "fimMs": 305800,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 305840,
+          "fimMs": 306180,
+          "texto": "destaca"
+        },
+        {
+          "inicioMs": 306220,
+          "fimMs": 306560,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 306600,
+          "fimMs": 306940,
+          "texto": "crédito"
+        },
+        {
+          "inicioMs": 306980,
+          "fimMs": 307320,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 307360,
+          "fimMs": 307700,
+          "texto": "ICMS"
+        },
+        {
+          "inicioMs": 307740,
+          "fimMs": 308080,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 308120,
+          "fimMs": 308460,
+          "texto": "campo"
+        },
+        {
+          "inicioMs": 308500,
+          "fimMs": 308840,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 308880,
+          "fimMs": 309220,
+          "texto": "informações"
+        },
+        {
+          "inicioMs": 309260,
+          "fimMs": 309600,
+          "texto": "complementares,"
+        },
+        {
+          "inicioMs": 309640,
+          "fimMs": 309980,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 310020,
+          "fimMs": 310360,
+          "texto": "uns"
+        },
+        {
+          "inicioMs": 310400,
+          "fimMs": 310740,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 310780,
+          "fimMs": 311120,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 311160,
+          "fimMs": 311500,
+          "texto": "destacam"
+        },
+        {
+          "inicioMs": 311540,
+          "fimMs": 311880,
+          "texto": "nada..."
+        },
+        {
+          "inicioMs": 311920,
+          "fimMs": 312260,
+          "texto": "Também"
+        },
+        {
+          "inicioMs": 312300,
+          "fimMs": 312640,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 312680,
+          "fimMs": 313020,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 313060,
+          "fimMs": 313400,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 313440,
+          "fimMs": 313780,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 313820,
+          "fimMs": 314160,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 314200,
+          "fimMs": 314540,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 314580,
+          "fimMs": 314920,
+          "texto": "tratar"
+        },
+        {
+          "inicioMs": 314960,
+          "fimMs": 315300,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 315340,
+          "fimMs": 315680,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 315720,
+          "fimMs": 316060,
+          "texto": "sistema."
+        },
+        {
+          "inicioMs": 316100,
+          "fimMs": 316440,
+          "texto": "Deixa"
+        },
+        {
+          "inicioMs": 316480,
+          "fimMs": 316820,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 316860,
+          "fimMs": 317200,
+          "texto": "próxima."
+        }
+      ]
+    },
+    {
+      "inicioMs": 317940,
+      "fimMs": 327400,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Uma coisa, Rafael, só pra não ter dúvida: isso é só entrada, né? Emissão de nota de saída continua no ERP, a gente não mexe.",
+      "palavras": [
+        {
+          "inicioMs": 317940,
+          "fimMs": 318280,
+          "texto": "Uma"
+        },
+        {
+          "inicioMs": 318320,
+          "fimMs": 318660,
+          "texto": "coisa,"
+        },
+        {
+          "inicioMs": 318700,
+          "fimMs": 319040,
+          "texto": "Rafael,"
+        },
+        {
+          "inicioMs": 319080,
+          "fimMs": 319420,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 319460,
+          "fimMs": 319800,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 319840,
+          "fimMs": 320180,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 320220,
+          "fimMs": 320560,
+          "texto": "ter"
+        },
+        {
+          "inicioMs": 320600,
+          "fimMs": 320940,
+          "texto": "dúvida:"
+        },
+        {
+          "inicioMs": 320980,
+          "fimMs": 321320,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 321360,
+          "fimMs": 321700,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 321740,
+          "fimMs": 322080,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 322120,
+          "fimMs": 322460,
+          "texto": "entrada,"
+        },
+        {
+          "inicioMs": 322500,
+          "fimMs": 322840,
+          "texto": "né?"
+        },
+        {
+          "inicioMs": 322880,
+          "fimMs": 323220,
+          "texto": "Emissão"
+        },
+        {
+          "inicioMs": 323260,
+          "fimMs": 323600,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 323640,
+          "fimMs": 323980,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 324020,
+          "fimMs": 324360,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 324400,
+          "fimMs": 324740,
+          "texto": "saída"
+        },
+        {
+          "inicioMs": 324780,
+          "fimMs": 325120,
+          "texto": "continua"
+        },
+        {
+          "inicioMs": 325160,
+          "fimMs": 325500,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 325540,
+          "fimMs": 325880,
+          "texto": "ERP,"
+        },
+        {
+          "inicioMs": 325920,
+          "fimMs": 326260,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 326300,
+          "fimMs": 326640,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 326680,
+          "fimMs": 327020,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 327060,
+          "fimMs": 327400,
+          "texto": "mexe."
+        }
+      ]
+    },
+    {
+      "inicioMs": 328140,
+      "fimMs": 335700,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Só entrada. Saída fica fora. E SPED também fica fora deste projeto, o contador gera do jeito que gera hoje.",
+      "palavras": [
+        {
+          "inicioMs": 328140,
+          "fimMs": 328480,
+          "texto": "Só"
+        },
+        {
+          "inicioMs": 328520,
+          "fimMs": 328860,
+          "texto": "entrada."
+        },
+        {
+          "inicioMs": 328900,
+          "fimMs": 329240,
+          "texto": "Saída"
+        },
+        {
+          "inicioMs": 329280,
+          "fimMs": 329620,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 329660,
+          "fimMs": 330000,
+          "texto": "fora."
+        },
+        {
+          "inicioMs": 330040,
+          "fimMs": 330380,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 330420,
+          "fimMs": 330760,
+          "texto": "SPED"
+        },
+        {
+          "inicioMs": 330800,
+          "fimMs": 331140,
+          "texto": "também"
+        },
+        {
+          "inicioMs": 331180,
+          "fimMs": 331520,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 331560,
+          "fimMs": 331900,
+          "texto": "fora"
+        },
+        {
+          "inicioMs": 331940,
+          "fimMs": 332280,
+          "texto": "deste"
+        },
+        {
+          "inicioMs": 332320,
+          "fimMs": 332660,
+          "texto": "projeto,"
+        },
+        {
+          "inicioMs": 332700,
+          "fimMs": 333040,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 333080,
+          "fimMs": 333420,
+          "texto": "contador"
+        },
+        {
+          "inicioMs": 333460,
+          "fimMs": 333800,
+          "texto": "gera"
+        },
+        {
+          "inicioMs": 333840,
+          "fimMs": 334180,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 334220,
+          "fimMs": 334560,
+          "texto": "jeito"
+        },
+        {
+          "inicioMs": 334600,
+          "fimMs": 334940,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 334980,
+          "fimMs": 335320,
+          "texto": "gera"
+        },
+        {
+          "inicioMs": 335360,
+          "fimMs": 335700,
+          "texto": "hoje."
+        }
+      ]
+    },
+    {
+      "inicioMs": 336440,
+      "fimMs": 339440,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Fechado: só entrada, sem saída e sem SPED.",
+      "palavras": [
+        {
+          "inicioMs": 336440,
+          "fimMs": 336780,
+          "texto": "Fechado:"
+        },
+        {
+          "inicioMs": 336820,
+          "fimMs": 337160,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 337200,
+          "fimMs": 337540,
+          "texto": "entrada,"
+        },
+        {
+          "inicioMs": 337580,
+          "fimMs": 337920,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 337960,
+          "fimMs": 338300,
+          "texto": "saída"
+        },
+        {
+          "inicioMs": 338340,
+          "fimMs": 338680,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 338720,
+          "fimMs": 339060,
+          "texto": "sem"
+        },
+        {
+          "inicioMs": 339100,
+          "fimMs": 339440,
+          "texto": "SPED."
+        }
+      ]
+    },
+    {
+      "inicioMs": 340180,
+      "fimMs": 358760,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Então, resumindo: Distribuição DF-e de hora em hora, nos dois CNPJs, guardando o NSU; ciência automática, confirmação só depois da entrada física, desconhecimento manual; NCM divergente bloqueia; CFOP pelo de-para, CFOP fora da tabela vai pra fila; CT-e vinculado pela chave; nota cancelada gera alerta; XML guardado cinco anos.",
+      "palavras": [
+        {
+          "inicioMs": 340180,
+          "fimMs": 340520,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 340560,
+          "fimMs": 340900,
+          "texto": "resumindo:"
+        },
+        {
+          "inicioMs": 340940,
+          "fimMs": 341280,
+          "texto": "Distribuição"
+        },
+        {
+          "inicioMs": 341320,
+          "fimMs": 341660,
+          "texto": "DF-e"
+        },
+        {
+          "inicioMs": 341700,
+          "fimMs": 342040,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 342080,
+          "fimMs": 342420,
+          "texto": "hora"
+        },
+        {
+          "inicioMs": 342460,
+          "fimMs": 342800,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 342840,
+          "fimMs": 343180,
+          "texto": "hora,"
+        },
+        {
+          "inicioMs": 343220,
+          "fimMs": 343560,
+          "texto": "nos"
+        },
+        {
+          "inicioMs": 343600,
+          "fimMs": 343940,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 343980,
+          "fimMs": 344320,
+          "texto": "CNPJs,"
+        },
+        {
+          "inicioMs": 344360,
+          "fimMs": 344700,
+          "texto": "guardando"
+        },
+        {
+          "inicioMs": 344740,
+          "fimMs": 345080,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 345120,
+          "fimMs": 345460,
+          "texto": "NSU;"
+        },
+        {
+          "inicioMs": 345500,
+          "fimMs": 345840,
+          "texto": "ciência"
+        },
+        {
+          "inicioMs": 345880,
+          "fimMs": 346220,
+          "texto": "automática,"
+        },
+        {
+          "inicioMs": 346260,
+          "fimMs": 346600,
+          "texto": "confirmação"
+        },
+        {
+          "inicioMs": 346640,
+          "fimMs": 346980,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 347020,
+          "fimMs": 347360,
+          "texto": "depois"
+        },
+        {
+          "inicioMs": 347400,
+          "fimMs": 347740,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 347780,
+          "fimMs": 348120,
+          "texto": "entrada"
+        },
+        {
+          "inicioMs": 348160,
+          "fimMs": 348500,
+          "texto": "física,"
+        },
+        {
+          "inicioMs": 348540,
+          "fimMs": 348880,
+          "texto": "desconhecimento"
+        },
+        {
+          "inicioMs": 348920,
+          "fimMs": 349260,
+          "texto": "manual;"
+        },
+        {
+          "inicioMs": 349300,
+          "fimMs": 349640,
+          "texto": "NCM"
+        },
+        {
+          "inicioMs": 349680,
+          "fimMs": 350020,
+          "texto": "divergente"
+        },
+        {
+          "inicioMs": 350060,
+          "fimMs": 350400,
+          "texto": "bloqueia;"
+        },
+        {
+          "inicioMs": 350440,
+          "fimMs": 350780,
+          "texto": "CFOP"
+        },
+        {
+          "inicioMs": 350820,
+          "fimMs": 351160,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 351200,
+          "fimMs": 351540,
+          "texto": "de-para,"
+        },
+        {
+          "inicioMs": 351580,
+          "fimMs": 351920,
+          "texto": "CFOP"
+        },
+        {
+          "inicioMs": 351960,
+          "fimMs": 352300,
+          "texto": "fora"
+        },
+        {
+          "inicioMs": 352340,
+          "fimMs": 352680,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 352720,
+          "fimMs": 353060,
+          "texto": "tabela"
+        },
+        {
+          "inicioMs": 353100,
+          "fimMs": 353440,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 353480,
+          "fimMs": 353820,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 353860,
+          "fimMs": 354200,
+          "texto": "fila;"
+        },
+        {
+          "inicioMs": 354240,
+          "fimMs": 354580,
+          "texto": "CT-e"
+        },
+        {
+          "inicioMs": 354620,
+          "fimMs": 354960,
+          "texto": "vinculado"
+        },
+        {
+          "inicioMs": 355000,
+          "fimMs": 355340,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 355380,
+          "fimMs": 355720,
+          "texto": "chave;"
+        },
+        {
+          "inicioMs": 355760,
+          "fimMs": 356100,
+          "texto": "nota"
+        },
+        {
+          "inicioMs": 356140,
+          "fimMs": 356480,
+          "texto": "cancelada"
+        },
+        {
+          "inicioMs": 356520,
+          "fimMs": 356860,
+          "texto": "gera"
+        },
+        {
+          "inicioMs": 356900,
+          "fimMs": 357240,
+          "texto": "alerta;"
+        },
+        {
+          "inicioMs": 357280,
+          "fimMs": 357620,
+          "texto": "XML"
+        },
+        {
+          "inicioMs": 357660,
+          "fimMs": 358000,
+          "texto": "guardado"
+        },
+        {
+          "inicioMs": 358040,
+          "fimMs": 358380,
+          "texto": "cinco"
+        },
+        {
+          "inicioMs": 358420,
+          "fimMs": 358760,
+          "texto": "anos."
+        }
+      ]
+    },
+    {
+      "inicioMs": 359500,
+      "fimMs": 362120,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso. E o alerta dos trinta dias.",
+      "palavras": [
+        {
+          "inicioMs": 359500,
+          "fimMs": 359840,
+          "texto": "Isso."
+        },
+        {
+          "inicioMs": 359880,
+          "fimMs": 360220,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 360260,
+          "fimMs": 360600,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 360640,
+          "fimMs": 360980,
+          "texto": "alerta"
+        },
+        {
+          "inicioMs": 361020,
+          "fimMs": 361360,
+          "texto": "dos"
+        },
+        {
+          "inicioMs": 361400,
+          "fimMs": 361740,
+          "texto": "trinta"
+        },
+        {
+          "inicioMs": 361780,
+          "fimMs": 362120,
+          "texto": "dias."
+        }
+      ]
+    },
+    {
+      "inicioMs": 362860,
+      "fimMs": 365480,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E o alerta dos trinta dias, isso.",
+      "palavras": [
+        {
+          "inicioMs": 362860,
+          "fimMs": 363200,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 363240,
+          "fimMs": 363580,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 363620,
+          "fimMs": 363960,
+          "texto": "alerta"
+        },
+        {
+          "inicioMs": 364000,
+          "fimMs": 364340,
+          "texto": "dos"
+        },
+        {
+          "inicioMs": 364380,
+          "fimMs": 364720,
+          "texto": "trinta"
+        },
+        {
+          "inicioMs": 364760,
+          "fimMs": 365100,
+          "texto": "dias,"
+        },
+        {
+          "inicioMs": 365140,
+          "fimMs": 365480,
+          "texto": "isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 366220,
+      "fimMs": 369600,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Pra começar, eu preciso de um ambiente de teste.",
+      "palavras": [
+        {
+          "inicioMs": 366220,
+          "fimMs": 366560,
+          "texto": "Pra"
+        },
+        {
+          "inicioMs": 366600,
+          "fimMs": 366940,
+          "texto": "começar,"
+        },
+        {
+          "inicioMs": 366980,
+          "fimMs": 367320,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 367360,
+          "fimMs": 367700,
+          "texto": "preciso"
+        },
+        {
+          "inicioMs": 367740,
+          "fimMs": 368080,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 368120,
+          "fimMs": 368460,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 368500,
+          "fimMs": 368840,
+          "texto": "ambiente"
+        },
+        {
+          "inicioMs": 368880,
+          "fimMs": 369220,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 369260,
+          "fimMs": 369600,
+          "texto": "teste."
+        }
+      ]
+    },
+    {
+      "inicioMs": 370340,
+      "fimMs": 376760,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Eu te passo o certificado A1 de homologação e o acesso ao ambiente de teste do ERP.",
+      "palavras": [
+        {
+          "inicioMs": 370340,
+          "fimMs": 370680,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 370720,
+          "fimMs": 371060,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 371100,
+          "fimMs": 371440,
+          "texto": "passo"
+        },
+        {
+          "inicioMs": 371480,
+          "fimMs": 371820,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 371860,
+          "fimMs": 372200,
+          "texto": "certificado"
+        },
+        {
+          "inicioMs": 372240,
+          "fimMs": 372580,
+          "texto": "A1"
+        },
+        {
+          "inicioMs": 372620,
+          "fimMs": 372960,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 373000,
+          "fimMs": 373340,
+          "texto": "homologação"
+        },
+        {
+          "inicioMs": 373380,
+          "fimMs": 373720,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 373760,
+          "fimMs": 374100,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 374140,
+          "fimMs": 374480,
+          "texto": "acesso"
+        },
+        {
+          "inicioMs": 374520,
+          "fimMs": 374860,
+          "texto": "ao"
+        },
+        {
+          "inicioMs": 374900,
+          "fimMs": 375240,
+          "texto": "ambiente"
+        },
+        {
+          "inicioMs": 375280,
+          "fimMs": 375620,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 375660,
+          "fimMs": 376000,
+          "texto": "teste"
+        },
+        {
+          "inicioMs": 376040,
+          "fimMs": 376380,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 376420,
+          "fimMs": 376760,
+          "texto": "ERP."
+        }
+      ]
+    },
+    {
+      "inicioMs": 377500,
+      "fimMs": 383920,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "E eu te mando a tabela de-para de CFOP que a gente usa hoje. Tá numa planilha.",
+      "palavras": [
+        {
+          "inicioMs": 377500,
+          "fimMs": 377840,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 377880,
+          "fimMs": 378220,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 378260,
+          "fimMs": 378600,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 378640,
+          "fimMs": 378980,
+          "texto": "mando"
+        },
+        {
+          "inicioMs": 379020,
+          "fimMs": 379360,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 379400,
+          "fimMs": 379740,
+          "texto": "tabela"
+        },
+        {
+          "inicioMs": 379780,
+          "fimMs": 380120,
+          "texto": "de-para"
+        },
+        {
+          "inicioMs": 380160,
+          "fimMs": 380500,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 380540,
+          "fimMs": 380880,
+          "texto": "CFOP"
+        },
+        {
+          "inicioMs": 380920,
+          "fimMs": 381260,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 381300,
+          "fimMs": 381640,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 381680,
+          "fimMs": 382020,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 382060,
+          "fimMs": 382400,
+          "texto": "usa"
+        },
+        {
+          "inicioMs": 382440,
+          "fimMs": 382780,
+          "texto": "hoje."
+        },
+        {
+          "inicioMs": 382820,
+          "fimMs": 383160,
+          "texto": "Tá"
+        },
+        {
+          "inicioMs": 383200,
+          "fimMs": 383540,
+          "texto": "numa"
+        },
+        {
+          "inicioMs": 383580,
+          "fimMs": 383920,
+          "texto": "planilha."
+        }
+      ]
+    },
+    {
+      "inicioMs": 384660,
+      "fimMs": 385760,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Perfeito. Obrigado, gente.",
+      "palavras": [
+        {
+          "inicioMs": 384660,
+          "fimMs": 385000,
+          "texto": "Perfeito."
+        },
+        {
+          "inicioMs": 385040,
+          "fimMs": 385380,
+          "texto": "Obrigado,"
+        },
+        {
+          "inicioMs": 385420,
+          "fimMs": 385760,
+          "texto": "gente."
+        }
+      ]
+    },
+    {
+      "inicioMs": 386500,
+      "fimMs": 387980,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Obrigada, Rafael. Tchau, Thiago.",
+      "palavras": [
+        {
+          "inicioMs": 386500,
+          "fimMs": 386840,
+          "texto": "Obrigada,"
+        },
+        {
+          "inicioMs": 386880,
+          "fimMs": 387220,
+          "texto": "Rafael."
+        },
+        {
+          "inicioMs": 387260,
+          "fimMs": 387600,
+          "texto": "Tchau,"
+        },
+        {
+          "inicioMs": 387640,
+          "fimMs": 387980,
+          "texto": "Thiago."
+        }
+      ]
+    },
+    {
+      "inicioMs": 388720,
+      "fimMs": 389440,
+      "falante": "sistema:1",
+      "trilha": "sistema",
+      "texto": "Valeu, tchau.",
+      "palavras": [
+        {
+          "inicioMs": 388720,
+          "fimMs": 389060,
+          "texto": "Valeu,"
+        },
+        {
+          "inicioMs": 389100,
+          "fimMs": 389440,
+          "texto": "tchau."
+        }
+      ]
+    }
+  ]
+}

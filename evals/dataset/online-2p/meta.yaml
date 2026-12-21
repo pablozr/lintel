@@ -7,3 +7,5 @@ participantes:
   - { nome: Rafael, trilha: mic, papel: quem faz o sistema }
   - { nome: Marina, trilha: sistema, papel: fisioterapeuta da Clínica Movimento }
 speakers: { sistema: 1 }
+# A transcricao-ref.json saiu do roteiro, com tempos estimados, até a reunião ser gravada.
+transcricao: roteiro

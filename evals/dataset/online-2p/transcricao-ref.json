@@ -1,0 +1,5783 @@
+{
+  "versao": 2,
+  "modelo": "roteiro",
+  "falantes": {
+    "sistema:0": "Marina"
+  },
+  "segmentos": [
+    {
+      "inicioMs": 1500,
+      "fimMs": 4500,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Oi, Marina, tudo bem? Tá me ouvindo bem?",
+      "palavras": [
+        {
+          "inicioMs": 1500,
+          "fimMs": 1840,
+          "texto": "Oi,"
+        },
+        {
+          "inicioMs": 1880,
+          "fimMs": 2220,
+          "texto": "Marina,"
+        },
+        {
+          "inicioMs": 2260,
+          "fimMs": 2600,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 2640,
+          "fimMs": 2980,
+          "texto": "bem?"
+        },
+        {
+          "inicioMs": 3020,
+          "fimMs": 3360,
+          "texto": "Tá"
+        },
+        {
+          "inicioMs": 3400,
+          "fimMs": 3740,
+          "texto": "me"
+        },
+        {
+          "inicioMs": 3780,
+          "fimMs": 4120,
+          "texto": "ouvindo"
+        },
+        {
+          "inicioMs": 4160,
+          "fimMs": 4500,
+          "texto": "bem?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 5240,
+      "fimMs": 10520,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Oi, Rafael! Tô sim, tudo certo. Desculpa o atraso, a recepção tava cheia hoje.",
+      "palavras": [
+        {
+          "inicioMs": 5240,
+          "fimMs": 5580,
+          "texto": "Oi,"
+        },
+        {
+          "inicioMs": 5620,
+          "fimMs": 5960,
+          "texto": "Rafael!"
+        },
+        {
+          "inicioMs": 6000,
+          "fimMs": 6340,
+          "texto": "Tô"
+        },
+        {
+          "inicioMs": 6380,
+          "fimMs": 6720,
+          "texto": "sim,"
+        },
+        {
+          "inicioMs": 6760,
+          "fimMs": 7100,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 7140,
+          "fimMs": 7480,
+          "texto": "certo."
+        },
+        {
+          "inicioMs": 7520,
+          "fimMs": 7860,
+          "texto": "Desculpa"
+        },
+        {
+          "inicioMs": 7900,
+          "fimMs": 8240,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 8280,
+          "fimMs": 8620,
+          "texto": "atraso,"
+        },
+        {
+          "inicioMs": 8660,
+          "fimMs": 9000,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 9040,
+          "fimMs": 9380,
+          "texto": "recepção"
+        },
+        {
+          "inicioMs": 9420,
+          "fimMs": 9760,
+          "texto": "tava"
+        },
+        {
+          "inicioMs": 9800,
+          "fimMs": 10140,
+          "texto": "cheia"
+        },
+        {
+          "inicioMs": 10180,
+          "fimMs": 10520,
+          "texto": "hoje."
+        }
+      ]
+    },
+    {
+      "inicioMs": 11260,
+      "fimMs": 21100,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Imagina. Então, a ideia hoje é eu entender como funciona o agendamento aí na Clínica Movimento, pra gente desenhar o sistema. Me conta como é hoje.",
+      "palavras": [
+        {
+          "inicioMs": 11260,
+          "fimMs": 11600,
+          "texto": "Imagina."
+        },
+        {
+          "inicioMs": 11640,
+          "fimMs": 11980,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 12020,
+          "fimMs": 12360,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 12400,
+          "fimMs": 12740,
+          "texto": "ideia"
+        },
+        {
+          "inicioMs": 12780,
+          "fimMs": 13120,
+          "texto": "hoje"
+        },
+        {
+          "inicioMs": 13160,
+          "fimMs": 13500,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 13540,
+          "fimMs": 13880,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 13920,
+          "fimMs": 14260,
+          "texto": "entender"
+        },
+        {
+          "inicioMs": 14300,
+          "fimMs": 14640,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 14680,
+          "fimMs": 15020,
+          "texto": "funciona"
+        },
+        {
+          "inicioMs": 15060,
+          "fimMs": 15400,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 15440,
+          "fimMs": 15780,
+          "texto": "agendamento"
+        },
+        {
+          "inicioMs": 15820,
+          "fimMs": 16160,
+          "texto": "aí"
+        },
+        {
+          "inicioMs": 16200,
+          "fimMs": 16540,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 16580,
+          "fimMs": 16920,
+          "texto": "Clínica"
+        },
+        {
+          "inicioMs": 16960,
+          "fimMs": 17300,
+          "texto": "Movimento,"
+        },
+        {
+          "inicioMs": 17340,
+          "fimMs": 17680,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 17720,
+          "fimMs": 18060,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 18100,
+          "fimMs": 18440,
+          "texto": "desenhar"
+        },
+        {
+          "inicioMs": 18480,
+          "fimMs": 18820,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 18860,
+          "fimMs": 19200,
+          "texto": "sistema."
+        },
+        {
+          "inicioMs": 19240,
+          "fimMs": 19580,
+          "texto": "Me"
+        },
+        {
+          "inicioMs": 19620,
+          "fimMs": 19960,
+          "texto": "conta"
+        },
+        {
+          "inicioMs": 20000,
+          "fimMs": 20340,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 20380,
+          "fimMs": 20720,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 20760,
+          "fimMs": 21100,
+          "texto": "hoje."
+        }
+      ]
+    },
+    {
+      "inicioMs": 21840,
+      "fimMs": 34340,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hoje é tudo pelo WhatsApp e pelo telefone. A recepcionista, a Joana, fica o dia inteiro respondendo mensagem. Eu calculei e ela perde umas duas horas por dia só marcando e remarcando horário.",
+      "palavras": [
+        {
+          "inicioMs": 21840,
+          "fimMs": 22180,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 22220,
+          "fimMs": 22560,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 22600,
+          "fimMs": 22940,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 22980,
+          "fimMs": 23320,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 23360,
+          "fimMs": 23700,
+          "texto": "WhatsApp"
+        },
+        {
+          "inicioMs": 23740,
+          "fimMs": 24080,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 24120,
+          "fimMs": 24460,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 24500,
+          "fimMs": 24840,
+          "texto": "telefone."
+        },
+        {
+          "inicioMs": 24880,
+          "fimMs": 25220,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 25260,
+          "fimMs": 25600,
+          "texto": "recepcionista,"
+        },
+        {
+          "inicioMs": 25640,
+          "fimMs": 25980,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 26020,
+          "fimMs": 26360,
+          "texto": "Joana,"
+        },
+        {
+          "inicioMs": 26400,
+          "fimMs": 26740,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 26780,
+          "fimMs": 27120,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 27160,
+          "fimMs": 27500,
+          "texto": "dia"
+        },
+        {
+          "inicioMs": 27540,
+          "fimMs": 27880,
+          "texto": "inteiro"
+        },
+        {
+          "inicioMs": 27920,
+          "fimMs": 28260,
+          "texto": "respondendo"
+        },
+        {
+          "inicioMs": 28300,
+          "fimMs": 28640,
+          "texto": "mensagem."
+        },
+        {
+          "inicioMs": 28680,
+          "fimMs": 29020,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 29060,
+          "fimMs": 29400,
+          "texto": "calculei"
+        },
+        {
+          "inicioMs": 29440,
+          "fimMs": 29780,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 29820,
+          "fimMs": 30160,
+          "texto": "ela"
+        },
+        {
+          "inicioMs": 30200,
+          "fimMs": 30540,
+          "texto": "perde"
+        },
+        {
+          "inicioMs": 30580,
+          "fimMs": 30920,
+          "texto": "umas"
+        },
+        {
+          "inicioMs": 30960,
+          "fimMs": 31300,
+          "texto": "duas"
+        },
+        {
+          "inicioMs": 31340,
+          "fimMs": 31680,
+          "texto": "horas"
+        },
+        {
+          "inicioMs": 31720,
+          "fimMs": 32060,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 32100,
+          "fimMs": 32440,
+          "texto": "dia"
+        },
+        {
+          "inicioMs": 32480,
+          "fimMs": 32820,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 32860,
+          "fimMs": 33200,
+          "texto": "marcando"
+        },
+        {
+          "inicioMs": 33240,
+          "fimMs": 33580,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 33620,
+          "fimMs": 33960,
+          "texto": "remarcando"
+        },
+        {
+          "inicioMs": 34000,
+          "fimMs": 34340,
+          "texto": "horário."
+        }
+      ]
+    },
+    {
+      "inicioMs": 35080,
+      "fimMs": 38840,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Duas horas por dia, nossa. E quantos fisioterapeutas vocês têm?",
+      "palavras": [
+        {
+          "inicioMs": 35080,
+          "fimMs": 35420,
+          "texto": "Duas"
+        },
+        {
+          "inicioMs": 35460,
+          "fimMs": 35800,
+          "texto": "horas"
+        },
+        {
+          "inicioMs": 35840,
+          "fimMs": 36180,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 36220,
+          "fimMs": 36560,
+          "texto": "dia,"
+        },
+        {
+          "inicioMs": 36600,
+          "fimMs": 36940,
+          "texto": "nossa."
+        },
+        {
+          "inicioMs": 36980,
+          "fimMs": 37320,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 37360,
+          "fimMs": 37700,
+          "texto": "quantos"
+        },
+        {
+          "inicioMs": 37740,
+          "fimMs": 38080,
+          "texto": "fisioterapeutas"
+        },
+        {
+          "inicioMs": 38120,
+          "fimMs": 38460,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 38500,
+          "fimMs": 38840,
+          "texto": "têm?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 39580,
+      "fimMs": 44100,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Somos quatro. Eu e mais três. Cada um tem a sua agenda.",
+      "palavras": [
+        {
+          "inicioMs": 39580,
+          "fimMs": 39920,
+          "texto": "Somos"
+        },
+        {
+          "inicioMs": 39960,
+          "fimMs": 40300,
+          "texto": "quatro."
+        },
+        {
+          "inicioMs": 40340,
+          "fimMs": 40680,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 40720,
+          "fimMs": 41060,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 41100,
+          "fimMs": 41440,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 41480,
+          "fimMs": 41820,
+          "texto": "três."
+        },
+        {
+          "inicioMs": 41860,
+          "fimMs": 42200,
+          "texto": "Cada"
+        },
+        {
+          "inicioMs": 42240,
+          "fimMs": 42580,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 42620,
+          "fimMs": 42960,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 43000,
+          "fimMs": 43340,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 43380,
+          "fimMs": 43720,
+          "texto": "sua"
+        },
+        {
+          "inicioMs": 43760,
+          "fimMs": 44100,
+          "texto": "agenda."
+        }
+      ]
+    },
+    {
+      "inicioMs": 44840,
+      "fimMs": 47460,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E a clínica funciona em que horário?",
+      "palavras": [
+        {
+          "inicioMs": 44840,
+          "fimMs": 45180,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 45220,
+          "fimMs": 45560,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 45600,
+          "fimMs": 45940,
+          "texto": "clínica"
+        },
+        {
+          "inicioMs": 45980,
+          "fimMs": 46320,
+          "texto": "funciona"
+        },
+        {
+          "inicioMs": 46360,
+          "fimMs": 46700,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 46740,
+          "fimMs": 47080,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 47120,
+          "fimMs": 47460,
+          "texto": "horário?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 48200,
+      "fimMs": 55760,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "De segunda a sexta, das sete da manhã às sete da noite. E sábado de manhã, das oito ao meio-dia.",
+      "palavras": [
+        {
+          "inicioMs": 48200,
+          "fimMs": 48540,
+          "texto": "De"
+        },
+        {
+          "inicioMs": 48580,
+          "fimMs": 48920,
+          "texto": "segunda"
+        },
+        {
+          "inicioMs": 48960,
+          "fimMs": 49300,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 49340,
+          "fimMs": 49680,
+          "texto": "sexta,"
+        },
+        {
+          "inicioMs": 49720,
+          "fimMs": 50060,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 50100,
+          "fimMs": 50440,
+          "texto": "sete"
+        },
+        {
+          "inicioMs": 50480,
+          "fimMs": 50820,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 50860,
+          "fimMs": 51200,
+          "texto": "manhã"
+        },
+        {
+          "inicioMs": 51240,
+          "fimMs": 51580,
+          "texto": "às"
+        },
+        {
+          "inicioMs": 51620,
+          "fimMs": 51960,
+          "texto": "sete"
+        },
+        {
+          "inicioMs": 52000,
+          "fimMs": 52340,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 52380,
+          "fimMs": 52720,
+          "texto": "noite."
+        },
+        {
+          "inicioMs": 52760,
+          "fimMs": 53100,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 53140,
+          "fimMs": 53480,
+          "texto": "sábado"
+        },
+        {
+          "inicioMs": 53520,
+          "fimMs": 53860,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 53900,
+          "fimMs": 54240,
+          "texto": "manhã,"
+        },
+        {
+          "inicioMs": 54280,
+          "fimMs": 54620,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 54660,
+          "fimMs": 55000,
+          "texto": "oito"
+        },
+        {
+          "inicioMs": 55040,
+          "fimMs": 55380,
+          "texto": "ao"
+        },
+        {
+          "inicioMs": 55420,
+          "fimMs": 55760,
+          "texto": "meio-dia."
+        }
+      ]
+    },
+    {
+      "inicioMs": 56500,
+      "fimMs": 58360,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E cada sessão dura quanto?",
+      "palavras": [
+        {
+          "inicioMs": 56500,
+          "fimMs": 56840,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 56880,
+          "fimMs": 57220,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 57260,
+          "fimMs": 57600,
+          "texto": "sessão"
+        },
+        {
+          "inicioMs": 57640,
+          "fimMs": 57980,
+          "texto": "dura"
+        },
+        {
+          "inicioMs": 58020,
+          "fimMs": 58360,
+          "texto": "quanto?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 59100,
+      "fimMs": 64380,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Cinquenta minutos. Aí sobram dez pra arrumar a sala, trocar o lençol, essas coisas.",
+      "palavras": [
+        {
+          "inicioMs": 59100,
+          "fimMs": 59440,
+          "texto": "Cinquenta"
+        },
+        {
+          "inicioMs": 59480,
+          "fimMs": 59820,
+          "texto": "minutos."
+        },
+        {
+          "inicioMs": 59860,
+          "fimMs": 60200,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 60240,
+          "fimMs": 60580,
+          "texto": "sobram"
+        },
+        {
+          "inicioMs": 60620,
+          "fimMs": 60960,
+          "texto": "dez"
+        },
+        {
+          "inicioMs": 61000,
+          "fimMs": 61340,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 61380,
+          "fimMs": 61720,
+          "texto": "arrumar"
+        },
+        {
+          "inicioMs": 61760,
+          "fimMs": 62100,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 62140,
+          "fimMs": 62480,
+          "texto": "sala,"
+        },
+        {
+          "inicioMs": 62520,
+          "fimMs": 62860,
+          "texto": "trocar"
+        },
+        {
+          "inicioMs": 62900,
+          "fimMs": 63240,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 63280,
+          "fimMs": 63620,
+          "texto": "lençol,"
+        },
+        {
+          "inicioMs": 63660,
+          "fimMs": 64000,
+          "texto": "essas"
+        },
+        {
+          "inicioMs": 64040,
+          "fimMs": 64380,
+          "texto": "coisas."
+        }
+      ]
+    },
+    {
+      "inicioMs": 65120,
+      "fimMs": 69260,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá. E o que você imagina? Você pensou em algum formato?",
+      "palavras": [
+        {
+          "inicioMs": 65120,
+          "fimMs": 65460,
+          "texto": "Tá."
+        },
+        {
+          "inicioMs": 65500,
+          "fimMs": 65840,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 65880,
+          "fimMs": 66220,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 66260,
+          "fimMs": 66600,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 66640,
+          "fimMs": 66980,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 67020,
+          "fimMs": 67360,
+          "texto": "imagina?"
+        },
+        {
+          "inicioMs": 67400,
+          "fimMs": 67740,
+          "texto": "Você"
+        },
+        {
+          "inicioMs": 67780,
+          "fimMs": 68120,
+          "texto": "pensou"
+        },
+        {
+          "inicioMs": 68160,
+          "fimMs": 68500,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 68540,
+          "fimMs": 68880,
+          "texto": "algum"
+        },
+        {
+          "inicioMs": 68920,
+          "fimMs": 69260,
+          "texto": "formato?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 70000,
+      "fimMs": 75660,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Olha, eu pensei num aplicativo, sabe? Desses que a pessoa baixa na loja do celular.",
+      "palavras": [
+        {
+          "inicioMs": 70000,
+          "fimMs": 70340,
+          "texto": "Olha,"
+        },
+        {
+          "inicioMs": 70380,
+          "fimMs": 70720,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 70760,
+          "fimMs": 71100,
+          "texto": "pensei"
+        },
+        {
+          "inicioMs": 71140,
+          "fimMs": 71480,
+          "texto": "num"
+        },
+        {
+          "inicioMs": 71520,
+          "fimMs": 71860,
+          "texto": "aplicativo,"
+        },
+        {
+          "inicioMs": 71900,
+          "fimMs": 72240,
+          "texto": "sabe?"
+        },
+        {
+          "inicioMs": 72280,
+          "fimMs": 72620,
+          "texto": "Desses"
+        },
+        {
+          "inicioMs": 72660,
+          "fimMs": 73000,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 73040,
+          "fimMs": 73380,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 73420,
+          "fimMs": 73760,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 73800,
+          "fimMs": 74140,
+          "texto": "baixa"
+        },
+        {
+          "inicioMs": 74180,
+          "fimMs": 74520,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 74560,
+          "fimMs": 74900,
+          "texto": "loja"
+        },
+        {
+          "inicioMs": 74940,
+          "fimMs": 75280,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 75320,
+          "fimMs": 75660,
+          "texto": "celular."
+        }
+      ]
+    },
+    {
+      "inicioMs": 76400,
+      "fimMs": 84340,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Dá pra fazer, mas deixa eu te perguntar uma coisa. Seus pacientes, eles iam baixar um aplicativo só pra marcar fisioterapia?",
+      "palavras": [
+        {
+          "inicioMs": 76400,
+          "fimMs": 76740,
+          "texto": "Dá"
+        },
+        {
+          "inicioMs": 76780,
+          "fimMs": 77120,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 77160,
+          "fimMs": 77500,
+          "texto": "fazer,"
+        },
+        {
+          "inicioMs": 77540,
+          "fimMs": 77880,
+          "texto": "mas"
+        },
+        {
+          "inicioMs": 77920,
+          "fimMs": 78260,
+          "texto": "deixa"
+        },
+        {
+          "inicioMs": 78300,
+          "fimMs": 78640,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 78680,
+          "fimMs": 79020,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 79060,
+          "fimMs": 79400,
+          "texto": "perguntar"
+        },
+        {
+          "inicioMs": 79440,
+          "fimMs": 79780,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 79820,
+          "fimMs": 80160,
+          "texto": "coisa."
+        },
+        {
+          "inicioMs": 80200,
+          "fimMs": 80540,
+          "texto": "Seus"
+        },
+        {
+          "inicioMs": 80580,
+          "fimMs": 80920,
+          "texto": "pacientes,"
+        },
+        {
+          "inicioMs": 80960,
+          "fimMs": 81300,
+          "texto": "eles"
+        },
+        {
+          "inicioMs": 81340,
+          "fimMs": 81680,
+          "texto": "iam"
+        },
+        {
+          "inicioMs": 81720,
+          "fimMs": 82060,
+          "texto": "baixar"
+        },
+        {
+          "inicioMs": 82100,
+          "fimMs": 82440,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 82480,
+          "fimMs": 82820,
+          "texto": "aplicativo"
+        },
+        {
+          "inicioMs": 82860,
+          "fimMs": 83200,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 83240,
+          "fimMs": 83580,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 83620,
+          "fimMs": 83960,
+          "texto": "marcar"
+        },
+        {
+          "inicioMs": 84000,
+          "fimMs": 84340,
+          "texto": "fisioterapia?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 85080,
+      "fimMs": 93020,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hum... É, boa pergunta. A maioria é senhora de mais idade, de sessenta, setenta anos. Elas mal usam o WhatsApp direito.",
+      "palavras": [
+        {
+          "inicioMs": 85080,
+          "fimMs": 85420,
+          "texto": "Hum..."
+        },
+        {
+          "inicioMs": 85460,
+          "fimMs": 85800,
+          "texto": "É,"
+        },
+        {
+          "inicioMs": 85840,
+          "fimMs": 86180,
+          "texto": "boa"
+        },
+        {
+          "inicioMs": 86220,
+          "fimMs": 86560,
+          "texto": "pergunta."
+        },
+        {
+          "inicioMs": 86600,
+          "fimMs": 86940,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 86980,
+          "fimMs": 87320,
+          "texto": "maioria"
+        },
+        {
+          "inicioMs": 87360,
+          "fimMs": 87700,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 87740,
+          "fimMs": 88080,
+          "texto": "senhora"
+        },
+        {
+          "inicioMs": 88120,
+          "fimMs": 88460,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 88500,
+          "fimMs": 88840,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 88880,
+          "fimMs": 89220,
+          "texto": "idade,"
+        },
+        {
+          "inicioMs": 89260,
+          "fimMs": 89600,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 89640,
+          "fimMs": 89980,
+          "texto": "sessenta,"
+        },
+        {
+          "inicioMs": 90020,
+          "fimMs": 90360,
+          "texto": "setenta"
+        },
+        {
+          "inicioMs": 90400,
+          "fimMs": 90740,
+          "texto": "anos."
+        },
+        {
+          "inicioMs": 90780,
+          "fimMs": 91120,
+          "texto": "Elas"
+        },
+        {
+          "inicioMs": 91160,
+          "fimMs": 91500,
+          "texto": "mal"
+        },
+        {
+          "inicioMs": 91540,
+          "fimMs": 91880,
+          "texto": "usam"
+        },
+        {
+          "inicioMs": 91920,
+          "fimMs": 92260,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 92300,
+          "fimMs": 92640,
+          "texto": "WhatsApp"
+        },
+        {
+          "inicioMs": 92680,
+          "fimMs": 93020,
+          "texto": "direito."
+        }
+      ]
+    },
+    {
+      "inicioMs": 93760,
+      "fimMs": 102460,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Então o que eu sugiro é um link. A pessoa clica no link, abre no navegador do celular e marca. Sem instalar nada.",
+      "palavras": [
+        {
+          "inicioMs": 93760,
+          "fimMs": 94100,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 94140,
+          "fimMs": 94480,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 94520,
+          "fimMs": 94860,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 94900,
+          "fimMs": 95240,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 95280,
+          "fimMs": 95620,
+          "texto": "sugiro"
+        },
+        {
+          "inicioMs": 95660,
+          "fimMs": 96000,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 96040,
+          "fimMs": 96380,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 96420,
+          "fimMs": 96760,
+          "texto": "link."
+        },
+        {
+          "inicioMs": 96800,
+          "fimMs": 97140,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 97180,
+          "fimMs": 97520,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 97560,
+          "fimMs": 97900,
+          "texto": "clica"
+        },
+        {
+          "inicioMs": 97940,
+          "fimMs": 98280,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 98320,
+          "fimMs": 98660,
+          "texto": "link,"
+        },
+        {
+          "inicioMs": 98700,
+          "fimMs": 99040,
+          "texto": "abre"
+        },
+        {
+          "inicioMs": 99080,
+          "fimMs": 99420,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 99460,
+          "fimMs": 99800,
+          "texto": "navegador"
+        },
+        {
+          "inicioMs": 99840,
+          "fimMs": 100180,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 100220,
+          "fimMs": 100560,
+          "texto": "celular"
+        },
+        {
+          "inicioMs": 100600,
+          "fimMs": 100940,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 100980,
+          "fimMs": 101320,
+          "texto": "marca."
+        },
+        {
+          "inicioMs": 101360,
+          "fimMs": 101700,
+          "texto": "Sem"
+        },
+        {
+          "inicioMs": 101740,
+          "fimMs": 102080,
+          "texto": "instalar"
+        },
+        {
+          "inicioMs": 102120,
+          "fimMs": 102460,
+          "texto": "nada."
+        }
+      ]
+    },
+    {
+      "inicioMs": 103200,
+      "fimMs": 108100,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "É, faz mais sentido. Esquece o aplicativo de loja, então. Vamos de link.",
+      "palavras": [
+        {
+          "inicioMs": 103200,
+          "fimMs": 103540,
+          "texto": "É,"
+        },
+        {
+          "inicioMs": 103580,
+          "fimMs": 103920,
+          "texto": "faz"
+        },
+        {
+          "inicioMs": 103960,
+          "fimMs": 104300,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 104340,
+          "fimMs": 104680,
+          "texto": "sentido."
+        },
+        {
+          "inicioMs": 104720,
+          "fimMs": 105060,
+          "texto": "Esquece"
+        },
+        {
+          "inicioMs": 105100,
+          "fimMs": 105440,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 105480,
+          "fimMs": 105820,
+          "texto": "aplicativo"
+        },
+        {
+          "inicioMs": 105860,
+          "fimMs": 106200,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 106240,
+          "fimMs": 106580,
+          "texto": "loja,"
+        },
+        {
+          "inicioMs": 106620,
+          "fimMs": 106960,
+          "texto": "então."
+        },
+        {
+          "inicioMs": 107000,
+          "fimMs": 107340,
+          "texto": "Vamos"
+        },
+        {
+          "inicioMs": 107380,
+          "fimMs": 107720,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 107760,
+          "fimMs": 108100,
+          "texto": "link."
+        }
+      ]
+    },
+    {
+      "inicioMs": 108840,
+      "fimMs": 116400,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Mas tem que funcionar bem no celular, viu? Quase todo mundo vai abrir pelo celular. E letra grande, por favor.",
+      "palavras": [
+        {
+          "inicioMs": 108840,
+          "fimMs": 109180,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 109220,
+          "fimMs": 109560,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 109600,
+          "fimMs": 109940,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 109980,
+          "fimMs": 110320,
+          "texto": "funcionar"
+        },
+        {
+          "inicioMs": 110360,
+          "fimMs": 110700,
+          "texto": "bem"
+        },
+        {
+          "inicioMs": 110740,
+          "fimMs": 111080,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 111120,
+          "fimMs": 111460,
+          "texto": "celular,"
+        },
+        {
+          "inicioMs": 111500,
+          "fimMs": 111840,
+          "texto": "viu?"
+        },
+        {
+          "inicioMs": 111880,
+          "fimMs": 112220,
+          "texto": "Quase"
+        },
+        {
+          "inicioMs": 112260,
+          "fimMs": 112600,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 112640,
+          "fimMs": 112980,
+          "texto": "mundo"
+        },
+        {
+          "inicioMs": 113020,
+          "fimMs": 113360,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 113400,
+          "fimMs": 113740,
+          "texto": "abrir"
+        },
+        {
+          "inicioMs": 113780,
+          "fimMs": 114120,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 114160,
+          "fimMs": 114500,
+          "texto": "celular."
+        },
+        {
+          "inicioMs": 114540,
+          "fimMs": 114880,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 114920,
+          "fimMs": 115260,
+          "texto": "letra"
+        },
+        {
+          "inicioMs": 115300,
+          "fimMs": 115640,
+          "texto": "grande,"
+        },
+        {
+          "inicioMs": 115680,
+          "fimMs": 116020,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 116060,
+          "fimMs": 116400,
+          "texto": "favor."
+        }
+      ]
+    },
+    {
+      "inicioMs": 117140,
+      "fimMs": 122420,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Pode deixar. E como seria: o paciente entra no link e escolhe o quê?",
+      "palavras": [
+        {
+          "inicioMs": 117140,
+          "fimMs": 117480,
+          "texto": "Pode"
+        },
+        {
+          "inicioMs": 117520,
+          "fimMs": 117860,
+          "texto": "deixar."
+        },
+        {
+          "inicioMs": 117900,
+          "fimMs": 118240,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 118280,
+          "fimMs": 118620,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 118660,
+          "fimMs": 119000,
+          "texto": "seria:"
+        },
+        {
+          "inicioMs": 119040,
+          "fimMs": 119380,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 119420,
+          "fimMs": 119760,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 119800,
+          "fimMs": 120140,
+          "texto": "entra"
+        },
+        {
+          "inicioMs": 120180,
+          "fimMs": 120520,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 120560,
+          "fimMs": 120900,
+          "texto": "link"
+        },
+        {
+          "inicioMs": 120940,
+          "fimMs": 121280,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 121320,
+          "fimMs": 121660,
+          "texto": "escolhe"
+        },
+        {
+          "inicioMs": 121700,
+          "fimMs": 122040,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 122080,
+          "fimMs": 122420,
+          "texto": "quê?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 123160,
+      "fimMs": 126160,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ele escolhe o fisioterapeuta e o horário. Simples.",
+      "palavras": [
+        {
+          "inicioMs": 123160,
+          "fimMs": 123500,
+          "texto": "Ele"
+        },
+        {
+          "inicioMs": 123540,
+          "fimMs": 123880,
+          "texto": "escolhe"
+        },
+        {
+          "inicioMs": 123920,
+          "fimMs": 124260,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 124300,
+          "fimMs": 124640,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 124680,
+          "fimMs": 125020,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 125060,
+          "fimMs": 125400,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 125440,
+          "fimMs": 125780,
+          "texto": "horário."
+        },
+        {
+          "inicioMs": 125820,
+          "fimMs": 126160,
+          "texto": "Simples."
+        }
+      ]
+    },
+    {
+      "inicioMs": 126900,
+      "fimMs": 127620,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Qualquer fisioterapeuta?",
+      "palavras": [
+        {
+          "inicioMs": 126900,
+          "fimMs": 127240,
+          "texto": "Qualquer"
+        },
+        {
+          "inicioMs": 127280,
+          "fimMs": 127620,
+          "texto": "fisioterapeuta?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 128360,
+      "fimMs": 130980,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso, qualquer um que tiver horário livre.",
+      "palavras": [
+        {
+          "inicioMs": 128360,
+          "fimMs": 128700,
+          "texto": "Isso,"
+        },
+        {
+          "inicioMs": 128740,
+          "fimMs": 129080,
+          "texto": "qualquer"
+        },
+        {
+          "inicioMs": 129120,
+          "fimMs": 129460,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 129500,
+          "fimMs": 129840,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 129880,
+          "fimMs": 130220,
+          "texto": "tiver"
+        },
+        {
+          "inicioMs": 130260,
+          "fimMs": 130600,
+          "texto": "horário"
+        },
+        {
+          "inicioMs": 130640,
+          "fimMs": 130980,
+          "texto": "livre."
+        }
+      ]
+    },
+    {
+      "inicioMs": 131720,
+      "fimMs": 135860,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá. E a primeira consulta, a avaliação, também vai pelo link?",
+      "palavras": [
+        {
+          "inicioMs": 131720,
+          "fimMs": 132060,
+          "texto": "Tá."
+        },
+        {
+          "inicioMs": 132100,
+          "fimMs": 132440,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 132480,
+          "fimMs": 132820,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 132860,
+          "fimMs": 133200,
+          "texto": "primeira"
+        },
+        {
+          "inicioMs": 133240,
+          "fimMs": 133580,
+          "texto": "consulta,"
+        },
+        {
+          "inicioMs": 133620,
+          "fimMs": 133960,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 134000,
+          "fimMs": 134340,
+          "texto": "avaliação,"
+        },
+        {
+          "inicioMs": 134380,
+          "fimMs": 134720,
+          "texto": "também"
+        },
+        {
+          "inicioMs": 134760,
+          "fimMs": 135100,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 135140,
+          "fimMs": 135480,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 135520,
+          "fimMs": 135860,
+          "texto": "link?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 136600,
+      "fimMs": 146820,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não, não. A avaliação continua pela recepção. Na avaliação a gente vê o caso, pede o exame, essas coisas. Aí só depois o paciente marca as sessões.",
+      "palavras": [
+        {
+          "inicioMs": 136600,
+          "fimMs": 136940,
+          "texto": "Não,"
+        },
+        {
+          "inicioMs": 136980,
+          "fimMs": 137320,
+          "texto": "não."
+        },
+        {
+          "inicioMs": 137360,
+          "fimMs": 137700,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 137740,
+          "fimMs": 138080,
+          "texto": "avaliação"
+        },
+        {
+          "inicioMs": 138120,
+          "fimMs": 138460,
+          "texto": "continua"
+        },
+        {
+          "inicioMs": 138500,
+          "fimMs": 138840,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 138880,
+          "fimMs": 139220,
+          "texto": "recepção."
+        },
+        {
+          "inicioMs": 139260,
+          "fimMs": 139600,
+          "texto": "Na"
+        },
+        {
+          "inicioMs": 139640,
+          "fimMs": 139980,
+          "texto": "avaliação"
+        },
+        {
+          "inicioMs": 140020,
+          "fimMs": 140360,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 140400,
+          "fimMs": 140740,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 140780,
+          "fimMs": 141120,
+          "texto": "vê"
+        },
+        {
+          "inicioMs": 141160,
+          "fimMs": 141500,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 141540,
+          "fimMs": 141880,
+          "texto": "caso,"
+        },
+        {
+          "inicioMs": 141920,
+          "fimMs": 142260,
+          "texto": "pede"
+        },
+        {
+          "inicioMs": 142300,
+          "fimMs": 142640,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 142680,
+          "fimMs": 143020,
+          "texto": "exame,"
+        },
+        {
+          "inicioMs": 143060,
+          "fimMs": 143400,
+          "texto": "essas"
+        },
+        {
+          "inicioMs": 143440,
+          "fimMs": 143780,
+          "texto": "coisas."
+        },
+        {
+          "inicioMs": 143820,
+          "fimMs": 144160,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 144200,
+          "fimMs": 144540,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 144580,
+          "fimMs": 144920,
+          "texto": "depois"
+        },
+        {
+          "inicioMs": 144960,
+          "fimMs": 145300,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 145340,
+          "fimMs": 145680,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 145720,
+          "fimMs": 146060,
+          "texto": "marca"
+        },
+        {
+          "inicioMs": 146100,
+          "fimMs": 146440,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 146480,
+          "fimMs": 146820,
+          "texto": "sessões."
+        }
+      ]
+    },
+    {
+      "inicioMs": 147560,
+      "fimMs": 149040,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Entendi. E nas sessões...",
+      "palavras": [
+        {
+          "inicioMs": 147560,
+          "fimMs": 147900,
+          "texto": "Entendi."
+        },
+        {
+          "inicioMs": 147940,
+          "fimMs": 148280,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 148320,
+          "fimMs": 148660,
+          "texto": "nas"
+        },
+        {
+          "inicioMs": 148700,
+          "fimMs": 149040,
+          "texto": "sessões..."
+        }
+      ]
+    },
+    {
+      "inicioMs": 149780,
+      "fimMs": 156960,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Espera, espera. Volta um pouco. Isso que eu falei do paciente escolher o fisioterapeuta. Não pode ser assim, não.",
+      "palavras": [
+        {
+          "inicioMs": 149780,
+          "fimMs": 150120,
+          "texto": "Espera,"
+        },
+        {
+          "inicioMs": 150160,
+          "fimMs": 150500,
+          "texto": "espera."
+        },
+        {
+          "inicioMs": 150540,
+          "fimMs": 150880,
+          "texto": "Volta"
+        },
+        {
+          "inicioMs": 150920,
+          "fimMs": 151260,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 151300,
+          "fimMs": 151640,
+          "texto": "pouco."
+        },
+        {
+          "inicioMs": 151680,
+          "fimMs": 152020,
+          "texto": "Isso"
+        },
+        {
+          "inicioMs": 152060,
+          "fimMs": 152400,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 152440,
+          "fimMs": 152780,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 152820,
+          "fimMs": 153160,
+          "texto": "falei"
+        },
+        {
+          "inicioMs": 153200,
+          "fimMs": 153540,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 153580,
+          "fimMs": 153920,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 153960,
+          "fimMs": 154300,
+          "texto": "escolher"
+        },
+        {
+          "inicioMs": 154340,
+          "fimMs": 154680,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 154720,
+          "fimMs": 155060,
+          "texto": "fisioterapeuta."
+        },
+        {
+          "inicioMs": 155100,
+          "fimMs": 155440,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 155480,
+          "fimMs": 155820,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 155860,
+          "fimMs": 156200,
+          "texto": "ser"
+        },
+        {
+          "inicioMs": 156240,
+          "fimMs": 156580,
+          "texto": "assim,"
+        },
+        {
+          "inicioMs": 156620,
+          "fimMs": 156960,
+          "texto": "não."
+        }
+      ]
+    },
+    {
+      "inicioMs": 157700,
+      "fimMs": 158420,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Por quê?",
+      "palavras": [
+        {
+          "inicioMs": 157700,
+          "fimMs": 158040,
+          "texto": "Por"
+        },
+        {
+          "inicioMs": 158080,
+          "fimMs": 158420,
+          "texto": "quê?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 159160,
+      "fimMs": 171660,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Porque cada fisioterapeuta tem a sua especialidade. A Carla é de pilates, o Bruno é de ortopedia. Se a pessoa com problema no joelho escolher a Carla só porque tinha horário, dá problema.",
+      "palavras": [
+        {
+          "inicioMs": 159160,
+          "fimMs": 159500,
+          "texto": "Porque"
+        },
+        {
+          "inicioMs": 159540,
+          "fimMs": 159880,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 159920,
+          "fimMs": 160260,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 160300,
+          "fimMs": 160640,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 160680,
+          "fimMs": 161020,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 161060,
+          "fimMs": 161400,
+          "texto": "sua"
+        },
+        {
+          "inicioMs": 161440,
+          "fimMs": 161780,
+          "texto": "especialidade."
+        },
+        {
+          "inicioMs": 161820,
+          "fimMs": 162160,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 162200,
+          "fimMs": 162540,
+          "texto": "Carla"
+        },
+        {
+          "inicioMs": 162580,
+          "fimMs": 162920,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 162960,
+          "fimMs": 163300,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 163340,
+          "fimMs": 163680,
+          "texto": "pilates,"
+        },
+        {
+          "inicioMs": 163720,
+          "fimMs": 164060,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 164100,
+          "fimMs": 164440,
+          "texto": "Bruno"
+        },
+        {
+          "inicioMs": 164480,
+          "fimMs": 164820,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 164860,
+          "fimMs": 165200,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 165240,
+          "fimMs": 165580,
+          "texto": "ortopedia."
+        },
+        {
+          "inicioMs": 165620,
+          "fimMs": 165960,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 166000,
+          "fimMs": 166340,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 166380,
+          "fimMs": 166720,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 166760,
+          "fimMs": 167100,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 167140,
+          "fimMs": 167480,
+          "texto": "problema"
+        },
+        {
+          "inicioMs": 167520,
+          "fimMs": 167860,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 167900,
+          "fimMs": 168240,
+          "texto": "joelho"
+        },
+        {
+          "inicioMs": 168280,
+          "fimMs": 168620,
+          "texto": "escolher"
+        },
+        {
+          "inicioMs": 168660,
+          "fimMs": 169000,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 169040,
+          "fimMs": 169380,
+          "texto": "Carla"
+        },
+        {
+          "inicioMs": 169420,
+          "fimMs": 169760,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 169800,
+          "fimMs": 170140,
+          "texto": "porque"
+        },
+        {
+          "inicioMs": 170180,
+          "fimMs": 170520,
+          "texto": "tinha"
+        },
+        {
+          "inicioMs": 170560,
+          "fimMs": 170900,
+          "texto": "horário,"
+        },
+        {
+          "inicioMs": 170940,
+          "fimMs": 171280,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 171320,
+          "fimMs": 171660,
+          "texto": "problema."
+        }
+      ]
+    },
+    {
+      "inicioMs": 172400,
+      "fimMs": 182240,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Então, corrigindo: quem define o fisioterapeuta é a recepção, na avaliação. Depois disso, o paciente só escolhe o horário, e só dentro da agenda daquele fisioterapeuta.",
+      "palavras": [
+        {
+          "inicioMs": 172400,
+          "fimMs": 172740,
+          "texto": "Então,"
+        },
+        {
+          "inicioMs": 172780,
+          "fimMs": 173120,
+          "texto": "corrigindo:"
+        },
+        {
+          "inicioMs": 173160,
+          "fimMs": 173500,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 173540,
+          "fimMs": 173880,
+          "texto": "define"
+        },
+        {
+          "inicioMs": 173920,
+          "fimMs": 174260,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 174300,
+          "fimMs": 174640,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 174680,
+          "fimMs": 175020,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 175060,
+          "fimMs": 175400,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 175440,
+          "fimMs": 175780,
+          "texto": "recepção,"
+        },
+        {
+          "inicioMs": 175820,
+          "fimMs": 176160,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 176200,
+          "fimMs": 176540,
+          "texto": "avaliação."
+        },
+        {
+          "inicioMs": 176580,
+          "fimMs": 176920,
+          "texto": "Depois"
+        },
+        {
+          "inicioMs": 176960,
+          "fimMs": 177300,
+          "texto": "disso,"
+        },
+        {
+          "inicioMs": 177340,
+          "fimMs": 177680,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 177720,
+          "fimMs": 178060,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 178100,
+          "fimMs": 178440,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 178480,
+          "fimMs": 178820,
+          "texto": "escolhe"
+        },
+        {
+          "inicioMs": 178860,
+          "fimMs": 179200,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 179240,
+          "fimMs": 179580,
+          "texto": "horário,"
+        },
+        {
+          "inicioMs": 179620,
+          "fimMs": 179960,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 180000,
+          "fimMs": 180340,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 180380,
+          "fimMs": 180720,
+          "texto": "dentro"
+        },
+        {
+          "inicioMs": 180760,
+          "fimMs": 181100,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 181140,
+          "fimMs": 181480,
+          "texto": "agenda"
+        },
+        {
+          "inicioMs": 181520,
+          "fimMs": 181860,
+          "texto": "daquele"
+        },
+        {
+          "inicioMs": 181900,
+          "fimMs": 182240,
+          "texto": "fisioterapeuta."
+        }
+      ]
+    },
+    {
+      "inicioMs": 182980,
+      "fimMs": 187500,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Perfeito, anotei. O paciente fica preso ao fisioterapeuta que a recepção definiu.",
+      "palavras": [
+        {
+          "inicioMs": 182980,
+          "fimMs": 183320,
+          "texto": "Perfeito,"
+        },
+        {
+          "inicioMs": 183360,
+          "fimMs": 183700,
+          "texto": "anotei."
+        },
+        {
+          "inicioMs": 183740,
+          "fimMs": 184080,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 184120,
+          "fimMs": 184460,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 184500,
+          "fimMs": 184840,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 184880,
+          "fimMs": 185220,
+          "texto": "preso"
+        },
+        {
+          "inicioMs": 185260,
+          "fimMs": 185600,
+          "texto": "ao"
+        },
+        {
+          "inicioMs": 185640,
+          "fimMs": 185980,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 186020,
+          "fimMs": 186360,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 186400,
+          "fimMs": 186740,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 186780,
+          "fimMs": 187120,
+          "texto": "recepção"
+        },
+        {
+          "inicioMs": 187160,
+          "fimMs": 187500,
+          "texto": "definiu."
+        }
+      ]
+    },
+    {
+      "inicioMs": 188240,
+      "fimMs": 188580,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso.",
+      "palavras": [
+        {
+          "inicioMs": 188240,
+          "fimMs": 188580,
+          "texto": "Isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 189320,
+      "fimMs": 193460,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E dá pra marcar mais de uma sessão no mesmo dia?",
+      "palavras": [
+        {
+          "inicioMs": 189320,
+          "fimMs": 189660,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 189700,
+          "fimMs": 190040,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 190080,
+          "fimMs": 190420,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 190460,
+          "fimMs": 190800,
+          "texto": "marcar"
+        },
+        {
+          "inicioMs": 190840,
+          "fimMs": 191180,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 191220,
+          "fimMs": 191560,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 191600,
+          "fimMs": 191940,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 191980,
+          "fimMs": 192320,
+          "texto": "sessão"
+        },
+        {
+          "inicioMs": 192360,
+          "fimMs": 192700,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 192740,
+          "fimMs": 193080,
+          "texto": "mesmo"
+        },
+        {
+          "inicioMs": 193120,
+          "fimMs": 193460,
+          "texto": "dia?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 194200,
+      "fimMs": 199860,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não. Uma sessão por dia por paciente, no máximo. Fisioterapia não adianta fazer duas seguidas.",
+      "palavras": [
+        {
+          "inicioMs": 194200,
+          "fimMs": 194540,
+          "texto": "Não."
+        },
+        {
+          "inicioMs": 194580,
+          "fimMs": 194920,
+          "texto": "Uma"
+        },
+        {
+          "inicioMs": 194960,
+          "fimMs": 195300,
+          "texto": "sessão"
+        },
+        {
+          "inicioMs": 195340,
+          "fimMs": 195680,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 195720,
+          "fimMs": 196060,
+          "texto": "dia"
+        },
+        {
+          "inicioMs": 196100,
+          "fimMs": 196440,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 196480,
+          "fimMs": 196820,
+          "texto": "paciente,"
+        },
+        {
+          "inicioMs": 196860,
+          "fimMs": 197200,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 197240,
+          "fimMs": 197580,
+          "texto": "máximo."
+        },
+        {
+          "inicioMs": 197620,
+          "fimMs": 197960,
+          "texto": "Fisioterapia"
+        },
+        {
+          "inicioMs": 198000,
+          "fimMs": 198340,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 198380,
+          "fimMs": 198720,
+          "texto": "adianta"
+        },
+        {
+          "inicioMs": 198760,
+          "fimMs": 199100,
+          "texto": "fazer"
+        },
+        {
+          "inicioMs": 199140,
+          "fimMs": 199480,
+          "texto": "duas"
+        },
+        {
+          "inicioMs": 199520,
+          "fimMs": 199860,
+          "texto": "seguidas."
+        }
+      ]
+    },
+    {
+      "inicioMs": 200600,
+      "fimMs": 202840,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá. Agora, cancelamento. Como funciona hoje?",
+      "palavras": [
+        {
+          "inicioMs": 200600,
+          "fimMs": 200940,
+          "texto": "Tá."
+        },
+        {
+          "inicioMs": 200980,
+          "fimMs": 201320,
+          "texto": "Agora,"
+        },
+        {
+          "inicioMs": 201360,
+          "fimMs": 201700,
+          "texto": "cancelamento."
+        },
+        {
+          "inicioMs": 201740,
+          "fimMs": 202080,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 202120,
+          "fimMs": 202460,
+          "texto": "funciona"
+        },
+        {
+          "inicioMs": 202500,
+          "fimMs": 202840,
+          "texto": "hoje?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 203580,
+      "fimMs": 217600,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hoje a gente pede pra avisar com vinte e quatro horas de antecedência. Se cancelar antes disso, tudo bem, não cobra nada. Se cancelar com menos de vinte e quatro horas, ou não vier, conta como falta.",
+      "palavras": [
+        {
+          "inicioMs": 203580,
+          "fimMs": 203920,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 203960,
+          "fimMs": 204300,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 204340,
+          "fimMs": 204680,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 204720,
+          "fimMs": 205060,
+          "texto": "pede"
+        },
+        {
+          "inicioMs": 205100,
+          "fimMs": 205440,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 205480,
+          "fimMs": 205820,
+          "texto": "avisar"
+        },
+        {
+          "inicioMs": 205860,
+          "fimMs": 206200,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 206240,
+          "fimMs": 206580,
+          "texto": "vinte"
+        },
+        {
+          "inicioMs": 206620,
+          "fimMs": 206960,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 207000,
+          "fimMs": 207340,
+          "texto": "quatro"
+        },
+        {
+          "inicioMs": 207380,
+          "fimMs": 207720,
+          "texto": "horas"
+        },
+        {
+          "inicioMs": 207760,
+          "fimMs": 208100,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 208140,
+          "fimMs": 208480,
+          "texto": "antecedência."
+        },
+        {
+          "inicioMs": 208520,
+          "fimMs": 208860,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 208900,
+          "fimMs": 209240,
+          "texto": "cancelar"
+        },
+        {
+          "inicioMs": 209280,
+          "fimMs": 209620,
+          "texto": "antes"
+        },
+        {
+          "inicioMs": 209660,
+          "fimMs": 210000,
+          "texto": "disso,"
+        },
+        {
+          "inicioMs": 210040,
+          "fimMs": 210380,
+          "texto": "tudo"
+        },
+        {
+          "inicioMs": 210420,
+          "fimMs": 210760,
+          "texto": "bem,"
+        },
+        {
+          "inicioMs": 210800,
+          "fimMs": 211140,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 211180,
+          "fimMs": 211520,
+          "texto": "cobra"
+        },
+        {
+          "inicioMs": 211560,
+          "fimMs": 211900,
+          "texto": "nada."
+        },
+        {
+          "inicioMs": 211940,
+          "fimMs": 212280,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 212320,
+          "fimMs": 212660,
+          "texto": "cancelar"
+        },
+        {
+          "inicioMs": 212700,
+          "fimMs": 213040,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 213080,
+          "fimMs": 213420,
+          "texto": "menos"
+        },
+        {
+          "inicioMs": 213460,
+          "fimMs": 213800,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 213840,
+          "fimMs": 214180,
+          "texto": "vinte"
+        },
+        {
+          "inicioMs": 214220,
+          "fimMs": 214560,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 214600,
+          "fimMs": 214940,
+          "texto": "quatro"
+        },
+        {
+          "inicioMs": 214980,
+          "fimMs": 215320,
+          "texto": "horas,"
+        },
+        {
+          "inicioMs": 215360,
+          "fimMs": 215700,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 215740,
+          "fimMs": 216080,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 216120,
+          "fimMs": 216460,
+          "texto": "vier,"
+        },
+        {
+          "inicioMs": 216500,
+          "fimMs": 216840,
+          "texto": "conta"
+        },
+        {
+          "inicioMs": 216880,
+          "fimMs": 217220,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 217260,
+          "fimMs": 217600,
+          "texto": "falta."
+        }
+      ]
+    },
+    {
+      "inicioMs": 218340,
+      "fimMs": 220580,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E a falta, ela é cobrada?",
+      "palavras": [
+        {
+          "inicioMs": 218340,
+          "fimMs": 218680,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 218720,
+          "fimMs": 219060,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 219100,
+          "fimMs": 219440,
+          "texto": "falta,"
+        },
+        {
+          "inicioMs": 219480,
+          "fimMs": 219820,
+          "texto": "ela"
+        },
+        {
+          "inicioMs": 219860,
+          "fimMs": 220200,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 220240,
+          "fimMs": 220580,
+          "texto": "cobrada?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 221320,
+      "fimMs": 228880,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "No particular, é. No convênio, conta como sessão usada. Mas isso a recepção resolve, não precisa ficar no sistema agora.",
+      "palavras": [
+        {
+          "inicioMs": 221320,
+          "fimMs": 221660,
+          "texto": "No"
+        },
+        {
+          "inicioMs": 221700,
+          "fimMs": 222040,
+          "texto": "particular,"
+        },
+        {
+          "inicioMs": 222080,
+          "fimMs": 222420,
+          "texto": "é."
+        },
+        {
+          "inicioMs": 222460,
+          "fimMs": 222800,
+          "texto": "No"
+        },
+        {
+          "inicioMs": 222840,
+          "fimMs": 223180,
+          "texto": "convênio,"
+        },
+        {
+          "inicioMs": 223220,
+          "fimMs": 223560,
+          "texto": "conta"
+        },
+        {
+          "inicioMs": 223600,
+          "fimMs": 223940,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 223980,
+          "fimMs": 224320,
+          "texto": "sessão"
+        },
+        {
+          "inicioMs": 224360,
+          "fimMs": 224700,
+          "texto": "usada."
+        },
+        {
+          "inicioMs": 224740,
+          "fimMs": 225080,
+          "texto": "Mas"
+        },
+        {
+          "inicioMs": 225120,
+          "fimMs": 225460,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 225500,
+          "fimMs": 225840,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 225880,
+          "fimMs": 226220,
+          "texto": "recepção"
+        },
+        {
+          "inicioMs": 226260,
+          "fimMs": 226600,
+          "texto": "resolve,"
+        },
+        {
+          "inicioMs": 226640,
+          "fimMs": 226980,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 227020,
+          "fimMs": 227360,
+          "texto": "precisa"
+        },
+        {
+          "inicioMs": 227400,
+          "fimMs": 227740,
+          "texto": "ficar"
+        },
+        {
+          "inicioMs": 227780,
+          "fimMs": 228120,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 228160,
+          "fimMs": 228500,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 228540,
+          "fimMs": 228880,
+          "texto": "agora."
+        }
+      ]
+    },
+    {
+      "inicioMs": 229620,
+      "fimMs": 236040,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E quando o paciente cancela pelo link, o horário volta a ficar livre pra outra pessoa, né?",
+      "palavras": [
+        {
+          "inicioMs": 229620,
+          "fimMs": 229960,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 230000,
+          "fimMs": 230340,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 230380,
+          "fimMs": 230720,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 230760,
+          "fimMs": 231100,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 231140,
+          "fimMs": 231480,
+          "texto": "cancela"
+        },
+        {
+          "inicioMs": 231520,
+          "fimMs": 231860,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 231900,
+          "fimMs": 232240,
+          "texto": "link,"
+        },
+        {
+          "inicioMs": 232280,
+          "fimMs": 232620,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 232660,
+          "fimMs": 233000,
+          "texto": "horário"
+        },
+        {
+          "inicioMs": 233040,
+          "fimMs": 233380,
+          "texto": "volta"
+        },
+        {
+          "inicioMs": 233420,
+          "fimMs": 233760,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 233800,
+          "fimMs": 234140,
+          "texto": "ficar"
+        },
+        {
+          "inicioMs": 234180,
+          "fimMs": 234520,
+          "texto": "livre"
+        },
+        {
+          "inicioMs": 234560,
+          "fimMs": 234900,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 234940,
+          "fimMs": 235280,
+          "texto": "outra"
+        },
+        {
+          "inicioMs": 235320,
+          "fimMs": 235660,
+          "texto": "pessoa,"
+        },
+        {
+          "inicioMs": 235700,
+          "fimMs": 236040,
+          "texto": "né?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 236780,
+      "fimMs": 243960,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso, isso é importante. Hoje a gente perde horário porque a pessoa cancela e a Joana esquece de liberar.",
+      "palavras": [
+        {
+          "inicioMs": 236780,
+          "fimMs": 237120,
+          "texto": "Isso,"
+        },
+        {
+          "inicioMs": 237160,
+          "fimMs": 237500,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 237540,
+          "fimMs": 237880,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 237920,
+          "fimMs": 238260,
+          "texto": "importante."
+        },
+        {
+          "inicioMs": 238300,
+          "fimMs": 238640,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 238680,
+          "fimMs": 239020,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 239060,
+          "fimMs": 239400,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 239440,
+          "fimMs": 239780,
+          "texto": "perde"
+        },
+        {
+          "inicioMs": 239820,
+          "fimMs": 240160,
+          "texto": "horário"
+        },
+        {
+          "inicioMs": 240200,
+          "fimMs": 240540,
+          "texto": "porque"
+        },
+        {
+          "inicioMs": 240580,
+          "fimMs": 240920,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 240960,
+          "fimMs": 241300,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 241340,
+          "fimMs": 241680,
+          "texto": "cancela"
+        },
+        {
+          "inicioMs": 241720,
+          "fimMs": 242060,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 242100,
+          "fimMs": 242440,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 242480,
+          "fimMs": 242820,
+          "texto": "Joana"
+        },
+        {
+          "inicioMs": 242860,
+          "fimMs": 243200,
+          "texto": "esquece"
+        },
+        {
+          "inicioMs": 243240,
+          "fimMs": 243580,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 243620,
+          "fimMs": 243960,
+          "texto": "liberar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 244700,
+      "fimMs": 247700,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E se a pessoa falta muito? Vocês bloqueiam?",
+      "palavras": [
+        {
+          "inicioMs": 244700,
+          "fimMs": 245040,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 245080,
+          "fimMs": 245420,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 245460,
+          "fimMs": 245800,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 245840,
+          "fimMs": 246180,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 246220,
+          "fimMs": 246560,
+          "texto": "falta"
+        },
+        {
+          "inicioMs": 246600,
+          "fimMs": 246940,
+          "texto": "muito?"
+        },
+        {
+          "inicioMs": 246980,
+          "fimMs": 247320,
+          "texto": "Vocês"
+        },
+        {
+          "inicioMs": 247360,
+          "fimMs": 247700,
+          "texto": "bloqueiam?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 248440,
+      "fimMs": 260560,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ai, isso é um problema. Tem paciente que falta toda semana. Eu queria que depois de umas... sei lá, três faltas? Quatro? Ela não pudesse mais marcar pelo link, só pela recepção.",
+      "palavras": [
+        {
+          "inicioMs": 248440,
+          "fimMs": 248780,
+          "texto": "Ai,"
+        },
+        {
+          "inicioMs": 248820,
+          "fimMs": 249160,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 249200,
+          "fimMs": 249540,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 249580,
+          "fimMs": 249920,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 249960,
+          "fimMs": 250300,
+          "texto": "problema."
+        },
+        {
+          "inicioMs": 250340,
+          "fimMs": 250680,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 250720,
+          "fimMs": 251060,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 251100,
+          "fimMs": 251440,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 251480,
+          "fimMs": 251820,
+          "texto": "falta"
+        },
+        {
+          "inicioMs": 251860,
+          "fimMs": 252200,
+          "texto": "toda"
+        },
+        {
+          "inicioMs": 252240,
+          "fimMs": 252580,
+          "texto": "semana."
+        },
+        {
+          "inicioMs": 252620,
+          "fimMs": 252960,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 253000,
+          "fimMs": 253340,
+          "texto": "queria"
+        },
+        {
+          "inicioMs": 253380,
+          "fimMs": 253720,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 253760,
+          "fimMs": 254100,
+          "texto": "depois"
+        },
+        {
+          "inicioMs": 254140,
+          "fimMs": 254480,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 254520,
+          "fimMs": 254860,
+          "texto": "umas..."
+        },
+        {
+          "inicioMs": 254900,
+          "fimMs": 255240,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 255280,
+          "fimMs": 255620,
+          "texto": "lá,"
+        },
+        {
+          "inicioMs": 255660,
+          "fimMs": 256000,
+          "texto": "três"
+        },
+        {
+          "inicioMs": 256040,
+          "fimMs": 256380,
+          "texto": "faltas?"
+        },
+        {
+          "inicioMs": 256420,
+          "fimMs": 256760,
+          "texto": "Quatro?"
+        },
+        {
+          "inicioMs": 256800,
+          "fimMs": 257140,
+          "texto": "Ela"
+        },
+        {
+          "inicioMs": 257180,
+          "fimMs": 257520,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 257560,
+          "fimMs": 257900,
+          "texto": "pudesse"
+        },
+        {
+          "inicioMs": 257940,
+          "fimMs": 258280,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 258320,
+          "fimMs": 258660,
+          "texto": "marcar"
+        },
+        {
+          "inicioMs": 258700,
+          "fimMs": 259040,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 259080,
+          "fimMs": 259420,
+          "texto": "link,"
+        },
+        {
+          "inicioMs": 259460,
+          "fimMs": 259800,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 259840,
+          "fimMs": 260180,
+          "texto": "pela"
+        },
+        {
+          "inicioMs": 260220,
+          "fimMs": 260560,
+          "texto": "recepção."
+        }
+      ]
+    },
+    {
+      "inicioMs": 261300,
+      "fimMs": 262400,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Três ou quatro?",
+      "palavras": [
+        {
+          "inicioMs": 261300,
+          "fimMs": 261640,
+          "texto": "Três"
+        },
+        {
+          "inicioMs": 261680,
+          "fimMs": 262020,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 262060,
+          "fimMs": 262400,
+          "texto": "quatro?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 263140,
+      "fimMs": 268800,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Deixa eu pensar nisso com a Joana, ela sabe melhor quem falta. Depois te falo.",
+      "palavras": [
+        {
+          "inicioMs": 263140,
+          "fimMs": 263480,
+          "texto": "Deixa"
+        },
+        {
+          "inicioMs": 263520,
+          "fimMs": 263860,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 263900,
+          "fimMs": 264240,
+          "texto": "pensar"
+        },
+        {
+          "inicioMs": 264280,
+          "fimMs": 264620,
+          "texto": "nisso"
+        },
+        {
+          "inicioMs": 264660,
+          "fimMs": 265000,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 265040,
+          "fimMs": 265380,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 265420,
+          "fimMs": 265760,
+          "texto": "Joana,"
+        },
+        {
+          "inicioMs": 265800,
+          "fimMs": 266140,
+          "texto": "ela"
+        },
+        {
+          "inicioMs": 266180,
+          "fimMs": 266520,
+          "texto": "sabe"
+        },
+        {
+          "inicioMs": 266560,
+          "fimMs": 266900,
+          "texto": "melhor"
+        },
+        {
+          "inicioMs": 266940,
+          "fimMs": 267280,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 267320,
+          "fimMs": 267660,
+          "texto": "falta."
+        },
+        {
+          "inicioMs": 267700,
+          "fimMs": 268040,
+          "texto": "Depois"
+        },
+        {
+          "inicioMs": 268080,
+          "fimMs": 268420,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 268460,
+          "fimMs": 268800,
+          "texto": "falo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 269540,
+      "fimMs": 271780,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Combinado. Lembrete: vocês mandam lembrete hoje?",
+      "palavras": [
+        {
+          "inicioMs": 269540,
+          "fimMs": 269880,
+          "texto": "Combinado."
+        },
+        {
+          "inicioMs": 269920,
+          "fimMs": 270260,
+          "texto": "Lembrete:"
+        },
+        {
+          "inicioMs": 270300,
+          "fimMs": 270640,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 270680,
+          "fimMs": 271020,
+          "texto": "mandam"
+        },
+        {
+          "inicioMs": 271060,
+          "fimMs": 271400,
+          "texto": "lembrete"
+        },
+        {
+          "inicioMs": 271440,
+          "fimMs": 271780,
+          "texto": "hoje?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 272520,
+      "fimMs": 284640,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "A Joana manda mensagem na véspera, quando dá tempo. Eu queria que o sistema mandasse sozinho, pelo WhatsApp, no dia anterior. E que a pessoa pudesse responder ali mesmo: confirmo ou cancelo.",
+      "palavras": [
+        {
+          "inicioMs": 272520,
+          "fimMs": 272860,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 272900,
+          "fimMs": 273240,
+          "texto": "Joana"
+        },
+        {
+          "inicioMs": 273280,
+          "fimMs": 273620,
+          "texto": "manda"
+        },
+        {
+          "inicioMs": 273660,
+          "fimMs": 274000,
+          "texto": "mensagem"
+        },
+        {
+          "inicioMs": 274040,
+          "fimMs": 274380,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 274420,
+          "fimMs": 274760,
+          "texto": "véspera,"
+        },
+        {
+          "inicioMs": 274800,
+          "fimMs": 275140,
+          "texto": "quando"
+        },
+        {
+          "inicioMs": 275180,
+          "fimMs": 275520,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 275560,
+          "fimMs": 275900,
+          "texto": "tempo."
+        },
+        {
+          "inicioMs": 275940,
+          "fimMs": 276280,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 276320,
+          "fimMs": 276660,
+          "texto": "queria"
+        },
+        {
+          "inicioMs": 276700,
+          "fimMs": 277040,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 277080,
+          "fimMs": 277420,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 277460,
+          "fimMs": 277800,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 277840,
+          "fimMs": 278180,
+          "texto": "mandasse"
+        },
+        {
+          "inicioMs": 278220,
+          "fimMs": 278560,
+          "texto": "sozinho,"
+        },
+        {
+          "inicioMs": 278600,
+          "fimMs": 278940,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 278980,
+          "fimMs": 279320,
+          "texto": "WhatsApp,"
+        },
+        {
+          "inicioMs": 279360,
+          "fimMs": 279700,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 279740,
+          "fimMs": 280080,
+          "texto": "dia"
+        },
+        {
+          "inicioMs": 280120,
+          "fimMs": 280460,
+          "texto": "anterior."
+        },
+        {
+          "inicioMs": 280500,
+          "fimMs": 280840,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 280880,
+          "fimMs": 281220,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 281260,
+          "fimMs": 281600,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 281640,
+          "fimMs": 281980,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 282020,
+          "fimMs": 282360,
+          "texto": "pudesse"
+        },
+        {
+          "inicioMs": 282400,
+          "fimMs": 282740,
+          "texto": "responder"
+        },
+        {
+          "inicioMs": 282780,
+          "fimMs": 283120,
+          "texto": "ali"
+        },
+        {
+          "inicioMs": 283160,
+          "fimMs": 283500,
+          "texto": "mesmo:"
+        },
+        {
+          "inicioMs": 283540,
+          "fimMs": 283880,
+          "texto": "confirmo"
+        },
+        {
+          "inicioMs": 283920,
+          "fimMs": 284260,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 284300,
+          "fimMs": 284640,
+          "texto": "cancelo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 285380,
+      "fimMs": 288000,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Dá pra fazer. Agora, convênio. Como funciona?",
+      "palavras": [
+        {
+          "inicioMs": 285380,
+          "fimMs": 285720,
+          "texto": "Dá"
+        },
+        {
+          "inicioMs": 285760,
+          "fimMs": 286100,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 286140,
+          "fimMs": 286480,
+          "texto": "fazer."
+        },
+        {
+          "inicioMs": 286520,
+          "fimMs": 286860,
+          "texto": "Agora,"
+        },
+        {
+          "inicioMs": 286900,
+          "fimMs": 287240,
+          "texto": "convênio."
+        },
+        {
+          "inicioMs": 287280,
+          "fimMs": 287620,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 287660,
+          "fimMs": 288000,
+          "texto": "funciona?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 288740,
+      "fimMs": 302760,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "O convênio autoriza um número de sessões, vem na guia. Por exemplo, dez sessões. O paciente de convênio só pode marcar se ainda tiver sessão autorizada. E eu queria que o sistema mostrasse quantas sessões ainda faltam.",
+      "palavras": [
+        {
+          "inicioMs": 288740,
+          "fimMs": 289080,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 289120,
+          "fimMs": 289460,
+          "texto": "convênio"
+        },
+        {
+          "inicioMs": 289500,
+          "fimMs": 289840,
+          "texto": "autoriza"
+        },
+        {
+          "inicioMs": 289880,
+          "fimMs": 290220,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 290260,
+          "fimMs": 290600,
+          "texto": "número"
+        },
+        {
+          "inicioMs": 290640,
+          "fimMs": 290980,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 291020,
+          "fimMs": 291360,
+          "texto": "sessões,"
+        },
+        {
+          "inicioMs": 291400,
+          "fimMs": 291740,
+          "texto": "vem"
+        },
+        {
+          "inicioMs": 291780,
+          "fimMs": 292120,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 292160,
+          "fimMs": 292500,
+          "texto": "guia."
+        },
+        {
+          "inicioMs": 292540,
+          "fimMs": 292880,
+          "texto": "Por"
+        },
+        {
+          "inicioMs": 292920,
+          "fimMs": 293260,
+          "texto": "exemplo,"
+        },
+        {
+          "inicioMs": 293300,
+          "fimMs": 293640,
+          "texto": "dez"
+        },
+        {
+          "inicioMs": 293680,
+          "fimMs": 294020,
+          "texto": "sessões."
+        },
+        {
+          "inicioMs": 294060,
+          "fimMs": 294400,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 294440,
+          "fimMs": 294780,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 294820,
+          "fimMs": 295160,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 295200,
+          "fimMs": 295540,
+          "texto": "convênio"
+        },
+        {
+          "inicioMs": 295580,
+          "fimMs": 295920,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 295960,
+          "fimMs": 296300,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 296340,
+          "fimMs": 296680,
+          "texto": "marcar"
+        },
+        {
+          "inicioMs": 296720,
+          "fimMs": 297060,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 297100,
+          "fimMs": 297440,
+          "texto": "ainda"
+        },
+        {
+          "inicioMs": 297480,
+          "fimMs": 297820,
+          "texto": "tiver"
+        },
+        {
+          "inicioMs": 297860,
+          "fimMs": 298200,
+          "texto": "sessão"
+        },
+        {
+          "inicioMs": 298240,
+          "fimMs": 298580,
+          "texto": "autorizada."
+        },
+        {
+          "inicioMs": 298620,
+          "fimMs": 298960,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 299000,
+          "fimMs": 299340,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 299380,
+          "fimMs": 299720,
+          "texto": "queria"
+        },
+        {
+          "inicioMs": 299760,
+          "fimMs": 300100,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 300140,
+          "fimMs": 300480,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 300520,
+          "fimMs": 300860,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 300900,
+          "fimMs": 301240,
+          "texto": "mostrasse"
+        },
+        {
+          "inicioMs": 301280,
+          "fimMs": 301620,
+          "texto": "quantas"
+        },
+        {
+          "inicioMs": 301660,
+          "fimMs": 302000,
+          "texto": "sessões"
+        },
+        {
+          "inicioMs": 302040,
+          "fimMs": 302380,
+          "texto": "ainda"
+        },
+        {
+          "inicioMs": 302420,
+          "fimMs": 302760,
+          "texto": "faltam."
+        }
+      ]
+    },
+    {
+      "inicioMs": 303500,
+      "fimMs": 309160,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E a guia, como entra no sistema? Vocês querem integrar com o sistema do convênio?",
+      "palavras": [
+        {
+          "inicioMs": 303500,
+          "fimMs": 303840,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 303880,
+          "fimMs": 304220,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 304260,
+          "fimMs": 304600,
+          "texto": "guia,"
+        },
+        {
+          "inicioMs": 304640,
+          "fimMs": 304980,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 305020,
+          "fimMs": 305360,
+          "texto": "entra"
+        },
+        {
+          "inicioMs": 305400,
+          "fimMs": 305740,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 305780,
+          "fimMs": 306120,
+          "texto": "sistema?"
+        },
+        {
+          "inicioMs": 306160,
+          "fimMs": 306500,
+          "texto": "Vocês"
+        },
+        {
+          "inicioMs": 306540,
+          "fimMs": 306880,
+          "texto": "querem"
+        },
+        {
+          "inicioMs": 306920,
+          "fimMs": 307260,
+          "texto": "integrar"
+        },
+        {
+          "inicioMs": 307300,
+          "fimMs": 307640,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 307680,
+          "fimMs": 308020,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 308060,
+          "fimMs": 308400,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 308440,
+          "fimMs": 308780,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 308820,
+          "fimMs": 309160,
+          "texto": "convênio?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 309900,
+      "fimMs": 317460,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não, não, isso nem pensar, cada convênio é um sistema diferente. A recepção digita a guia, como já faz hoje.",
+      "palavras": [
+        {
+          "inicioMs": 309900,
+          "fimMs": 310240,
+          "texto": "Não,"
+        },
+        {
+          "inicioMs": 310280,
+          "fimMs": 310620,
+          "texto": "não,"
+        },
+        {
+          "inicioMs": 310660,
+          "fimMs": 311000,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 311040,
+          "fimMs": 311380,
+          "texto": "nem"
+        },
+        {
+          "inicioMs": 311420,
+          "fimMs": 311760,
+          "texto": "pensar,"
+        },
+        {
+          "inicioMs": 311800,
+          "fimMs": 312140,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 312180,
+          "fimMs": 312520,
+          "texto": "convênio"
+        },
+        {
+          "inicioMs": 312560,
+          "fimMs": 312900,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 312940,
+          "fimMs": 313280,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 313320,
+          "fimMs": 313660,
+          "texto": "sistema"
+        },
+        {
+          "inicioMs": 313700,
+          "fimMs": 314040,
+          "texto": "diferente."
+        },
+        {
+          "inicioMs": 314080,
+          "fimMs": 314420,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 314460,
+          "fimMs": 314800,
+          "texto": "recepção"
+        },
+        {
+          "inicioMs": 314840,
+          "fimMs": 315180,
+          "texto": "digita"
+        },
+        {
+          "inicioMs": 315220,
+          "fimMs": 315560,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 315600,
+          "fimMs": 315940,
+          "texto": "guia,"
+        },
+        {
+          "inicioMs": 315980,
+          "fimMs": 316320,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 316360,
+          "fimMs": 316700,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 316740,
+          "fimMs": 317080,
+          "texto": "faz"
+        },
+        {
+          "inicioMs": 317120,
+          "fimMs": 317460,
+          "texto": "hoje."
+        }
+      ]
+    },
+    {
+      "inicioMs": 318200,
+      "fimMs": 323860,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E se a guia vencer e o paciente quiser continuar? Ele pode marcar como particular?",
+      "palavras": [
+        {
+          "inicioMs": 318200,
+          "fimMs": 318540,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 318580,
+          "fimMs": 318920,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 318960,
+          "fimMs": 319300,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 319340,
+          "fimMs": 319680,
+          "texto": "guia"
+        },
+        {
+          "inicioMs": 319720,
+          "fimMs": 320060,
+          "texto": "vencer"
+        },
+        {
+          "inicioMs": 320100,
+          "fimMs": 320440,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 320480,
+          "fimMs": 320820,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 320860,
+          "fimMs": 321200,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 321240,
+          "fimMs": 321580,
+          "texto": "quiser"
+        },
+        {
+          "inicioMs": 321620,
+          "fimMs": 321960,
+          "texto": "continuar?"
+        },
+        {
+          "inicioMs": 322000,
+          "fimMs": 322340,
+          "texto": "Ele"
+        },
+        {
+          "inicioMs": 322380,
+          "fimMs": 322720,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 322760,
+          "fimMs": 323100,
+          "texto": "marcar"
+        },
+        {
+          "inicioMs": 323140,
+          "fimMs": 323480,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 323520,
+          "fimMs": 323860,
+          "texto": "particular?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 324600,
+      "fimMs": 332160,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Hum. Boa pergunta. Às vezes sim, às vezes a pessoa prefere esperar a nova guia. Não sei te dizer agora.",
+      "palavras": [
+        {
+          "inicioMs": 324600,
+          "fimMs": 324940,
+          "texto": "Hum."
+        },
+        {
+          "inicioMs": 324980,
+          "fimMs": 325320,
+          "texto": "Boa"
+        },
+        {
+          "inicioMs": 325360,
+          "fimMs": 325700,
+          "texto": "pergunta."
+        },
+        {
+          "inicioMs": 325740,
+          "fimMs": 326080,
+          "texto": "Às"
+        },
+        {
+          "inicioMs": 326120,
+          "fimMs": 326460,
+          "texto": "vezes"
+        },
+        {
+          "inicioMs": 326500,
+          "fimMs": 326840,
+          "texto": "sim,"
+        },
+        {
+          "inicioMs": 326880,
+          "fimMs": 327220,
+          "texto": "às"
+        },
+        {
+          "inicioMs": 327260,
+          "fimMs": 327600,
+          "texto": "vezes"
+        },
+        {
+          "inicioMs": 327640,
+          "fimMs": 327980,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 328020,
+          "fimMs": 328360,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 328400,
+          "fimMs": 328740,
+          "texto": "prefere"
+        },
+        {
+          "inicioMs": 328780,
+          "fimMs": 329120,
+          "texto": "esperar"
+        },
+        {
+          "inicioMs": 329160,
+          "fimMs": 329500,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 329540,
+          "fimMs": 329880,
+          "texto": "nova"
+        },
+        {
+          "inicioMs": 329920,
+          "fimMs": 330260,
+          "texto": "guia."
+        },
+        {
+          "inicioMs": 330300,
+          "fimMs": 330640,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 330680,
+          "fimMs": 331020,
+          "texto": "sei"
+        },
+        {
+          "inicioMs": 331060,
+          "fimMs": 331400,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 331440,
+          "fimMs": 331780,
+          "texto": "dizer"
+        },
+        {
+          "inicioMs": 331820,
+          "fimMs": 332160,
+          "texto": "agora."
+        }
+      ]
+    },
+    {
+      "inicioMs": 332900,
+      "fimMs": 339320,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Fica em aberto então. Outra coisa: o fisioterapeuta tira férias, vai pra curso. Como bloqueia a agenda?",
+      "palavras": [
+        {
+          "inicioMs": 332900,
+          "fimMs": 333240,
+          "texto": "Fica"
+        },
+        {
+          "inicioMs": 333280,
+          "fimMs": 333620,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 333660,
+          "fimMs": 334000,
+          "texto": "aberto"
+        },
+        {
+          "inicioMs": 334040,
+          "fimMs": 334380,
+          "texto": "então."
+        },
+        {
+          "inicioMs": 334420,
+          "fimMs": 334760,
+          "texto": "Outra"
+        },
+        {
+          "inicioMs": 334800,
+          "fimMs": 335140,
+          "texto": "coisa:"
+        },
+        {
+          "inicioMs": 335180,
+          "fimMs": 335520,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 335560,
+          "fimMs": 335900,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 335940,
+          "fimMs": 336280,
+          "texto": "tira"
+        },
+        {
+          "inicioMs": 336320,
+          "fimMs": 336660,
+          "texto": "férias,"
+        },
+        {
+          "inicioMs": 336700,
+          "fimMs": 337040,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 337080,
+          "fimMs": 337420,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 337460,
+          "fimMs": 337800,
+          "texto": "curso."
+        },
+        {
+          "inicioMs": 337840,
+          "fimMs": 338180,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 338220,
+          "fimMs": 338560,
+          "texto": "bloqueia"
+        },
+        {
+          "inicioMs": 338600,
+          "fimMs": 338940,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 338980,
+          "fimMs": 339320,
+          "texto": "agenda?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 340060,
+      "fimMs": 346100,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "O próprio fisioterapeuta tem que poder bloquear os horários dele. Férias, curso, médico, o que for.",
+      "palavras": [
+        {
+          "inicioMs": 340060,
+          "fimMs": 340400,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 340440,
+          "fimMs": 340780,
+          "texto": "próprio"
+        },
+        {
+          "inicioMs": 340820,
+          "fimMs": 341160,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 341200,
+          "fimMs": 341540,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 341580,
+          "fimMs": 341920,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 341960,
+          "fimMs": 342300,
+          "texto": "poder"
+        },
+        {
+          "inicioMs": 342340,
+          "fimMs": 342680,
+          "texto": "bloquear"
+        },
+        {
+          "inicioMs": 342720,
+          "fimMs": 343060,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 343100,
+          "fimMs": 343440,
+          "texto": "horários"
+        },
+        {
+          "inicioMs": 343480,
+          "fimMs": 343820,
+          "texto": "dele."
+        },
+        {
+          "inicioMs": 343860,
+          "fimMs": 344200,
+          "texto": "Férias,"
+        },
+        {
+          "inicioMs": 344240,
+          "fimMs": 344580,
+          "texto": "curso,"
+        },
+        {
+          "inicioMs": 344620,
+          "fimMs": 344960,
+          "texto": "médico,"
+        },
+        {
+          "inicioMs": 345000,
+          "fimMs": 345340,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 345380,
+          "fimMs": 345720,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 345760,
+          "fimMs": 346100,
+          "texto": "for."
+        }
+      ]
+    },
+    {
+      "inicioMs": 346840,
+      "fimMs": 354020,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E ele pode mexer em mais coisa na agenda? Remarcar paciente, por exemplo? Ou isso é só a recepção?",
+      "palavras": [
+        {
+          "inicioMs": 346840,
+          "fimMs": 347180,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 347220,
+          "fimMs": 347560,
+          "texto": "ele"
+        },
+        {
+          "inicioMs": 347600,
+          "fimMs": 347940,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 347980,
+          "fimMs": 348320,
+          "texto": "mexer"
+        },
+        {
+          "inicioMs": 348360,
+          "fimMs": 348700,
+          "texto": "em"
+        },
+        {
+          "inicioMs": 348740,
+          "fimMs": 349080,
+          "texto": "mais"
+        },
+        {
+          "inicioMs": 349120,
+          "fimMs": 349460,
+          "texto": "coisa"
+        },
+        {
+          "inicioMs": 349500,
+          "fimMs": 349840,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 349880,
+          "fimMs": 350220,
+          "texto": "agenda?"
+        },
+        {
+          "inicioMs": 350260,
+          "fimMs": 350600,
+          "texto": "Remarcar"
+        },
+        {
+          "inicioMs": 350640,
+          "fimMs": 350980,
+          "texto": "paciente,"
+        },
+        {
+          "inicioMs": 351020,
+          "fimMs": 351360,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 351400,
+          "fimMs": 351740,
+          "texto": "exemplo?"
+        },
+        {
+          "inicioMs": 351780,
+          "fimMs": 352120,
+          "texto": "Ou"
+        },
+        {
+          "inicioMs": 352160,
+          "fimMs": 352500,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 352540,
+          "fimMs": 352880,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 352920,
+          "fimMs": 353260,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 353300,
+          "fimMs": 353640,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 353680,
+          "fimMs": 354020,
+          "texto": "recepção?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 354760,
+      "fimMs": 363080,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ah, aí não sei. A Carla vive remarcando paciente dela, e às vezes dá confusão com a Joana. Preciso conversar com eles.",
+      "palavras": [
+        {
+          "inicioMs": 354760,
+          "fimMs": 355100,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 355140,
+          "fimMs": 355480,
+          "texto": "aí"
+        },
+        {
+          "inicioMs": 355520,
+          "fimMs": 355860,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 355900,
+          "fimMs": 356240,
+          "texto": "sei."
+        },
+        {
+          "inicioMs": 356280,
+          "fimMs": 356620,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 356660,
+          "fimMs": 357000,
+          "texto": "Carla"
+        },
+        {
+          "inicioMs": 357040,
+          "fimMs": 357380,
+          "texto": "vive"
+        },
+        {
+          "inicioMs": 357420,
+          "fimMs": 357760,
+          "texto": "remarcando"
+        },
+        {
+          "inicioMs": 357800,
+          "fimMs": 358140,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 358180,
+          "fimMs": 358520,
+          "texto": "dela,"
+        },
+        {
+          "inicioMs": 358560,
+          "fimMs": 358900,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 358940,
+          "fimMs": 359280,
+          "texto": "às"
+        },
+        {
+          "inicioMs": 359320,
+          "fimMs": 359660,
+          "texto": "vezes"
+        },
+        {
+          "inicioMs": 359700,
+          "fimMs": 360040,
+          "texto": "dá"
+        },
+        {
+          "inicioMs": 360080,
+          "fimMs": 360420,
+          "texto": "confusão"
+        },
+        {
+          "inicioMs": 360460,
+          "fimMs": 360800,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 360840,
+          "fimMs": 361180,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 361220,
+          "fimMs": 361560,
+          "texto": "Joana."
+        },
+        {
+          "inicioMs": 361600,
+          "fimMs": 361940,
+          "texto": "Preciso"
+        },
+        {
+          "inicioMs": 361980,
+          "fimMs": 362320,
+          "texto": "conversar"
+        },
+        {
+          "inicioMs": 362360,
+          "fimMs": 362700,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 362740,
+          "fimMs": 363080,
+          "texto": "eles."
+        }
+      ]
+    },
+    {
+      "inicioMs": 363820,
+      "fimMs": 372140,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Ah, e a Joana precisa ver a agenda dos quatro no mesmo dia, numa tela só. Hoje ela tem quatro cadernos abertos.",
+      "palavras": [
+        {
+          "inicioMs": 363820,
+          "fimMs": 364160,
+          "texto": "Ah,"
+        },
+        {
+          "inicioMs": 364200,
+          "fimMs": 364540,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 364580,
+          "fimMs": 364920,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 364960,
+          "fimMs": 365300,
+          "texto": "Joana"
+        },
+        {
+          "inicioMs": 365340,
+          "fimMs": 365680,
+          "texto": "precisa"
+        },
+        {
+          "inicioMs": 365720,
+          "fimMs": 366060,
+          "texto": "ver"
+        },
+        {
+          "inicioMs": 366100,
+          "fimMs": 366440,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 366480,
+          "fimMs": 366820,
+          "texto": "agenda"
+        },
+        {
+          "inicioMs": 366860,
+          "fimMs": 367200,
+          "texto": "dos"
+        },
+        {
+          "inicioMs": 367240,
+          "fimMs": 367580,
+          "texto": "quatro"
+        },
+        {
+          "inicioMs": 367620,
+          "fimMs": 367960,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 368000,
+          "fimMs": 368340,
+          "texto": "mesmo"
+        },
+        {
+          "inicioMs": 368380,
+          "fimMs": 368720,
+          "texto": "dia,"
+        },
+        {
+          "inicioMs": 368760,
+          "fimMs": 369100,
+          "texto": "numa"
+        },
+        {
+          "inicioMs": 369140,
+          "fimMs": 369480,
+          "texto": "tela"
+        },
+        {
+          "inicioMs": 369520,
+          "fimMs": 369860,
+          "texto": "só."
+        },
+        {
+          "inicioMs": 369900,
+          "fimMs": 370240,
+          "texto": "Hoje"
+        },
+        {
+          "inicioMs": 370280,
+          "fimMs": 370620,
+          "texto": "ela"
+        },
+        {
+          "inicioMs": 370660,
+          "fimMs": 371000,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 371040,
+          "fimMs": 371380,
+          "texto": "quatro"
+        },
+        {
+          "inicioMs": 371420,
+          "fimMs": 371760,
+          "texto": "cadernos"
+        },
+        {
+          "inicioMs": 371800,
+          "fimMs": 372140,
+          "texto": "abertos."
+        }
+      ]
+    },
+    {
+      "inicioMs": 372880,
+      "fimMs": 378920,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Quatro cadernos! Tá, isso é fácil. E pagamento? Você quer que o paciente pague pelo link?",
+      "palavras": [
+        {
+          "inicioMs": 372880,
+          "fimMs": 373220,
+          "texto": "Quatro"
+        },
+        {
+          "inicioMs": 373260,
+          "fimMs": 373600,
+          "texto": "cadernos!"
+        },
+        {
+          "inicioMs": 373640,
+          "fimMs": 373980,
+          "texto": "Tá,"
+        },
+        {
+          "inicioMs": 374020,
+          "fimMs": 374360,
+          "texto": "isso"
+        },
+        {
+          "inicioMs": 374400,
+          "fimMs": 374740,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 374780,
+          "fimMs": 375120,
+          "texto": "fácil."
+        },
+        {
+          "inicioMs": 375160,
+          "fimMs": 375500,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 375540,
+          "fimMs": 375880,
+          "texto": "pagamento?"
+        },
+        {
+          "inicioMs": 375920,
+          "fimMs": 376260,
+          "texto": "Você"
+        },
+        {
+          "inicioMs": 376300,
+          "fimMs": 376640,
+          "texto": "quer"
+        },
+        {
+          "inicioMs": 376680,
+          "fimMs": 377020,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 377060,
+          "fimMs": 377400,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 377440,
+          "fimMs": 377780,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 377820,
+          "fimMs": 378160,
+          "texto": "pague"
+        },
+        {
+          "inicioMs": 378200,
+          "fimMs": 378540,
+          "texto": "pelo"
+        },
+        {
+          "inicioMs": 378580,
+          "fimMs": 378920,
+          "texto": "link?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 379660,
+      "fimMs": 387980,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Pensei nisso, mas não. O pagamento continua na recepção, no cartão ou no Pix, como é hoje. Não quero mexer nisso agora.",
+      "palavras": [
+        {
+          "inicioMs": 379660,
+          "fimMs": 380000,
+          "texto": "Pensei"
+        },
+        {
+          "inicioMs": 380040,
+          "fimMs": 380380,
+          "texto": "nisso,"
+        },
+        {
+          "inicioMs": 380420,
+          "fimMs": 380760,
+          "texto": "mas"
+        },
+        {
+          "inicioMs": 380800,
+          "fimMs": 381140,
+          "texto": "não."
+        },
+        {
+          "inicioMs": 381180,
+          "fimMs": 381520,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 381560,
+          "fimMs": 381900,
+          "texto": "pagamento"
+        },
+        {
+          "inicioMs": 381940,
+          "fimMs": 382280,
+          "texto": "continua"
+        },
+        {
+          "inicioMs": 382320,
+          "fimMs": 382660,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 382700,
+          "fimMs": 383040,
+          "texto": "recepção,"
+        },
+        {
+          "inicioMs": 383080,
+          "fimMs": 383420,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 383460,
+          "fimMs": 383800,
+          "texto": "cartão"
+        },
+        {
+          "inicioMs": 383840,
+          "fimMs": 384180,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 384220,
+          "fimMs": 384560,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 384600,
+          "fimMs": 384940,
+          "texto": "Pix,"
+        },
+        {
+          "inicioMs": 384980,
+          "fimMs": 385320,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 385360,
+          "fimMs": 385700,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 385740,
+          "fimMs": 386080,
+          "texto": "hoje."
+        },
+        {
+          "inicioMs": 386120,
+          "fimMs": 386460,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 386500,
+          "fimMs": 386840,
+          "texto": "quero"
+        },
+        {
+          "inicioMs": 386880,
+          "fimMs": 387220,
+          "texto": "mexer"
+        },
+        {
+          "inicioMs": 387260,
+          "fimMs": 387600,
+          "texto": "nisso"
+        },
+        {
+          "inicioMs": 387640,
+          "fimMs": 387980,
+          "texto": "agora."
+        }
+      ]
+    },
+    {
+      "inicioMs": 388720,
+      "fimMs": 390960,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tá. E prontuário, ficha do paciente?",
+      "palavras": [
+        {
+          "inicioMs": 388720,
+          "fimMs": 389060,
+          "texto": "Tá."
+        },
+        {
+          "inicioMs": 389100,
+          "fimMs": 389440,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 389480,
+          "fimMs": 389820,
+          "texto": "prontuário,"
+        },
+        {
+          "inicioMs": 389860,
+          "fimMs": 390200,
+          "texto": "ficha"
+        },
+        {
+          "inicioMs": 390240,
+          "fimMs": 390580,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 390620,
+          "fimMs": 390960,
+          "texto": "paciente?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 391700,
+      "fimMs": 395080,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Prontuário a gente já tem outro sistema, não precisa.",
+      "palavras": [
+        {
+          "inicioMs": 391700,
+          "fimMs": 392040,
+          "texto": "Prontuário"
+        },
+        {
+          "inicioMs": 392080,
+          "fimMs": 392420,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 392460,
+          "fimMs": 392800,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 392840,
+          "fimMs": 393180,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 393220,
+          "fimMs": 393560,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 393600,
+          "fimMs": 393940,
+          "texto": "outro"
+        },
+        {
+          "inicioMs": 393980,
+          "fimMs": 394320,
+          "texto": "sistema,"
+        },
+        {
+          "inicioMs": 394360,
+          "fimMs": 394700,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 394740,
+          "fimMs": 395080,
+          "texto": "precisa."
+        }
+      ]
+    },
+    {
+      "inicioMs": 395820,
+      "fimMs": 411360,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Ótimo. Então deixa eu resumir: link no celular, paciente só escolhe horário do fisioterapeuta dele, avaliação fica com a recepção, cancelamento com vinte e quatro horas, lembrete no WhatsApp, controle das sessões do convênio e o fisioterapeuta bloqueia a própria agenda.",
+      "palavras": [
+        {
+          "inicioMs": 395820,
+          "fimMs": 396160,
+          "texto": "Ótimo."
+        },
+        {
+          "inicioMs": 396200,
+          "fimMs": 396540,
+          "texto": "Então"
+        },
+        {
+          "inicioMs": 396580,
+          "fimMs": 396920,
+          "texto": "deixa"
+        },
+        {
+          "inicioMs": 396960,
+          "fimMs": 397300,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 397340,
+          "fimMs": 397680,
+          "texto": "resumir:"
+        },
+        {
+          "inicioMs": 397720,
+          "fimMs": 398060,
+          "texto": "link"
+        },
+        {
+          "inicioMs": 398100,
+          "fimMs": 398440,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 398480,
+          "fimMs": 398820,
+          "texto": "celular,"
+        },
+        {
+          "inicioMs": 398860,
+          "fimMs": 399200,
+          "texto": "paciente"
+        },
+        {
+          "inicioMs": 399240,
+          "fimMs": 399580,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 399620,
+          "fimMs": 399960,
+          "texto": "escolhe"
+        },
+        {
+          "inicioMs": 400000,
+          "fimMs": 400340,
+          "texto": "horário"
+        },
+        {
+          "inicioMs": 400380,
+          "fimMs": 400720,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 400760,
+          "fimMs": 401100,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 401140,
+          "fimMs": 401480,
+          "texto": "dele,"
+        },
+        {
+          "inicioMs": 401520,
+          "fimMs": 401860,
+          "texto": "avaliação"
+        },
+        {
+          "inicioMs": 401900,
+          "fimMs": 402240,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 402280,
+          "fimMs": 402620,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 402660,
+          "fimMs": 403000,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 403040,
+          "fimMs": 403380,
+          "texto": "recepção,"
+        },
+        {
+          "inicioMs": 403420,
+          "fimMs": 403760,
+          "texto": "cancelamento"
+        },
+        {
+          "inicioMs": 403800,
+          "fimMs": 404140,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 404180,
+          "fimMs": 404520,
+          "texto": "vinte"
+        },
+        {
+          "inicioMs": 404560,
+          "fimMs": 404900,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 404940,
+          "fimMs": 405280,
+          "texto": "quatro"
+        },
+        {
+          "inicioMs": 405320,
+          "fimMs": 405660,
+          "texto": "horas,"
+        },
+        {
+          "inicioMs": 405700,
+          "fimMs": 406040,
+          "texto": "lembrete"
+        },
+        {
+          "inicioMs": 406080,
+          "fimMs": 406420,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 406460,
+          "fimMs": 406800,
+          "texto": "WhatsApp,"
+        },
+        {
+          "inicioMs": 406840,
+          "fimMs": 407180,
+          "texto": "controle"
+        },
+        {
+          "inicioMs": 407220,
+          "fimMs": 407560,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 407600,
+          "fimMs": 407940,
+          "texto": "sessões"
+        },
+        {
+          "inicioMs": 407980,
+          "fimMs": 408320,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 408360,
+          "fimMs": 408700,
+          "texto": "convênio"
+        },
+        {
+          "inicioMs": 408740,
+          "fimMs": 409080,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 409120,
+          "fimMs": 409460,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 409500,
+          "fimMs": 409840,
+          "texto": "fisioterapeuta"
+        },
+        {
+          "inicioMs": 409880,
+          "fimMs": 410220,
+          "texto": "bloqueia"
+        },
+        {
+          "inicioMs": 410260,
+          "fimMs": 410600,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 410640,
+          "fimMs": 410980,
+          "texto": "própria"
+        },
+        {
+          "inicioMs": 411020,
+          "fimMs": 411360,
+          "texto": "agenda."
+        }
+      ]
+    },
+    {
+      "inicioMs": 412100,
+      "fimMs": 413200,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Isso. É isso.",
+      "palavras": [
+        {
+          "inicioMs": 412100,
+          "fimMs": 412440,
+          "texto": "Isso."
+        },
+        {
+          "inicioMs": 412480,
+          "fimMs": 412820,
+          "texto": "É"
+        },
+        {
+          "inicioMs": 412860,
+          "fimMs": 413200,
+          "texto": "isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 413940,
+      "fimMs": 422260,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Pra eu fechar as regras do convênio, você me manda a lista dos convênios que vocês atendem e como funciona cada um?",
+      "palavras": [
+        {
+          "inicioMs": 413940,
+          "fimMs": 414280,
+          "texto": "Pra"
+        },
+        {
+          "inicioMs": 414320,
+          "fimMs": 414660,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 414700,
+          "fimMs": 415040,
+          "texto": "fechar"
+        },
+        {
+          "inicioMs": 415080,
+          "fimMs": 415420,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 415460,
+          "fimMs": 415800,
+          "texto": "regras"
+        },
+        {
+          "inicioMs": 415840,
+          "fimMs": 416180,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 416220,
+          "fimMs": 416560,
+          "texto": "convênio,"
+        },
+        {
+          "inicioMs": 416600,
+          "fimMs": 416940,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 416980,
+          "fimMs": 417320,
+          "texto": "me"
+        },
+        {
+          "inicioMs": 417360,
+          "fimMs": 417700,
+          "texto": "manda"
+        },
+        {
+          "inicioMs": 417740,
+          "fimMs": 418080,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 418120,
+          "fimMs": 418460,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 418500,
+          "fimMs": 418840,
+          "texto": "dos"
+        },
+        {
+          "inicioMs": 418880,
+          "fimMs": 419220,
+          "texto": "convênios"
+        },
+        {
+          "inicioMs": 419260,
+          "fimMs": 419600,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 419640,
+          "fimMs": 419980,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 420020,
+          "fimMs": 420360,
+          "texto": "atendem"
+        },
+        {
+          "inicioMs": 420400,
+          "fimMs": 420740,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 420780,
+          "fimMs": 421120,
+          "texto": "como"
+        },
+        {
+          "inicioMs": 421160,
+          "fimMs": 421500,
+          "texto": "funciona"
+        },
+        {
+          "inicioMs": 421540,
+          "fimMs": 421880,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 421920,
+          "fimMs": 422260,
+          "texto": "um?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 423000,
+      "fimMs": 428660,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Mando. Até sexta te mando a lista dos convênios e as regras de cada um.",
+      "palavras": [
+        {
+          "inicioMs": 423000,
+          "fimMs": 423340,
+          "texto": "Mando."
+        },
+        {
+          "inicioMs": 423380,
+          "fimMs": 423720,
+          "texto": "Até"
+        },
+        {
+          "inicioMs": 423760,
+          "fimMs": 424100,
+          "texto": "sexta"
+        },
+        {
+          "inicioMs": 424140,
+          "fimMs": 424480,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 424520,
+          "fimMs": 424860,
+          "texto": "mando"
+        },
+        {
+          "inicioMs": 424900,
+          "fimMs": 425240,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 425280,
+          "fimMs": 425620,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 425660,
+          "fimMs": 426000,
+          "texto": "dos"
+        },
+        {
+          "inicioMs": 426040,
+          "fimMs": 426380,
+          "texto": "convênios"
+        },
+        {
+          "inicioMs": 426420,
+          "fimMs": 426760,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 426800,
+          "fimMs": 427140,
+          "texto": "as"
+        },
+        {
+          "inicioMs": 427180,
+          "fimMs": 427520,
+          "texto": "regras"
+        },
+        {
+          "inicioMs": 427560,
+          "fimMs": 427900,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 427940,
+          "fimMs": 428280,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 428320,
+          "fimMs": 428660,
+          "texto": "um."
+        }
+      ]
+    },
+    {
+      "inicioMs": 429400,
+      "fimMs": 436200,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E eu te mando um protótipo das telas na semana que vem, pra você ver se é isso.",
+      "palavras": [
+        {
+          "inicioMs": 429400,
+          "fimMs": 429740,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 429780,
+          "fimMs": 430120,
+          "texto": "eu"
+        },
+        {
+          "inicioMs": 430160,
+          "fimMs": 430500,
+          "texto": "te"
+        },
+        {
+          "inicioMs": 430540,
+          "fimMs": 430880,
+          "texto": "mando"
+        },
+        {
+          "inicioMs": 430920,
+          "fimMs": 431260,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 431300,
+          "fimMs": 431640,
+          "texto": "protótipo"
+        },
+        {
+          "inicioMs": 431680,
+          "fimMs": 432020,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 432060,
+          "fimMs": 432400,
+          "texto": "telas"
+        },
+        {
+          "inicioMs": 432440,
+          "fimMs": 432780,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 432820,
+          "fimMs": 433160,
+          "texto": "semana"
+        },
+        {
+          "inicioMs": 433200,
+          "fimMs": 433540,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 433580,
+          "fimMs": 433920,
+          "texto": "vem,"
+        },
+        {
+          "inicioMs": 433960,
+          "fimMs": 434300,
+          "texto": "pra"
+        },
+        {
+          "inicioMs": 434340,
+          "fimMs": 434680,
+          "texto": "você"
+        },
+        {
+          "inicioMs": 434720,
+          "fimMs": 435060,
+          "texto": "ver"
+        },
+        {
+          "inicioMs": 435100,
+          "fimMs": 435440,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 435480,
+          "fimMs": 435820,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 435860,
+          "fimMs": 436200,
+          "texto": "isso."
+        }
+      ]
+    },
+    {
+      "inicioMs": 436940,
+      "fimMs": 438040,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Perfeito. Obrigada, Rafael!",
+      "palavras": [
+        {
+          "inicioMs": 436940,
+          "fimMs": 437280,
+          "texto": "Perfeito."
+        },
+        {
+          "inicioMs": 437320,
+          "fimMs": 437660,
+          "texto": "Obrigada,"
+        },
+        {
+          "inicioMs": 437700,
+          "fimMs": 438040,
+          "texto": "Rafael!"
+        }
+      ]
+    },
+    {
+      "inicioMs": 438780,
+      "fimMs": 440640,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Eu que agradeço. Até mais!",
+      "palavras": [
+        {
+          "inicioMs": 438780,
+          "fimMs": 439120,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 439160,
+          "fimMs": 439500,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 439540,
+          "fimMs": 439880,
+          "texto": "agradeço."
+        },
+        {
+          "inicioMs": 439920,
+          "fimMs": 440260,
+          "texto": "Até"
+        },
+        {
+          "inicioMs": 440300,
+          "fimMs": 440640,
+          "texto": "mais!"
+        }
+      ]
+    }
+  ]
+}

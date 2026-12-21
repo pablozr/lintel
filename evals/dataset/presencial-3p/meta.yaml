@@ -9,3 +9,5 @@ participantes:
   - { nome: Patrícia, trilha: mic, papel: gerente financeira }
   - { nome: Diego, trilha: mic, papel: "analista de TI, cuida do ERP" }
 speakers: { mic: 4 }
+# A transcricao-ref.json saiu do roteiro, com tempos estimados, até a reunião ser gravada.
+transcricao: roteiro

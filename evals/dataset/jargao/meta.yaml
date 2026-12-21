@@ -8,3 +8,5 @@ participantes:
   - { nome: Luciana, trilha: sistema, papel: coordenadora fiscal da Metalúrgica Fortaleza }
   - { nome: Thiago, trilha: sistema, papel: desenvolvedor do ERP }
 speakers: { sistema: 2 }
+# A transcricao-ref.json saiu do roteiro, com tempos estimados, até a reunião ser gravada.
+transcricao: roteiro
