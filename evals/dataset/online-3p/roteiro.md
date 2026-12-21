@@ -1,4 +1,4 @@
-# r1: coletas e distribuição do Instituto Mesa Farta
+# online-3p: coletas e distribuição do Instituto Mesa Farta
 
 Reunião pelo Meet, 3 pessoas, de 10 a 15 min.
 

@@ -7,6 +7,7 @@ As reuniões do eval (ADR-0014). Os casos, as métricas e como rodar estão em `
 | `online-2p` | Clínica Movimento: agendamento online. Rafael e Marina pelo Teams | transcrição do roteiro |
 | `presencial-3p` | Distribuidora Serra Azul: app de pedidos dos vendedores. Quatro pessoas numa sala, um microfone | transcrição do roteiro |
 | `jargao` | Metalúrgica Fortaleza: entrada de NF-e de fornecedor. Rafael, Luciana e Thiago pelo Teams | transcrição do roteiro |
+| `online-3p` | Instituto Mesa Farta: coletas e distribuição de um banco de alimentos. Otávio, Heloísa e Wagner pelo Meet. Veio da reserva | transcrição do roteiro |
 | `online-sem-fone` | Os primeiros 5 a 10 min do roteiro do `online-2p`, sem fone | a gravar |
 
 As demandas são inventadas, mas no tamanho e no tom de uma reunião de levantamento de verdade, com interrupções e mudanças de ideia.

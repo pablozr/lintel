@@ -1,4 +1,4 @@
-# Gabarito do r1, escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
+# Gabarito do online-3p (veio da reserva, onde era o r1), escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
 # `fala` aponta para a fala do roteiro. `fonte` é o tempo dessa fala na transcricao-ref.json:
 # preencha depois de gravar e corrigir a transcrição (evals/dataset/README.md).
 

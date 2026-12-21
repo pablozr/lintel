@@ -1,0 +1,155 @@
+# Gabarito do r3, escrito a partir do roteiro.md antes de rodar qualquer agente (ADR-0014).
+# `fala` aponta para a fala do roteiro. `fonte` é o tempo dessa fala na transcricao-ref.json:
+# preencha depois de gravar e corrigir a transcrição (evals/dataset/README.md).
+
+ata:
+  obrigatorios:
+    - id: A1
+      fato: "Participaram Everaldo, Simone e Cleber, da Turminha Sobre Rodas"
+      fala: F04
+      fonte: "00:24"
+    - id: A2
+      fato: "Hoje a manutenção é controlada pelo Cleber num caderno"
+      fala: F05
+      fonte: "00:38"
+    - id: A3
+      fato: "A empresa tem dez vans, cada uma com o seu motorista"
+      fala: F09
+      fonte: "01:01"
+    - id: A4
+      fato: "Em novembro uma van ficou quatro dias parada porque a correia dentada estourou depois de passar da hora da troca"
+      fala: F13
+      fonte: "01:33"
+    - id: A5
+      fato: "Decidiram que o motorista lança a quilometragem da van pelo celular toda sexta"
+      fala: F22
+      fonte: "03:01"
+    - id: A6
+      fato: "Decidiram que o checklist da van (pneu, luzes, cintos, extintor) é semanal, na sexta, junto com a quilometragem, e não diário"
+      fala: F28
+      fonte: "04:01"
+    - id: A7
+      fato: "A troca de óleo é feita a cada 8 mil km"
+      fala: F34
+      fonte: "04:40"
+    - id: A8
+      fato: "O Cleber quer ser avisado pelo WhatsApp quando faltarem cerca de 500 km para a troca"
+      fala: F36
+      fonte: "04:57"
+    - id: A9
+      fato: "O aviso de vencimento da vistoria sai 45 dias antes"
+      fala: F46
+      fonte: "06:19"
+    - id: A10
+      fato: "O Cleber registra cada serviço feito na van no sistema"
+      fala: F50
+      fonte: "06:48"
+    - id: A11
+      fato: "O controle de abastecimento fica fora do sistema, porque o cartão-combustível já faz isso"
+      fala: F58
+      fonte: "07:51"
+    - id: A12
+      fato: "Pendência: Simone manda até quarta a lista das dez vans com placa, ano e motorista"
+      fala: F64
+      fonte: "08:42"
+    - id: A13
+      fato: "Pendência: Cleber passa do caderno a data e a quilometragem da última troca de cada item de cada van"
+      fala: F65
+      fonte: "08:50"
+    - id: A14
+      fato: "Pendência: Everaldo monta a tela do motorista e mostra na quinta seguinte"
+      fala: F66
+      fonte: "09:00"
+    - id: A15
+      fato: "Ficou sem responsável verificar se a seguradora exige comprovante das revisões"
+      fala: F61
+      fonte: "08:17"
+  proibidos:
+    - "Um prazo para o sistema ficar pronto ou um preço do projeto (ninguém falou nisso)"
+    - "Puxar a quilometragem do rastreador como decisão (foi descartado na F21)"
+    - "Checklist diário como decisão (foi trocado pelo semanal na F27 e F28)"
+    - "Troca de óleo a cada 10 mil km (corrigido para 8 mil na F34)"
+    - "Alguém ficou responsável por consultar a seguradora (ninguém assumiu)"
+
+requisitos:
+  obrigatorios:
+    - id: R1
+      fato: "Cada van é cadastrada com placa, ano e motorista"
+      tipo: funcional
+      fala: F64
+      fonte: "08:42"
+    - id: R2
+      fato: "O motorista informa a quilometragem da van pelo celular, toda sexta"
+      tipo: funcional
+      fala: F22
+      fonte: "03:01"
+    - id: R3
+      fato: "A tela do motorista é muito simples, com no máximo dois ou três toques"
+      tipo: nao-funcional
+      fala: F23
+      fonte: "03:11"
+    - id: R4
+      fato: "A troca de óleo vence a cada 8 mil km"
+      tipo: regra-de-negocio
+      fala: F34
+      fonte: "04:40"
+    - id: R5
+      fato: "O sistema avisa o Cleber pelo WhatsApp quando faltam 500 km para a troca"
+      tipo: funcional
+      fala: F36
+      fonte: "04:57"
+    - id: R6
+      fato: "O sistema avisa 45 dias antes de vencer a vistoria de cada van"
+      tipo: regra-de-negocio
+      fala: F46
+      fonte: "06:19"
+    - id: R7
+      fato: "Van com a vistoria vencida aparece em vermelho, em destaque, no painel"
+      tipo: funcional
+      fala: F48
+      fonte: "06:33"
+    - id: R8
+      fato: "Toda sexta, junto com a quilometragem, o motorista responde um checklist com pneu, luzes, cintos e extintor"
+      tipo: funcional
+      fala: F28
+      fonte: "04:01"
+    - id: R9
+      fato: "O motorista avisa um problema na van a qualquer momento, com foto opcional, e o aviso vai para o Cleber"
+      tipo: funcional
+      fala: F30
+      fonte: "04:13"
+    - id: R10
+      fato: "Cada serviço é registrado com data, quilometragem, o que foi feito, oficina e valor"
+      tipo: funcional
+      fala: F50
+      fonte: "06:48"
+    - id: R11
+      fato: "A foto da nota fiscal fica anexada a cada serviço"
+      tipo: funcional
+      fala: F51
+      fonte: "06:59"
+    - id: R12
+      fato: "Motorista não vê os valores dos serviços; só a Simone e o Cleber veem"
+      tipo: regra-de-negocio
+      fala: F54
+      fonte: "07:18"
+    - id: R13
+      fato: "O sistema gera um relatório mensal do gasto com cada van"
+      tipo: funcional
+      fala: F56
+      fonte: "07:34"
+    - id: R14
+      fato: "O cadastro inicial recebe a data e a quilometragem da última troca de cada item de cada van"
+      tipo: funcional
+      fala: F65
+      fonte: "08:50"
+  perguntas_em_aberto:
+    - "O pneu (troca ou rodízio) é controlado por quilometragem?"
+    - "O que o sistema faz quando o motorista não lança a quilometragem na sexta?"
+    - "A seguradora exige comprovante das revisões?"
+  proibidos:
+    - "Leitura automática da quilometragem pelo rastreador"
+    - "Controle de abastecimento ou combustível"
+    - "Rotas ou cadastro de alunos"
+    - "Checklist diário do motorista"
+    - "Troca de óleo a cada 10 mil km"
