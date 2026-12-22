@@ -56,7 +56,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       <button class="busca" data-testid="open-palette" title="Buscar (Ctrl K)" (click)="ws.paletteOpen.set(true)">
         <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
         @if (!collapsed()) {
-          Buscar<kbd>Ctrl K</kbd>
+          <span>Buscar</span><kbd>Ctrl K</kbd>
         }
       </button>
       @if (collapsed()) {
@@ -105,6 +105,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
         <button
           class="btn btn-ghost"
           [class.icone]="collapsed()"
+          [class.aqui]="ws.view().kind === 'configuracoes'"
           title="Configurações"
           data-testid="open-settings"
           (click)="ws.show({ kind: 'configuracoes' })"
@@ -132,11 +133,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       flex-direction: column;
       width: 244px;
       flex: none;
-      background:
-        radial-gradient(140% 50% at 0% 0%, var(--wash-a), transparent 70%),
-        radial-gradient(120% 40% at 0% 100%, var(--wash-b), transparent 70%),
-        var(--sidebar);
-      border-right: 1px solid var(--hair);
+      background: var(--sidebar);
       transition: width var(--motion-base) var(--motion-easing);
     }
     :host(.recolhida) {
@@ -180,14 +177,6 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       font: 600 13px/18px var(--font-sans);
       letter-spacing: -0.025em;
     }
-    .espaco {
-      flex: 1;
-    }
-    .icone {
-      width: 28px;
-      justify-content: center;
-      padding: 0;
-    }
     /* Recolhida: Início e Novo projeto viram ícones na coluna, com a busca no meio. */
     .solto {
       align-self: center;
@@ -213,21 +202,26 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       height: 30px;
       padding: 0 var(--space-2);
       margin-bottom: var(--space-3);
-      border: 1px solid var(--hair);
-      border-radius: 7px;
-      background: transparent;
+      border: 0;
+      border-radius: var(--radius-md);
+      --text-subtle: var(--text-muted);
+      background: var(--hover);
       color: var(--text-subtle);
-      font: var(--font-caption);
+      font: var(--font-ui);
       cursor: pointer;
       white-space: nowrap;
     }
     :host(.recolhida) .busca {
+      align-self: center;
+      width: 36px;
+      height: 32px;
       justify-content: center;
+      background: transparent;
       padding: 0;
     }
     .busca:hover {
-      color: var(--text-muted);
-      background: var(--hover);
+      color: var(--text);
+      background: var(--selected);
     }
     .busca .icon {
       width: 14px;
@@ -258,10 +252,10 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       align-items: center;
       gap: var(--space-2);
       flex: none;
-      height: 32px;
+      height: 30px;
       padding: 0 var(--space-2) 0 10px;
       border: 0;
-      border-radius: 7px;
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
@@ -279,35 +273,40 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       box-shadow: none;
     }
     .inicial {
+      position: relative;
       width: 28px;
       height: 28px;
       display: grid;
       place-items: center;
-      border-radius: 7px;
-      background: var(--hair);
+      border-radius: var(--radius-md);
+      background: var(--hover);
       font: 600 12px/1 var(--font-sans);
       color: var(--text-muted);
     }
     .ativo .inicial {
-      background: var(--surface);
+      background: var(--selected);
       color: var(--text);
-      box-shadow:
-        0 0 0 1px var(--border),
-        0 1px 2px rgb(0 0 0 / 0.06);
     }
-    .inicial.atual {
-      box-shadow: inset 0 -2px 0 var(--accent);
-    }
-    .ativo .inicial.atual {
-      box-shadow:
-        0 0 0 1px var(--border),
-        inset 0 -2px 0 var(--accent);
+    /* Recolhida, quem espera você continua visível: o ponto no canto da inicial. */
+    .inicial.esperando::after {
+      content: '';
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 7px;
+      height: 7px;
+      border: 2px solid var(--sidebar);
+      border-radius: 50%;
+      background: var(--warning);
+      box-sizing: content-box;
     }
     .projeto:hover {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
     }
     .projeto.ativo {
-      background: var(--hover);
+      --text-subtle: var(--text-muted);
+      background: var(--selected);
       color: var(--text);
     }
     .projeto.ativo em {
@@ -350,6 +349,10 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
     .vazio {
       margin: 0;
       padding: var(--space-2);
+    }
+    .rodape .aqui {
+      background: var(--selected);
+      color: var(--text);
     }
     .rodape {
       display: flex;

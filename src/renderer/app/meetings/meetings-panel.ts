@@ -10,10 +10,10 @@ import { icons } from '../core/icons';
 import { clock, meter, Recorder } from './recorder';
 import { MeetingNav } from './meeting-nav';
 
-const MODES: { id: MeetingMode; label: string }[] = [
-  { id: 'online', label: 'Online' },
-  { id: 'presencial', label: 'Presencial' },
-  { id: 'hibrida', label: 'Híbrida' },
+const MODES: { id: MeetingMode; label: string; hint: string }[] = [
+  { id: 'online', label: 'Online', hint: 'Você no microfone, os outros pelo som do computador' },
+  { id: 'presencial', label: 'Presencial', hint: 'Todos na mesma sala, só o microfone' },
+  { id: 'hibrida', label: 'Híbrida', hint: 'Gente na sala e gente na chamada' },
 ];
 
 /** Enquanto alguma transcrição anda, a lista é relida para mostrar o progresso. */
@@ -25,9 +25,9 @@ const POLL_MS = 2_000;
   selector: 'app-meetings-panel',
   template: `
     <section class="painel">
-      @if (state() === 'fechado') {
+      @if (state() === 'fechado' && meetings().length) {
         <div class="topo">
-          <p class="label">Reuniões · {{ meetings().length }}</p>
+          <h2>Reuniões <span>{{ meetings().length }}</span></h2>
           <button class="btn" data-testid="new-recording" (click)="prepare()">
             <svg class="rec" viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
             Nova gravação
@@ -37,12 +37,12 @@ const POLL_MS = 2_000;
 
       @if (state() === 'preparando' || state() === 'pronto') {
         <div class="cartao" data-testid="rec-setup">
-          <div class="segmentado" role="radiogroup" aria-label="Modo">
+          <h2>Nova gravação</h2>
+          <div class="seg" role="radiogroup" aria-label="Modo">
             @for (m of modes; track m.id) {
               <button
                 role="radio"
                 [attr.aria-checked]="mode() === m.id"
-                [class.ativo]="mode() === m.id"
                 [attr.data-testid]="'rec-mode-' + m.id"
                 (click)="setMode(m.id)"
               >
@@ -50,6 +50,7 @@ const POLL_MS = 2_000;
               </button>
             }
           </div>
+          <p class="caption dica">{{ modeHint() }}</p>
 
           <label class="campo">
             <span class="caption">Microfone</span>
@@ -89,8 +90,8 @@ const POLL_MS = 2_000;
           </div>
 
           <div class="acoes">
-            <button class="btn" (click)="cancel()">Cancelar</button>
-            <button class="btn" data-testid="rec-start" [disabled]="state() !== 'pronto'" (click)="start()">
+            <button class="btn btn-ghost" (click)="cancel()">Cancelar</button>
+            <button class="btn gravar" data-testid="rec-start" [disabled]="state() !== 'pronto'" (click)="start()">
               <span class="ponto-rec"></span>
               Gravar
             </button>
@@ -102,19 +103,29 @@ const POLL_MS = 2_000;
         <p class="caption">Há uma gravação em curso em outro projeto. Pare aquela antes de gravar aqui.</p>
       } @else if (state() === 'gravando' || state() === 'parando') {
         <div class="cartao" data-testid="rec-live">
-          <div class="topo">
-            <span class="ponto-rec"></span>
-            <span class="timer mono" data-testid="rec-timer">{{ clock(rec.elapsed()) }}</span>
-            <div class="medidores linha">
-              <span class="barra"><span [style.width.%]="micLevel()"></span></span>
-              @if (mode() !== 'presencial') {
-                <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
+          <div class="palco">
+            <span class="timer" data-testid="rec-timer">{{ clock(rec.elapsed()) }}</span>
+            <span class="onda" aria-hidden="true">
+              @for (bar of rec.wave(); track $index) {
+                <i [style.height.%]="8 + bar * 0.92"></i>
               }
-            </div>
+            </span>
             <button class="btn" data-testid="rec-stop" [disabled]="state() === 'parando'" (click)="stop()">
               <svg viewBox="0 0 24 24"><path [attr.d]="icons.stop" /></svg>
               {{ state() === 'parando' ? 'Parando…' : 'Parar' }}
             </button>
+          </div>
+          <div class="medidores">
+            <div class="medidor">
+              <span class="caption">Microfone</span>
+              <span class="barra"><span [style.width.%]="micLevel()"></span></span>
+            </div>
+            @if (mode() !== 'presencial') {
+              <div class="medidor">
+                <span class="caption">Sistema</span>
+                <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
+              </div>
+            }
           </div>
           <input
             class="input"
@@ -129,18 +140,20 @@ const POLL_MS = 2_000;
             </p>
           }
           @for (note of rec.notes(); track $index) {
-            <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span> {{ note.text }}</p>
+            <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span><span>{{ note.text }}</span></p>
           }
           @if (draft().length) {
             <div class="rascunho" data-testid="rec-draft">
-              <span class="caption">Rascunho ao vivo · a transcrição final sai ao parar</span>
+              <span class="caption">Rascunho ao vivo: a transcrição final sai ao parar</span>
               @for (line of draft(); track line.at + (line.track ?? '')) {
                 <p class="fala">
                   <span class="mono tempo">{{ clock(line.at) }}</span>
-                  @if (line.track) {
-                    <span class="falante">{{ line.track === 'mic' ? 'Você' : 'Outros' }}</span>
-                  }
-                  {{ line.text }}
+                  <span>
+                    @if (line.track) {
+                      <span class="falante">{{ line.track === 'mic' ? 'Você' : 'Outros' }}</span>
+                    }
+                    {{ line.text }}
+                  </span>
                 </p>
               }
             </div>
@@ -194,7 +207,19 @@ const POLL_MS = 2_000;
         </div>
       } @empty {
         @if (state() === 'fechado') {
-          <p class="caption">Nenhuma reunião gravada ainda.</p>
+          <div class="convite">
+            <h2 class="titulo-vazio">Grave a primeira reunião</h2>
+            <p>O áudio fica neste computador e vira transcrição, com quem falou e quando.</p>
+            <button class="btn btn-primary" data-testid="new-recording" (click)="prepare()">
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
+              Nova gravação
+            </button>
+            <div class="modos">
+              @for (m of modes; track m.id) {
+                <button (click)="prepare(m.id)"><b>{{ m.label }}</b><span>{{ m.hint }}</span></button>
+              }
+            </div>
+          </div>
         }
       }
     </section>
@@ -210,38 +235,88 @@ const POLL_MS = 2_000;
       align-items: center;
       gap: var(--space-3);
     }
-    .topo .label {
+    h2:not(.titulo-vazio) {
       flex: 1;
+      margin: 0;
+      font: 600 15px/22px var(--font-sans);
+      letter-spacing: -0.01em;
+    }
+    .topo h2 span {
+      margin-left: 2px;
+      font-weight: 400;
+      color: var(--text-subtle);
+    }
+    .convite {
+      padding-top: 12vh;
+    }
+    .convite > p {
+      max-width: 400px;
+      margin: var(--space-2) 0 20px;
+      color: var(--text-muted);
+      text-wrap: pretty;
+    }
+    .modos {
+      margin-top: 40px;
+    }
+    .modos button {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      width: calc(100% + 24px);
+      margin: 0 -12px;
+      padding: 11px 12px;
+      border: 0;
+      border-top: 1px solid var(--hair);
+      background: transparent;
+      color: var(--text-muted);
+      font: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+    }
+    .modos button:hover {
+      background: var(--hover);
+    }
+    .modos b {
+      color: var(--text);
     }
     .cartao {
       display: flex;
       flex-direction: column;
       gap: var(--space-3);
-      padding: var(--space-3) var(--space-4);
+      padding: 20px;
       border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      background: var(--surface);
+      border-radius: var(--radius-xl);
+      background: var(--raised);
+      box-shadow: var(--shadow-low);
     }
-    .segmentado {
-      display: inline-flex;
-      align-self: flex-start;
-      padding: 2px;
-      border-radius: var(--radius-md);
-      background: var(--hover);
+    .dica {
+      margin: 0;
     }
-    .segmentado button {
-      height: 28px;
-      padding: 0 var(--space-3);
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: transparent;
-      color: var(--text-muted);
-      font: var(--font-ui);
-      cursor: pointer;
+    .palco {
+      display: flex;
+      align-items: center;
+      gap: 20px;
     }
-    .segmentado button.ativo {
-      background: var(--surface);
-      color: var(--text);
+    .timer {
+      font: 500 36px/40px var(--font-mono);
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    .onda {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 40px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .onda i {
+      flex: 1;
+      max-width: 4px;
+      min-height: 3px;
+      border-radius: 2px;
+      background: var(--danger);
+      transition: height var(--motion-fast) linear;
     }
     .campo {
       display: flex;
@@ -259,9 +334,6 @@ const POLL_MS = 2_000;
       flex-direction: column;
       gap: var(--space-2);
     }
-    .medidores.linha {
-      flex: 1;
-    }
     .medidor {
       display: grid;
       grid-template-columns: 72px 1fr;
@@ -272,13 +344,13 @@ const POLL_MS = 2_000;
       display: block;
       height: 4px;
       border-radius: var(--radius-sm);
-      background: var(--hover);
+      background: var(--selected);
       overflow: hidden;
     }
     .barra span {
       display: block;
       height: 100%;
-      background: var(--accent);
+      background: var(--text-muted);
       transition: width var(--motion-fast) linear;
     }
     .acoes {
@@ -296,11 +368,10 @@ const POLL_MS = 2_000;
     .btn .rec {
       color: var(--danger);
     }
-    .timer {
-      color: var(--danger);
-      font-variant-numeric: tabular-nums;
-    }
-    .nota {
+    .nota,
+    .fala {
+      display: grid;
+      grid-template-columns: 52px 1fr;
       margin: 0;
       font: var(--font-body);
     }
@@ -314,8 +385,6 @@ const POLL_MS = 2_000;
       gap: var(--space-1);
     }
     .fala {
-      margin: 0;
-      font: var(--font-body);
       color: var(--text-muted);
     }
     .falante {
@@ -329,8 +398,14 @@ const POLL_MS = 2_000;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      padding: var(--space-2) 0;
+      padding: 10px 0;
       border-top: 1px solid var(--hair);
+    }
+    .item .btn {
+      margin-right: -10px;
+    }
+    .item .btn + .btn {
+      margin-left: var(--space-1);
     }
     .linha {
       display: flex;
@@ -339,11 +414,8 @@ const POLL_MS = 2_000;
       min-height: 28px;
     }
     .nome {
-      font: 550 14px/21px var(--font-sans);
+      font: 500 14px/21px var(--font-sans);
       white-space: nowrap;
-    }
-    .espaco {
-      flex: 1;
     }
     .transcricao {
       font-variant-numeric: tabular-nums;
@@ -378,6 +450,7 @@ export class MeetingsPanel {
   protected readonly meetings = signal<MeetingSummary[]>([]);
   protected readonly mics = signal<MediaDeviceInfo[]>([]);
   protected readonly mode = signal<MeetingMode>('online');
+  protected readonly modeHint = computed(() => MODES.find((m) => m.id === this.mode())?.hint ?? '');
   protected readonly micId = signal<string | null>(null);
   protected readonly headphones = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -450,14 +523,15 @@ export class MeetingsPanel {
     }
   }
 
-  /** Do clique em "Nova gravação": abre as fontes com as preferências da última vez. */
-  protected async prepare(): Promise<void> {
+  /** Do clique em "Nova gravação" (ou num modo do convite): abre as fontes com as preferências da última vez. */
+  protected async prepare(chosen?: MeetingMode): Promise<void> {
     this.error.set(null);
     const prefs = await this.api.meetings.prefs();
-    this.mode.set(prefs.mode);
+    const mode = chosen ?? prefs.mode;
+    this.mode.set(mode);
     this.micId.set(prefs.micId);
     this.headphones.set(prefs.headphones);
-    await this.rec.open(prefs.micId, prefs.mode);
+    await this.rec.open(prefs.micId, mode);
     // Os nomes dos microfones só vêm depois da permissão.
     this.mics.set(await this.rec.microphones());
   }

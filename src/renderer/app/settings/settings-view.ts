@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal } from '@angular/core';
 import {
   STAGES,
   type ProviderId,
@@ -22,9 +22,15 @@ const MODE_LABEL = {
 
 @Component({
   selector: 'app-settings-view',
+  host: { '(scroll)': 'trackSection()' },
   template: `
+    <nav class="indice" aria-label="Seções das configurações">
+      @for (s of sections; track s.id) {
+        <button [attr.aria-current]="section() === s.id ? 'true' : null" (click)="goTo(s.id)">{{ s.label }}</button>
+      }
+    </nav>
     <section class="corpo">
-      <h2 class="doc-title">Aparência</h2>
+      <h2 id="cfg-aparencia">Aparência</h2>
       <div class="linha">
         <div class="info">
           <span class="ui">Tema</span>
@@ -62,8 +68,7 @@ const MODE_LABEL = {
         <p class="erro">{{ error }}</p>
       }
 
-      <h2 class="doc-title secao">Projetos</h2>
-
+      <h2 id="cfg-projetos">Projetos</h2>
       <div class="linha">
         <div class="info">
           <span class="ui">Pasta-raiz padrão</span>
@@ -76,7 +81,7 @@ const MODE_LABEL = {
         </button>
       </div>
 
-      <h2 class="doc-title secao">Falantes</h2>
+      <h2 id="cfg-falantes">Falantes</h2>
       <div class="linha">
         <div class="info">
           <span class="ui">Reduzir ruído</span>
@@ -93,11 +98,15 @@ const MODE_LABEL = {
           <span></span>
         </button>
       </div>
-      <h3 class="ui vozes-titulo">Vozes salvas</h3>
-      <p class="caption nota">
+      <div class="linha vozes">
+        <div class="info">
+          <h3 class="ui">Vozes salvas</h3>
+          <p class="caption">
         Quando você dá nome a um falante, a voz dele fica salva só neste computador, para sugerir o nome na próxima reunião. Apagar a voz
         não muda as transcrições.
-      </p>
+          </p>
+        </div>
+      </div>
       @for (v of voices(); track v.id) {
         <div class="linha" data-testid="saved-voice">
           <div class="info">
@@ -123,10 +132,10 @@ const MODE_LABEL = {
         <p class="caption vazio" data-testid="no-voices">Nenhuma voz salva.</p>
       }
 
-      <div class="secao cabeca">
+      <div class="cabeca">
         <div>
-          <h2 class="doc-title">Provedores</h2>
-          <p class="caption nota">O Lintel usa o login que você já tem no terminal. Ele não guarda senha nem chave.</p>
+          <h2 id="cfg-provedores">Provedores</h2>
+          <p class="caption">O Lintel usa o login que você já tem no terminal. Ele não guarda senha nem chave.</p>
         </div>
         <button class="btn btn-ghost" [disabled]="checking()" (click)="loadProviders()">
           {{ checking() ? 'Conferindo…' : 'Conferir de novo' }}
@@ -155,13 +164,22 @@ const MODE_LABEL = {
           </div>
         </div>
       } @empty {
-        @if (!checking()) {
-          <p class="caption">Nenhum provedor respondeu. Confira de novo.</p>
+        @if (checking()) {
+          @for (p of providerIds; track p.id) {
+            <div class="linha provedor">
+              <div class="info">
+                <span class="ui"><span class="estado"></span>{{ p.label }}</span>
+                <span class="caption">Conferindo o login…</span>
+              </div>
+            </div>
+          }
+        } @else {
+          <p class="caption vazio">Nenhum provedor respondeu. Confira de novo.</p>
         }
       }
 
       @if (settings(); as s) {
-        <h2 class="doc-title secao">Provedor por etapa</h2>
+        <h2 id="cfg-etapas">Provedor por etapa</h2>
         <div class="linha">
           <div class="info">
             <span class="ui">Provedor padrão</span>
@@ -196,86 +214,71 @@ const MODE_LABEL = {
   styles: `
     :host {
       flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: var(--space-8);
+      padding: 0 var(--space-6);
       background: var(--surface);
       overflow-y: auto;
     }
+    .indice {
+      position: sticky;
+      top: 0;
+      flex: none;
+      display: grid;
+      gap: 2px;
+      width: 160px;
+      padding-top: 40px;
+    }
+    .indice button {
+      height: 30px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      font: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+    }
+    .indice button:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+    .indice button[aria-current] {
+      background: var(--selected);
+      color: var(--text);
+    }
     .corpo {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: var(--space-8) var(--space-6);
+      flex: 0 1 620px;
+      min-width: 0;
+      padding: 40px 0 96px;
     }
-    .doc-title {
+    h2 {
       margin: 0 0 var(--space-3);
-      font: 600 15px/20px var(--font-sans);
-      letter-spacing: -0.01em;
+      font: 600 18px/24px var(--font-sans);
+      letter-spacing: -0.015em;
+      scroll-margin-top: 40px;
     }
-    .secao {
-      margin-top: var(--space-8);
+    .linha ~ h2,
+    .cabeca {
+      margin-top: 48px;
     }
     .cabeca {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: var(--space-4);
+      margin-bottom: var(--space-3);
     }
-    .nota {
-      margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+    .cabeca h2 {
+      margin-bottom: var(--space-1);
     }
-    .seg {
-      display: inline-flex;
-      flex: none;
-      padding: 2px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--canvas);
-    }
-    .seg button {
-      padding: 5px 12px;
-      border: 0;
-      border-radius: 6px;
-      background: transparent;
-      color: var(--text-muted);
-      font: 500 12px/16px var(--font-sans);
-      cursor: pointer;
-    }
-    .seg button:hover {
-      color: var(--text);
-    }
-    .seg button[aria-pressed='true'] {
-      background: var(--surface);
-      color: var(--text);
-      box-shadow:
-        0 0 0 1px var(--hair),
-        0 1px 2px rgb(0 0 0 / 0.06);
-    }
-    .interruptor {
-      position: relative;
-      flex: none;
-      width: 32px;
-      height: 18px;
-      padding: 0;
-      border: 0;
-      border-radius: 9px;
-      background: var(--border-strong);
-      cursor: pointer;
-      transition: background var(--motion-fast) var(--motion-easing);
-    }
-    .interruptor span {
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--surface);
-      box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
-      transition: transform var(--motion-fast) var(--motion-easing);
-    }
-    .interruptor[aria-checked='true'] {
-      background: var(--accent);
-    }
-    .interruptor[aria-checked='true'] span {
-      transform: translateX(14px);
+    h3,
+    .cabeca p,
+    .linha p {
+      margin: 0;
     }
     .linha {
       display: flex;
@@ -326,10 +329,6 @@ const MODE_LABEL = {
     .seletor {
       width: 200px;
     }
-    .vozes-titulo {
-      margin: var(--space-4) 0 var(--space-1);
-      font-weight: 600;
-    }
     .vazio {
       margin: 0;
       padding: var(--space-3) 0;
@@ -338,6 +337,15 @@ const MODE_LABEL = {
   `,
 })
 export class SettingsView {
+  protected readonly sections = [
+    { id: 'cfg-aparencia', label: 'Aparência' },
+    { id: 'cfg-projetos', label: 'Projetos' },
+    { id: 'cfg-falantes', label: 'Falantes' },
+    { id: 'cfg-provedores', label: 'Provedores' },
+    { id: 'cfg-etapas', label: 'Provedor por etapa' },
+  ] as const;
+  protected readonly section = signal<string>('cfg-aparencia');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
   protected readonly look = inject(Appearance);
@@ -371,6 +379,26 @@ export class SettingsView {
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
     void this.loadProviders();
+  }
+
+  /** A seção da vez é a última cujo título já passou do topo; no fim da rolagem, a última. */
+  protected trackSection(): void {
+    const el = this.host.nativeElement;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
+      this.section.set('cfg-etapas');
+      return;
+    }
+    const top = el.getBoundingClientRect().top + 96;
+    const passed = this.sections.filter((s) => {
+      const title = el.querySelector('#' + s.id);
+      return title && title.getBoundingClientRect().top <= top;
+    });
+    this.section.set(passed.at(-1)?.id ?? 'cfg-aparencia');
+  }
+
+  protected goTo(id: string): void {
+    this.host.nativeElement.querySelector('#' + id)?.scrollIntoView({ block: 'start' });
+    this.section.set(id);
   }
 
   protected async loadProviders(): Promise<void> {

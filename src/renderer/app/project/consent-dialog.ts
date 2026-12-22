@@ -7,7 +7,6 @@ import { icons } from '../core/icons';
   selector: 'app-consent-dialog',
   template: `
     <dialog #dialog class="dialogo" data-testid="consent-dialog" (cancel)="$event.preventDefault(); cancelled.emit()">
-      <p class="label">Aviso de dados</p>
       <h2 class="titulo">Usar o {{ provider().label }} neste app</h2>
       <ul class="itens">
         <li>
@@ -48,12 +47,12 @@ import { icons } from '../core/icons';
       padding: var(--space-6);
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
-      background: var(--surface);
+      background: var(--raised);
       color: var(--text);
-      box-shadow: 0 24px 64px rgb(0 0 0 / 0.35);
+      box-shadow: var(--shadow-float);
     }
     .dialogo::backdrop {
-      background: rgb(0 0 0 / 0.45);
+      background: var(--scrim);
     }
     .titulo {
       margin: var(--space-2) 0 var(--space-4);

@@ -2,6 +2,8 @@ import { Component, computed, DestroyRef, effect, type ElementRef, inject, input
 import type { ProviderId, ToolCall } from '../../../shared/contracts';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
+import { parseMarkdown } from '../../../shared/markdown';
+import { MarkdownView } from './markdown-view';
 
 /** Em que pé a resposta está. `pronto` é uma mensagem gravada. */
 export type TurnPhase = 'na-fila' | 'pensando' | 'ferramentas' | 'escrevendo' | 'pronto';
@@ -33,6 +35,7 @@ const TOOL_VERBS: Record<string, string> = {
  */
 @Component({
   selector: 'app-agent-turn',
+  imports: [MarkdownView],
   template: `
     <span class="quem">
       @if (provider(); as id) {
@@ -79,7 +82,9 @@ const TOOL_VERBS: Record<string, string> = {
     }
 
     @if (text() || phase() === 'escrevendo') {
-      <p class="texto" data-testid="turn-text">{{ text() }}@if (phase() === 'escrevendo') {<span class="cursor"></span>}</p>
+      <div class="texto" data-testid="turn-text">
+        <app-markdown-view [blocks]="blocks()" [class.escrevendo]="phase() === 'escrevendo'" />
+      </div>
     }
   `,
   styles: `
@@ -134,6 +139,7 @@ const TOOL_VERBS: Record<string, string> = {
         color var(--motion-fast) var(--motion-easing);
     }
     .cabeca:hover {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
       color: var(--text);
     }
@@ -233,7 +239,7 @@ const TOOL_VERBS: Record<string, string> = {
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--surface);
+      background: var(--canvas);
       border: 1px solid var(--border-strong);
     }
     .verbo {
@@ -256,28 +262,11 @@ const TOOL_VERBS: Record<string, string> = {
     }
 
     .texto {
-      margin: 0;
-      white-space: pre-wrap;
-    }
-    .cursor {
-      display: inline-block;
-      width: 7px;
-      height: 15px;
-      margin-left: 2px;
-      vertical-align: -2px;
-      border-radius: 1px;
-      background: var(--accent);
-      animation: piscar 1s steps(1) infinite;
-    }
-    @keyframes piscar {
-      50% {
-        opacity: 0;
-      }
+      --md-font: var(--font-body);
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .pulsa,
-      .cursor {
+      .pulsa {
         animation: none;
       }
       .brilho {
@@ -302,6 +291,7 @@ export class AgentTurn {
   readonly thoughtUntil = input<number | null>(null);
   readonly tools = input<ToolCall[]>([]);
   readonly text = input('');
+  protected readonly blocks = computed(() => parseMarkdown(this.text()));
 
   protected readonly icons = icons;
   protected readonly providerIcons = providerIcons;

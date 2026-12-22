@@ -25,8 +25,8 @@ import { TranscriptView } from '../meetings/transcript-view';
 import { MarkdownView, type TimeRef } from './markdown-view';
 import { VersionDiff } from './version-diff';
 
-/** Abas do painel: a etapa vista e até duas antes dela. */
-const TABS = 3;
+/** Quantas etapas anteriores ficam à mão para consulta. */
+const SOURCES = 2;
 
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
@@ -35,12 +35,16 @@ const TABS = 3;
   template: `
     <div class="rolagem">
       <div class="folha">
-      @if (tabs().length > 1) {
-        <nav class="abas" aria-label="Documentos das etapas">
-          @for (tab of tabs(); track tab.id) {
-            <button [class.ativa]="tab.id === shown()" [attr.aria-pressed]="tab.id === shown()" (click)="shown.set(tab.id)">
-              {{ tab.label }}
+      @if (sources().length) {
+        <nav class="consulta" aria-label="Consultar etapas anteriores">
+          <span>Consultar</span>
+          @for (source of sources(); track source.id) {
+            <button [class.ativa]="source.id === shown()" [attr.aria-pressed]="source.id === shown()" (click)="shown.set(source.id)">
+              {{ source.label }}
             </button>
+          }
+          @if (shown() !== viewed()) {
+            <button class="volta" (click)="shown.set(viewed())">Voltar a {{ viewedLabel() }}</button>
           }
         </nav>
       }
@@ -55,16 +59,19 @@ const TABS = 3;
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
-          <p class="label">{{ stageLabel() }} · V{{ versions().length }}</p>
           <h2 class="doc-title">{{ d.title }}</h2>
           <p class="meta" [title]="d.path">
-            @if (versions()[0]; as last) {
-              Atualizado {{ formatDate(last.date) }}
-            } @else {
-              {{ d.label }}
+            <span class="quando">
+              @if (versions()[0]; as last) {
+                Versão {{ versions().length }} · atualizada {{ formatDate(last.date) }}
+              }
+            </span>
+            @if (exported(); as file) {
+              <span data-testid="pdf-saved" [title]="file">PDF salvo</span>
             }
+            <button class="btn btn-ghost" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf(d.path)">Exportar PDF</button>
           </p>
-          <div class="aprovacao" data-testid="approval">
+          <div class="aprovacao" data-testid="approval" [class.feita]="approval() && status() !== 'desatualizada'" [class.velha]="status() === 'desatualizada'">
             @if (approving()) {
               <input
                 class="input"
@@ -72,31 +79,29 @@ const TABS = 3;
                 placeholder="Quem aprovou? Enter confirma"
                 aria-label="Quem aprovou"
                 [disabled]="busy()"
-                (keydown.enter)="approve($any($event.target).value)"
+                (keydown.enter)="approve(approver.value)"
                 (keydown.escape)="approving.set(false)"
                 #approver
               />
               <button class="btn btn-ghost" (click)="approving.set(false)">Cancelar</button>
+              <button class="btn btn-primary" [disabled]="busy()" (click)="approve(approver.value)">Aprovar</button>
             } @else if (approval(); as a) {
               @if (status() === 'desatualizada') {
-                <span class="caption aviso">
-                  Uma etapa anterior mudou depois da aprovação v{{ a.version }}. Atualize o documento e aprove de novo.
-                </span>
+                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
+                <span>Uma etapa anterior mudou depois da aprovação de {{ a.by }}. Atualize o documento e aprove de novo.</span>
               } @else {
-                <span class="caption">Aprovada por {{ a.by }}, {{ formatDate(a.date) }} · v{{ a.version }}</span>
+                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
+                <span>Aprovada por {{ a.by }}, {{ formatDate(a.date) }}</span>
               }
             } @else {
-              <button class="btn btn-ghost" data-testid="approve" [disabled]="busy()" (click)="approving.set(true)">
+              @if (review().length) {
+                <span>Há {{ review().length === 1 ? '1 comentário' : review().length + ' comentários' }} por enviar. Envie antes de aprovar.</span>
+              } @else {
+                <span>Leia e aprove para a próxima etapa partir desta versão.</span>
+              }
+              <button class="btn" [class.btn-primary]="!review().length" [class.btn-ghost]="review().length" data-testid="approve" [disabled]="busy()" (click)="approving.set(true)">
                 Marcar como aprovado
               </button>
-            }
-            @if (!approving()) {
-              <button class="btn btn-ghost pdf" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf(d.path)">
-                Exportar PDF
-              </button>
-              @if (exported(); as file) {
-                <span class="caption" data-testid="pdf-saved" [title]="file">PDF salvo</span>
-              }
             }
           </div>
           @if (docs().length > 1) {
@@ -117,8 +122,8 @@ const TABS = 3;
         </article>
       } @else if (shown() !== 'reunioes') {
         <div class="vazio">
-          <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.file" /></svg>
-          <p class="caption">Nenhum documento em {{ stageLabel() }} ainda. Peça na conversa ao lado.</p>
+          <h2 class="titulo-vazio">{{ stageLabel() }} ainda sem documento</h2>
+          <p>Peça na conversa ao lado; o que o agente escrever aparece aqui.</p>
         </div>
       }
       }
@@ -166,12 +171,12 @@ const TABS = 3;
         Versões · {{ versions().length }}
       </summary>
       <div class="lista">
-        @for (version of versions(); track version.hash; let first = $first) {
+        @for (version of versions(); track version.hash; let first = $first; let i = $index) {
           <div class="versao" data-testid="stage-version">
-            <span class="mono hash">{{ version.hash.slice(0, 7) }}</span>
+            <span class="numero" [title]="formatDate(version.date) + ' · commit ' + version.hash.slice(0, 7)">Versão {{ versions().length - i }}</span>
             <span class="msg" [title]="version.message">{{ humanize(version.message) }}</span>
             @if (version.approval; as a) {
-              <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada v{{ a.version }}</span>
+              <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada</span>
             }
             <button
               class="btn btn-ghost"
@@ -184,8 +189,8 @@ const TABS = 3;
             @if (first) {
               <span class="caption">atual</span>
             } @else {
-              <button class="btn btn-ghost" [disabled]="busy()" [title]="formatDate(version.date)" (click)="restore(version)">
-                Voltar
+              <button class="btn btn-ghost" [disabled]="busy()" title="Volta o documento a esta versão; a atual continua no histórico" (click)="restore(version)">
+                Restaurar
               </button>
             }
           </div>
@@ -200,30 +205,44 @@ const TABS = 3;
       display: flex;
       flex-direction: column;
       min-height: 0;
+      background: var(--surface);
     }
-    .abas {
+    .consulta {
       display: flex;
+      align-items: center;
       gap: 2px;
       min-width: 0;
-      margin-left: -10px;
+      font: var(--font-caption);
+      font-weight: 400;
+      color: var(--text-subtle);
     }
-    .abas button {
+    .consulta > span {
+      margin-right: var(--space-1);
+    }
+    .consulta button {
       height: 26px;
-      padding: 0 10px;
+      padding: 0 var(--space-2);
       border: 0;
       border-radius: var(--radius-md);
       background: transparent;
-      color: var(--text-subtle);
+      color: var(--text-muted);
       font: var(--font-caption);
       white-space: nowrap;
       cursor: pointer;
     }
-    .abas button:hover {
+    .consulta button:hover {
       color: var(--text);
-    }
-    .abas button.ativa {
-      color: var(--text);
+      --text-subtle: var(--text-muted);
       background: var(--hover);
+    }
+    .consulta .volta {
+      margin-left: auto;
+      margin-right: -8px;
+    }
+    .consulta button.ativa {
+      color: var(--text);
+      --text-subtle: var(--text-muted);
+      background: var(--selected);
     }
     .rolagem {
       flex: 1;
@@ -233,56 +252,74 @@ const TABS = 3;
     .folha {
       max-width: 720px;
       margin: 0 auto;
-      padding: 28px 40px 40px;
+      padding: 28px 44px 64px;
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
     }
-    .doc-title {
-      margin: 6px 0 2px;
-      font: 600 20px/26px var(--font-sans);
-      letter-spacing: -0.02em;
-    }
     .meta {
-      margin: 0 0 14px;
-      font: 400 12px/16px var(--font-sans);
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      margin: 6px 0 var(--space-4);
+      font: var(--font-caption);
+      font-weight: 400;
       color: var(--text-subtle);
-      overflow-wrap: anywhere;
+    }
+    .meta .quando {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .meta .btn {
+      flex: none;
+      margin-right: -10px;
     }
     .arquivo {
-      margin-bottom: var(--space-3);
+      margin-bottom: var(--space-4);
     }
+    /* O portão humano: sempre no mesmo lugar, antes do texto. */
     .aprovacao {
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      min-height: 32px;
-      margin: -6px 0 14px;
+      min-height: 48px;
+      margin-bottom: var(--space-6);
+      padding: var(--space-2) var(--space-2) var(--space-2) 14px;
+      border-radius: var(--radius-lg);
+      --text-subtle: var(--text-muted);
+      background: var(--hover);
+      font: var(--font-ui);
+      color: var(--text-muted);
+    }
+    .aprovacao > span {
+      flex: 1;
     }
     .aprovacao .btn {
-      margin-left: -10px;
-    }
-    .aprovacao .pdf {
-      margin-left: auto;
+      flex: none;
     }
     .aprovacao .input {
-      max-width: 280px;
+      flex: 1;
+      margin-left: -6px;
     }
-    .aprovacao .aviso {
+    .aprovacao.feita {
+      background: var(--accent-subtle);
+      color: var(--accent-ink);
+    }
+    .aprovacao.velha {
       color: var(--warning);
     }
     .vazio {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--space-2);
-      margin-top: var(--space-8);
-      text-align: center;
-      color: var(--text-subtle);
+      margin-top: 72px;
+      color: var(--text-muted);
     }
-    .vazio .caption {
-      margin: 0;
-      max-width: 240px;
+    .vazio h2 {
+      color: var(--text);
+    }
+    .vazio p {
+      margin: var(--space-2) 0 0;
     }
     .revisao {
       flex: none;
@@ -321,8 +358,6 @@ const TABS = 3;
     }
     .trecho {
       margin: 0 0 6px;
-      padding-left: var(--space-2);
-      border-left: 2px solid var(--accent);
       font: var(--font-caption);
       color: var(--text-muted);
       overflow: hidden;
@@ -333,11 +368,6 @@ const TABS = 3;
       height: auto;
       padding: 6px var(--space-3);
       resize: vertical;
-    }
-    .icone {
-      width: 28px;
-      justify-content: center;
-      padding: 0;
     }
     .versoes {
       flex: none;
@@ -363,9 +393,11 @@ const TABS = 3;
       min-height: 32px;
       border-top: 1px solid var(--hair);
     }
-    .hash {
-      font-size: 11px;
-      color: var(--text-subtle);
+    .numero {
+      flex: none;
+      font: var(--font-caption);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
     }
     .msg {
       flex: 1;
@@ -430,11 +462,13 @@ export class ArtifactPanel {
     return status === 'aprovada' || status === 'desatualizada' ? (this.versions()[0]?.approval ?? null) : null;
   });
 
-  protected readonly tabs = computed(() => {
+  /** As etapas logo antes da aberta, para consultar sem sair dela. */
+  protected readonly sources = computed(() => {
     const stages = this.stages();
     const index = stages.findIndex((s) => s.id === this.viewed());
-    return stages.slice(Math.max(0, index - TABS + 1), index + 1);
+    return stages.slice(Math.max(0, index - SOURCES), Math.max(0, index));
   });
+  protected readonly viewedLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
   protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.shown())?.label ?? '');
   protected readonly doc = computed(() => {
     const docs = this.docs();

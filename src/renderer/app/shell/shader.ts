@@ -1,57 +1,79 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, input, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { Appearance } from '../core/appearance';
 
-/** Da mais vazia para a mais cheia. O espaço é o fundo: célula sem nada. */
-const GLYPHS = ' .·:-=+*%#@';
-
-/* Campo em ASCII: o fbm com domain warp, medido no centro de cada célula, escolhe o caractere
-   pela densidade. Por cima dele passam ondas de som que saem do canto de cima à direita, como a
-   gravação que o app faz, e algumas células "decodificam": sobem de caractere e apagam aos poucos.
-   O canto de baixo à esquerda (onde fica o texto) esvazia. O atlas usa a JetBrains Mono. */
-const FRAGMENT = `precision mediump float;
-uniform vec2 r,cell;uniform float t,s,n,op;uniform vec3 ink;uniform sampler2D atlas;
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-float fbm(vec2 p){float v=0.,w=.5;for(int k=0;k<4;k++){v+=w*ns(p);p=p*2.03+vec2(1.7,9.2);w*=.5;}return v;}
+/* A capa: o logo virou lugar. Cinco pórticos (dois pilares e o lintel) em fila sobre água parada, um
+   para cada etapa, e o sol que passa bem devagar por trás. A névoa separa um do outro pela distância:
+   é ela que dá profundidade sem encher a tela. O canto do texto se dissolve na cor do canvas.
+   Tudo é caixa, então o raio é resolvido na conta (sem marchar) e um quadro custa pouco. */
+const FRAGMENT = `precision highp float;
+uniform vec2 r;uniform float t,dark;
+const float FAR=1e5;
+vec3 L;
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+float box(vec3 o,vec3 m,vec3 sg,vec3 c,vec3 s,out vec3 n){
+vec3 k=abs(m)*s,q=m*(o-c),a=-q-k,b=-q+k;
+float N=max(max(a.x,a.y),a.z),F=min(min(b.x,b.y),b.z);
+if(N>F||F<0.||N<0.)return FAR;
+n=-sg*step(a.yzx,a.xyz)*step(a.zxy,a.xyz);return N;}
+float gates(vec3 o,vec3 d,out vec3 n){
+float best=FAR;vec3 m=1./d,g=sign(d),w;n=vec3(0);
+for(int i=0;i<5;i++){float z=9.+float(i)*6.6;
+float a=box(o,m,g,vec3(0.,3.29,z),vec3(2.3,.41,.42),w);if(a<best){best=a;n=w;}
+a=box(o,m,g,vec3(-1.28,1.28,z),vec3(.385,1.28,.42),w);if(a<best){best=a;n=w;}
+a=box(o,m,g,vec3(1.28,1.28,z),vec3(.385,1.28,.42),w);if(a<best){best=a;n=w;}}
+return best;}
+float lit(vec3 p){vec3 n;return step(FAR*.5,gates(p,L,n));}
+float air(vec3 d){float c=max(dot(d,L),0.);return .1+.13*exp(-abs(d.y)*7.)+.2*pow(c,7.)+.3*pow(c,45.);}
+float sky(vec3 d){float c=dot(d,L);return air(d)+.6*smoothstep(.9972,.9976,c);}
+float stone(vec3 o,vec3 d,float s,vec3 n){
+vec3 p=o+d*s;float g=ns(p.xy*vec2(3.,9.)+p.z*5.)*.5+ns(p.zy*vec2(20.,30.)+p.x*9.)*.5;
+float l=.022+.02*g+.03*max(n.y,0.)+max(dot(n,L),0.)*lit(p+n*.01)*(.5+.25*g);
+return mix(l,air(d),1.-exp(-max(s-7.,0.)*.032));}
+vec3 ramp(float v){
+vec3 a=vec3(.071,.078,.082),b=vec3(.10,.235,.225),c=vec3(.42,.67,.61),e=vec3(.985,.945,.87);
+vec3 k=mix(a,b,smoothstep(.02,.3,v));k=mix(k,c,smoothstep(.22,.68,v));k=mix(k,e,smoothstep(.55,1.,v));
+vec3 A=vec3(.30,.44,.41),B=vec3(.72,.79,.755),C=vec3(.90,.905,.875),E=vec3(1.,.985,.94);
+vec3 q=mix(A,B,smoothstep(.0,.2,v));q=mix(q,C,smoothstep(.12,.42,v));q=mix(q,E,smoothstep(.45,.95,v));
+return dark>.5?k:q;}
+float scene(vec3 o,vec3 d,out float far){
+vec3 n,m;float s=gates(o,d,n),f=d.y<0.?-o.y/d.y:FAR;far=min(min(s,f),34.);
+if(s<f)return stone(o,d,s,n);
+if(f>FAR*.5)return sky(d);
+vec3 p=o+d*f;
+vec2 w=p.xz*vec2(.7,2.2);float e=1./(1.+f*.06);
+float a=ns(w+vec2(t*.25,t*.35))+.5*ns(w*2.3-vec2(t*.3,-t*.5))-.75;
+float b=ns(w.yx+vec2(t*.2,7.))-.5;
+vec3 q=reflect(d,normalize(vec3(b*.05*e,1.,a*.11*e)));
+float k=gates(p,q,m);
+float R=k<FAR*.5?stone(p,q,k,m):sky(q);
+return mix(R*(.3+.7*pow(1.-abs(d.y),4.)),air(d),1.-exp(-max(f-9.,0.)*.022));}
+vec3 ray(vec2 c){return normalize(vec3((c.x-r.x)/r.y+1.13,c.y/r.y-.36,.9));}
 void main(){
-vec2 id=floor(gl_FragCoord.xy/cell);vec2 c=(id+.5)*cell;
-vec2 p=c/r.y*s;
-vec2 q=vec2(fbm(p+vec2(0.,t*.12)),fbm(p+vec2(5.2,1.3)-t*.09));
-float f=fbm(p+2.6*q+vec2(t*.05,0.));
-vec2 uv=c/r;float asp=r.x/r.y;
-float d=(uv.x-.64)*asp-(1.-uv.y)*.6;
-float beam=exp(-d*d*5.)*(.55+.5*fbm(vec2(d*4.,t*.2)));
-float v=smoothstep(.42,.94,f)*.7+beam*.42;
-vec2 o=vec2((uv.x-1.08)*asp,uv.y-1.12);float dist=length(o);
-float wob=fbm(vec2(atan(o.y,o.x)*4.,t*.25))*.06;
-float ring=pow(max(0.,sin((dist+wob)*30.-t*1.8)),18.)*exp(-dist*1.4);
-v+=ring*(.18+.45*f);
-float slot=floor(t*2.);float life=fract(t*2.);
-float spark=step(.994,h(id+slot*.37))*(1.-life);
-v+=spark*.55;
-v*=smoothstep(.15,.8,uv.x*.8+uv.y*.7);
-v+=(h(id+floor(t*4.))-.5)*.05;
-v=clamp(v,0.,.999);
-vec2 inside=fract(gl_FragCoord.xy/cell);
-float a=texture2D(atlas,vec2((floor(v*n)+inside.x)/n,1.-inside.y)).a*op*(.3+.7*v);
-gl_FragColor=vec4(ink*a,a);}`;
+vec2 c=gl_FragCoord.xy;
+float az=.52-.3*cos(t*.02);
+L=normalize(vec3(az,.08+.14*az,1.));
+vec3 o=vec3(-9.4,1.1,0.),d=ray(c);
+float far,x,v=(scene(o,ray(c+vec2(-.33,.12)),far)+scene(o,ray(c+vec2(.04,-.35)),x)+scene(o,ray(c+vec2(.3,.27)),x))/3.;
+float j=h1(c),sh=0.;
+for(int i=0;i<8;i++)sh+=lit(o+d*far*(float(i)+j)/8.);
+v+=(sh/8.-.6)*pow(max(dot(d,L),0.),10.)*.2*(far/34.);
+vec3 col=ramp(clamp(v,0.,1.));
+vec3 bg=dark>.5?vec3(.071,.075,.078):vec3(.961,.957,.941);
+col=mix(bg,col,smoothstep(.1,.95,length(c/r*vec2(1.15,1.))));
+gl_FragColor=vec4(col+(h1(c*1.7)-.5)*.014,1.);}`;
 const VERTEX = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 
-/** Tinta dos caracteres por tema: o `--accent-ink` do DESIGN.md, e quanto ele aparece. */
-const INK = {
-  dark: { color: [134, 214, 198], opacity: 0.42 },
-  light: { color: [21, 82, 71], opacity: 0.4 },
-};
-
-/** Célula em px CSS: a proporção de um caractere mono de 12px. */
-const CELL = { width: 8, height: 15, font: 12 };
-/** ASCII anda em degraus: ~15 quadros por segundo fazem parte do estilo e poupam a GPU. */
-const FRAME_MS = 1000 / 15;
+/** Teto de pixels desenhados: em tela grande a cena é ampliada, e a névoa esconde a diferença. */
+const MAX_PIXELS = 1_000_000;
+/** A cena anda devagar: 20 quadros por segundo bastam e poupam a GPU. */
+const FRAME_MS = 1000 / 20;
+/** Instante do quadro fixo: o sol encostado no pórtico mais distante. */
+const STILL_AT = 8;
 
 type Gl = {
   gl: WebGLRenderingContext;
   uniform: (name: string) => WebGLUniformLocation | null;
-  texture: WebGLTexture | null;
 };
 
 /**
@@ -78,16 +100,12 @@ type Gl = {
 })
 export class Shader {
   private readonly look = inject(Appearance);
-  /** Zoom do ruído: maior, mais miúdo. */
-  readonly scale = input(1.6);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private visible = true;
   private frame = 0;
   private last = 0;
-  /** Célula (px de tela) e fonte com que o atlas foi desenhado; vazio pede um atlas novo. */
-  private atlasFor = '';
-  private fontsReady = false;
   private gl: Gl | null = null;
 
   protected readonly state = computed(() =>
@@ -96,25 +114,23 @@ export class Shader {
 
   constructor() {
     effect((onCleanup) => {
-      const canvas = this.canvas().nativeElement;
-      this.gl ??= setup(canvas);
-      const observer = new IntersectionObserver(([entry]) => {
+      this.gl ??= setup(this.canvas().nativeElement);
+      const onScreen = new IntersectionObserver(([entry]) => {
         this.visible = entry?.isIntersecting ?? true;
         this.schedule();
       });
-      observer.observe(canvas);
-      onCleanup(() => observer.disconnect());
+      const resized = new ResizeObserver(() => this.schedule());
+      onScreen.observe(this.host);
+      resized.observe(this.host);
+      onCleanup(() => {
+        onScreen.disconnect();
+        resized.disconnect();
+      });
     });
     // Tema, foco ou movimento mudaram: desenha de novo (um quadro, se parado).
     effect(() => {
       this.state();
       this.look.dark();
-      this.schedule();
-    });
-    // O atlas precisa da JetBrains Mono carregada; antes dela sairia na fonte de reserva.
-    void document.fonts.load(`${CELL.font}px "JetBrains Mono"`).finally(() => {
-      this.fontsReady = true;
-      this.atlasFor = '';
       this.schedule();
     });
     inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.frame));
@@ -135,63 +151,32 @@ export class Shader {
       return;
     }
     this.last = time;
+    const { gl: ctx, uniform } = gl;
+    const { width, height } = this.fit();
+    ctx.viewport(0, 0, width, height);
+    ctx.uniform2f(uniform('r'), width, height);
+    ctx.uniform1f(uniform('t'), this.state() === 'parado' ? STILL_AT : time / 1000);
+    ctx.uniform1f(uniform('dark'), this.look.dark() ? 1 : 0);
+    ctx.drawArrays(ctx.TRIANGLES, 0, 3);
+    if (running) this.frame = requestAnimationFrame((t) => this.draw(t));
+  }
+
+  private fit(): { width: number; height: number } {
     const canvas = this.canvas().nativeElement;
-    const dpr = devicePixelRatio;
-    const width = (canvas.clientWidth * dpr) | 0;
-    const height = (canvas.clientHeight * dpr) | 0;
+    const { clientWidth, clientHeight } = this.host;
+    const scale = Math.min(devicePixelRatio, Math.sqrt(MAX_PIXELS / Math.max(1, clientWidth * clientHeight)));
+    const width = Math.max(1, Math.round(clientWidth * scale));
+    const height = Math.max(1, Math.round(clientHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
     }
-    const cell = [Math.round(CELL.width * dpr), Math.round(CELL.height * dpr)] as const;
-    const key = `${cell[0]}x${cell[1]}:${this.fontsReady}`;
-    if (this.atlasFor !== key) {
-      drawAtlas(gl, cell[0], cell[1], Math.round(CELL.font * dpr));
-      this.atlasFor = key;
-    }
-    const ink = INK[this.look.dark() ? 'dark' : 'light'];
-    const { gl: ctx, uniform } = gl;
-    ctx.viewport(0, 0, width, height);
-    ctx.clearColor(0, 0, 0, 0);
-    ctx.clear(ctx.COLOR_BUFFER_BIT);
-    ctx.uniform2f(uniform('r'), width, height);
-    ctx.uniform2f(uniform('cell'), cell[0], cell[1]);
-    // Parado, o quadro fixo é o do instante 20 s: o do zero ainda não tem o warp formado.
-    ctx.uniform1f(uniform('t'), this.state() === 'parado' ? 20 : time / 1000);
-    ctx.uniform1f(uniform('s'), this.scale());
-    ctx.uniform1f(uniform('n'), GLYPHS.length);
-    ctx.uniform1f(uniform('op'), ink.opacity);
-    const [r, g, b] = ink.color as [number, number, number];
-    ctx.uniform3f(uniform('ink'), r / 255, g / 255, b / 255);
-    ctx.uniform1i(uniform('atlas'), 0);
-    ctx.drawArrays(ctx.TRIANGLES, 0, 3);
-    if (running) this.frame = requestAnimationFrame((t) => this.draw(t));
+    return { width, height };
   }
 }
 
-/** Uma faixa com os caracteres de GLYPHS, um por célula, em branco sobre transparente. */
-function drawAtlas({ gl, texture }: Gl, width: number, height: number, font: number): void {
-  const atlas = document.createElement('canvas');
-  atlas.width = width * GLYPHS.length;
-  atlas.height = height;
-  const ctx = atlas.getContext('2d');
-  if (!ctx) return;
-  ctx.font = `500 ${font}px "JetBrains Mono", monospace`;
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  [...GLYPHS].forEach((glyph, i) => ctx.fillText(glyph, (i + 0.5) * width, height / 2));
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-  // Sem mipmap e com CLAMP: o WebGL 1 aceita textura de lado que não é potência de 2.
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-}
-
 function setup(canvas: HTMLCanvasElement): Gl | null {
-  const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: true });
+  const gl = canvas.getContext('webgl', { antialias: false });
   if (!gl) return null;
   const program = gl.createProgram();
   for (const [type, source] of [
@@ -216,5 +201,5 @@ function setup(canvas: HTMLCanvasElement): Gl | null {
     if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
     return cache.get(name) ?? null;
   };
-  return { gl, uniform, texture: gl.createTexture() };
+  return { gl, uniform };
 }

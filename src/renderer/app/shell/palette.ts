@@ -1,4 +1,4 @@
-import { Component, computed, effect, type ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, type ElementRef, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 
@@ -41,6 +41,7 @@ function fold(text: string): string {
             }
             <li
               role="option"
+              #opcao
               [attr.aria-selected]="i === index()"
               [class.ativo]="i === index()"
               (pointerenter)="index.set(i)"
@@ -54,6 +55,10 @@ function fold(text: string): string {
             <li class="nada caption">Nada encontrado.</li>
           }
         </ul>
+        <div class="atalhos" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
+          <span><kbd>↵</kbd> abrir</span>
+        </div>
       </div>
     }
   `,
@@ -62,7 +67,7 @@ function fold(text: string): string {
       position: fixed;
       inset: 0;
       z-index: 50;
-      background: rgb(0 0 0 / 0.18);
+      background: var(--scrim);
     }
     .paleta {
       animation: surgir 140ms var(--motion-easing);
@@ -74,8 +79,8 @@ function fold(text: string): string {
       width: min(560px, calc(100vw - 48px));
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
-      background: var(--surface);
-      box-shadow: 0 24px 64px -24px rgb(0 0 0 / 0.45);
+      background: var(--raised);
+      box-shadow: var(--shadow-float);
       overflow: hidden;
     }
     .campo {
@@ -102,8 +107,22 @@ function fold(text: string): string {
       margin: 0;
       padding: var(--space-1) var(--space-2) var(--space-2);
       list-style: none;
-      max-height: 360px;
+      max-height: min(424px, calc(100vh - 240px));
       overflow-y: auto;
+      scroll-padding: var(--space-2);
+    }
+    .atalhos {
+      display: flex;
+      gap: var(--space-4);
+      padding: var(--space-2) var(--space-4);
+      border-top: 1px solid var(--hair);
+      font: var(--font-caption);
+      color: var(--text-subtle);
+    }
+    .atalhos span {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
     }
     .grupo {
       padding: 10px var(--space-2) var(--space-1);
@@ -123,6 +142,7 @@ function fold(text: string): string {
       cursor: pointer;
     }
     [role='option'].ativo {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
       color: var(--text);
     }
@@ -148,6 +168,7 @@ export class Palette {
   protected readonly query = signal('');
   protected readonly index = signal(0);
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  private readonly options = viewChildren<ElementRef<HTMLLIElement>>('opcao');
 
   private readonly entries = computed<Entry[]>(() => {
     const open = this.ws.openProject();
@@ -200,6 +221,12 @@ export class Palette {
     entry.run();
   }
 
+  /** Só o teclado rola a lista: com o mouse, o item já está à vista. */
+  private move(index: number): void {
+    this.index.set(index);
+    this.options()[index]?.nativeElement.scrollIntoView({ block: 'nearest' });
+  }
+
   protected onKey(event: KeyboardEvent): void {
     if (event.ctrlKey && event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -210,8 +237,8 @@ export class Palette {
     if (!this.ws.paletteOpen()) return;
     const count = this.results().length;
     if (event.key === 'Escape') this.close();
-    else if (event.key === 'ArrowDown' && count) this.index.set((this.index() + 1) % count);
-    else if (event.key === 'ArrowUp' && count) this.index.set((this.index() - 1 + count) % count);
+    else if (event.key === 'ArrowDown' && count) this.move((this.index() + 1) % count);
+    else if (event.key === 'ArrowUp' && count) this.move((this.index() - 1 + count) % count);
     else if (event.key === 'Enter') {
       const entry = this.results()[this.index()];
       if (entry) this.choose(entry);

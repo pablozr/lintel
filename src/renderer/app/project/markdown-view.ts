@@ -99,41 +99,66 @@ export interface TimeRef {
   styles: `
     :host {
       display: block;
-      font-size: 13px;
-      line-height: 19px;
+      /* O documento lê em 15/24; a conversa pede o corpo dela por --md-font. */
+      font: var(--md-font, 400 15px/24px var(--font-sans));
+    }
+    .bloco:last-child > :last-child {
+      margin-bottom: 0;
+    }
+    /* Resposta chegando: o cursor segue a última palavra. */
+    :host(.escrevendo) .bloco:last-child :is(p, li:last-child)::after {
+      content: '';
+      display: inline-block;
+      width: 7px;
+      height: 15px;
+      margin-left: 2px;
+      vertical-align: -2px;
+      border-radius: 1px;
+      background: var(--accent);
+      animation: piscar 1s steps(1) infinite;
+    }
+    @keyframes piscar {
+      50% {
+        opacity: 0;
+      }
     }
     p,
     ul,
     ol,
     pre,
     blockquote {
-      margin: 0 0 var(--space-3);
+      margin: 0 0 var(--space-4);
     }
     ul,
     ol {
-      padding-left: 18px;
+      padding-left: 20px;
     }
     li {
-      margin: 3px 0;
+      margin: 6px 0;
+      padding-left: 2px;
+    }
+    li::marker {
+      color: var(--text-subtle);
     }
     .titulo {
-      margin: var(--space-4) 0 var(--space-2);
-      padding-top: var(--space-3);
-      border-top: 1px solid var(--hair);
-      font: 600 14px/20px var(--font-sans);
-      letter-spacing: -0.01em;
+      margin: var(--space-8) 0 var(--space-2);
+      font: 600 18px/24px var(--font-sans);
+      letter-spacing: -0.018em;
     }
     .titulo.menor {
-      border-top: 0;
-      padding-top: 0;
-      font: var(--font-ui);
-      color: var(--text-muted);
+      margin-top: 20px;
+      font: 600 15px/22px var(--font-sans);
+      letter-spacing: -0.01em;
+    }
+    .bloco:first-child .titulo {
+      margin-top: 0;
     }
     code {
-      padding: 0 4px;
+      padding: 0 3px;
+      margin: 0 -1px;
       border-radius: var(--radius-sm);
       background: var(--hair);
-      font: 500 12px/18px var(--font-mono);
+      font: 500 0.88em/1.5 var(--font-mono);
     }
     .tempo {
       display: inline-flex;
@@ -141,21 +166,21 @@ export interface TimeRef {
       gap: 3px;
       height: 20px;
       padding: 0 6px 0 4px;
-      border: 1px solid var(--hair);
+      border: 0;
       border-radius: var(--radius-sm);
-      background: var(--hair);
-      color: var(--text);
+      background: var(--hover);
+      color: var(--text-muted);
       font: 500 12px/18px var(--font-mono);
       font-variant-numeric: tabular-nums;
       vertical-align: 1px;
       cursor: pointer;
       transition:
         background var(--motion-fast) var(--motion-easing),
-        border-color var(--motion-fast) var(--motion-easing);
+        color var(--motion-fast) var(--motion-easing);
     }
     .tempo:hover {
-      background: var(--hover);
-      border-color: var(--border-strong);
+      background: var(--selected);
+      color: var(--text);
     }
     .tempo svg {
       width: 10px;
@@ -166,6 +191,9 @@ export interface TimeRef {
       .tempo {
         transition: none;
       }
+      :host(.escrevendo) .bloco:last-child :is(p, li:last-child)::after {
+        animation: none;
+      }
     }
     pre {
       padding: var(--space-2) var(--space-3);
@@ -173,7 +201,7 @@ export interface TimeRef {
       background: var(--hair);
       overflow-x: auto;
       font-size: 12px;
-      line-height: 18px;
+      line-height: 20px;
     }
     blockquote {
       padding-left: var(--space-3);
@@ -213,6 +241,7 @@ export interface TimeRef {
       opacity: 1;
     }
     .comentar:hover {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
       color: var(--text);
     }

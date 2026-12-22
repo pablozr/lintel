@@ -87,6 +87,15 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
   },
 };
 
+/** O mesmo, para a etapa que já tem documento: o trabalho agora é revisar. */
+const REVIEW_ASKS: Record<StageId, string[]> = {
+  reunioes: ['Resuma as notas da última reunião', 'Liste o que ficou sem resposta'],
+  ata: ['Confira a ata com a transcrição', '/pendencias', '/email-resumo'],
+  requisitos: ['Resolva comigo os pontos em aberto', 'Confira se faltou algo da ata'],
+  arquitetura: ['Aponte os riscos desta arquitetura', 'Confira se todo requisito está coberto'],
+  roadmap: ['Confira a ordem e as dependências das fases', 'Detalhe a primeira fase'],
+};
+
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
   selector: 'app-stage-chat',
@@ -148,8 +157,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
           </div>
         } @else if (start()) {
           <div class="vazio" data-testid="chat-empty">
-            <p class="label">Etapa {{ stageLabel() }}</p>
-            <h2>{{ hint().title }}</h2>
+            <h2 class="titulo-vazio">{{ hint().title }}</h2>
             <p>{{ hint().text }}</p>
           </div>
         }
@@ -203,8 +211,15 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
               Cancelar
             </button>
           } @else {
-            <button class="btn btn-primary" data-testid="chat-send" [disabled]="!text().trim() || sending()" (click)="send()">
-              Enviar <kbd>Ctrl ↵</kbd>
+            <button
+              class="enviar"
+              data-testid="chat-send"
+              title="Enviar (Ctrl ↵)"
+              aria-label="Enviar"
+              [disabled]="!text().trim() || sending()"
+              (click)="send()"
+            >
+              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.send" /></svg>
             </button>
           }
         </div>
@@ -212,10 +227,7 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       @if (start()) {
         <div class="sugestoes">
           @for (ask of hint().asks; track ask) {
-            <button class="sugestao" (click)="suggest(ask)">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.spark" /></svg>
-              {{ ask }}
-            </button>
+            <button class="sugestao" [class.mono]="ask.startsWith('/')" (click)="suggest(ask)">{{ ask }}</button>
           }
         </div>
       }
@@ -291,65 +303,46 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       color: var(--danger);
       white-space: pre-wrap;
     }
-    .vazio {
-      text-align: center;
-    }
-    .vazio h2 {
-      margin: var(--space-2) 0 var(--space-1);
-      font: 600 22px/28px var(--font-sans);
-      letter-spacing: -0.025em;
-    }
     .vazio p {
-      margin: 0;
+      margin: 6px 0 0;
       color: var(--text-muted);
-    }
-    .vazio .label {
-      color: var(--accent-ink);
+      text-wrap: pretty;
     }
     .sugestoes {
       display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: var(--space-2);
-      margin-top: var(--space-2);
+      flex-direction: column;
+      margin-top: var(--space-1);
     }
     .sugestao {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 30px;
+      height: 36px;
       padding: 0 var(--space-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      background: var(--surface);
+      border: 0;
+      border-top: 1px solid var(--hair);
+      background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
+      text-align: left;
       cursor: pointer;
       transition:
-        border-color var(--motion-fast) var(--motion-easing),
-        color var(--motion-fast) var(--motion-easing),
-        transform 60ms var(--motion-easing);
+        background var(--motion-fast) var(--motion-easing),
+        color var(--motion-fast) var(--motion-easing);
     }
-    .sugestao:active {
-      transform: scale(0.97);
+    .sugestao.mono {
+      font: var(--font-mono);
+    }
+    .sugestao:first-child {
+      border-top-color: transparent;
     }
     .sugestao:hover {
-      border-color: var(--border-strong);
+      background: var(--hover);
       color: var(--text);
-    }
-    .sugestao svg {
-      width: 14px;
-      height: 14px;
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 1.5;
     }
     .rodape {
       padding: var(--space-3) 28px 22px;
       gap: var(--space-2);
     }
     :host(.inicio) .rodape {
-      padding-top: var(--space-6);
+      padding-top: 20px;
     }
     .alerta {
       display: flex;
@@ -386,8 +379,8 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       padding: var(--space-3) var(--space-3) 10px;
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
-      background: var(--surface);
-      box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.18);
+      background: var(--raised);
+      box-shadow: var(--shadow-low);
       transition: border-color var(--motion-fast) var(--motion-easing);
     }
     .composer:focus-within {
@@ -411,8 +404,25 @@ const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = 
       gap: 6px;
       margin-top: var(--space-1);
     }
-    .espaco {
-      flex: 1;
+    .enviar {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--text);
+      color: var(--canvas);
+      cursor: pointer;
+      transition: opacity var(--motion-fast) var(--motion-easing);
+    }
+    .enviar:hover:not(:disabled) {
+      opacity: 0.85;
+    }
+    .enviar:disabled {
+      background: var(--selected);
+      color: var(--text-subtle);
+      cursor: default;
     }
   `,
 })
@@ -426,6 +436,9 @@ export class StageChat {
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
   readonly stageLabel = input('');
+  /** A etapa já tem documento: a conversa vazia convida a revisar, não a criar. */
+  readonly hasDocument = input(false);
+  readonly approved = input(false);
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
 
@@ -471,7 +484,17 @@ export class StageChat {
     );
   });
   protected readonly status = computed(() => this.providers().find((p) => p.id === this.provider()));
-  protected readonly hint = computed(() => HINTS[this.stage()]);
+  protected readonly hint = computed(() => {
+    const stage = this.stage();
+    if (stage === 'reunioes' && this.recordingHere())
+      return { title: 'Gravando a reunião', text: 'Pare no painel ao lado quando terminar; as notas e a ata partem da transcrição.', asks: [] };
+    if (!this.hasDocument()) return HINTS[stage];
+    const asks = REVIEW_ASKS[stage];
+    if (stage === 'reunioes') return { title: 'Pergunte sobre a reunião', text: 'O agente lê as notas e a transcrição deste projeto.', asks };
+    if (this.approved())
+      return { title: `${this.stageLabel()} em dia`, text: 'Esta versão está aprovada. Uma mudança cria outra, que pede nova aprovação.', asks };
+    return { title: `O que mudar em ${this.stageLabel()}?`, text: 'Peça um ajuste, ou passe o mouse no documento para comentar um trecho.', asks };
+  });
   /**
    * Conversa sem mensagem: o composer fica no meio, com o título e as sugestões. Enquanto a thread
    * carrega, segue o que estava, para a troca de etapa não piscar o composer entre o meio e o rodapé.

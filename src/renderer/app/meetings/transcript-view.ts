@@ -74,7 +74,6 @@ interface NameRow {
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.arrowLeft" /></svg>
         Reuniões
       </button>
-      <p class="label">Transcrição</p>
       @if (data(); as d) {
         <h2 class="titulo">{{ title(d.meeting) }}</h2>
         <p class="meta">
@@ -301,7 +300,7 @@ interface NameRow {
       padding: var(--space-3) var(--space-4) var(--space-4);
       border: 1px solid var(--hair);
       border-radius: var(--radius-lg);
-      background: var(--surface);
+      background: var(--canvas);
     }
     .nomes-titulo {
       margin: 0;
@@ -354,6 +353,7 @@ interface NameRow {
       cursor: pointer;
     }
     .tempo:hover:not(:disabled) {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
       color: var(--text);
     }
@@ -380,6 +380,7 @@ interface NameRow {
     }
     .fala[role='button']:hover,
     .fala.atual {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
     }
     .fala.citada {
@@ -406,7 +407,7 @@ interface NameRow {
       padding: var(--space-2) var(--space-3);
       border: 1px solid var(--hair);
       border-radius: var(--radius-md);
-      background: var(--surface);
+      background: var(--canvas);
       color: var(--text);
       font: var(--font-body);
       text-align: left;
@@ -449,8 +450,8 @@ interface NameRow {
       padding: 0 var(--space-2) 0 var(--space-2);
       border: 1px solid var(--hair);
       border-radius: var(--radius-lg);
-      background: var(--surface);
-      box-shadow: 0 -12px 24px -8px var(--canvas);
+      background: var(--raised);
+      box-shadow: var(--shadow-low), 0 -16px 24px -4px var(--surface);
     }
     .tocar {
       flex: none;

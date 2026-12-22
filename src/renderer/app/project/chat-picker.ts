@@ -129,7 +129,7 @@ const FILTER_FROM = 8;
       padding: 4px;
       border: 1px solid var(--border);
       border-radius: 10px;
-      background: var(--surface);
+      background: var(--raised);
       box-shadow: var(--shadow-float);
     }
     .filtro {
@@ -167,6 +167,7 @@ const FILTER_FROM = 8;
     }
     .item:hover,
     .item:focus-visible {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
       outline: none;
     }

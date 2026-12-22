@@ -41,7 +41,7 @@ export interface ModelPick extends ModelChoice {
     </button>
 
     @if (open()) {
-      <div class="pop" [class.abaixo]="below()" role="dialog" aria-label="Provedor, modelo e raciocínio" data-testid="model-picker" (keydown)="onKey($event)">
+      <div class="pop" [class.abaixo]="below()" [style.left.px]="shift()" role="dialog" aria-label="Provedor, modelo e raciocínio" data-testid="model-picker" (keydown)="onKey($event)">
         <nav class="provs" aria-label="Provedor">
           @for (id of providerIds; track id) {
             <button
@@ -206,7 +206,7 @@ export interface ModelPick extends ModelChoice {
       height: 340px;
       border: 1px solid var(--border);
       border-radius: 12px;
-      background: var(--surface);
+      background: var(--raised);
       box-shadow: var(--shadow-float);
       overflow: hidden;
     }
@@ -319,6 +319,7 @@ export interface ModelPick extends ModelChoice {
     }
     .item:hover,
     .item:focus-visible {
+      --text-subtle: var(--text-muted);
       background: var(--hover);
       outline: none;
     }
@@ -490,12 +491,18 @@ export class ModelPicker {
     return this.viewing() === this.provider() && this.choice().model === model.id;
   }
 
+  protected readonly shift = signal(0);
+
   protected toggle(): void {
     if (this.open()) return this.close();
     this.viewing.set(this.provider());
     this.reset();
     // 340px do popover, 6px de folga e a barra de título de 44px.
-    this.below.set(this.host.getBoundingClientRect().top < 340 + 6 + 44 + 8);
+    const box = this.host.getBoundingClientRect();
+    this.below.set(box.top < 340 + 6 + 44 + 8);
+    // 560px de largura com 24px de folga: perto da borda direita, o popover recua para caber.
+    const width = Math.min(560, innerWidth - 48);
+    this.shift.set(Math.min(0, innerWidth - 24 - width - box.left));
     this.open.set(true);
     void this.models.load(this.provider());
     requestAnimationFrame(() => this.busca()?.nativeElement.focus());

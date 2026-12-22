@@ -52,6 +52,8 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
   const step = (process.env['LINTEL_SMOKE_STEP'] ?? 'criar') as Step;
+  // O teste clica por código: um clique de verdade na janela (quem está usando o PC) mudaria a tela no meio dele.
+  win.setIgnoreMouseEvents(true);
   win.webContents.once('did-finish-load', async () => {
     // Com gesto do usuário: o `getDisplayMedia` da gravação exige.
     const js = <T>(code: string) => win.webContents.executeJavaScript(code, true) as Promise<T>;
@@ -330,7 +332,13 @@ async function tourThroughUi(
   const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
   if (!project) throw new Error('projeto não criado');
   writeFileSync(join(project.dir, 'requisitos', 'requisitos.md'), SAMPLE_REQUIREMENTS);
-  await js(`document.querySelectorAll('.trilho .passo')[2].click()`);
+  // Abrir a etapa relê o projeto no git: com o PC ocupado passa do tempo da captura, então espera a etapa.
+  const openStage = (index: number) =>
+    js(`(async () => {
+      document.querySelectorAll('.trilho .passo')[${index}].click();
+      await (${waitForInRenderer})('.trilho .passo:nth-of-type(${index + 1})[aria-current]', 10000);
+    })()`);
+  await openStage(2);
   await shot('requisitos');
   // Com documento: ele à esquerda, a conversa à direita com 400px ou mais, e a sidebar recolhida sozinha em 1280.
   const layout = () => js<SplitLayout>(`(${splitLayout})()`);
@@ -353,7 +361,7 @@ async function tourThroughUi(
     provider: 'claude',
     text: 'Escrevi a ata em `ata/ata.md`, com as três decisões e as duas pendências.',
   });
-  await js(`document.querySelectorAll('.trilho .passo')[1].click()`);
+  await openStage(1);
   await shot('conversa');
   // A Ata ainda não tem documento: só a conversa, na área toda, e o ícone desligado.
   report['layoutSemDocumento'] = await layout();
@@ -367,7 +375,7 @@ async function tourThroughUi(
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
   await shot('paleta');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  await js(`document.querySelectorAll('.trilho .passo')[2].click()`);
+  await openStage(2);
   win.setContentSize(1100, 700);
   await shot('minima');
   // Fixa aberta pelo botão, mesmo abaixo de 1440px; o segundo clique volta ao automático.
@@ -377,6 +385,18 @@ async function tourThroughUi(
   await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
   await new Promise((resolve) => setTimeout(resolve, 300));
   checks['sidebarVoltaAuto'] = (await layout()).sidebar <= 60;
+
+  // O início com projetos, e a preparação da gravação.
+  win.setContentSize(1280, 800);
+  await js(`document.querySelector('[data-testid="go-home"]').click()`);
+  await shot('inicio-projetos');
+  report['projetosNoInicio'] = await js<number>(`document.querySelectorAll('[data-testid="home-projects"] button').length`);
+  checks['projetosNoInicio'] = report['projetosNoInicio'] === 1;
+  await js(`document.querySelector('[data-testid="home-projects"] button').click()`);
+  await js(`(${waitForInRenderer})('.trilho .passo').then((el) => el.click())`);
+  await js(`(${waitForInRenderer})('[data-testid="new-recording"]').then((el) => el.click())`);
+  await js(`(${waitForInRenderer})('[data-testid="rec-start"]:not([disabled])', 20000).then(() => true)`);
+  await shot('gravacao-fontes');
 }
 
 interface SplitLayout {
@@ -551,7 +571,16 @@ async function recordThroughUi(
 
   // Um benchmark que libera o ao vivo: a gravação de 8 s mostra o rascunho do transcritor falso.
   if (step === 'gravar') services.settings.update({ whisper: { model: 'small', live: true, rtf: { small: 0.1 }, measuredAt: '' } });
+  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
+  const win = BrowserWindow.getAllWindows()[0];
+  const shot = async (name: string) => {
+    if (shots && win) writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
+  };
+  // Aos 7 s a gravação de 8 s já tem nota e rascunho na tela.
+  const live = step === 'gravar' && shots ? new Promise((resolve) => setTimeout(resolve, 7000)).then(() => shot('gravar-ao-vivo')) : null;
   const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds: step === 'gravar' ? 8 : 3, stop: step === 'gravar' })})`);
+  await live;
+  if (step === 'gravar') await shot('gravar-lista');
   report['gravacao'] = result;
   checks['timer'] = result.timer !== '00:00';
   checks['medidor'] = result.level > 0;

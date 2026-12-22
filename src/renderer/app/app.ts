@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import type { ProjectSummary } from '../../shared/contracts';
 import { LINTEL_API } from './core/api';
+import { currentStage, dotClass, needsYou, statusLabel } from './core/format';
 import { icons } from './core/icons';
 import { Appearance } from './core/appearance';
 import { Workspace } from './core/workspace';
@@ -28,19 +30,18 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
         <app-project-view />
       } @else {
         <main class="coluna">
-          <header class="barra arrastar" [class.limpa]="!title()">{{ title() }}</header>
-          @switch (ws.view().kind) {
-            @case ('configuracoes') {
-              <app-settings-view />
-            }
-            @default {
-              <div class="inicio" data-testid="home">
-                @if (look.settings().materials) {
-                  <app-shader [scale]="1.1" />
-                }
-                <div class="luz" aria-hidden="true"></div>
-                <span class="tag">REUNIÃO → ATA → REQUISITOS → ARQUITETURA → ROADMAP</span>
-                <section class="copy">
+          <header class="barra-app barra arrastar">{{ title() }}</header>
+          <div class="quadro encaixe">
+            @switch (ws.view().kind) {
+              @case ('configuracoes') {
+                <app-settings-view />
+              }
+              @default {
+                <div class="inicio" [class.com-projetos]="recent().length" data-testid="home">
+                  <section class="abertura">
+                    @if (look.settings().materials) {
+                      <app-shader />
+                    }
                     <h1>
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="3" y="5" width="18" height="3.2" rx="1" />
@@ -49,21 +50,44 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                       </svg>
                       Lintel
                     </h1>
-                  <p>Da reunião ao roadmap, com você aprovando cada passo.</p>
-                <div class="acoes">
-                  <button class="btn btn-primary" data-testid="home-new-project" (click)="ws.createFromFolder()">
-                    <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
-                    Criar projeto
-                  </button>
-                  <button class="btn btn-ghost" (click)="ws.paletteOpen.set(true)">
-                    <svg viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
-                    Buscar<kbd>Ctrl K</kbd>
-                  </button>
+                    <p>Da reunião ao roadmap, com você aprovando cada passo.</p>
+                    <div class="acoes">
+                      <button class="btn btn-primary" data-testid="home-new-project" (click)="ws.createFromFolder()">
+                        <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
+                        Criar projeto
+                      </button>
+                      <button class="btn btn-ghost" (click)="ws.paletteOpen.set(true)">
+                        <svg viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
+                        Buscar<kbd>Ctrl K</kbd>
+                      </button>
+                    </div>
+                  </section>
+                  @if (recent().length) {
+                    <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">
+                      <header>
+                        <h2>Continue de onde parou</h2>
+                        @if (waiting(); as n) {
+                          <span>{{ n === 1 ? '1 projeto espera você' : n + ' projetos esperam você' }}</span>
+                        }
+                      </header>
+                      @for (project of recent(); track project.id) {
+                        <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
+                          <b>{{ project.name }}</b>
+                          <span class="passos" aria-hidden="true">
+                            @for (stage of project.stages; track stage.id) {
+                              <i [class]="dot(stage, project.stages)"></i>
+                            }
+                          </span>
+                          <span class="etapa">{{ stageName(project) }}</span>
+                          <span class="estado" [class.espera]="waits(project)">{{ stageState(project) }}</span>
+                        </button>
+                      }
+                    </section>
+                  }
                 </div>
-                </section>
-              </div>
+              }
             }
-          }
+          </div>
         </main>
       }
     </div>
@@ -106,85 +130,59 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       min-height: 0;
     }
     .coluna {
-      position: relative;
       flex: 1;
       min-width: 0;
       display: flex;
       flex-direction: column;
-      background: var(--surface);
     }
     .barra {
-      height: 44px;
-      flex: none;
-      display: flex;
-      align-items: center;
       padding: 0 var(--controles) 0 20px;
-      border-bottom: 1px solid var(--hair);
-      font: var(--font-ui);
+      font: 500 13px/18px var(--font-sans);
+      color: var(--text-muted);
     }
-    /* No início a barra só segura o arrasto: fica por cima da luz de cena, sem faixa. */
-    .barra.limpa {
-      position: absolute;
-      inset: 0 0 auto;
-      z-index: 1;
-      border-bottom-color: transparent;
-    }
-    .coluna:has(.inicio) {
-      background: var(--canvas);
-    }
-    .inicio {
-      position: relative;
-      isolation: isolate;
+    .quadro {
       flex: 1;
       min-height: 0;
       display: flex;
-      align-items: flex-end;
+      flex-direction: column;
+      background: var(--canvas);
+    }
+    .inicio {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .abertura {
+      position: relative;
+      isolation: isolate;
+      flex: 1;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
       padding: 0 56px 56px;
       overflow: hidden;
     }
-    .inicio app-shader {
-      z-index: -2;
-    }
-    /* Película do canvas embaixo à esquerda: segura o texto sobre o shader. Sem materiais, sobra a luz. */
-    .luz {
-      position: absolute;
-      inset: 0;
+    .abertura app-shader {
       z-index: -1;
-      background:
-        linear-gradient(to top, var(--canvas) 0%, transparent 55%),
-        radial-gradient(120% 90% at 0% 100%, var(--canvas) 10%, transparent 60%),
-        radial-gradient(130% 110% at 30% 20%, transparent 55%, var(--vig) 100%);
-      pointer-events: none;
     }
-    .tag {
-      position: absolute;
-      top: 60px;
-      right: 56px;
-      font: 500 11px/14px var(--font-mono);
-      letter-spacing: 0.04em;
-      color: var(--text-subtle);
-      /* Por cima do campo em ASCII: um recorte do canvas deixa o rótulo legível. */
-      padding: 2px 6px;
-      border-radius: var(--radius-sm);
-      background: var(--canvas);
-    }
-    .copy h1 {
+    h1 {
       display: flex;
       align-items: center;
       gap: 16px;
       margin: 0;
-      font-size: 104px;
-      line-height: 1;
-      font-weight: 600;
+      font: 600 92px/1 var(--font-sans);
       letter-spacing: -0.055em;
     }
-    .copy h1 svg {
-      width: 72px;
-      height: 72px;
+    h1 svg {
+      width: 64px;
+      height: 64px;
+      /* O desenho começa em 3/24 do quadro: recua para a viga alinhar com o texto de baixo. */
+      margin-left: -8px;
       fill: var(--accent-ink);
     }
-    .copy p {
-      max-width: 440px;
+    .abertura p {
       margin: var(--space-4) 0 0;
       font-size: 16px;
       line-height: 24px;
@@ -192,11 +190,110 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     }
     .acoes {
       display: flex;
+      align-items: center;
       gap: var(--space-2);
-      margin-top: var(--space-8);
+      margin-top: var(--space-6);
     }
     .acoes kbd {
       margin-left: var(--space-1);
+    }
+    /* Com projetos, a marca cede o lugar ao trabalho. */
+    .com-projetos .abertura {
+      min-height: 220px;
+      padding-bottom: var(--space-8);
+    }
+    /* A água se dissolve antes da lista, em vez de acabar num corte reto. */
+    .com-projetos app-shader {
+      mask-image: linear-gradient(#000 60%, transparent);
+    }
+    .com-projetos h1 {
+      gap: 12px;
+      font-size: 56px;
+    }
+    .com-projetos h1 svg {
+      width: 40px;
+      height: 40px;
+      margin-left: -5px;
+    }
+    .com-projetos .abertura p {
+      margin-top: var(--space-2);
+      font: var(--font-body);
+    }
+    .com-projetos .acoes {
+      margin-top: 20px;
+    }
+    .projetos {
+      flex: none;
+      max-height: 60%;
+      overflow-y: auto;
+      padding: 0 44px 36px;
+    }
+    .projetos header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 12px var(--space-2);
+      font: var(--font-caption);
+      color: var(--text-muted);
+    }
+    .projetos h2 {
+      margin: 0;
+      font: 600 13px/18px var(--font-sans);
+      color: var(--text);
+    }
+    .linha {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 148px 108px 118px;
+      align-items: center;
+      gap: var(--space-4);
+      width: 100%;
+      height: 48px;
+      padding: 0 12px;
+      border: 0;
+      border-top: 1px solid var(--hair);
+      background: transparent;
+      color: var(--text-muted);
+      font: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+      transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .linha:hover {
+      --text-subtle: var(--text-muted);
+      background: var(--hover);
+    }
+    .linha b {
+      overflow: hidden;
+      font: 500 14px/20px var(--font-sans);
+      color: var(--text);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .passos {
+      display: flex;
+      gap: 3px;
+    }
+    .passos i {
+      flex: 1;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--selected);
+    }
+    .passos i.feito {
+      background: var(--text-subtle);
+    }
+    .passos i.atual {
+      background: var(--accent);
+    }
+    .passos i.esperando {
+      background: var(--warning);
+    }
+    .estado {
+      text-align: right;
+      color: var(--text-subtle);
+    }
+    .estado.espera {
+      color: var(--warning);
     }
     /* Erro de qualquer tela (criar projeto pela sidebar ou pela paleta não tem onde mostrar). */
     .erro-flutuante {
@@ -211,11 +308,11 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       max-width: min(560px, calc(100vw - 48px));
       padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
       border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      background: var(--surface);
+      border-radius: var(--radius-lg);
+      background: var(--raised);
       box-shadow: var(--shadow-float);
       font: var(--font-ui);
-      animation: surgir 160ms ease-out;
+      animation: surgir var(--motion-base) var(--motion-easing);
     }
     .erro-flutuante > .icon {
       flex: none;
@@ -235,10 +332,29 @@ export class App {
     const kind = this.ws.view().kind;
     return kind === 'configuracoes' ? 'Configurações' : '';
   });
+  /** Os projetos do início: quem espera você vem antes; dentro de cada grupo, a ordem da sidebar. */
+  protected readonly recent = computed(() =>
+    [...this.ws.active()].sort((a, b) => Number(this.waits(b)) - Number(this.waits(a))).slice(0, 6),
+  );
+  protected readonly waiting = computed(() => this.ws.active().filter((p) => this.waits(p)).length);
+  protected readonly dot = dotClass;
 
   constructor() {
     void this.api.app.version().then((v) => this.version.set(v));
     void this.api.app.prerequisites().then((p) => this.gitMissing.set(p.git === null));
     void this.ws.load();
+  }
+
+  protected waits(project: ProjectSummary): boolean {
+    return project.stages.some((s) => needsYou(s.status));
+  }
+
+  protected stageName(project: ProjectSummary): string {
+    return currentStage(project.stages)?.label ?? '';
+  }
+
+  protected stageState(project: ProjectSummary): string {
+    const stage = currentStage(project.stages);
+    return stage ? statusLabel[stage.status] : '';
   }
 }

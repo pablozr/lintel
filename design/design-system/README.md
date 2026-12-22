@@ -4,7 +4,7 @@ Lintel leva um projeto da reunião gravada até o roadmap e as ADRs. O nome vem 
 
 ## Princípios
 
-1. **O conteúdo é o herói.** A janela é quase toda `text` sobre `surface`. Material (grão, luz, shader) fica em volta do texto, nunca atrás de um parágrafo.
+1. **O conteúdo é o herói.** A janela é quase toda `text` sobre `surface`. A capa mora só na tela inicial, nunca atrás de um parágrafo.
 2. **Um só accent.** `accent` marca só o botão primário, a etapa atual e o anel de foco. `mark` não é accent: é marca-texto para fala citada da reunião.
 3. **Material de leve.** Se o efeito aparece antes do conteúdo, está forte demais.
 4. **Estados por luminosidade e ícone.** `success` (aprovada), `warning` (desatualizada), `danger` (erro e gravação) sempre com ícone.
@@ -15,15 +15,14 @@ Português direto. Botões no infinitivo: "Gerar ata", "Enviar para aprovação"
 
 ## Fundamentos visuais
 
-- **Cor:** neutros quentes de chroma baixo. Escuro é o padrão. Texto ≥4.66:1 no claro e ≥4.79:1 no escuro em todos os fundos; `on-accent` sobre `accent` 6.33:1 e 8.91:1.
-- **Tipo:** uma família só, Inter, com tracking negativo nos títulos (`wordmark` −5,5%, `doc-title` −2%) e peso máximo 600. JetBrains Mono em timestamps, IDs (RF-01), YAML e código. Nenhuma fonte serifada ou decorativa.
+- **Cor:** neutros quentes de chroma baixo. Escuro é o padrão. Quatro degraus de fundo: `sidebar` < `canvas` < `surface` < `raised`. Texto ≥4.92:1 no claro e ≥4.78:1 no escuro nesses fundos; sobre `hover` ou `selected`, `text-muted` no lugar de `text-subtle`; `on-accent` sobre `accent` 6.33:1 e 8.91:1.
+- **Tipo:** uma família só, Inter, com tracking negativo nos títulos (`wordmark` −5,5%, `doc-title` −2,8%) e peso máximo 600. JetBrains Mono em timestamps, IDs (RF-01), YAML e código. Nenhuma fonte serifada ou decorativa.
 - **Materiais:**
-  - Grão fractal a 3,5% (claro) e 4,5% (escuro), só no canvas e na sidebar.
-  - Luz de cena: feixe diagonal de 116° vindo de cima à esquerda, vinheta nas bordas e o mesmo feixe cruzando a janela bem fraco.
-  - Shader WebGL lento só no hero e nas telas vazias; para com reduced-motion.
+  - Grão fractal a 2% (claro) e 4,5% (escuro), por cima da janela inteira.
+  - Capa em WebGL só na tela inicial: cinco pórticos na névoa, sol baixo e reflexo na água; para com reduced-motion.
 - **Espaço:** grade de 4px.
 - **Forma:** `radius-md` em botões, `radius-lg` em cartões, `radius-xl` na janela.
-- **Layout:** três colunas (sidebar 244px, conversa até 720px, painel 372–560px). Barra de título de 44px dividida pelas colunas: projeto, depois thread com trilho de 5 pontos e "Requisitos 3/5", depois abas do artefato e os controles do Windows.
+- **Layout:** sidebar 244px, documento e conversa (44%, mínimo 400px). Sidebar e barra de título formam a moldura; o conteúdo se encaixa nela. Barra de 44px: projeto e trilho com os nomes das cinco etapas. "Consultar" abre as etapas anteriores.
 - **Movimento:** 120ms hover, 180ms painéis, `cubic-bezier(0.2, 0, 0, 1)`, sem bounce.
 
 ## Iconografia

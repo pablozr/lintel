@@ -77,12 +77,10 @@ type Focus = 'ambos' | 'documento' | 'conversa';
               (click)="ws.open(p.id, stage.id)"
             >
               <span class="n" [class]="railClass(stage)"></span>
+              <span class="rotulo">{{ stage.label }}</span>
             </button>
           }
         </nav>
-        @if (viewed(); as s) {
-          <span class="etapa"><b>{{ s.label }}</b><span>{{ viewedIndex() }}/{{ p.stages.length }}</span></span>
-        }
       </ng-template>
 
       <ng-template #acoes>
@@ -154,7 +152,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
 
       @if (split()) {
         <section class="documento" data-testid="document-column" [class.fora]="focus() === 'conversa'">
-          <header class="barra arrastar" [class.ultima]="focus() === 'documento'">
+          <header class="barra-app barra arrastar" [class.ultima]="focus() === 'documento'" [class.antes-alca]="focus() === 'documento'">
             <ng-container [ngTemplateOutlet]="identidade" />
             @if (focus() === 'documento') {
               <ng-container [ngTemplateOutlet]="acoes" />
@@ -162,6 +160,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
           </header>
           @if (viewed(); as s) {
             <app-artifact-panel
+              class="encaixe"
               [projectId]="p.id"
               [stages]="p.stages"
               [viewed]="s.id"
@@ -193,14 +192,14 @@ type Focus = 'ambos' | 'documento' | 'conversa';
         [class.lado]="split() && focus() === 'ambos'"
         [style.width.px]="split() && focus() === 'ambos' ? conversationWidth() : null"
       >
-        <header class="barra arrastar ultima">
+        <header class="barra-app barra arrastar ultima" [class.apos-alca]="split() && focus() === 'conversa'">
           @if (!split() || focus() === 'conversa') {
             <ng-container [ngTemplateOutlet]="identidade" />
           }
           <ng-container [ngTemplateOutlet]="acoes" />
         </header>
         @if (viewed(); as s) {
-          <app-stage-chat [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" (finished)="changed(p.id)" />
+          <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="s.status === 'aprovada'" (finished)="changed(p.id)" />
         }
       </section>
     }
@@ -211,7 +210,6 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       flex: 1;
       min-width: 0;
       min-height: 0;
-      background: var(--surface);
     }
     :host(.arrastando) {
       cursor: col-resize;
@@ -230,36 +228,48 @@ type Focus = 'ambos' | 'documento' | 'conversa';
     .fora {
       display: none;
     }
-    app-artifact-panel {
+    app-artifact-panel,
+    app-stage-chat {
       flex: 1;
       min-height: 0;
     }
+    app-stage-chat {
+      border-top: 1px solid var(--hair);
+      background: var(--canvas);
+    }
+    /* A largura da própria barra decide se o trilho mostra os nomes; o z-index mantém o menu por cima da coluna. */
     .barra {
-      height: 44px;
-      flex: none;
-      display: flex;
-      align-items: center;
-      gap: var(--space-4);
+      position: relative;
+      z-index: 3;
+      container-type: inline-size;
+      gap: var(--space-1);
       padding: 0 var(--space-3) 0 20px;
-      border-bottom: 1px solid var(--hair);
     }
     /* A barra da última coluna visível fica embaixo dos controles do Windows. */
     .barra.ultima {
       padding-right: calc(var(--controles) + var(--space-2));
     }
-    /* Um filete de 1px, com 9px de pega; recolhido, vira uma alça fina na borda que traz o lado de volta. */
+    /* A alça do lado recolhido ocupa 8px: a barra desconta, e o título e os ícones não andam ao recolher. */
+    .barra.apos-alca {
+      padding-left: 12px;
+    }
+    .barra.antes-alca {
+      padding-right: var(--controles);
+    }
+    /* Um filete de 1px abaixo da barra, com 9px de pega; recolhido, vira uma alça fina na borda que traz o lado de volta. */
     .divisor {
       position: relative;
       z-index: 2;
       flex: none;
       width: 1px;
+      margin-top: 44px;
       background: var(--hair);
       outline-offset: -1px;
     }
     .divisor::before {
       content: '';
       position: absolute;
-      top: 44px;
+      top: 0;
       bottom: 0;
       left: -4px;
       right: -4px;
@@ -302,8 +312,8 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       stroke: none;
     }
     .titulo {
-      margin: 0;
-      font: var(--font-ui);
+      margin: 0 var(--space-3) 0 0;
+      font: 600 13px/18px var(--font-sans);
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -319,62 +329,68 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       flex: none;
     }
     .passo {
-      display: grid;
-      place-items: center;
-      width: 17px;
-      height: 17px;
-      padding: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 var(--space-2);
       border: 0;
-      border-radius: 50%;
+      border-radius: var(--radius-md);
       background: transparent;
+      color: var(--text-subtle);
+      font: var(--font-caption);
       cursor: pointer;
+      transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .passo:hover {
+      --text-subtle: var(--text-muted);
+      background: var(--hover);
+      color: var(--text);
+    }
+    .passo[aria-current] {
+      background: var(--selected);
+      color: var(--text);
     }
     .n {
+      flex: none;
       width: 7px;
       height: 7px;
       border-radius: 50%;
       box-shadow: inset 0 0 0 1.5px var(--border-strong);
     }
-    .n.feito {
-      background: var(--text-subtle);
+    .n.vista {
+      background: var(--accent);
       box-shadow: none;
     }
     .n.esperando {
-      box-shadow: inset 0 0 0 1.5px var(--warning);
+      background: var(--warning);
+      box-shadow: none;
     }
-    .n.vista {
-      width: 9px;
-      height: 9px;
-      background: var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-subtle);
+    /* Aprovada: um visto no lugar do ponto. */
+    .n.feito {
+      width: 8px;
+      height: 4px;
+      margin: 0 0 3px;
+      border: solid var(--text-muted);
+      border-width: 0 0 1.5px 1.5px;
+      border-radius: 0;
+      box-shadow: none;
+      transform: rotate(-45deg);
     }
-    /* 22px entre os pontos, como na prévia: o botão de 17px já soma 5px de cada lado. */
     .liga {
-      width: 12px;
+      width: 6px;
       height: 1px;
       background: var(--border-strong);
       opacity: 0.45;
     }
     .liga.feita {
-      background: var(--text-subtle);
-      opacity: 0.8;
+      opacity: 1;
     }
-    .etapa {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      white-space: nowrap;
-    }
-    .etapa b {
-      font: var(--font-caption);
-      color: var(--accent-ink);
-    }
-    .etapa span {
-      font: 500 11px/14px var(--font-mono);
-      color: var(--text-subtle);
-    }
-    .espaco {
-      flex: 1;
+    /* Sem largura para os cinco nomes, fica só o da etapa na tela. */
+    @container (max-width: 600px) {
+      .passo:not([aria-current]) .rotulo {
+        display: none;
+      }
     }
     .ao-vivo {
       display: flex;
@@ -405,40 +421,12 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       background: var(--danger);
       transition: height var(--motion-fast) linear;
     }
-    .icone {
-      width: 28px;
-      justify-content: center;
-      padding: 0;
-    }
     .menu-host {
       position: relative;
     }
     .menu {
-      position: absolute;
       right: 0;
       top: 32px;
-      z-index: 10;
-      min-width: 160px;
-      padding: var(--space-1);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      background: var(--surface);
-      box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.3);
-    }
-    .menu button {
-      display: block;
-      width: 100%;
-      height: 30px;
-      padding: 0 var(--space-2);
-      border: 0;
-      border-radius: var(--radius-md);
-      background: transparent;
-      font: var(--font-ui);
-      text-align: left;
-      cursor: pointer;
-    }
-    .menu button:hover {
-      background: var(--hover);
     }
   `,
 })
@@ -470,15 +458,12 @@ export class ProjectView {
     const view = this.ws.view();
     return view.kind === 'projeto' ? this.project()?.stages.find((s) => s.id === view.stage) : undefined;
   });
-  protected readonly viewedIndex = computed(() => {
-    const stages = this.project()?.stages ?? [];
-    return stages.findIndex((s) => s.id === this.viewed()?.id) + 1;
-  });
   protected readonly recording = computed(() => this.rec.state() === 'gravando' || this.rec.state() === 'parando');
 
   /** `projeto/etapa` que já mostraram documento nesta sessão: a divisão, uma vez feita, fica. */
   private readonly withDocument = signal<ReadonlyMap<string, boolean>>(new Map());
   private readonly key = computed(() => `${this.project()?.id}/${this.viewed()?.id}`);
+  protected readonly hasDocument = computed(() => this.withDocument().get(this.key()) ?? false);
   /**
    * Documento e conversa lado a lado. A Reunião sempre (o painel dela grava); as outras etapas
    * quando têm documento ou quando pediram um trecho de reunião. Enquanto a etapa nova carrega,
@@ -530,11 +515,11 @@ export class ProjectView {
     inject(DestroyRef).onDestroy(() => observer.disconnect());
   }
 
-  /** A vista agora, feita, esperando você ou ainda por fazer. */
+  /** Aprovada, esperando você, na tela agora ou ainda por fazer. O estado aparece também na etapa aberta. */
   protected railClass(stage: StageSummary): string {
-    if (stage.id === this.viewed()?.id) return 'vista';
     if (stage.status === 'aprovada') return 'feito';
-    return needsYou(stage.status) ? 'esperando' : '';
+    if (needsYou(stage.status)) return 'esperando';
+    return stage.id === this.viewed()?.id ? 'vista' : '';
   }
 
   /**
