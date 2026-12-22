@@ -43,6 +43,8 @@ export interface EvalOptions {
   /** Só estes casos; null para todos. */
   cases: string[] | null;
   model: string | null;
+  /** O modelo do juiz; null para o padrão do CLI dele. */
+  judgeModel: string | null;
   /** AAAA-MM-DD, no nome do relatório. */
   date: string;
   signal: AbortSignal;
@@ -114,6 +116,7 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
     stage: options.stage,
     agents: options.agents,
     model: options.model,
+    judgeModel: options.judgeModel,
     vezes: options.vezes,
     sealed,
     cases,
@@ -252,7 +255,7 @@ async function judge(options: EvalOptions, agent: AgentPort, dir: string, docume
     scope: [JUDGE_FILES.verdicts],
     resume: null,
     loadSkill: true,
-    model: null,
+    model: options.judgeModel,
     effort: null,
     signal: options.signal,
   });
@@ -278,6 +281,7 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos> [opções]
   --vezes <n>                        execuções por caso (padrão: 3)
   --casos <a,b>                      só estes casos
   --modelo <id>                      modelo do agente avaliado (padrão: o do CLI)
+  --modelo-juiz <id>                 modelo do juiz (padrão: o do CLI)
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
@@ -296,6 +300,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   const vezes = Number(flag('--vezes') ?? 3);
   const cases = flag('--casos')?.split(',').map((c) => c.trim()).filter(Boolean) ?? null;
   const model = flag('--modelo');
+  const judgeModel = flag('--modelo-juiz');
   const reserva = args.includes('--reserva');
   const dataset = flag('--dataset') ?? join(root, 'evals', reserva ? 'reserva' : 'dataset');
   const reports = flag('--saida') ?? join(root, 'evals', 'reports');
@@ -343,6 +348,7 @@ export async function main(argv: string[], root: string): Promise<number> {
       vezes: Math.floor(vezes),
       cases,
       model,
+      judgeModel,
       date: new Date().toLocaleDateString('sv-SE'),
       signal: controller.signal,
     },

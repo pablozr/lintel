@@ -87,6 +87,7 @@ beforeEach(() => {
     vezes: 2,
     cases: null,
     model: null,
+    judgeModel: null,
     date: '2026-12-18',
     signal: new AbortController().signal,
   };

@@ -141,6 +141,7 @@ describe('reportMarkdown', () => {
       stage: 'ata',
       agents: ['claude'],
       model: null,
+      judgeModel: null,
       vezes: 2,
       cases: [
         {

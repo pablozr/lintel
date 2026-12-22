@@ -27,6 +27,8 @@ export interface ReportInput {
   stage: EvalStage;
   agents: string[];
   model: string | null;
+  /** O modelo pedido para o juiz; null para o padrão do CLI. */
+  judgeModel: string | null;
   vezes: number;
   /** Casos de reserva: sem falhas nem notas do juiz, só os números. */
   sealed?: boolean;
@@ -41,7 +43,7 @@ export function reportMarkdown(input: ReportInput): string {
     `# Eval: ${stage}`,
     '',
     `Gerado por \`npm run eval -- --etapa ${stage} --agente ${input.agents.join(',')} --vezes ${input.vezes}${input.sealed ? ' --reserva' : ''}\` em ${input.date}.`,
-    `Modelo: ${input.model ?? 'o padrão do CLI de cada agente'}. O juiz é outro agente, numa pasta sem a transcrição nem a conversa da geração.`,
+    `Modelo: ${input.model ?? 'o padrão do CLI de cada agente'}. O juiz é outro agente (modelo: ${input.judgeModel ?? 'o padrão do CLI'}), numa pasta sem a transcrição nem a conversa da geração.`,
     '',
     '## Resultado',
     '',

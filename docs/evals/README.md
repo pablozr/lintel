@@ -95,7 +95,7 @@ npm run eval -- --etapa requisitos --agente claude,codex,opencode --vezes 3
 npm run eval -- --etapa ata --reserva
 ```
 
-Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>`, `--dataset <pasta>` e `--reserva` (os casos lacrados de `evals/reserva/`). Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles.
+Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>`, `--modelo-juiz <id>`, `--dataset <pasta>` e `--reserva` (os casos lacrados de `evals/reserva/`). Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles. O OpenCode sem `--modelo` usa o último modelo do CLI, que pode ser de um provedor pago por saldo: passe um modelo explícito.
 
 Como uma execução roda (`evals/run.ts`):
 
