@@ -1,0 +1,30 @@
+flowchart LR
+  fiscal["Fiscal (navegador)"]:::client
+  almox["Almoxarifado (navegador)"]:::client
+  subgraph servidor["Servidor do sistema"]
+    web["Aplicação web"]:::service
+    worker["Processo de segundo plano"]:::service
+    fila["Fila de tarefas"]:::queue
+    banco["PostgreSQL"]:::db
+  end
+  subgraph empresa["ERP da empresa"]
+    erp["ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  subgraph governo["SEFAZ"]
+    sefaz_nfe["SEFAZ NF-e"]:::external
+    sefaz_cte["SEFAZ CT-e"]:::external
+  end
+  fiscal -->|"HTTPS"| web
+  almox -->|"HTTPS"| web
+  web -->|"lê e grava"| banco
+  web -->|"enfileira envio"| fila
+  web -->|"lê XML"| storage
+  fila -->|"entrega tarefa"| worker
+  worker -->|"enfileira ciência"| fila
+  worker -->|"grava notas e NSU"| banco
+  worker -->|"consulta e manifesta"| sefaz_nfe
+  worker -->|"consulta CT-e"| sefaz_cte
+  worker -->|"grava XML"| storage
+  worker -->|"lê NCM e lança"| erp
+  class banco,worker,sefaz_nfe chokepoint

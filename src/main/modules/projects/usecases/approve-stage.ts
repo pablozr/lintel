@@ -1,6 +1,6 @@
 import type { ProjectSummary, StageId } from '../../../../shared/contracts';
+import { stagePaths } from '../../../../shared/stage-paths';
 import { approvalMessage, approvalTagName, latestApprovals, nextApprovalVersion, normalizeApprover } from '../domain/approval';
-import { stageFolder } from '../domain/project';
 import type { ProjectsDeps } from '../ports';
 import { loadProject } from './open-project';
 import { refreshStageStatuses } from './refresh-stage-statuses';
@@ -13,14 +13,14 @@ import { toSummary } from './to-summary';
 export async function approveStage(deps: ProjectsDeps, id: string, stage: StageId, by: string): Promise<ProjectSummary> {
   const approver = normalizeApprover(by);
   const project = await loadProject(deps, id);
-  const folder = stageFolder(stage);
+  const paths = stagePaths(stage);
   // O primeiro commit, o da criação, só traz o .gitkeep: a etapa precisa de uma versão depois dele.
-  if ((await deps.store.history(project.dir, folder)).length < 2)
+  if ((await deps.store.history(project.dir, paths)).length < 2)
     throw new Error('A etapa ainda não tem documento para aprovar.');
   const tags = await deps.store.approvals(project.dir);
   const latest = latestApprovals(tags).get(stage);
-  if (latest && !(await deps.store.changedSince(project.dir, latest.commit, [folder])))
+  if (latest && !(await deps.store.changedSince(project.dir, latest.commit, paths)))
     throw new Error(`Esta versão já está aprovada (v${latest.version}). Para aprovar de novo, atualize a etapa antes.`);
-  await deps.store.approve(project.dir, folder, approvalTagName(stage, nextApprovalVersion(tags, stage)), approvalMessage(approver));
+  await deps.store.approve(project.dir, paths, approvalTagName(stage, nextApprovalVersion(tags, stage)), approvalMessage(approver));
   return toSummary(await refreshStageStatuses(deps, project));
 }

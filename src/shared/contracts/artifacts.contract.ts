@@ -6,6 +6,8 @@ export const artifactsChannels = {
   architecture: 'artifacts:architecture',
   saveConstitution: 'artifacts:save-constitution',
   exportDiagram: 'artifacts:export-diagram',
+  roadmap: 'artifacts:roadmap',
+  exportPackage: 'artifacts:export-package',
 } as const;
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
@@ -58,6 +60,74 @@ export interface ArchitectureView {
 
 export type DiagramFormat = 'svg' | 'png' | 'pdf';
 
+/** `rapido`: projeto pequeno, uma fase e poucas ADRs. `completo`: uma ADR por decisão e quantas fases precisar. */
+export type RoadmapMode = 'rapido' | 'completo';
+
+export type AdrState = 'proposta' | 'aceita' | 'substituida';
+
+/** Uma ADR do projeto, com a trilha até a fala da reunião que a originou (ADR-0016). */
+export interface ProjectAdr {
+  /** `0001`. */
+  number: string;
+  title: string;
+  state: AdrState;
+  /** O número da ADR que tomou o lugar desta. */
+  replacedBy: string | null;
+  /** Os IDs de decisão da arquitetura: `D-01`. */
+  decisions: string[];
+  context: string;
+  decision: string;
+  alternatives: { option: string; rejected: string }[];
+  consequences: string[];
+  /** O documento gerado, como nos documentos da etapa: `adr/0001-usar-postgresql.md`. */
+  path: string;
+  origins: AdrOrigin[];
+}
+
+/** Um requisito que a ADR atende e a fala de onde ele saiu. Sem fala, o requisito é inferido. */
+export interface AdrOrigin {
+  requirement: string;
+  text: string;
+  speech: { meeting: string; time: string; speaker: string; quote: string } | null;
+}
+
+export interface RoadmapTask {
+  /** `T-01`. */
+  id: string;
+  task: string;
+  dependsOn: string[];
+}
+
+export interface RoadmapPhase {
+  number: number;
+  name: string;
+  path: string;
+  dependsOn: number[];
+  adrs: string[];
+  requirements: string[];
+  goal: string;
+  /** As tarefas em ondas: as de uma onda podem andar em paralelo. */
+  waves: RoadmapTask[][];
+  outside: string[];
+  deliverables: string[];
+  done: { criterion: string; check: string }[];
+  notes: string[];
+}
+
+/** O que a etapa de roadmap mostra. */
+export interface RoadmapView {
+  /** O modo dos arquivos; null enquanto não há nenhum. */
+  mode: RoadmapMode | null;
+  /** O modo que o tamanho do projeto pede; null sem requisitos ou sem arquitetura. */
+  suggestion: { mode: RoadmapMode; requirements: number; decisions: number } | null;
+  summary: string;
+  adrs: ProjectAdr[];
+  phases: RoadmapPhase[];
+  problems: string[];
+  /** O que não é erro, mas a pessoa precisa saber: uma ADR sem nenhuma fala por trás. */
+  warnings: string[];
+}
+
 export interface ArtifactsApi {
   /**
    * Exporta um documento da etapa (caminho relativo à pasta dela) como PDF formal, no arquivo que
@@ -73,4 +143,11 @@ export interface ArtifactsApi {
    * SVG, para `svg` e `pdf`, ou os bytes da imagem, para `png`. Null se ele cancelou.
    */
   exportDiagram(projectId: string, format: DiagramFormat, data: string | Uint8Array): Promise<string | null>;
+  /** As fases, as ADRs e o que a checagem acha delas. */
+  roadmap(projectId: string): Promise<RoadmapView>;
+  /**
+   * Grava o pacote para os devs (zip com requisitos, diagrama, roadmap, ADRs e AGENTS.md) no arquivo
+   * que o usuário escolher. `png` é o diagrama que a tela desenhou. Null se ele cancelou.
+   */
+  exportPackage(projectId: string, png: Uint8Array): Promise<string | null>;
 }

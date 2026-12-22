@@ -65,23 +65,32 @@ export class GitRepo {
     return Number(out.trim()) || 0;
   }
 
-  /** O último commit que mexeu no caminho, ou null se nenhum mexeu. */
-  async lastCommit(path: string): Promise<string | null> {
-    return (await this.git.raw(['log', '-1', '--format=%H', '--', path])).trim() || null;
+  /** O último commit que mexeu nos caminhos, ou null se nenhum mexeu. */
+  async lastCommit(...paths: string[]): Promise<string | null> {
+    return (await this.git.raw(['log', '-1', '--format=%H', '--', ...paths])).trim() || null;
   }
 
   async tags(): Promise<string[]> {
     return (await this.git.tags()).all;
   }
 
-  /** Commits que mexeram no caminho, do mais novo para o mais antigo. */
-  async log(path?: string): Promise<CommitInfo[]> {
-    const log = await this.git.log(path ? { file: path } : {});
-    return log.all.map((entry) => ({ hash: entry.hash, date: entry.date, message: entry.message }));
+  /** Commits que mexeram nos caminhos (sem nenhum, todos), do mais novo para o mais antigo. */
+  async log(...paths: string[]): Promise<CommitInfo[]> {
+    const out = await this.git.raw(['log', '--format=%H%x1f%aI%x1f%s', '--', ...paths]);
+    return out
+      .split('\n')
+      .map((line) => line.split('\x1f'))
+      .filter((fields): fields is [string, string, string] => fields.length === 3)
+      .map(([hash, date, message]) => ({ hash, date, message }));
   }
 
   /** Põe o caminho como estava no commit, inclusive apagando o que foi criado depois. */
   async restorePath(hash: string, path: string): Promise<void> {
+    // O `restore` recusa um caminho que não existia no commit: voltar para lá é apagá-lo.
+    if (!(await this.git.raw(['ls-tree', '--name-only', hash, '--', path])).trim()) {
+      await this.git.raw(['rm', '-r', '-q', '--ignore-unmatch', '--', path]);
+      return;
+    }
     await this.git.raw(['restore', `--source=${hash}`, '--staged', '--worktree', '--', path]);
   }
 

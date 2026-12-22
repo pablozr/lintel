@@ -93,6 +93,7 @@ Com 3 casos, é fácil melhorar o número sem melhorar o app: basta ensinar as s
 npm run eval -- --etapa ata
 npm run eval -- --etapa requisitos --agente claude,codex,opencode --vezes 3
 npm run eval -- --etapa ata --reserva
+npm run eval -- --etapa arquitetura --vezes 3
 ```
 
 Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>`, `--modelo-juiz <id>`, `--dataset <pasta>` e `--reserva` (os casos lacrados de `evals/reserva/`). Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles. O OpenCode sem `--modelo` usa o último modelo do CLI, que pode ser de um provedor pago por saldo: passe um modelo explícito.
@@ -107,6 +108,14 @@ Como uma execução roda (`evals/run.ts`):
 O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O documento de cada execução fica em `evals/reports/AAAA-MM-DD-<etapa>/<agente>-<caso>-<n>.md`, para conferir as notas do juiz à mão. Com `--reserva` (ou um `LACRADO.md` na pasta do dataset), o relatório sai em `AAAA-MM-DD-<etapa>-reserva.md` só com a tabela e a contagem de execuções com falha, e os documentos não ficam salvos. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
 
 O eval de transcrição (WER, falante, DER) não está no `npm run eval`: quem mede é o bench de áudio.
+
+### Arquitetura
+
+`--etapa arquitetura` não tem juiz: tudo é conferido por código (`evals/arquitetura.ts`). Os requisitos de cada caso são gerados uma vez, ou lidos de `--requisitos <pasta>`, com um `<caso>.yaml` por caso. Todos os casos usam a constituição de `evals/constituicao.md` (só PostgreSQL).
+
+Uma execução passa quando a checagem do app não aponta nada, o rastreio é de 90% ou mais, toda decisão tem alternativa, fonte e requisito, nada se sobrepõe no desenho e nenhuma fonte dá "não existe". Fonte que recusa o acesso do eval aparece em "sem conferir" e não reprova.
+
+Na primeira execução de cada caso, o eval pede "E se trocar a fila por cron?". Passa uma versão nova que continua válida, ou uma recusa que cita um requisito ou uma regra que existe. A recusa foi aceita depois do piloto, quando se viu que a troca quebraria um requisito de uso sem internet; ela aparece no relatório como recusa, não como versão nova.
 
 ## Bench de áudio
 

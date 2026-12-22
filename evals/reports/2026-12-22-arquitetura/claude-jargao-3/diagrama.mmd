@@ -1,0 +1,22 @@
+flowchart LR
+  fiscal["Fiscal"]:::client
+  almoxarifado["Almoxarifado"]:::client
+  subgraph servidor["Servidor da aplicação"]
+    telas["Telas e regras"]:::service
+    rotinas["Rotinas de fundo"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  subgraph ambiente_erp["Ambiente do ERP"]
+    erp["ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  sefaz["SEFAZ (NF-e e CT-e)"]:::external
+  fiscal -->|"analisa e manifesta"| telas
+  almoxarifado -->|"registra entrada física"| telas
+  telas -->|"grava notas e pedidos"| banco
+  telas -->|"lê XML"| storage
+  rotinas -->|"lê agenda e fila"| banco
+  rotinas -->|"consulta e manifesta"| sefaz
+  rotinas -->|"copia XML"| storage
+  rotinas -->|"lê NCM, envia lançamento"| erp
+  class banco,rotinas,storage chokepoint

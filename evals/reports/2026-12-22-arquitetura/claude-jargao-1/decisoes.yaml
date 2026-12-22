@@ -1,0 +1,198 @@
+decisoes:
+  - id: D-01
+    titulo: Um só sistema, com dois processos
+    decisao: Um único código roda como aplicação web e como processo de segundo plano, e os dois usam o mesmo PostgreSQL.
+    motivo: A consulta à SEFAZ precisa rodar sem ninguém na tela, e a tela não pode travar enquanto a SEFAZ responde. O volume citado na reunião, cerca de 1.800 notas por mês, não pede mais peças.
+    requisitos: [RF-04, RF-05, RN-07]
+    nos: [web, worker, banco]
+    alternativas:
+      - opcao: Microsserviços separados para NF-e, CT-e e validação
+        descartada_porque: Trariam mais deploys e chamadas de rede sem que um requisito peça isso.
+      - opcao: Um processo só, com as consultas dentro da aplicação web
+        descartada_porque: Reiniciar ou travar a tela pararia também as consultas à SEFAZ.
+    tradeoffs:
+      - Os dois processos são atualizados juntos, porque dividem o código e as tabelas.
+      - Manter os módulos separados dentro do código depende de disciplina da equipe.
+    fontes:
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+  - id: D-02
+    titulo: Tarefas e agenda ficam no PostgreSQL
+    decisao: Uma tabela guarda as tarefas pendentes e o horário da próxima consulta de cada CNPJ em cada serviço. O processo de segundo plano reserva cada tarefa com SKIP LOCKED, executa e tenta de novo se falhar.
+    motivo: A tarefa é gravada na mesma transação do dado que a gerou, então uma entrada física nunca fica sem a tarefa de confirmação. A próxima consulta é marcada para 60 minutos depois do fim da anterior, o que respeita a RN-01 mesmo após reinício. Avisos ficam em tabela e aparecem na tela. A PA-05 está aberta, e a tela é a suposição usada.
+    requisitos: [RF-04, RF-05, RF-07, RF-09, RF-15, RN-01, RN-06]
+    nos: [web, worker, banco]
+    alternativas:
+      - opcao: RabbitMQ
+        descartada_porque: Seria mais um servidor para manter, e gravar no banco e publicar na fila ainda exigiria uma tabela intermediária.
+      - opcao: Cron do sistema operacional em horários fixos
+        descartada_porque: Uma consulta que terminasse às 10h02 seria repetida às 11h00, antes de uma hora, com risco de rejeição 656.
+    tradeoffs:
+      - O horário da consulta anda alguns segundos ou minutos a cada rodada, então às vezes um dia pode fechar com 23 consultas por CNPJ.
+      - Nova tentativa e recuperação de tarefa presa são código nosso.
+      - Uma tarefa pode rodar duas vezes. Cada evento guarda chave e tipo para reconhecer a repetição.
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Microservices.io: Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+      - titulo: "Brandur Leach: Postgres queues, limites em produção"
+        url: https://brandur.org/postgres-queues
+      - titulo: "TecnoSpeed: NT 2014.002, espera de uma hora e rejeição 656"
+        url: https://blog.tecnospeed.com.br/?p=15660
+  - id: D-03
+    titulo: O sistema fala direto com a SEFAZ por biblioteca aberta
+    decisao: O sistema é escrito em Java e usa a biblioteca wmixvideo/nfe para a distribuição de NF-e, a distribuição de CT-e e os eventos de manifestação. O certificado A1 fica só no processo de segundo plano.
+    motivo: O sistema controla o NSU e o intervalo de cada consulta, que é onde mora o risco da rejeição 656. NF-e e CT-e são serviços diferentes, então há um NSU por CNPJ e por serviço. Suposição a confirmar - matriz e filial têm o mesmo CNPJ-base, e um certificado serve aos dois. A linguagem da equipe não foi informada.
+    requisitos: [RF-01, RF-02, RF-03, RF-05, RF-06, RF-08, RF-13, RN-01]
+    nos: [worker, sefaz]
+    alternativas:
+      - opcao: API paga de terceiros, como a Focus NFe
+        descartada_porque: Cobra por documento, exige entregar o certificado e a senha, e não achamos na documentação como ajustar a frequência da consulta.
+      - opcao: Zeus/DFe.NET, na plataforma .NET
+        descartada_porque: Cobre os mesmos serviços, mas o suporte só foi confirmado lendo o código. É a troca natural se a equipe usar .NET.
+    tradeoffs:
+      - Acompanhar as notas técnicas da SEFAZ e atualizar a biblioteca passa a ser trabalho da equipe.
+      - O README mostra só a ciência no exemplo. Os outros três eventos precisam ser testados em homologação antes de seguir.
+      - O certificado A1 vale um ano, e a troca precisa de aviso com antecedência.
+    fontes:
+      - titulo: "wmixvideo/nfe: README"
+        url: https://github.com/wmixvideo/nfe
+      - titulo: "Focus NFe: resumo da NT 2014.002"
+        url: https://focusnfe.com.br/notas-tecnicas/nfe/2014-002/
+      - titulo: "TecnoSpeed: NT 2015.002, distribuição de CT-e"
+        url: https://blog.tecnospeed.com.br/ct-e-nota-tecnica-2015-002-web-service-de-distribuicao-de-df-e-de-interesse-dos-atores-do-ct-e-o-ctedistribuicaodfe/
+      - titulo: "Focus NFe: preços"
+        url: https://focusnfe.com.br/precos/
+      - titulo: "Zeus/DFe.NET: repositório"
+        url: https://github.com/ZeusAutomacao/DFe.NET
+  - id: D-04
+    titulo: O lote entra no banco e o XML vai para o storage do ERP
+    decisao: Cada lote da SEFAZ é gravado no PostgreSQL junto com o NSU, numa só transação. Uma tarefa copia o XML para o storage do ERP, confere o hash e só então apaga a cópia temporária. O banco fica com os dados da nota, o caminho e o hash.
+    motivo: Se o storage cair, o lote já está salvo e o NSU pode avançar. Repetir a consulta com um NSU antigo pode ser tratado pela SEFAZ como uso indevido. Nenhuma rotina apaga XML do storage, o que cobre os cinco anos e um prazo maior, se o contador pedir.
+    requisitos: [RF-03, RF-06, RF-13, RF-14, RNF-01, RNF-02]
+    nos: [worker, banco, storage, web]
+    alternativas:
+      - opcao: Guardar o XML para sempre dentro do PostgreSQL
+        descartada_porque: Daria um backup único, mas fere a RNF-02, que pede o storage do ERP.
+      - opcao: Gravar primeiro no storage e só depois avançar o NSU
+        descartada_porque: Com o storage fora do ar, a consulta teria de ser repetida com o mesmo NSU.
+    tradeoffs:
+      - Arquivo e banco podem divergir. Uma tarefa periódica precisa conferir se os arquivos existem e se o hash bate.
+      - A guarda de cinco anos passa a depender do backup do storage do ERP.
+    fontes:
+      - titulo: "Wiki do PostgreSQL: arquivos binários no banco"
+        url: https://wiki.postgresql.org/wiki/BinaryFilesInDB
+      - titulo: "TecnoSpeed: NT 2014.002, sequência de NSU"
+        url: https://blog.tecnospeed.com.br/?p=15660
+      - titulo: "Confaz: Ajuste SINIEF 2/25, prazo de guarda do XML"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2025/ajuste-sinief-2-25
+  - id: D-05
+    titulo: O ERP é acessado pela API dele, por um módulo próprio
+    decisao: Um módulo do processo de segundo plano lê o NCM do cadastro e envia o lançamento pela API do ERP. O NCM e o CFOP são conferidos quando o XML completo chega e de novo antes do lançamento. A tabela de-para fica no nosso banco.
+    motivo: O ERP continua aplicando as próprias regras de estoque e pagamento. Sem resposta do ERP, a nota fica pendente e não é lançada. Suposições a confirmar - o ERP tem API para produto e entrada de nota, e é o fiscal quem manda lançar (PA-09). A ligação entre o item da nota e o produto depende da PA-07; item sem ligação vai para a fila do fiscal.
+    requisitos: [RF-10, RF-11, RF-12, RN-04, RN-05, RN-06]
+    nos: [worker, erp, banco]
+    alternativas:
+      - opcao: Ler e gravar direto nas tabelas do banco do ERP
+        descartada_porque: Pularia as validações do ERP e poderia quebrar a cada atualização dele.
+      - opcao: Fazer a entrada de notas como customização dentro do ERP
+        descartada_porque: Não se sabe qual é o ERP nem o que ele permite, e a consulta à SEFAZ ficaria presa às versões dele.
+    tradeoffs:
+      - O lançamento não é imediato. A tela mostra "enviando" até o ERP responder.
+      - Se o ERP não tiver API, só este módulo muda, mas a decisão volta para debate.
+      - Um lançamento repetido precisa ser reconhecido pela chave da nota no ERP, o que falta testar.
+    fontes:
+      - titulo: "Microsoft: Anti-corruption Layer"
+        url: https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer
+      - titulo: "Enterprise Integration Patterns: Shared Database"
+        url: https://www.enterpriseintegrationpatterns.com/patterns/messaging/SharedDataBaseIntegration.html
+  - id: D-06
+    titulo: Tudo roda numa máquina virtual com Docker Compose
+    decisao: Aplicação web, processo de segundo plano e PostgreSQL rodam em contêineres numa máquina virtual que alcança o ERP e o storage. O backup do banco é diário e sai da máquina. O certificado chega ao processo de segundo plano como arquivo secreto.
+    motivo: Consulta de hora em hora tolera uma parada curta, porque a SEFAZ mantém os documentos disponíveis por até três meses. Suposição a confirmar - perder até um dia de registros num desastre é aceitável, já que a reunião não falou de hospedagem nem de perda tolerada.
+    requisitos: [RF-04, RNF-02]
+    nos: [web, worker, banco]
+    alternativas:
+      - opcao: Kubernetes
+        descartada_porque: Só dá alta disponibilidade com vários nós, e nenhum requisito pede isso.
+      - opcao: PostgreSQL gerenciado na nuvem
+        descartada_porque: Melhora o backup, mas acrescenta custo e um caminho de rede até o ERP que ninguém pediu. Vale rever se não houver quem cuide do servidor.
+    tradeoffs:
+      - A máquina é um ponto único de falha. Se parar, telas e consultas param juntas.
+      - Restaurar o backup do dia anterior volta o NSU, e é preciso recuperar com cuidado os documentos do intervalo.
+    fontes:
+      - titulo: "Docker: Compose em produção"
+        url: https://docs.docker.com/compose/how-tos/production/
+      - titulo: "Docker: secrets no Compose"
+        url: https://docs.docker.com/compose/how-tos/use-secrets/
+      - titulo: "PostgreSQL: backup com pg_dump"
+        url: https://www.postgresql.org/docs/current/backup-dump.html
+      - titulo: "Kubernetes: ambiente de produção"
+        url: https://kubernetes.io/docs/setup/production-environment/
+  - id: D-07
+    titulo: Login próprio com os papéis fiscal e almoxarifado
+    decisao: Cada pessoa entra com usuário e senha do sistema, guardada com Argon2id. O almoxarifado registra a entrada física. O fiscal mantém o de-para, trata a fila, lança e manifesta desconhecimento ou operação não realizada. Cada ação grava quem fez e quando.
+    motivo: A RN-03 exige saber que uma pessoa do fiscal agiu. O servidor recusa a confirmação sem entrada física e recusa os dois eventos manuais sem usuário do fiscal. Suposições a confirmar - a entrada física é registrada neste sistema, a confirmação sai em seguida sem outra aprovação (PA-04), e a manifestação manual é feita aqui (PA-11).
+    requisitos: [RF-07, RF-08, RF-11, RN-02, RN-03]
+    nos: [fiscal, almoxarifado, web]
+    alternativas:
+      - opcao: Login único da empresa por OpenID Connect
+        descartada_porque: Ninguém disse que a empresa tem um provedor de login. Se tiver, é a troca recomendada.
+      - opcao: Um usuário compartilhado por setor
+        descartada_porque: Não mostraria quem desconheceu uma nota.
+    tradeoffs:
+      - Alguém precisa criar usuários e desligar quem sai da empresa.
+      - Se o almoxarifado já dá entrada no ERP, haverá registro em dobro até que o ERP envie esse dado.
+    fontes:
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+      - titulo: "Microsoft: OpenID Connect"
+        url: https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc
+componentes:
+  - no: fiscal
+    papel: Trata a fila, mantém a tabela de-para, manda lançar e decide sobre nota cancelada.
+    requisitos: [RF-08, RF-11, RN-03, RN-06]
+  - no: almoxarifado
+    papel: Registra que o material chegou e foi conferido.
+    requisitos: [RF-07, RN-02]
+  - no: web
+    papel: Mostra notas, CT-es, fila e avisos, permite baixar o XML e grava as ações das pessoas como dados e tarefas.
+    requisitos: [RF-01, RF-07, RF-08, RF-09, RF-11, RF-15, RNF-01, RN-02, RN-03, RN-07]
+  - no: worker
+    papel: Consulta a SEFAZ, envia manifestações, liga CT-e a NF-e, confere NCM e CFOP, verifica prazos e fala com o ERP.
+    requisitos: [RF-01, RF-02, RF-04, RF-05, RF-06, RF-09, RF-10, RF-12, RF-13, RF-14, RF-15, RN-01, RN-04, RN-05]
+  - no: banco
+    papel: Guarda notas, CT-es, vínculos, NSUs, tarefas, tabela de-para, avisos, usuários e histórico de ações.
+    requisitos: [RF-03, RF-11, RF-14]
+  - no: sefaz
+    papel: Entrega NF-e, CT-e e cancelamentos pela distribuição e recebe as manifestações.
+    requisitos: [RF-01, RF-05, RF-13]
+  - no: erp
+    papel: Fornece o NCM do cadastro de produtos e recebe o lançamento da nota.
+    requisitos: [RF-10, RN-04]
+  - no: storage
+    papel: Guarda os arquivos XML das notas e dos CT-es.
+    requisitos: [RNF-01, RNF-02]
+chokepoints:
+  - no: banco
+    risco: Guarda notas, NSUs e tarefas. Se parar, telas e consultas param juntas.
+    mitigacao: Backup diário fora da máquina, restauração testada e alerta de espaço em disco.
+    decisoes: [D-02, D-04, D-06]
+  - no: worker
+    risco: É o único que fala com a SEFAZ e o ERP. Se parar sem ninguém notar, a ciência atrasa e os documentos podem sair do prazo de distribuição.
+    mitigacao: Reinício automático e aviso visível na tela quando um CNPJ passar de duas horas sem consulta concluída ou o certificado estiver perto de vencer.
+    decisoes: [D-01, D-02, D-03]
+  - no: sefaz
+    risco: Pode ficar fora do ar ou bloquear o CNPJ por uma hora com a rejeição 656, até por causa de outro programa que consulte o mesmo CNPJ.
+    mitigacao: Uma consulta por vez para cada CNPJ e serviço, espera de uma hora após a 656 e nenhum outro programa consultando os mesmos CNPJs por NSU.
+    decisoes: [D-02, D-03]
+constituicao:
+  - regra: C-01
+    como: Dados, tarefas, agenda e avisos ficam no PostgreSQL. Nenhum outro banco é usado, e os XMLs são arquivos no storage do ERP.
+constituicao_sugerida:
+  - regra: Os XMLs ficam no storage do ERP.
+    proibe: []
+    origem: Thiago, reunião 2026-01-14-0930, 04:36

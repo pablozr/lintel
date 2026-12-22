@@ -1,14 +1,14 @@
-import { checkFixRequest, FIX_LOOPS, fixRequest, nextReviewStep, REVIEW_LOOPS, reviewRequest } from '../domain/review-loop';
+import { checkFixRequest, fixLoop, fixRequest, nextReviewStep, nextSkillRequest, REVIEW_LOOPS, reviewRequest } from '../domain/review-loop';
 import type { RunRecord } from '../domain/run';
 import type { StageCheckResult, WorkflowDeps } from '../ports';
 
 /**
- * Depois de uma execução que terminou bem, põe na fila a próxima da volta de revisão (revisor ou
- * correção), na mesma sessão. Fora da volta, só mostra o que a checagem automática achou.
+ * Depois de uma execução que terminou bem, põe na fila a próxima da volta de revisão (revisor,
+ * correção ou a skill seguinte da etapa), na mesma sessão. Fora da volta, só mostra o que a checagem automática achou.
  */
 export function continueReview(deps: WorkflowDeps, run: RunRecord, checks: StageCheckResult, artifactChanged: boolean): void {
-  const fix = FIX_LOOPS[run.stage];
-  if (fix && run.skill === fix.author && artifactChanged && checks.problems.length) {
+  const fix = fixLoop(run.stage, run.skill);
+  if (fix && artifactChanged && checks.problems.length) {
     // A primeira execução do autor é a do pedido; as outras são correções.
     const round = runsSinceRequest(deps, run, fix.author);
     if (round <= fix.rounds) {
@@ -19,6 +19,10 @@ export function continueReview(deps: WorkflowDeps, run: RunRecord, checks: Stage
         text: `A checagem automática achou ${count} ${count === 1 ? 'erro' : 'erros'}. Correção automática, volta ${round} de ${fix.rounds}.`,
       });
     }
+  }
+  if (fix && artifactChanged && checks.next) {
+    const { skill, problems } = checks.next;
+    return enqueue(deps, run, { skill, request: nextSkillRequest(run.skill, problems), text: `Em seguida, a skill ${skill} continua a etapa.` });
   }
   const loop = REVIEW_LOOPS[run.stage];
   const step = loop

@@ -82,34 +82,35 @@ export class GitProjectStore implements ProjectStore {
       .map((entry) => join(root, entry.name));
   }
 
-  async history(dir: string, folder: string): Promise<StageVersion[]> {
-    return new GitRepo(dir).log(folder);
+  async history(dir: string, paths: readonly string[]): Promise<StageVersion[]> {
+    return new GitRepo(dir).log(...paths);
   }
 
-  async documents(dir: string, folder: string): Promise<StageDocument[]> {
-    const base = join(dir, folder);
-    if (!existsSync(base)) return [];
-    const entries = await readdir(base, { recursive: true, withFileTypes: true });
-    const files = entries
-      .filter((e) => e.isFile() && e.name.endsWith('.md'))
-      .map((e) => join(e.parentPath, e.name))
-      .sort();
+  async documents(dir: string, [folder, ...extras]: readonly string[]): Promise<StageDocument[]> {
+    if (!folder) return [];
     const documents: StageDocument[] = [];
-    for (const file of files) {
+    // O caminho dos documentos da pasta parte dela; o dos extras, da raiz do projeto.
+    const from = (base: string, files: readonly string[]) => files.map((file) => ({ base, file }));
+    const files = [...from(join(dir, folder), await markdownFiles(join(dir, folder)))];
+    for (const extra of extras) files.push(...from(dir, await markdownFiles(join(dir, extra))));
+    for (const { base, file } of files) {
       if ((await stat(file)).size > MAX_DOCUMENT_BYTES) continue;
       documents.push({ path: relative(base, file).split(sep).join('/'), content: await readFile(file, 'utf8') });
     }
     return documents;
   }
 
-  async restore(dir: string, folder: string, hash: string, message: string): Promise<void> {
+  async restore(dir: string, paths: readonly string[], hash: string, message: string): Promise<void> {
     const git = new GitRepo(dir);
-    await git.restorePath(hash, folder);
+    for (const path of paths) await git.restorePath(hash, path);
     await git.commitAll(message);
   }
 
-  async diff(dir: string, folder: string, from: string | null, to: string): Promise<string> {
-    return new GitRepo(dir).diff(from, to, [`:(glob)${folder}/**/*.md`, ...DATA_FILES.map((file) => `${folder}/${file}`)]);
+  async diff(dir: string, [folder, ...extras]: readonly string[], from: string | null, to: string): Promise<string> {
+    return new GitRepo(dir).diff(from, to, [
+      ...[folder, ...extras].map((path) => (path?.endsWith('.md') ? path : `:(glob)${path}/**/*.md`)),
+      ...DATA_FILES.map((file) => `${folder}/${file}`),
+    ]);
   }
 
   async approvals(dir: string): Promise<ApprovalTag[]> {
@@ -120,16 +121,27 @@ export class GitProjectStore implements ProjectStore {
     });
   }
 
-  async approve(dir: string, folder: string, tag: string, message: string): Promise<void> {
+  async approve(dir: string, paths: readonly string[], tag: string, message: string): Promise<void> {
     const git = new GitRepo(dir);
-    const commit = await git.lastCommit(folder);
-    if (!commit) throw new Error(`A pasta ${folder} ainda não tem versão para aprovar.`);
+    const commit = await git.lastCommit(...paths);
+    if (!commit) throw new Error(`A pasta ${paths[0]} ainda não tem versão para aprovar.`);
     await git.tag(tag, message, commit);
   }
 
-  async changedSince(dir: string, hash: string, folders: readonly string[]): Promise<boolean> {
-    return folders.length > 0 && (await new GitRepo(dir).commitsSince(hash, folders)) > 0;
+  async changedSince(dir: string, hash: string, paths: readonly string[]): Promise<boolean> {
+    return paths.length > 0 && (await new GitRepo(dir).commitsSince(hash, paths)) > 0;
   }
+}
+
+/** Os `.md` de uma pasta e das subpastas, ou o próprio caminho se ele for um `.md`. */
+async function markdownFiles(path: string): Promise<string[]> {
+  if (!existsSync(path)) return [];
+  if (!(await stat(path)).isDirectory()) return path.endsWith('.md') ? [path] : [];
+  const entries = await readdir(path, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile() && e.name.endsWith('.md'))
+    .map((e) => join(e.parentPath, e.name))
+    .sort();
 }
 
 async function writeMeta(dir: string, meta: ProjectMeta): Promise<void> {

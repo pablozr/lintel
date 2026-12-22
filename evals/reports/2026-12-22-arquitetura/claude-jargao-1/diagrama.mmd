@@ -1,0 +1,20 @@
+flowchart LR
+  fiscal["Fiscal"]:::client
+  almoxarifado["Almoxarifado"]:::client
+  subgraph servidor["Servidor da aplicação"]
+    web["Aplicação web"]:::service
+    worker["Processo de segundo plano"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  sefaz["SEFAZ"]:::external
+  erp["API do ERP"]:::external
+  storage["Storage do ERP"]:::external
+  fiscal -->|"analisa e lança"| web
+  almoxarifado -->|"registra entrada física"| web
+  web -->|"grava dados e tarefas"| banco
+  web -->|"lê XML"| storage
+  worker -->|"lê tarefas, grava notas"| banco
+  worker -->|"consulta e manifesta"| sefaz
+  worker -->|"lê NCM, lança nota"| erp
+  worker -->|"guarda XML"| storage
+  class banco,worker,sefaz chokepoint

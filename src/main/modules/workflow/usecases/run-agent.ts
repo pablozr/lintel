@@ -100,7 +100,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 
     // O que o agente mudou; depois a checagem da etapa gera os arquivos derivados (o requisitos.md).
     const changedByAgent = await deps.workspace.changedFiles(dir);
-    const checks = await deps.checks.afterRun(run.stage, dir);
+    const checks = await deps.checks.afterRun(run.stage, dir, run.skill);
 
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
     const { inside, outside } = splitByScope(await deps.workspace.changedFiles(dir), scope);
@@ -119,7 +119,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     if (blocked.size)
       return thread.finish('erro', `A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
     thread.finish('pronto');
-    const sources = stageSources(run.stage);
+    const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));
   } catch (error) {
     thread.finish('erro', errorText(error));

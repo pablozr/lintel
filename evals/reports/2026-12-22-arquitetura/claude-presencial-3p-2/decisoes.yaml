@@ -1,0 +1,306 @@
+decisoes:
+  - id: D-01
+    titulo: O app Android guarda os dados offline em arquivos
+    decisao: >-
+      O app nativo grava cada pedido num arquivo JSON próprio, na pasta interna que fica fora do backup do Android.
+      A gravação usa AtomicFile, e o app relê o arquivo antes de dizer ao vendedor que o pedido foi gravado.
+      Clientes, preços, estoque e últimos pedidos ficam em outro arquivo, trocado inteiro a cada sincronização
+      e marcado com a data e a hora dela.
+    motivo: >-
+      O pedido precisa sobreviver sem internet e ao fechamento do app, e a C-01 só admite o PostgreSQL como banco.
+      O AtomicFile preserva a versão anterior se a gravação falhar no meio. A releitura cobre a falha que a versão
+      androidx só registra em log. Suposição (PA-11): carteira, preços e últimos pedidos também são consultados
+      sem internet, e a carteira de um vendedor cabe na memória do aparelho.
+    requisitos: [RF-01, RF-06, RF-07, RF-11, RNF-01, RN-01]
+    nos: [app, arquivos]
+    alternativas:
+      - opcao: Room, a biblioteca de banco local do Android
+        descartada_porque: É uma camada sobre o SQLite, que a C-01 proíbe.
+      - opcao: Aplicação web instalável (PWA) com IndexedDB
+        descartada_porque: O IndexedDB é um banco de dados, o que fere a C-01, e o navegador pode apagar os dados quando falta espaço.
+      - opcao: PGlite, um PostgreSQL embutido, dentro de uma WebView
+        descartada_porque: A documentação aberta não cita Android, e ele acrescenta um segundo banco para guardar poucos arquivos.
+      - opcao: Jetpack DataStore
+        descartada_porque: É indicado para dados pequenos, e um arquivo por pedido já isola a falha de cada pedido.
+    tradeoffs:
+      - Não há consulta nem transação entre arquivos; busca e filtro são feitos em memória pelo app.
+      - O app precisa controlar o acesso simultâneo, porque o AtomicFile não tem trava.
+      - Se o aparelho for perdido ou o app desinstalado antes do envio, os pedidos ainda não enviados se perdem.
+    fontes:
+      - titulo: "Android: AtomicFile"
+        url: https://developer.android.com/reference/android/util/AtomicFile
+      - titulo: "androidx: código do AtomicFile"
+        url: https://raw.githubusercontent.com/androidx/androidx/androidx-main/core/core/src/main/java/androidx/core/util/AtomicFile.java
+      - titulo: "Android: arquivos específicos do app"
+        url: https://developer.android.com/training/data-storage/app-specific
+      - titulo: "Android: Auto Backup"
+        url: https://developer.android.com/identity/data/autobackup
+      - titulo: "Android: Room"
+        url: https://developer.android.com/training/data-storage/room
+      - titulo: "MDN: cotas e despejo de armazenamento"
+        url: https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria
+      - titulo: "PGlite: sistemas de arquivos"
+        url: https://pglite.dev/docs/filesystems
+  - id: D-02
+    titulo: O JobScheduler do Android dispara a sincronização
+    decisao: >-
+      Ao gravar um pedido, o app agenda uma tarefa no JobScheduler que exige rede, volta após reiniciar o aparelho
+      e tenta de novo com espera crescente. A mesma rotina roda ao abrir o app: envia os pedidos e baixa os dados novos.
+      O arquivo do pedido só sai da pasta de pendentes depois da confirmação do servidor.
+    motivo: >-
+      O pedido precisa subir sem botão quando a conexão volta. O JobScheduler é parte do Android e guarda
+      suas tarefas em XML. A rotina na abertura cobre os casos em que o sistema removeu a tarefa.
+    requisitos: [RF-02, RF-07, RNF-01]
+    nos: [app, arquivos, api]
+    alternativas:
+      - opcao: WorkManager, a biblioteca usual para isso
+        descartada_porque: A documentação diz que ele guarda as tarefas num banco SQLite interno, que a C-01 proíbe.
+      - opcao: Background Sync, do navegador
+        descartada_porque: Não funciona em WebView nem no Firefox, e o navegador decide quando tentar de novo.
+      - opcao: Enviar só com o app aberto
+        descartada_porque: O vendedor teria que lembrar de abrir o app, o que fere o RF-02.
+    tradeoffs:
+      - O Android pode adiar a tarefa para poupar bateria, então o envio não é instantâneo.
+      - Se o vendedor forçar a parada do app, o envio só volta quando ele abrir o app.
+      - O controle de pendentes e o reagendamento são código nosso.
+    fontes:
+      - titulo: "Android: JobInfo.Builder"
+        url: https://developer.android.com/reference/android/app/job/JobInfo.Builder
+      - titulo: "Android: código do JobStore"
+        url: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/apex/jobscheduler/service/java/com/android/server/job/JobStore.java
+      - titulo: "Android: WorkManager"
+        url: https://developer.android.com/topic/libraries/architecture/workmanager
+      - titulo: "Android: limites de energia"
+        url: https://developer.android.com/topic/performance/power/power-details
+      - titulo: "MDN: compatibilidade do SyncManager"
+        url: https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/SyncManager.json
+  - id: D-03
+    titulo: Cada pedido tem um UUID criado no aparelho
+    decisao: >-
+      O app cria um UUID (identificador único) ao concluir o pedido e o repete em todo reenvio.
+      A API grava com INSERT ... ON CONFLICT DO NOTHING sobre uma chave única e só confirma após o commit.
+      Se o UUID já existir com o mesmo conteúdo, responde sucesso; com conteúdo diferente, responde erro.
+    motivo: >-
+      A conexão pode cair depois da gravação e antes da resposta. O reenvio evita perda e a chave única evita repetição.
+      O volume por vendedor não foi informado (PA-06); supus que os 22 envios simultâneos cabem num processo,
+      o que o teste do RNF-02 deve confirmar.
+    requisitos: [RF-02, RNF-02]
+    nos: [app, api, banco]
+    alternativas:
+      - opcao: Número do pedido criado pelo servidor
+        descartada_porque: Sem internet não há número, e um reenvio pareceria um pedido novo.
+      - opcao: Comparar cliente, itens e horário para achar repetidos
+        descartada_porque: Dois pedidos iguais e legítimos seriam tratados como um só.
+    tradeoffs:
+      - O UUID é ruim de ditar por telefone; a tela precisa mostrar também um número curto.
+    fontes:
+      - titulo: "PostgreSQL: INSERT, cláusula ON CONFLICT"
+        url: https://www.postgresql.org/docs/current/sql-insert.html
+      - titulo: "Stripe: requisições idempotentes"
+        url: https://docs.stripe.com/api/idempotent_requests
+  - id: D-04
+    titulo: O servidor confere as regras e filtra os dados
+    decisao: >-
+      O app aplica preço, mínimo, desconto e bloqueio para orientar o vendedor. A API confere tudo de novo ao receber
+      o pedido, com a versão da tabela de preço usada nele, e decide se ele segue, espera aprovação ou fica retido.
+      O aparelho recebe só a carteira do vendedor e um campo "bloqueado: sim ou não".
+      A importação traz do ERP o vencimento dos títulos, sem o valor deles.
+    motivo: >-
+      Dado que chega ao aparelho pode ser lido, então o valor da dívida e a carteira alheia não podem sair do servidor.
+      Suposições: o mínimo vale depois do desconto (PA-04); o preço vale pela tabela que o vendedor tinha ao vender;
+      pedido de cliente bloqueado antes do envio fica retido, sem entrar no ERP nem ser descartado,
+      até a empresa decidir a PA-01.
+    requisitos: [RF-03, RF-05, RF-11, RN-01, RN-02, RN-03, RN-04, RN-05, RN-06, RN-07, RN-08]
+    nos: [app, api, banco, integrador]
+    alternativas:
+      - opcao: Aplicar as regras só no app
+        descartada_porque: Um app desatualizado ou alterado enviaria ao ERP pedido fora da regra.
+      - opcao: Mandar todos os dados e esconder na tela
+        descartada_porque: O valor da dívida e os clientes de outros vendedores ficariam no aparelho.
+    tradeoffs:
+      - As regras existem no app e no servidor; os mesmos casos de teste precisam rodar nos dois.
+      - O servidor precisa guardar as versões anteriores das tabelas de preço.
+    fontes:
+      - titulo: "OWASP: Authorization Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+      - titulo: "OWASP API3:2023, exposição de propriedades"
+        url: https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization
+      - titulo: "OWASP API1:2023, acesso a objetos"
+        url: https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization
+  - id: D-05
+    titulo: O integrador fala com o ERP por uma fila no PostgreSQL
+    decisao: >-
+      Quando o pedido é liberado, a API muda o status e grava uma linha na tabela de saída, na mesma transação.
+      O integrador roda em segundo plano, no mesmo programa da API, lê a tabela com FOR UPDATE SKIP LOCKED e grava
+      o pedido no ERP como "pendente de faturamento". Ele envia o UUID como referência e, se a resposta se perder,
+      consulta o ERP antes de repetir. Em intervalos, também copia do ERP clientes, carteiras, preços, estoque,
+      vencimentos e pedidos anteriores.
+    motivo: >-
+      O ERP pode ficar lento ou cair no pico das 18h sem impedir o recebimento dos pedidos.
+      Suposições: a API do ERP aceita uma referência externa, permite consultar por ela e expõe os dados copiados;
+      sem isso, o envio duvidoso para e vai para conferência humana. Pedido com até 7% de desconto entra direto (PA-05).
+    requisitos: [RF-03, RF-05, RF-06, RF-07, RF-08, RNF-02, RN-01, RN-02, RN-06]
+    nos: [api, integrador, banco, erp]
+    alternativas:
+      - opcao: Chamar o ERP dentro da requisição do app
+        descartada_porque: O envio do vendedor ficaria preso ao ERP, justamente no pico.
+      - opcao: RabbitMQ como fila
+        descartada_porque: É mais um serviço para operar, e a repetição no ERP continuaria possível.
+      - opcao: Integrador como microsserviço separado
+        descartada_porque: Nenhum requisito pede publicação ou escala separada para 22 vendedores.
+    tradeoffs:
+      - O pedido aparece no ERP algum tempo depois de aceito; o prazo aceitável está em aberto (PA-06).
+      - O estoque e o bloqueio têm a idade da última cópia do ERP; a hora mostrada no app deve ser a dessa cópia.
+      - Se o ERP não permitir consulta por referência, não há garantia automática contra repetição.
+    fontes:
+      - titulo: "Padrão Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Stripe: tratamento de erros avançado"
+        url: https://docs.stripe.com/error-low-level
+      - titulo: "Prequel: troca do RabbitMQ por fila no Postgres"
+        url: https://www.prequel.co/blog/sql-maxis-why-we-ditched-rabbitmq-and-replaced-it-with-a-postgres-queue
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+  - id: D-06
+    titulo: Login individual com sessão guardada no servidor
+    decisao: >-
+      Cada pessoa tem usuário e senha. A senha é guardada com Argon2id. A sessão é um código aleatório,
+      registrado no PostgreSQL, que pode ser cancelado por aparelho. No Android, o código fica cifrado com uma chave
+      do Keystore. O primeiro login exige internet; depois, o app abre offline com os dados daquele usuário.
+      Sessão vencida pede novo login e mantém os pedidos pendentes.
+    motivo: >-
+      A carteira e a região dependem de saber quem é a pessoa, e um celular perdido precisa perder o acesso ao servidor.
+      Suposição (PA-07): login individual é aceito.
+    requisitos: [RF-09, RN-04, RN-08]
+    nos: [app, tela, api, banco]
+    alternativas:
+      - opcao: Keycloak ou outro provedor de identidade
+        descartada_porque: É mais um serviço para operar, e nenhum requisito pede login único com outros sistemas.
+      - opcao: JWT de longa duração
+        descartada_porque: Para cancelar o acesso de um celular perdido seria preciso manter uma lista no servidor, que já é uma sessão.
+    tradeoffs:
+      - Cadastro, troca de senha e bloqueio de usuário ficam por nossa conta.
+      - A sessão do vendedor dura mais do que a OWASP sugere, para cobrir horas sem sinal.
+      - Cancelar a sessão não apaga os dados de um aparelho que continua offline.
+    fontes:
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "OWASP: Session Management Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+      - titulo: "OWASP: JSON Web Token Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+      - titulo: "Android Keystore"
+        url: https://developer.android.com/privacy-and-security/keystore
+      - titulo: "Keycloak: CPU e memória"
+        url: https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing
+  - id: D-07
+    titulo: O supervisor aprova por uma página web no celular
+    decisao: >-
+      A API serve uma página adaptada à tela do celular com os pedidos parados da região do supervisor.
+      Ele aprova ou recusa ali. Uma tabela liga cada região ao seu aprovador e pode ser alterada sem nova versão.
+    motivo: >-
+      Não se sabe se o supervisor tem o Android da empresa (PA-10), e a página funciona no navegador do celular dele.
+      Suposições: no Litoral, o aprovador provisório é o do comercial (PA-02); a recusa encerra o pedido,
+      e o vendedor faz outro se quiser (PA-08).
+    requisitos: [RF-03, RF-04, RF-10, RN-04]
+    nos: [tela, api, banco]
+    alternativas:
+      - opcao: Tela de aprovação dentro do app Android
+        descartada_porque: Deixaria de fora um supervisor com iPhone, e a PA-10 ainda está aberta.
+      - opcao: Aprovar respondendo uma mensagem de WhatsApp
+        descartada_porque: Traz mais um serviço de fora e dificulta provar quem aprovou.
+    tradeoffs:
+      - A aprovação exige internet.
+      - A primeira versão não avisa o supervisor; ele precisa abrir a página para ver os pedidos parados.
+    fontes:
+      - titulo: "web.dev: noções de web responsiva"
+        url: https://web.dev/articles/responsive-web-design-basics
+      - titulo: "WebKit: notificações web no iOS"
+        url: https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
+  - id: D-08
+    titulo: Uma máquina na AWS e PostgreSQL gerenciado em São Paulo
+    decisao: >-
+      O programa da API e do integrador roda numa máquina EC2, com reinício automático. O banco é um RDS for PostgreSQL
+      em uma zona, com backup automático e recuperação a um ponto no tempo. Se o ERP estiver na rede interna,
+      uma VPN site a site liga essa rede à nuvem.
+    motivo: >-
+      Os aparelhos precisam alcançar a API pela internet, e o integrador precisa ficar ligado o tempo todo.
+      O serviço gerenciado cuida do backup dos pedidos. Suposições: a empresa aceita nuvem e uma parada ocasional;
+      o orçamento e o local do ERP não foram informados.
+    requisitos: [RF-02, RF-08, RNF-02]
+    nos: [api, integrador, banco, erp]
+    alternativas:
+      - opcao: Aplicação e PostgreSQL na mesma máquina
+        descartada_porque: Backup contínuo, monitoramento e restauração do banco ficariam por nossa conta.
+      - opcao: Servidor dentro da empresa
+        descartada_porque: Energia, internet e backup externo ficariam por conta da empresa; volta à mesa se o ERP só for acessível por lá.
+      - opcao: Cloud Run
+        descartada_porque: Uma instância ociosa pode ser encerrada a qualquer momento, o que atrapalha o integrador sempre ativo.
+      - opcao: RDS em duas zonas (Multi-AZ)
+        descartada_porque: Nenhum requisito define disponibilidade, e os aparelhos guardam os pedidos durante uma parada.
+    tradeoffs:
+      - Uma falha da máquina ou da zona para a sincronização até o reinício ou a restauração.
+      - A máquina ainda precisa de atualização do sistema operacional.
+      - Há uma conta mensal de nuvem, que não foi estimada.
+    fontes:
+      - titulo: "AWS: regiões do RDS"
+        url: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RegionsAndAvailabilityZones.html
+      - titulo: "AWS: retenção de backup do RDS"
+        url: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.BackupRetention.html
+      - titulo: "AWS: restaurar o RDS a um ponto no tempo"
+        url: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html
+      - titulo: "AWS: Site-to-Site VPN"
+        url: https://docs.aws.amazon.com/vpn/latest/s2svpn/VPC_VPN.html
+      - titulo: "PostgreSQL: arquivamento contínuo"
+        url: https://www.postgresql.org/docs/current/continuous-archiving.html
+      - titulo: "Cloud Run: cobrança e CPU"
+        url: https://docs.cloud.google.com/run/docs/configuring/billing-settings
+componentes:
+  - no: app
+    papel: Registra pedidos com ou sem internet, orienta o vendedor pelas regras e sincroniza sozinho.
+    requisitos: [RF-01, RF-02, RF-05, RF-06, RF-07, RF-09, RF-11, RNF-01, RN-01, RN-02, RN-03, RN-05]
+  - no: arquivos
+    papel: Guardam os pedidos ainda não confirmados e a cópia dos dados da última sincronização.
+    requisitos: [RF-01, RF-06, RF-07, RF-11]
+  - no: tela
+    papel: Mostra ao supervisor os pedidos parados da região dele para aprovar ou recusar.
+    requisitos: [RF-04, RF-10, RN-04]
+  - no: api
+    papel: Autentica as pessoas, recebe pedidos sem repetir, confere as regras e entrega a cada um só os seus dados.
+    requisitos: [RF-02, RF-03, RF-04, RF-05, RF-09, RF-10, RNF-02, RN-01, RN-02, RN-03, RN-04, RN-05, RN-06, RN-07, RN-08]
+  - no: integrador
+    papel: Rotina em segundo plano, no mesmo programa da API, que envia pedidos liberados ao ERP e copia os dados dele.
+    requisitos: [RF-05, RF-06, RF-07, RF-08, RN-01, RN-06]
+  - no: banco
+    papel: Guarda pedidos, fila de saída, usuários, sessões, aprovações e a cópia dos dados do ERP.
+    requisitos: [RF-03, RF-08, RF-09, RNF-02]
+  - no: erp
+    papel: Sistema da empresa que recebe os pedidos liberados e é a origem de clientes, preços, estoque e títulos.
+    requisitos: [RF-08]
+chokepoints:
+  - no: api
+    risco: Uma só máquina roda a API e o integrador; se parar, nada sincroniza e nenhum desconto é aprovado.
+    mitigacao: Reinício automático e alerta de queda. Os aparelhos guardam os pedidos e a fila é retomada na volta.
+    decisoes: [D-01, D-05, D-08]
+  - no: banco
+    risco: Guarda pedidos, fila e sessões em uma zona; se parar, o servidor não recebe pedidos.
+    mitigacao: Backup automático com recuperação a um ponto no tempo, restauração testada e alerta de disco.
+    decisoes: [D-03, D-05, D-08]
+  - no: erp
+    risco: Se ficar lento ou parar no pico, os pedidos esperam e os dados copiados envelhecem.
+    mitigacao: Fila com novas tentativas, limite de envios simultâneos, alerta de pedido parado e hora da cópia visível no app.
+    decisoes: [D-05]
+constituicao:
+  - regra: C-01
+    como: >-
+      O PostgreSQL é o único banco e também guarda a fila e as sessões. No aparelho há só arquivos JSON,
+      e a sincronização usa o JobScheduler do Android.
+constituicao_sugerida:
+  - regra: O app do vendedor roda no aparelho Android que a empresa fornece, de modelo único.
+    proibe: []
+    origem: Diego, reunião 2026-01-13-1400, 01:10
+  - regra: O pedido entra no ERP atual pela API dele.
+    proibe: []
+    origem: Diego, reunião 2026-01-13-1400, 05:56

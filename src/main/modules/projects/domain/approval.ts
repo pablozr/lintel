@@ -67,10 +67,10 @@ export function nextApprovalVersion(tags: readonly ApprovalTag[], stage: StageId
   return (latestApprovals(tags).get(stage)?.version ?? 0) + 1;
 }
 
-/** As pastas das etapas antes desta, na ordem do fluxo. */
-export function earlierFolders(stage: StageId): string[] {
+/** Os caminhos das etapas antes desta, na ordem do fluxo. */
+export function earlierPaths(stage: StageId): string[] {
   const index = STAGES.findIndex((s) => s.id === stage);
-  return STAGES.slice(0, Math.max(0, index)).map((s) => s.folder);
+  return STAGES.slice(0, Math.max(0, index)).flatMap((s) => [s.folder, ...s.extras]);
 }
 
 /**

@@ -1,0 +1,23 @@
+flowchart LR
+  paciente["Celular do paciente"]:::client
+  recepcao["Tela da recepção"]:::client
+  fisio["Tela do fisioterapeuta"]:::client
+  subgraph nuvem["Nuvem em São Paulo"]
+    app["Aplicação de agendamento"]:::service
+    fila["Fila de lembretes"]:::queue
+    lembretes["Rotina de lembretes"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  whatsapp["WhatsApp Cloud API"]:::external
+  paciente -->|"marca e cancela"| app
+  recepcao -->|"agenda, guias, faltas"| app
+  fisio -->|"bloqueia horários"| app
+  app -->|"lê e grava"| banco
+  app -->|"agenda lembrete"| fila
+  fila -->|"fica guardada no"| banco
+  fila -->|"libera na véspera"| lembretes
+  lembretes -->|"confere a sessão"| banco
+  lembretes -->|"envia lembrete"| whatsapp
+  whatsapp -->|"entrega lembrete"| paciente
+  whatsapp -->|"confirmo ou cancelo"| app
+  class app,banco chokepoint

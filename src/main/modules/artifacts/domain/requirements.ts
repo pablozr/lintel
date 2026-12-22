@@ -195,16 +195,21 @@ export function requirementsMarkdown(requirements: Requirements, meetings: Meeti
   return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
 }
 
+/** A fala que a origem cita, ou undefined se ela não existe na transcrição. */
+export function quotedSegment(origin: Origin, meetings: MeetingSegments): QuotedSegment | undefined {
+  return meetings.get(origin.meeting)?.find((s) => s.clock === origin.time);
+}
+
 function originLines(origin: Origin | null, inferred: boolean, meetings: MeetingSegments): string[] {
   if (!origin) return [inferred ? '**Origem:** inferido, ver as perguntas em aberto.' : '**Origem:** não informada.'];
-  const segment = meetings.get(origin.meeting)?.find((s) => s.clock === origin.time);
+  const segment = quotedSegment(origin, meetings);
   const lines = [`**Origem:** ${originRef(origin)}`];
   if (segment) lines.push('', `> ${segment.speaker}: "${segment.text.trim()}"`);
   return lines;
 }
 
 /** `Marina, reunião 2026-12-10-1400` seguido do tempo em código, que a tela transforma em botão. */
-function originRef(origin: Origin): string {
+export function originRef(origin: Origin): string {
   const who = origin.speaker ? `${origin.speaker}, ` : '';
   return `${who}reunião ${origin.meeting} \`${origin.time}\``;
 }

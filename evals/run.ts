@@ -3,29 +3,25 @@
 // (a mesma fila, skills, volta de revisão e checagens do app), pede a outro agente que julgue o
 // documento contra o gabarito e grava o relatório em `evals/reports/`. Roda fora do Electron, por
 // `scripts/eval.mjs`; gasta assinatura, por isso não entra no CI.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'yaml';
-import { CONSENT_VERSION, PROVIDERS, type ProviderId, type WorkflowSettings } from '../src/shared/contracts';
-import { FsArtifactFiles, refreshRequirements, refreshStage } from '../src/main/modules/artifacts';
-import { MEETINGS_FOLDER, quotableSegments, readTranscriptJson, transcriptFiles, transcriptMarkdown } from '../src/main/modules/meetings';
+import { PROVIDERS, type ProviderId } from '../src/shared/contracts';
+import { FsArtifactFiles, refreshRequirements } from '../src/main/modules/artifacts';
+import { MEETINGS_FOLDER, quotableSegments, transcriptFiles } from '../src/main/modules/meetings';
 import {
   ClaudeAgent,
   CodexAgent,
-  GitWorkspace,
   OpencodeAgent,
-  runAgent,
-  sendMessage,
   SkillFiles,
-  SqliteChatStore,
   type AgentPort,
-  type WorkflowDeps,
 } from '../src/main/modules/workflow';
 import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
+import { runArchitectureEval } from './arquitetura';
 import { EVAL_STAGES, judgeItems, parseChecklist, type EvalStage, type StageChecklist } from './lib/checklist';
 import { JUDGE_FILES, judgeRequest, readVerdicts } from './lib/judge';
+import { createProject, PROJECT_ID, runStage, workflowDeps } from './lib/project';
 import { reportMarkdown, type CaseResult, type RunResult } from './lib/report';
 import { ataSourceProblems, requirementsCheck, scoreRun, summarize, type DocumentCheck } from './lib/score';
 
@@ -58,15 +54,6 @@ export function defaultJudge(agent: ProviderId): ProviderId {
   return agent === 'claude' ? 'codex' : 'claude';
 }
 
-/** O pedido que a pessoa faria no chat de cada etapa (as sugestões do app). */
-const REQUESTS: Record<EvalStage, string> = {
-  ata: 'Gere a ata da última reunião',
-  requisitos: 'Gere os requisitos a partir da ata',
-};
-
-/** Reunião sem `reuniao` no `meta.yaml` do caso ganha este id. */
-const DEFAULT_MEETING = '2026-01-05-1000';
-const PROJECT_ID = 'eval';
 /** O arquivo que lacra um dataset, como o `evals/reserva/`. */
 export const SEALED_MARK = 'LACRADO.md';
 
@@ -154,70 +141,6 @@ async function runCase(options: RunOptions, agents: Record<ProviderId, AgentPort
   }
 }
 
-/** O projeto do caso, com a transcrição de referência no lugar da do Whisper. Devolve o id da reunião. */
-async function createProject(project: string, caseDir: string, stage: EvalStage): Promise<string> {
-  const meta = existsSync(join(caseDir, 'meta.yaml')) ? (parse(readFileSync(join(caseDir, 'meta.yaml'), 'utf8')) as Record<string, unknown> | null) : null;
-  const meeting = typeof meta?.['reuniao'] === 'string' ? meta['reuniao'] : DEFAULT_MEETING;
-  const reference = join(caseDir, 'transcricao-ref.json');
-  if (!existsSync(reference)) throw new Error('O caso não tem transcricao-ref.json.');
-  const json = readFileSync(reference, 'utf8');
-  const transcript = readTranscriptJson(json);
-  if (!transcript) throw new Error('O transcricao-ref.json não é uma transcrição do Lintel.');
-
-  const meetingDir = join(project, MEETINGS_FOLDER, meeting);
-  mkdirSync(meetingDir, { recursive: true });
-  writeFileSync(join(meetingDir, transcriptFiles.json), json);
-  writeFileSync(join(meetingDir, transcriptFiles.markdown), transcriptMarkdown(meeting, transcript));
-  if (existsSync(join(caseDir, 'notas.md'))) copyFileSync(join(caseDir, 'notas.md'), join(meetingDir, 'notas.md'));
-  if (stage === 'requisitos' && existsSync(join(caseDir, 'ata-ref.md'))) {
-    mkdirSync(join(project, 'ata'), { recursive: true });
-    copyFileSync(join(caseDir, 'ata-ref.md'), join(project, 'ata', `${meeting}.md`));
-  }
-  writeFileSync(join(project, 'projeto.yaml'), `id: ${PROJECT_ID}\nnome: Eval\n`);
-  const repo = new GitRepo(project);
-  await repo.init();
-  await repo.commitAll('eval: caso');
-  return meeting;
-}
-
-/** As dependências do workflow como o container monta, com a fila na memória e o aviso de dados aceito. */
-function workflowDeps(options: RunOptions, agents: Record<ProviderId, AgentPort>, db: ReturnType<typeof openDatabase>, project: string) {
-  const queue: string[] = [];
-  const artifacts = { files: new FsArtifactFiles() };
-  const accepted = { acceptedAt: new Date().toISOString(), version: CONSENT_VERSION };
-  let settings: WorkflowSettings = { defaultProvider: options.agent, stageProviders: {} };
-  const deps: WorkflowDeps = {
-    agents,
-    chat: new SqliteChatStore(db),
-    workspace: new GitWorkspace(),
-    projectDir: () => project,
-    skills: new SkillFiles(join(options.root, 'src', 'main', 'modules', 'workflow', 'skills')),
-    prefs: {
-      get: () => settings,
-      set: (next) => (settings = next),
-      // Rodar o eval é aceitar mandar a transcrição do dataset ao provedor.
-      consents: () => ({ claude: accepted, codex: accepted, opencode: accepted }),
-      acceptConsent: () => undefined,
-    },
-    queue: { enqueue: (runId) => (queue.push(runId), runId), cancel: async () => undefined },
-    checks: { afterRun: (stage, dir) => refreshStage(artifacts, stage, dir) },
-    emit: () => undefined,
-    clock: { now: () => new Date().toISOString() },
-  };
-  return { deps, pending: queue };
-}
-
-/** Manda o pedido da etapa e roda a fila até esvaziar, com a volta de revisão. Execução com erro lança. */
-async function runStage({ deps, pending }: ReturnType<typeof workflowDeps>, options: RunOptions, stage: EvalStage): Promise<void> {
-  sendMessage(deps, { projectId: PROJECT_ID, stage, text: REQUESTS[stage], provider: options.agent, skill: stage, model: options.model });
-  for (let runId = pending.shift(); runId; runId = pending.shift()) {
-    await runAgent(deps, runId, { checkpoint: null, save: () => undefined, signal: options.signal });
-    const run = deps.chat.getRun(runId);
-    if (options.signal.aborted) throw new Error('Interrompido.');
-    if (run?.state === 'erro') throw new Error(`${stage} (${run.skill}): ${run.error ?? 'erro sem mensagem'}`);
-  }
-}
-
 /** O documento que o juiz lê e o que a checagem determinística achou nele. */
 async function readOutput(project: string, meeting: string, stage: EvalStage): Promise<{ document: string; check: DocumentCheck }> {
   if (stage === 'ata') {
@@ -272,7 +195,7 @@ function listCases(dataset: string): string[] {
     .sort();
 }
 
-const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos> [opções]
+const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura> [opções]
   --agente <claude,codex,opencode>   quem gera o documento; vários, separados por vírgula (padrão: claude)
   --juiz <claude|codex|opencode>     quem julga (padrão: codex para o claude, claude para os outros)
   --vezes <n>                        execuções por caso (padrão: 3)
@@ -280,6 +203,7 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos> [opções]
   --modelo <id>                      modelo do agente avaliado (padrão: o do CLI)
   --modelo-juiz <id>                 modelo do juiz (padrão: o do CLI)
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
+  --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
 
@@ -302,13 +226,15 @@ export async function main(argv: string[], root: string): Promise<number> {
   const dataset = flag('--dataset') ?? join(root, 'evals', reserva ? 'reserva' : 'dataset');
   const reports = flag('--saida') ?? join(root, 'evals', 'reports');
 
+  const requirements = flag('--requisitos');
+
   if (stage === 'transcricao') {
     console.error('O eval de transcrição (WER, falante, DER) ainda não está no `npm run eval`: meça o Whisper com `npm run bench:pipeline`.');
     return 1;
   }
   const valid =
     !!stage &&
-    (EVAL_STAGES as readonly string[]).includes(stage) &&
+    (stage === 'arquitetura' || (EVAL_STAGES as readonly string[]).includes(stage)) &&
     evaluated.length > 0 &&
     evaluated.every((a) => providers.includes(a)) &&
     (!judgeFlag || providers.includes(judgeFlag)) &&
@@ -326,12 +252,35 @@ export async function main(argv: string[], root: string): Promise<number> {
     controller.abort('cancelar');
   });
   const agents: Record<ProviderId, AgentPort> = { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() };
-  for (const id of new Set([...evaluated, ...evaluated.map((a) => judgeFlag ?? defaultJudge(a))])) {
+  // A arquitetura é conferida sem juiz.
+  const judges = stage === 'arquitetura' ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
+  for (const id of new Set([...evaluated, ...judges])) {
     const login = await agents[id].checkLogin();
     if (!login.installed || !login.loggedIn) {
       console.error(`${id}: ${login.detail || 'não instalado ou sem login'}. Entre no CLI antes de rodar o eval.`);
       return 1;
     }
+  }
+
+  if (stage === 'arquitetura') {
+    const { path, passed } = await runArchitectureEval(
+      {
+        root,
+        dataset,
+        reports,
+        agents: [...new Set(evaluated)],
+        vezes: Math.floor(vezes),
+        cases: listCases(dataset).filter((c) => !cases || cases.includes(c)),
+        sealed: existsSync(join(dataset, SEALED_MARK)),
+        requirements,
+        model,
+        date: new Date().toLocaleDateString('sv-SE'),
+        signal: controller.signal,
+      },
+      agents,
+    );
+    console.log(`Relatório em ${path}`);
+    return passed ? 0 : 2;
   }
 
   const { path, cases: results } = await runEval(

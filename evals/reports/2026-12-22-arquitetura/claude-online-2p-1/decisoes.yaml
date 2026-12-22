@@ -1,0 +1,223 @@
+decisoes:
+  - id: D-01
+    titulo: Uma aplicação web única, com páginas montadas no servidor
+    decisao: Uma só aplicação atende o paciente, a recepção e os fisioterapeutas, e entrega as páginas em HTML pronto para o navegador.
+    motivo: São formulários e uma agenda para uma clínica com quatro fisioterapeutas. O paciente abre o link sem instalar nada e o celular baixa pouco código. A linguagem fica em aberto, porque nenhum requisito a define.
+    requisitos: [RF-01, RF-13, RNF-01, RNF-02, RNF-03, RNF-04]
+    nos: [app, paciente, recepcao, fisio]
+    alternativas:
+      - opcao: Aplicação de página única (SPA) com API separada
+        descartada_porque: Seriam duas partes para construir e publicar, com mais JavaScript no celular. Nenhum requisito pede uso offline ou interação intensa.
+      - opcao: Microsserviços
+        descartada_porque: Somam comunicação e operação entre serviços sem que algum requisito precise de partes separadas.
+      - opcao: Aplicativo de loja
+        descartada_porque: O RF-01 pede marcação no navegador, sem instalação.
+    tradeoffs:
+      - Se a aplicação cair, o link e as telas da clínica param juntos.
+      - A agenda da recepção só mostra uma marcação nova quando a página é recarregada.
+    fontes:
+      - titulo: "Martin Fowler: Monolith First"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "web.dev: Rendering on the Web"
+        url: https://web.dev/articles/rendering-on-the-web
+  - id: D-02
+    titulo: O PostgreSQL impede dois pacientes no mesmo horário
+    decisao: Sessões, avaliações e bloqueios ficam numa tabela de ocupações, e uma restrição de exclusão do PostgreSQL recusa períodos sobrepostos do mesmo fisioterapeuta. Um índice único limita cada paciente a uma sessão por dia. As ocupações canceladas ficam fora das duas travas.
+    motivo: "Quando dois pacientes confirmam juntos, o banco aceita um e devolve erro ao outro, e a aplicação mostra que o horário foi ocupado. Cada sessão ocupa 60 minutos: 50 de atendimento e 10 de arrumação. Cancelar já libera o horário. Suposições: a avaliação ocupa o mesmo tempo de uma sessão, e o bloqueio sobre uma sessão marcada é recusado até a recepção resolvê-la (PA-09)."
+    requisitos: [RF-03, RF-04, RF-05, RF-06, RF-12, RF-15, RN-02, RN-07, RN-08]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Conferir o horário só no código da aplicação
+        descartada_porque: Dois pedidos simultâneos podem ver o horário livre antes de qualquer um gravar.
+      - opcao: Índice único por fisioterapeuta e hora de início
+        descartada_porque: Só compara valores iguais, então não pega um bloqueio de férias que cobre vários dias.
+      - opcao: Transações no nível SERIALIZABLE
+        descartada_porque: Funciona, mas todas as transações envolvidas precisam usá-lo e ser repetidas quando houver conflito.
+    tradeoffs:
+      - Depende da extensão btree_gist, que precisa ser testada na hospedagem escolhida.
+      - Cada horário aceita um paciente só; aula em grupo exigiria mudar a trava.
+    fontes:
+      - titulo: "PostgreSQL: Range Types, restrições em intervalos"
+        url: https://www.postgresql.org/docs/current/rangetypes.html
+      - titulo: "PostgreSQL: Partial Indexes"
+        url: https://www.postgresql.org/docs/current/indexes-partial.html
+      - titulo: "Relato: Preventing double-bookings with PostgreSQL exclusion constraints"
+        url: https://dev.to/ripazocom/preventing-double-bookings-with-postgresql-exclusion-constraints-5efn
+  - id: D-03
+    titulo: Faltas e saldo são calculados a partir das sessões
+    decisao: O sistema calcula as faltas e o saldo da guia lendo as sessões gravadas. Ao marcar, trava a linha do paciente, confere avaliação, faltas e saldo, e grava a sessão na mesma transação.
+    motivo: "Sem contador à parte, cancelar ou corrigir uma sessão já corrige o total. A trava impede que dois pedidos gastem a última sessão autorizada. Suposições: o saldo mostrado desconta sessões realizadas, e as marcadas só contam para liberar nova marcação (PA-05); a recepção ajusta a guia à mão quando há falta no convênio (PA-06); com guia vencida o link recusa e a recepção decide (PA-03). O limite de faltas é um valor que a clínica preenche antes de abrir o link (PA-01), contado desde a última vez que a recepção zerou (PA-02)."
+    requisitos: [RF-02, RF-10, RF-11, RF-16, RN-01, RN-03, RN-04, RN-05, RN-06, RN-09, RN-11]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Guardar o saldo e as faltas em contadores
+        descartada_porque: Cada marcação, cancelamento e correção teria de atualizar o número, e um esquecimento deixaria o total errado.
+      - opcao: Consultar o saldo no sistema do convênio
+        descartada_porque: A RN-11 exclui integração com os sistemas dos convênios.
+    tradeoffs:
+      - Uma sessão que passou sem registro conta como realizada até a recepção registrar a falta.
+      - Dois pedidos do mesmo paciente são atendidos um após o outro.
+    fontes:
+      - titulo: "PostgreSQL: Data Consistency Checks at the Application Level"
+        url: https://www.postgresql.org/docs/current/applevel-consistency.html
+      - titulo: "PostgreSQL: Explicit Locking"
+        url: https://www.postgresql.org/docs/current/explicit-locking.html
+  - id: D-04
+    titulo: O paciente entra por um link pessoal
+    decisao: A recepção gera um link com um código aleatório de pelo menos 128 bits e o envia ao paciente. Ao abrir, a aplicação troca o código por um cookie de sessão e leva a um endereço sem o código. O banco guarda só o hash, e a recepção pode cancelar o link e gerar outro.
+    motivo: "A maioria dos pacientes tem de 60 a 70 anos e pouca prática com o celular; o link dispensa senha e código digitado. Marcar e cancelar exigem um toque num botão, porque o WhatsApp abre o endereço sozinho para montar a prévia. A forma de identificação ainda depende da clínica (PA-10)."
+    requisitos: [RF-14, RF-01, RF-03]
+    nos: [paciente, app, banco]
+    alternativas:
+      - opcao: Número do celular mais código de uso único
+        descartada_porque: É mais protegido contra link encaminhado, mas pede que a pessoa copie um código a cada entrada. É a troca natural se a clínica achar o link arriscado.
+      - opcao: Usuário e senha
+        descartada_porque: O paciente teria de memorizar um segredo, e a recepção passaria a recuperar senhas.
+      - opcao: CPF ou telefone mais data de nascimento
+        descartada_porque: Outras pessoas podem conhecer esses dados, então eles não provam quem abriu o link.
+    tradeoffs:
+      - Quem receber o link encaminhado vê e altera as sessões daquele paciente; por isso a tela mostra só o primeiro nome, os horários e, se a clínica quiser, o saldo.
+      - Quem perder o link precisa pedir outro à recepção.
+    fontes:
+      - titulo: "OWASP: Forgot Password Cheat Sheet, tokens em URL"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+      - titulo: "Meta: Link Previews no WhatsApp"
+        url: https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/
+      - titulo: "NIST SP 800-63B"
+        url: https://pages.nist.gov/800-63-4/sp800-63b.html
+  - id: D-05
+    titulo: Cada pessoa da equipe tem sua conta e seu perfil
+    decisao: Recepção e fisioterapeutas entram com conta individual e senha de pelo menos 15 caracteres, guardada com Argon2id. O perfil de recepção mexe em todas as agendas; o de fisioterapeuta só bloqueia a própria.
+    motivo: "O bloqueio feito por Carla só pode mudar a agenda de Carla, então o sistema precisa saber quem está usando. Suposições: só a recepção remarca (PA-07), registra faltas (PA-12) e marca avaliações e sessões de quem liga (PA-11)."
+    requisitos: [RF-02, RF-10, RF-12, RF-13, RF-15, RF-16]
+    nos: [recepcao, fisio, app, banco]
+    alternativas:
+      - opcao: Uma senha única para a clínica
+        descartada_porque: O sistema não saberia de quem é a agenda nem quem fez cada mudança.
+      - opcao: Entrar com uma conta de terceiros, como a do Google
+        descartada_porque: Cria uma dependência de fora, e nada nos requisitos diz que a equipe toda tem essa conta.
+    tradeoffs:
+      - A senha longa incomoda mais e não há segundo fator nesta versão.
+    fontes:
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+  - id: D-06
+    titulo: Lembretes saem de uma tabela no PostgreSQL
+    decisao: Uma rotina dentro da própria aplicação procura de tempos em tempos as sessões do dia seguinte, registra um lembrete por sessão numa tabela e o envia. Se o envio falhar, tenta de novo até o fim do dia.
+    motivo: "Há um só tipo de envio e pouco volume, e o que está pendente sobrevive a um reinício. Suposição: o envio começa às 7h da véspera, horário ajustável, para que o paciente ainda tenha perto de 24 horas para cancelar sem falta (PA-08)."
+    requisitos: [RF-07]
+    nos: [lembretes, banco, whatsapp]
+    alternativas:
+      - opcao: Biblioteca de fila sobre PostgreSQL, como Graphile Worker ou pg-boss
+        descartada_porque: Traz recursos para vários tipos de tarefa e prende o projeto a Node.js; aqui há uma tarefa só.
+      - opcao: Agendador pg_cron
+        descartada_porque: Executa SQL, não o código que chama o WhatsApp, e a tabela de lembretes continuaria necessária.
+      - opcao: Serviço de mensageria separado, como RabbitMQ ou SQS
+        descartada_porque: Acrescenta um serviço para operar e também pode entregar em dobro.
+    tradeoffs:
+      - Se a aplicação cair logo após o envio, antes de gravar, o paciente pode receber o lembrete duas vezes.
+      - A hospedagem precisa manter a aplicação sempre ligada.
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Graphile Worker: Introduction"
+        url: https://worker.graphile.org/docs
+      - titulo: "pg_cron: README"
+        url: https://github.com/citusdata/pg_cron
+  - id: D-07
+    titulo: WhatsApp pela API oficial da Meta, com número dedicado
+    decisao: A aplicação usa a WhatsApp Cloud API com um número só do sistema. O lembrete é um modelo aprovado pela Meta com os botões Confirmo e Cancelo, e a resposta volta por um endereço da aplicação que confere a assinatura e ignora mensagens repetidas.
+    motivo: "Cada botão leva o identificador da sessão, então a resposta acha a sessão certa. O texto confirmo ou cancelo digitado também vale quando o número tem um só lembrete em aberto; senão, o sistema pede o toque no botão. Cancelar por aqui segue o mesmo caminho do link, e com menos de 24 horas conta como falta, como diz a RN-03 (PA-08)."
+    requisitos: [RF-07, RF-08, RF-09, RF-06, RN-03]
+    nos: [whatsapp, app, lembretes, paciente]
+    alternativas:
+      - opcao: Empresa intermediária, como Twilio ou 360dialog
+        descartada_porque: Cobra além da tarifa da Meta. Volta a valer se a clínica quiser usar o mesmo número no aplicativo e no sistema, pois isso exige um parceiro da Meta.
+      - opcao: Biblioteca não oficial, como Baileys ou whatsapp-web.js
+        descartada_porque: Os termos do WhatsApp proíbem automação não autorizada e o número pode ser bloqueado.
+    tradeoffs:
+      - A clínica passa a ter dois números, o atual e o dos lembretes.
+      - A Meta cobra por mensagem entregue e precisa aprovar o texto.
+      - A recepção precisa registrar que o paciente aceitou receber mensagens.
+    fontes:
+      - titulo: "Meta: Pricing on the WhatsApp Business Platform"
+        url: https://developers.facebook.com/docs/whatsapp/pricing
+      - titulo: "Meta: resposta de botão no webhook"
+        url: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/button
+      - titulo: "Meta: WhatsApp webhooks, reenvio e duplicatas"
+        url: https://developers.facebook.com/docs/whatsapp/cloud-api/guides/set-up-webhooks
+      - titulo: Política de Mensagens do WhatsApp Business
+        url: https://whatsappbusiness.com/pt-br/policy/
+      - titulo: "WhatsApp: Terms of Service"
+        url: https://www.whatsapp.com/legal/terms-of-service
+  - id: D-08
+    titulo: Hospedagem gerenciada em São Paulo, no Amazon Lightsail
+    decisao: A aplicação roda num contêiner do Amazon Lightsail, com o PostgreSQL gerenciado do mesmo serviço, os dois na região de São Paulo.
+    motivo: "Não foi citada equipe de infraestrutura, então backup e certificado HTTPS ficam com o provedor. O banco volta a qualquer ponto dos últimos 7 dias, em passos de 5 minutos. Os menores planos publicados somam US$ 22 por mês (contêiner de US$ 7 e banco de US$ 15), sem confirmação do preço em São Paulo. O orçamento da clínica não foi informado."
+    requisitos: [RF-01, RF-07]
+    nos: [app, lembretes, banco]
+    alternativas:
+      - opcao: Fly.io com PostgreSQL gerenciado em São Paulo
+        descartada_porque: Atende e confirma a extensão btree_gist, mas o banco custa a partir de US$ 38 por mês. É o plano B se o teste no Lightsail falhar.
+      - opcao: Render, Railway ou DigitalOcean
+        descartada_porque: Não listam região em São Paulo.
+      - opcao: Servidor virtual administrado à mão
+        descartada_porque: Backup, atualização e recuperação virariam tarefa de alguém que o projeto não tem.
+      - opcao: Funções sem servidor
+        descartada_porque: Não mantêm um processo ligado, e a rotina de lembretes precisaria de outra peça.
+    tradeoffs:
+      - As páginas do Lightsail que lemos não confirmam a extensão btree_gist; o primeiro passo da construção é testá-la.
+      - A página lida oferece PostgreSQL até a versão 16.
+      - Restaurar cria um banco novo, e alguém precisa apontar a aplicação para ele.
+    fontes:
+      - titulo: "Amazon Lightsail: regiões"
+        url: https://docs.aws.amazon.com/lightsail/latest/userguide/understanding-regions-and-availability-zones-in-amazon-lightsail.html
+      - titulo: "Amazon Lightsail: restaurar o banco para um ponto no tempo"
+        url: https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-creating-a-database-from-point-in-time-backup.html
+      - titulo: Amazon Lightsail Pricing
+        url: https://aws.amazon.com/lightsail/pricing/
+      - titulo: "Fly.io: Managed Postgres"
+        url: https://docs.fly.io/mpg
+componentes:
+  - no: paciente
+    papel: Navegador e WhatsApp do paciente. Mostra horários livres, marca, cancela e responde ao lembrete.
+    requisitos: [RF-01, RF-03, RF-04, RF-05, RNF-01, RNF-02, RNF-03, RNF-04]
+  - no: recepcao
+    papel: Mostra as quatro agendas do dia numa tela. Registra avaliação, guia, falta e sessões de quem liga, e gera o link do paciente.
+    requisitos: [RF-02, RF-10, RF-11, RF-13, RF-15, RF-16, RN-01]
+  - no: fisio
+    papel: Mostra a agenda do próprio fisioterapeuta e deixa bloquear horários dela.
+    requisitos: [RF-12]
+  - no: app
+    papel: Monta as páginas, identifica quem usa e aplica as regras de marcação. Recebe as respostas do WhatsApp. Não tem pagamento, cobrança, prontuário nem conexão com convênio.
+    requisitos: [RF-03, RF-04, RF-05, RF-06, RF-08, RF-09, RF-14, RN-01, RN-02, RN-03, RN-04, RN-05, RN-06, RN-07, RN-08, RN-09, RN-10, RN-11, RN-12]
+  - no: lembretes
+    papel: Parte da mesma aplicação que envia, na véspera, um lembrete por sessão marcada.
+    requisitos: [RF-07]
+  - no: banco
+    papel: Guarda pacientes, contas, ocupações, guias e lembretes. Recusa horário sobreposto e segunda sessão no dia.
+    requisitos: [RF-02, RF-04, RF-06, RF-10, RN-02]
+  - no: whatsapp
+    papel: Serviço da Meta que entrega o lembrete e devolve a resposta do paciente.
+    requisitos: [RF-07, RF-08, RF-09]
+chokepoints:
+  - no: app
+    risco: É a única cópia da aplicação; se parar, ninguém marca, a recepção não vê a agenda e os lembretes atrasam.
+    mitigacao: Alerta quando a página não responde e volta à versão anterior se uma publicação falhar. Os lembretes pendentes ficam no banco e saem quando ela volta.
+    decisoes: [D-01, D-06, D-08]
+  - no: banco
+    risco: Guarda toda a agenda; se parar, o sistema inteiro para, e uma perda apagaria sessões e guias.
+    mitigacao: Backup automático de 7 dias, teste de restauração antes de abrir o link e cópia manual antes de cada mudança de estrutura.
+    decisoes: [D-02, D-03, D-08]
+constituicao:
+  - regra: C-01
+    como: Agenda, guias, contas e lembretes ficam no PostgreSQL. Não há outro banco, nem cache ou fila à parte.
+constituicao_sugerida:
+  - regra: O paciente usa o sistema pelo navegador, sem aplicativo de loja.
+    proibe: []
+    origem: Marina, reunião 2026-01-12-1000, 01:43
+  - regra: O sistema não se integra aos sistemas dos convênios.
+    proibe: []
+    origem: Marina, reunião 2026-01-12-1000, 05:09

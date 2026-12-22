@@ -1,0 +1,16 @@
+flowchart LR
+  painel["Painel da coordenação"]:::client
+  subgraph aparelho["Celular do voluntário"]
+    celular["App do voluntário"]:::client
+    pendentes["Registros a enviar"]:::queue
+  end
+  subgraph nuvem["Hospedagem gerenciada"]
+    app["Aplicação web"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  celular -->|"salva sem sinal"| pendentes
+  pendentes -->|"envia com sinal"| app
+  celular -->|"entra e consulta"| app
+  painel -->|"consulta e ajusta"| app
+  app -->|"lê e grava"| banco
+  class pendentes,app,banco chokepoint

@@ -59,21 +59,21 @@ describe('GitProjectStore', () => {
   it('volta a pasta da etapa para uma versão antiga num commit novo', async () => {
     const dir = join(root, 'portal');
     await store.create(dir, meta);
-    const [initial] = await store.history(dir, 'ata');
+    const [initial] = await store.history(dir, ['ata']);
 
     writeFileSync(join(dir, 'ata', 'ata.md'), 'v1');
     await simpleGit(dir).add('-A').commit('ata: v1');
     writeFileSync(join(dir, 'ata', 'ata.md'), 'v2');
     await simpleGit(dir).add('-A').commit('ata: v2');
-    const [v2, v1] = await store.history(dir, 'ata');
+    const [v2, v1] = await store.history(dir, ['ata']);
     expect(v2?.message).toBe('ata: v2');
 
-    await store.restore(dir, 'ata', v1!.hash, 'ata: volta para v1');
+    await store.restore(dir, ['ata'], v1!.hash, 'ata: volta para v1');
     expect(readFileSync(join(dir, 'ata', 'ata.md'), 'utf8')).toBe('v1');
 
-    await store.restore(dir, 'ata', initial!.hash, 'ata: volta para o início');
+    await store.restore(dir, ['ata'], initial!.hash, 'ata: volta para o início');
     expect(existsSync(join(dir, 'ata', 'ata.md'))).toBe(false);
-    expect((await store.history(dir, 'ata')).map((v) => v.message)).toEqual([
+    expect((await store.history(dir, ['ata'])).map((v) => v.message)).toEqual([
       'ata: volta para o início',
       'ata: volta para v1',
       'ata: v2',
@@ -89,11 +89,11 @@ describe('GitProjectStore', () => {
     writeFileSync(join(dir, 'reunioes', '2026-12-17-1430', 'notas.md'), '# Notas');
     writeFileSync(join(dir, 'reunioes', '2026-12-17-1430', 'mic.wav'), 'RIFF');
     writeFileSync(join(dir, 'reunioes', 'eco.md'), 'eco');
-    expect(await store.documents(dir, 'reunioes')).toEqual([
+    expect(await store.documents(dir, ['reunioes'])).toEqual([
       { path: '2026-12-17-1430/notas.md', content: '# Notas' },
       { path: 'eco.md', content: 'eco' },
     ]);
-    expect(await store.documents(dir, 'nao-existe')).toEqual([]);
+    expect(await store.documents(dir, ['nao-existe'])).toEqual([]);
   });
 
   it('lê null de uma pasta que não é projeto', async () => {
@@ -217,4 +217,29 @@ describe('diff entre versões', () => {
     expect(created.find((f) => f.path === 'requisitos.md')?.change).toBe('novo');
     await expect(diffStageVersion(deps, 'p1', 'requisitos', 'abc')).rejects.toThrow('não é desta etapa');
   });
+});
+
+it('o roadmap tem versão, documentos, diff e volta com os extras da raiz', async () => {
+  const dir = join(root, 'portal');
+  const paths = ['roadmap', 'adr', 'AGENTS.md'];
+  await store.create(dir, meta);
+  const save = async (path: string, text: string) => {
+    writeFileSync(join(dir, path), text);
+    await simpleGit(dir).add('-A').commit(path);
+  };
+  await save('roadmap/README.md', '# Roadmap');
+  await save('adr/0001-x.md', '# X');
+  await save('AGENTS.md', '# Guia');
+  await save('ata/ata.md', '# Ata');
+  const history = await store.history(dir, paths);
+  expect(history.map((v) => v.message)).toEqual(['AGENTS.md', 'adr/0001-x.md', 'roadmap/README.md', 'projeto: cria "Portal do Cliente"']);
+  expect((await store.documents(dir, paths)).map((d) => d.path)).toEqual(['README.md', 'adr/0001-x.md', 'AGENTS.md']);
+  const diff = await store.diff(dir, paths, history[2]!.hash, history[0]!.hash);
+  expect(diff).toContain('adr/0001-x.md');
+  expect(diff).toContain('AGENTS.md');
+
+  // Volta para antes de o AGENTS.md existir: ele some, e a ADR fica.
+  await store.restore(dir, paths, history[1]!.hash, 'roadmap: volta');
+  expect((await store.documents(dir, paths)).map((d) => d.path)).toEqual(['README.md', 'adr/0001-x.md']);
+  expect(existsSync(join(dir, 'ata', 'ata.md'))).toBe(true);
 });

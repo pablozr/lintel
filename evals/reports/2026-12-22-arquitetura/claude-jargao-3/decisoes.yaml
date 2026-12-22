@@ -1,0 +1,225 @@
+decisoes:
+  - id: D-01
+    titulo: Uma aplicação só, com telas e rotinas de fundo
+    decisao: As telas, as regras fiscais e as rotinas de fundo ficam no mesmo código e são instaladas juntas. As rotinas rodam em um único processo.
+    motivo: "São cerca de 1.800 notas por mês (reunião, 00:16) e dois CNPJs. Esse volume não pede partes separadas."
+    requisitos: [RF-01, RF-09, RF-10, RF-12, RF-14, RF-15, RN-07]
+    nos: [telas, rotinas]
+    alternativas:
+      - opcao: Microsserviços para captura, validação e manifestação
+        descartada_porque: Trariam consistência eventual, versões e várias instalações para operar, sem requisito que peça isso.
+    tradeoffs:
+      - Uma instalação nova para as telas e as rotinas ao mesmo tempo.
+    fontes:
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: "https://martinfowler.com/bliki/MonolithFirst.html"
+      - titulo: "Microsoft: Microservices architecture style"
+        url: "https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/microservices"
+
+  - id: D-02
+    titulo: Integração direta com a SEFAZ
+    decisao: As rotinas chamam os serviços de distribuição da NF-e e do CT-e e o de manifestação por uma biblioteca de código aberto.
+    motivo: "Há bibliotecas em PHP, .NET e Java para os três serviços. O certificado e os XMLs ficam dentro da empresa. Suposição: a linguagem ainda não foi escolhida, e a biblioteca sai dela."
+    requisitos: [RF-01, RF-02, RF-05, RF-06, RF-07, RF-08, RF-13, RF-15]
+    nos: [rotinas, sefaz]
+    alternativas:
+      - opcao: API intermediária paga, como Focus NFe ou NFE.io
+        descartada_porque: Cria mensalidade e dependência de um terceiro. A NFE.io exige o certificado A1, e o XML ainda teria de ser copiado para o storage do ERP.
+    tradeoffs:
+      - A equipe precisa acompanhar as notas técnicas da SEFAZ e atualizar a biblioteca.
+      - O controle de NSU e da rejeição 656 fica por conta do sistema.
+    fontes:
+      - titulo: "NT 2014.002 v1.40: NFeDistribuicaoDFe (cópia em site de terceiro)"
+        url: "https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf"
+      - titulo: "NT 2015/002 v1.00a: CTeDistribuicaoDFe"
+        url: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5c1PwLTdrCA%3D"
+      - titulo: "Zeus DFe.NET, repositório"
+        url: "https://github.com/ZeusAutomacao/DFe.NET"
+      - titulo: "sped-nfe, pacote PHP"
+        url: "https://packagist.org/packages/nfephp-org/sped-nfe"
+      - titulo: "Focus NFe: preços"
+        url: "https://focusnfe.com.br/precos/"
+      - titulo: "NFE.io: distribuição, processamento e periodicidade"
+        url: "https://nfe.io/docs/distribuicao-processamento-e-periodicidade/"
+
+  - id: D-03
+    titulo: Agenda de consultas no PostgreSQL, uma por CNPJ e serviço
+    decisao: "O banco tem uma linha por CNPJ e serviço (NF-e ou CT-e), com o último NSU e o horário da próxima rodada, marcado para uma hora depois da última resposta. Uma rodada busca lotes seguidos até alcançar o maior NSU. Os documentos do lote e o NSU novo são gravados na mesma transação."
+    motivo: "A SEFAZ bloqueia o CNPJ por uma hora se ele consultar cedo demais ou fora da sequência. O horário gravado sobrevive a reinícios. Suposição: a espera da RN-01 vale para cada serviço, e uma rodada de vários lotes conta como uma consulta da RF-04."
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-13, RN-01]
+    nos: [rotinas, banco, sefaz]
+    alternativas:
+      - opcao: Cron do sistema operacional que dispara um script
+        descartada_porque: Dispara pelo relógio e não conhece o horário da última resposta. A trava e a espera teriam de ir para o banco do mesmo jeito.
+      - opcao: Extensão pg_cron
+        descartada_porque: Exige instalar uma extensão e reiniciar o banco, e a chamada à SEFAZ continuaria fora dela.
+    tradeoffs:
+      - O horário da rodada desliza alguns segundos a cada hora.
+      - Se o processo cair entre a resposta e a gravação, é preciso acertar o NSU pelo valor que a SEFAZ devolve e buscar por NSU o que faltou, até 20 consultas por hora na NF-e.
+    fontes:
+      - titulo: "NT 2014.002 v1.40: regras de uso indevido (cópia em site de terceiro)"
+        url: "https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf"
+      - titulo: "PostgreSQL: Explicit Locking"
+        url: "https://www.postgresql.org/docs/current/explicit-locking.html"
+      - titulo: "pg_cron, repositório"
+        url: "https://github.com/citusdata/pg_cron"
+      - titulo: "cron(8), manual do Linux"
+        url: "https://man7.org/linux/man-pages/man8/cron.8.html"
+
+  - id: D-04
+    titulo: Envios saem por uma fila no PostgreSQL
+    decisao: "Toda manifestação e todo lançamento vira uma linha numa tabela de fila, gravada junto com o fato que a causou. As rotinas enviam e tentam de novo se falhar. O banco recusa confirmação sem entrada física e recusa desconhecimento ou operação não realizada sem um usuário do fiscal."
+    motivo: "A SEFAZ ou o ERP pode estar fora do ar quando a pessoa clica, e o pedido não pode se perder. Suposição: a confirmação sai sozinha após a entrada física, como diz a RF-07 (PA-04 ainda aberta)."
+    requisitos: [RF-05, RF-07, RF-08, RN-02, RN-03]
+    nos: [telas, rotinas, banco, sefaz, erp]
+    alternativas:
+      - opcao: Enviar durante o clique do usuário
+        descartada_porque: A tela ficaria presa à SEFAZ, e uma queda entre o registro e o envio perderia a manifestação.
+      - opcao: Fila dedicada com RabbitMQ
+        descartada_porque: É mais um serviço para operar, e ele também pode entregar a mesma mensagem duas vezes.
+    tradeoffs:
+      - O usuário vê "envio pendente" até a SEFAZ responder.
+      - Uma queda no meio pode repetir o envio. Cada linha tem chave única, e a resposta de evento já registrado deve ser tratada como sucesso, o que precisa ser testado em homologação.
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: "https://www.postgresql.org/docs/current/sql-select.html"
+      - titulo: "Transactional outbox"
+        url: "https://microservices.io/patterns/data/transactional-outbox.html"
+      - titulo: "Prequel: troca do RabbitMQ por uma fila no Postgres"
+        url: "https://www.prequel.co/blog/sql-maxis-why-we-ditched-rabbitmq-and-replaced-it-with-a-postgres-queue"
+      - titulo: "RabbitMQ: Reliability Guide"
+        url: "https://www.rabbitmq.com/docs/reliability"
+
+  - id: D-05
+    titulo: XML no storage do ERP, com índice no PostgreSQL
+    decisao: "O XML chega primeiro ao banco, junto com o NSU. Depois uma rotina o copia para o storage do ERP, com a chave de acesso no nome, confere o hash (a impressão digital do arquivo) e só então apaga a cópia temporária. O banco guarda chave, caminho e hash. O sistema não tem rotina que apague XML do storage."
+    motivo: "Se o storage estiver fora do ar, o documento não se perde e a sequência de NSU não para. Suposição: o CT-e segue a mesma guarda da NF-e, e nada é apagado enquanto a PA-10 estiver aberta."
+    requisitos: [RF-06, RNF-01, RNF-02]
+    nos: [rotinas, telas, banco, storage]
+    alternativas:
+      - opcao: Guardar o XML para sempre dentro do PostgreSQL
+        descartada_porque: Fere a RNF-02, que pede o arquivo no storage do ERP.
+      - opcao: Gravar direto no storage antes de avançar o NSU
+        descartada_porque: Com o storage parado, repetir a consulta com o NSU antigo pode bloquear o CNPJ.
+    tradeoffs:
+      - Banco e storage podem divergir. Uma rotina diária compara os dois e avisa quando faltar arquivo.
+      - O espaço usado só cresce até a empresa definir quando apagar.
+    fontes:
+      - titulo: "PostgreSQL Wiki: BinaryFilesInDB"
+        url: "https://wiki.postgresql.org/wiki/BinaryFilesInDB"
+      - titulo: "Neon: metadados do Postgres em sincronia com arquivos"
+        url: "https://neon.com/faqs/keep-postgres-metadata-in-sync-with-bucket"
+      - titulo: "Ajuste SINIEF 07/05, CONFAZ"
+        url: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ007_05"
+      - titulo: "Código Tributário Nacional, Lei 5.172/66"
+        url: "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm"
+
+  - id: D-06
+    titulo: ERP atrás de um adaptador próprio
+    decisao: "Um módulo do sistema concentra a conversa com o ERP: lê o NCM do cadastro de produtos e envia o lançamento já validado pela interface oficial do ERP. Nota com divergência de NCM não entra na fila de lançamento. Nota lançada e depois cancelada só gera aviso."
+    motivo: "O ERP e seus meios de integração não foram informados; o adaptador deixa essa incerteza em um lugar só. Suposição: o lançamento acontece no ERP, e alguém do fiscal o pede na tela (PA-09)."
+    requisitos: [RF-10, RF-15, RN-04, RN-05, RN-06]
+    nos: [rotinas, erp]
+    alternativas:
+      - opcao: Ler e gravar direto nas tabelas do ERP
+        descartada_porque: Pula as validações do ERP e pode quebrar quando ele for atualizado.
+      - opcao: Copiar o cadastro de produtos por planilha
+        descartada_porque: O NCM ficaria desatualizado entre as cargas, e a comparação daria resultado errado.
+    tradeoffs:
+      - Se alguém lançar a nota direto no ERP, o bloqueio por NCM não atua. Impedir isso exige configurar o ERP.
+      - O módulo só pode ser fechado depois de conhecer a interface do ERP.
+    fontes:
+      - titulo: "Microsoft: Anti-Corruption Layer pattern"
+        url: "https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer"
+      - titulo: "Enterprise Integration Patterns: Shared Database"
+        url: "https://www.enterpriseintegrationpatterns.com/patterns/messaging/SharedDataBaseIntegration.html"
+      - titulo: "Enterprise Integration Patterns: File Transfer"
+        url: "https://www.enterpriseintegrationpatterns.com/patterns/messaging/FileTransferIntegration.html"
+
+  - id: D-07
+    titulo: Um servidor na mesma rede do ERP
+    decisao: "A aplicação e o PostgreSQL rodam em um servidor na rede onde estão o ERP e o storage. O certificado A1 fica cifrado, legível só pela conta que roda as rotinas, e o sistema avisa antes do vencimento."
+    motivo: "O sistema depende do ERP e do storage e tem poucos usuários internos. Suposição: o ERP fica na rede da empresa e há um servidor disponível. Se o ERP estiver na nuvem, a aplicação vai para a mesma rede dele."
+    requisitos: [RF-01, RF-05, RF-10, RNF-02]
+    nos: [telas, rotinas, banco, erp, storage]
+    alternativas:
+      - opcao: Nuvem pública ligada à empresa por VPN
+        descartada_porque: A ligação com o ERP viraria mais um ponto de falha, sem requisito de acesso externo.
+    tradeoffs:
+      - Se o servidor parar, tudo para até ele voltar. A consulta retoma do NSU guardado.
+      - Backup, energia e atualizações ficam com a empresa.
+    fontes:
+      - titulo: "AWS: rede privada e conexões redundantes, REL02-BP02"
+        url: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_network_topology_ha_conn_private_networks.html"
+      - titulo: "OWASP: Key Management Cheat Sheet"
+        url: "https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html"
+      - titulo: "ITI: perguntas frequentes do Comitê Gestor da ICP-Brasil"
+        url: "https://www.gov.br/iti/pt-br/assuntos/comite-gestor/perguntas-frequentes-cg-icp-brasil"
+
+  - id: D-08
+    titulo: Contas próprias com dois papéis
+    decisao: "Cada pessoa entra com a própria conta, no papel fiscal ou almoxarifado. Só o fiscal altera a tabela de CFOP e manifesta desconhecimento ou operação não realizada. Só o almoxarifado registra entrada física. Cada ação guarda quem fez e quando."
+    motivo: "As regras exigem saber que foi alguém do fiscal. Suposição: a empresa não informou ter login corporativo, e o almoxarifado registra a entrada física neste sistema."
+    requisitos: [RF-07, RF-08, RF-11, RN-02, RN-03]
+    nos: [fiscal, almoxarifado, telas]
+    alternativas:
+      - opcao: Login único da empresa por OpenID Connect
+        descartada_porque: Depende de um provedor de identidade que ninguém citou. Se ele existir, passa a ser a melhor opção.
+    tradeoffs:
+      - É mais uma senha para as pessoas, e alguém precisa desativar a conta de quem sai.
+    fontes:
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+      - titulo: "OWASP: Authorization Cheat Sheet"
+        url: "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+      - titulo: "Microsoft: OpenID Connect"
+        url: "https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc"
+
+componentes:
+  - no: fiscal
+    papel: Analisa a fila, mantém a tabela de CFOP, manifesta desconhecimento ou operação não realizada e decide sobre nota cancelada.
+    requisitos: [RF-08, RF-11, RN-03, RN-06]
+  - no: almoxarifado
+    papel: Confere o material e registra a entrada física.
+    requisitos: [RF-07, RN-02]
+  - no: telas
+    papel: Mostra notas, CT-es, fila do fiscal e alertas, e aplica as permissões e as regras de cada ação. Não emite nota de saída nem gera SPED.
+    requisitos: [RF-07, RF-08, RF-09, RF-10, RF-11, RF-12, RF-15, RN-02, RN-03, RN-04, RN-07]
+  - no: rotinas
+    papel: Consultam a SEFAZ, dão ciência, comparam NCM, preenchem o CFOP, vinculam CT-e a NF-e, copiam XML, enviam a fila e verificam o prazo de 30 dias.
+    requisitos: [RF-01, RF-02, RF-04, RF-05, RF-06, RF-09, RF-10, RF-12, RF-13, RF-14, RF-15, RN-01, RN-05, RN-06]
+  - no: banco
+    papel: Guarda notas, CT-es, vínculos, NSUs, agenda, fila de envios, fila do fiscal, tabela de CFOP, alertas e o índice dos XMLs.
+    requisitos: [RF-03, RF-11, RF-14, RNF-01]
+  - no: storage
+    papel: Guarda os arquivos XML por pelo menos cinco anos.
+    requisitos: [RNF-01, RNF-02]
+  - no: erp
+    papel: Fornece o NCM do cadastro de produtos e recebe os lançamentos liberados.
+    requisitos: [RF-10, RN-04]
+  - no: sefaz
+    papel: Entrega NF-es, CT-es e cancelamentos e recebe as manifestações.
+    requisitos: [RF-01, RF-05, RF-13]
+
+chokepoints:
+  - no: banco
+    risco: Guarda o NSU, a agenda e as filas. Se parar, nada é consultado nem enviado; se perder o NSU, a sequência com a SEFAZ quebra.
+    mitigacao: Backup diário com restauração testada, cópia fora do servidor e alerta de espaço em disco.
+    decisoes: [D-03, D-04, D-07]
+  - no: rotinas
+    risco: Um só processo fala com a SEFAZ. Se parar sem ninguém notar, a SEFAZ descarta a distribuição de NF-e após 90 dias. Outro sistema consultando o mesmo CNPJ também causa bloqueio.
+    mitigacao: Reinício automático, aviso na tela quando um CNPJ ficar duas horas sem consulta e nenhum outro sistema usando a distribuição dos dois CNPJs.
+    decisoes: [D-01, D-02, D-03]
+  - no: storage
+    risco: É a guarda definitiva dos XMLs. Uma limpeza feita pelo ERP ou a falta de backup apaga documento fiscal.
+    mitigacao: Pasta exclusiva sem limpeza automática, backup acertado com quem cuida do ERP e comparação diária com o índice do banco.
+    decisoes: [D-05]
+
+constituicao:
+  - regra: C-01
+    como: Notas, agenda, filas, contas e índice dos XMLs ficam no PostgreSQL, o único banco do sistema. O ERP é acessado só pela interface dele.
+
+constituicao_sugerida:
+  - regra: Os XMLs ficam no storage do ERP.
+    proibe: []
+    origem: "Thiago, reunião 2026-01-14-0930, 04:36"

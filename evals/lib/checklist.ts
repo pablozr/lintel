@@ -3,6 +3,8 @@ import { parse } from 'yaml';
 /** As etapas que o eval de agente mede (fase 4). */
 export const EVAL_STAGES = ['ata', 'requisitos'] as const;
 export type EvalStage = (typeof EVAL_STAGES)[number];
+/** A arquitetura entra no eval sem gabarito: tudo nela é conferido por código (`evals/arquitetura.ts`). */
+export type AnyEvalStage = EvalStage | 'arquitetura';
 
 export interface RequiredItem {
   id: string;

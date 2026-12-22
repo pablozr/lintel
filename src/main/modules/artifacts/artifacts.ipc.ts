@@ -3,7 +3,9 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { ArtifactsDeps } from './ports';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportPdf } from './usecases/export-pdf';
+import { exportPackage } from './usecases/export-package';
 import { loadArchitecture } from './usecases/load-architecture';
+import { loadRoadmap } from './usecases/load-roadmap';
 import { saveConstitution } from './usecases/save-constitution';
 
 export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): void {
@@ -17,6 +19,11 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   ipc.handle(artifactsChannels.exportDiagram, (_e, id, format, data) => {
     if (typeof data !== 'string' && !(data instanceof Uint8Array)) throw new TypeError('Diagrama inválido.');
     return exportDiagram(deps, expectString(id, 'id'), toFormat(format), data);
+  });
+  ipc.handle(artifactsChannels.roadmap, async (_e, id) => loadRoadmap(deps, (await deps.stages.stage(expectString(id, 'id'), 'roadmap')).dir));
+  ipc.handle(artifactsChannels.exportPackage, (_e, id, png) => {
+    if (!(png instanceof Uint8Array)) throw new TypeError('Diagrama inválido.');
+    return exportPackage(deps, expectString(id, 'id'), png);
   });
 }
 

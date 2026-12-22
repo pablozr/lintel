@@ -1,5 +1,6 @@
 import { STAGES } from '../../../../shared/contracts';
-import { earlierFolders, latestApprovals, stageStatus } from '../domain/approval';
+import { stagePaths } from '../../../../shared/stage-paths';
+import { earlierPaths, latestApprovals, stageStatus } from '../domain/approval';
 import type { Project, StageStatuses } from '../domain/project';
 import type { IndexedProject, ProjectsDeps } from '../ports';
 
@@ -14,8 +15,8 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
   for (const stage of STAGES) {
     const tag = latest.get(stage.id);
     const drift = tag && {
-      ownChanged: await deps.store.changedSince(project.dir, tag.commit, [stage.folder]),
-      earlierChanged: await deps.store.changedSince(project.dir, tag.commit, earlierFolders(stage.id)),
+      ownChanged: await deps.store.changedSince(project.dir, tag.commit, stagePaths(stage.id)),
+      earlierChanged: await deps.store.changedSince(project.dir, tag.commit, earlierPaths(stage.id)),
     };
     stages[stage.id] = stageStatus(indexed.stages[stage.id], drift ?? null);
   }

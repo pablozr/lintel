@@ -1,0 +1,204 @@
+projeto: Eval
+funcionais:
+  - id: RF-01
+    texto: O sistema deve buscar as notas de fornecedor na SEFAZ pela Distribuição DF-e.
+    criterios:
+      - Dada uma NF-e emitida contra um CNPJ consultado e disponível na Distribuição DF-e, quando a consulta seguinte termina, então a nota aparece no sistema sem que o fornecedor tenha mandado e-mail.
+    origem: { reuniao: 2026-01-14-0930, t: "00:40", falante: Thiago }
+  - id: RF-02
+    texto: O sistema deve consultar o CNPJ da matriz e o CNPJ da filial de Joinville.
+    criterios:
+      - Dada uma nota emitida contra a matriz e outra contra a filial de Joinville, quando os dois CNPJs são consultados, então as duas notas aparecem no sistema.
+    origem: { reuniao: 2026-01-14-0930, t: "00:51", falante: Luciana }
+  - id: RF-03
+    texto: Quando uma consulta à SEFAZ terminar, o sistema deve guardar o último NSU recebido do CNPJ consultado.
+    criterios:
+      - Dada uma consulta que terminou no NSU 1500, quando a consulta seguinte do mesmo CNPJ começa, então ela parte do NSU 1500.
+      - Dada uma consulta da matriz, quando o NSU dela é gravado, então o NSU guardado da filial de Joinville não muda.
+    origem: { reuniao: 2026-01-14-0930, t: "00:40", falante: Thiago }
+  - id: RF-04
+    texto: O sistema deve consultar a SEFAZ de hora em hora para cada CNPJ.
+    criterios:
+      - Em 24 horas de funcionamento sem falha, o registro de consultas mostra uma consulta por hora para cada um dos dois CNPJs.
+    origem: { reuniao: 2026-01-14-0930, t: "01:34", falante: Luciana }
+  - id: RF-05
+    texto: Quando chegar o resumo de uma nota, o sistema deve manifestar ciência da operação automaticamente.
+    criterios:
+      - Dado o resumo de uma nota recebido da SEFAZ, quando o sistema o processa, então a ciência da operação é enviada à SEFAZ sem ação de usuário.
+    origem: { reuniao: 2026-01-14-0930, t: "01:46", falante: Luciana }
+  - id: RF-06
+    texto: Quando a SEFAZ liberar o XML completo de uma nota, o sistema deve baixar esse XML.
+    criterios:
+      - Dada uma nota com ciência registrada e XML completo liberado, quando a consulta seguinte termina, então o XML completo está guardado e ligado à nota.
+    origem: { reuniao: 2026-01-14-0930, t: "01:46", falante: Luciana }
+  - id: RF-07
+    texto: Quando o almoxarifado registrar a entrada física de uma nota, o sistema deve enviar a confirmação da operação à SEFAZ.
+    criterios:
+      - Dada uma nota com ciência, quando o almoxarifado registra a entrada física, então a confirmação da operação dessa nota é enviada à SEFAZ.
+    inferido: true
+  - id: RF-08
+    texto: Quando um usuário do fiscal manifestar desconhecimento ou operação não realizada, o sistema deve enviar essa manifestação à SEFAZ.
+    criterios:
+      - Dada uma nota analisada, quando o usuário do fiscal escolhe desconhecimento, então o sistema envia o desconhecimento à SEFAZ.
+      - Dada uma nota analisada, quando o usuário do fiscal escolhe operação não realizada, então o sistema envia essa manifestação à SEFAZ.
+    inferido: true
+  - id: RF-09
+    texto: Se uma nota ficar com ciência e sem confirmação por mais de 30 dias, então o sistema deve gerar um alerta.
+    criterios:
+      - Dada uma nota com ciência há 31 dias e sem confirmação, quando o sistema verifica os prazos, então existe um alerta para essa nota.
+      - Dada uma nota com ciência há 30 dias e sem confirmação, quando o sistema verifica os prazos, então não existe alerta para essa nota.
+    origem: { reuniao: 2026-01-14-0930, t: "02:24", falante: Luciana }
+  - id: RF-10
+    texto: Se o NCM de um produto na nota for diferente do NCM do cadastro do produto, então o sistema deve colocar a nota na fila do fiscal.
+    criterios:
+      - Dado um produto cadastrado com NCM 7318.15.00, quando chega uma nota desse produto com NCM 7318.16.00, então a nota aparece na fila do fiscal.
+    origem: { reuniao: 2026-01-14-0930, t: "02:42", falante: Luciana }
+  - id: RF-11
+    texto: O sistema deve permitir que o fiscal mantenha a tabela de-para de CFOP.
+    criterios:
+      - Dado um usuário do fiscal, quando ele inclui ou altera uma linha da tabela, então a próxima nota com aquele CFOP de saída usa o valor novo.
+    origem: { reuniao: 2026-01-14-0930, t: "02:59", falante: Luciana }
+  - id: RF-12
+    texto: Se o CFOP de saída da nota não estiver na tabela de-para, então o sistema deve colocar a nota na fila do fiscal.
+    criterios:
+      - Dado um CFOP de saída ausente da tabela, quando chega uma nota com ele, então a nota aparece na fila do fiscal, sem CFOP de entrada preenchido.
+    origem: { reuniao: 2026-01-14-0930, t: "03:18", falante: Thiago }
+  - id: RF-13
+    texto: O sistema deve buscar os CT-es pela distribuição da SEFAZ.
+    criterios:
+      - Dado um CT-e disponível na distribuição para um dos dois CNPJs, quando a consulta seguinte termina, então o CT-e aparece no sistema.
+    origem: { reuniao: 2026-01-14-0930, t: "03:33", falante: Thiago }
+  - id: RF-14
+    texto: Quando receber um CT-e, o sistema deve vinculá-lo às NF-es pelas chaves de acesso que vêm dentro dele.
+    criterios:
+      - Dado um CT-e com a chave de uma NF-e que está no sistema, quando ele é processado, então o CT-e aparece vinculado a essa NF-e.
+      - Dado um CT-e com as chaves de três NF-es que estão no sistema, quando ele é processado, então o CT-e aparece vinculado às três.
+    origem: { reuniao: 2026-01-14-0930, t: "03:33", falante: Thiago }
+  - id: RF-15
+    texto: Se o fornecedor cancelar uma nota já lançada, então o sistema deve avisar o fiscal.
+    criterios:
+      - Dada uma nota já lançada, quando o sistema recebe da SEFAZ o cancelamento dela, então o fiscal recebe um aviso que identifica a nota.
+    origem: { reuniao: 2026-01-14-0930, t: "04:14", falante: Luciana }
+nao_funcionais:
+  - id: RNF-01
+    texto: O sistema deve guardar o XML das notas por cinco anos.
+    criterios:
+      - Um XML guardado há 4 anos e 11 meses pode ser localizado e baixado.
+      - Nenhuma rotina do sistema apaga um XML com menos de cinco anos de guarda.
+    origem: { reuniao: 2026-01-14-0930, t: "04:29", falante: Luciana }
+  - id: RNF-02
+    texto: O sistema deve guardar os XMLs no storage do ERP.
+    criterios:
+      - Dado um XML baixado pelo sistema, quando se consulta o storage do ERP, então o arquivo está lá.
+    origem: { reuniao: 2026-01-14-0930, t: "04:36", falante: Thiago }
+regras:
+  - id: RN-01
+    texto: Depois de uma consulta sem documento novo, o mesmo CNPJ só pode ser consultado de novo após uma hora, para evitar a rejeição 656 (consumo indevido).
+    criterios:
+      - Dada uma consulta às 10:00 sem documento novo, nenhuma outra consulta do mesmo CNPJ sai antes das 11:00.
+    origem: { reuniao: 2026-01-14-0930, t: "01:16", falante: Luciana }
+  - id: RN-02
+    texto: A confirmação da operação só pode ser feita depois que o almoxarifado der a entrada física.
+    criterios:
+      - Dada uma nota sem entrada física registrada, quando se tenta confirmar a operação, então o sistema recusa e nada é enviado à SEFAZ.
+    origem: { reuniao: 2026-01-14-0930, t: "01:59", falante: Luciana }
+  - id: RN-03
+    texto: Desconhecimento e operação não realizada são sempre manifestados por alguém do fiscal, nunca pelo sistema sozinho.
+    criterios:
+      - Nenhuma rotina automática envia desconhecimento ou operação não realizada.
+    origem: { reuniao: 2026-01-14-0930, t: "02:10", falante: Luciana }
+  - id: RN-04
+    texto: Nota com NCM diferente do NCM do cadastro do produto não pode ser lançada.
+    criterios:
+      - Dada uma nota com NCM diferente do NCM do cadastro do produto, quando se tenta lançá-la, então o sistema bloqueia o lançamento.
+    origem: { reuniao: 2026-01-14-0930, t: "02:42", falante: Luciana }
+  - id: RN-05
+    texto: O CFOP de entrada sai da tabela de-para, a partir do CFOP de saída do fornecedor.
+    criterios:
+      - Com a linha 5102 para 1102 na tabela, uma nota com CFOP de saída 5102 recebe CFOP de entrada 1102.
+      - Com a linha 6102 para 2102 na tabela, uma nota com CFOP de saída 6102 recebe CFOP de entrada 2102.
+    origem: { reuniao: 2026-01-14-0930, t: "02:59", falante: Luciana }
+  - id: RN-06
+    texto: Nota cancelada depois do lançamento nunca é estornada automaticamente; o fiscal decide o que fazer.
+    criterios:
+      - Dada uma nota lançada, quando chega o cancelamento dela, então o lançamento, o estoque e o pagamento programado ficam como estavam até o fiscal agir.
+    origem: { reuniao: 2026-01-14-0930, t: "04:14", falante: Luciana }
+  - id: RN-07
+    texto: O projeto cobre só a entrada de notas; emissão de nota de saída e SPED ficam fora.
+    criterios:
+      - O sistema entregue não tem função de emitir nota de saída nem de gerar SPED.
+    origem: { reuniao: 2026-01-14-0930, t: "05:28", falante: Luciana }
+glossario:
+  - termo: NF-e
+    definicao: Nota fiscal eletrônica. Neste projeto, a nota que o fornecedor emite contra a Metalúrgica Fortaleza.
+  - termo: CT-e
+    definicao: Conhecimento de transporte eletrônico, o documento fiscal do frete.
+  - termo: XML
+    definicao: Arquivo com o conteúdo completo da NF-e ou do CT-e.
+  - termo: SEFAZ
+    definicao: Secretaria da Fazenda, de onde o sistema busca as notas e para onde envia as manifestações.
+  - termo: Distribuição DF-e
+    definicao: Serviço da SEFAZ que entrega os documentos fiscais emitidos contra um CNPJ.
+  - termo: NSU
+    definicao: Número sequencial que a SEFAZ dá a cada documento distribuído. Guardar o último permite continuar de onde a consulta parou.
+  - termo: Rejeição 656
+    definicao: Resposta de consumo indevido da SEFAZ a quem consulta vezes demais. A insistência bloqueia o CNPJ por um tempo.
+  - termo: Resumo da nota
+    definicao: Dados básicos da nota que a SEFAZ entrega antes de liberar o XML completo.
+  - termo: Ciência da operação
+    definicao: Manifestação de que a empresa sabe que a nota existe. Libera o XML completo e não confirma a compra.
+  - termo: Confirmação da operação
+    definicao: Manifestação de que a compra aconteceu, feita só depois da entrada física.
+  - termo: Desconhecimento da operação
+    definicao: Manifestação de que a empresa não reconhece a compra descrita na nota.
+  - termo: Operação não realizada
+    definicao: Manifestação de que a compra era conhecida, mas não se concretizou.
+  - termo: Entrada física
+    definicao: Registro do almoxarifado de que o material chegou e foi conferido.
+  - termo: Fila do fiscal
+    definicao: Lista de notas paradas à espera da análise de alguém do fiscal.
+  - termo: NCM
+    definicao: Código que classifica o produto para fins fiscais.
+  - termo: CFOP
+    definicao: Código que identifica o tipo da operação, como compra ou venda, dentro ou fora do estado.
+  - termo: Tabela de-para
+    definicao: Tabela mantida pelo fiscal que liga cada CFOP de saída do fornecedor ao CFOP de entrada.
+  - termo: Chave de acesso
+    definicao: Número único que identifica cada NF-e.
+perguntas:
+  - id: PA-01
+    pergunta: Quando uma nota vem em vários CT-es, como o frete é rateado? Luciana ficou de ver com o contador.
+    sobre: [RF-14]
+  - id: PA-02
+    pergunta: Qual a tolerância para diferença de valor entre a nota e o pedido de compra, e o que acontece com a nota que passar dela? Luciana ficou de ver com o compras.
+    sobre: []
+  - id: PA-03
+    pergunta: Como o sistema trata fornecedor do Simples Nacional, já que uns destacam o crédito de ICMS nas informações complementares e outros não destacam nada? Ficou para a próxima reunião.
+    sobre: []
+  - id: PA-04
+    pergunta: Depois da entrada física, a confirmação da operação sai automaticamente ou alguém precisa confirmar? Se for alguém, quem?
+    sobre: [RF-07, RN-02]
+  - id: PA-05
+    pergunta: Quem recebe o alerta dos 30 dias (fiscal, almoxarifado ou os dois), e por onde chegam esse alerta e o aviso de nota cancelada (tela do sistema ou e-mail)?
+    sobre: [RF-09, RF-15]
+  - id: PA-06
+    pergunta: O que o fiscal pode fazer com uma nota que está na fila? Por exemplo, liberar mesmo com NCM diferente, ou só depois de corrigir o cadastro ou a tabela de CFOP?
+    sobre: [RF-10, RF-12, RN-04]
+  - id: PA-07
+    pergunta: Como o sistema descobre qual produto do cadastro corresponde ao item da nota, para comparar o NCM? Já existe uma ligação com o código do fornecedor?
+    sobre: [RF-10, RN-04]
+  - id: PA-08
+    pergunta: Um mesmo CFOP de saída pode virar CFOPs de entrada diferentes, conforme o uso do material (por exemplo, matéria-prima ou consumo)?
+    sobre: [RN-05]
+  - id: PA-09
+    pergunta: A nota sem problema de NCM nem de CFOP é lançada no ERP automaticamente ou por alguém? Em que momento, antes ou depois da entrada física?
+    sobre: [RN-04, RN-05]
+  - id: PA-10
+    pergunta: Os cinco anos de guarda do XML contam a partir de qual data, e valem também para o XML do CT-e?
+    sobre: [RNF-01]
+  - id: PA-11
+    pergunta: O fiscal vai manifestar desconhecimento e operação não realizada dentro deste sistema, que envia à SEFAZ, ou por fora dele?
+    sobre: [RF-08, RN-03]
+  - id: PA-12
+    pergunta: A planilha com a tabela de-para de CFOP usada hoje, que Luciana ficou de mandar, será a carga inicial da tabela do sistema?
+    sobre: [RF-11, RN-05]

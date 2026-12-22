@@ -1,0 +1,29 @@
+flowchart LR
+  subgraph aparelho["Aparelho do vendedor"]
+    app["App de pedidos"]:::client
+    arquivos["Arquivos do app"]:::client
+    envio["Envio automático"]:::client
+  end
+  supervisor["Página do supervisor"]:::client
+  subgraph servidor["Servidor único"]
+    api["API de pedidos"]:::service
+    fila["Fila do ERP"]:::queue
+    tarefas["Tarefas do ERP"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  erp["ERP da empresa"]:::external
+  copia["Backup fora do servidor"]:::external
+  app -->|"grava e consulta"| arquivos
+  app -->|"login"| api
+  arquivos -->|"pedidos pendentes"| envio
+  envio -->|"envia e sincroniza"| api
+  envio -->|"atualiza dados"| arquivos
+  supervisor -->|"aprova ou recusa"| api
+  api -->|"grava e consulta"| banco
+  api -->|"enfileira aprovados"| fila
+  fila -->|"próximo pedido"| tarefas
+  tarefas -->|"grava pedido"| erp
+  erp -->|"dados de consulta"| tarefas
+  tarefas -->|"atualiza cópia"| banco
+  banco -->|"backup contínuo"| copia
+  class arquivos,banco,erp chokepoint

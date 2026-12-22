@@ -13,18 +13,19 @@ export interface ProjectStore {
   saveMeta(dir: string, meta: ProjectMeta, message: string): Promise<void>;
   /** Pastas de projeto (com `projeto.yaml`) logo abaixo da pasta-raiz. */
   findProjects(root: string): Promise<string[]>;
-  /** Commits que mexeram na pasta, do mais novo para o mais antigo. */
-  history(dir: string, folder: string): Promise<StageVersion[]>;
-  /** Os `.md` da pasta (e das subpastas), em ordem de caminho. */
-  documents(dir: string, folder: string): Promise<StageDocument[]>;
-  /** Põe a pasta como estava no commit dado e grava isso num commit novo. */
-  restore(dir: string, folder: string, hash: string, message: string): Promise<void>;
-  /** O diff unificado dos `.md` da pasta entre dois commits; `from` null compara com o vazio. */
-  diff(dir: string, folder: string, from: string | null, to: string): Promise<string>;
+  // Em `paths`, os caminhos de uma etapa a partir da raiz: primeiro a pasta dela, depois os extras.
+  /** Commits que mexeram nos caminhos, do mais novo para o mais antigo. */
+  history(dir: string, paths: readonly string[]): Promise<StageVersion[]>;
+  /** Os `.md` da etapa, com as subpastas, em ordem de caminho: os da pasta dela e depois os dos extras. */
+  documents(dir: string, paths: readonly string[]): Promise<StageDocument[]>;
+  /** Põe os caminhos como estavam no commit dado e grava isso num commit novo. */
+  restore(dir: string, paths: readonly string[], hash: string, message: string): Promise<void>;
+  /** O diff unificado dos `.md` da etapa entre dois commits; `from` null compara com o vazio. */
+  diff(dir: string, paths: readonly string[], from: string | null, to: string): Promise<string>;
   /** As tags `<etapa>-aprovado-vN` do projeto (ADR-0011). */
   approvals(dir: string): Promise<ApprovalTag[]>;
-  /** Marca com a tag o último commit que mexeu na pasta. */
-  approve(dir: string, folder: string, tag: string, message: string): Promise<void>;
-  /** Algum commit depois de `hash` mexeu nessas pastas. */
-  changedSince(dir: string, hash: string, folders: readonly string[]): Promise<boolean>;
+  /** Marca com a tag o último commit que mexeu nos caminhos. */
+  approve(dir: string, paths: readonly string[], tag: string, message: string): Promise<void>;
+  /** Algum commit depois de `hash` mexeu nesses caminhos. */
+  changedSince(dir: string, hash: string, paths: readonly string[]): Promise<boolean>;
 }

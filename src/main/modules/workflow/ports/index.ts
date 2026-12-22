@@ -52,11 +52,13 @@ export interface StageCheckResult {
   problems: string[];
   /** Quantos problemas a revisão lista, ou null se ela não existe. */
   reviewFindings: number | null;
+  /** A skill que precisa rodar em seguida, com o que a checagem achou no arquivo dela. */
+  next: { skill: string; problems: string[] } | null;
 }
 
 /** O que o app faz numa etapa depois de cada execução e antes do commit (o módulo artifacts). */
 export interface StageChecks {
-  afterRun(stage: StageId, dir: string): Promise<StageCheckResult>;
+  afterRun(stage: StageId, dir: string, skill: string): Promise<StageCheckResult>;
 }
 
 /** O que os casos de uso de workflow recebem. Montado no container do app. */

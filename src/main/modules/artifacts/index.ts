@@ -2,8 +2,10 @@
 export { DialogPdfTarget, ElectronPdfPrinter } from './adapters/electron-pdf';
 export { FsArtifactFiles } from './adapters/fs-artifact-files';
 export { GitArtifactCommits } from './adapters/git-artifact-commits';
+export { zip } from './adapters/zip';
 export { registerArtifactsIpc } from './artifacts.ipc';
 export type { ArtifactFiles, ArtifactsDeps, PdfTarget, StageSource } from './ports';
 export { loadArchitecture } from './usecases/load-architecture';
+export { loadRoadmap } from './usecases/load-roadmap';
 export { refreshRequirements, type RequirementsRefresh } from './usecases/refresh-requirements';
 export { refreshStage } from './usecases/refresh-stage';

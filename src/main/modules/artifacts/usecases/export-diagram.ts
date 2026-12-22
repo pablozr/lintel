@@ -5,6 +5,10 @@ import { exportFileName } from './export-pdf';
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47];
 
+export function assertPng(data: unknown): asserts data is Uint8Array {
+  if (!(data instanceof Uint8Array) || PNG_SIGNATURE.some((b, i) => data[i] !== b)) throw new Error('A imagem do diagrama não é um PNG.');
+}
+
 /** Grava o diagrama que a tela desenhou (ADR-0012). O PDF sai do mesmo SVG, numa página só. */
 export async function exportDiagram(
   deps: ArtifactsDeps,
@@ -12,9 +16,8 @@ export async function exportDiagram(
   format: DiagramFormat,
   data: string | Uint8Array,
 ): Promise<string | null> {
-  if (format === 'png') {
-    if (typeof data === 'string' || PNG_SIGNATURE.some((b, i) => data[i] !== b)) throw new Error('A imagem do diagrama não é um PNG.');
-  } else if (typeof data !== 'string' || !data.startsWith('<svg')) throw new Error('O diagrama não é um SVG.');
+  if (format === 'png') assertPng(data);
+  else if (typeof data !== 'string' || !data.startsWith('<svg')) throw new Error('O diagrama não é um SVG.');
 
   const { projectName, versions } = await deps.stages.stage(projectId, 'arquitetura');
   const target = await deps.pdf.choose(exportFileName(projectName, 'diagrama', versions.length, format));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   approvalTagName,
   approverOf,
-  earlierFolders,
+  earlierPaths,
   InvalidApprover,
   latestApprovals,
   nextApprovalVersion,
@@ -44,8 +44,8 @@ describe('tags de aprovação', () => {
   });
 
   it('as etapas anteriores seguem a ordem do fluxo', () => {
-    expect(earlierFolders('reunioes')).toEqual([]);
-    expect(earlierFolders('requisitos')).toEqual(['reunioes', 'ata']);
+    expect(earlierPaths('reunioes')).toEqual([]);
+    expect(earlierPaths('requisitos')).toEqual(['reunioes', 'ata']);
   });
 });
 

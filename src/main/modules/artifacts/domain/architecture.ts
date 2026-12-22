@@ -1,8 +1,8 @@
-import { parse } from 'yaml';
 import { z } from 'zod';
 import type { Architecture, ConstitutionRule } from '../../../../shared/contracts';
 import type { Diagram } from '../../../../shared/diagram';
 import type { Requirements } from './requirements';
+import { ids, readYaml, text } from './yaml-source';
 
 /** A arquitetura como dados (ADR-0012): o agente escreve estes arquivos, o app confere e desenha. */
 export const ARCHITECTURE_FILES = {
@@ -10,9 +10,6 @@ export const ARCHITECTURE_FILES = {
   decisions: 'arquitetura/decisoes.yaml',
   document: 'arquitetura/arquitetura.md',
 } as const;
-
-const text = (what: string) => z.string(`falta ${what}`).trim().min(1, `falta ${what}`);
-const ids = (what: string) => z.array(z.string(`${what}: cada item é um ID`).trim(), `falta a lista ${what}`);
 
 const DECISIONS = z.object(
   {
@@ -53,15 +50,8 @@ const DECISIONS = z.object(
 );
 
 export function readArchitecture(source: string): { architecture: Architecture | null; errors: string[] } {
-  let data: unknown;
-  try {
-    data = parse(source);
-  } catch (error) {
-    return { architecture: null, errors: [`O decisoes.yaml não é um YAML válido: ${(error as Error).message.split('\n')[0]}`] };
-  }
-  const result = DECISIONS.safeParse(data);
-  if (!result.success) return { architecture: null, errors: result.error.issues.map((i) => `decisoes.yaml, ${where(data, i.path)}: ${i.message}.`) };
-  const raw = result.data;
+  const { data: raw, errors } = readYaml('decisoes.yaml', source, DECISIONS);
+  if (!raw) return { architecture: null, errors };
   return {
     errors: [],
     architecture: {
@@ -82,20 +72,6 @@ export function readArchitecture(source: string): { architecture: Architecture |
       suggestions: raw.constituicao_sugerida.map((s) => ({ text: s.regra, forbids: s.proibe, origin: s.origem })),
     },
   };
-}
-
-/** `decisoes[1] (D-02).fontes`: o caminho no yaml, com o ID quando o item tem um. */
-function where(data: unknown, path: readonly PropertyKey[]): string {
-  let value = data;
-  let out = '';
-  for (const key of path) {
-    value = value && typeof value === 'object' ? (value as Record<PropertyKey, unknown>)[key] : undefined;
-    if (typeof key === 'number') {
-      const id = value && typeof value === 'object' ? (value as Record<string, unknown>)['id'] : undefined;
-      out += `[${key}]${typeof id === 'string' ? ` (${id})` : ''}`;
-    } else out += out ? `.${String(key)}` : String(key);
-  }
-  return out || 'arquivo';
 }
 
 /**

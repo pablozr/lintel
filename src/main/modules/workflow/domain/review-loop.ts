@@ -25,7 +25,7 @@ export const REVIEW_LOOPS: Partial<Record<StageId, ReviewLoop>> = {
 };
 
 /**
- * Etapa sem revisor: quando a checagem automática acha erro no que o autor escreveu, ela volta a
+ * Autor sem revisor: quando a checagem automática acha erro no que o autor escreveu, ela volta a
  * ele com a lista, por no máximo `rounds` vezes (ADR-0012).
  */
 export interface FixLoop {
@@ -34,22 +34,38 @@ export interface FixLoop {
   sources: readonly string[];
 }
 
-export const FIX_LOOPS: Partial<Record<StageId, FixLoop>> = {
-  arquitetura: {
-    author: 'arquiteto',
-    rounds: 2,
-    sources: ['arquitetura/diagrama.mmd', 'arquitetura/decisoes.yaml', 'arquitetura/arquitetura.md'],
-  },
+export const FIX_LOOPS: Partial<Record<StageId, readonly FixLoop[]>> = {
+  arquitetura: [
+    {
+      author: 'arquiteto',
+      rounds: 2,
+      sources: ['arquitetura/diagrama.mmd', 'arquitetura/decisoes.yaml', 'arquitetura/arquitetura.md'],
+    },
+  ],
+  roadmap: [
+    { author: 'adr', rounds: 2, sources: ['adr/adrs.yaml'] },
+    { author: 'roadmap', rounds: 2, sources: ['roadmap/roadmap.yaml'] },
+  ],
 };
 
-/** Os arquivos que, mudando, fazem a volta da etapa seguir. */
-export function stageSources(stage: StageId): readonly string[] {
+export function fixLoop(stage: StageId, skill: string): FixLoop | undefined {
+  return FIX_LOOPS[stage]?.find((loop) => loop.author === skill);
+}
+
+/** Os arquivos que, mudando numa execução da skill, fazem a volta da etapa seguir. */
+export function stageSources(stage: StageId, skill: string): readonly string[] {
   const review = REVIEW_LOOPS[stage];
-  return review ? [review.artifact] : (FIX_LOOPS[stage]?.sources ?? []);
+  return review ? [review.artifact] : (fixLoop(stage, skill)?.sources ?? []);
 }
 
 export function checkFixRequest(problems: readonly string[]): string {
   return `A checagem automática achou estes erros. Corrija só o que eles apontam, sem mudar o resto:\n${problems.map((p) => `- ${p}`).join('\n')}`;
+}
+
+/** O pedido à skill seguinte da etapa: escrever o arquivo dela, ou acertá-lo com o que mudou antes. */
+export function nextSkillRequest(author: string, problems: readonly string[]): string {
+  if (!problems.length) return `A skill ${author} terminou, e a checagem passou. Escreva agora a sua parte da etapa a partir dela.`;
+  return `A skill ${author} mudou os arquivos dela, e a sua parte da etapa ficou para trás. Acerte só o que a checagem aponta:\n${problems.map((p) => `- ${p}`).join('\n')}`;
 }
 
 export interface ReviewState {

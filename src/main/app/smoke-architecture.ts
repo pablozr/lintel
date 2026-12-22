@@ -288,6 +288,25 @@ export async function architectureThroughUi(
   report['requisito'] = requirement;
   checks['abreRequisito'] = requirement === 'Requisitos';
 
+  // O debate no chat grava outra versão: o que mudou aparece linha a linha.
+  const document = join(dir, 'arquitetura', 'arquitetura.md');
+  writeFileSync(document, readFileSync(document, 'utf8').replace('enfileira o e-mail (D-01)', 'marca o e-mail para a tarefa agendada (D-01)'));
+  await git.commitAll('arquitetura: troca a fila por cron');
+  const diff = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelectorAll('.trilho .passo')[2].click();
+    await new Promise((r) => setTimeout(r, 500));
+    document.querySelectorAll('.trilho .passo')[3].click();
+    await waitFor('[data-node="banco"]');
+    document.querySelector('.versoes').open = true;
+    (await waitFor('[data-testid="version-diff"]')).click();
+    return { entrou: (await waitFor('[data-testid="diff-added"]')).textContent, saiu: (await waitFor('[data-testid="diff-removed"]')).textContent };
+  })()`);
+  report['diff'] = diff;
+  checks['diffDaVersao'] = String(diff['entrou']).includes('tarefa agendada') && String(diff['saiu']).includes('enfileira o e-mail');
+  await shot('diff');
+  await js(`document.querySelector('[data-testid="diff-close"]').click()`);
+
   writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), LARGE);
   await git.commitAll('arquitetura: diagrama grande');
   const large = await js<Record<string, unknown>>(`(async () => {

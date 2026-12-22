@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { MEETINGS_FOLDER, quotableSegments, transcriptFiles } from '../../meetings';
 import type { MeetingSegments, QuotedSegment } from '../domain/requirements';
@@ -19,6 +19,18 @@ export class FsArtifactFiles implements ArtifactFiles {
     const file = join(dir, path);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, text, 'utf8');
+  }
+
+  async list(dir: string, folder: string): Promise<string[]> {
+    const base = join(dir, folder);
+    if (!existsSync(base)) return [];
+    return readdirSync(base, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name);
+  }
+
+  async remove(dir: string, path: string): Promise<void> {
+    await rm(join(dir, path));
   }
 
   async meetingSegments(dir: string): Promise<MeetingSegments> {

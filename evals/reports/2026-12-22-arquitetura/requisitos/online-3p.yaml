@@ -1,0 +1,200 @@
+projeto: Instituto Mesa Farta
+funcionais:
+  - id: RF-01
+    texto: Quando o voluntário fizer uma coleta, o sistema deve registrar pelo celular o parceiro, a categoria e o número de caixas.
+    criterios:
+      - Dado um voluntário no parceiro, quando ele informa parceiro, categoria e número de caixas e salva, então a coleta fica registrada com esses três dados.
+      - Dado um registro sem parceiro, sem categoria ou sem número de caixas, quando o voluntário tenta salvar, então o sistema não salva e mostra o campo que falta.
+    origem: { reuniao: 2026-02-03-1500, t: "02:35", falante: Você }
+  - id: RF-02
+    texto: Quando a doação chegar ao galpão e for pesada, o sistema deve registrar o peso de cada categoria.
+    criterios:
+      - Dada uma chegada com pão e laticínio, quando o voluntário lança o peso de cada um, então o sistema guarda dois pesos em quilos, um por categoria.
+      - Dada uma coleta que ainda não foi pesada, quando ela é consultada, então as caixas aparecem e o peso aparece como pendente.
+    origem: { reuniao: 2026-02-03-1500, t: "02:54", falante: Wagner }
+  - id: RF-03
+    texto: O sistema deve identificar, pelo login individual, o voluntário que registrou cada coleta.
+    criterios:
+      - Dadas duas coletas registradas por voluntários diferentes, quando Heloísa consulta as coletas, então cada uma mostra o nome de quem registrou.
+      - Dada uma pessoa que não entrou com o seu login, quando ela tenta registrar uma coleta, então o sistema não permite o registro.
+    origem: { reuniao: 2026-02-03-1500, t: "03:14", falante: Heloísa }
+  - id: RF-04
+    texto: Quando um alimento com etiqueta for separado no galpão, o sistema deve registrar a data de validade dele.
+    criterios:
+      - Dado um laticínio com validade 20/03 na etiqueta, quando o voluntário anota a data na separação, então o alimento fica no sistema com validade 20/03.
+    origem: { reuniao: 2026-02-03-1500, t: "03:27", falante: Wagner }
+  - id: RF-05
+    texto: Quando o sinal de internet voltar, o sistema deve enviar os registros feitos sem conexão.
+    criterios:
+      - Dados três registros feitos sem internet, quando o celular volta a ter sinal, então os três são enviados sem que o voluntário digite nada de novo.
+      - Depois do envio, cada registro aparece uma única vez no sistema.
+    origem: { reuniao: 2026-02-03-1500, t: "03:44", falante: Você }
+  - id: RF-06
+    texto: Quando faltarem dois dias para um alimento vencer, o sistema deve emitir um aviso de vencimento.
+    criterios:
+      - Dado um alimento no galpão com validade 20/03, quando chega o dia 18/03, então o sistema emite o aviso desse alimento.
+      - Dado o mesmo alimento, no dia 17/03 ainda não há aviso.
+    origem: { reuniao: 2026-02-03-1500, t: "04:13", falante: Heloísa }
+  - id: RF-07
+    texto: Quando um alimento for descartado, o sistema deve registrar o peso e o motivo do descarte.
+    criterios:
+      - Dado um alimento vencido, quando o descarte é registrado com peso e motivo, então os dois dados ficam gravados.
+      - Dado um descarte sem peso ou sem motivo, quando alguém tenta salvar, então o sistema não salva e mostra o campo que falta.
+    origem: { reuniao: 2026-02-03-1500, t: "04:30", falante: Heloísa }
+  - id: RF-08
+    texto: O sistema deve guardar, no cadastro de cada entidade, o número de pessoas que ela atende.
+    criterios:
+      - Dada uma creche que atende 20 crianças, quando ela é cadastrada com esse número, então o cadastro mostra 20 pessoas atendidas.
+    origem: { reuniao: 2026-02-03-1500, t: "05:18", falante: Heloísa }
+  - id: RF-09
+    texto: Quando a distribuição for preparada, o sistema deve sugerir a divisão dos alimentos proporcional ao número de pessoas atendidas por entidade.
+    criterios:
+      - Dados 140 kg de pão, única categoria disponível, para dividir entre uma creche com 20 pessoas e uma casa de acolhida com 120, quando a sugestão é gerada, então ela indica 20 kg para a creche e 120 kg para a casa de acolhida.
+    origem: { reuniao: 2026-02-03-1500, t: "05:18", falante: Heloísa }
+  - id: RF-10
+    texto: Enquanto a divisão não estiver fechada, o sistema deve permitir que Heloísa ajuste as quantidades sugeridas.
+    criterios:
+      - Dada uma sugestão de 20 kg para uma entidade, quando Heloísa muda para 30 kg e fecha a divisão, então a divisão fechada mostra 30 kg para essa entidade.
+    origem: { reuniao: 2026-02-03-1500, t: "05:29", falante: Você }
+  - id: RF-11
+    texto: O sistema deve gerar, para cada mês, um relatório em PDF por doador com o total de quilos doados.
+    criterios:
+      - Dado um supermercado que doou 50 kg e 70 kg em março, quando o relatório de março é gerado, então o PDF desse supermercado mostra 120 kg.
+      - O PDF de um doador não mostra os dados de outro doador.
+    origem: { reuniao: 2026-02-03-1500, t: "06:19", falante: Heloísa }
+  - id: RF-12
+    texto: Quando uma entidade retirar alimentos, o sistema deve registrar a retirada.
+    criterios:
+      - Dada uma entidade que retira 20 kg de secos, quando a retirada é registrada, então o sistema guarda a entidade, a data, a categoria e os 20 kg.
+    inferido: true
+  - id: RF-13
+    texto: O sistema deve guardar o cadastro dos parceiros com nome, endereço e dias de coleta.
+    criterios:
+      - Dado um parceiro cadastrado, quando o voluntário registra uma coleta, então ele escolhe esse parceiro em uma lista.
+    inferido: true
+  - id: RF-14
+    texto: Quando uma retirada for registrada, o sistema deve dar baixa da quantidade retirada no estoque do galpão.
+    criterios:
+      - Dados 50 kg de secos no galpão, quando é registrada uma retirada de 20 kg de secos, então o estoque passa a mostrar 30 kg de secos.
+      - Dado um alimento retirado por inteiro, quando faltam dois dias para ele vencer, então o sistema não emite aviso.
+    inferido: true
+  - id: RF-15
+    texto: O sistema deve mostrar o total de quilos descartados.
+    criterios:
+      - Dados dois descartes registrados, de 10 kg e 15 kg, quando Heloísa consulta o total dos dois, então o sistema mostra 25 kg.
+    origem: { reuniao: 2026-02-03-1500, t: "04:30", falante: Heloísa }
+nao_funcionais:
+  - id: RNF-01
+    texto: O sistema deve aceitar, sem conexão com a internet, os registros de peso, validade e descarte feitos no galpão.
+    criterios:
+      - Com o celular em modo avião, o voluntário lança um peso, uma validade e um descarte, e os três registros ficam salvos no aparelho.
+      - Dado um registro salvo sem internet, quando o aplicativo é fechado e aberto de novo ainda sem sinal, então o registro continua lá.
+    origem: { reuniao: 2026-02-03-1500, t: "03:44", falante: Você }
+  - id: RNF-02
+    texto: O sistema deve permitir o registro da coleta no celular do próprio voluntário.
+    criterios:
+      - No celular pessoal de um voluntário, uma coleta é registrada do login até salvar, sem usar computador.
+    origem: { reuniao: 2026-02-03-1500, t: "03:14", falante: Heloísa }
+regras:
+  - id: RN-01
+    texto: A retirada pelas entidades acontece só às terças e quintas.
+    criterios:
+      - Nenhuma tela do sistema permite marcar retirada em segunda, quarta, sexta, sábado ou domingo.
+    origem: { reuniao: 2026-02-03-1500, t: "01:56", falante: Heloísa }
+  - id: RN-02
+    texto: Na separação, sai primeiro o alimento que vence primeiro.
+    criterios:
+      - Dados dois lotes de leite, um com validade 20/03 e outro 25/03, quando a separação é feita, então o sistema indica primeiro o lote de 20/03.
+    origem: { reuniao: 2026-02-03-1500, t: "04:18", falante: Wagner }
+  - id: RN-03
+    texto: A entidade precisa renovar o cadastro todo ano, com a documentação.
+    criterios:
+      - Dado um cadastro que passou do prazo anual de renovação sem ser renovado, quando ele é consultado, então aparece como vencido.
+      - Dado um cadastro vencido, quando a entidade apresenta a documentação e a renovação é registrada, então ele volta a aparecer como em dia.
+    origem: { reuniao: 2026-02-03-1500, t: "05:45", falante: Heloísa }
+  - id: RN-04
+    texto: Entidade com o cadastro vencido não pode retirar alimentos até renovar.
+    criterios:
+      - Dada uma entidade com cadastro vencido, quando alguém tenta registrar uma retirada para ela, então o sistema bloqueia e informa que o cadastro venceu.
+      - Dada a mesma entidade depois de renovar, quando a retirada é registrada, então o sistema aceita.
+    origem: { reuniao: 2026-02-03-1500, t: "05:45", falante: Heloísa }
+glossario:
+  - termo: Parceiro
+    definicao: Supermercado ou padaria que doa alimentos ao instituto. Nos relatórios é chamado de doador.
+  - termo: Entidade
+    definicao: Creche, asilo ou casa de acolhida cadastrada que recebe os alimentos.
+  - termo: Voluntário
+    definicao: Pessoa que faz as coletas ou trabalha no galpão, como o Wagner.
+  - termo: Categoria
+    definicao: Tipo de alimento. As citadas na reunião são hortifruti, pão, laticínio e secos (arroz, macarrão, enlatado).
+  - termo: Coleta
+    definicao: Busca das caixas de alimentos no parceiro, feita por um voluntário.
+  - termo: Separação
+    definicao: Trabalho feito no galpão em que se anota a validade dos alimentos e se escolhe o que sai primeiro. O momento em que acontece está em aberto (PA-15).
+  - termo: Divisão
+    definicao: Quantidade de alimentos destinada a cada entidade. O sistema sugere e Heloísa ajusta antes de fechar.
+  - termo: Retirada
+    definicao: Ida da entidade ao galpão para buscar os alimentos, às terças e quintas.
+  - termo: Descarte
+    definicao: Alimento jogado fora, registrado com peso e motivo.
+perguntas:
+  - id: PA-01
+    pergunta: Hortifruti não tem etiqueta e hoje é avaliado no olho. Como o sistema deve tratar a validade dele no registro, no aviso e na ordem de saída?
+    sobre: [RF-04, RF-06, RN-02]
+  - id: PA-02
+    pergunta: Quem pode ajustar a divisão quando Heloísa estiver de férias?
+    sobre: [RF-10]
+  - id: PA-03
+    pergunta: As entidades vão poder ver o que há no galpão antes de vir retirar?
+    sobre: [RF-14]
+  - id: PA-04
+    pergunta: Quem vai montar a lista atualizada das 35 entidades com o número de pessoas atendidas?
+    sobre: [RF-08]
+  - id: PA-05
+    pergunta: O aviso sai dois dias antes, mas de quinta até a terça seguinte são cinco dias. O que vence no domingo só teria aviso na sexta, sem retirada antes de vencer. O que fazer nesses casos?
+    sobre: [RF-06, RN-01]
+  - id: PA-06
+    pergunta: Quem recebe o aviso de vencimento, e por onde (na tela do sistema, WhatsApp, e-mail)?
+    sobre: [RF-06]
+  - id: PA-07
+    pergunta: O peso é lançado por categoria, mas o relatório é por doador. Quando a Kombi trouxer doações de vários parceiros, dá para pesar cada parceiro separado?
+    sobre: [RF-02, RF-11]
+  - id: PA-08
+    pergunta: O sistema deve registrar o que cada entidade retirou, para dar baixa no estoque? Quem faria esse registro? Se não houver registro, em que momento o sistema deve bloquear a entidade com o cadastro vencido?
+    sobre: [RF-12, RF-14, RN-04]
+  - id: PA-09
+    pergunta: O endereço e os dias de coleta dos parceiros devem ficar no sistema, ou basta o nome para registrar a coleta?
+    sobre: [RF-13]
+  - id: PA-10
+    pergunta: O cadastro da entidade vence um ano depois da última renovação ou em uma data única para todas? Quais documentos são exigidos?
+    sobre: [RN-03, RN-04]
+  - id: PA-11
+    pergunta: Entidade com o cadastro vencido entra na sugestão de divisão ou fica fora até renovar?
+    sobre: [RF-09, RN-04]
+  - id: PA-12
+    pergunta: Na reunião só se falou de falta de internet no galpão. O registro da coleta no parceiro também precisa funcionar sem sinal?
+    sobre: [RF-01, RNF-01]
+  - id: PA-13
+    pergunta: Quais celulares os voluntários usam (Android, iPhone)?
+    sobre: [RNF-02]
+  - id: PA-14
+    pergunta: O peso é lançado por categoria, mas a validade é de cada alimento. O estoque deve ser controlado por categoria (secos), por produto (arroz) ou por lote com a mesma validade?
+    sobre: [RF-02, RF-04, RF-06, RF-14, RN-02]
+  - id: PA-15
+    pergunta: A separação acontece logo que a doação chega ao galpão ou só na preparação da retirada? Se for só na preparação, o que ainda não foi separado fica sem validade registrada e sem aviso.
+    sobre: [RF-04, RF-06, RN-02]
+  - id: PA-16
+    pergunta: A divisão proporcional vale para o total de quilos ou para cada categoria, com cada entidade recebendo a sua parte de pão, de laticínio e das demais?
+    sobre: [RF-09]
+  - id: PA-17
+    pergunta: A retirada precisa ser marcada no sistema, ou a entidade só aparece na terça ou na quinta?
+    sobre: [RN-01, RF-12]
+  - id: PA-18
+    pergunta: O total descartado deve ser mostrado por qual período (semana, mês, ano)?
+    sobre: [RF-15]
+  - id: PA-19
+    pergunta: O registro da retirada, se existir, também precisa funcionar sem internet no galpão?
+    sobre: [RF-12, RNF-01]
+  - id: PA-20
+    pergunta: Quando um descarte for registrado, o sistema deve tirar esse peso do estoque e parar de avisar sobre o alimento descartado?
+    sobre: [RF-06, RF-07, RF-14]

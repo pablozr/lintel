@@ -1,6 +1,6 @@
 # Fase 6: Roadmap e ADRs do projeto
 
-Estado: não iniciada
+Estado: em andamento
 Depende de: 5
 ADRs: 0005, 0007, 0016, 0018
 

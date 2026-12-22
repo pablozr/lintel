@@ -10,11 +10,14 @@ function deps() {
     files: {
       read: async (_dir, path) => disk.get(path) ?? null,
       write: async (_dir, path, text) => void disk.set(path, text),
+      list: async () => [],
+      remove: async () => undefined,
       meetingSegments: async () => new Map(),
     },
     stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Portal <X>', versions: [{ hash: 'h', date: '', message: '' }] }) },
     printer: { print: async (html) => (log.push(html), new Uint8Array([37])) },
     pdf: { choose: async (name) => name, write: async (path, bytes) => void log.push(`${path}:${bytes.length}`) },
+    zip: () => new Uint8Array(),
     commits: { commit: async (_dir, paths, message) => void log.push(`${message}|${paths.join()}`) },
     clock: { now: () => '' },
   };

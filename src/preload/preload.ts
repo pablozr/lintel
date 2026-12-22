@@ -75,6 +75,8 @@ const api: LintelApi = {
     architecture: (projectId) => ipcRenderer.invoke(artifactsChannels.architecture, projectId),
     saveConstitution: (projectId, rules) => ipcRenderer.invoke(artifactsChannels.saveConstitution, projectId, rules),
     exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
+    roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
+    exportPackage: (projectId, png) => ipcRenderer.invoke(artifactsChannels.exportPackage, projectId, png),
   },
 };
 

@@ -1,0 +1,16 @@
+flowchart LR
+  subgraph aparelho["Celular do voluntário"]
+    app["App web instalável"]:::client
+    fila_local["Fila de envio no aparelho"]:::queue
+  end
+  painel["Painel da coordenação"]:::client
+  subgraph nuvem["Nuvem"]
+    servidor["Servidor web"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  app -->|"salva o registro"| fila_local
+  fila_local -->|"envia com sinal"| servidor
+  app -->|"entra e baixa listas"| servidor
+  painel -->|"consulta e ajusta"| servidor
+  servidor -->|"grava e consulta"| banco
+  class fila_local,servidor,banco chokepoint

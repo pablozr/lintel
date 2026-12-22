@@ -39,7 +39,7 @@ beforeEach(async () => {
   db.prepare("INSERT INTO projects (id, name, dir, created_at) VALUES ('p1', 'Portal', ?, '2026-12-17')").run(dir);
   events = [];
   queued = [];
-  checks = { written: [], problems: [], reviewFindings: null };
+  checks = { written: [], problems: [], reviewFindings: null, next: null };
   consents = { claude: accepted, codex: accepted, opencode: accepted };
   scripts = { claude: () => [done], codex: () => [done], opencode: () => [done] };
   agents = {
@@ -283,7 +283,7 @@ describe('volta de revisão dos requisitos', () => {
     const runId = queued.at(-1)!;
     const skill = deps.chat.getRun(runId)!.skill;
     scripts.claude = () => [write(skill === 'revisor' ? 'requisitos/revisao.md' : 'requisitos/requisitos.yaml', `${queued.length}\n`), done];
-    checks = { written: [], problems, reviewFindings: findings };
+    checks = { written: [], problems, reviewFindings: findings, next: null };
     await runAgent(deps, runId, context().ctx);
     return deps.chat.getRun(runId)!;
   }
@@ -342,7 +342,7 @@ describe('correção automática da arquitetura', () => {
 
   async function runQueued(problems: string[]) {
     scripts.claude = () => [write('arquitetura/diagrama.mmd', `${queued.length}\n`), done];
-    checks = { written: [], problems, reviewFindings: null };
+    checks = { written: [], problems, reviewFindings: null, next: null };
     await runAgent(deps, queued.at(-1)!, context().ctx);
   }
   const ask = () => sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'Proponha', provider: 'claude', skill: 'arquiteto' });
@@ -367,5 +367,42 @@ describe('correção automática da arquitetura', () => {
     await runQueued([]);
     expect(queued).toHaveLength(1);
     expect(notices()).toEqual([]);
+  });
+});
+
+describe('das ADRs ao roadmap', () => {
+  const notices = () => deps.chat.messages('p1', 'roadmap').filter((m) => m.role === 'sistema').map((m) => m.text);
+
+  async function runQueued(file: string, result: Partial<StageCheckResult>) {
+    scripts.claude = () => [write(file, `${queued.length}\n`), done];
+    checks = { written: [], problems: [], reviewFindings: null, next: null, ...result };
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+    return deps.chat.getRun(queued.at(-1)!)!;
+  }
+  const ask = () => sendMessage(deps, { projectId: 'p1', stage: 'roadmap', text: 'Escreva', provider: 'claude', skill: 'adr' });
+
+  it('corrige as ADRs, chama a skill roadmap e devolve a ela os erros dela', async () => {
+    ask();
+    expect((await runQueued('adr/adrs.yaml', { problems: ['D-02: nenhuma ADR registra esta decisão.'] })).skill).toBe('adr');
+    const next = await runQueued('adr/adrs.yaml', { next: { skill: 'roadmap', problems: [] } });
+    expect(next.skill).toBe('roadmap');
+    const fix = await runQueued('roadmap/roadmap.yaml', { problems: ['RF-02: nenhuma fase entrega este requisito.'] });
+    expect(fix).toMatchObject({ skill: 'roadmap' });
+    expect(fix.request).toContain('- RF-02');
+    await runQueued('roadmap/roadmap.yaml', {});
+    expect(queued).toHaveLength(4);
+    expect(notices()).toEqual([
+      'A checagem automática achou 1 erro. Correção automática, volta 1 de 2.',
+      'Em seguida, a skill roadmap continua a etapa.',
+      'A checagem automática achou 1 erro. Correção automática, volta 1 de 2.',
+    ]);
+  });
+
+  it('uma pergunta que não muda as ADRs não chama a skill seguinte', async () => {
+    ask();
+    scripts.claude = () => [{ type: 'texto', text: 'Nada.' }, done];
+    checks = { ...checks, next: { skill: 'roadmap', problems: [] } };
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+    expect(queued).toHaveLength(1);
   });
 });

@@ -40,7 +40,7 @@ class FakeStore implements ProjectStore {
   async documents() {
     return [];
   }
-  async restore(dir: string, _folder: string, _hash: string, message: string) {
+  async restore(dir: string, _paths: readonly string[], _hash: string, message: string) {
     this.commit(dir, message);
   }
   async diff() {

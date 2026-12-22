@@ -1,0 +1,253 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
+import { zip } from '../adapters/zip';
+import type { ArtifactsDeps, ZipEntry } from '../ports';
+import { exportPackage } from './export-package';
+import { loadRoadmap } from './load-roadmap';
+import { refreshStage } from './refresh-stage';
+
+const REQUIREMENTS = `
+projeto: Loja
+funcionais:
+  - id: RF-01
+    texto: O cliente faz um pedido.
+    criterios: [O pedido aparece na lista.]
+    origem: { reuniao: 2026-12-10-1400, t: "12:34", falante: Marina }
+  - id: RF-02
+    texto: A loja avisa por e-mail.
+    criterios: [O e-mail chega.]
+    inferido: true
+nao_funcionais: []
+regras: []
+glossario: []
+perguntas: []
+`;
+const decision = (id: string, requirement: string) => ({
+  id,
+  titulo: `Escolha ${id}`,
+  decisao: 'Usar PostgreSQL.',
+  motivo: 'É simples.',
+  requisitos: [requirement],
+  nos: ['api'],
+  alternativas: [{ opcao: 'MySQL', descartada_porque: 'Ninguém conhece.' }],
+  tradeoffs: ['Nenhum.'],
+  fontes: [{ titulo: 'Doc', url: 'https://www.postgresql.org' }],
+});
+const DECISIONS = stringify({ decisoes: [decision('D-01', 'RF-01'), decision('D-02', 'RF-02')], componentes: [], chokepoints: [], constituicao: [], constituicao_sugerida: [] });
+
+const adr = (numero: string, decisoes: string[], extra: object = {}) => ({
+  numero,
+  titulo: `Usar a opção ${numero}`,
+  estado: 'aceita',
+  data: '2026-12-22',
+  decisoes,
+  contexto: 'Contexto.',
+  decisao: 'Decisão.',
+  alternativas: [{ opcao: 'Outra', porque: 'Cara.' }],
+  consequencias: ['Fica simples.'],
+  ...extra,
+});
+const task = (id: string, depende_de: string[] = []) => ({ id, tarefa: `Fazer ${id}`, depende_de });
+const phase = (numero: number, extra: object = {}) => ({
+  numero,
+  nome: `Parte ${numero}`,
+  depende_de: numero > 1 ? [numero - 1] : [],
+  adrs: [`000${numero}`],
+  requisitos: [`RF-0${numero}`],
+  objetivo: 'Entregar.',
+  entra: [task(`T-${numero}1`), task(`T-${numero}2`), task(`T-${numero}3`, [`T-${numero}1`])],
+  fica_fora: ['O resto.'],
+  entregaveis: ['A tela.'],
+  pronto_quando: [{ criterio: 'Roda.', verificar: 'npm test' }],
+  notas: [],
+  ...extra,
+});
+const ADRS = { modo: 'completo', adrs: [adr('0001', ['D-01']), adr('0002', ['D-02'])] };
+const ROADMAP = { projeto: 'Loja', modo: 'completo', resumo: 'Uma loja.', regras: ['Tudo passa pela API.'], fases: [phase(1), phase(2)] };
+
+function project(files: Record<string, string>) {
+  const disk = new Map(Object.entries({ 'requisitos/requisitos.yaml': REQUIREMENTS, 'arquitetura/decisoes.yaml': DECISIONS, ...files }));
+  const zipped: ZipEntry[] = [];
+  const deps: ArtifactsDeps = {
+    files: {
+      read: async (_dir, path) => disk.get(path) ?? null,
+      write: async (_dir, path, text) => void disk.set(path, text),
+      list: async (_dir, folder) => [...disk.keys()].filter((p) => p.startsWith(`${folder}/`)).map((p) => p.slice(folder.length + 1)),
+      remove: async (_dir, path) => void disk.delete(path),
+      meetingSegments: async () => new Map([['2026-12-10-1400', [{ clock: '12:34', speaker: 'Marina', text: 'O cliente pede pelo site.' }]]]),
+    },
+    stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions: [{ hash: 'h', date: '', message: '' }] }) },
+    printer: { print: async () => new Uint8Array([37, 80, 68, 70]) },
+    pdf: { choose: async (name) => name, write: async () => undefined },
+    zip: (entries) => (zipped.push(...entries), new Uint8Array([1])),
+    commits: { commit: async () => undefined },
+    clock: { now: () => '2026-12-22T10:00:00' },
+  };
+  return { disk, deps, zipped };
+}
+const full = (adrs: object = ADRS, roadmap: object = ROADMAP) => project({ 'adr/adrs.yaml': stringify(adrs), 'roadmap/roadmap.yaml': stringify(roadmap) });
+const problemsOf = async (adrs: object, roadmap: object = ROADMAP) => (await loadRoadmap(full(adrs, roadmap).deps, 'C:/p')).problems;
+
+describe('loadRoadmap', () => {
+  it('sem nada escrito, só sugere o modo pelo tamanho', async () => {
+    const view = await loadRoadmap(project({}).deps, 'C:/p');
+    expect(view).toMatchObject({ mode: null, suggestion: { mode: 'rapido', requirements: 2, decisions: 2 }, problems: [], warnings: [] });
+  });
+
+  it('segue da ADR à fala, põe as tarefas em ondas e avisa da ADR sem fala', async () => {
+    const view = await loadRoadmap(full().deps, 'C:/p');
+    expect(view.problems).toEqual([]);
+    expect(view.adrs[0]?.path).toBe('adr/0001-usar-a-opcao-0001.md');
+    expect(view.adrs[0]?.origins[0]?.speech).toEqual({ meeting: '2026-12-10-1400', time: '12:34', speaker: 'Marina', quote: 'O cliente pede pelo site.' });
+    expect(view.phases[0]?.waves.map((w) => w.map((t) => t.id))).toEqual([['T-11', 'T-12'], ['T-13']]);
+    expect(view.warnings).toEqual(['ADR 0002: nenhuma fala de reunião a sustenta; os requisitos dela são inferidos.']);
+  });
+
+  it('lê o número da ADR com ou sem aspas', async () => {
+    const source = stringify(ADRS).replaceAll('"0001"', '0001');
+    expect(parse(source).adrs[0].numero).toBe(1);
+    const view = await loadRoadmap(project({ 'adr/adrs.yaml': source, 'roadmap/roadmap.yaml': stringify(ROADMAP) }).deps, 'C:/p');
+    expect(view.problems).toEqual([]);
+    expect(view.adrs[0]?.number).toBe('0001');
+  });
+
+  it('confere as ADRs contra a arquitetura', async () => {
+    expect(await problemsOf({ ...ADRS, adrs: [adr('0001', ['D-01'])] })).toEqual([
+      'D-02: nenhuma ADR registra esta decisão.',
+      'Fase 2: cita a ADR 0002, que não existe.',
+    ]);
+    expect(await problemsOf({ ...ADRS, adrs: [adr('0001', ['D-01', 'D-02']), adr('0002', ['D-02', 'D-09'])] })).toEqual([
+      'ADR 0001: no modo completo, cada ADR registra uma decisão só.',
+      'ADR 0002: no modo completo, cada ADR registra uma decisão só.',
+      'ADR 0002: a decisão D-02 já está na ADR 0001. Se a decisão mudou, marque a antiga como substituida.',
+      'ADR 0002: cita a decisão D-09, que não existe em decisoes.yaml.',
+    ]);
+  });
+
+  it('a ADR substituída não conta, e a fase precisa citar a nova', async () => {
+    const adrs = { ...ADRS, adrs: [adr('0001', ['D-07'], { estado: 'substituida', substituida_por: '0003' }), adr('0002', ['D-02']), adr('0003', ['D-01'])] };
+    expect(await problemsOf(adrs)).toEqual([
+      'Fase 1: cita a ADR 0001, que foi substituída pela 0003.',
+      'ADR 0003: nenhuma fase cita esta ADR.',
+    ]);
+    expect(await problemsOf(adrs, { ...ROADMAP, fases: [phase(1, { adrs: ['0003'] }), phase(2)] })).toEqual([]);
+  });
+
+  it('confere as fases nos dois sentidos, as dependências e os ciclos', async () => {
+    const fases = [
+      phase(1, { depende_de: [2], entra: [task('T-01', ['T-02']), task('T-02', ['T-01'])] }),
+      phase(2, { requisitos: ['RF-09'], entra: [task('T-01', ['T-99'])] }),
+    ];
+    expect(await problemsOf(ADRS, { ...ROADMAP, fases })).toEqual([
+      'Fase 1: só pode depender de uma fase de número menor, e cita a 2.',
+      'Fase 1: dependência em círculo entre T-01, T-02.',
+      'Fase 2: cita o requisito RF-09, que não existe.',
+      'Fase 2, T-01: ID repetido; a numeração das tarefas segue de uma fase para a outra.',
+      'Fase 2, T-01: depende de T-99, que não é uma tarefa desta fase. Dependência entre fases vai no depende_de da fase.',
+      'RF-02: nenhuma fase entrega este requisito.',
+    ]);
+  });
+
+  it('exige o modo igual nos dois arquivos e critério verificável', async () => {
+    expect(await problemsOf(ADRS, { ...ROADMAP, modo: 'rapido' })).toEqual([
+      'roadmap.yaml está no modo rapido, mas adrs.yaml está no modo completo.',
+      'No modo rápido, o roadmap tem uma fase só.',
+    ]);
+    const [problem] = await problemsOf(ADRS, { ...ROADMAP, fases: [phase(1, { pronto_quando: [{ criterio: 'Roda.' }] })] });
+    expect(problem).toContain('pronto_quando[0].verificar: falta verificar');
+  });
+});
+
+describe('refreshStage no roadmap', () => {
+  it('com as ADRs prontas e sem roadmap, chama a skill roadmap', async () => {
+    const p = project({ 'adr/adrs.yaml': stringify(ADRS) });
+    const result = await refreshStage(p.deps, 'roadmap', 'C:/p', 'adr');
+    expect(result).toMatchObject({ problems: [], next: { skill: 'roadmap', problems: [] } });
+    expect(p.disk.get('adr/0001-usar-a-opcao-0001.md')).toContain('> Marina: "O cliente pede pelo site."');
+    expect(p.disk.has('AGENTS.md')).toBe(false);
+  });
+
+  it('não segue enquanto as ADRs têm erro, e com tudo certo termina', async () => {
+    const broken = project({ 'adr/adrs.yaml': stringify({ ...ADRS, adrs: [adr('0001', ['D-01'])] }) });
+    expect(await refreshStage(broken.deps, 'roadmap', 'C:/p', 'adr')).toMatchObject({ problems: ['D-02: nenhuma ADR registra esta decisão.'], next: null });
+    const p = full();
+    expect(await refreshStage(p.deps, 'roadmap', 'C:/p', 'adr')).toMatchObject({ problems: [], next: null });
+    expect((await refreshStage(p.deps, 'roadmap', 'C:/p', 'roadmap')).written).toEqual([]);
+  });
+
+  it('gera os documentos, apaga só os que ele mesmo gerou e respeita o AGENTS.md da pessoa', async () => {
+    const p = full();
+    p.disk.set('adr/0001-nome-velho.md', '# Velho\n\n_Gerado pelo Lintel de adrs.yaml._\n');
+    p.disk.set('adr/minhas-notas.md', 'Escrito à mão.');
+    p.disk.set('AGENTS.md', 'Meu guia.');
+    p.disk.set('projeto/constituicao.md', '- **C-01:** Só PostgreSQL. (proíbe: MySQL)');
+    await refreshStage(p.deps, 'roadmap', 'C:/p', 'roadmap');
+    expect(p.disk.has('adr/0001-nome-velho.md')).toBe(false);
+    expect(p.disk.get('adr/minhas-notas.md')).toBe('Escrito à mão.');
+    expect(p.disk.get('AGENTS.md')).toBe('Meu guia.');
+    expect((await loadRoadmap(p.deps, 'C:/p')).warnings).toContain('O AGENTS.md do projeto não foi escrito pelo Lintel e ficou como estava.');
+    p.disk.delete('AGENTS.md');
+    await refreshStage(p.deps, 'roadmap', 'C:/p', 'roadmap');
+    expect(p.disk.get('AGENTS.md')).toContain('- **C-01.** Só PostgreSQL. (proíbe: MySQL)\n- Tudo passa pela API.');
+    const md = p.disk.get('roadmap/fase-1-parte-1.md') ?? '';
+    expect(md).toContain('Estado: próxima');
+    expect(md).toContain('ADRs: [0001](../adr/0001-usar-a-opcao-0001.md)');
+    expect(md).toContain('### Onda 1 (em paralelo)\n\n- [ ] **T-11.** Fazer T-11\n- [ ] **T-12.** Fazer T-12');
+    expect(md).toContain('- O pedido aparece na lista.');
+    expect(p.disk.get('roadmap/fase-2-parte-2.md')).toContain('Estado: não iniciada');
+  });
+
+  it('um yaml quebrado não apaga os documentos da versão anterior', async () => {
+    const p = full();
+    await refreshStage(p.deps, 'roadmap', 'C:/p', 'roadmap');
+    const before = p.disk.size;
+    p.disk.set('roadmap/roadmap.yaml', 'fases: [');
+    expect((await refreshStage(p.deps, 'roadmap', 'C:/p', 'roadmap')).problems[0]).toContain('não é um YAML válido');
+    expect(p.disk.size).toBe(before);
+  });
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
+
+describe('exportPackage', () => {
+  it('junta requisitos, diagrama, roadmap, ADRs e AGENTS.md', async () => {
+    const p = full();
+    p.disk.set('requisitos/requisitos.md', '# Requisitos');
+    expect(await exportPackage(p.deps, 'p', PNG)).toBe('loja-pacote-v1.zip');
+    expect(p.zipped.map((e) => e.path)).toEqual([
+      'requisitos.pdf',
+      'arquitetura.png',
+      'adr/README.md',
+      'adr/0001-usar-a-opcao-0001.md',
+      'adr/0002-usar-a-opcao-0002.md',
+      'roadmap/README.md',
+      'roadmap/fase-1-parte-1.md',
+      'roadmap/fase-2-parte-2.md',
+      'AGENTS.md',
+    ]);
+  });
+
+  it('diz o que falta e recusa imagem que não é PNG', async () => {
+    await expect(exportPackage(full().deps, 'p', PNG)).rejects.toThrow('requisitos/requisitos.md');
+    await expect(exportPackage(full().deps, 'p', new Uint8Array([1]))).rejects.toThrow('PNG');
+  });
+});
+
+it('o zip abre num leitor de verdade, com acento no conteúdo e no nome', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lintel-zip-'));
+  try {
+    const text = 'Ação '.repeat(500);
+    writeFileSync(join(dir, 'a.zip'), zip([{ path: 'adr/decisão.md', bytes: new TextEncoder().encode(text) }, { path: 'vazio.md', bytes: new Uint8Array() }]));
+    // O tar do Windows (bsdtar) lê zip e confere o CRC.
+    const result = spawnSync(process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'bsdtar', ['-xf', 'a.zip'], { cwd: dir });
+    expect(result.status, String(result.stderr)).toBe(0);
+    expect(readFileSync(join(dir, 'vazio.md'), 'utf8')).toBe('');
+    expect(readFileSync(join(dir, 'adr', 'decisão.md'), 'utf8')).toBe(text);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,15 @@
+flowchart LR
+  paciente["Celular do paciente"]:::client
+  equipe["Navegador da equipe"]:::client
+  subgraph nuvem["Hospedagem em São Paulo"]
+    app["Aplicação de agendamento"]:::service
+    banco["PostgreSQL gerenciado"]:::db
+  end
+  whatsapp["WhatsApp Cloud API"]:::external
+  paciente -->|"marca e cancela"| app
+  equipe -->|"agenda, guia e bloqueio"| app
+  app -->|"lê e grava"| banco
+  app -->|"envia link e lembrete"| whatsapp
+  whatsapp -->|"entrega mensagens"| paciente
+  whatsapp -->|"devolve a resposta"| app
+  class app,banco,whatsapp chokepoint

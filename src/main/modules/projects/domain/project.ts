@@ -49,12 +49,6 @@ export function initialStageStatuses(): StageStatuses {
   return Object.fromEntries(STAGES.map((stage) => [stage.id, 'nao-iniciada'])) as StageStatuses;
 }
 
-export function stageFolder(stage: StageId): string {
-  const found = STAGES.find((s) => s.id === stage);
-  if (!found) throw new Error(`Etapa desconhecida: ${stage}`);
-  return found.folder;
-}
-
 /** Mensagens de commit padrão. O formato é `<escopo>: <o que mudou>`. */
 export const commitMessage = {
   create: (name: string) => `projeto: cria "${name}"`,

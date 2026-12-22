@@ -1,0 +1,245 @@
+decisoes:
+  - id: D-01
+    titulo: Uma aplicação só, com páginas prontas no servidor
+    decisao: Uma aplicação Django 5.2 LTS monta o HTML das telas do paciente e da equipe e contém todas as regras. As telas do link são feitas para 360 px de largura, com letra de 18 px ou mais.
+    motivo: São quatro agendas e telas de formulário e lista, que não pedem interface complexa. O Django já traz login, permissões e suporte às restrições do PostgreSQL usadas em D-02. Suposição - quem vai desenvolver aceita Python; os requisitos não dizem a linguagem.
+    requisitos: [RF-01, RF-10, RF-13, RNF-01, RNF-02, RNF-03, RNF-04, RN-10, RN-11, RN-12]
+    nos: [app, paciente, equipe]
+    alternativas:
+      - opcao: Aplicativo de celular baixado na loja
+        descartada_porque: O RF-01 pede uso no navegador, sem instalação.
+      - opcao: Interface em JavaScript separada de uma API
+        descartada_porque: Cria duas partes para manter, e nenhuma tela pedida precisa disso.
+      - opcao: Microsserviços
+        descartada_porque: O custo de operar vários serviços não se paga num sistema deste tamanho.
+      - opcao: Ruby on Rails
+        descartada_porque: Atende de forma parecida. O Django ganhou por trazer usuários, grupos e permissões prontos; se a equipe dominar Ruby, a troca é razoável.
+    tradeoffs:
+      - Cada ação recarrega a página ou parte dela, então a agenda da recepção não se atualiza sozinha.
+      - Se a aplicação parar, param as telas do paciente e as da equipe.
+    fontes:
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "Microsoft Learn: escolher entre web tradicional e SPA"
+        url: https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/choose-between-traditional-web-and-single-page-apps
+      - titulo: "Django: versões e prazos de suporte"
+        url: https://www.djangoproject.com/download/
+      - titulo: "WCAG 2.2: Reflow"
+        url: https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
+
+  - id: D-02
+    titulo: O banco impede dois usos do mesmo horário
+    decisao: "Sessões, avaliações e bloqueios ficam numa única tabela de ocupação da agenda no PostgreSQL. Uma exclusion constraint (regra do banco que recusa intervalos sobrepostos) vale por fisioterapeuta e ignora o que foi cancelado. Um índice único parcial garante uma sessão ativa por paciente por dia."
+    motivo: Quando dois pacientes confirmam juntos, o banco aceita um e recusa o outro, e a tela avisa que o horário foi ocupado. Cancelar já libera o horário, sem outro passo. A grade começa de hora em hora, dentro do horário da clínica, e cada sessão ocupa 60 minutos (50 mais 10 de arrumação). Suposições - a avaliação ocupa um horário igual (PA-11), e um bloqueio sobre sessão marcada é recusado, com a lista das sessões a resolver antes (PA-09).
+    requisitos: [RF-03, RF-04, RF-05, RF-06, RF-12, RF-15, RN-02, RN-07, RN-08]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Só conferir se o horário está livre antes de gravar
+        descartada_porque: Dois pedidos simultâneos podem ver o horário livre e gravar os dois.
+      - opcao: Índice único no horário de início
+        descartada_porque: Compara só valores iguais e não vê que um bloqueio de vários dias cobre o horário.
+      - opcao: Isolamento serializable em todas as transações
+        descartada_porque: Exige repetir transações inteiras em caso de conflito, e a restrição resolve com menos código.
+    tradeoffs:
+      - Exige a extensão btree_gist, que precisa existir na hospedagem.
+      - Para sair de férias, o fisioterapeuta depende de as sessões já marcadas serem resolvidas primeiro.
+    fontes:
+      - titulo: "PostgreSQL: Range Types, restrições sobre intervalos"
+        url: https://www.postgresql.org/docs/current/rangetypes.html
+      - titulo: "PostgreSQL: Partial Indexes"
+        url: https://www.postgresql.org/docs/current/indexes-partial.html
+      - titulo: "Django: ExclusionConstraint, exemplo de reservas"
+        url: https://docs.djangoproject.com/en/5.2/ref/contrib/postgres/constraints/
+
+  - id: D-03
+    titulo: Saldo e faltas são calculados do histórico
+    decisao: O saldo da guia e o total de faltas são contados a partir das sessões gravadas. Ao marcar, a aplicação trava a linha do paciente no PostgreSQL, confere faltas e guia e grava na mesma transação. O limite de faltas é uma configuração.
+    motivo: "Sem contador guardado à parte, cancelar ou corrigir uma sessão já corrige o total. A trava impede que o paciente gaste a última sessão da guia duas vezes. Suposições até as respostas: a sessão marcada reserva uma da guia, mas a tela mostra as restantes sem descontá-la (PA-05); a recepção ajusta à mão a falta no convênio (PA-06); as faltas contam desde a última liberação feita pela recepção (PA-02); quem registra o não comparecimento é a recepção (PA-12)."
+    requisitos: [RF-10, RF-11, RF-16, RN-03, RN-04, RN-05, RN-06, RN-09]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Guardar o saldo e as faltas como contadores
+        descartada_porque: O número pode divergir das sessões quando houver cancelamento ou correção.
+      - opcao: Colocar as regras em gatilhos do banco
+        descartada_porque: Há perguntas em aberto sobre essas regras, e mudar e testar na aplicação é mais simples.
+    tradeoffs:
+      - Quem gravar direto no banco escapa dessas regras, porque elas ficam na aplicação.
+      - O ajuste manual da guia depende de a recepção lembrar.
+    fontes:
+      - titulo: "PostgreSQL: Explicit Locking, travas de linha"
+        url: https://www.postgresql.org/docs/current/explicit-locking.html
+
+  - id: D-04
+    titulo: WhatsApp pela API oficial da Meta
+    decisao: O sistema usa a WhatsApp Cloud API direto da Meta, com número dedicado. O lembrete é um modelo aprovado, com data, horário e os botões "Confirmo" e "Cancelo". A resposta chega à aplicação por webhook (aviso que a Meta envia por HTTPS), que confere a assinatura e descarta repetidos pelo ID da mensagem.
+    motivo: "É o caminho oficial para mensagens automáticas com botões. O número dedicado mantém o WhatsApp atual da recepção como está. O aviso do botão traz o ID do lembrete, que leva à sessão certa; as palavras digitadas também são aceitas quando só há uma sessão possível. O texto não cita diagnóstico nem tratamento. Suposições: a clínica aceita um segundo número, e cancelar pela resposta segue a regra das 24 horas (PA-08), contada pela hora em que o paciente respondeu."
+    requisitos: [RF-07, RF-08, RF-09, RN-03]
+    nos: [whatsapp, app, lembretes, paciente]
+    alternativas:
+      - opcao: Biblioteca não oficial, como Baileys ou whatsapp-web.js
+        descartada_porque: Viola os termos do WhatsApp e pode levar ao banimento do número.
+      - opcao: Intermediário, como a Twilio
+        descartada_porque: Cobra uma taxa por mensagem além da tarifa da Meta e acrescenta um fornecedor.
+      - opcao: Usar o número atual da clínica no aplicativo e na API
+        descartada_porque: Exige um parceiro da Meta, e a disponibilidade no Brasil não foi confirmada.
+    tradeoffs:
+      - A clínica precisa de conta na Meta, modelos aprovados e um segundo número.
+      - Cada lembrete entregue é cobrado.
+      - A recepção precisa registrar que o paciente aceitou receber mensagens.
+    fontes:
+      - titulo: "Meta: modelos de mensagem"
+        url: https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview
+      - titulo: "Meta: aviso de toque em botão"
+        url: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/button
+      - titulo: "Meta: webhooks, reenvio e repetição"
+        url: https://developers.facebook.com/docs/whatsapp/cloud-api/guides/set-up-webhooks
+      - titulo: "Meta: preços"
+        url: https://developers.facebook.com/docs/whatsapp/pricing
+      - titulo: "WhatsApp: aplicativos não oficiais"
+        url: https://faq.whatsapp.com/1217634902127718
+
+  - id: D-05
+    titulo: Lembretes por tarefa agendada
+    decisao: Uma tarefa agendada roda a cada 10 minutos, com o mesmo código da aplicação. Ela busca no PostgreSQL as sessões do dia seguinte sem lembrete enviado, envia e grava o resultado. Há um só registro de lembrete por sessão, com o número de tentativas.
+    motivo: "Rodar várias vezes ao dia recupera sozinho uma execução perdida ou uma falha do WhatsApp. O envio começa de manhã cedo, em hora configurável, para dar tempo de cancelar sem falta na maioria dos horários. Para a sessão das 7h, um lembrete enviado depois das 7h já chega com menos de 24 horas. Suposição: horário de Brasília."
+    requisitos: [RF-07]
+    nos: [lembretes, banco, whatsapp]
+    alternativas:
+      - opcao: Fila em serviço separado, como RabbitMQ
+        descartada_porque: É mais um serviço para operar e não elimina a chance de repetição.
+      - opcao: Processo próprio ligado o tempo todo, lendo uma fila no banco
+        descartada_porque: O lembrete não precisa sair no segundo exato, e a tarefa agendada é mais simples.
+      - opcao: Agendar dentro do banco com pg_cron
+        descartada_porque: Ele executa SQL, e a chamada ao WhatsApp ainda precisaria da aplicação.
+    tradeoffs:
+      - O lembrete pode atrasar cerca de 10 minutos.
+      - Se a tarefa cair entre enviar e gravar, o paciente pode receber o lembrete duas vezes.
+    fontes:
+      - titulo: "Render: Cron Jobs"
+        url: https://render.com/docs/cronjobs
+      - titulo: "Heroku Scheduler: execuções puladas ou repetidas"
+        url: https://devcenter.heroku.com/articles/scheduler
+      - titulo: "Django: comandos de gerenciamento"
+        url: https://docs.djangoproject.com/en/5.2/howto/custom-management-commands/
+
+  - id: D-06
+    titulo: Link pessoal identifica o paciente
+    decisao: "Quando a recepção registra a avaliação e define o fisioterapeuta, o paciente recebe pelo WhatsApp um link só dele, com um código aleatório de 128 bits ou mais. O link abre uma página sem dados pessoais, com o botão \"Entrar\"; o toque cria a sessão no navegador. O banco guarda só o hash (resumo irreversível) do código. A recepção pode cancelar o link e enviar outro."
+    motivo: O público tem em geral de 60 a 70 anos, e o link dispensa senha e código para digitar. A página neutra evita que a prévia do WhatsApp mostre dados ou acione algo. O link só mostra as sessões daquele paciente, sem prontuário nem pagamento. Esta é a resposta suposta para a PA-10.
+    requisitos: [RF-02, RF-03, RF-14, RN-01]
+    nos: [paciente, app, whatsapp, banco]
+    alternativas:
+      - opcao: Digitar só o número do celular ou o CPF
+        descartada_porque: Quem souber o número de outra pessoa veria e cancelaria as sessões dela.
+      - opcao: Código de uso único a cada acesso
+        descartada_porque: É mais seguro, mas acrescenta espera e digitação para um público com pouca prática.
+      - opcao: Usuário e senha
+        descartada_porque: Estudos com idosos relatam esquecimento de senha e dificuldade de login.
+    tradeoffs:
+      - Quem recebe o link encaminhado entra como o paciente; cancelar o link é a proteção.
+      - O link reutilizável é menos seguro que um de uso único, que é o recomendado pela OWASP em redefinição de senha.
+      - Paciente sem WhatsApp marca pela recepção.
+    fontes:
+      - titulo: "OWASP: Forgot Password Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+      - titulo: "OWASP: exposição de dados pela URL"
+        url: https://community.owasp.org/vulnerabilities/Information_exposure_through_query_strings_in_url
+      - titulo: "Meta: prévias de link no WhatsApp"
+        url: https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/
+      - titulo: "Estudo sobre idosos e portais de saúde (PMC6707886)"
+        url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6707886
+
+  - id: D-07
+    titulo: Conta individual para cada pessoa da equipe
+    decisao: Cada pessoa entra com usuário e senha próprios, pelo login do Django, com limite de tentativas. Há dois papéis, recepção e fisioterapeuta, e uma pessoa pode ter os dois. O fisioterapeuta só bloqueia a própria agenda; a recepção marca em todas.
+    motivo: O sistema precisa saber quem é o fisioterapeuta para mudar só a agenda dele. O login já vem no Django. Suposição - remarcar paciente fica só com a recepção até a resposta da PA-07.
+    requisitos: [RF-02, RF-10, RF-12, RF-13, RF-15, RF-16]
+    nos: [equipe, app, banco]
+    alternativas:
+      - opcao: Uma senha única para toda a clínica
+        descartada_porque: Não distingue as pessoas, e qualquer uma bloquearia a agenda de outra.
+      - opcao: Entrar com conta Google ou Microsoft
+        descartada_porque: Cria dependência de fora sem requisito que a peça, e não se sabe se a equipe tem essas contas.
+    tradeoffs:
+      - Alguém da clínica precisa criar contas e trocar senhas esquecidas.
+      - O limite de tentativas não vem no Django e precisa ser acrescentado.
+    fontes:
+      - titulo: "Django: autenticação e permissões"
+        url: https://docs.djangoproject.com/en/5.2/topics/auth/
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+
+  - id: D-08
+    titulo: Hospedagem gerenciada no Render, em Frankfurt
+    decisao: A aplicação, a tarefa de lembretes e o PostgreSQL gerenciado rodam no Render, na região de Frankfurt, em planos pagos.
+    motivo: "Não há equipe de operação nos requisitos, e o Render junta HTTPS, tarefa agendada, backup e restauração a um ponto no tempo. Os planos pagos evitam que a aplicação durma e atrase o link e as respostas do WhatsApp. O preço de lista visto em 22/12/2026 parte de US$ 14 por mês, mais US$ 0,30 por GB de disco, sem impostos nem mensagens. A ANPD reconhece a União Europeia como adequada para receber dados pessoais. Suposições: a clínica aceita dados fora do Brasil e esse custo, pois ninguém falou de hospedagem nem de orçamento."
+    requisitos: [RF-01, RF-07, RF-08, RF-09]
+    nos: [app, lembretes, banco]
+    alternativas:
+      - opcao: Fly.io em São Paulo
+        descartada_porque: Mantém os dados no Brasil, mas o banco com restauração a um ponto no tempo parte de US$ 38 por mês. É a troca a fazer se os dados tiverem de ficar no país.
+      - opcao: Servidor próprio (VPS) configurado à mão
+        descartada_porque: Atualização, backup e monitoramento ficariam com o desenvolvedor.
+      - opcao: AWS Lightsail em São Paulo
+        descartada_porque: O banco é gerenciado, mas HTTPS, agendador e atualizações do servidor ficam por conta do projeto.
+    tradeoffs:
+      - A distância até a Europa deixa cada tela um pouco mais lenta; não foi medido.
+      - O aviso de privacidade precisa informar que os dados ficam fora do país.
+      - A restauração no plano básico alcança só os últimos 3 dias.
+    fontes:
+      - titulo: "Render: preços"
+        url: https://render.com/pricing
+      - titulo: "Render: backups do PostgreSQL"
+        url: https://render.com/docs/postgresql-backups
+      - titulo: "Render: extensões do PostgreSQL"
+        url: https://render.com/docs/postgresql-extensions
+      - titulo: "Fly.io: preços"
+        url: https://fly.io/pricing.md
+      - titulo: "ANPD: transferência internacional de dados"
+        url: https://www.gov.br/anpd/pt-br/assuntos/assuntos-internacionais/transferencia-internacional-de-dados/international-affairs
+
+componentes:
+  - no: paciente
+    papel: Navegador e WhatsApp do paciente. Abre o link para marcar e cancelar, e responde ao lembrete.
+    requisitos: [RF-01, RF-03, RF-04, RF-05, RF-08, RF-09, RNF-01, RNF-02, RNF-03, RNF-04]
+  - no: equipe
+    papel: Navegador da recepção e dos fisioterapeutas, com a agenda do dia, as guias e os bloqueios.
+    requisitos: [RF-02, RF-10, RF-11, RF-12, RF-13, RF-15, RF-16]
+  - no: app
+    papel: Mostra as telas, aplica as regras de marcação, falta e guia, envia o link pessoal e recebe as respostas do WhatsApp.
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RF-08, RF-09, RF-10, RF-11, RF-12, RF-13, RF-14, RF-15, RF-16, RN-01, RN-02, RN-03, RN-04, RN-05, RN-06, RN-07, RN-08, RN-09, RN-10, RN-11, RN-12]
+  - no: lembretes
+    papel: Procura as sessões do dia seguinte e envia os lembretes que faltam.
+    requisitos: [RF-07]
+  - no: banco
+    papel: Guarda pacientes, agenda, guias, contas da equipe e lembretes, e recusa horários sobrepostos.
+    requisitos: [RF-02, RF-04, RF-06, RF-10, RF-12, RN-02]
+  - no: whatsapp
+    papel: Serviço da Meta que entrega o link e os lembretes e avisa a aplicação das respostas.
+    requisitos: [RF-07, RF-08, RF-09]
+
+chokepoints:
+  - no: app
+    risco: Se parar, pacientes e recepção ficam sem agenda, e as respostas do WhatsApp esperam.
+    mitigacao: Plano que não dorme, reinício automático, alerta de queda e agenda do dia impressa pela recepção. A Meta reenvia as respostas não recebidas por até 7 dias.
+    decisoes: [D-01, D-08]
+  - no: banco
+    risco: Guarda tudo o que o sistema sabe; se parar, nada funciona, e uma perda apaga a agenda.
+    mitigacao: Restauração a um ponto no tempo de 3 dias, teste de restauração antes de abrir aos pacientes e alerta de disco.
+    decisoes: [D-02, D-03, D-08]
+  - no: whatsapp
+    risco: Se cair ou a conta for suspensa, não saem lembretes nem links novos.
+    mitigacao: Novas tentativas automáticas e lista de envios com falha para a recepção ligar. Quem já entrou pelo navegador segue marcando.
+    decisoes: [D-04, D-05, D-06]
+
+constituicao:
+  - regra: C-01
+    como: Agenda, guias, contas, sessões de login e controle dos lembretes ficam no PostgreSQL. Desenvolvimento e testes também usam PostgreSQL, e não há cache nem fila em outro produto.
+
+constituicao_sugerida:
+  - regra: O paciente usa o sistema pelo navegador do celular, sem aplicativo de loja.
+    proibe: []
+    origem: Marina, reunião 2026-01-12-1000, 01:43
+  - regra: O sistema não se integra aos sistemas dos convênios; a recepção digita a guia.
+    proibe: []
+    origem: Marina, reunião 2026-01-12-1000, 05:09

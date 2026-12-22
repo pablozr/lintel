@@ -1,0 +1,248 @@
+decisoes:
+  - id: D-01
+    titulo: App web instalado na tela inicial do celular
+    decisao: "O voluntário usa um app web instalável (PWA), que abre do cache do aparelho quando não há sinal. A coordenação usa o mesmo app no navegador."
+    motivo: "Atende o registro sem internet com um só código para Android e iPhone. A PA-13 não diz quais celulares são usados, então a suposição é que existem os dois."
+    requisitos: [RF-01, RNF-01, RNF-02]
+    nos: [celular, painel]
+    alternativas:
+      - opcao: App nativo publicado nas lojas
+        descartada_porque: "Exige conta paga e regras de publicação da Apple e do Google. Só compensa se o envio tiver de ocorrer com o app fechado, e nenhum requisito pede isso."
+      - opcao: Site comum, sem funcionamento offline
+        descartada_porque: Não abre nem salva sem sinal, e isso fere a RNF-01.
+    tradeoffs:
+      - A primeira abertura, a instalação e o login exigem internet.
+      - No iPhone, a instalação é manual, pelo menu Compartilhar.
+      - O app precisa estar instalado antes do primeiro registro, porque o Safari pode apagar dados de sites não instalados após 7 dias sem uso.
+    fontes:
+      - titulo: "web.dev: Service workers"
+        url: https://web.dev/learn/pwa/service-workers
+      - titulo: "web.dev: Installation"
+        url: https://web.dev/learn/pwa/installation
+      - titulo: "WebKit: Full Third-Party Cookie Blocking and More"
+        url: https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/
+      - titulo: "Apple Developer: Enrollment"
+        url: https://developer.apple.com/support/enrollment/
+      - titulo: "Google Play: requisitos de teste para contas pessoais novas"
+        url: https://support.google.com/googleplay/android-developer/answer/14151465?hl=en
+
+  - id: D-02
+    titulo: Registros ficam numa fila no celular até o servidor confirmar
+    decisao: "Coleta, peso, validade e descarte são salvos primeiro numa fila no armazenamento do navegador (IndexedDB). O app envia a fila em ordem ao ser aberto, quando o sinal volta e por um botão. Cada registro nasce com um identificador único (UUID), e o servidor grava cada identificador uma só vez."
+    motivo: "O registro sobrevive ao fechamento do app, e um reenvio não duplica nada. A fila é passageira: o dado oficial fica só no PostgreSQL. Suposição para a PA-12: a coleta também funciona sem sinal, pois usa a mesma fila."
+    requisitos: [RF-01, RF-02, RF-04, RF-05, RF-07, RNF-01]
+    nos: [celular, pendentes, app, banco]
+    alternativas:
+      - opcao: Motor de sincronização pronto, como PowerSync ou ElectricSQL
+        descartada_porque: "Acrescenta um serviço para operar, e a gravação no servidor continua por nossa conta. O PowerSync ainda usa um banco SQL próprio no aparelho, o que esbarra na C-01."
+      - opcao: Envio em segundo plano pelo navegador (Background Sync)
+        descartada_porque: O Safari e o Firefox não oferecem esse recurso.
+    tradeoffs:
+      - O envio só acontece com o app aberto. O app mostra quantos registros faltam enviar.
+      - "Se o aparelho for perdido ou tiver os dados apagados antes do envio, os registros pendentes se perdem."
+      - Sem sinal, as listas de parceiros, coletas e lotes são as da última conexão. Uma coleta feita em outro celular pode ainda não aparecer.
+      - "Um descarte feito sem sinal pode chegar depois de o lote já ter saído. O servidor guarda o registro e o marca para a coordenação conferir."
+    fontes:
+      - titulo: "MDN: Using IndexedDB"
+        url: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB
+      - titulo: "Can I use: Background Sync"
+        url: https://caniuse.com/background-sync
+      - titulo: "PostgreSQL: INSERT, cláusula ON CONFLICT"
+        url: https://www.postgresql.org/docs/current/sql-insert.html
+      - titulo: "Brandur: Idempotency keys em Postgres"
+        url: https://brandur.org/idempotency-keys
+      - titulo: "ElectricSQL: Writes"
+        url: https://electric.ax/docs/guides/writes
+      - titulo: "PowerSync: Architecture Overview"
+        url: https://docs.powersync.com/architecture/architecture-overview
+
+  - id: D-03
+    titulo: Uma aplicação e um PostgreSQL
+    decisao: "Uma única aplicação em TypeScript (Node.js) entrega as telas, recebe os registros e aplica todas as regras. Todos os dados ficam num banco PostgreSQL."
+    motivo: "São 18 parceiros e 35 entidades, com um desenvolvedor. As regras de cadastro, divisão e retirada usam os mesmos dados e cabem no mesmo processo. A C-01 já define o banco."
+    requisitos: [RF-08, RF-09, RF-10, RF-12, RF-13, RN-01, RN-03, RN-04]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Serviços separados para coleta, estoque e distribuição
+        descartada_porque: Traz mais peças para publicar e integrar, sem requisito que peça essa separação.
+      - opcao: Funções sob demanda (serverless)
+        descartada_porque: "Traz atraso na primeira chamada e controle extra de conexões com o banco, sem ganho para esse uso."
+    tradeoffs:
+      - Uma falha ou uma publicação com erro atinge todas as funções de uma vez.
+      - As partes do código precisam de fronteiras claras, porque separar depois custa mais.
+    fontes:
+      - titulo: "Martin Fowler: Microservice Premium"
+        url: https://martinfowler.com/bliki/MicroservicePremium.html
+      - titulo: "Martin Fowler: Monolith First"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "Contraponto: Don't start with a monolith"
+        url: https://martinfowler.com/articles/dont-start-monolith.html
+      - titulo: "AWS: Amazon RDS Proxy"
+        url: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.html
+
+  - id: D-04
+    titulo: Login próprio com sessão guardada no PostgreSQL
+    decisao: "A coordenação cria uma conta por pessoa, com perfil de voluntário ou de coordenação. A senha é guardada com o hash Argon2id, e a sessão vive num cookie que o JavaScript não lê. Sem sinal, o app usa a identidade de quem já entrou, e cada registro da fila pertence a essa pessoa."
+    motivo: "O instituto vê quem registrou cada coleta e pode cortar o acesso de quem sai. Suposição: a sessão dura 30 dias sem uso, para o voluntário não ficar preso fora do app no galpão. Mais de uma pessoa pode ter o perfil de coordenação, o que permite resolver a PA-02 sem mudar o sistema."
+    requisitos: [RF-03, RF-10]
+    nos: [celular, painel, app, banco]
+    alternativas:
+      - opcao: Entrar com a conta Google
+        descartada_porque: "Exige que todo voluntário tenha essa conta, e o app ainda precisa criar a própria sessão."
+      - opcao: Token assinado (JWT) guardado no navegador
+        descartada_porque: "Cortar o acesso exigiria uma lista de bloqueio, e um script malicioso na página poderia ler o token."
+    tradeoffs:
+      - "A sessão de 30 dias é bem mais longa que os exemplos da OWASP. Um celular perdido fica com acesso até a coordenação encerrar a sessão."
+      - Se a sessão vencer sem sinal, os registros continuam na fila e só saem quando a mesma pessoa entrar de novo.
+      - A coordenação redefine as senhas esquecidas, porque não há envio de e-mail.
+    fontes:
+      - titulo: "OWASP: Session Management Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "OWASP: JSON Web Token Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
+      - titulo: "Google: OpenID Connect"
+        url: https://developers.google.com/identity/openid-connect/openid-connect
+
+  - id: D-05
+    titulo: Estoque por lote, somado a partir das movimentações
+    decisao: "Cada lote tem parceiro, categoria e validade. Entrada, retirada e descarte são movimentações em quilos, e o saldo é a soma delas. A retirada é registrada com sinal: o servidor confere o cadastro da entidade, trava os lotes, confere o saldo e grava. Os lotes são indicados pela validade mais próxima."
+    motivo: "O saldo sempre pode ser explicado, e duas retiradas ao mesmo tempo não gastam o mesmo alimento. Suposições: o lote é a parte de uma categoria com a mesma validade (PA-14), quem separa informa os quilos de cada validade, o descarte baixa o estoque (PA-20) e o alimento sem etiqueta vira lote sem validade, ordenado pela chegada (PA-01)."
+    requisitos: [RF-02, RF-04, RF-07, RF-12, RF-14, RF-15, RN-02, RN-04]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Uma coluna de saldo atualizada a cada operação
+        descartada_porque: "Um erro no código muda o saldo sem deixar rastro. Isso repete o problema do caderno, em que ninguém sabe quanto entrou."
+      - opcao: Saldo só por categoria, sem lote
+        descartada_porque: Não permite avisar o vencimento nem indicar o que vence primeiro.
+      - opcao: Registrar a retirada também sem sinal
+        descartada_porque: "O celular poderia liberar uma entidade com cadastro vencido ou um saldo que já saiu. A RNF-01 cita só peso, validade e descarte, e a PA-19 segue aberta."
+    tradeoffs:
+      - Quem registra a retirada precisa estar num ponto do galpão com sinal.
+      - A separação ganha um passo, o de informar os quilos de cada validade.
+      - Um lote sem validade não gera aviso de vencimento.
+    fontes:
+      - titulo: "Microsoft Business Central: Inventory Posting"
+        url: https://learn.microsoft.com/en-us/dynamics365/business-central/design-details-inventory-posting
+      - titulo: "PostgreSQL: Explicit Locking"
+        url: https://www.postgresql.org/docs/current/explicit-locking.html
+      - titulo: "PostgreSQL: Application-level consistency"
+        url: https://www.postgresql.org/docs/current/applevel-consistency.html
+      - titulo: "Odoo: FEFO, vence primeiro, sai primeiro"
+        url: https://www.odoo.com/documentation/17.0/applications/inventory_and_mrp/inventory/shipping_receiving/removal_strategies/fefo.html
+
+  - id: D-06
+    titulo: Aviso de vencimento aparece ao abrir o app
+    decisao: "A tela inicial mostra os lotes com saldo que vencem em até dois dias. A lista é calculada na hora, pela data de São Paulo. Sem sinal, o celular calcula com a última cópia dos lotes e mostra o horário dela."
+    motivo: "A lista nunca fica atrasada em relação ao servidor, e um lote retirado por inteiro some sozinho. Suposição para a PA-06: o aviso na tela, para voluntários e coordenação, basta."
+    requisitos: [RF-06, RF-14]
+    nos: [celular, painel, app, banco]
+    alternativas:
+      - opcao: Notificação no celular (Web Push)
+        descartada_porque: "Exige permissão de cada pessoa e, no iPhone, app instalado. A entrega não é garantida, então a lista na tela seria necessária de qualquer forma."
+      - opcao: Rotina diária que envia e-mail ou WhatsApp
+        descartada_porque: "Traz um processo agendado e um serviço de fora, e ninguém disse por onde quer receber o aviso."
+    tradeoffs:
+      - Quem não abre o app não fica sabendo do vencimento.
+      - "O aviso de dois dias não resolve o intervalo entre quinta e terça (PA-05)."
+    fontes:
+      - titulo: "WebKit: Web Push for Web Apps on iOS and iPadOS"
+        url: https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
+      - titulo: "RFC 8030: Generic Event Delivery Using HTTP Push"
+        url: https://www.rfc-editor.org/rfc/rfc8030
+
+  - id: D-07
+    titulo: PDF do doador gerado na hora pela aplicação
+    decisao: "A coordenação escolhe o mês e o doador, e a aplicação soma os pesos e desenha o PDF com a biblioteca PDFKit. O arquivo é baixado e não fica guardado."
+    motivo: "São até 18 relatórios curtos por mês, com texto e uma tabela. A consulta filtra um doador por arquivo, então um não vê os dados do outro. Suposições: cada parceiro é pesado separado (PA-07), e vale o mês da coleta."
+    requisitos: [RF-02, RF-11]
+    nos: [painel, app, banco]
+    alternativas:
+      - opcao: Navegador sem tela (Puppeteer) convertendo HTML em PDF
+        descartada_porque: Instala um navegador de cerca de 280 MB no servidor para um relatório de uma tabela.
+      - opcao: Rotina mensal que gera e arquiva todos os PDFs
+        descartada_porque: Exige agendamento e guarda de arquivos que nenhum requisito pede.
+    tradeoffs:
+      - O desenho da página é feito em código, e mudar o visual exige o desenvolvedor.
+      - "Um peso enviado depois muda o relatório do mês. A tela avisa quando há coletas com peso pendente."
+      - Se a Kombi misturar parceiros antes da balança, o total por doador fica errado.
+    fontes:
+      - titulo: "PDFKit: Table"
+        url: https://pdfkit.org/docs/table.html
+      - titulo: "PDFKit: Getting Started"
+        url: https://pdfkit.org/docs/getting_started.html
+      - titulo: "Puppeteer: Installation"
+        url: https://pptr.dev/guides/installation
+
+  - id: D-08
+    titulo: Hospedagem gerenciada no Render, em plano pago
+    decisao: "A aplicação e o PostgreSQL rodam no Render, na mesma região, nos menores planos pagos. O HTTPS é da plataforma, e uma cópia extra do banco é guardada fora dela toda semana."
+    motivo: "O app offline exige HTTPS, e o instituto não tem equipe para cuidar de servidor. Suposição: cabe no orçamento uma conta de cerca de US$ 13 por mês mais o disco (preço consultado em dezembro de 2026). Ninguém falou de orçamento na reunião."
+    requisitos: [RF-05, RNF-01, RNF-02]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Servidor virtual (VPS) administrado à mão
+        descartada_porque: "A fatura pode ser menor, mas backup, atualizações e restauração ficam por conta do desenvolvedor."
+      - opcao: Fly.io, com servidores em São Paulo
+        descartada_porque: "É a escolha se os dados precisarem ficar no Brasil. No plano barato, o banco só tem backup diário, e voltar a um instante exato pede o plano de US$ 38 por mês."
+      - opcao: Plano gratuito do Render
+        descartada_porque: "O banco expira em 30 dias e não tem backup, e a aplicação hiberna após 15 minutos parada."
+    tradeoffs:
+      - "O Render não tem região no Brasil: os dados ficam fora do país, e cada acesso percorre um caminho maior."
+      - "O plano básico permite voltar o banco só até 3 dias atrás. Por isso existe a cópia semanal."
+      - A conta é em dólar e varia com o câmbio.
+    fontes:
+      - titulo: "Render: Postgres Backups"
+        url: https://render.com/docs/postgresql-backups
+      - titulo: "Render: Pricing"
+        url: https://render.com/pricing
+      - titulo: "Render: Deploy for Free"
+        url: https://render.com/docs/free
+      - titulo: "Render: Regions"
+        url: https://render.com/docs/regions
+      - titulo: "Render: TLS"
+        url: https://render.com/docs/tls
+      - titulo: "Fly.io: Regions"
+        url: https://docs.fly.io/reference/regions
+      - titulo: "Fly.io: Managed Postgres"
+        url: https://docs.fly.io/mpg
+      - titulo: "PostgreSQL: Continuous Archiving"
+        url: https://www.postgresql.org/docs/current/continuous-archiving.html
+
+componentes:
+  - no: celular
+    papel: "Telas de coleta, peso, validade, descarte, retirada e avisos. Confere os campos obrigatórios e guarda a última cópia das listas para uso sem sinal."
+    requisitos: [RF-01, RF-02, RF-04, RF-06, RF-07, RF-12, RF-13, RNF-01, RNF-02]
+  - no: pendentes
+    papel: Fila no aparelho com os registros que o servidor ainda não confirmou.
+    requisitos: [RF-05, RNF-01]
+  - no: painel
+    papel: "Telas de cadastros, estoque, divisão, consulta de coletas, total descartado por período e relatórios."
+    requisitos: [RF-03, RF-08, RF-09, RF-10, RF-11, RF-13, RF-15, RN-03]
+  - no: app
+    papel: "Confere login e perfil e aplica as regras. Aceita retirada só às terças e quintas, bloqueia cadastro vencido, indica o lote que vence primeiro, sugere a divisão por categoria e gera o PDF."
+    requisitos: [RF-03, RF-05, RF-06, RF-09, RF-10, RF-11, RF-12, RF-14, RN-01, RN-02, RN-03, RN-04]
+  - no: banco
+    papel: "Guarda contas, sessões, parceiros, entidades, coletas, lotes, movimentações e divisões. É a única fonte oficial dos dados."
+    requisitos: [RF-02, RF-03, RF-04, RF-07, RF-08, RF-10, RF-12, RF-13, RF-14, RF-15]
+
+chokepoints:
+  - no: pendentes
+    risco: "Até o envio, o celular tem a única cópia do registro. Perder o aparelho ou apagar os dados do navegador perde o registro."
+    mitigacao: "Mostrar a contagem do que falta enviar, pedir ao navegador armazenamento persistente, só dizer que salvou depois da gravação terminar e impedir a saída da conta com itens pendentes."
+    decisoes: [D-01, D-02]
+  - no: app
+    risco: "É um só processo. Se parar, não há retirada, divisão nem relatório."
+    mitigacao: "Verificação de saúde com alerta e volta à versão anterior se a publicação falhar. Coleta, peso, validade e descarte seguem no celular enquanto isso."
+    decisoes: [D-02, D-03, D-08]
+  - no: banco
+    risco: "Guarda todos os dados e as sessões. Se parar, o sistema para; se perder dados, não há outra fonte."
+    mitigacao: "Recuperação de até 3 dias pela plataforma, cópia semanal guardada fora dela, teste de restauração e alerta de espaço em disco."
+    decisoes: [D-03, D-05, D-08]
+
+constituicao:
+  - regra: C-01
+    como: "O PostgreSQL é o único banco do sistema e guarda também as sessões. O celular mantém só uma fila passageira e uma cópia das listas no armazenamento do navegador, que nunca são a fonte oficial."
+
+constituicao_sugerida: []

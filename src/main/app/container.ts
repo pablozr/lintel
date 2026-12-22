@@ -11,6 +11,7 @@ import {
   registerArtifactsIpc,
   type ArtifactsDeps,
   type PdfTarget,
+  zip,
 } from '../modules/artifacts';
 import {
   FsMeetingFiles,
@@ -130,6 +131,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     printer: new ElectronPdfPrinter(),
     pdf: options.pdfTarget ?? new DialogPdfTarget(() => app.getPath('documents')),
+    zip,
     commits: new GitArtifactCommits(),
     clock: { now: () => new Date().toISOString() },
   };
@@ -153,7 +155,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       consents: () => settings.get().consents,
       acceptConsent: (provider, record) => settings.update({ consents: { ...settings.get().consents, [provider]: record } }),
     },
-    checks: { afterRun: (stage, dir) => refreshStage(artifacts, stage, dir) },
+    checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
     queue: {
       enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
       cancel: (jobId) => jobs.cancelJob(jobId),

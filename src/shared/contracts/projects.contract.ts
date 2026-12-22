@@ -11,16 +11,27 @@ export const projectsChannels = {
   diff: 'projects:diff',
 } as const;
 
-/** As etapas na ordem do fluxo. O id é também o nome da pasta da etapa no projeto. */
-export const STAGES = [
-  { id: 'reunioes', label: 'Reunião', folder: 'reunioes' },
-  { id: 'ata', label: 'Ata', folder: 'ata' },
-  { id: 'requisitos', label: 'Requisitos', folder: 'requisitos' },
-  { id: 'arquitetura', label: 'Arquitetura', folder: 'arquitetura' },
-  { id: 'roadmap', label: 'Roadmap e ADRs', folder: 'roadmap' },
-] as const;
+/**
+ * As etapas na ordem do fluxo. O id é também o nome da pasta da etapa no projeto; `extras` são os
+ * outros caminhos dela na raiz, que entram nas versões, nos documentos e na aprovação.
+ */
+export const STAGES: readonly StageInfo[] = [
+  { id: 'reunioes', label: 'Reunião', folder: 'reunioes', extras: [] },
+  { id: 'ata', label: 'Ata', folder: 'ata', extras: [] },
+  { id: 'requisitos', label: 'Requisitos', folder: 'requisitos', extras: [] },
+  { id: 'arquitetura', label: 'Arquitetura', folder: 'arquitetura', extras: [] },
+  { id: 'roadmap', label: 'Roadmap e ADRs', folder: 'roadmap', extras: ['adr', 'AGENTS.md'] },
+];
 
-export type StageId = (typeof STAGES)[number]['id'];
+export type StageId = 'reunioes' | 'ata' | 'requisitos' | 'arquitetura' | 'roadmap';
+
+export interface StageInfo {
+  id: StageId;
+  label: string;
+  folder: string;
+  extras: readonly string[];
+}
+
 /** `desatualizada`: aprovada, mas uma etapa anterior mudou depois da versão aprovada (ADR-0005). */
 export type StageStatus = 'nao-iniciada' | 'rodando' | 'esperando-voce' | 'aprovada' | 'desatualizada';
 
@@ -57,7 +68,7 @@ export interface StageApproval {
 
 /** Um `.md` da pasta da etapa, para o painel do artefato. */
 export interface StageDocument {
-  /** Caminho dentro da pasta da etapa, com `/`: `ata.md`, `2026-12-17-1430/notas.md`. */
+  /** Caminho dentro da pasta da etapa, com `/`: `ata.md`, `2026-12-17-1430/notas.md`. O dos `extras`, a partir da raiz. */
   path: string;
   content: string;
 }

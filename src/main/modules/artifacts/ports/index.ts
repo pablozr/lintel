@@ -5,6 +5,9 @@ import type { MeetingSegments } from '../domain/requirements';
 export interface ArtifactFiles {
   read(dir: string, path: string): Promise<string | null>;
   write(dir: string, path: string, text: string): Promise<void>;
+  /** Os nomes dos arquivos logo abaixo da pasta; vazio se ela não existe. */
+  list(dir: string, folder: string): Promise<string[]>;
+  remove(dir: string, path: string): Promise<void>;
   /** As falas de cada reunião do projeto que tem transcrição. */
   meetingSegments(dir: string): Promise<MeetingSegments>;
 }
@@ -32,11 +35,18 @@ export interface PdfTarget {
   write(path: string, bytes: Uint8Array): Promise<void>;
 }
 
+/** Um arquivo do pacote, pelo caminho dentro do zip. */
+export interface ZipEntry {
+  path: string;
+  bytes: Uint8Array;
+}
+
 export interface ArtifactsDeps {
   files: ArtifactFiles;
   stages: StageSource;
   printer: PdfPrinter;
   pdf: PdfTarget;
+  zip(entries: readonly ZipEntry[]): Uint8Array;
   commits: ArtifactCommits;
   clock: { now(): string };
 }
