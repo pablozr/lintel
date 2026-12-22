@@ -27,7 +27,7 @@ export const smokeOptions: ServicesOptions = {
   },
 };
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'diarizacao-queda';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -48,6 +48,8 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
  *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
+ * - deriva: grava LINTEL_SMOKE_SECONDS segundos pela tela com o microfone e o áudio do sistema de
+ *   verdade, para o `npm run bench:audio -- deriva` comparar os relógios das duas trilhas.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -98,6 +100,12 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         await tourThroughUi(win, js, services, report, checks);
       } else if (step === 'diarizacao-queda') {
         await diarizeCrashDuringRecording(js, services, report, checks);
+      } else if (step === 'deriva') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const seconds = Number(process.env['LINTEL_SMOKE_SECONDS']);
+        const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds, stop: true })})`);
+        report['gravacao'] = result;
+        checks['gravou'] = result.items === 1;
       } else if (step === 'aprovar') {
         await approveThroughUi(js, services, report, checks);
       } else if (step === 'provedores') {
@@ -974,7 +982,8 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   // O microfone falso bipa uma vez por segundo: guarda o maior nível visto no medidor e na onda do composer.
   let level = 0;
   let wave = 0;
-  for (let waited = 1500; waited < seconds * 1000; waited += 100) {
+  // Pelo relógio: contando voltas, uma hora de gravação passaria minutos do pedido.
+  for (const began = Date.now() - 1500; Date.now() - began < seconds * 1000; ) {
     level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.width) || 0);
     for (const bar of document.querySelectorAll('[data-testid="rec-composer"] .onda i')) wave = Math.max(wave, parseFloat(bar.style.height) || 0);
     await sleep(100);

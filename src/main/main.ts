@@ -18,7 +18,8 @@ registerSchemes();
 
 if (smoke) {
   // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
-  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  // O passo deriva mede o relógio do microfone de verdade contra o do áudio do sistema.
+  if (process.env['LINTEL_SMOKE_STEP'] !== 'deriva') app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
   // Com a janela atrás de outra, o Chromium para de pintar e a captura repete o quadro antigo.
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');

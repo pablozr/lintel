@@ -27,6 +27,7 @@ App desktop para Windows (Electron + Angular + Node/TypeScript). Ele grava reuni
 - `npm run fetch:whisper`: baixa o whisper.cpp para `resources/whisper/` (fora do git). Sem ele, a transcrição falha com essa instrução.
 - `npm run bench:whisper -- arquivo.wav`: mede o Whisper nesta máquina e mostra o modelo que o app escolheria (`--todos` mede os três).
 - `npm run calibrar:vozes`: calibra os limiares da impressão de voz com os trechos de `evals/vozes/` (ver o README de lá).
+- `npm run bench:audio -- <cenário|todos>`: mede a cadeia de áudio de produção em cenas montadas, sem gente (ver `docs/evals/README.md`). Baixa vozes e corpus para `%LOCALAPPDATA%/lintel-bench-audio`.
 - `npm run eval -- --etapa <nome>`: eval das etapas de agente (ver `docs/evals/README.md`). Não roda no CI, porque gasta assinatura.
 
 ## Documentos

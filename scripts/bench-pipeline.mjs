@@ -2,12 +2,12 @@
 // diarização em utilityProcess, por isso roda dentro do Electron. Cronometra cada fase (VAD, eco,
 // Whisper por janela, diarização por trilha, montagem), a CPU da máquina em cada uma e, com
 // --detalhe, os custos fixos (abrir processo, carregar modelo). Com a verdade da reunião, mede a
-// qualidade: WER por trilha e acerto de falantes nas trilhas diarizadas.
+// qualidade: WER por trilha, e acerto de falantes e DER nas trilhas diarizadas (`evals/audio/metricas.ts`).
 //
 // Uso: node scripts/bench-pipeline.mjs <pasta-do-projeto> <id-da-reuniao> [opções]
 //   --modelo <nome>      modelo da passada (padrão: parakeet; turbo, medium ou small para o Whisper)
 //   --modelos <pasta>    onde ficam os modelos (padrão: %APPDATA%/Lintel/modelos)
-//   --verdade <json>     [[falante, início s, fim s, texto], ...] para o WER e o acerto de falantes
+//   --verdade <json>     [[falante, início s, fim s, texto, trilha?], ...] para o WER, o DER e o acerto de falantes
 //   --falantes <trilha>=<n>  número de falantes conhecido, como no meta.yaml
 //   --saida <json>       grava o resultado completo (fases, janelas, CPU, qualidade)
 //   --comparar <json>    a transcricao.json de outra rodada: diferença de palavras contra ela
@@ -15,6 +15,8 @@
 //   --so-falantes <json> retoma do checkpoint final de outra rodada (--saida) sem os falantes: só a
 //                        diarização roda de novo, sobre as mesmas palavras
 //   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do TitaNet
+//   --sem-eco            o microfone segue como veio, sem cancelar o eco, para medir o que o cancelamento tira
+//   --vozes <sqlite>     guarda os centroides nesse banco, para nomear depois (padrão: só na memória)
 //   --threads <T>/<D>    troca as threads do plano da máquina (transcrição/diarização), para comparar planos
 // O relatório traz também a folga do PC: um processo de prioridade normal (este, o do Node) mede o
 // atraso de um timer de 10 ms e quanto uma conta fixa demora, antes e durante a passada.
@@ -47,6 +49,8 @@ async function nodeMain() {
     speakersOnly: flag('--so-falantes'),
     embedding: flag('--embedding'),
     threads: flag('--threads'),
+    voices: flag('--vozes'),
+    noEcho: args.includes('--sem-eco'),
   };
   const [projectDir, meetingId] = args.filter((a) => !a.startsWith('--'));
   if (!projectDir || !meetingId) {
@@ -87,8 +91,9 @@ async function nodeMain() {
   output.responsiveness = { idle, during: during.stop() };
   const dir = join(config.projectDir, 'reunioes', meetingId);
   const transcript = JSON.parse(readFileSync(join(dir, 'transcricao.json'), 'utf8'));
-  if (config.truth) output.quality = quality(transcript, JSON.parse(readFileSync(config.truth, 'utf8')), output.mode);
-  if (config.compare) output.compared = compareTranscripts(JSON.parse(readFileSync(config.compare, 'utf8')), transcript);
+  const metrics = (await import(pathToFileURL(join(work, 'metricas.cjs')).href)).default;
+  if (config.truth) output.quality = metrics.qualidade(transcript, JSON.parse(readFileSync(config.truth, 'utf8')), output.mode, output.checkpoint.speakers);
+  if (config.compare) output.compared = compareTranscripts(metrics, JSON.parse(readFileSync(config.compare, 'utf8')), transcript);
   report(output);
   if (config.out) {
     writeFileSync(config.out, JSON.stringify(output, null, 2));
@@ -153,6 +158,8 @@ async function buildBundles() {
           `export { WebRtcEchoCanceller } from '${meetings}/adapters/webrtc-echo-canceller';`,
           `export { FsMeetingFiles } from '${meetings}/adapters/fs-meeting-files';`,
           `export { MemoryVoiceStore } from '${meetings}/adapters/memory-voice-store';`,
+          `export { SqliteVoiceStore } from '${meetings}/adapters/sqlite-voice-store';`,
+          `export { NoEchoCanceller } from '${meetings}/adapters/no-echo-canceller';`,
           `export { packSpans } from '${meetings}/domain/speakers';`,
           `export { readMachine } from '${meetings}/adapters/electron-machine';`,
           `export { planWork } from '${meetings}/domain/machine';`,
@@ -162,6 +169,7 @@ async function buildBundles() {
       },
       outfile: join(work, 'pipeline.cjs'),
     }),
+    build({ ...shared, entryPoints: [join(root, 'evals', 'audio', 'metricas.ts')], outfile: join(work, 'metricas.cjs') }),
     build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/diarize-worker.ts')], outfile: join(work, 'diarize-worker.js') }),
     build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/echo-worker.ts')], outfile: join(work, 'echo-worker.js') }),
     build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/parakeet-worker.ts')], outfile: join(work, 'parakeet-worker.js') }),
@@ -190,7 +198,7 @@ async function electronMain() {
 
 async function runPipeline(config, utilityProcess) {
   const p = await import(pathToFileURL(join(config.workerDir, 'pipeline.cjs')).href);
-  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, readMachine, planWork } = p.default ?? p;
+  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, SqliteVoiceStore, NoEchoCanceller, readMachine, planWork } = p.default ?? p;
   const dir = join(config.projectDir, 'reunioes', config.meetingId);
   for (const file of ['transcricao.json', 'transcricao.md', 'mic-sem-eco.wav', 'mic-sem-eco.wav.part']) rmSync(join(dir, file), { force: true });
   const meta = readFileSync(join(dir, 'meta.yaml'), 'utf8');
@@ -218,7 +226,7 @@ async function runPipeline(config, utilityProcess) {
   // O modelo de --embedding já está na pasta: o tamanho dele basta para o download não começar.
   const embedding = config.embedding && { file: config.embedding, bytes: statSync(join(config.modelsDir, config.embedding)).size, sha256: '', url: '' };
   const diarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir, embedding || undefined);
-  const echo = new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
+  const echo = config.noEcho ? new NoEchoCanceller() : new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
   const files = new FsMeetingFiles();
   let plan = null;
   const forced = config.threads ? config.threads.split('/').map(Number) : null;
@@ -226,7 +234,7 @@ async function runPipeline(config, utilityProcess) {
   const deps = {
     git: { commit: () => timed('montagem', { what: 'commit' }, async () => {}) },
     clock: { now: () => new Date() },
-    voices: new MemoryVoiceStore(),
+    voices: config.voices ? new SqliteVoiceStore(resolve(config.voices)) : new MemoryVoiceStore(),
     benchmark: { get: () => ({ model: config.model, rtf: {} }), set: () => {} },
     notify: () => {},
     denoise: () => false,
@@ -246,6 +254,8 @@ async function runPipeline(config, utilityProcess) {
       measure: (...a) => whisper.measure(...a),
     },
     diarizer: {
+      // Os centroides guardados levam o nome do modelo.
+      model: diarizer.model,
       prepare: (...a) => timed('preparo', { what: 'diarizacao' }, () => diarizer.prepare(...a)),
       diarize: (path, options, signal) =>
         timed('diarizacao', { track: trackOf(path), audioMs: options.speech.reduce((s, w) => s + w.endMs - w.startMs, 0) }, () =>
@@ -424,93 +434,14 @@ process.parentPort.once('message', ({ data: job }) => {
 });
 `;
 
-// ---------------------------------------------------------------- qualidade
+// ---------------------------------------------------------------- comparação entre rodadas
 
-function normalize(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
-/** Distância de edição por palavra, com a contagem de substituições, remoções e inserções. */
-function editDistance(ref, hyp) {
-  const n = ref.length;
-  const m = hyp.length;
-  let prev = new Uint32Array(m + 1).map((_, j) => j);
-  for (let i = 1; i <= n; i++) {
-    const cur = new Uint32Array(m + 1);
-    cur[0] = i;
-    for (let j = 1; j <= m; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ref[i - 1] === hyp[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[m];
-}
-
-const SPEAKER_TRACK = { online: { A: 'mic', B: 'sistema', C: 'sistema' } };
-
-function quality(transcript, truth, mode) {
-  const trackOfTruth = (who) => (mode === 'online' ? SPEAKER_TRACK.online[who] : 'mic');
-  const out = { wer: {}, speakers: {} };
-  for (const track of ['mic', 'sistema']) {
-    const ref = truth.filter((t) => trackOfTruth(t[0]) === track).flatMap((t) => normalize(t[3] ?? ''));
-    const segs = transcript.segmentos.filter((s) => s.trilha === track);
-    if (!ref.length && !segs.length) continue;
-    const hyp = segs.flatMap((s) => normalize(s.texto));
-    if (ref.length) out.wer[track] = { wer: Math.round((editDistance(ref, hyp) / ref.length) * 10000) / 100, refWords: ref.length, hypWords: hyp.length };
-    // Acerto de falantes: cada palavra no tempo da frase verdadeira; os clusters vão para o rótulo com que mais coincidem.
-    const diarized = segs.filter((s) => /:\d+$/.test(s.falante));
-    if (!diarized.length) continue;
-    const words = diarized.flatMap((s) => s.palavras.map((w) => ({ at: (w.inicioMs + w.fimMs) / 2000, speaker: s.falante })));
-    const counts = new Map();
-    let covered = 0;
-    const labeled = words.map((w) => {
-      const t = truth.find((x) => trackOfTruth(x[0]) === track && w.at >= x[1] - 0.3 && w.at <= x[2] + 0.3);
-      if (!t) return null;
-      covered++;
-      const key = `${w.speaker}|${t[0]}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-      return { speaker: w.speaker, truth: t[0] };
-    });
-    const clusters = [...new Set(words.map((w) => w.speaker))];
-    const labels = [...new Set(truth.filter((x) => trackOfTruth(x[0]) === track).map((x) => x[0]))];
-    // A melhor atribuição um para um entre clusters e rótulos, por força bruta: são poucos dos dois lados.
-    let best = { hits: -1, map: {} };
-    const assign = (i, used, map, hits) => {
-      if (i === clusters.length) {
-        if (hits > best.hits) best = { hits, map: { ...map } };
-        return;
-      }
-      assign(i + 1, used, map, hits);
-      for (const label of labels) {
-        if (used.has(label)) continue;
-        used.add(label);
-        map[clusters[i]] = label;
-        assign(i + 1, used, map, hits + (counts.get(`${clusters[i]}|${label}`) ?? 0));
-        delete map[clusters[i]];
-        used.delete(label);
-      }
-    };
-    assign(0, new Set(), {}, 0);
-    out.speakers[track] = {
-      accuracy: covered ? Math.round((best.hits / covered) * 10000) / 100 : null,
-      words: covered,
-      clusters: clusters.length,
-      truthSpeakers: labels.length,
-      map: best.map,
-      unmatched: labeled.filter(Boolean).length - covered,
-    };
-  }
-  return out;
-}
-
-function compareTranscripts(a, b) {
+function compareTranscripts({ normalizar, distancia }, a, b) {
   const out = {};
   for (const track of ['mic', 'sistema']) {
-    const ref = a.segmentos.filter((s) => s.trilha === track).flatMap((s) => normalize(s.texto));
-    const hyp = b.segmentos.filter((s) => s.trilha === track).flatMap((s) => normalize(s.texto));
-    if (ref.length) out[track] = Math.round((editDistance(ref, hyp) / ref.length) * 10000) / 100;
+    const ref = a.segmentos.filter((s) => s.trilha === track).flatMap((s) => normalizar(s.texto));
+    const hyp = b.segmentos.filter((s) => s.trilha === track).flatMap((s) => normalizar(s.texto));
+    if (ref.length) out[track] = Math.round((distancia(ref, hyp) / ref.length) * 10000) / 100;
   }
   return out;
 }

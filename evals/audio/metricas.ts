@@ -1,0 +1,183 @@
+// As métricas do bench de áudio e do bench do pipeline: WER, DER, acerto de falante e vazamento de eco.
+// Funções puras; os tempos da verdade e das falas são em segundos.
+
+/** Um trecho da verdade: quem, de quando a quando, o texto e a trilha em que a voz entra. */
+export type Frase = [falante: string, inicio: number, fim: number, texto?: string, trilha?: string];
+
+export interface Turno {
+  falante: string;
+  inicio: number;
+  fim: number;
+}
+
+export interface SegmentoTranscrito {
+  trilha: string;
+  falante: string;
+  texto: string;
+  palavras: { inicioMs: number; fimMs: number }[];
+}
+
+/** Folga de cada lado de uma fala da verdade ao casar uma palavra com ela. */
+const FOLGA_PALAVRA_S = 0.3;
+/** Colar do DER: a fatia de cada lado de uma fronteira da verdade que não conta, como no NIST RT. */
+export const COLAR_S = 0.25;
+const PASSO_S = 0.01;
+
+export function normalizar(texto: string): string[] {
+  return texto
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/** Distância de edição por palavra: substituições, remoções e inserções custam 1. */
+export function distancia(ref: readonly string[], hip: readonly string[]): number {
+  let prev = Uint32Array.from({ length: hip.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= ref.length; i++) {
+    const cur = new Uint32Array(hip.length + 1);
+    cur[0] = i;
+    for (let j = 1; j <= hip.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (ref[i - 1] === hip[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[hip.length]!;
+}
+
+/** A atribuição um para um entre clusters e pessoas que soma mais pontos, por força bruta: são poucos dos dois lados. */
+export function melhorAtribuicao(clusters: readonly string[], pessoas: readonly string[], pontos: (cluster: string, pessoa: string) => number) {
+  let melhor = { total: -1, mapa: {} as Record<string, string> };
+  const usadas = new Set<string>();
+  const mapa: Record<string, string> = {};
+  const atribuir = (i: number, total: number) => {
+    const cluster = clusters[i];
+    if (cluster === undefined) {
+      if (total > melhor.total) melhor = { total, mapa: { ...mapa } };
+      return;
+    }
+    atribuir(i + 1, total);
+    for (const pessoa of pessoas) {
+      const ganho = pontos(cluster, pessoa);
+      if (usadas.has(pessoa) || ganho <= 0) continue;
+      usadas.add(pessoa);
+      mapa[cluster] = pessoa;
+      atribuir(i + 1, total + ganho);
+      delete mapa[cluster];
+      usadas.delete(pessoa);
+    }
+  };
+  atribuir(0, 0);
+  return melhor;
+}
+
+const ativos = (turnos: readonly Turno[], t: number) => new Set(turnos.filter((x) => t >= x.inicio && t < x.fim).map((x) => x.falante));
+
+/**
+ * DER = (fala perdida + fala inventada + fala com falante errado) / fala da verdade, em quadros de
+ * 10 ms. O colar tira os quadros a menos de `colar` de uma fronteira da verdade; a sobreposição
+ * conta. Os clusters casam com as pessoas pela atribuição que mais coincide.
+ */
+export function der(verdade: readonly Turno[], hipotese: readonly Turno[], colar = COLAR_S) {
+  const fim = Math.max(0, ...verdade.map((t) => t.fim), ...hipotese.map((t) => t.fim));
+  const fronteiras = verdade.flatMap((t) => [t.inicio, t.fim]);
+  const quadros: { ref: Set<string>; hip: Set<string> }[] = [];
+  const juntos = new Map<string, number>();
+  for (let i = 0; i * PASSO_S < fim; i++) {
+    const t = (i + 0.5) * PASSO_S;
+    if (fronteiras.some((f) => Math.abs(t - f) < colar)) continue;
+    const quadro = { ref: ativos(verdade, t), hip: ativos(hipotese, t) };
+    if (!quadro.ref.size && !quadro.hip.size) continue;
+    quadros.push(quadro);
+    for (const h of quadro.hip) for (const r of quadro.ref) juntos.set(`${h}|${r}`, (juntos.get(`${h}|${r}`) ?? 0) + 1);
+  }
+  const clusters = [...new Set(hipotese.map((t) => t.falante))];
+  const pessoas = [...new Set(verdade.map((t) => t.falante))];
+  const { mapa } = melhorAtribuicao(clusters, pessoas, (c, p) => juntos.get(`${c}|${p}`) ?? 0);
+  let total = 0;
+  let perdida = 0;
+  let inventada = 0;
+  let trocada = 0;
+  for (const { ref, hip } of quadros) {
+    const certos = [...hip].filter((h) => ref.has(mapa[h]!)).length;
+    total += ref.size;
+    perdida += Math.max(0, ref.size - hip.size);
+    inventada += Math.max(0, hip.size - ref.size);
+    trocada += Math.min(ref.size, hip.size) - certos;
+  }
+  const pct = (n: number) => (total ? Math.round((n / total) * 10000) / 100 : 0);
+  return { der: pct(perdida + inventada + trocada), perdida: pct(perdida), inventada: pct(inventada), trocada: pct(trocada), falaS: Math.round(total * PASSO_S), mapa };
+}
+
+/** A trilha de cada falante da verdade no formato antigo do bench do pipeline (A, B, C sem trilha). */
+const TRILHA_PADRAO: Record<string, string> = { A: 'mic', B: 'sistema', C: 'sistema' };
+
+export function trilhaDe(frase: Frase, modo: string): string | undefined {
+  return frase[4] ?? (modo === 'online' ? TRILHA_PADRAO[frase[0]] : 'mic');
+}
+
+/**
+ * WER por trilha, acerto de falante (cada palavra, no tempo dela, contra a fala da verdade) e DER
+ * dos turnos da diarização, nas trilhas diarizadas.
+ */
+export function qualidade(
+  transcricao: { segmentos: readonly SegmentoTranscrito[] },
+  verdade: readonly Frase[],
+  modo: string,
+  turnos: Partial<Record<string, readonly { speaker: number; startMs: number; endMs: number }[]>> = {},
+) {
+  const wer: Record<string, { wer: number; refWords: number; hypWords: number }> = {};
+  const speakers: Record<string, { accuracy: number | null; words: number; clusters: number; truthSpeakers: number; map: Record<string, string>; unmatched: number }> = {};
+  const diarizacao: Record<string, ReturnType<typeof der>> = {};
+  for (const trilha of ['mic', 'sistema']) {
+    const frases = verdade.filter((f) => trilhaDe(f, modo) === trilha);
+    const segs = transcricao.segmentos.filter((s) => s.trilha === trilha);
+    if (!frases.length && !segs.length) continue;
+    const ref = frases.flatMap((f) => normalizar(f[3] ?? ''));
+    const hip = segs.flatMap((s) => normalizar(s.texto));
+    if (ref.length) wer[trilha] = { wer: Math.round((distancia(ref, hip) / ref.length) * 10000) / 100, refWords: ref.length, hypWords: hip.length };
+    const hipTurnos = turnos[trilha]?.map((t) => ({ falante: `${trilha}:${t.speaker}`, inicio: t.startMs / 1000, fim: t.endMs / 1000 }));
+    if (hipTurnos && frases.length) diarizacao[trilha] = der(frases.map((f) => ({ falante: f[0], inicio: f[1], fim: f[2] })), hipTurnos);
+
+    const palavras = segs
+      .filter((s) => /:\d+$/.test(s.falante))
+      .flatMap((s) => s.palavras.map((w) => ({ at: (w.inicioMs + w.fimMs) / 2000, falante: s.falante })));
+    if (!palavras.length) continue;
+    const juntos = new Map<string, number>();
+    let cobertas = 0;
+    for (const w of palavras) {
+      const frase = frases.find((f) => w.at >= f[1] - FOLGA_PALAVRA_S && w.at <= f[2] + FOLGA_PALAVRA_S);
+      if (!frase) continue;
+      cobertas++;
+      const chave = `${w.falante}|${frase[0]}`;
+      juntos.set(chave, (juntos.get(chave) ?? 0) + 1);
+    }
+    const clusters = [...new Set(palavras.map((w) => w.falante))];
+    const pessoas = [...new Set(frases.map((f) => f[0]))];
+    const { total, mapa } = melhorAtribuicao(clusters, pessoas, (c, p) => juntos.get(`${c}|${p}`) ?? 0);
+    speakers[trilha] = {
+      accuracy: cobertas ? Math.round((total / cobertas) * 10000) / 100 : null,
+      words: cobertas,
+      clusters: clusters.length,
+      truthSpeakers: pessoas.length,
+      map: mapa,
+      unmatched: palavras.length - cobertas,
+    };
+  }
+  return { wer, speakers, der: diarizacao };
+}
+
+/**
+ * Quanto da fala dos outros sai como "Você": as palavras do usuário na transcrição que caem num
+ * tempo em que outra pessoa falava e ele não, sobre o total de palavras dos outros.
+ */
+export function vazamentoDeEco(transcricao: { segmentos: readonly SegmentoTranscrito[] }, verdade: readonly Frase[], usuario: string) {
+  const dentro = (f: Frase, at: number) => at >= f[1] - FOLGA_PALAVRA_S && at <= f[2] + FOLGA_PALAVRA_S;
+  const vazadas = transcricao.segmentos
+    .filter((s) => s.falante === 'voce')
+    .flatMap((s) => s.palavras)
+    .filter((w) => {
+      const at = (w.inicioMs + w.fimMs) / 2000;
+      return !verdade.some((f) => f[0] === usuario && dentro(f, at)) && verdade.some((f) => f[0] !== usuario && dentro(f, at));
+    }).length;
+  const dosOutros = verdade.filter((f) => f[0] !== usuario).reduce((n, f) => n + normalizar(f[3] ?? '').length, 0);
+  return { vazadas, dosOutros, pct: dosOutros ? Math.round((vazadas / dosOutros) * 10000) / 100 : 0 };
+}

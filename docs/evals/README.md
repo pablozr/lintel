@@ -106,7 +106,29 @@ Como uma execução roda (`evals/run.ts`):
 
 O relatório sai em `evals/reports/AAAA-MM-DD-<etapa>.md`, com uma linha por agente e caso (média e pior), a lista dos itens que falharam com o trecho e, no fim, todas as notas do juiz para conferir à mão. Ele é comitado, para comparar rodadas. O documento de cada execução fica em `evals/reports/AAAA-MM-DD-<etapa>/<agente>-<caso>-<n>.md`, para conferir as notas do juiz à mão. Com `--reserva` (ou um `LACRADO.md` na pasta do dataset), o relatório sai em `AAAA-MM-DD-<etapa>-reserva.md` só com a tabela e a contagem de execuções com falha, e os documentos não ficam salvos. O áudio do dataset nunca vai para o git (o `.gitignore` já barra `*.wav`).
 
-O eval de transcrição (WER, falante, DER) ainda não está no `npm run eval`.
+O eval de transcrição (WER, falante, DER) não está no `npm run eval`: quem mede é o bench de áudio.
+
+## Bench de áudio
+
+Mede a cadeia de áudio com os mesmos adapters e casos de uso do app (Parakeet, diarização, cancelamento de eco, impressão de voz e a captura), em cenas montadas por script. Não substitui uma reunião real.
+
+```
+npm run bench:audio -- todos
+npm run bench:audio -- online-fone --cache D:/bench
+```
+
+| Cenário | De onde vem o áudio | O que mede |
+|---|---|---|
+| `online-fone` | `online-2p` e `online-3p` com vozes sintéticas (Piper), a trilha do sistema em Opus | WER, falante, DER |
+| `online-sem-fone` | o mesmo, com o eco do sistema somado ao microfone | eco com e sem cancelamento, WER do usuário |
+| `presencial-3p` | o caso do dataset com distância, reverberação e ruído | WER, falante, DER |
+| `segunda-reuniao` | fala humana do MLS português | nomes sugeridos certos, errados e em dúvida |
+| `vozes` | todos os falantes do MLS, por `calibrar-vozes.mjs` | os limiares da impressão de voz |
+| `deriva` | captura de verdade do app, com chirps pelo alto-falante | deriva entre as trilhas em 1 h |
+
+Opções: `--cache` (padrão `%LOCALAPPDATA%/lintel-bench-audio`, fora do repositório), `--saida` (um JSON por cenário), `--modelos`, `--minutos` (deriva, padrão 60) e `--preparar` (só baixa). Os downloads têm sha256 fixado. A síntese usa o `sherpa-onnx-node` 1.13.8 instalado só no cache, porque o 2.x do app não converte mais texto em fonemas. As medidas puras (WER, DER com colar de 0,25 s, eco) têm teste em `evals/audio/`.
+
+O `deriva` toca seis chirps curtos por gravação e grava o som do ambiente, que é apagado no fim. O banco de vozes do bench é temporário: nunca é o `vozes.sqlite` do app.
 
 ## Quando rodar
 

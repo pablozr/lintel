@@ -29,9 +29,9 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - `evals/vozes/` com os pares de calibração e um relatório dos limiares escolhidos.
 
 ## Pronto quando
-- [ ] Uma reunião presencial de 10 min com 3 pessoas gera pelo menos 3 falantes distintos.
-- [ ] Numa segunda reunião com as mesmas pessoas, os nomes vêm sugeridos sem o usuário digitar, e o acerto de falante fica dentro da meta do eval.
-- [ ] No conjunto de calibração, nenhum nome errado fica acima do limiar alto.
+- [ ] Uma reunião presencial de 10 min com 3 pessoas gera pelo menos 3 falantes distintos. (o `bench:audio -- presencial-3p` mediu em 2026-12-21: 4 vozes sintéticas numa sala simulada, 6,6 min, 3 falantes, DER 18%, acerto 83%; duas pessoas viraram uma. Falta a reunião de verdade)
+- [ ] Numa segunda reunião com as mesmas pessoas, os nomes vêm sugeridos sem o usuário digitar, e o acerto de falante fica dentro da meta do eval. (o `bench:audio -- segunda-reuniao` mediu em 2026-12-21 com fala humana lida do MLS pt, 4 grupos: 11 de 11 vozes salvas voltaram preenchidas com o nome certo, nenhum errado, e a pessoa nova ficou sem nome nos 4. Num grupo online duas pessoas se juntaram na primeira reunião, então só 11 de 12 foram salvas e o acerto de falante ficou em 75% na segunda, abaixo dos 90%; nos outros, 97 a 100%. Falta gente conversando numa reunião de verdade)
+- [ ] No conjunto de calibração, nenhum nome errado fica acima do limiar alto. (o `bench:audio -- vozes` mediu em 2026-12-21 com 54 pessoas do MLS pt, 158 trechos, microfone e Opus: nenhum nome errado com 0,8 e 0,55; a mesma pessoa vem preenchida em 59% e vira pergunta em 41%. Não é o conjunto de colegas)
 - [x] Matar o processo da diarização no meio não derruba a gravação nem a UI, e o job retoma. (`npm run smoke -- diarizacao-queda` com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, em 2026-12-21: com uma gravação rodando pela tela, a separação de verdade do áudio de 3 vozes sintéticas teve o processo morto de fora depois de 3 s. Saiu "o processo caiu (tentativa 1 de 3). Começando de novo.", um processo novo terminou em 21,8 s no total, a tela respondeu em 1 ms, o mic.wav foi de 192 kB a 768 kB e o timer de 00:06 a 00:24, e a gravação parou normal: ok true)
 
 ## Notas para o agente
