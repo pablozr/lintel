@@ -108,7 +108,8 @@ async function gravar(amb: Ambiente, segundos: number) {
     const fim = new Promise<number>((r) => app.on('exit', (code) => r(code ?? 1)));
     let saiu = false;
     void fim.then(() => (saiu = true));
-    const limite = setTimeout(() => app.kill(), (segundos + 240) * 1000);
+    // Só contra travamento: com a CPU a 100%, abrir e finalizar já somaram mais de 4 min.
+    const limite = setTimeout(() => app.kill(), (segundos + 900) * 1000);
     try {
       let inicio = 0;
       for (let i = 0; i < 1800 && !inicio && !saiu; i++) {
