@@ -1,10 +1,11 @@
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { FakeDiarizer, FakeTranscriber, SherpaDiarizer } from '../modules/meetings';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
+import { architectureThroughUi } from './smoke-architecture';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
@@ -20,14 +21,14 @@ export const smokeOptions: ServicesOptions = {
   diarizer: process.env['LINTEL_SMOKE_MODELS']
     ? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), process.env['LINTEL_SMOKE_MODELS'])
     : new FakeDiarizer(),
-  // O "Salvar como" do PDF grava em <base>/smoke.pdf, que o passo aprovar confere.
+  // O "Salvar como" grava em <base>/smoke.<extensão>, que os passos aprovar e arquitetura conferem.
   pdfTarget: {
-    choose: async () => join(dirname(app.getPath('userData')), 'smoke.pdf'),
+    choose: async (name) => join(dirname(app.getPath('userData')), `smoke${extname(name)}`),
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
 };
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -45,6 +46,7 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  *   layout documento | conversa (ordem, 400px, Ctrl+\, ícone, arrasto do divisor, 1280 e 1920)
  *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
  * - aprovar: aprova os requisitos pela tela, confere a tag, exporta o PDF e, com a ata mudada depois, a etapa desatualizada.
+ * - arquitetura: escreve uma regra da constituição, desenha um diagrama de exemplo, abre um nó e exporta SVG, PNG e PDF.
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
  *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
@@ -112,6 +114,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         checks['oculta'] = !win.isVisible();
       } else if (step === 'aprovar') {
         await approveThroughUi(js, services, report, checks);
+      } else if (step === 'arquitetura') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await architectureThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;
@@ -788,7 +795,7 @@ const approveInRenderer = `async () => {
   }
   // Na etapa seguinte, o ponto dos requisitos aparece como feito.
   document.querySelectorAll('.trilho .passo')[3].click();
-  await sleep(300);
+  await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
   const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
   return { approved, rail };
 }`;
@@ -796,7 +803,10 @@ const approveInRenderer = `async () => {
 const exportPdfInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   document.querySelectorAll('.trilho .passo')[2].click();
-  (await waitFor('[data-testid="export-pdf"]')).click();
+  // Até a etapa trocar, o botão na tela ainda é o da anterior.
+  await waitFor('.trilho .passo:nth-of-type(3)[aria-current]');
+  // Desabilitado enquanto a aprovação termina: um clique antes disso não faz nada.
+  (await waitFor('[data-testid="export-pdf"]:not(:disabled)')).click();
   return (await waitFor('[data-testid="pdf-saved"]', 20000)).textContent.trim();
 }`;
 

@@ -465,13 +465,13 @@ export class ProjectView {
   private readonly key = computed(() => `${this.project()?.id}/${this.viewed()?.id}`);
   protected readonly hasDocument = computed(() => this.withDocument().get(this.key()) ?? false);
   /**
-   * Documento e conversa lado a lado. A Reunião sempre (o painel dela grava); as outras etapas
+   * Documento e conversa lado a lado. A Reunião sempre (o painel dela grava) e a Arquitetura também (as regras vêm antes); as outras etapas
    * quando têm documento ou quando pediram um trecho de reunião. Enquanto a etapa nova carrega,
    * fica o que estava, para a troca de etapa não piscar.
    */
   protected readonly split = linkedSignal<{ forced: boolean; known: boolean | undefined }, boolean>({
     source: () => ({
-      forced: this.viewed()?.id === 'reunioes' || this.nav.reading()?.projectId === this.project()?.id,
+      forced: this.viewed()?.id === 'reunioes' || this.viewed()?.id === 'arquitetura' || this.nav.reading()?.projectId === this.project()?.id,
       known: this.withDocument().get(this.key()),
     }),
     computation: (s, previous) => s.forced || (s.known ?? previous?.value ?? false),

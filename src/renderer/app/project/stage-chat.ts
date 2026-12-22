@@ -453,10 +453,10 @@ export class StageChat {
     const stage = this.stage();
     return this.skills().filter((s) => !s.stages || s.stages.includes(stage));
   });
-  /** A skill do composer: ao trocar de etapa, volta à da etapa (a de mesmo nome), senão `eco`. */
+  /** A skill do composer: ao trocar de etapa, volta à da etapa, senão `eco`. */
   protected readonly skill = linkedSignal<string>(() => {
-    const stage = this.stage();
-    return this.stageSkills().some((s) => s.name === stage) ? stage : 'eco';
+    const main = this.stage() === 'arquitetura' ? 'arquiteto' : this.stage();
+    return this.stageSkills().some((s) => s.name === main) ? main : 'eco';
   });
   protected readonly text = signal('');
   protected readonly draft = signal<Draft | null>(null);

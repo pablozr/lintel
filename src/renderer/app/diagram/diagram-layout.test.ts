@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDiagram } from '../../../shared/diagram';
-import { findOverlaps, layoutDiagram, wrap } from './diagram-layout';
+import { findOverlaps, foldGroups, layoutBothWays, layoutDiagram, pickLayout, wrap } from './diagram-layout';
 
 const MMD = (direction: string) => `flowchart ${direction}
   loja["Loja virtual"]:::client
@@ -46,6 +46,26 @@ describe('layoutDiagram', () => {
     layout.nodes[1]!.x = layout.nodes[0]!.x;
     layout.nodes[1]!.y = layout.nodes[0]!.y;
     expect(findOverlaps(layout)).toContain('nó loja sobre nó painel');
+  });
+
+  it('recolhe grupos: junta as setas repetidas, guarda o chokepoint e não perde ligação', async () => {
+    const { diagram } = parseDiagram(MMD('LR'));
+    const folded = foldGroups(diagram, new Set(['nuvem']));
+    expect(folded.groups.map((g) => g.id)).toEqual(['fora']);
+    expect(folded.nodes.find((n) => n.id === 'nuvem')).toMatchObject({ label: 'Servidor da empresa', chokepoint: true });
+    expect(folded.edges).toContainEqual({ from: 'nuvem', to: 'correio', label: 'SMTP' });
+    const twice = foldGroups(diagram, new Set(['nuvem', 'fora'])).edges;
+    expect(twice).toContainEqual({ from: 'nuvem', to: 'fora', label: '2 ligações' });
+    expect(twice).toContainEqual({ from: 'fora', to: 'nuvem', label: 'avisa mudança de preço' });
+    const layout = await layoutDiagram(folded);
+    expect(layout.nodes.find((n) => n.node.id === 'nuvem')?.inside).toBe(4);
+    expect(findOverlaps(layout)).toEqual([]);
+  });
+
+  it('deita ou levanta o desenho conforme o espaço', async () => {
+    const both = await layoutBothWays(parseDiagram(MMD('LR')).diagram);
+    expect(pickLayout(both, { width: 5000, height: 5000 })).toBe(both[0]);
+    expect(pickLayout(both, { width: 570, height: 5000 })).toBe(both[1]);
   });
 
   it('quebra o texto sem cortar palavra', () => {

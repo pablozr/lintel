@@ -21,6 +21,7 @@
             "tsConfig": "tsconfig.app.json",
             "outputPath": "dist/renderer",
             "assets": [{ "glob": "**/*", "input": "src/renderer/public" }],
+            "allowedCommonJsDependencies": ["elkjs/lib/elk.bundled.js"],
             "styles": [
               "@fontsource-variable/inter/opsz.css",
               "@fontsource-variable/jetbrains-mono/wght.css",

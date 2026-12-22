@@ -42,6 +42,15 @@
   --accent-subtle: #ddebe5;
   --accent-ink: #155247;
   --on-accent: #ffffff;
+  /* O tipo do nó no diagrama: só o quadrado do ícone. A exportação repete estes valores (diagram-style.ts). */
+  --kind-service: #eceae4;
+  --kind-service-ink: #57534c;
+  --kind-client: #e0e8f1;
+  --kind-client-ink: #3b5d85;
+  --kind-db: #e8e3f1;
+  --kind-db-ink: #63508c;
+  --kind-queue: #f4e3dc;
+  --kind-queue-ink: #98503a;
   --mark: #f2e3a4;
   --mark-ink: #1b1a17;
   --success: #2e7a3b;
@@ -81,6 +90,14 @@
     --accent-subtle: #12302a;
     --accent-ink: #86d6c6;
     --on-accent: #08110f;
+    --kind-service: #2a2c2e;
+    --kind-service-ink: #b4b1aa;
+    --kind-client: #1f2b3a;
+    --kind-client-ink: #93b4dc;
+    --kind-db: #2a2538;
+    --kind-db-ink: #b3a1dc;
+    --kind-queue: #38261f;
+    --kind-queue-ink: #dd9c84;
     --mark: #3a331e;
     --mark-ink: #f1e2a8;
     --success: #64b96f;

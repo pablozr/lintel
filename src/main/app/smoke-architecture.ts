@@ -1,0 +1,320 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { app, nativeTheme, type BrowserWindow } from 'electron';
+import { GitRepo } from '../platform/git';
+
+/** Um projeto de exemplo do tamanho de um real, com um chokepoint e uma sugestão de regra. */
+const FILES: Record<string, string> = {
+  'requisitos/requisitos.yaml': `projeto: Pedidos
+funcionais:
+  - id: RF-01
+    texto: Quando o cliente confirmar o pedido, o sistema deve enviar um e-mail de confirmação.
+    criterios: ["Dado um pedido confirmado, o cliente recebe o e-mail em até 1 minuto."]
+    inferido: true
+  - id: RF-02
+    texto: O gerente deve aprovar os pedidos pendentes.
+    criterios: [Um pedido pendente fica aprovado depois do gesto do gerente.]
+    inferido: true
+`,
+  'requisitos/requisitos.md': '# Requisitos\n\n### RF-01\n\nO sistema deve enviar um e-mail de confirmação.\n\n### RF-02\n\nO gerente deve aprovar os pedidos pendentes.\n',
+  'arquitetura/diagrama.mmd': `flowchart LR
+  loja["Loja virtual"]:::client
+  painel["Painel do gerente"]:::client
+  subgraph nuvem["Servidor da empresa"]
+    api["API de pedidos"]:::service
+    envio["Envio de e-mails"]:::service
+    fila["Fila de e-mails"]:::queue
+    banco["PostgreSQL"]:::db
+  end
+  correio["Serviço de e-mail"]:::external
+  erp["ERP da matriz"]:::external
+  loja -->|"cria pedidos"| api
+  painel -->|"aprova pedidos"| api
+  api -->|"lê e grava"| banco
+  api -->|"enfileira"| fila
+  fila -->|"entrega"| envio
+  envio -->|"envia"| correio
+  api -->|"sincroniza à noite"| erp
+  class banco chokepoint
+`,
+  'arquitetura/decisoes.yaml': `decisoes:
+  - id: D-01
+    titulo: E-mails saem por uma fila
+    decisao: A API grava o e-mail numa tabela de fila do PostgreSQL, e um processo separado o envia.
+    motivo: O serviço de e-mail pode demorar ou cair sem travar a venda.
+    requisitos: [RF-01]
+    nos: [api, fila, envio]
+    alternativas:
+      - opcao: Enviar o e-mail dentro da requisição
+        descartada_porque: A venda ficaria presa à resposta do serviço de e-mail.
+    tradeoffs: ["O e-mail pode sair alguns segundos depois da venda."]
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+  - id: D-02
+    titulo: Um banco só para pedidos e aprovações
+    decisao: Os pedidos e as aprovações ficam no mesmo PostgreSQL.
+    motivo: A aprovação e o pedido mudam na mesma transação.
+    requisitos: [RF-02]
+    nos: [banco, api]
+    alternativas:
+      - opcao: Um banco por assunto
+        descartada_porque: Pediria coordenar duas gravações sem ganho neste volume.
+    tradeoffs: ["Se o banco parar, tudo para."]
+    fontes:
+      - titulo: "PostgreSQL: transações"
+        url: https://www.postgresql.org/docs/current/tutorial-transactions.html
+componentes:
+  - { no: loja, papel: Onde o cliente compra., requisitos: [RF-01] }
+  - { no: painel, papel: Onde o gerente aprova., requisitos: [RF-02] }
+  - { no: api, papel: Recebe os pedidos e aplica as regras de venda., requisitos: [RF-01, RF-02] }
+  - { no: envio, papel: Tira os e-mails da fila e envia., requisitos: [RF-01] }
+  - { no: fila, papel: Guarda os e-mails até o envio., requisitos: [RF-01] }
+  - { no: banco, papel: Guarda pedidos e aprovações., requisitos: [RF-02] }
+  - { no: correio, papel: Entrega os e-mails., requisitos: [] }
+  - { no: erp, papel: Recebe os pedidos do dia., requisitos: [] }
+chokepoints:
+  - no: banco
+    risco: Guarda os pedidos e a fila; se parar, a venda para.
+    mitigacao: Backup diário testado e alerta de espaço em disco.
+    decisoes: [D-02]
+constituicao: []
+constituicao_sugerida:
+  - regra: O sistema roda no servidor que a empresa já tem.
+    proibe: []
+    origem: Helena, 14:20
+`,
+  'arquitetura/arquitetura.md': '# Arquitetura de Pedidos\n\nUma API e um banco atendem a loja e o painel.\n\n## Como um pedido atravessa o sistema\n\nA loja chama a API, que grava o pedido e enfileira o e-mail (D-01).\n',
+};
+
+/** Microsserviços: 28 nós em 5 grupos, para ver o desenho grande. */
+const LARGE = `flowchart LR
+  site["Loja virtual"]:::client
+  app["Aplicativo do cliente"]:::client
+  painel["Painel do lojista"]:::client
+  subgraph borda["Borda"]
+    cdn["CDN"]:::service
+    gateway["API Gateway"]:::service
+    auth["Autenticação"]:::service
+  end
+  subgraph vendas["Vendas"]
+    catalogo["Catálogo"]:::service
+    busca["Busca de produtos"]:::service
+    carrinho["Carrinho"]:::service
+    pedidos["Pedidos"]:::service
+    dbcat["PostgreSQL do catálogo"]:::db
+    indice["Índice de busca"]:::db
+    cache["Redis do carrinho"]:::db
+    dbped["PostgreSQL de pedidos"]:::db
+  end
+  subgraph dinheiro["Pagamentos"]
+    pagamentos["Pagamentos"]:::service
+    antifraude["Antifraude"]:::service
+    dbpag["PostgreSQL financeiro"]:::db
+  end
+  subgraph logistica["Logística"]
+    estoque["Estoque"]:::service
+    entrega["Entregas"]:::service
+    dbest["PostgreSQL de estoque"]:::db
+  end
+  subgraph plataforma["Plataforma"]
+    eventos["Barramento de eventos"]:::queue
+    avisos["Notificações"]:::service
+    relatorios["Relatórios"]:::service
+    lake["Armazém de dados"]:::db
+  end
+  adquirente["Adquirente de cartão"]:::external
+  correios["Transportadora"]:::external
+  email["Serviço de e-mail e SMS"]:::external
+  nota["Emissor de nota fiscal"]:::external
+  site -->|"HTTPS"| cdn
+  app -->|"HTTPS"| gateway
+  painel -->|"HTTPS"| gateway
+  cdn -->|"repassa"| gateway
+  gateway -->|"valida o token"| auth
+  gateway -->|"lista produtos"| catalogo
+  gateway -->|"pesquisa"| busca
+  gateway -->|"monta a compra"| carrinho
+  gateway -->|"fecha o pedido"| pedidos
+  gateway -->|"consulta relatórios"| relatorios
+  catalogo -->|"lê e grava"| dbcat
+  busca -->|"consulta"| indice
+  carrinho -->|"guarda a sessão"| cache
+  pedidos -->|"lê e grava"| dbped
+  pedidos -->|"pede a cobrança"| pagamentos
+  pedidos -->|"reserva itens"| estoque
+  pedidos -->|"publica pedido criado"| eventos
+  pagamentos -->|"avalia o risco"| antifraude
+  pagamentos -->|"grava transações"| dbpag
+  pagamentos -->|"autoriza"| adquirente
+  pagamentos -->|"publica pagamento"| eventos
+  estoque -->|"lê e grava"| dbest
+  estoque -->|"publica saldo"| eventos
+  eventos -->|"pedido pago"| entrega
+  eventos -->|"avisa mudanças"| avisos
+  eventos -->|"atualiza o índice"| busca
+  eventos -->|"alimenta"| lake
+  relatorios -->|"consulta"| lake
+  entrega -->|"pede a coleta"| correios
+  entrega -->|"emite a nota"| nota
+  avisos -->|"envia"| email
+  class gateway,eventos chokepoint
+`;
+
+/** A etapa Arquitetura pela tela: a constituição, o diagrama, um nó, os três formatos e a volta ao requisito. */
+export async function architectureThroughUi(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  waitForInRenderer: string,
+  dir: string,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
+  const shot = async (name: string) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    if (shots) writeFileSync(join(shots, `arquitetura-${name}.png`), (await win.webContents.capturePage()).toPNG());
+  };
+  const git = new GitRepo(dir);
+  win.setContentSize(1440, 900);
+
+  // Antes de rodar o arquiteto: a regra é escrita pela tela e vira um commit.
+  await js(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelectorAll('.trilho .passo')[3].click();
+    (await waitFor('[data-testid="constitution-edit"]')).click();
+    const set = async (id, value) => {
+      const el = await waitFor('[data-testid="' + id + '"]');
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await set('constitution-text', 'O banco é só PostgreSQL.');
+    await set('constitution-forbids', 'MySQL, MongoDB');
+  })()`);
+  await shot('regra');
+  await js(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    (await waitFor('[data-testid="constitution-save"]')).click();
+    await waitFor('[data-testid="constitution-rule"]');
+  })()`);
+  const rules = readFileSync(join(dir, 'projeto', 'constituicao.md'), 'utf8');
+  checks['constituicao'] = rules.includes('- **C-01:** O banco é só PostgreSQL. (proíbe: MySQL, MongoDB)');
+  checks['constituicaoNoGit'] = (await git.log()).length === 2;
+
+  for (const [path, text] of Object.entries(FILES)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  await git.commitAll('arquitetura: exemplo');
+  const drawn = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelectorAll('.trilho .passo')[2].click();
+    await waitFor('app-markdown-view');
+    document.querySelectorAll('.trilho .passo')[3].click();
+    await waitFor('[data-node="banco"]');
+    const frame = document.querySelector('.quadro');
+    return {
+      nos: document.querySelectorAll('[data-testid="diagram-node"]').length,
+      decisoes: document.querySelectorAll('[data-testid="decision"]').length,
+      problemas: document.querySelector('[data-testid="architecture-problems"]')?.textContent ?? '',
+      letra: document.querySelector('.no text').getBoundingClientRect().height,
+      altura: frame.clientHeight,
+      skill: document.querySelector('[data-testid="chat-skill"]').textContent.trim(),
+      textoCabe: [...document.querySelectorAll('.no')].every((no) => {
+        const box = no.querySelector('.caixa').getBoundingClientRect();
+        return [...no.querySelectorAll('text')].every((t) => t.getBoundingClientRect().right <= box.right);
+      }),
+    };
+  })()`);
+  report['desenho'] = drawn;
+  // A regra C-01 ainda não tem a linha "como é respeitada": é o único ponto a corrigir.
+  checks['desenho'] = drawn['nos'] === 8 && drawn['decisoes'] === 2 && Number(drawn['letra']) >= 11 && Number(drawn['altura']) >= 220 && drawn['textoCabe'] === true;
+  checks['skillDaEtapa'] = String(drawn['skill']).includes('arquiteto');
+  checks['apontaRegra'] = String(drawn['problemas']).includes('C-01');
+  await shot('claro-ou-sistema');
+  const expanded = await js<Record<string, unknown>>(`(async () => {
+    document.querySelector('[data-testid="diagram-expand"]').click();
+    await new Promise((r) => setTimeout(r, 200));
+    const frame = document.querySelector('.quadro');
+    return { largura: frame.clientWidth, janela: innerWidth, cabe: frame.scrollWidth <= frame.clientWidth + 1 && frame.scrollHeight <= frame.clientHeight + 1 };
+  })()`);
+  report['ampliado'] = expanded;
+  checks['amplia'] = expanded['cabe'] === true && Number(expanded['largura']) > Number(expanded['janela']) - 60;
+  await shot('ampliado');
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+
+  const files: Record<string, string> = {};
+  for (const format of ['svg', 'png', 'pdf']) {
+    const target = join(dirname(app.getPath('userData')), `smoke.${format}`);
+    await js(`(async () => {
+      const waitFor = ${waitForInRenderer};
+      document.querySelector('[data-testid="diagram-export-${format}"]').click();
+      for (let i = 0; i < 100 && document.querySelector('[data-testid="diagram-saved"]'); i++) await new Promise((r) => setTimeout(r, 20));
+      await waitFor('[data-testid="diagram-saved"]', 20000);
+    })()`);
+    files[format] = existsSync(target) ? readFileSync(target).subarray(0, 5).toString('latin1') : 'nada';
+    if (shots && existsSync(target)) copyFileSync(target, join(shots, `diagrama.${format}`));
+    if (format === 'svg') {
+      const svg = readFileSync(target, 'utf8');
+      checks['svgSozinho'] = svg.includes('@font-face') && !/var\(|_ngcontent|data-testid|<!--/.test(svg);
+    }
+  }
+  report['exportados'] = files;
+  checks['exporta'] = files['svg'] === '<svg ' && files['png']?.slice(1, 4) === 'PNG' && files['pdf'] === '%PDF-';
+
+  const node = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelector('[data-node="banco"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const point = await waitFor('[data-testid="chokepoint"]');
+    return { risco: point.textContent.trim(), decisoes: [...document.querySelectorAll('[data-testid="decision"] .codigo')].map((el) => el.textContent) };
+  })()`);
+  report['no'] = node;
+  checks['noMostraDecisoes'] = String(node['risco']).includes('se parar, a venda para') && JSON.stringify(node['decisoes']) === '["D-02"]';
+  const theme = nativeTheme.themeSource;
+  for (const source of ['light', 'dark'] as const) {
+    nativeTheme.themeSource = source;
+    await shot(source === 'light' ? 'no-claro' : 'no-escuro');
+  }
+  await js(`document.querySelector('[data-testid="architecture-details"]').scrollIntoView()`);
+  await shot('detalhe-escuro');
+  nativeTheme.themeSource = theme;
+
+  const requirement = await js<string>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelector('[data-testid="architecture-details"] .id').click();
+    for (let i = 0; i < 100 && document.querySelector('.doc-title')?.textContent !== 'Requisitos'; i++) await new Promise((r) => setTimeout(r, 50));
+    return document.querySelector('.doc-title').textContent;
+  })()`);
+  report['requisito'] = requirement;
+  checks['abreRequisito'] = requirement === 'Requisitos';
+
+  writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), LARGE);
+  await git.commitAll('arquitetura: diagrama grande');
+  const large = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const nodes = () => document.querySelectorAll('[data-testid="diagram-node"]').length;
+    const until = async (n) => { for (let i = 0; i < 200 && nodes() !== n; i++) await new Promise((r) => setTimeout(r, 50)); return nodes(); };
+    // A etapa já é a Arquitetura, com os requisitos em consulta: sai e volta para reler os arquivos.
+    document.querySelectorAll('.trilho .passo')[2].click();
+    await new Promise((r) => setTimeout(r, 500));
+    document.querySelectorAll('.trilho .passo')[3].click();
+    const recolhido = await until(12);
+    document.querySelector('[data-node="dinheiro"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const umGrupoAberto = await until(14);
+    return { recolhido, umGrupoAberto };
+  })()`);
+  await shot('grande-recolhido');
+  await js(`document.querySelector('[data-testid="diagram-expand"]').click()`);
+  await shot('grande-ampliado');
+  // O primeiro clique abre todos os grupos.
+  large['aberto'] = await js<number>(`(async () => {
+    document.querySelector('[data-testid="diagram-fold"]').click();
+    for (let i = 0; i < 200 && document.querySelectorAll('[data-testid="diagram-node"]').length !== 28; i++) await new Promise((r) => setTimeout(r, 50));
+    return document.querySelectorAll('[data-testid="diagram-node"]').length;
+  })()`);
+  await shot('grande-aberto');
+  await js(`document.querySelector('[data-node="pedidos"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+  await shot('grande-escolhido');
+  report['grande'] = large;
+  checks['grande'] = JSON.stringify(large) === JSON.stringify({ recolhido: 12, umGrupoAberto: 14, aberto: 28 });
+}

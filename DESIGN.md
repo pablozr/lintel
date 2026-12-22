@@ -388,7 +388,11 @@ fazer.
   vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o primário).
   Depois de fechar, o nome no turno reabre o cartão.
 - **Diagrama:** nós `surface` com borda `border-strong`; chokepoint com borda
-  e ícone `warning`; arestas em `text-subtle`.
+  e ícone `warning`; serviço externo com borda tracejada; arestas em
+  `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor
+  (`kind-*`) só no quadrado do ícone: num diagrama de 30 nós, é o que separa
+  banco, fila e serviço de longe. A direção (deitado ou em pé) é a que couber
+  melhor no espaço. Acima de 16 nós, os grupos abrem recolhidos.
 
 ## Do's and Don'ts
 

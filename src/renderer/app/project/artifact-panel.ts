@@ -19,6 +19,7 @@ import { icons } from '../core/icons';
 import { blockText, reviewMessage, type ReviewComment } from '../core/review';
 import { documentTitle, parseMarkdown } from '../../../shared/markdown';
 import { Workspace } from '../core/workspace';
+import { ArchitecturePanel } from '../diagram/architecture-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
@@ -31,7 +32,7 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [MeetingsPanel, MarkdownView, TranscriptView, VersionDiff],
+  imports: [ArchitecturePanel, MeetingsPanel, MarkdownView, TranscriptView, VersionDiff],
   template: `
     <div class="rolagem">
       <div class="folha">
@@ -104,6 +105,9 @@ const SOURCES = 2;
               </button>
             }
           </div>
+          @if (shown() === 'arquitetura') {
+            <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
+          }
           @if (docs().length > 1) {
             <select class="input arquivo" aria-label="Arquivo" [value]="d.path" (change)="selected.set($any($event.target).value)">
               @for (option of docs(); track option.path) {
@@ -125,6 +129,9 @@ const SOURCES = 2;
           <h2 class="titulo-vazio">{{ stageLabel() }} ainda sem documento</h2>
           <p>Peça na conversa ao lado; o que o agente escrever aparece aqui.</p>
         </div>
+        @if (shown() === 'arquitetura') {
+          <app-architecture-panel [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
+        }
       }
       }
       </div>
@@ -256,6 +263,9 @@ const SOURCES = 2;
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
+    }
+    .dados {
+      margin-bottom: 40px;
     }
     .meta {
       display: flex;
@@ -497,6 +507,9 @@ export class ArtifactPanel {
     return null;
   });
 
+  /** O requisito a mostrar quando o documento dos requisitos chegar. */
+  private wanted: string | null = null;
+
   constructor() {
     // Pediram um trecho de reunião (uma nota, a origem de um requisito): o painel vai para a Reunião.
     effect(() => {
@@ -544,7 +557,29 @@ export class ArtifactPanel {
       if (id !== this.projectId() || stage !== this.shown()) return;
       this.docs.set(docs);
       this.versions.set(versions);
+      if (stage === 'requisitos') this.revealWanted();
     });
+  }
+
+  /** Da decisão ao requisito que ela atende; a origem dele leva ao trecho da reunião (ADR-0016). */
+  protected openRequirement(id: string): void {
+    this.wanted = id;
+    this.shown.set('requisitos');
+  }
+
+  private revealWanted(): void {
+    const id = this.wanted;
+    this.wanted = null;
+    if (!id) return;
+    afterNextRender(
+      () => {
+        const items = this.host.nativeElement.querySelectorAll<HTMLElement>('app-markdown-view :is(li, p)');
+        const item = [...items].find((el) => new RegExp(`^\\W*${id}\\b`).test(el.textContent ?? ''));
+        item?.scrollIntoView({ block: 'center' });
+        item?.animate([{ background: 'var(--mark)' }, { background: 'transparent' }], { duration: 1600, easing: 'ease-out' });
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Comentar um bloco abre o campo dele na revisão; o bloco já comentado só ganha o foco. */

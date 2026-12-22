@@ -6,6 +6,7 @@
 // confere a recuperação. `npm run smoke -- janela` confere o layout em 1100×700 e a paleta Ctrl+K.
 // `npm run smoke -- tour` passa pelas telas; com LINTEL_SMOKE_SCREENSHOT=<pasta>, captura cada uma.
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
+// `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
 import { spawn } from 'node:child_process';
@@ -21,7 +22,8 @@ mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: projects, knownRoots: [] }));
 
 const [only, provider = 'claude'] = process.argv.slice(2);
-const timeoutMs = only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 60_000;
+// Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
+const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 60_000;
 
 function run(step) {
   return new Promise((resolve) => {

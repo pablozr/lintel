@@ -12,6 +12,8 @@ export interface Box {
 export interface PlacedNode extends Box {
   node: DiagramNode;
   lines: string[];
+  /** Quantos nós um grupo recolhido guarda; 0 num nó comum. */
+  inside: number;
 }
 export interface PlacedGroup extends Box {
   id: string;
@@ -21,7 +23,11 @@ export interface PlacedEdge {
   from: string;
   to: string;
   path: string;
+  /** O triângulo na ponta da seta: desenhado, porque `marker` se perde em outros programas. */
+  arrow: string;
   label: Box & { lines: string[] };
+  /** O grupo que contém as duas pontas, ou null: diz a cor do fundo atrás do rótulo. */
+  group: string | null;
 }
 export interface DiagramLayout {
   width: number;
@@ -34,14 +40,17 @@ export interface DiagramLayout {
 /** Medidas que o desenho e o layout precisam ter iguais. */
 export const NODE_LINE = 18;
 export const NODE_PAD = 13;
+/** O quadrado do ícone, à esquerda do texto. */
+export const TILE = 26;
+export const TILE_X = 9;
 /** Do começo do nó até o texto: margem, ícone e respiro. */
-export const NODE_TEXT_X = 38;
+export const NODE_TEXT_X = 45;
 export const LABEL_LINE = 15;
 export const GROUP_HEADER = 34;
 const MARGIN = 16;
 /** Largura média de uma letra na Inter, com folga para maiúsculas: ui 13px e caption 12px. */
 const NODE_CHAR = 7.4;
-const LABEL_CHAR = 6.7;
+const LABEL_CHAR = 6.2;
 
 const OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
@@ -49,7 +58,6 @@ const OPTIONS: LayoutOptions = {
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.json.shapeCoords': 'ROOT',
   'elk.json.edgeCoords': 'ROOT',
-  'elk.edgeLabels.inline': 'true',
   'elk.spacing.nodeNode': '32',
   'elk.spacing.edgeNode': '24',
   'elk.spacing.edgeEdge': '16',
@@ -62,14 +70,55 @@ const OPTIONS: LayoutOptions = {
   'elk.padding': `[top=${MARGIN},left=${MARGIN},bottom=${MARGIN},right=${MARGIN}]`,
 };
 
-export async function layoutDiagram(diagram: Diagram): Promise<DiagramLayout> {
+/** Um diagrama com grupos recolhidos: cada um vira um nó só, com o id do grupo. */
+export type FoldedDiagram = Diagram & { inside?: Map<string, number> };
+
+/** Recolhe os grupos pedidos e junta as setas que passam a ligar os mesmos dois nós. */
+export function foldGroups(diagram: Diagram, closed: ReadonlySet<string>): FoldedDiagram {
+  const shut = diagram.groups.filter((g) => closed.has(g.id));
+  if (!shut.length) return diagram;
+  const home = new Map(diagram.nodes.map((n) => [n.id, n.group !== null && closed.has(n.group) ? n.group : n.id]));
+  const members = (id: string) => diagram.nodes.filter((n) => n.group === id);
+  const edges = new Map<string, Diagram['edges']>();
+  for (const e of diagram.edges) {
+    const [from, to] = [home.get(e.from)!, home.get(e.to)!];
+    if (from === to) continue;
+    const key = `${from} ${to}`;
+    edges.set(key, [...(edges.get(key) ?? []), { from, to, label: e.label }]);
+  }
+  return {
+    direction: diagram.direction,
+    groups: diagram.groups.filter((g) => !closed.has(g.id)),
+    nodes: [
+      ...diagram.nodes.filter((n) => home.get(n.id) === n.id),
+      ...shut.map((g) => ({ id: g.id, label: g.label, kind: 'service' as const, chokepoint: members(g.id).some((n) => n.chokepoint), group: null })),
+    ],
+    edges: [...edges.values()].map((same) => (same.length === 1 ? same[0]! : { ...same[0]!, label: `${same.length} ligações` })),
+    inside: new Map(shut.map((g) => [g.id, members(g.id).length])),
+  };
+}
+
+/** O diagrama deitado e em pé. Quem mostra escolhe com `pickLayout` o que cabe melhor no espaço. */
+export async function layoutBothWays(diagram: FoldedDiagram): Promise<DiagramLayout[]> {
+  const other = diagram.direction === 'LR' ? 'TB' : 'LR';
+  return [await layoutDiagram(diagram), await layoutDiagram({ ...diagram, direction: other })];
+}
+
+/** O que fica maior na área; no empate, a direção que o arquiteto pediu (a primeira). */
+export function pickLayout(layouts: DiagramLayout[], area: { width: number; height: number }): DiagramLayout {
+  const zoom = (l: DiagramLayout) => Math.min(1, area.width / l.width, area.height / l.height);
+  return layouts.reduce((best, l) => (zoom(l) > zoom(best) * 1.05 ? l : best));
+}
+
+export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayout> {
   // Mais de 1 MB: só entra quando há um diagrama para mostrar.
   const { default: Elk } = await import('elkjs/lib/elk.bundled.js');
   const lines = new Map(diagram.nodes.map((n) => [n.id, wrap(n.label, 20)]));
+  const inside = (id: string) => diagram.inside?.get(id) ?? 0;
   const leaf = (n: DiagramNode): ElkNode => {
     const text = lines.get(n.id)!;
     const width = Math.max(...text.map((l) => l.length)) * NODE_CHAR + NODE_TEXT_X + NODE_PAD + (n.chokepoint ? 20 : 0);
-    return { id: n.id, width: Math.max(120, Math.ceil(width)), height: text.length * NODE_LINE + NODE_PAD * 2 };
+    return { id: n.id, width: Math.max(120, Math.ceil(width)), height: (text.length + (inside(n.id) ? 1 : 0)) * NODE_LINE + NODE_PAD * 2 };
   };
   const root: ElkNode = {
     id: '$raiz',
@@ -93,7 +142,7 @@ export async function layoutDiagram(diagram: Diagram): Promise<DiagramLayout> {
         id: `$seta${i}`,
         sources: [e.from],
         targets: [e.to],
-        labels: [{ id: `$rotulo${i}`, text: e.label, width, height: text.length * LABEL_LINE + 4 }],
+        labels: [{ id: `$rotulo${i}`, text: e.label, width, height: text.length * LABEL_LINE + 4, layoutOptions: { 'elk.edgeLabels.inline': 'true' } }],
       };
     }),
   };
@@ -105,20 +154,24 @@ export async function layoutDiagram(diagram: Diagram): Promise<DiagramLayout> {
     n.children?.forEach(visit);
   };
   done.children?.forEach(visit);
+  const groupOf = new Map(diagram.nodes.map((n) => [n.id, n.group]));
   const edges = new Map((done.edges ?? []).map((e) => [e.id, e]));
   return {
     width: Math.ceil(done.width ?? 0),
     height: Math.ceil(done.height ?? 0),
     groups: diagram.groups.map((g) => ({ ...boxes.get(g.id)!, id: g.id, label: g.label })),
-    nodes: diagram.nodes.map((node) => ({ ...boxes.get(node.id)!, node, lines: lines.get(node.id)! })),
+    nodes: diagram.nodes.map((node) => ({ ...boxes.get(node.id)!, node, lines: lines.get(node.id)!, inside: inside(node.id) })),
     edges: diagram.edges.map((e, i) => {
       const placed = edges.get(`$seta${i}`);
       const section = placed?.sections?.[0];
       const label = placed?.labels?.[0];
+      const points = section ? [section.startPoint, ...(section.bendPoints ?? []), section.endPoint] : [];
       return {
         from: e.from,
         to: e.to,
-        path: section ? roundedPath([section.startPoint, ...(section.bendPoints ?? []), section.endPoint]) : '',
+        path: roundedPath(points),
+        arrow: arrowHead(points),
+        group: groupOf.get(e.from) === groupOf.get(e.to) ? (groupOf.get(e.from) ?? null) : null,
         label: { x: label?.x ?? 0, y: label?.y ?? 0, width: label?.width ?? 0, height: label?.height ?? 0, lines: wrap(e.label, 18) },
       };
     }),
@@ -159,6 +212,16 @@ function roundedPath(points: { x: number; y: number }[]): string {
     from = corner;
   });
   return d;
+}
+
+function arrowHead(points: { x: number; y: number }[]): string {
+  const tip = points.at(-1);
+  const before = points.at(-2);
+  if (!tip || !before) return '';
+  const length = Math.hypot(tip.x - before.x, tip.y - before.y) || 1;
+  const [dx, dy] = [(tip.x - before.x) / length, (tip.y - before.y) / length];
+  const at = (back: number, side: number) => `${tip.x - dx * back - dy * side} ${tip.y - dy * back + dx * side}`;
+  return `M${tip.x} ${tip.y}L${at(8, 4)}L${at(8, -4)}Z`;
 }
 
 /** O que ficou por cima de outra coisa: nós, rótulos e grupos que não contêm um ao outro. */
