@@ -7,6 +7,8 @@ import { errorMessage } from '../core/format';
 const MIC_GAIN = 2;
 /** Um pedaço por segundo: uma queda perde no máximo isso, mais o que estava em trânsito. */
 const CHUNK_SAMPLES = SAMPLE_RATE;
+/** -120 dBFS: ninguém ouve, e fica abaixo do menor passo dos WAVs de 16 bits. */
+const KEEP_ALIVE_LEVEL = 1e-6;
 
 /** Barras da forma de onda na barra de título. */
 const WAVE_BARS = 5;
@@ -118,10 +120,12 @@ export class Recorder {
       });
       context.createMediaStreamSource(mic).connect(node, 0, 0);
       if (system) context.createMediaStreamSource(system).connect(node, 0, 1);
-      // A saída vai muda para o destino: sem ligação ao destino o Chromium pode parar de chamar o processor.
-      const mute = context.createGain();
-      mute.gain.value = 0;
-      node.connect(mute).connect(context.destination);
+      // Sem ligação ao destino o Chromium pode parar de chamar o processor. O worklet não escreve na saída.
+      node.connect(context.destination);
+      // Uma saída em silêncio total faz a captura perder áudio depois de 30 s com a janela fora da vista.
+      const keepAlive = new ConstantSourceNode(context, { offset: KEEP_ALIVE_LEVEL });
+      keepAlive.connect(context.destination);
+      keepAlive.start();
       node.port.onmessage = ({ data }: MessageEvent<WorkletMessage>) => this.onWorklet(data);
       this.context = context;
       this.node = node;

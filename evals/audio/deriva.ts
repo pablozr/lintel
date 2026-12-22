@@ -108,10 +108,10 @@ async function gravar(amb: Ambiente, segundos: number) {
     const fim = new Promise<number>((r) => app.on('exit', (code) => r(code ?? 1)));
     let saiu = false;
     void fim.then(() => (saiu = true));
-    const limite = setTimeout(() => app.kill(), (segundos + 120) * 1000);
+    const limite = setTimeout(() => app.kill(), (segundos + 240) * 1000);
     try {
       let inicio = 0;
-      for (let i = 0; i < 600 && !inicio && !saiu; i++) {
+      for (let i = 0; i < 1800 && !inicio && !saiu; i++) {
         const sistema = achado(projetos, 'sistema.wav');
         if (sistema && statSync(sistema).size > 44) inicio = Date.now();
         else await espera(100);
@@ -140,7 +140,8 @@ async function gravar(amb: Ambiente, segundos: number) {
     const ler = (nome: string) => lerWav(readFileSync(achado(projetos, nome)!));
     const mic = ler('mic.wav');
     const sistema = ler('sistema.wav');
-    const janela = 60 * TAXA;
+    // Com a janela oculta os timers do renderer atrasam, e a gravação pode passar do pedido.
+    const janela = 120 * TAXA;
     const meio = Math.floor(sistema.length / 2);
     const captura = JSON.parse(readFileSync(achado(projetos, 'captura.json')!, 'utf8')) as { pedacos: { sample: number; perfNow: number }[] };
     return {

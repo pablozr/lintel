@@ -18,13 +18,15 @@ registerSchemes();
 
 if (smoke) {
   // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
-  // O passo deriva mede o relógio do microfone de verdade contra o do áudio do sistema.
-  if (process.env['LINTEL_SMOKE_STEP'] !== 'deriva') app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
-  // Com a janela atrás de outra, o Chromium para de pintar e a captura repete o quadro antigo.
-  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-  app.commandLine.appendSwitch('disable-renderer-backgrounding');
-  app.commandLine.appendSwitch('disable-background-timer-throttling');
+  // O passo deriva mede a gravação como ela é: microfone de verdade e janela em segundo plano sem proteção.
+  if (process.env['LINTEL_SMOKE_STEP'] !== 'deriva') {
+    app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+    // Com a janela atrás de outra, o Chromium para de pintar e a captura repete o quadro antigo.
+    app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+    app.commandLine.appendSwitch('disable-renderer-backgrounding');
+    app.commandLine.appendSwitch('disable-background-timer-throttling');
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {

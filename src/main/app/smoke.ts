@@ -48,8 +48,8 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
  *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
- * - deriva: grava LINTEL_SMOKE_SECONDS segundos pela tela com o microfone e o áudio do sistema de
- *   verdade, para o `npm run bench:audio -- deriva` comparar os relógios das duas trilhas.
+ * - deriva: grava LINTEL_SMOKE_SECONDS segundos pela tela, com o microfone e o áudio do sistema de verdade
+ *   e a janela oculta depois de começar, para o `npm run bench:audio -- deriva` comparar os relógios das duas trilhas.
  * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
  */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -103,9 +103,13 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'deriva') {
         await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
         const seconds = Number(process.env['LINTEL_SMOKE_SECONDS']);
-        const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds, stop: true })})`);
+        const recording = js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds, stop: true })})`);
+        // Fora da vista, como numa reunião com o Teams na frente: é aí que a captura já perdeu áudio.
+        const hidden = js(`(${waitForInRenderer})('[data-testid="rec-timer"]').then(() => true)`).then(() => win.hide());
+        const [result] = await Promise.all([recording, hidden]);
         report['gravacao'] = result;
         checks['gravou'] = result.items === 1;
+        checks['oculta'] = !win.isVisible();
       } else if (step === 'aprovar') {
         await approveThroughUi(js, services, report, checks);
       } else if (step === 'provedores') {
@@ -740,7 +744,7 @@ const transcriptState = `async () => {
 }`;
 
 const waitForInRenderer = `
-  (selector, timeout = 10000) => new Promise((resolve, reject) => {
+  (selector, timeout = 60000) => new Promise((resolve, reject) => {
     const started = Date.now();
     const poll = () => {
       const el = document.querySelector(selector);
@@ -970,7 +974,7 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errorText = () => document.querySelector('[data-testid="rec-error"]')?.textContent.trim() ?? null;
   (await waitFor('[data-testid="new-recording"]')).click();
-  const start = await waitFor('[data-testid="rec-start"]:not([disabled])', 20000).catch(() => {
+  const start = await waitFor('[data-testid="rec-start"]:not([disabled])', 60000).catch(() => {
     throw new Error('preparação: ' + errorText());
   });
   start.click();
