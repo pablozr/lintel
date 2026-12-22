@@ -2,8 +2,8 @@ import { SAMPLE_RATE } from '../../../../shared/contracts';
 import { FRAME_MS, frameLevels, SILENCE_DB } from './echo';
 import { WAV_HEADER_BYTES, wavHeader } from './wav';
 
-/** Uma resposta parcial leva até 1 MiB (32 s de áudio): o player pede o resto quando precisa. */
-export const MAX_RANGE_BYTES = 1 << 20;
+/** O áudio é lido e misturado de 1 MiB (32 s) em 1 MiB, para uma reunião longa não ocupar a memória. */
+export const PIECE_BYTES = 1 << 20;
 
 /** Bytes do WAV servido, com `end` incluído, como no cabeçalho HTTP. */
 export interface ByteRange {
@@ -30,7 +30,12 @@ export function byteRange(header: string | null, total: number): ByteRange | nul
     end = match[2] === '' ? total - 1 : Math.min(Number(match[2]), total - 1);
   }
   if (start >= total || end < start) return null;
-  return { start, end: Math.min(end, start + MAX_RANGE_BYTES - 1) };
+  return { start, end };
+}
+
+/** O intervalo dividido em pedaços de até `size` bytes, em ordem. */
+export function* splitRange(range: ByteRange, size = PIECE_BYTES): Generator<ByteRange> {
+  for (let start = range.start; start <= range.end; start += size) yield { start, end: Math.min(range.end, start + size - 1) };
 }
 
 /** As amostras que cobrem o pedaço, contadas do início do áudio. */
@@ -133,7 +138,7 @@ export function waveformHeights(peaks: Float32Array): number[] {
  * Os bytes do pedaço de um WAV de `dataBytes` de áudio: o cabeçalho, se o pedaço o pega, e o PCM
  * de `pcm`, que começa na amostra `from` (de `sampleSpan`).
  */
-export function wavSlice(range: ByteRange, dataBytes: number, pcm: Int16Array, from: number): Uint8Array {
+export function wavSlice(range: ByteRange, dataBytes: number, pcm: Int16Array, from: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(range.end - range.start + 1);
   const header = wavHeader(dataBytes);
   for (let i = range.start; i <= Math.min(range.end, WAV_HEADER_BYTES - 1); i++) out[i - range.start] = header[i] ?? 0;

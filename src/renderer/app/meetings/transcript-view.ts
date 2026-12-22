@@ -24,6 +24,7 @@ import { Appearance } from '../core/appearance';
 import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { lineAt } from './line-at';
 import { MeetingNav } from './meeting-nav';
 import { clock } from './recorder';
 
@@ -911,17 +912,6 @@ function itemsOf(lines: readonly TranscriptLine[], notes: readonly MeetingNote[]
   }
   for (const note of pending) items.push({ kind: 'nota', note });
   return items;
-}
-
-/** A fala do trecho: a que contém o tempo, ou a última que começou antes dele. */
-function lineAt(lines: readonly TranscriptLine[], at: number): number | null {
-  let best: number | null = null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (at >= line.start && at < line.end) return i;
-    if (line.start <= at && (best === null || line.start > lines[best]!.start)) best = i;
-  }
-  return best ?? (lines.length ? 0 : null);
 }
 
 /** Junta as barras em `count` grupos, cada um com o pico do grupo: um estalo curto não some ao encolher. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPeaks, byteRange, DUCK_GAIN, duckGains, MAX_RANGE_BYTES, mixTracks, sampleSpan, wavSlice, waveformHeights } from './playback';
+import { addPeaks, byteRange, DUCK_GAIN, duckGains, mixTracks, sampleSpan, splitRange, wavSlice, waveformHeights } from './playback';
 import { wavHeader } from './wav';
 
 describe('pedaço pedido pelo player', () => {
@@ -9,10 +9,12 @@ describe('pedaço pedido pelo player', () => {
     expect(byteRange('bytes=900-', 1_000)).toEqual({ start: 900, end: 999 });
     expect(byteRange('bytes=-100', 1_000)).toEqual({ start: 900, end: 999 });
     expect(byteRange('bytes=900-5000', 1_000)).toEqual({ start: 900, end: 999 });
-    expect(byteRange('bytes=0-', 10 * MAX_RANGE_BYTES)).toEqual({ start: 0, end: MAX_RANGE_BYTES - 1 });
+    // Sem fim, vai até o último byte: o Chromium toma o tamanho da resposta como o do arquivo.
+    expect(byteRange('bytes=0-', 10_000_000)).toEqual({ start: 0, end: 9_999_999 });
     expect(byteRange('bytes=1000-', 1_000)).toBeNull();
     expect(byteRange('bytes=-', 1_000)).toBeNull();
     expect(byteRange('itens=0-1', 1_000)).toBeNull();
+    expect([...splitRange({ start: 5, end: 14 }, 4)]).toEqual([{ start: 5, end: 8 }, { start: 9, end: 12 }, { start: 13, end: 14 }]);
   });
 
   it('acha as amostras de um pedaço que começa no meio de uma', () => {

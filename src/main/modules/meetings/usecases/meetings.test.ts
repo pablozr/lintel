@@ -19,7 +19,7 @@ import { deleteVoice } from './delete-voice';
 import { listMeetings } from './list-meetings';
 import { listVoices } from './list-voices';
 import { nameSpeakers } from './name-speakers';
-import { readMeetingAudio } from './read-meeting-audio';
+import { readMeetingAudio, type MeetingAudio } from './read-meeting-audio';
 import { readMeetingWaveform } from './read-meeting-waveform';
 import { readTranscript } from './read-transcript';
 import { recoverRecordings } from './recover-recordings';
@@ -46,6 +46,13 @@ let echo: NoEchoCanceller;
 let diarizer: FakeDiarizer;
 let voices: MemoryVoiceStore;
 let machine: MachineInfo;
+
+/** O áudio servido, com os pedaços juntos. */
+async function joined(audio: MeetingAudio): Promise<Uint8Array<ArrayBuffer>> {
+  const pieces: Uint8Array[] = [];
+  for await (const piece of audio.pieces) pieces.push(piece);
+  return new Uint8Array(Buffer.concat(pieces));
+}
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
@@ -401,11 +408,12 @@ describe('passada final', () => {
     // Cada trilha tem 257 em toda amostra (bytes 0x01): a mistura dá 514.
     const whole = await readMeetingAudio(deps, 'p', id, null);
     expect(whole.total).toBe(44 + 96_000);
-    expect(whole.bytes.byteLength).toBe(whole.total);
-    expect(headerDataBytes(whole.bytes.subarray(0, 44))).toBe(96_000);
+    const bytes = await joined(whole);
+    expect(bytes.byteLength).toBe(whole.total);
+    expect(headerDataBytes(bytes.subarray(0, 44))).toBe(96_000);
     const part = await readMeetingAudio(deps, 'p', id, 'bytes=64001-64004');
     expect(part.range).toEqual({ start: 64_001, end: 64_004 });
-    expect([...part.bytes]).toEqual([0x02, 0x02, 0x02, 0x02]);
+    expect([...(await joined(part))]).toEqual([0x02, 0x02, 0x02, 0x02]);
     expect((await readMeetingAudio(deps, 'p', id, 'bytes=96044-')).range).toBeNull();
     await expect(readMeetingAudio(deps, 'p', '../fora', null)).rejects.toThrow('Reunião inválida');
     expect(await readMeetingWaveform(deps, 'p', id)).toHaveLength(120);
@@ -421,10 +429,10 @@ describe('passada final', () => {
       await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: part(mic), sistema: part(sys) });
     }
     await stopRecording(deps, { meetingId: meeting.id, notes: [] });
-    const whole = (await readMeetingAudio(deps, 'p', meeting.id, null)).bytes;
+    const whole = await joined(await readMeetingAudio(deps, 'p', meeting.id, null));
     for (const [start, end] of [[44 + 61_111, 44 + 81_234], [44 + 1, 44 + 999], [100_000, 128_043]] as const) {
       const part = await readMeetingAudio(deps, 'p', meeting.id, `bytes=${start}-${end}`);
-      expect(Buffer.from(part.bytes).equals(Buffer.from(whole.subarray(start, end + 1)))).toBe(true);
+      expect(Buffer.from(await joined(part)).equals(Buffer.from(whole.subarray(start, end + 1)))).toBe(true);
     }
     // Só a chamada fala no fim: o chiado do microfone abaixa e a mistura fica quase igual à chamada.
     const mixed = new Int16Array(whole.slice(44).buffer);
