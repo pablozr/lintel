@@ -23,8 +23,9 @@ const REQUESTS: Record<AnyEvalStage, string> = {
   ata: 'Gere a ata da última reunião',
   requisitos: 'Gere os requisitos a partir da ata',
   arquitetura: 'Proponha a arquitetura a partir dos requisitos',
+  roadmap: 'Escreva as ADRs e o roadmap',
 };
-const SKILLS: Record<AnyEvalStage, string> = { ata: 'ata', requisitos: 'requisitos', arquitetura: 'arquiteto' };
+const SKILLS: Record<AnyEvalStage, string> = { ata: 'ata', requisitos: 'requisitos', arquitetura: 'arquiteto', roadmap: 'adr' };
 
 /** Reunião sem `reuniao` no `meta.yaml` do caso ganha este id. */
 const DEFAULT_MEETING = '2026-01-05-1000';

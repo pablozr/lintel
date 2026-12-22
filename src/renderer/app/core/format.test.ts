@@ -65,6 +65,9 @@ describe('documentLabel', () => {
   it('nomeia os outros pelo nome do arquivo', () => {
     expect(documentLabel('requisitos.md', NOW)).toBe('Requisitos');
     expect(documentLabel('regras-de-negocio.md', NOW)).toBe('Regras de negocio');
-    expect(documentLabel('adr/0001-banco.md', NOW)).toBe('0001 banco · adr');
+    expect(documentLabel('adr/0001-banco-unico.md', NOW)).toBe('ADR 0001: banco unico');
+    expect(documentLabel('adr/README.md', NOW)).toBe('Índice das ADRs');
+    expect(documentLabel('fase-2-avisos-por-e-mail.md', NOW)).toBe('Fase 2: avisos por e mail');
+    expect(documentLabel('AGENTS.md', NOW)).toBe('AGENTS.md');
   });
 });

@@ -1,19 +1,21 @@
 /**
  * Markdown dos artefatos em blocos tipados, para o template montar sem `innerHTML`: o texto vem de
  * agentes e nunca vira HTML. Cobre o que as etapas escrevem: títulos, parágrafos, listas, código,
- * citação, régua, `código`, negrito e itálico em linha. O resto sai como texto. `==texto==` marca o
+ * citação, régua, tarefas (`- [ ]`), `código`, links, negrito e itálico em linha. O resto sai como texto. `==texto==` marca o
  * que veio das notas do usuário (a ata cita as notas assim), para a tela mostrar em outra cor.
  */
 
 export interface Inline {
-  kind: 'text' | 'code' | 'strong' | 'em' | 'mark';
+  kind: 'text' | 'code' | 'strong' | 'em' | 'mark' | 'link';
   text: string;
+  /** O destino, só em `link`. Quem mostra decide se ele abre: o texto vem de agentes. */
+  href?: string;
 }
 
 export type Block =
   | { kind: 'heading'; level: number; inline: Inline[] }
   | { kind: 'paragraph'; inline: Inline[] }
-  | { kind: 'list'; ordered: boolean; items: Inline[][] }
+  | { kind: 'list'; ordered: boolean; items: Inline[][]; /** Numa lista com tarefas: feita, por fazer ou null no item comum. */ checked?: (boolean | null)[] }
   | { kind: 'code'; text: string }
   | { kind: 'quote'; inline: Inline[] }
   | { kind: 'rule' };
@@ -21,6 +23,7 @@ export type Block =
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const TASK = /^\[([ xX])\]\s+/;
 const FENCE = /^\s*(```|~~~)/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
@@ -75,12 +78,18 @@ export function parseMarkdown(source: string): Block[] {
         else break;
         i++;
       }
-      blocks.push({ kind: 'list', ordered, items: items.map(parseInline) });
+      const checked = items.map((item) => {
+        const box = TASK.exec(item)?.[1];
+        return box === undefined ? null : box !== ' ';
+      });
+      const inline = items.map((item) => parseInline(item.replace(TASK, '')));
+      blocks.push({ kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }) });
       continue;
     }
     const body: string[] = [];
-    while (i < lines.length && at(i).trim() && !isBlockStart(at(i))) body.push(at(i++).trim());
-    blocks.push({ kind: 'paragraph', inline: parseInline(body.join(' ')) });
+    // Dois espaços no fim da linha são uma quebra dentro do parágrafo.
+    while (i < lines.length && at(i).trim() && !isBlockStart(at(i))) body.push(at(i).trim() + (/ {2}$/.test(at(i++)) ? '\n' : ' '));
+    blocks.push({ kind: 'paragraph', inline: parseInline(body.join('').trimEnd()) });
   }
   return blocks;
 }
@@ -89,15 +98,16 @@ function isBlockStart(line: string): boolean {
   return [HEADING, BULLET, NUMBERED, FENCE, RULE, QUOTE].some((re) => re.test(line));
 }
 
-const INLINE = /`([^`]+)`|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
+const INLINE = /`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
 
 export function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
     if (match.index > last) parts.push({ kind: 'text', text: text.slice(last, match.index) });
-    const [, code, mark, strong, strongU, em, emU] = match;
+    const [, code, link, href, mark, strong, strongU, em, emU] = match;
     if (code !== undefined) parts.push({ kind: 'code', text: code });
+    else if (link !== undefined) parts.push({ kind: 'link', text: link, href });
     else if (mark !== undefined) parts.push({ kind: 'mark', text: mark });
     else if ((strong ?? strongU) !== undefined) parts.push({ kind: 'strong', text: strong ?? strongU ?? '' });
     else parts.push({ kind: 'em', text: em ?? emU ?? '' });

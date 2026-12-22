@@ -1,0 +1,426 @@
+projeto: Eval
+modo: completo
+resumo: >-
+  App Android em que o vendedor registra pedidos sem internet e que os envia sozinho.
+  Uma API confere as regras, o supervisor aprova descontos por uma página web e os pedidos liberados entram no ERP.
+regras:
+  - O app guarda dados só em arquivos JSON. Antes de incluir uma biblioteca no app, confira se ela não usa SQLite por dentro.
+  - O pedido só sai da pasta de pendentes do aparelho depois da confirmação do servidor.
+  - O conteúdo de um pedido não muda depois que ele recebe o UUID.
+  - A API confere de novo toda regra que o app aplica. Os mesmos casos de teste rodam no app e no servidor.
+  - O valor da dívida do cliente nunca é copiado do ERP, gravado no nosso banco, enviado ao aparelho nem escrito em log.
+  - O app nunca chama o ERP. A API também não o chama dentro de uma requisição. Só o integrador fala com ele.
+  - Testes usam o ERP simulado ou o ambiente de homologação, nunca o ERP de produção.
+  - Senhas, chaves e credenciais do ERP ficam fora do repositório.
+fases:
+  - numero: 1
+    nome: Pedido sem internet que sobe sozinho
+    depende_de: []
+    adrs: ["0001", "0002", "0003"]
+    requisitos: [RF-01, RF-02, RNF-01, RNF-02]
+    objetivo: O vendedor registra um pedido sem internet, e o pedido aparece uma só vez no servidor quando a conexão volta.
+    entra:
+      - id: T-01
+        tarefa: Criar o programa do servidor ligado ao PostgreSQL, com a migração das tabelas de pedidos e de itens e uma chave única no UUID.
+        depende_de: []
+      - id: T-02
+        tarefa: Criar a rota que grava o pedido com INSERT ... ON CONFLICT DO NOTHING e só confirma após o commit. UUID repetido com o mesmo conteúdo recebe sucesso; com conteúdo diferente, recebe erro.
+        depende_de: [T-01]
+      - id: T-03
+        tarefa: Criar o app Android nativo com a tela de pedido (cliente, produtos e quantidades), usando clientes, produtos e preços de exemplo.
+        depende_de: []
+      - id: T-04
+        tarefa: Criar no app a gravação de um arquivo JSON por pedido com AtomicFile, na pasta interna fora do backup, com trava de acesso simultâneo e releitura após gravar.
+        depende_de: []
+      - id: T-05
+        tarefa: Ligar o botão de concluir à gravação. O app cria o UUID, grava e só mostra "pedido gravado" se a releitura der certo; se falhar, mostra erro e mantém o pedido na tela.
+        depende_de: [T-03, T-04]
+      - id: T-06
+        tarefa: Criar a rotina que envia os pedidos pendentes e tira cada um da pasta de pendentes só após a confirmação do servidor.
+        depende_de: [T-02, T-04]
+      - id: T-07
+        tarefa: Disparar a rotina de envio pelo JobScheduler, com exigência de rede, retorno após reiniciar o aparelho e espera crescente, e também ao abrir o app.
+        depende_de: [T-05, T-06]
+      - id: T-08
+        tarefa: Escrever o teste que simula 22 aparelhos enviando pedidos ao mesmo tempo, com parte dos envios repetida.
+        depende_de: [T-02]
+    fica_fora:
+      - Envio do pedido ao ERP, que é a fase 2.
+      - Login e clientes reais, que são a fase 3.
+      - Preço por região, desconto e pedido mínimo, que são a fase 4.
+      - Hospedagem na nuvem. O RF-02 pela internet e o RNF-02 no ambiente hospedado são provados na fase 8.
+    entregaveis:
+      - O app instalado no modelo de aparelho da empresa, enviando pedidos a um servidor numa máquina de desenvolvimento.
+      - O teste de 22 envios simultâneos, que roda por comando.
+    pronto_quando:
+      - criterio: Um pedido concluído sem internet continua gravado depois de fechar e abrir o app.
+        verificar: No aparelho da empresa, ligar o modo avião, concluir um pedido, encerrar o app, abrir de novo e ver o pedido entre os pendentes.
+      - criterio: Três pedidos gravados sem internet sobem sem o vendedor apertar botão.
+        verificar: Concluir 3 pedidos em modo avião, sair do app, religar a rede e, sem abrir o app, esperar a tarefa rodar. Os 3 UUIDs aparecem na tabela de pedidos.
+      - criterio: O envio volta depois de reiniciar o aparelho.
+        verificar: Concluir um pedido em modo avião, reiniciar o aparelho, desbloquear, religar a rede e, sem abrir o app, ver o pedido no banco.
+      - criterio: Uma resposta perdida não causa perda nem repetição.
+        verificar: Teste automático que grava o pedido, descarta a resposta e reenvia. O banco tem uma linha, e o app tira o pedido dos pendentes.
+      - criterio: Um UUID repetido com conteúdo diferente é recusado.
+        verificar: Teste automático que envia o mesmo UUID com outra quantidade, recebe erro e confere que o pedido gravado não mudou.
+      - criterio: Com 22 envios simultâneos, todos os pedidos são recebidos uma só vez.
+        verificar: Rodar o teste da T-08 e comparar os UUIDs enviados com os do banco. As duas listas são iguais, sem repetição.
+    notas:
+      - É preciso ter em mãos um aparelho do modelo que a empresa fornece. A reunião não disse qual é o modelo nem a versão do Android.
+      - Nenhum requisito define a linguagem do servidor. A equipe escolhe a que já conhece antes da T-01.
+      - A API ainda não tem login. Use só dados de exemplo e rede de desenvolvimento.
+      - Para a tarefa voltar após reiniciar, o app precisa da permissão RECEIVE_BOOT_COMPLETED.
+      - Agendar de novo com o mesmo número de tarefa interrompe a que está rodando. Trate um pedido concluído no meio de um envio.
+      - O Android pode adiar a tarefa para poupar bateria. Uma demora no teste não é, sozinha, um defeito.
+      - "Em aberto: a arquitetura não diz o que o app faz quando a API responde erro a um pedido. Até haver decisão, o pedido continua nos pendentes, não é apagado e não impede o envio dos outros."
+      - A quantidade de pedidos por vendedor não foi informada (PA-06). O teste da T-08 deve aceitar essa quantidade como parâmetro.
+
+  - numero: 2
+    nome: Pedido dentro do ERP
+    depende_de: [1]
+    adrs: ["0003", "0005"]
+    requisitos: [RF-08]
+    objetivo: O pedido enviado pelo app aparece no ERP de homologação como "pendente de faturamento", sem digitação.
+    entra:
+      - id: T-09
+        tarefa: Conferir na documentação e na homologação se a API do ERP aceita referência externa, permite consultar por ela e expõe clientes, carteiras, preços, estoque, vencimentos e pedidos anteriores. Registrar o resultado de cada item no repositório.
+        depende_de: []
+      - id: T-10
+        tarefa: Criar a tabela de saída e gravar nela uma linha na mesma transação em que o pedido é liberado.
+        depende_de: []
+      - id: T-11
+        tarefa: Criar o cliente da API do ERP, que grava o pedido com o status "pendente de faturamento" e o UUID como referência, e que consulta por essa referência.
+        depende_de: [T-09]
+      - id: T-12
+        tarefa: Criar um ERP simulado para os testes, que sabe demorar, cair e perder a resposta depois de gravar.
+        depende_de: [T-09]
+      - id: T-13
+        tarefa: Criar o integrador em segundo plano, no mesmo programa da API, que lê a tabela de saída com FOR UPDATE SKIP LOCKED, com limite configurável de envios simultâneos.
+        depende_de: [T-10, T-11]
+      - id: T-14
+        tarefa: Tratar as falhas no integrador. Falha certa é tentada de novo. Resposta perdida leva a uma consulta pela referência antes de repetir. Se a consulta não for possível, o pedido fica marcado para conferência humana.
+        depende_de: [T-12, T-13]
+    fica_fora:
+      - Pedido com desconto acima de 7%, que só chega ao ERP depois da aprovação, na fase 5.
+      - Cópia dos dados do ERP para o nosso banco, que começa na fase 3.
+      - Tela para a conferência humana. Nesta fase o pedido fica marcado no banco.
+      - ERP de produção, que entra na fase 8.
+    entregaveis:
+      - Um pedido feito no app e visível no ERP de homologação.
+      - O resultado da conferência da API do ERP, item por item.
+    pronto_quando:
+      - criterio: Um pedido enviado pelo app aparece no ERP de homologação como "pendente de faturamento".
+        verificar: Concluir um pedido no app, esperar o integrador e abrir o pedido no ERP de homologação. Cliente, itens, quantidades e status conferem.
+      - criterio: Com o ERP fora do ar, os pedidos continuam sendo recebidos e entram no ERP quando ele volta.
+        verificar: Teste automático que derruba o ERP simulado, envia pedidos, recebe a confirmação da API, religa o simulado e encontra todos os pedidos nele.
+      - criterio: Uma resposta perdida do ERP não cria um segundo pedido.
+        verificar: Teste automático em que o ERP simulado grava e não responde. Depois das novas tentativas, há um só pedido com aquele UUID.
+      - criterio: Um envio duvidoso sem consulta possível não é repetido.
+        verificar: Teste automático com a consulta desligada no ERP simulado. O pedido fica marcado para conferência humana, e o simulado recebe um só envio.
+    notas:
+      - Depende da documentação da API e do acesso à homologação, que o Diego ficou de enviar. Sem eles, dá para fazer a T-10.
+      - Se a T-09 mostrar que falta algum item na API do ERP, pare e avise. A ADR 0005 supõe que todos existem, e as fases 3, 4, 6 e 7 dependem dos dados copiados.
+      - Os dados de exemplo do app precisam usar códigos de cliente e de produto que existam na homologação.
+      - Nesta fase todo pedido recebido é liberado na hora, porque o app ainda não tem desconto. Deixe a liberação num ponto só do código, porque as fases 4, 5 e 6 a condicionam.
+      - "Em aberto: se o pedido com até 7% de desconto entra direto no ERP (PA-05). A arquitetura supôs que sim."
+      - "Em aberto: em quanto tempo o pedido precisa estar no ERP (PA-06)."
+      - Pergunte já ao Diego se a API do ERP de produção é acessível pela internet. A resposta decide a ADR 0008, usada na fase 8.
+
+  - numero: 3
+    nome: Login e carteira do vendedor
+    depende_de: [1, 2]
+    adrs: ["0001", "0004", "0005", "0006"]
+    requisitos: [RF-09, RN-08]
+    objetivo: O vendedor entra com o próprio usuário e vê só os clientes da sua carteira, vindos do ERP, também sem internet.
+    entra:
+      - id: T-15
+        tarefa: Criar as tabelas de usuários e de sessões, com senha guardada em Argon2id e o vínculo entre o usuário e o vendedor do ERP.
+        depende_de: []
+      - id: T-16
+        tarefa: Criar comandos de administração para cadastrar usuário, trocar senha, bloquear usuário e cancelar a sessão de um aparelho.
+        depende_de: [T-15]
+      - id: T-17
+        tarefa: Criar as rotas de entrar e sair e exigir sessão válida em todas as outras rotas, inclusive a que recebe pedidos.
+        depende_de: [T-15]
+      - id: T-18
+        tarefa: Copiar do ERP os clientes, com a região, e as carteiras, em intervalo configurável, guardando a data e a hora da cópia.
+        depende_de: []
+      - id: T-19
+        tarefa: Criar a rota que entrega ao app só os clientes da carteira de quem está na sessão, com a data e a hora da cópia. A rota de pedidos passa a recusar cliente de outra carteira.
+        depende_de: [T-17, T-18]
+      - id: T-20
+        tarefa: Criar a tela de login no app, com o código da sessão cifrado por uma chave do Keystore, abertura offline após o primeiro login e novo login quando a sessão vence, sem perder os pendentes.
+        depende_de: [T-17]
+      - id: T-21
+        tarefa: Baixar a carteira na rotina de sincronização, trocar inteiro o arquivo de dados e usá-lo na lista e na busca de clientes, no lugar dos clientes de exemplo.
+        depende_de: [T-19, T-20]
+    fica_fora:
+      - Login do supervisor na página web, que é a fase 5 e usa as mesmas tabelas.
+      - Produtos e preços do ERP, que são a fase 4. Até lá, o app usa os de exemplo.
+      - Aviso de cliente bloqueado, que é a fase 6.
+      - Tela para administrar usuários. Nenhum requisito pede; os comandos da T-16 atendem.
+    entregaveis:
+      - O app com login e a carteira real da homologação.
+      - Os comandos de administração de usuários e sessões.
+    pronto_quando:
+      - criterio: Nenhum cliente ou pedido aparece antes do login.
+        verificar: Instalar o app num aparelho sem usuário e abrir. Só a tela de login aparece. Chamar cada rota sem sessão e receber recusa.
+      - criterio: O vendedor B não vê nem usa um cliente da carteira do vendedor A.
+        verificar: Teste automático que lista clientes com a sessão de B, não encontra o cliente de A e tem recusado um pedido de B para ele. No app, a busca de B pelo nome não traz resultado.
+      - criterio: Depois do primeiro login, o app abre sem internet com a carteira do usuário.
+        verificar: Entrar, sincronizar, ligar o modo avião, encerrar e abrir o app. A lista de clientes aparece.
+      - criterio: Uma sessão cancelada perde o acesso ao servidor, e os pedidos pendentes não se perdem.
+        verificar: Concluir um pedido em modo avião, cancelar a sessão pelo comando e religar a rede. O app pede login; após entrar de novo, o pedido sobe.
+    notas:
+      - "A ADR 0006 está como proposta: falta o cliente confirmar o login individual (PA-07). Obtenha a resposta antes da T-15."
+      - "Em aberto: a duração da sessão do vendedor. Deixe configurável e defina antes da fase 8. Ela precisa cobrir horas sem sinal."
+      - "Em aberto: o intervalo da cópia dos dados do ERP. Deixe configurável."
+      - "Em aberto: o que o vendedor precisa consultar sem internet (PA-11). A arquitetura supôs carteira, preços e últimos pedidos."
+      - "Em aberto: o que fazer com um pedido se o cliente trocar de carteira antes do envio. A arquitetura não trata o caso; o pedido fica nos pendentes, como qualquer pedido recusado."
+      - A hora entregue ao app é a da cópia feita do ERP, não a do download. A fase 7 mostra essa hora ao vendedor.
+      - Cancelar a sessão não apaga os dados de um aparelho que continua offline.
+
+  - numero: 4
+    nome: Preço por região, desconto e pedido mínimo
+    depende_de: [3]
+    adrs: ["0001", "0004", "0005"]
+    requisitos: [RF-03, RN-01, RN-02, RN-03, RN-05]
+    objetivo: O vendedor vende pelo preço da região do cliente e dá desconto, e só o pedido dentro da regra segue para o ERP.
+    entra:
+      - id: T-22
+        tarefa: Copiar do ERP os produtos e as tabelas de preço de Serra, Litoral e Capital, guardando cada versão anterior da tabela.
+        depende_de: []
+      - id: T-23
+        tarefa: Escrever os casos de teste de preço, desconto e mínimo num arquivo único, lido pelos testes do app e do servidor, com os limites de 7%, 7,01%, R$ 299,99 e R$ 300,00.
+        depende_de: []
+      - id: T-24
+        tarefa: Baixar produtos e preços na sincronização e usar no pedido o preço da região do cliente, gravando no pedido a versão da tabela.
+        depende_de: [T-22]
+      - id: T-25
+        tarefa: Permitir desconto no pedido, mostrar o percentual sobre o total e avisar quando ele passar de 7% e precisar de aprovação.
+        depende_de: [T-23, T-24]
+      - id: T-26
+        tarefa: Impedir no app a conclusão de pedido abaixo de R$ 300, contados depois do desconto.
+        depende_de: [T-25]
+      - id: T-27
+        tarefa: Refazer na API o cálculo do pedido com a versão da tabela usada nele. Com até 7% no total, liberar; acima de 7%, deixar aguardando aprovação; fora da regra de preço ou de mínimo, reter com o motivo gravado.
+        depende_de: [T-22, T-23]
+    fica_fora:
+      - Aprovar ou recusar o pedido parado, que é a fase 5. Aqui o RF-03 vai até deixar o pedido parado.
+      - Bloqueio de cliente, que é a fase 6.
+      - Estoque dos produtos, que é a fase 7.
+    entregaveis:
+      - O app com preços reais da homologação, desconto e mínimo.
+      - O arquivo de casos de teste usado pelo app e pelo servidor.
+    pronto_quando:
+      - criterio: Um mesmo produto aparece com o preço da região de cada cliente.
+        verificar: Escolher um produto com três preços e montar um pedido para um cliente de cada região. Os preços batem com as três tabelas do ERP.
+      - criterio: Pedido com exatos 7% de desconto segue para o ERP, e com 7,01% fica parado.
+        verificar: Teste automático que envia os dois pedidos. Só o primeiro ganha linha na tabela de saída; o segundo fica aguardando aprovação.
+      - criterio: O desconto é medido pelo total do pedido.
+        verificar: Caso de teste de um pedido de R$ 1.000 com R$ 50 de desconto num item de R$ 100. O resultado é 5%, sem aprovação, no app e no servidor.
+      - criterio: Pedido de R$ 299,99 não pode ser concluído, e de R$ 300,00 pode.
+        verificar: Rodar os casos de teste no app e tentar concluir os dois pedidos na tela.
+      - criterio: Um pedido feito com a tabela antiga é conferido por ela.
+        verificar: Teste automático que cria a versão 1, troca pela versão 2 e envia um pedido feito com a versão 1. A API o aceita com o preço da versão 1.
+      - criterio: Um pedido alterado fora do app não chega ao ERP.
+        verificar: Teste automático que envia à API um pedido com preço diferente da tabela e outro de R$ 299,99. Os dois ficam retidos, sem linha na tabela de saída.
+    notas:
+      - Calcule dinheiro sem ponto flutuante e compare o desconto com 7% sem arredondar o percentual. Arredondar faria um pedido de 7,004% passar.
+      - "Em aberto: se o mínimo de R$ 300 vale antes ou depois do desconto (PA-04). A arquitetura supôs depois. Deixe essa regra num ponto só do código em cada lado."
+      - A ADR 0004 não diz qual destino recebe o pedido fora da regra de preço ou de mínimo. Este roadmap usou "retido", um dos três que ela prevê. Confirme com quem fez a arquitetura.
+      - "Em aberto: quem libera ou descarta um pedido retido, e por qual tela."
+
+  - numero: 5
+    nome: Aprovação do supervisor pelo celular
+    depende_de: [4]
+    adrs: ["0003", "0005", "0006", "0007"]
+    requisitos: [RF-03, RF-04, RF-08, RF-09, RF-10, RN-04]
+    objetivo: O supervisor abre uma página no celular, aprova ou recusa os pedidos da sua região, e o aprovado entra no ERP.
+    entra:
+      - id: T-28
+        tarefa: Criar a tabela que liga cada região ao seu aprovador e um comando para alterá-la sem nova versão do sistema.
+        depende_de: []
+      - id: T-29
+        tarefa: Criar as rotas que listam os pedidos parados da região do aprovador e que aprovam ou recusam, conferindo se a pessoa é a aprovadora da região do pedido.
+        depende_de: [T-28]
+      - id: T-30
+        tarefa: Gravar quem decidiu, quando e qual foi a decisão. A aprovação libera o pedido e grava a linha na tabela de saída, na mesma transação.
+        depende_de: [T-29]
+      - id: T-31
+        tarefa: Criar o login do supervisor na página web, com as mesmas tabelas de usuários e de sessões do app.
+        depende_de: []
+      - id: T-32
+        tarefa: Montar a página adaptada ao celular, com a lista de pedidos parados, os itens, o total, o desconto e os botões de aprovar e recusar.
+        depende_de: [T-29, T-31]
+      - id: T-33
+        tarefa: Mostrar um número curto do pedido no app e na página, para as pessoas citarem o pedido por telefone.
+        depende_de: [T-32]
+    fica_fora:
+      - Aviso automático ao supervisor. A ADR 0007 deixa isso fora da primeira versão.
+      - Correção do pedido recusado. A recusa encerra o pedido.
+      - Liberação de pedido retido, que não é o mesmo que pedido parado por desconto.
+    entregaveis:
+      - A página de aprovação aberta no navegador de um celular.
+      - O pedido com desconto acima de 7% visível no ERP de homologação depois de aprovado.
+    pronto_quando:
+      - criterio: O supervisor aprova pelo celular, e o pedido entra no ERP.
+        verificar: Enviar do app um pedido da Serra com 8% de desconto, aprovar no celular com o usuário da Serra e ver o pedido no ERP de homologação como "pendente de faturamento".
+      - criterio: O supervisor da Capital não vê nem decide um pedido da Serra.
+        verificar: Teste automático com a sessão da Capital. O pedido não vem na lista, e a chamada direta de aprovar é recusada.
+      - criterio: Um pedido recusado não entra no ERP.
+        verificar: Teste automático que recusa um pedido e confere que não há linha na tabela de saída e que ele não pode mais ser aprovado.
+      - criterio: Duas decisões seguidas sobre o mesmo pedido não o enviam duas vezes.
+        verificar: Teste automático com duas aprovações simultâneas. Há uma só linha na tabela de saída.
+      - criterio: Trocar o aprovador do Litoral não exige nova versão.
+        verificar: Mudar o aprovador pelo comando e recarregar a página. O novo aprovador vê os pedidos do Litoral, e o anterior não.
+      - criterio: A página não mostra pedido antes do login.
+        verificar: Abrir o endereço da página sem sessão. Só a tela de login aparece.
+    notas:
+      - A ADR 0006 está como proposta. O login do supervisor também depende da PA-07.
+      - "Em aberto: quem aprova no Litoral (PA-02). O aprovador provisório é o Cláudio, do comercial."
+      - "Em aberto: se o supervisor pode recusar e o que acontece com o pedido recusado (PA-08). A arquitetura supôs que a recusa encerra o pedido."
+      - "Em aberto: se o supervisor usa o Android da empresa (PA-10). Teste a página num Android e num iPhone."
+      - "Em aberto: como gerar o número curto. Peça a decisão antes da T-33. Ele serve só para leitura; a chave do pedido continua sendo o UUID."
+      - Nenhum requisito pede que o app avise o vendedor da aprovação ou da recusa. Pergunte ao cliente se isso faz falta.
+
+  - numero: 6
+    nome: Bloqueio por pendência financeira
+    depende_de: [4]
+    adrs: ["0001", "0004", "0005"]
+    requisitos: [RF-05, RF-11, RN-06, RN-07]
+    objetivo: O vendedor vê que o cliente está bloqueado, sem ver a dívida, e não consegue vender para ele, nem sem internet.
+    entra:
+      - id: T-34
+        tarefa: Copiar do ERP o vencimento dos títulos em aberto de cada cliente, sem ler o valor para o nosso banco nem para o log.
+        depende_de: []
+      - id: T-35
+        tarefa: Calcular no servidor o bloqueio do cliente com título vencido há mais de 15 dias, com casos de teste para 15 e 16 dias.
+        depende_de: [T-34]
+      - id: T-36
+        tarefa: Incluir nos dados do app só o campo "bloqueado", sim ou não, por cliente.
+        depende_de: [T-35]
+      - id: T-37
+        tarefa: Mostrar no cliente o aviso "bloqueado por pendência financeira" e impedir o pedido novo, com ou sem internet, pelos dados da última sincronização.
+        depende_de: [T-36]
+      - id: T-38
+        tarefa: Reter na API o pedido de cliente que está bloqueado quando o pedido chega, com o motivo gravado, sem mandar ao ERP nem descartar.
+        depende_de: [T-35]
+    fica_fora:
+      - Cheque devolvido e casos negociados, até a regra escrita chegar (PA-03).
+      - Tela para liberar ou descartar pedido retido, até a empresa decidir a PA-01.
+    entregaveis:
+      - O app com o aviso e o impedimento de venda para cliente bloqueado.
+      - Os pedidos retidos, com o motivo, no banco.
+    pronto_quando:
+      - criterio: Cliente com título vencido há 16 dias fica bloqueado, e há exatos 15 dias não fica.
+        verificar: Teste automático dos dois casos com a data de hoje fixada.
+      - criterio: Sem internet, o app não permite pedido para cliente bloqueado na última sincronização.
+        verificar: Sincronizar com um cliente bloqueado, ligar o modo avião e abrir o cliente. O aviso aparece, e não é possível iniciar o pedido.
+      - criterio: O valor da dívida não sai do ERP.
+        verificar: Teste automático que põe um valor reconhecível no título do ERP simulado e o procura no banco, na resposta da API e no log. Nada é encontrado.
+      - criterio: Pedido feito antes do bloqueio e enviado depois fica retido.
+        verificar: Concluir um pedido em modo avião, bloquear o cliente no ERP simulado, rodar a cópia e religar a rede. A API confirma o recebimento, e o pedido fica retido, sem linha na tabela de saída.
+    notas:
+      - "Em aberto: o que fazer com o pedido feito antes de o cliente ser bloqueado (PA-01). Cláudio quer aceitar e Patrícia quer recusar. Até a resposta, o pedido retido se acumula."
+      - "Em aberto: cheque devolvido e casos negociados (PA-03). A Patrícia ficou de enviar a regra. Deixe o cálculo do bloqueio num ponto só do servidor."
+      - "Em aberto: se o app pode decidir o bloqueio com dados desatualizados (PA-09). A arquitetura supôs que sim."
+      - Um pedido com desconto acima de 7% pode ser de cliente bloqueado. Retido vale primeiro, e ele não aparece para o supervisor. A arquitetura não trata essa combinação; confirme.
+      - Se a API do ERP só devolver o título com o valor junto, descarte o valor na leitura.
+
+  - numero: 7
+    nome: Últimos pedidos e estoque na hora da venda
+    depende_de: [4]
+    adrs: ["0001", "0002", "0005"]
+    requisitos: [RF-06, RF-07]
+    objetivo: Ao fazer um pedido, o vendedor vê os três últimos pedidos do cliente e o estoque, com a data e a hora dos dados.
+    entra:
+      - id: T-39
+        tarefa: Copiar do ERP os pedidos anteriores dos clientes, com produtos e quantidades.
+        depende_de: []
+      - id: T-40
+        tarefa: Copiar do ERP o estoque dos produtos, com a data e a hora da cópia.
+        depende_de: []
+      - id: T-41
+        tarefa: Incluir nos dados do app os três pedidos mais recentes de cada cliente da carteira, o estoque e a data e a hora da cópia do estoque.
+        depende_de: [T-39, T-40]
+      - id: T-42
+        tarefa: Mostrar os três últimos pedidos, com produtos e quantidades, quando o vendedor inicia um pedido.
+        depende_de: [T-41]
+      - id: T-43
+        tarefa: Mostrar o estoque de cada produto com a data e a hora da cópia, no formato "13/01 08:00".
+        depende_de: [T-41]
+    fica_fora:
+      - Estoque em tempo real. Sem internet não há como, e a reunião combinou mostrar a data e a hora.
+      - Reserva de estoque ou impedimento de venda sem estoque. Nenhum requisito pede.
+      - Repetir um pedido anterior com um toque. Nenhum requisito pede.
+    entregaveis:
+      - A tela de pedido com os três últimos pedidos e o estoque datado, também sem internet.
+    pronto_quando:
+      - criterio: Um cliente com 5 pedidos anteriores mostra os 3 mais recentes, e um com 1 mostra esse único.
+        verificar: Iniciar um pedido para cada um dos dois clientes e comparar datas, produtos e quantidades com o ERP de homologação.
+      - criterio: Sem internet, o estoque aparece com a data e a hora da última cópia.
+        verificar: Usar uma cópia do estoque de 13/01 às 08:00, sincronizar, ligar o modo avião e consultar o produto às 11:00. A tela mostra o estoque das 08:00 e "13/01 08:00".
+      - criterio: Um download interrompido não estraga os dados do aparelho.
+        verificar: Teste automático que corta a resposta no meio. O app continua com os dados e a hora da sincronização anterior.
+    notas:
+      - A hora na tela é a da cópia feita do ERP, como manda a ADR 0005, e não a hora em que o aparelho baixou os dados.
+      - Os dados do app são lidos inteiros na memória. Meça o tamanho com a maior carteira da homologação, porque a ADR 0001 só supõe que ela cabe.
+      - "Em aberto: se os últimos pedidos precisam aparecer sem internet (PA-11). A arquitetura supôs que sim."
+
+  - numero: 8
+    nome: Sistema no ar para os 22 vendedores
+    depende_de: [5, 6, 7]
+    adrs: ["0002", "0003", "0005", "0006", "0008"]
+    requisitos: [RF-02, RF-08, RNF-01, RNF-02]
+    objetivo: Os vendedores usam o app na rota, pela internet, e os pedidos entram no ERP da empresa.
+    entra:
+      - id: T-44
+        tarefa: Criar em São Paulo a máquina EC2 e o RDS for PostgreSQL em uma zona, com o banco fechado para a internet, backup automático e recuperação a um ponto no tempo.
+        depende_de: []
+      - id: T-45
+        tarefa: Publicar o programa da API e do integrador na máquina, com HTTPS e reinício automático.
+        depende_de: [T-44]
+      - id: T-46
+        tarefa: Ligar o integrador ao ERP, por VPN site a site se o ERP só for acessível pela rede interna.
+        depende_de: [T-45]
+      - id: T-47
+        tarefa: Criar alertas de queda do programa, de disco do banco e de pedido parado na fila do ERP.
+        depende_de: [T-45]
+      - id: T-48
+        tarefa: Restaurar o banco a um ponto no tempo num banco separado e escrever o passo a passo.
+        depende_de: [T-44]
+      - id: T-49
+        tarefa: Rodar o teste de 22 envios simultâneos contra o ambiente hospedado, com o ERP de homologação ou o simulado.
+        depende_de: [T-46]
+      - id: T-50
+        tarefa: Cadastrar os vendedores, os supervisores e os aprovadores de cada região e instalar o app nos aparelhos.
+        depende_de: [T-45]
+      - id: T-51
+        tarefa: Trocar a homologação pelo ERP de produção, depois do aval do Diego, e acompanhar o primeiro pedido real até o ERP.
+        depende_de: [T-47, T-48, T-49, T-50]
+    fica_fora:
+      - Banco em duas zonas (Multi-AZ). Nenhum requisito define disponibilidade.
+      - Loja online e troca do ERP, descartadas na reunião.
+    entregaveis:
+      - O sistema publicado, com o app nos aparelhos dos vendedores.
+      - O passo a passo de restauração do banco, já testado.
+    pronto_quando:
+      - criterio: Um pedido feito sem sinal sobe pela internet do celular e entra no ERP.
+        verificar: No aparelho da empresa, concluir um pedido em modo avião e religar só os dados móveis. O pedido aparece no ERP ligado ao ambiente como "pendente de faturamento".
+      - criterio: Com 22 envios simultâneos no ambiente hospedado, não há perda nem repetição.
+        verificar: Rodar o teste da T-49 e comparar os UUIDs enviados com os do banco e os do ERP usado no teste. As listas são iguais.
+      - criterio: O programa volta sozinho depois de uma queda.
+        verificar: Encerrar o processo e, em outro teste, reiniciar a máquina, com pedidos na fila. O programa volta sem ação manual, e a fila é retomada.
+      - criterio: O banco pode ser restaurado.
+        verificar: Seguir o passo a passo da T-48 e encontrar no banco restaurado um pedido gravado antes do ponto escolhido.
+      - criterio: Os alertas chegam a quem cuida do sistema.
+        verificar: Provocar no ambiente de teste a parada do programa, um pedido parado na fila e o limite do alerta de disco. Os três avisos chegam.
+    notas:
+      - "A ADR 0008 está como proposta: falta saber se a empresa aceita nuvem, com conta mensal, e se a API do ERP é acessível pela internet. Obtenha as respostas antes da T-44. Se o ERP só for acessível por dentro, a opção de servidor na empresa volta à mesa."
+      - A T-44 gera custo, que não foi estimado. Peça autorização a quem paga antes de criar os recursos.
+      - A ADR 0006 também está como proposta. A PA-07 precisa estar respondida antes da T-50.
+      - Antes da T-51, a empresa precisa responder à PA-01 e dizer quem cuida dos pedidos retidos e dos marcados para conferência humana. Sem isso, eles ficam parados sem responsável.
+      - "Em aberto: quem recebe os alertas e como o app é instalado e atualizado nos aparelhos."
+      - "Em aberto: o prazo para o pedido chegar ao ERP no pico das 18h (PA-06). Ele define o limite do alerta de pedido parado e do teste da T-49."
+      - Não use dados nem pedidos de teste no ERP de produção.

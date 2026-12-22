@@ -96,6 +96,9 @@ const REVIEW_ASKS: Record<StageId, string[]> = {
   roadmap: ['Confira a ordem e as dependências das fases', 'Detalhe a primeira fase'],
 };
 
+/** A skill com que a etapa começa, quando não tem o nome dela. As ADRs vêm antes e chamam o roadmap. */
+const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto', roadmap: 'adr' };
+
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
   selector: 'app-stage-chat',
@@ -455,7 +458,7 @@ export class StageChat {
   });
   /** A skill do composer: ao trocar de etapa, volta à da etapa, senão `eco`. */
   protected readonly skill = linkedSignal<string>(() => {
-    const main = this.stage() === 'arquitetura' ? 'arquiteto' : this.stage();
+    const main = MAIN_SKILL[this.stage()] ?? this.stage();
     return this.stageSkills().some((s) => s.name === main) ? main : 'eco';
   });
   protected readonly text = signal('');

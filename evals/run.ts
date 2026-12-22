@@ -24,6 +24,7 @@ import { JUDGE_FILES, judgeRequest, readVerdicts } from './lib/judge';
 import { createProject, PROJECT_ID, runStage, workflowDeps } from './lib/project';
 import { reportMarkdown, type CaseResult, type RunResult } from './lib/report';
 import { ataSourceProblems, requirementsCheck, scoreRun, summarize, type DocumentCheck } from './lib/score';
+import { runRoadmapEval } from './roadmap';
 
 export interface EvalOptions {
   /** A raiz do repositório: de lá vêm as skills do app e a do juiz. */
@@ -195,7 +196,7 @@ function listCases(dataset: string): string[] {
     .sort();
 }
 
-const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura> [opções]
+const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap> [opções]
   --agente <claude,codex,opencode>   quem gera o documento; vários, separados por vírgula (padrão: claude)
   --juiz <claude|codex|opencode>     quem julga (padrão: codex para o claude, claude para os outros)
   --vezes <n>                        execuções por caso (padrão: 3)
@@ -204,6 +205,7 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura> [opçõ
   --modelo-juiz <id>                 modelo do juiz (padrão: o do CLI)
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
   --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes
+  --arquitetura <pasta>              roadmap: a pasta de uma rodada do eval da arquitetura (obrigatória)
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
 
@@ -227,6 +229,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   const reports = flag('--saida') ?? join(root, 'evals', 'reports');
 
   const requirements = flag('--requisitos');
+  const architecture = flag('--arquitetura');
 
   if (stage === 'transcricao') {
     console.error('O eval de transcrição (WER, falante, DER) ainda não está no `npm run eval`: meça o Whisper com `npm run bench:pipeline`.');
@@ -234,7 +237,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   }
   const valid =
     !!stage &&
-    (stage === 'arquitetura' || (EVAL_STAGES as readonly string[]).includes(stage)) &&
+    (stage === 'arquitetura' || (stage === 'roadmap' && !!architecture) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
     evaluated.length > 0 &&
     evaluated.every((a) => providers.includes(a)) &&
     (!judgeFlag || providers.includes(judgeFlag)) &&
@@ -252,8 +255,8 @@ export async function main(argv: string[], root: string): Promise<number> {
     controller.abort('cancelar');
   });
   const agents: Record<ProviderId, AgentPort> = { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() };
-  // A arquitetura é conferida sem juiz.
-  const judges = stage === 'arquitetura' ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
+  // A arquitetura e o roadmap são conferidos sem juiz.
+  const judges = stage === 'arquitetura' || stage === 'roadmap' ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
   for (const id of new Set([...evaluated, ...judges])) {
     const login = await agents[id].checkLogin();
     if (!login.installed || !login.loggedIn) {
@@ -273,6 +276,28 @@ export async function main(argv: string[], root: string): Promise<number> {
         cases: listCases(dataset).filter((c) => !cases || cases.includes(c)),
         sealed: existsSync(join(dataset, SEALED_MARK)),
         requirements,
+        model,
+        date: new Date().toLocaleDateString('sv-SE'),
+        signal: controller.signal,
+      },
+      agents,
+    );
+    console.log(`Relatório em ${path}`);
+    return passed ? 0 : 2;
+  }
+
+  if (stage === 'roadmap' && architecture) {
+    // A rodada da arquitetura sobre a reserva não guarda as saídas, então não há de onde partir.
+    if (existsSync(join(dataset, SEALED_MARK))) throw new Error('O eval do roadmap não roda com a reserva: a arquitetura dela não fica salva.');
+    const { path, passed } = await runRoadmapEval(
+      {
+        root,
+        dataset,
+        reports,
+        agents: [...new Set(evaluated)],
+        vezes: Math.floor(vezes),
+        cases: listCases(dataset).filter((c) => !cases || cases.includes(c)),
+        architecture,
         model,
         date: new Date().toLocaleDateString('sv-SE'),
         signal: controller.signal,

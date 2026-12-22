@@ -38,14 +38,20 @@ export function escapeHtml(text: string): string {
 function inline(parts: Inline[]): string {
   return parts
     .map((part) => {
-      const text = escapeHtml(formalMeetingIds(part.text));
+      const text = escapeHtml(formalMeetingIds(part.text)).replace(/\n/g, '<br>');
       if (part.kind === 'code') return `<code>${text}</code>`;
       if (part.kind === 'strong') return `<strong>${text}</strong>`;
       if (part.kind === 'em') return `<em>${text}</em>`;
+      // No papel só o link de fora leva a algum lugar.
+      if (part.kind === 'link' && /^https?:\/\//i.test(part.href ?? '')) return `<a href="${escapeHtml(part.href ?? '')}">${text}</a>`;
       // As notas do usuário (`==`) só têm cor na tela; no papel são texto do documento.
       return text;
     })
     .join('');
+}
+
+function listItem(html: string, checked: boolean | null): string {
+  return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
 }
 
 function block(b: Block): string {
@@ -56,7 +62,7 @@ function block(b: Block): string {
       return `<p>${inline(b.inline)}</p>`;
     case 'list': {
       const tag = b.ordered ? 'ol' : 'ul';
-      return `<${tag}>${b.items.map((item) => `<li>${inline(item)}</li>`).join('')}</${tag}>`;
+      return `<${tag}>${b.items.map((item, i) => listItem(inline(item), b.checked?.[i] ?? null)).join('')}</${tag}>`;
     }
     case 'code':
       return `<pre>${escapeHtml(b.text)}</pre>`;
@@ -108,6 +114,9 @@ export function pdfHtml(input: PdfDocumentInput): string {
   p { margin: 0 0 2.5mm; }
   ul, ol { margin: 0 0 2.5mm; padding-left: 6mm; }
   li { margin: 0 0 1mm; }
+  li.tarefa { list-style: none; position: relative; }
+  .caixa { position: absolute; left: -5.5mm; top: .7mm; width: 3.4mm; height: 3.4mm; border: 1px solid #888; border-radius: .6mm; font-size: 7.5pt; line-height: 3mm; text-align: center; }
+  a { color: #155247; }
   blockquote { margin: 1mm 0 3mm; padding: 1.5mm 4mm; border-left: 2px solid #bbb; color: #444; font-style: italic; page-break-inside: avoid; }
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }

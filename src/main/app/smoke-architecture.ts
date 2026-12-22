@@ -4,7 +4,7 @@ import { app, nativeTheme, type BrowserWindow } from 'electron';
 import { GitRepo } from '../platform/git';
 
 /** Um projeto de exemplo do tamanho de um real, com um chokepoint e uma sugestão de regra. */
-const FILES: Record<string, string> = {
+export const ARCHITECTURE_FILES: Record<string, string> = {
   'requisitos/requisitos.yaml': `projeto: Pedidos
 funcionais:
   - id: RF-01
@@ -201,7 +201,7 @@ export async function architectureThroughUi(
   checks['constituicao'] = rules.includes('- **C-01:** O banco é só PostgreSQL. (proíbe: MySQL, MongoDB)');
   checks['constituicaoNoGit'] = (await git.log()).length === 2;
 
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries(ARCHITECTURE_FILES)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }

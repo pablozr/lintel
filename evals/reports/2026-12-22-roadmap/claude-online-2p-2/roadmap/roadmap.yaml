@@ -1,0 +1,393 @@
+projeto: Agendamento da Clínica Movimento
+modo: completo
+resumo: >
+  O paciente marca e cancela sessões de fisioterapia por um link pessoal no celular, e a equipe cuida das quatro agendas.
+  É uma aplicação Django com PostgreSQL, uma tarefa agendada de lembretes e a API oficial do WhatsApp.
+regras:
+  - Toda marcação, pelo link ou pela recepção, passa pela mesma função, que trava a linha do paciente, confere as regras e grava na mesma transação.
+  - Sessões, avaliações e bloqueios ficam na mesma tabela de ocupação da agenda, e o banco recusa sobreposição por fisioterapeuta.
+  - Saldo da guia e total de faltas são calculados das sessões gravadas. Não crie contador à parte.
+  - Quando o banco recusa uma gravação por conflito, a tela mostra uma mensagem clara, nunca uma página de erro.
+  - Toda ação da equipe confere no servidor o papel de quem está logado.
+  - As telas do link cabem em 360 px de largura, sem rolagem lateral, e nenhum texto delas tem menos de 18 px.
+  - Datas e horários seguem o horário de Brasília nas telas, nas regras e nos lembretes.
+  - O código do link pessoal nunca é gravado em claro, nem no banco nem nos registros de log.
+  - Mensagens de WhatsApp não citam diagnóstico nem tratamento.
+  - Nenhuma tela tem campo de prontuário, e nenhuma tela do link pede pagamento ou dados de cartão.
+fases:
+  - numero: 1
+    nome: O paciente marca uma sessão pelo link
+    depende_de: []
+    adrs: ["0001", "0002", "0003", "0006", "0007"]
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-14, RN-01, RN-02, RN-07, RN-08, RN-10, RN-12, RNF-01, RNF-02, RNF-03, RNF-04]
+    objetivo: A recepção registra a avaliação e gera o link. O paciente abre o link no celular e marca uma sessão com o seu fisioterapeuta.
+    entra:
+      - id: T-01
+        tarefa: Criar a aplicação Django 5.2 LTS ligada ao PostgreSQL, também nos testes, com os cadastros de fisioterapeuta e de paciente.
+        depende_de: []
+      - id: T-02
+        tarefa: Criar a tabela de ocupação da agenda, com a extensão btree_gist, a exclusion constraint por fisioterapeuta e o índice único parcial de uma sessão ativa por paciente por dia. As duas restrições ignoram o que foi cancelado.
+        depende_de: [T-01]
+      - id: T-03
+        tarefa: Criar o login da equipe com usuário e senha, os papéis recepção e fisioterapeuta, que uma pessoa pode acumular, e o limite de tentativas.
+        depende_de: [T-01]
+      - id: T-04
+        tarefa: Criar a tela em que a recepção cadastra o paciente, registra a avaliação e define o fisioterapeuta dele.
+        depende_de: [T-03]
+      - id: T-05
+        tarefa: Gerar o link pessoal ao registrar a avaliação, com código aleatório de 128 bits ou mais, gravar só o hash e mostrar o link uma vez para a recepção copiar.
+        depende_de: [T-04]
+      - id: T-06
+        tarefa: Criar a página neutra do link, com o botão Entrar, que abre a sessão no navegador. Um código inválido não abre nada e orienta a procurar a recepção.
+        depende_de: [T-05]
+      - id: T-07
+        tarefa: Calcular os horários livres futuros de um fisioterapeuta, de hora em hora, dentro do horário da clínica.
+        depende_de: [T-02]
+      - id: T-08
+        tarefa: Criar a função única de marcação, que trava a linha do paciente, recusa quem não tem avaliação registrada e grava 60 minutos de ocupação.
+        depende_de: [T-02]
+      - id: T-09
+        tarefa: Montar as telas do link para ver os horários livres, confirmar um deles e ver as próprias sessões, com o aviso de horário ocupado.
+        depende_de: [T-06, T-07, T-08]
+    fica_fora:
+      - O cancelamento e a agenda da equipe, em que a sessão marcada aparece por fisioterapeuta. São a fase 2, que completa RF-04 e RNF-01 a RNF-04.
+      - O envio do link pelo WhatsApp, o cancelamento do link e a hospedagem, que são a fase 3.
+      - O limite de faltas, que é a fase 5, e a guia do convênio, que é a fase 6.
+      - A marcação de avaliação pelo link, que não existe em nenhuma fase.
+    entregaveis:
+      - O caminho da avaliação registrada até a sessão marcada, rodando numa máquina de desenvolvimento.
+      - Testes automáticos das restrições do banco e da função de marcação.
+    pronto_quando:
+      - criterio: De dois pacientes que confirmam o mesmo horário ao mesmo tempo, só um fica com a sessão, e o outro é avisado.
+        verificar: Teste automático com duas conexões simultâneas ao PostgreSQL. Há uma só sessão gravada, e a outra resposta traz o aviso de horário ocupado.
+      - criterio: O paciente de Bruno vê só horários de Bruno e não tem opção de trocar de fisioterapeuta.
+        verificar: Teste automático com horários livres de Bruno e de Carla, que confere a lista mostrada e recusa um pedido alterado com o horário de Carla.
+      - criterio: O paciente não consegue ter duas sessões ativas no mesmo dia.
+        verificar: Teste automático que marca na terça-feira às 9h e tenta marcar outra na mesma terça-feira. A segunda é recusada.
+      - criterio: A grade respeita o horário da clínica e os 60 minutos por sessão.
+        verificar: Teste automático que confere o último horário às 18h de segunda a sexta e às 11h no sábado, nenhum no domingo e, com sessão às 9h, o próximo livre às 10h.
+      - criterio: Quem não foi identificado não vê nem altera sessão, e quem não tem avaliação não marca.
+        verificar: Teste automático que acessa as telas sem entrar, usa um código inválido e chama a marcação para um paciente sem avaliação. Tudo é recusado, com orientação para procurar a recepção.
+      - criterio: O paciente marca pelo celular sem instalar nada, sem zoom e sem rolar para os lados.
+        verificar: No navegador com 360 px de largura, abrir o link, entrar e marcar uma sessão. Conferir nas ferramentas do navegador que nenhum texto tem menos de 18 px.
+    notas:
+      - A ADR 0006 está como proposta. A PA-10 pergunta como o paciente se identifica. Se a resposta mudar, T-05 e T-06 mudam.
+      - A PA-14 pergunta se 360 px e 18 px atendem. Mostre as telas à clínica nesta fase. A resposta muda só os estilos.
+      - A função de marcação nasce como ponto único porque as fases 5 e 6 acrescentam nela as faltas e a guia.
+      - A tabela de ocupação já nasce com o tipo (sessão, avaliação ou bloqueio) e com a situação, que as fases 2, 4 e 7 usam.
+      - A conta na Meta, o segundo número e a aprovação dos modelos dependem de terceiros. Peça à clínica durante esta fase, para não travar a fase 3.
+
+  - numero: 2
+    nome: Cancelamento e agenda dos quatro em uma tela
+    depende_de: [1]
+    adrs: ["0001", "0002", "0003", "0007"]
+    requisitos: [RF-04, RF-05, RF-06, RF-13, RF-15, RN-03, RNF-01, RNF-02, RNF-03, RNF-04]
+    objetivo: O paciente cancela pelo link e o horário volta a ficar livre. A recepção vê e marca as quatro agendas em uma única tela.
+    entra:
+      - id: T-10
+        tarefa: Criar a função única de cancelamento, que grava a hora do pedido, libera o horário e registra falta quando faltam menos de 24 horas para a sessão.
+        depende_de: []
+      - id: T-11
+        tarefa: Acrescentar o cancelamento às telas do link, com o aviso de que com menos de 24 horas conta como falta.
+        depende_de: [T-10]
+      - id: T-12
+        tarefa: Criar a tela da agenda do dia com os quatro fisioterapeutas lado a lado e a situação de cada horário.
+        depende_de: []
+      - id: T-13
+        tarefa: Permitir que a recepção marque sessão na agenda, pela função única de marcação, para quem ligou ou não usa o link.
+        depende_de: [T-12]
+      - id: T-14
+        tarefa: Permitir que a recepção marque avaliação na agenda de qualquer fisioterapeuta, ocupando um horário igual ao da sessão.
+        depende_de: [T-12]
+      - id: T-15
+        tarefa: Permitir que a recepção cancele uma sessão pela agenda, para remarcar o paciente em outro horário.
+        depende_de: [T-10, T-12]
+      - id: T-16
+        tarefa: Criar a versão para impressão da agenda do dia, para a recepção usar se o sistema parar.
+        depende_de: [T-12]
+    fica_fora:
+      - O total de faltas e o bloqueio da marcação pelo link, que são a fase 5. Aqui o cancelamento tardio só fica registrado como falta.
+      - O cancelamento pela resposta no WhatsApp, que é a fase 4 e completa a RN-03.
+      - O bloqueio de horários pelo fisioterapeuta, que é a fase 7.
+      - Um botão de remarcar no link. O paciente cancela e marca de novo.
+      - A atualização automática da agenda. A recepção recarrega a página.
+    entregaveis:
+      - Cancelamento pelo link e agenda da recepção funcionando sobre os mesmos dados.
+      - Agenda do dia em versão para impressão.
+    pronto_quando:
+      - criterio: A sessão cancelada aparece como cancelada na agenda, e o horário volta a ser oferecido sem ação da recepção.
+        verificar: Teste automático que cancela uma sessão das 9h e confere o horário livre para outro paciente do mesmo fisioterapeuta.
+      - criterio: A regra das 24 horas vale no minuto exato.
+        verificar: Teste automático com relógio fixo. O cancelamento 23 h 59 min antes é falta, e o de 24 horas antes não é.
+      - criterio: A recepção vê os quatro fisioterapeutas do dia sem trocar de tela.
+        verificar: Entrar como recepção, escolher um dia com sessões dos quatro e conferir que todas aparecem na mesma tela, inclusive uma marcada pelo link.
+      - criterio: Um horário marcado pela recepção deixa de ser oferecido no link.
+        verificar: Teste automático que marca uma sessão e uma avaliação pela recepção e confere que os dois horários somem da lista do paciente.
+      - criterio: Só a recepção marca e cancela na agenda dos outros.
+        verificar: Teste automático que tenta as duas ações com uma conta só de fisioterapeuta. As duas são recusadas.
+      - criterio: O paciente cancela pelo celular sem zoom e sem rolar para os lados.
+        verificar: No navegador com 360 px de largura, cancelar uma sessão do começo ao fim e conferir que nenhum texto tem menos de 18 px.
+    notas:
+      - A PA-13 pergunta se o paciente pode remarcar pelo link. Até a resposta, ele cancela e marca de novo.
+      - A PA-07 pergunta se o fisioterapeuta pode remarcar. Até a resposta, só a recepção remarca. Deixe isso como uma permissão fácil de mudar.
+      - A PA-11 pergunta se a recepção vai marcar no sistema as avaliações e as sessões de quem liga. A resposta pode dispensar T-14.
+      - Os requisitos não dizem se conta como falta a sessão que a própria clínica cancela com menos de 24 horas. Pergunte à clínica antes de T-15. Até a resposta, a RN-03 vale para todo cancelamento.
+      - A fase 4 chama a mesma função de cancelamento, com a hora em que o paciente respondeu. Receba a hora como parâmetro.
+
+  - numero: 3
+    nome: Sistema no ar e link enviado pelo WhatsApp
+    depende_de: [1]
+    adrs: ["0004", "0006", "0008"]
+    requisitos: [RF-01, RF-14]
+    objetivo: O sistema roda num endereço HTTPS, e o paciente recebe o link pessoal pelo WhatsApp quando a recepção registra a avaliação.
+    entra:
+      - id: T-17
+        tarefa: Publicar a aplicação e o PostgreSQL no Render, em Frankfurt, em planos pagos, com HTTPS, reinício automático e segredos fora do código.
+        depende_de: []
+      - id: T-18
+        tarefa: Configurar alerta de queda da aplicação e alerta de disco do banco.
+        depende_de: [T-17]
+      - id: T-19
+        tarefa: Testar a restauração do banco a um ponto no tempo e escrever o passo a passo.
+        depende_de: [T-17]
+      - id: T-20
+        tarefa: Registrar no cadastro que o paciente aceitou receber mensagens e não enviar nada a quem não aceitou.
+        depende_de: []
+      - id: T-21
+        tarefa: Criar o cliente da WhatsApp Cloud API, com número dedicado, que envia um modelo aprovado e grava o resultado de cada envio.
+        depende_de: []
+      - id: T-22
+        tarefa: Enviar o link pessoal pelo WhatsApp quando a recepção registra a avaliação.
+        depende_de: [T-20, T-21]
+      - id: T-23
+        tarefa: Permitir que a recepção cancele o link de um paciente e envie outro. O link antigo e as sessões de navegador abertas com ele param de funcionar.
+        depende_de: [T-22]
+      - id: T-24
+        tarefa: Criar a lista de envios com falha para a recepção ligar ao paciente.
+        depende_de: [T-21]
+      - id: T-25
+        tarefa: Criar a página de aviso de privacidade, que informa que os dados ficam fora do país.
+        depende_de: []
+    fica_fora:
+      - Os lembretes e as respostas do paciente, que são a fase 4.
+      - A abertura a todos os pacientes, que espera as fases 4 a 7 e as respostas da clínica.
+    entregaveis:
+      - Endereço HTTPS com a aplicação, usado com dados de teste até a clínica aceitar a hospedagem.
+      - Link pessoal chegando a um celular de teste.
+      - Passo a passo de restauração do banco, já testado.
+    pronto_quando:
+      - criterio: O paciente recebe o link no WhatsApp e entra por ele.
+        verificar: Registrar uma avaliação com um número de teste, abrir a mensagem no celular, tocar no link e em Entrar. A tela de marcação aparece.
+      - criterio: A prévia do link no WhatsApp não mostra dados do paciente nem abre a sessão dele.
+        verificar: Conferir a prévia no celular de teste. Um teste automático abre a página sem tocar em Entrar e confere que nenhuma sessão de navegador foi criada.
+      - criterio: Um link cancelado não dá mais acesso.
+        verificar: Teste automático que entra pelo link, cancela o link pela recepção e confere que o código antigo e a sessão de navegador já aberta são recusados.
+      - criterio: Um envio que falhou aparece para a recepção.
+        verificar: Teste automático com a Meta simulada devolvendo erro. O paciente aparece na lista de falhas.
+      - criterio: O banco pode ser restaurado.
+        verificar: Apagar um registro de teste, restaurar para um momento anterior em outra instância e encontrar o registro.
+      - criterio: A equipe é avisada quando a aplicação cai.
+        verificar: Parar a aplicação de teste e conferir que o alerta chegou.
+    notas:
+      - A ADR 0008 está como proposta. A clínica precisa aceitar os dados fora do Brasil e o custo mensal antes de entrar dado real. Se não aceitar, T-17 a T-19 e T-25 mudam. Vale ouvir um advogado sobre a LGPD.
+      - A ADR 0004 está como proposta. A clínica precisa aceitar um segundo número e abrir a conta na Meta.
+      - A ADR 0006 está como proposta e depende da PA-10. Se a resposta mudar, T-22 e T-23 mudam.
+      - O modelo de mensagem do link precisa da aprovação da Meta antes de T-22 funcionar de verdade. Até lá, use a Meta simulada nos testes.
+      - O tempo de resposta das telas não foi medido. Meça a partir do Brasil, num celular comum, e leve o resultado à clínica. Não há limite definido nos requisitos.
+      - A restauração no plano básico alcança só os últimos 3 dias.
+      - O banco só guarda o hash do código. Para reenviar um link, gere um código novo.
+
+  - numero: 4
+    nome: Lembrete na véspera com resposta pelo WhatsApp
+    depende_de: [2, 3]
+    adrs: ["0004", "0005", "0008"]
+    requisitos: [RF-07, RF-08, RF-09, RN-03]
+    objetivo: O paciente recebe um lembrete no dia anterior e confirma ou cancela a sessão na própria conversa.
+    entra:
+      - id: T-26
+        tarefa: Criar o registro de lembrete, um só por sessão, com a situação do envio e o número de tentativas.
+        depende_de: []
+      - id: T-27
+        tarefa: Criar o comando que busca as sessões do dia seguinte sem lembrete enviado, envia o modelo com data, horário e botões, e grava o resultado.
+        depende_de: [T-26]
+      - id: T-28
+        tarefa: Agendar o comando no Render a cada 10 minutos, com a hora de início do envio em configuração.
+        depende_de: [T-27]
+      - id: T-29
+        tarefa: Criar o webhook que recebe os avisos da Meta, confere a assinatura e descarta repetidos pelo ID da mensagem.
+        depende_de: []
+      - id: T-30
+        tarefa: Tratar os botões Confirmo e Cancelo, que levam pelo ID do lembrete à sessão certa e a confirmam ou cancelam.
+        depende_de: [T-26, T-29]
+      - id: T-31
+        tarefa: Aceitar as palavras digitadas "confirmo" e "cancelo" quando só há uma sessão possível.
+        depende_de: [T-30]
+      - id: T-32
+        tarefa: Mostrar na agenda a sessão confirmada e incluir os lembretes com falha na lista da recepção.
+        depende_de: [T-26]
+    fica_fora:
+      - A contagem de faltas e o limite, que são a fase 5.
+      - Conversa livre pelo WhatsApp. O sistema só entende a confirmação e o cancelamento.
+      - A marcação de sessão pelo WhatsApp.
+    entregaveis:
+      - Tarefa de lembretes rodando na hospedagem.
+      - Resposta do paciente refletida na agenda.
+    pronto_quando:
+      - criterio: A sessão de quinta-feira gera um lembrete na quarta-feira, com data e horário.
+        verificar: Teste automático com relógio fixo e Meta simulada. Depois, marcar uma sessão para o dia seguinte e receber o lembrete no celular de teste.
+      - criterio: Rodar a tarefa de novo não repete lembrete já gravado como enviado, e uma falha é tentada na execução seguinte.
+        verificar: Teste automático que roda o comando duas vezes após um sucesso e duas vezes após um erro simulado, e conta os envios.
+      - criterio: Confirmar pelo botão ou pela palavra deixa a sessão confirmada na agenda.
+        verificar: Teste automático com os dois formatos de aviso. No celular de teste, tocar em Confirmo e conferir a agenda.
+      - criterio: Cancelar pelo botão ou pela palavra cancela a sessão e libera o horário.
+        verificar: Teste automático com os dois formatos, que confere a sessão cancelada e o horário livre para outro paciente.
+      - criterio: O prazo de 24 horas conta pela hora em que o paciente respondeu, não pela hora em que o aviso chegou.
+        verificar: Teste automático com um aviso atrasado, cuja resposta foi dada 24 horas antes da sessão. A sessão é cancelada sem falta.
+      - criterio: Avisos falsos ou repetidos não mudam a agenda.
+        verificar: Teste automático que envia um aviso com assinatura errada e um aviso válido duas vezes. O primeiro é recusado, e o segundo só tem efeito uma vez.
+    notas:
+      - A ADR 0004 está como proposta e depende de a clínica aceitar o segundo número. A ADR 0008, da hospedagem, também está como proposta.
+      - A PA-08 pergunta se cancelar pela resposta com menos de 24 horas conta como falta. Até a resposta, conta, e o texto do lembrete avisa isso.
+      - A arquitetura não define quantas tentativas fazer nem a hora exata de início do envio. Deixe as duas em configuração e peça os valores à clínica.
+      - O modelo do lembrete precisa da aprovação da Meta.
+      - Se a tarefa cair entre enviar e gravar, o paciente pode receber o lembrete duas vezes. A ADR 0005 aceita isso.
+      - Confira o fuso do agendador da hospedagem. A véspera é calculada no horário de Brasília.
+      - Para a sessão das 7h, um lembrete enviado depois das 7h já chega com menos de 24 horas.
+      - A Meta reenvia por até 7 dias os avisos não recebidos. Uma resposta antiga não pode mudar uma sessão que já passou.
+
+  - numero: 5
+    nome: Faltas e limite de marcação pelo link
+    depende_de: [2]
+    adrs: ["0003", "0007"]
+    requisitos: [RF-16, RN-04, RN-05, RN-09]
+    objetivo: A recepção registra quem não veio, e o paciente que atinge o limite de faltas passa a marcar só pela recepção.
+    entra:
+      - id: T-33
+        tarefa: Permitir que a recepção registre o não comparecimento numa sessão cujo horário já passou, e que corrija um registro errado.
+        depende_de: []
+      - id: T-34
+        tarefa: Calcular o total de faltas do paciente pelas sessões, somando não comparecimentos e cancelamentos com menos de 24 horas desde a última liberação.
+        depende_de: []
+      - id: T-35
+        tarefa: Criar a configuração do limite de faltas, sem valor fixo no código.
+        depende_de: []
+      - id: T-36
+        tarefa: Recusar na função de marcação o pedido feito pelo link quando o limite foi atingido, com orientação para procurar a recepção.
+        depende_de: [T-34, T-35]
+      - id: T-37
+        tarefa: Mostrar as faltas do paciente à recepção e permitir que ela libere de novo a marcação pelo link.
+        depende_de: [T-34]
+    fica_fora:
+      - A cobrança da falta, que a recepção resolve fora do sistema.
+      - O efeito da falta no saldo do convênio, que é a fase 6.
+    entregaveis:
+      - Registro de não comparecimento, total de faltas e liberação na tela da recepção.
+    pronto_quando:
+      - criterio: Registrar o não comparecimento aumenta o total de faltas em 1, e corrigir o registro diminui em 1.
+        verificar: Teste automático que registra e corrige a falta de uma sessão passada. Para uma sessão futura, o registro é recusado.
+      - criterio: Quem atingiu o limite não marca pelo link, e quem tem uma falta a menos marca.
+        verificar: Teste automático com limite de teste, um paciente no limite e outro com uma falta a menos.
+      - criterio: A recepção marca para quem atingiu o limite.
+        verificar: Teste automático que marca pela recepção para o paciente recusado no link. A sessão é gravada.
+      - criterio: Depois da liberação, o paciente volta a marcar pelo link.
+        verificar: Na tela da recepção, liberar o paciente. Em seguida, marcar uma sessão pelo link dele.
+      - criterio: Registrar falta não gera cobrança.
+        verificar: Registrar uma falta na tela e conferir que nenhum valor, cobrança ou pedido de pagamento aparece.
+    notas:
+      - A PA-01 pergunta se o limite é de três ou quatro faltas. A configuração precisa ser preenchida antes de abrir o link aos pacientes.
+      - A PA-02 pergunta o período da contagem e como o paciente volta a marcar. Até a resposta, as faltas contam desde a última liberação feita pela recepção.
+      - A PA-12 pergunta quem registra o não comparecimento. Até a resposta, é a recepção.
+      - A liberação guarda a data. Ela não apaga nem altera as faltas antigas.
+
+  - numero: 6
+    nome: Guia e saldo do convênio
+    depende_de: [2, 5]
+    adrs: ["0001", "0003"]
+    requisitos: [RF-10, RF-11, RN-06, RN-11]
+    objetivo: A recepção digita a guia, todos veem quantas sessões faltam, e o paciente de convênio só marca se ainda tiver sessão autorizada.
+    entra:
+      - id: T-38
+        tarefa: Criar o registro da guia, com o número de sessões autorizadas e a validade, e a tela em que a recepção a digita.
+        depende_de: []
+      - id: T-39
+        tarefa: Indicar no paciente se ele é de convênio ou particular e ligar cada sessão de convênio à guia que a autoriza.
+        depende_de: [T-38]
+      - id: T-40
+        tarefa: Calcular pelas sessões as usadas, as restantes e as já marcadas de cada guia.
+        depende_de: [T-39]
+      - id: T-41
+        tarefa: Conferir a guia na função de marcação. A sessão marcada reserva uma autorização, e a guia vencida ou esgotada recusa, com orientação para procurar a recepção.
+        depende_de: [T-40]
+      - id: T-42
+        tarefa: Mostrar as sessões restantes, com as marcadas ao lado, na tela da recepção e nas telas do link.
+        depende_de: [T-40]
+      - id: T-43
+        tarefa: Permitir que a recepção ajuste à mão as sessões usadas da guia, para o caso de falta no convênio, com registro de quem ajustou.
+        depende_de: [T-40]
+    fica_fora:
+      - Qualquer conexão com sistema de convênio.
+      - Regras próprias de cada convênio, que esperam a lista da clínica (PA-04).
+      - A passagem automática de convênio para particular quando a guia acaba (PA-03).
+    entregaveis:
+      - Guia digitada pela recepção e saldo visível para a recepção e para o paciente.
+    pronto_quando:
+      - criterio: Uma guia de 10 sessões com 4 usadas mostra 6 restantes, e as marcadas aparecem ao lado sem mudar esse número.
+        verificar: Teste automático com 4 sessões usadas e 1 marcada, que confere 6 restantes e 1 marcada na tela da recepção e na do link.
+      - criterio: Com a guia esgotada, a marcação pelo convênio é recusada. Com a guia sem uso, a primeira é aceita.
+        verificar: Teste automático com uma guia de 10 sessões e 10 usadas, e outra de 10 sem nenhuma usada ou marcada.
+      - criterio: A última sessão da guia não é gasta duas vezes.
+        verificar: Teste automático com duas marcações simultâneas do mesmo paciente, em dias diferentes, com uma só autorização livre. Só uma é gravada.
+      - criterio: Cancelar uma sessão marcada devolve a autorização.
+        verificar: Teste automático que marca a última autorização, cancela com mais de 24 horas e marca de novo com sucesso.
+      - criterio: O ajuste da recepção muda o saldo.
+        verificar: Na tela da guia, acrescentar uma sessão usada por ajuste e conferir que as restantes caem em 1.
+      - criterio: O saldo não depende de sistema de convênio.
+        verificar: Rodar os testes da guia sem acesso à internet. Todos passam.
+    notas:
+      - A PA-05 pergunta se a sessão é descontada ao marcar ou ao acontecer. Até a resposta, a marcada reserva uma autorização, mas não baixa o número de restantes.
+      - A PA-06 pergunta se a falta desconta sozinha. Até a resposta, a falta não entra nas usadas, e a recepção ajusta à mão.
+      - A PA-03 pergunta o que fazer com a guia vencida. Até a resposta, o paciente procura a recepção. Também falta definir se a validade é conferida no dia da marcação ou no dia da sessão. Confirme com a clínica antes de T-41.
+      - A PA-04 pede a lista de convênios e as regras de cada um. Se vier antes da fase, confira se a guia precisa de mais campos.
+      - A PA-15 pergunta quem vê o saldo. Até a resposta, a recepção e o paciente veem.
+      - Antes de abrir aos pacientes, a recepção precisa digitar as guias em uso, com as sessões já gastas entrando pelo ajuste manual.
+
+  - numero: 7
+    nome: O fisioterapeuta bloqueia a própria agenda
+    depende_de: [2]
+    adrs: ["0002", "0007"]
+    requisitos: [RF-12]
+    objetivo: O fisioterapeuta bloqueia férias, cursos e outros horários da própria agenda, e o link deixa de oferecê-los.
+    entra:
+      - id: T-44
+        tarefa: Criar a tela em que o fisioterapeuta vê a própria agenda e os bloqueios dele.
+        depende_de: []
+      - id: T-45
+        tarefa: Gravar na tabela de ocupação um bloqueio de algumas horas ou de vários dias, só na agenda de quem está logado.
+        depende_de: []
+      - id: T-46
+        tarefa: Recusar o bloqueio que cobre horário já marcado e listar as sessões e avaliações a resolver antes.
+        depende_de: [T-45]
+      - id: T-47
+        tarefa: Permitir que o fisioterapeuta desfaça um bloqueio dele e libere os horários.
+        depende_de: [T-44, T-45]
+      - id: T-48
+        tarefa: Mostrar os bloqueios na agenda do dia da recepção.
+        depende_de: [T-45]
+    fica_fora:
+      - Remarcar ou cancelar sessão pelo fisioterapeuta, que espera a resposta da PA-07.
+      - Mover sozinho as sessões que estão no período bloqueado. A recepção resolve cada uma pela agenda.
+    entregaveis:
+      - Tela de bloqueio do fisioterapeuta, com efeito no link e na agenda da recepção.
+    pronto_quando:
+      - criterio: Nenhum horário dos dias bloqueados é oferecido aos pacientes.
+        verificar: Teste automático que bloqueia uma semana e confere a lista do link. Ao desfazer o bloqueio, os horários voltam.
+      - criterio: O bloqueio de Carla muda só a agenda de Carla.
+        verificar: Teste automático que entra como Carla, bloqueia um horário e confere a agenda de Bruno igual. Um pedido alterado para a agenda de Bruno é recusado.
+      - criterio: Um bloqueio sobre sessão marcada é recusado, com a lista do que resolver.
+        verificar: Na tela, bloquear um dia com duas sessões marcadas. O bloqueio não é gravado, e as duas aparecem na lista.
+      - criterio: Uma marcação e um bloqueio simultâneos no mesmo horário não ficam os dois gravados.
+        verificar: Teste automático com duas conexões ao PostgreSQL. Só um dos dois é gravado.
+    notas:
+      - A PA-09 pergunta o que acontece com as sessões já marcadas. Até a resposta, o bloqueio é recusado.
+      - A PA-07 pode dar ao fisioterapeuta a permissão de remarcar os pacientes dele.
+      - Antes de abrir a todos os pacientes, confira a lista de pendências. São o limite de faltas preenchido, as três ADRs propostas respondidas, os modelos da Meta aprovados e a restauração testada.

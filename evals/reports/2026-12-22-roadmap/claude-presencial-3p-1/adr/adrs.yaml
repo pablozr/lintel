@@ -1,0 +1,249 @@
+modo: completo
+adrs:
+  - numero: "0001"
+    titulo: Guardar os dados do app em arquivos no aparelho
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-01]
+    contexto: >
+      O vendedor passa a manhã sem sinal na Serra, e o pedido gravado precisa continuar lá depois de fechar e abrir o app (RF-01).
+      Todos usam o mesmo modelo de Android, fornecido pela empresa (RNF-01).
+      A regra C-01 só aceita PostgreSQL como banco de dados.
+      O volume é pequeno: a carteira de um vendedor.
+      Suposição (PA-11): sem internet, o vendedor consulta carteira, preços, estoque e os três últimos pedidos de cada cliente.
+    decisao: >
+      O app é nativo, em Kotlin, e não usa banco de dados no aparelho.
+      Cada pedido vira um arquivo JSON no armazenamento interno, com gravação atômica:
+      ou o arquivo fica inteiro, ou fica como estava.
+      Depois de gravar, o app relê o arquivo e só então diz ao vendedor que o pedido foi gravado.
+      A carteira, os preços, o estoque e os últimos pedidos ficam em outro arquivo, trocado por completo a cada sincronização.
+      Os arquivos são separados por usuário.
+    alternativas:
+      - opcao: Banco SQLite no aparelho, pela biblioteca Room
+        porque: É o caminho mais comum no Android, mas o Room é uma camada sobre o SQLite, que a regra C-01 proíbe.
+      - opcao: Aplicativo web instalável, com dados no IndexedDB
+        porque: O navegador pode apagar os dados quando falta espaço, e o Chrome está migrando o IndexedDB para SQLite, proibido pela C-01.
+      - opcao: PGlite, o PostgreSQL compilado para rodar no navegador
+        porque: >
+          Respeitaria a C-01, mas carrega o banco inteiro na memória, e seu modo recomendado no navegador grava no IndexedDB.
+          A arquitetura não achou relato de uso em produção dentro de um app Android.
+    consequencias:
+      - O pedido sobrevive sem internet e ao fechamento do app.
+      - O app faz buscas e filtros em memória, sem consultas SQL.
+      - A gravação atômica do Android não avisa quando falha, então reler o arquivo é obrigatório.
+      - Desinstalar o app ou perder o aparelho apaga os pedidos ainda não enviados.
+      - Nenhuma biblioteca do app pode trazer um banco proibido pela C-01.
+
+  - numero: "0002"
+    titulo: Enviar os pedidos pelo agendador do Android quando há rede
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-02]
+    contexto: >
+      Os pedidos gravados sem internet precisam subir quando a conexão volta, sem o vendedor apertar botão (RF-02).
+      Isso vale também com o app fechado.
+      A regra C-01 impede bibliotecas que guardam as tarefas em um banco que não seja o PostgreSQL.
+    decisao: >
+      O app agenda o envio no JobScheduler, o agendador do próprio Android,
+      com a condição de haver rede e a opção de sobreviver a reinício.
+      Com o app aberto, ele também tenta enviar assim que a rede volta.
+      O arquivo do pedido só sai da fila do aparelho depois que a API confirma o recebimento.
+    alternativas:
+      - opcao: WorkManager, a biblioteca do Google para tarefas persistentes
+        porque: Guarda as tarefas em um SQLite interno, e a regra C-01 proíbe SQLite.
+      - opcao: Enviar só com o app aberto
+        porque: Voltaria a depender de o vendedor lembrar, o que o RF-02 exclui.
+    consequencias:
+      - O envio não depende da memória do vendedor.
+      - O Android pode adiar o envio para poupar bateria, então o pedido pode não subir no instante em que o sinal volta.
+      - Se o vendedor usar a opção "forçar parada", o envio só retoma quando ele abrir o app de novo.
+      - O mesmo pedido pode ser enviado mais de uma vez, e a API precisa tratar a repetição (ADR 0003).
+
+  - numero: "0003"
+    titulo: Identificar cada pedido por um código único criado no aparelho
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-03]
+    contexto: >
+      Quando a resposta da API se perde no caminho, o app reenvia o pedido.
+      Os 22 vendedores enviam ao mesmo tempo no fim da tarde, e nenhum pedido pode se perder ou repetir (RNF-02).
+      O aparelho trabalha com dados da última sincronização, que podem estar velhos quando o pedido sobe.
+      Cláudio e Patrícia ainda não decidiram o que fazer com o pedido de um cliente bloqueado antes do envio (PA-01).
+      A retenção descrita abaixo é provisória e preserva o pedido até essa resposta.
+      Suposição (PA-04): o mínimo de R$ 300 vale depois do desconto.
+      Suposição: vale o preço da tabela que estava no aparelho quando o pedido foi feito.
+    decisao: >
+      O app dá um UUID, código que não se repete, a cada pedido, e o mantém em todos os reenvios.
+      A API grava o pedido com esse código em uma coluna única do PostgreSQL.
+      Se o mesmo pedido chegar de novo, ela responde sucesso sem criar outro.
+      O pedido leva a versão da tabela de preço usada, e a API guarda as versões das tabelas.
+      A API confere de novo o preço, o mínimo, o desconto, o bloqueio e a carteira.
+      O desconto é calculado sobre o total do pedido, em centavos inteiros: 7% passa e 7,01% fica parado.
+      Se o cliente foi bloqueado antes de o pedido subir, a API recebe o pedido e o deixa retido, fora do ERP, até a empresa decidir a regra.
+    alternativas:
+      - opcao: A API cria o código quando recebe o pedido
+        porque: O reenvio depois de uma resposta perdida viraria um segundo pedido.
+      - opcao: Procurar repetição por cliente, produtos e horário
+        porque: Dois pedidos iguais e legítimos seriam tratados como um só.
+    consequencias:
+      - Reenviar um pedido é seguro, mesmo com os 22 aparelhos ao mesmo tempo.
+      - Um pedido montado sem sinal pode ser retido depois do envio, e o vendedor só descobre na sincronização.
+      - A API precisa guardar as versões antigas das tabelas de preço.
+      - As regras do pedido existem no app e na API, e as duas precisam dar o mesmo resultado.
+      - A resposta da PA-01 define o destino dos pedidos retidos, e a da PA-04 pode mudar o cálculo do mínimo.
+
+  - numero: "0004"
+    titulo: Entregar os pedidos ao ERP por uma fila no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-04]
+    contexto: >
+      O pedido aprovado precisa entrar no ERP como "pendente de faturamento", sem digitação do escritório (RF-08).
+      O ERP pode cair ou demorar, e isso não pode impedir o recebimento dos pedidos no pico das 18h (RNF-02).
+      O ERP também pode receber um pedido e a resposta se perder, o que deixa dúvida sobre ele ter entrado.
+      Suposição (PA-05): pedido com até 7% de desconto entra na fila sem aprovação.
+      Suposição: a API do ERP guarda e deixa consultar um código externo.
+    decisao: >
+      Ao liberar o pedido, a API grava a mudança de status e um item na tabela de fila, na mesma transação do PostgreSQL.
+      Uma tarefa de fundo lê a fila e grava o pedido no ERP como "pendente de faturamento", com o código único do pedido como código externo.
+      Se o ERP não responder, o item fica "incerto", e a tarefa procura o pedido no ERP pelo código único antes de reenviar.
+      As novas tentativas têm espera crescente.
+      Pedido parado, retido ou recusado nunca entra na fila.
+    alternativas:
+      - opcao: Gravar no ERP dentro da requisição do app
+        porque: O recebimento pararia junto com o ERP, e uma demora na resposta deixaria dúvida sobre o pedido ter entrado.
+      - opcao: Um serviço de fila separado, como RabbitMQ ou SQS
+        porque: É mais uma peça para operar, sem ganho para 22 vendedores. Também não resolve a dúvida quando o ERP não responde.
+    consequencias:
+      - O ERP pode ficar fora do ar sem parar o recebimento de pedidos.
+      - O pedido entra no ERP pouco depois de liberado, não no mesmo instante.
+      - Um pedido incerto pode esperar uma consulta ou uma pessoa antes de seguir.
+      - Se a API do ERP não aceitar um código externo, todo pedido incerto exige conferência do escritório.
+      - É obrigatório ter um alerta para item parado na fila.
+      - Se a resposta da PA-05 exigir aprovação do escritório, muda o momento em que o pedido entra na fila.
+
+  - numero: "0005"
+    titulo: Manter no servidor uma cópia dos dados do ERP
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-05]
+    contexto: >
+      O app precisa de clientes, carteiras, preços por região, estoque, bloqueios e últimos pedidos, e a origem desses dados é o ERP.
+      No fim da tarde, os 22 aparelhos se conectam quase ao mesmo tempo, e o ERP pode estar fora do ar.
+      Cliente com título vencido há mais de 15 dias fica bloqueado (RN-06).
+      Patrícia ainda vai enviar a regra do cheque devolvido (PA-03).
+      Suposição: a API do ERP permite ler esses dados.
+      Suposição (PA-09): sem internet, o app pode decidir o bloqueio pelos dados da última sincronização.
+    decisao: >
+      Uma tarefa de fundo copia do ERP para o PostgreSQL, de tempos em tempos,
+      clientes, carteiras, preços, estoque, títulos e pedidos anteriores.
+      O intervalo da cópia é um ajuste de configuração, porque o valor não foi definido.
+      O servidor calcula o bloqueio a partir dos títulos: 16 dias de atraso bloqueiam, 15 não.
+      Cheque devolvido fica fora do cálculo até a regra escrita chegar.
+      Na sincronização, o app baixa o retrato completo da carteira do vendedor e guarda a data e a hora, que aparecem junto do estoque.
+    alternativas:
+      - opcao: Consultar o ERP a cada sincronização
+        porque: No pico, os 22 aparelhos dependeriam ao mesmo tempo da resposta do ERP, e uma queda dele pararia todos.
+      - opcao: Enviar ao app só o que mudou desde a última vez
+        porque: >
+          Gasta menos dados, mas exige controlar versões e exclusões.
+          Só compensa se o retrato completo ficar pesado, o que deve ser medido com dados reais.
+    consequencias:
+      - A sincronização funciona mesmo com o ERP fora do ar.
+      - O cálculo do bloqueio fica em um só lugar, o servidor.
+      - A hora mostrada é a da sincronização, e a cópia do ERP pode ser um pouco mais antiga do que ela.
+      - Um pagamento feito hoje só desbloqueia o cliente depois da próxima cópia e da próxima sincronização.
+      - Cada sincronização baixa a carteira inteira de novo, e o tamanho dela precisa ser medido com dados reais.
+
+  - numero: "0006"
+    titulo: Aprovar descontos em uma página web aberta no celular do supervisor
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-06]
+    contexto: >
+      Pedido com mais de 7% de desconto fica parado até o supervisor da região aprovar pelo celular (RF-03, RF-04, RN-04).
+      Aprovar exige internet, então o supervisor não precisa do modo sem conexão.
+      Não se sabe se ele usa o Android da empresa (PA-10), e a página atende os dois casos.
+      O Litoral está sem supervisor. Cláudio aprova por enquanto e vai definir quem assume (PA-02).
+      Suposição (PA-08): a recusa encerra o pedido.
+    decisao: >
+      A própria API serve uma página adaptada ao celular,
+      com os pedidos parados da região do supervisor e os botões de aprovar e recusar.
+      A ligação entre região e aprovador é um cadastro no PostgreSQL, e o servidor confere a região em cada decisão.
+      Cada decisão grava quem decidiu e quando.
+      O pedido aprovado segue para a fila do ERP. O recusado é encerrado, e o vendedor vê o status.
+    alternativas:
+      - opcao: Uma tela de aprovação dentro do app Android
+        porque: >
+          Exigiria o Android da empresa também para o supervisor, o que não está confirmado.
+          Volta a ser boa opção se a resposta da PA-10 for sim.
+      - opcao: Aprovação por mensagem no WhatsApp
+        porque: Acrescenta um serviço externo e dificulta conferir quem aprovou e se a região é a dele.
+    consequencias:
+      - O supervisor aprova de qualquer celular com internet.
+      - Trocar o aprovador do Litoral é mudar um cadastro, sem alterar o sistema.
+      - O supervisor precisa abrir a página para ver pedidos novos, porque aviso no celular não foi pedido e ficou de fora.
+      - São duas interfaces para manter, o app e a página.
+      - Se a resposta da PA-08 for devolver o pedido ao vendedor, o fluxo da recusa muda.
+
+  - numero: "0007"
+    titulo: Identificar cada pessoa por login individual com sessão no PostgreSQL
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-07]
+    contexto: >
+      Nenhum cliente ou pedido pode aparecer antes do login (RF-09).
+      Cada vendedor vê só a própria carteira (RN-08), cada supervisor decide só os pedidos da própria região (RN-04),
+      e o vendedor não pode ver quanto o cliente deve (RN-07).
+      O login é feito com internet, mas a sessão precisa continuar valendo na rota sem sinal.
+      Esta ADR depende da resposta da PA-07: a empresa aceita login individual para vendedores e supervisores?
+    decisao: >
+      Cada pessoa tem usuário e senha, e a senha fica no banco só como hash Argon2id, um embaralhamento que não se desfaz.
+      O login gera um token aleatório por aparelho. A sessão fica no PostgreSQL, e o servidor pode cancelá-la.
+      Em toda consulta, a API filtra pela carteira do vendedor ou pela região do supervisor.
+      Para o vendedor, ela envia só o sinal de bloqueado, nunca o valor da dívida.
+      O app mostra o aviso "bloqueado por pendência financeira".
+    alternativas:
+      - opcao: Token JWT de longa duração
+        porque: >
+          O servidor não o cancela sozinho antes de vencer.
+          Seria preciso manter uma lista de bloqueados, e a vantagem dele se perderia.
+      - opcao: Serviço de login externo, como Keycloak ou Entra ID
+        porque: É mais um serviço para contratar ou operar, para poucas dezenas de pessoas. Vale rever se a empresa já usar um.
+    consequencias:
+      - O valor da dívida não aparece no aparelho porque nunca chega a ele.
+      - Alguém da empresa precisa cadastrar pessoas e redefinir senhas.
+      - Cancelar o acesso de um aparelho sem sinal só faz efeito quando ele se conectar.
+      - A sessão precisa durar mais do que o maior período sem internet.
+      - Toda consulta nova da API precisa aplicar o filtro de carteira ou de região.
+
+  - numero: "0008"
+    titulo: Rodar um só processo na nuvem com PostgreSQL gerenciado
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-08]
+    contexto: >
+      O sistema atende 22 vendedores, que enviam ao mesmo tempo no fim da tarde (RNF-02), e isso não pede mais de um processo.
+      O envio dos aparelhos e a entrega ao ERP dependem de o servidor estar no ar (RF-02, RF-08).
+      Nenhuma reunião falou de hospedagem ou orçamento.
+      Esta ADR depende de uma resposta de Diego, da TI: a API do ERP pode ser acessada da nuvem?
+      Se não puder, a melhor opção passa a ser um servidor dentro da empresa.
+    decisao: >
+      A API, a página do supervisor e as tarefas de fundo são um só programa, em uma máquina virtual em São Paulo.
+      O PostgreSQL é o serviço gerenciado Amazon RDS, na mesma região, com backup automático e retenção definida.
+      O programa reinicia sozinho se cair e gera um alerta de queda.
+    alternativas:
+      - opcao: Separar API, aprovação e integração em microsserviços
+        porque: Multiplica o que publicar e monitorar, sem requisito que peça essa separação.
+      - opcao: PostgreSQL instalado na mesma máquina virtual
+        porque: Custaria uma peça a menos, mas alguém teria de montar, vigiar e testar o backup.
+      - opcao: Servidor dentro da empresa, ao lado do ERP
+        porque: >
+          Os aparelhos dependeriam da internet e da energia do escritório.
+          Vira a melhor opção se o ERP não puder ser acessado de fora.
+    consequencias:
+      - Há um só programa para publicar e monitorar, e o banco pode voltar a um ponto no tempo.
+      - Se a máquina parar, o envio e a aprovação esperam, mas o vendedor continua gravando pedidos no aparelho.
+      - Uma tarefa de fundo pesada disputa a mesma máquina com a API.
+      - Há custo mensal de nuvem, que não foi estimado.
+      - É obrigatório testar a restauração do backup e ter alerta de espaço em disco no banco.

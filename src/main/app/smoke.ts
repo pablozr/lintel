@@ -6,6 +6,7 @@ import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
 import { architectureThroughUi } from './smoke-architecture';
+import { roadmapThroughUi } from './smoke-roadmap';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
@@ -21,14 +22,14 @@ export const smokeOptions: ServicesOptions = {
   diarizer: process.env['LINTEL_SMOKE_MODELS']
     ? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), process.env['LINTEL_SMOKE_MODELS'])
     : new FakeDiarizer(),
-  // O "Salvar como" grava em <base>/smoke.<extensão>, que os passos aprovar e arquitetura conferem.
+  // O "Salvar como" grava em <base>/smoke.<extensão>, que os passos aprovar, arquitetura e roadmap conferem.
   pdfTarget: {
     choose: async (name) => join(dirname(app.getPath('userData')), `smoke${extname(name)}`),
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
 };
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -47,6 +48,8 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
  * - aprovar: aprova os requisitos pela tela, confere a tag, exporta o PDF e, com a ata mudada depois, a etapa desatualizada.
  * - arquitetura: escreve uma regra da constituição, desenha um diagrama de exemplo, abre um nó e exporta SVG, PNG e PDF.
+ * - roadmap: escolhe o modo, vê fases e ADRs, vai de uma ADR ao áudio da reunião, segue um link entre documentos e baixa
+ *   o pacote; com LINTEL_SMOKE_SAMPLE=<pasta de projeto>, faz o mesmo sobre as saídas de verdade de um eval.
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
  *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
@@ -119,6 +122,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
         if (!project) throw new Error('projeto não criado');
         await architectureThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+      } else if (step === 'roadmap') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await roadmapThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;

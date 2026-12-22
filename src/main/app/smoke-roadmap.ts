@@ -1,0 +1,305 @@
+import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { app, nativeTheme, type BrowserWindow } from 'electron';
+import { FsArtifactFiles, refreshStage } from '../modules/artifacts';
+import { GitRepo } from '../platform/git';
+import { ARCHITECTURE_FILES } from './smoke-architecture';
+
+const MEETING = '2026-12-10-1400';
+/** Mais de 1 MiB de áudio (32 s): o player precisa chegar além do primeiro pedaço lido. */
+const SECONDS = 90;
+
+/** O exemplo da arquitetura, agora com as falas de onde os requisitos saíram. */
+const FILES: Record<string, string> = {
+  ...ARCHITECTURE_FILES,
+  'requisitos/requisitos.yaml': `projeto: Pedidos
+funcionais:
+  - id: RF-01
+    texto: Quando o cliente confirmar o pedido, o sistema deve enviar um e-mail de confirmação.
+    criterios: ["Dado um pedido confirmado, o cliente recebe o e-mail em até 1 minuto."]
+    origem: { reuniao: ${MEETING}, t: "01:05", falante: Helena }
+  - id: RF-02
+    texto: O gerente deve aprovar os pedidos pendentes.
+    criterios: [Um pedido pendente fica aprovado depois do gesto do gerente.]
+    origem: { reuniao: ${MEETING}, t: "01:12", falante: Helena }
+`,
+  [`reunioes/${MEETING}/meta.yaml`]: `id: ${MEETING}
+mode: online
+headphones: true
+micLabel: Microfone
+startedAt: 2026-12-10T14:00:00
+endedAt: 2026-12-10T14:01:30
+durationSec: ${SECONDS}
+interrupted: false
+`,
+  [`reunioes/${MEETING}/transcricao.json`]: JSON.stringify({
+    versao: 2,
+    modelo: 'smoke',
+    falantes: { 'sistema:0': 'Helena' },
+    segmentos: [
+      // A fala citada em 01:05 começa em 65,4 s, logo depois desta.
+      { inicioMs: 60_000, fimMs: 65_200, falante: 'sistema:0', trilha: 'sistema', texto: 'Hoje ninguém avisa o cliente de nada.', palavras: [] },
+      { inicioMs: 65_400, fimMs: 69_000, falante: 'sistema:0', trilha: 'sistema', texto: 'Quando o cliente confirma, ele tem que receber um e-mail.', palavras: [] },
+      { inicioMs: 72_000, fimMs: 76_000, falante: 'sistema:0', trilha: 'sistema', texto: 'E o gerente aprova o que ficou pendente.', palavras: [] },
+    ],
+  }),
+};
+
+/** O que as skills `adr` e `roadmap` escreveriam: duas ADRs e duas fases, com tarefas em paralelo. */
+const WRITTEN: Record<string, string> = {
+  'adr/adrs.yaml': `modo: completo
+adrs:
+  - numero: "0001"
+    titulo: Enviar os e-mails por uma fila no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-01]
+    contexto: O serviço de e-mail pode demorar ou cair, e a venda não pode esperar por ele.
+    decisao: A API grava o e-mail numa tabela de fila, na mesma transação do pedido. Um processo separado o envia.
+    alternativas:
+      - opcao: Enviar o e-mail dentro da requisição
+        porque: A venda ficaria presa à resposta do serviço de e-mail.
+    consequencias:
+      - O e-mail pode sair alguns segundos depois da venda.
+  - numero: "0002"
+    titulo: Guardar pedidos e aprovações no mesmo banco
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-02]
+    contexto: A aprovação e o pedido mudam juntos.
+    decisao: Um PostgreSQL só, com pedidos e aprovações.
+    alternativas:
+      - opcao: Um banco por assunto
+        porque: Pediria coordenar duas gravações.
+    consequencias:
+      - Se o banco parar, tudo para.
+`,
+  'roadmap/roadmap.yaml': `projeto: Pedidos
+modo: completo
+resumo: Pedidos com aviso por e-mail e aprovação do gerente, num serviço só com PostgreSQL.
+regras:
+  - Todo acesso ao banco passa pela API.
+fases:
+  - numero: 1
+    nome: Pedido confirmado por e-mail
+    depende_de: []
+    adrs: ["0001"]
+    requisitos: [RF-01]
+    objetivo: O cliente confirma um pedido e recebe o e-mail.
+    entra:
+      - { id: T-01, tarefa: Criar as tabelas de pedidos e da fila de e-mails., depende_de: [] }
+      - { id: T-02, tarefa: Montar a tela do pedido com dados de exemplo., depende_de: [] }
+      - { id: T-03, tarefa: "Criar o processo que lê a fila e envia.", depende_de: [T-01] }
+    fica_fora:
+      - A aprovação do gerente, que é a fase 2.
+    entregaveis:
+      - A tela do pedido e o envio funcionando juntos.
+    pronto_quando:
+      - criterio: Um pedido confirmado gera um e-mail em até 1 minuto.
+        verificar: Teste automático que confirma um pedido e lê a caixa de teste.
+    notas: []
+  - numero: 2
+    nome: Aprovação do gerente
+    depende_de: [1]
+    adrs: ["0002"]
+    requisitos: [RF-02]
+    objetivo: O gerente vê os pedidos pendentes e aprova.
+    entra:
+      - { id: T-04, tarefa: Montar o painel com os pendentes., depende_de: [] }
+    fica_fora:
+      - Aprovação em lote.
+    entregaveis:
+      - O painel do gerente.
+    pronto_quando:
+      - criterio: Um pedido pendente fica aprovado depois do gesto do gerente.
+        verificar: Abrir o painel, aprovar um pedido e conferir o estado dele no banco.
+    notas: []
+`,
+};
+
+/** A etapa Roadmap pela tela: o modo, as fases, da ADR ao áudio (ADR-0016), os documentos e o pacote. */
+export async function roadmapThroughUi(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  waitForInRenderer: string,
+  dir: string,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
+  const shot = async (name: string) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    if (shots) writeFileSync(join(shots, `roadmap-${name}.png`), (await win.webContents.capturePage()).toPNG());
+  };
+  const both = async (name: string) => {
+    const theme = nativeTheme.themeSource;
+    for (const source of ['light', 'dark'] as const) {
+      nativeTheme.themeSource = source;
+      await shot(`${name}-${source === 'light' ? 'claro' : 'escuro'}`);
+    }
+    nativeTheme.themeSource = theme;
+  };
+  const git = new GitRepo(dir);
+  const write = (files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+  };
+  /** Sai da etapa e volta, para reler os arquivos. */
+  const openRoadmap = (selector: string) =>
+    js(`(async () => {
+      const waitFor = ${waitForInRenderer};
+      document.querySelectorAll('.trilho .passo')[2].click();
+      await waitFor('.trilho .passo:nth-of-type(3)[aria-current]', 10000);
+      document.querySelectorAll('.trilho .passo')[4].click();
+      await waitFor(${JSON.stringify(selector)}, 20000);
+    })()`);
+  win.setContentSize(1440, 900);
+  const sample = process.env['LINTEL_SMOKE_SAMPLE'];
+
+  await openRoadmap('[data-testid="roadmap-blocked"]');
+  checks['semArquiteturaExplica'] = true;
+
+  const artifacts = { files: new FsArtifactFiles() };
+  if (sample) {
+    cpSync(sample, dir, { recursive: true, filter: (path) => !/[\\/](\.git|adr|roadmap|AGENTS\.md)$/.test(path) });
+    for (const stage of ['requisitos', 'arquitetura'] as const) await refreshStage(artifacts, stage, dir, stage);
+  } else {
+    write(FILES);
+    // O áudio é silêncio: o que se confere é o tempo em que ele abre.
+    for (const track of ['mic', 'sistema']) writeFileSync(join(dir, 'reunioes', MEETING, `${track}.wav`), silence(SECONDS));
+  }
+  await git.commitAll('arquitetura: exemplo');
+  await openRoadmap('[data-testid="roadmap-start"]');
+  report['modo'] = await js(`(async () => {
+    const inicio = document.querySelector('[data-testid="roadmap-start"]');
+    return { texto: inicio.querySelector('p').textContent.trim(), escolhido: document.querySelector('[name="modo"]:checked')?.dataset.testid, skill: document.querySelector('[data-testid="chat-skill"]').textContent.trim() };
+  })()`);
+  const mode = report['modo'] as { escolhido?: string; skill: string };
+  checks['sugereModo'] = !!sample || mode.escolhido === 'mode-rapido';
+  checks['skillDaEtapa'] = mode.skill.includes('adr');
+  await both('modo');
+
+  if (sample) for (const path of ['adr', 'roadmap']) cpSync(join(sample, path), join(dir, path), { recursive: true });
+  else write(WRITTEN);
+  const refreshed = await refreshStage(artifacts, 'roadmap', dir, 'roadmap');
+  report['gerados'] = refreshed.written.length;
+  await git.commitAll('roadmap: exemplo');
+  await openRoadmap('[data-testid="phase"]');
+  const shown = await js<Record<string, unknown>>(`(() => {
+    const all = (id) => [...document.querySelectorAll('[data-testid="' + id + '"]')];
+    all('phase')[0].open = true;
+    return {
+      problemas: document.querySelector('[data-testid="roadmap-problems"]')?.textContent.trim() ?? '',
+      avisos: document.querySelector('[data-testid="roadmap-warnings"]')?.textContent.replace(/\\s+/g, ' ').trim() ?? '',
+      fases: all('phase').length,
+      adrs: all('adr').length,
+      ondas: [...all('phase')[0].querySelectorAll('[data-testid="wave"]')].map((w) => w.children.length),
+    };
+  })()`);
+  report['tela'] = shown;
+  checks['semProblemas'] = shown['problemas'] === '';
+  checks['fases'] = sample ? Number(shown['fases']) >= 1 : shown['fases'] === 2 && JSON.stringify(shown['ondas']) === '[2,1]';
+  checks['adrs'] = sample ? Number(shown['adrs']) >= 1 : shown['adrs'] === 2;
+  await both('fases');
+
+  // Da visão geral à fala: abrir a ADR e clicar no tempo.
+  await js(`(() => {
+    document.querySelectorAll('[data-testid="phase"]').forEach((p) => (p.open = false));
+    const adr = document.querySelector('[data-testid="adr"]');
+    adr.querySelector('summary').click();
+    adr.scrollIntoView({ block: 'center' });
+  })()`);
+  await both('adr');
+  const heard = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const time = document.querySelector('[data-testid="adr"][open] [data-testid="adr-time"]');
+    const pedido = time.textContent.trim();
+    time.click();
+    await waitFor('[data-testid="transcript-line"]', 20000);
+    await new Promise((r) => setTimeout(r, 1200));
+    return {
+      pedido,
+      citada: document.querySelector('[data-testid="transcript-line"].citada')?.textContent.trim() ?? '',
+      segundos: Number(document.querySelector('[data-testid="transcript-wave"]')?.getAttribute('aria-valuenow') ?? -1),
+    };
+  })()`);
+  report['cliquesAteAFala'] = 2;
+  report['fala'] = heard;
+  const [minutes, seconds] = String(heard['pedido']).split(':').slice(-2).map(Number);
+  const asked = (minutes ?? 0) * 60 + (seconds ?? 0);
+  checks['falaCitada'] = heard['citada'] !== '';
+  // O áudio pode já estar tocando: alguns segundos adiante ainda é a mesma fala.
+  checks['audioNoTempo'] = Number(heard['segundos']) >= asked - 1 && Number(heard['segundos']) <= asked + 5;
+  await shot('fala');
+
+  // Do índice das ADRs a uma delas, pelo link do documento.
+  await openRoadmap('[data-testid="phase"]');
+  const linked = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelector('[data-testid="phase"]').open = true;
+    document.querySelector('[data-testid="open-phase"]').click();
+    const link = await waitFor('[data-testid="document-link"]', 10000);
+    const fase = document.querySelector('.doc-title').textContent.trim();
+    return { fase, link: link.textContent.trim() };
+  })()`);
+  await both('fase');
+  linked['aberto'] = await js<string>(`(async () => {
+    const before = document.querySelector('.doc-title').textContent;
+    document.querySelector('[data-testid="document-link"]').click();
+    for (let i = 0; i < 100 && document.querySelector('.doc-title').textContent === before; i++) await new Promise((r) => setTimeout(r, 50));
+    return document.querySelector('.doc-title').textContent.trim();
+  })()`);
+  report['documentos'] = linked;
+  checks['linkEntreDocumentos'] = linked['aberto'] !== linked['fase'];
+  await both('documento-adr');
+
+  const target = join(dirname(app.getPath('userData')), 'smoke.zip');
+  await openRoadmap('[data-testid="phase"]');
+  await js(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelector('[data-testid="export-package"]').click();
+    await waitFor('[data-testid="package-saved"]', 30000);
+  })()`);
+  const names = existsSync(target) ? zipNames(readFileSync(target)) : [];
+  report['pacote'] = { bytes: existsSync(target) ? statSync(target).size : 0, arquivos: names };
+  if (shots && existsSync(target)) copyFileSync(target, join(shots, 'pacote.zip'));
+  checks['pacoteCompleto'] =
+    ['requisitos.pdf', 'arquitetura.png', 'AGENTS.md', 'roadmap/README.md', 'adr/README.md'].every((name) => names.includes(name)) &&
+    names.filter((name) => /^roadmap\/fase-/.test(name)).length === shown['fases'] &&
+    names.filter((name) => /^adr\/\d{4}-/.test(name)).length === shown['adrs'];
+  checks['pacoteSemAudio'] = names.length > 0 && !names.some((name) => /reunioes|\.wav$/.test(name));
+}
+
+/** Os caminhos do diretório central do zip. */
+function zipNames(bytes: Buffer): string[] {
+  const end = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const names: string[] = [];
+  let at = bytes.readUInt32LE(end + 16);
+  while (at < end) {
+    const length = bytes.readUInt16LE(at + 28);
+    names.push(bytes.toString('utf8', at + 46, at + 46 + length));
+    at += 46 + length + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+  }
+  return names;
+}
+
+/** Um WAV mudo, mono, 16 kHz e 16 bits. */
+function silence(seconds: number): Buffer {
+  const rate = 16_000;
+  const wav = Buffer.alloc(44 + seconds * rate * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  return wav;
+}

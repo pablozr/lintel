@@ -20,3 +20,17 @@ export function documentFile(id: StageId, path: string): string {
   const { folder, extras } = stageInfo(id);
   return extras.some((extra) => path === extra || path.startsWith(`${extra}/`)) ? path : `${folder}/${path}`;
 }
+
+/**
+ * O documento da etapa para onde um link de outro documento dela aponta, ou null: de `fase-1.md`,
+ * `../adr/0001-x.md` é `adr/0001-x.md`.
+ */
+export function linkedDocument(id: StageId, from: string, href: string, paths: readonly string[]): string | null {
+  if (/^[a-z][a-z\d+.-]*:|^\/|^#/i.test(href)) return null;
+  const target: string[] = documentFile(id, from).split('/').slice(0, -1);
+  for (const part of href.replace(/[?#].*$/, '').split('/')) {
+    if (part === '..') target.pop();
+    else if (part && part !== '.') target.push(part);
+  }
+  return paths.find((path) => documentFile(id, path) === target.join('/')) ?? null;
+}

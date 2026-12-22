@@ -1,0 +1,255 @@
+modo: completo
+adrs:
+  - numero: "0001"
+    titulo: Guardar os dados offline do app Android em arquivos JSON
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-01]
+    contexto: >
+      O vendedor passa a manhã sem sinal na Serra e precisa registrar pedidos assim mesmo (RF-01).
+      O pedido precisa continuar gravado depois de fechar o app.
+      A regra C-01 da constituição só admite o PostgreSQL como banco de dados, o que exclui o SQLite no aparelho.
+      Todos os vendedores usam o mesmo modelo de Android, fornecido pela empresa (RNF-01).
+      Suposição da PA-11, ainda sem resposta: a carteira, os preços e os últimos pedidos também são consultados
+      sem internet. Outra suposição: a carteira de um vendedor cabe na memória do aparelho.
+    decisao: >
+      O app é nativo e grava cada pedido num arquivo JSON próprio, na pasta interna que fica fora do backup do Android.
+      A gravação usa AtomicFile, que preserva a versão anterior se a escrita falhar no meio.
+      Depois de gravar, o app relê o arquivo. Só então diz ao vendedor que o pedido foi gravado.
+      Clientes, preços, estoque e os três últimos pedidos de cada cliente ficam em outro arquivo.
+      Esse arquivo é trocado inteiro a cada sincronização e traz a data e a hora dos dados.
+      A hora exibida segue a ADR 0005: é a da cópia feita do ERP.
+    alternativas:
+      - opcao: Room, a biblioteca de banco local do Android
+        porque: É uma camada sobre o SQLite, que a C-01 proíbe.
+      - opcao: Aplicação web instalável (PWA) com IndexedDB
+        porque: O IndexedDB é um banco de dados, o que fere a C-01, e o navegador pode apagar os dados quando falta espaço.
+      - opcao: PGlite, um PostgreSQL embutido, dentro de uma WebView
+        porque: A documentação aberta não cita Android, e ele acrescenta um segundo banco para guardar poucos arquivos.
+      - opcao: Jetpack DataStore
+        porque: É indicado para dados pequenos, e um arquivo por pedido já isola a falha de cada pedido.
+    consequencias:
+      - A falha na gravação de um pedido não atinge os outros.
+      - Não há consulta nem transação entre arquivos. Busca e filtro são feitos em memória pelo app.
+      - O app é obrigado a controlar o acesso simultâneo aos arquivos, porque o AtomicFile não tem trava.
+      - Se o aparelho for perdido ou o app desinstalado antes do envio, os pedidos não enviados se perdem.
+      - Nenhuma biblioteca que use SQLite por dentro pode entrar no app.
+
+  - numero: "0002"
+    titulo: Disparar a sincronização pelo JobScheduler do Android
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-02]
+    contexto: >
+      Quando a conexão volta, os pedidos gravados precisam subir sem o vendedor apertar botão (RF-02).
+      O estoque e os demais dados do aparelho vêm da última sincronização (RF-07).
+      A C-01 também vale para as bibliotecas do app, e o agendador não pode guardar suas tarefas em SQLite.
+      O JobScheduler é parte do Android e guarda as tarefas em XML.
+    decisao: >
+      Ao gravar um pedido, o app agenda uma tarefa no JobScheduler.
+      A tarefa exige rede, volta depois de reiniciar o aparelho e tenta de novo com espera crescente.
+      A mesma rotina roda ao abrir o app, para cobrir os casos em que o sistema removeu a tarefa.
+      A rotina envia os pedidos pendentes e baixa os dados novos.
+      O arquivo do pedido só sai da pasta de pendentes depois da confirmação do servidor.
+    alternativas:
+      - opcao: WorkManager, a biblioteca usual para isso
+        porque: A documentação diz que ele guarda as tarefas num banco SQLite interno, que a C-01 proíbe.
+      - opcao: Background Sync, do navegador
+        porque: Não funciona em WebView nem no Firefox, e o navegador decide quando tentar de novo.
+      - opcao: Enviar só com o app aberto
+        porque: O vendedor teria que lembrar de abrir o app, o que fere o RF-02.
+    consequencias:
+      - O vendedor não precisa agir para o pedido subir.
+      - O Android pode adiar a tarefa para poupar bateria. O envio não é instantâneo.
+      - Se o vendedor forçar a parada do app, o envio só volta quando ele abrir o app.
+      - O controle de pendentes e o reagendamento são código nosso e precisam de teste no modelo de aparelho da empresa.
+
+  - numero: "0003"
+    titulo: Identificar cada pedido por um UUID criado no aparelho
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-03]
+    contexto: >
+      A conexão pode cair depois que o servidor gravou o pedido e antes de a resposta chegar ao aparelho.
+      O app então reenvia, e o pedido não pode se perder nem se repetir (RF-02, RNF-02).
+      Os 22 vendedores enviam juntos no fim da tarde.
+      A quantidade de pedidos por vendedor não foi informada (PA-06).
+      Suposição: os 22 envios simultâneos cabem num só processo do servidor.
+    decisao: >
+      O app cria um UUID (identificador único) ao concluir o pedido e repete o mesmo UUID em todo reenvio.
+      A API grava com INSERT ... ON CONFLICT DO NOTHING sobre uma chave única no UUID.
+      Ela só confirma o recebimento depois do commit.
+      Se o UUID já existir com o mesmo conteúdo, a API responde sucesso. Com conteúdo diferente, responde erro.
+    alternativas:
+      - opcao: Número do pedido criado pelo servidor
+        porque: Sem internet não há número, e um reenvio pareceria um pedido novo.
+      - opcao: Comparar cliente, itens e horário para achar repetidos
+        porque: Dois pedidos iguais e legítimos seriam tratados como um só.
+    consequencias:
+      - Reenviar é seguro. O app pode repetir o envio até receber a confirmação.
+      - O UUID é ruim de ditar por telefone. A tela precisa mostrar também um número curto.
+      - O conteúdo de um pedido não pode mudar depois que ele recebe o UUID.
+      - O teste do RNF-02, com 22 aparelhos enviando ao mesmo tempo, passa a ser obrigatório para confirmar a suposição.
+
+  - numero: "0004"
+    titulo: Conferir as regras e filtrar os dados no servidor
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-04]
+    contexto: >
+      O preço segue a tabela da região do cliente, o pedido mínimo é de R$ 300 e o desconto livre vai até 7% do total.
+      Cliente com título vencido há mais de 15 dias fica bloqueado para pedido novo.
+      O vendedor não pode ver quanto o cliente deve (RN-07) nem os clientes de outra carteira (RN-08).
+      Dado que chega ao aparelho pode ser lido, mesmo que a tela o esconda.
+      Sem internet, o app decide o bloqueio pelos dados da última sincronização (RF-11), o que a PA-09 ainda confirma.
+      Suposições em vigor até a resposta do cliente: o mínimo vale depois do desconto (PA-04);
+      o preço vale pela tabela que o vendedor tinha ao vender; e o pedido feito antes de o cliente ser bloqueado
+      fica retido quando sobe (PA-01).
+      A regra para cheque devolvido e casos negociados ainda não chegou (PA-03) e está fora desta decisão.
+    decisao: >
+      O app aplica preço, mínimo, desconto e bloqueio para orientar o vendedor, com os dados da última sincronização.
+      O pedido leva a versão da tabela de preço usada nele.
+      Ao receber o pedido, a API confere todas as regras de novo, com essa versão da tabela.
+      Ela decide se o pedido segue, espera aprovação ou fica retido.
+      Com até 7% de desconto no total, ele segue. Acima de 7%, espera o supervisor da região.
+      Pedido de cliente que foi bloqueado antes do envio fica retido: não entra no ERP nem é descartado,
+      até a empresa decidir a PA-01.
+      O aparelho recebe só a carteira do vendedor e um campo "bloqueado: sim ou não" por cliente.
+      A importação traz do ERP o vencimento dos títulos, sem o valor deles.
+    alternativas:
+      - opcao: Aplicar as regras só no app
+        porque: Um app desatualizado ou alterado enviaria ao ERP pedido fora da regra.
+      - opcao: Mandar todos os dados e esconder na tela
+        porque: O valor da dívida e os clientes de outros vendedores ficariam no aparelho.
+    consequencias:
+      - O valor da dívida não existe no aparelho nem no nosso banco.
+      - As regras existem no app e no servidor. Os mesmos casos de teste precisam rodar nos dois.
+      - O servidor é obrigado a guardar as versões anteriores das tabelas de preço.
+      - Toda consulta da API precisa filtrar os clientes pela carteira do vendedor que está na sessão.
+      - Pedidos retidos se acumulam até a empresa responder à PA-01.
+
+  - numero: "0005"
+    titulo: Integrar com o ERP por uma fila no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-05]
+    contexto: >
+      O pedido aprovado precisa entrar no ERP como "pendente de faturamento", sem digitação (RF-08).
+      O ERP tem uma API e pode ficar lento ou cair no pico das 18h.
+      Isso não pode impedir o recebimento dos pedidos (RNF-02).
+      O app também depende de dados que nascem no ERP: clientes, carteiras, preços, estoque, vencimentos e histórico.
+      Suposições a conferir na documentação que o Diego ficou de enviar: a API do ERP aceita uma referência externa,
+      permite consultar por ela e expõe os dados copiados.
+      Suposição da PA-05: pedido com até 7% de desconto entra direto no ERP.
+      O prazo aceitável para o pedido chegar ao ERP está em aberto (PA-06).
+    decisao: >
+      Quando o pedido é liberado, a API muda o status e grava uma linha na tabela de saída, na mesma transação.
+      O integrador roda em segundo plano, no mesmo programa da API.
+      Ele lê a tabela de saída com FOR UPDATE SKIP LOCKED e grava o pedido no ERP como "pendente de faturamento".
+      Ele envia o UUID do pedido como referência. Se a resposta se perder, consulta o ERP por essa referência antes de repetir.
+      Se o ERP não permitir essa consulta, o envio duvidoso para e vai para conferência humana.
+      As falhas são tentadas de novo, com um limite de envios simultâneos ao ERP.
+      Em intervalos, o integrador também copia do ERP clientes, carteiras, preços, estoque, vencimentos e pedidos anteriores.
+    alternativas:
+      - opcao: Chamar o ERP dentro da requisição do app
+        porque: O envio do vendedor ficaria preso ao ERP, justamente no pico.
+      - opcao: RabbitMQ como fila
+        porque: É mais um serviço para operar, e a repetição no ERP continuaria possível.
+      - opcao: Integrador como microsserviço separado
+        porque: Nenhum requisito pede publicação ou escala separada para 22 vendedores.
+    consequencias:
+      - Com o ERP fora do ar, os pedidos continuam sendo recebidos e esperam na fila.
+      - O pedido aparece no ERP algum tempo depois de aceito.
+      - O estoque e o bloqueio têm a idade da última cópia do ERP. A hora mostrada no app deve ser a dessa cópia.
+      - Se o ERP não permitir consulta por referência, não há garantia automática contra repetição.
+      - É obrigatório ter alerta de pedido parado na fila.
+
+  - numero: "0006"
+    titulo: Usar login individual com sessão guardada no servidor
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-06]
+    contexto: >
+      Esta ADR depende da resposta à PA-07: vendedores e supervisores podem se identificar por login individual?
+      A arquitetura supôs que sim.
+      O sistema precisa saber quem é a pessoa antes de mostrar clientes ou pedidos (RF-09).
+      A carteira do vendedor (RN-08) e a região do supervisor (RN-04) dependem dessa identificação.
+      Um celular perdido precisa perder o acesso ao servidor.
+      O vendedor passa horas sem sinal, e o app precisa abrir assim mesmo.
+    decisao: >
+      Cada pessoa tem usuário e senha. A senha é guardada com Argon2id, um algoritmo próprio para senhas.
+      A sessão é um código aleatório, registrado no PostgreSQL, que pode ser cancelado por aparelho.
+      No Android, o código fica cifrado com uma chave do Keystore, o cofre de chaves do sistema.
+      O primeiro login exige internet. Depois, o app abre offline com os dados daquele usuário.
+      Sessão vencida pede novo login e mantém os pedidos pendentes no aparelho.
+    alternativas:
+      - opcao: Keycloak ou outro provedor de identidade
+        porque: É mais um serviço para operar, e nenhum requisito pede login único com outros sistemas.
+      - opcao: JWT de longa duração
+        porque: Para cancelar o acesso de um celular perdido seria preciso manter uma lista no servidor, que já é uma sessão.
+    consequencias:
+      - O acesso de um aparelho perdido pode ser cancelado sem afetar os outros.
+      - Cadastro, troca de senha e bloqueio de usuário ficam por nossa conta.
+      - A sessão do vendedor dura mais do que a OWASP sugere, para cobrir horas sem sinal.
+      - Cancelar a sessão não apaga os dados de um aparelho que continua offline.
+
+  - numero: "0007"
+    titulo: Aprovar descontos por uma página web no celular do supervisor
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-07]
+    contexto: >
+      Desconto acima de 7% deixa o pedido parado até o supervisor da região aprovar, e ele aprova pelo celular (RF-03, RF-04).
+      O supervisor também pode recusar (RF-10).
+      Não se sabe se ele usa o Android da empresa (PA-10). A página funciona nos dois casos.
+      O Litoral está sem supervisor.
+      Suposições em vigor até a resposta do cliente: no Litoral, o aprovador provisório é o Cláudio,
+      do comercial (PA-02); a recusa encerra o pedido, e o vendedor faz outro se quiser (PA-08).
+    decisao: >
+      A API serve uma página web adaptada à tela do celular, com os pedidos parados da região do supervisor.
+      Ele aprova ou recusa ali. O pedido aprovado é liberado para o ERP. O recusado é encerrado e não vai para o ERP.
+      Uma tabela no banco liga cada região ao seu aprovador e pode ser alterada sem nova versão do sistema.
+      A API confere se quem aprova ou recusa é o aprovador da região do pedido.
+    alternativas:
+      - opcao: Tela de aprovação dentro do app Android
+        porque: Deixaria de fora um supervisor com iPhone, e a PA-10 ainda está aberta.
+      - opcao: Aprovar respondendo uma mensagem de WhatsApp
+        porque: Traz mais um serviço de fora e dificulta provar quem aprovou.
+    consequencias:
+      - O supervisor aprova de qualquer celular com navegador.
+      - A aprovação exige internet.
+      - A primeira versão não avisa o supervisor. Ele precisa abrir a página para ver os pedidos parados.
+      - Trocar o aprovador do Litoral é uma mudança de dado, não de código.
+
+  - numero: "0008"
+    titulo: Hospedar o sistema em uma máquina na AWS com PostgreSQL gerenciado em São Paulo
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-08]
+    contexto: >
+      Esta ADR depende de respostas do cliente que ainda não têm pergunta registrada nos requisitos.
+      A empresa aceita hospedar em nuvem, com uma conta mensal e uma parada ocasional? A arquitetura supôs que sim.
+      A API do ERP é acessível pela internet ou só pela rede interna? O local do ERP não foi informado.
+      Os aparelhos precisam alcançar a API pela internet (RF-02).
+      O integrador precisa ficar ligado o tempo todo para levar os pedidos ao ERP (RF-08).
+      Os pedidos precisam de backup, e nenhum requisito define a disponibilidade.
+    decisao: >
+      O programa da API e do integrador roda numa máquina EC2 na região de São Paulo, com reinício automático.
+      O banco é um RDS for PostgreSQL em uma zona, na mesma região.
+      Ele tem backup automático e recuperação a um ponto no tempo.
+      Se o ERP estiver na rede interna, uma VPN site a site liga essa rede à nuvem.
+    alternativas:
+      - opcao: Aplicação e PostgreSQL na mesma máquina
+        porque: Backup contínuo, monitoramento e restauração do banco ficariam por nossa conta.
+      - opcao: Servidor dentro da empresa
+        porque: Energia, internet e backup externo ficariam por conta da empresa. Volta à mesa se o ERP só for acessível por lá.
+      - opcao: Cloud Run
+        porque: Uma instância ociosa pode ser encerrada a qualquer momento, o que atrapalha o integrador sempre ativo.
+      - opcao: RDS em duas zonas (Multi-AZ)
+        porque: Nenhum requisito define disponibilidade, e os aparelhos guardam os pedidos durante uma parada.
+    consequencias:
+      - O serviço gerenciado cuida do backup dos pedidos. A restauração precisa ser testada.
+      - Uma falha da máquina ou da zona para a sincronização e as aprovações até o reinício ou a restauração.
+      - A máquina ainda precisa de atualização do sistema operacional.
+      - É obrigatório ter alerta de queda da máquina e de disco do banco.
+      - Há uma conta mensal de nuvem, que não foi estimada.

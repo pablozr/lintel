@@ -1,0 +1,267 @@
+modo: completo
+adrs:
+  - numero: "0001"
+    titulo: Construir uma aplicação web única, com páginas montadas no servidor
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-01]
+    contexto: >
+      O paciente precisa marcar pelo navegador do celular, sem instalar aplicativo (RF-01).
+      A maioria tem de 60 a 70 anos, e a clínica pediu letra grande (RNF-02).
+      O sistema são formulários e uma agenda, para uma clínica com quatro fisioterapeutas.
+      A recepção precisa ver as quatro agendas do dia numa tela só (RF-13).
+      O tamanho mínimo da letra e a largura da tela ainda aguardam a aprovação da clínica (PA-14);
+      até lá valem 18 px e 360 px.
+    decisao: >
+      Uma só aplicação atende o paciente, a recepção e os fisioterapeutas.
+      O servidor monta cada página e entrega o HTML pronto ao navegador.
+      As telas do link cabem em 360 px de largura, sem rolar para os lados e sem zoom,
+      e nenhum texto delas tem menos de 18 px.
+      A linguagem fica em aberto, porque nenhum requisito a define.
+    alternativas:
+      - opcao: Aplicação de página única (SPA) com API separada
+        porque: Seriam duas partes para construir e publicar, com mais JavaScript no celular. Nenhum requisito pede uso offline ou interação intensa.
+      - opcao: Microsserviços
+        porque: Somam comunicação e operação entre serviços sem que algum requisito precise de partes separadas.
+      - opcao: Aplicativo de loja
+        porque: O RF-01 pede marcação no navegador, sem instalação.
+    consequencias:
+      - Há um só programa para construir, publicar e vigiar.
+      - O paciente não instala nada, e o celular baixa pouco código.
+      - Se a aplicação cair, o link e as telas da clínica param juntos. É obrigatório ter alerta de queda e volta à versão anterior se uma publicação falhar.
+      - A agenda da recepção só mostra uma marcação nova quando a página é recarregada.
+      - A linguagem precisa ser escolhida antes de começar o código.
+
+  - numero: "0002"
+    titulo: Impedir horários sobrepostos com uma restrição de exclusão no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-02]
+    contexto: >
+      Dois pacientes podem confirmar o mesmo horário ao mesmo tempo, e só um pode ficar com ele (RF-04).
+      O fisioterapeuta bloqueia períodos que podem durar vários dias, como férias (RF-12).
+      Cada paciente tem no máximo uma sessão por dia (RN-02), e cancelar libera o horário sem ação da recepção (RF-06).
+      A sessão dura 50 minutos, seguida de 10 de arrumação (RN-08).
+      O PostgreSQL é o único banco permitido (C-01).
+      A arquitetura supôs que a avaliação ocupa o mesmo tempo de uma sessão
+      e que não se bloqueia um horário com sessão marcada (PA-09).
+    decisao: >
+      Sessões, avaliações e bloqueios ficam numa única tabela de ocupações, cada um com o fisioterapeuta e o período.
+      Uma restrição de exclusão, com a extensão btree_gist, recusa períodos sobrepostos do mesmo fisioterapeuta.
+      Um índice único por paciente e dia limita cada paciente a uma sessão por dia.
+      As duas travas ignoram as ocupações canceladas.
+      Sessão e avaliação ocupam 60 minutos: 50 de atendimento e 10 de arrumação.
+      Quando o banco recusa a gravação por sobreposição, a aplicação avisa que o horário foi ocupado.
+      Um bloqueio sobre sessão marcada é recusado até a recepção resolver a sessão.
+      A aplicação só oferece horários dentro do funcionamento da clínica (RN-07).
+    alternativas:
+      - opcao: Conferir o horário só no código da aplicação
+        porque: Dois pedidos simultâneos podem ver o horário livre antes de qualquer um gravar.
+      - opcao: Índice único por fisioterapeuta e hora de início
+        porque: Só compara valores iguais, então não pega um bloqueio de férias que cobre vários dias.
+      - opcao: Transações no nível SERIALIZABLE
+        porque: Funciona, mas todas as transações envolvidas precisam usá-lo e ser repetidas quando houver conflito.
+    consequencias:
+      - O banco garante um paciente por horário, mesmo com pedidos simultâneos.
+      - Cancelar uma sessão já libera o horário, sem passo extra.
+      - Toda marcação e todo bloqueio passam pela tabela de ocupações, e a aplicação precisa tratar a recusa do banco.
+      - A extensão btree_gist é obrigatória e precisa ser testada na hospedagem antes do resto da construção.
+      - Cada horário aceita um paciente só. Aula em grupo exigiria mudar a trava.
+      - Se a resposta à PA-09 for outra, a regra do bloqueio sobre sessão marcada muda.
+
+  - numero: "0003"
+    titulo: Calcular as faltas e o saldo da guia a partir das sessões gravadas
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-03]
+    contexto: >
+      O paciente só marca pelo link depois da avaliação (RN-01) e enquanto não atingir o limite de faltas (RN-05).
+      O de convênio também precisa ter sessão autorizada na guia (RN-06).
+      Não comparecer ou cancelar com menos de 24 horas conta como falta (RN-03, RN-04).
+      O sistema não se conecta aos convênios, e a recepção digita a guia (RN-11, RF-10).
+      O cálculo a partir das sessões já foi escolhido. Algumas regras são suposições até a clínica responder:
+      o limite de faltas (PA-01), o período de contagem (PA-02), a guia vencida (PA-03),
+      o momento do desconto (PA-05) e a falta no convênio (PA-06).
+    decisao: >
+      O sistema não guarda contador de faltas nem de saldo: calcula os dois lendo as sessões gravadas.
+      Ao marcar, uma única transação trava a linha do paciente, confere avaliação, faltas e saldo, e grava a sessão.
+      O saldo mostrado é o número de sessões autorizadas menos as realizadas.
+      Para liberar nova marcação, as sessões já marcadas também contam como usadas.
+      Uma sessão que passou sem registro de falta conta como realizada.
+      A falta no convênio não desconta do saldo sozinha: a recepção ajusta a guia à mão.
+      As faltas são contadas desde a última vez que a recepção zerou a contagem.
+      O limite de faltas é um valor que a clínica preenche antes de abrir o link.
+      Quem atingiu o limite ou está com a guia vencida é recusado no link e orientado a procurar a recepção.
+    alternativas:
+      - opcao: Guardar o saldo e as faltas em contadores
+        porque: Cada marcação, cancelamento e correção teria de atualizar o número, e um esquecimento deixaria o total errado.
+      - opcao: Consultar o saldo no sistema do convênio
+        porque: A RN-11 exclui integração com os sistemas dos convênios.
+    consequencias:
+      - Cancelar ou corrigir uma sessão já corrige as faltas e o saldo.
+      - Dois pedidos simultâneos não gastam a mesma última sessão autorizada.
+      - Dois pedidos do mesmo paciente são atendidos um após o outro.
+      - A recepção precisa registrar quem não veio. Sem isso, a sessão conta como realizada.
+      - O link não pode ser aberto aos pacientes enquanto a clínica não preencher o limite de faltas.
+      - Registrar uma falta não gera cobrança, que continua fora do sistema (RN-09).
+      - Uma resposta diferente às perguntas do contexto muda a regra do cálculo, mas não exige corrigir contadores.
+
+  - numero: "0004"
+    titulo: Identificar o paciente por um link pessoal
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-04]
+    contexto: >
+      O sistema precisa saber quem é o paciente antes de mostrar ou alterar sessões (RF-14).
+      A maioria tem de 60 a 70 anos e pouca prática com o celular.
+      O WhatsApp abre o endereço sozinho para montar a prévia, então abrir o link não pode marcar nem cancelar nada.
+      Um horário de fisioterapia pode ser dado de saúde, que a LGPD trata como sensível.
+      Falta a clínica responder à PA-10: como o paciente se identifica ao abrir o link.
+      Esta ADR só passa a aceita depois dessa resposta.
+    decisao: >
+      A recepção gera para cada paciente um link com um código aleatório de pelo menos 128 bits e o envia a ele.
+      Quando o link é aberto, a aplicação troca o código por um cookie de sessão
+      e leva o navegador a um endereço sem o código.
+      O banco guarda só o hash do código, e o código não vai para os registros da aplicação.
+      A recepção pode cancelar o link e gerar outro.
+      Marcar e cancelar exigem um toque num botão.
+      A tela mostra só o primeiro nome, os horários e, se a clínica quiser, o saldo (PA-15).
+    alternativas:
+      - opcao: Número do celular mais código de uso único
+        porque: É mais protegido contra link encaminhado, mas pede que a pessoa copie um código a cada entrada. É a troca natural se a clínica achar o link arriscado.
+      - opcao: Usuário e senha
+        porque: O paciente teria de memorizar um segredo, e a recepção passaria a recuperar senhas.
+      - opcao: CPF ou telefone mais data de nascimento
+        porque: Outras pessoas podem conhecer esses dados, então eles não provam quem abriu o link.
+    consequencias:
+      - O paciente entra sem senha e sem digitar código.
+      - Quem receber o link encaminhado vê e altera as sessões daquele paciente. A clínica precisa aceitar esse risco.
+      - Quem perder o link precisa pedir outro à recepção.
+      - A recepção precisa de uma tela para gerar e cancelar links.
+      - Se a clínica escolher outra forma de identificação, uma nova ADR substitui esta.
+
+  - numero: "0005"
+    titulo: Dar a cada pessoa da equipe uma conta e um perfil
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-05]
+    contexto: >
+      O bloqueio feito por um fisioterapeuta só pode mudar a agenda dele (RF-12),
+      e a recepção marca na agenda de qualquer um (RF-15).
+      O sistema precisa saber quem está usando.
+      A arquitetura supôs que só a recepção remarca (PA-07),
+      marca avaliações e sessões de quem liga (PA-11) e registra faltas (PA-12).
+      A clínica ainda não respondeu a essas três perguntas.
+    decisao: >
+      Recepção e fisioterapeutas entram com conta individual e senha de pelo menos 15 caracteres.
+      A senha é guardada com Argon2id.
+      Há dois perfis. O de recepção mexe em todas as agendas, registra avaliações, guias e faltas, marca e remarca.
+      O de fisioterapeuta vê a própria agenda e só pode bloquear horários dela.
+      A aplicação confere o perfil no servidor a cada pedido.
+    alternativas:
+      - opcao: Uma senha única para a clínica
+        porque: O sistema não saberia de quem é a agenda nem quem fez cada mudança.
+      - opcao: Entrar com uma conta de terceiros, como a do Google
+        porque: Cria uma dependência de fora, e nada nos requisitos diz que a equipe toda tem essa conta.
+    consequencias:
+      - O sistema sabe de quem é a agenda e quem fez cada mudança.
+      - A senha longa incomoda mais, e não há segundo fator nesta versão.
+      - Cada conta de fisioterapeuta precisa estar ligada à agenda dele.
+      - Se a clínica deixar o fisioterapeuta remarcar ou registrar faltas, as permissões do perfil mudam.
+
+  - numero: "0006"
+    titulo: Enviar os lembretes a partir de uma tabela no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-06]
+    contexto: >
+      O sistema envia um lembrete na véspera de cada sessão, sem ação da recepção (RF-07).
+      Há um só tipo de envio e pouco volume.
+      O que está pendente precisa sobreviver a um reinício da aplicação.
+      O PostgreSQL é o único banco permitido (C-01).
+      Quem cancela com menos de 24 horas leva falta (RN-03), então o horário do envio importa.
+      A clínica ainda não respondeu se isso vale para quem cancela pelo lembrete (PA-08).
+    decisao: >
+      Uma rotina dentro da própria aplicação procura, de tempos em tempos, as sessões marcadas para o dia seguinte.
+      Ela registra um lembrete por sessão numa tabela do PostgreSQL e o envia pelo WhatsApp.
+      O envio começa às 7h da véspera, horário ajustável.
+      Se o envio falhar, a rotina tenta de novo até o fim do dia.
+    alternativas:
+      - opcao: Biblioteca de fila sobre PostgreSQL, como Graphile Worker ou pg-boss
+        porque: Traz recursos para vários tipos de tarefa e prende o projeto a Node.js; aqui há uma tarefa só.
+      - opcao: Agendador pg_cron
+        porque: Executa SQL, não o código que chama o WhatsApp, e a tabela de lembretes continuaria necessária.
+      - opcao: Serviço de mensageria separado, como RabbitMQ ou SQS
+        porque: Acrescenta um serviço para operar e também pode entregar em dobro.
+    consequencias:
+      - Os lembretes pendentes ficam no banco e saem quando a aplicação volta.
+      - Não há outro serviço para operar.
+      - Se a aplicação cair logo após o envio, antes de gravar, o paciente pode receber o lembrete duas vezes.
+      - A hospedagem precisa manter a aplicação sempre ligada.
+      - A tabela precisa impedir um segundo registro de lembrete para a mesma sessão.
+
+  - numero: "0007"
+    titulo: Usar a API oficial do WhatsApp com um número dedicado
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-07]
+    contexto: >
+      O lembrete vai pelo WhatsApp, e o paciente responde ali mesmo que confirma ou cancela (RF-07, RF-08, RF-09).
+      A resposta precisa achar a sessão certa, e o cancelamento precisa liberar o horário (RF-06).
+      A Meta pode reenviar a mesma mensagem ao endereço da aplicação.
+      A arquitetura supôs que cancelar pelo lembrete com menos de 24 horas conta como falta, como diz a RN-03.
+      A clínica ainda não confirmou isso (PA-08).
+    decisao: >
+      A aplicação usa a WhatsApp Cloud API, da Meta, com um número só do sistema.
+      O lembrete é um modelo aprovado pela Meta, com a data e o horário da sessão e os botões Confirmo e Cancelo.
+      Cada botão leva o identificador da sessão.
+      A resposta chega por um endereço da aplicação, que confere a assinatura e ignora mensagens repetidas.
+      O texto "confirmo" ou "cancelo" digitado vale quando o número tem um só lembrete em aberto.
+      Nos outros casos, o sistema pede o toque no botão.
+      O cancelamento pelo WhatsApp segue o mesmo caminho do link, com a mesma regra de falta.
+    alternativas:
+      - opcao: Empresa intermediária, como Twilio ou 360dialog
+        porque: Cobra além da tarifa da Meta. Volta a valer se a clínica quiser usar o mesmo número no aplicativo e no sistema, pois isso exige um parceiro da Meta.
+      - opcao: Biblioteca não oficial, como Baileys ou whatsapp-web.js
+        porque: Os termos do WhatsApp proíbem automação não autorizada e o número pode ser bloqueado.
+    consequencias:
+      - A resposta do paciente atualiza a sessão sem ação da recepção.
+      - A clínica passa a ter dois números, o atual e o dos lembretes.
+      - A Meta cobra por mensagem entregue e precisa aprovar o texto antes do primeiro envio.
+      - A recepção precisa registrar que o paciente aceitou receber mensagens.
+      - Se o WhatsApp cair, só os lembretes param. A marcação pelo link continua.
+      - Se a clínica responder à PA-08 que não há falta nesse caso, a regra do cancelamento pelo lembrete muda.
+
+  - numero: "0008"
+    titulo: Hospedar a aplicação e o banco no Amazon Lightsail, em São Paulo
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-08]
+    contexto: >
+      Não foi citada equipe de infraestrutura, então backup e certificado HTTPS precisam ficar com o provedor.
+      A rotina de lembretes exige um processo sempre ligado (RF-07).
+      O orçamento da clínica não foi informado.
+      Os menores planos publicados somam US$ 22 por mês, US$ 7 do contêiner e US$ 15 do banco,
+      sem confirmação do preço em São Paulo.
+      A documentação lida não confirma a extensão btree_gist, de que a trava de horários depende.
+    decisao: >
+      A aplicação roda num contêiner do Amazon Lightsail, com o PostgreSQL gerenciado do mesmo serviço.
+      Os dois ficam na região de São Paulo.
+      O primeiro passo da construção é rodar "CREATE EXTENSION btree_gist;" num banco do Lightsail.
+      Se o teste falhar, o plano B é o Fly.io com PostgreSQL gerenciado em São Paulo.
+    alternativas:
+      - opcao: Fly.io com PostgreSQL gerenciado em São Paulo
+        porque: Atende e confirma a extensão btree_gist, mas o banco custa a partir de US$ 38 por mês. É o plano B se o teste no Lightsail falhar.
+      - opcao: Render, Railway ou DigitalOcean
+        porque: Não listam região em São Paulo.
+      - opcao: Servidor virtual administrado à mão
+        porque: Backup, atualização e recuperação virariam tarefa de alguém que o projeto não tem.
+      - opcao: Funções sem servidor
+        porque: Não mantêm um processo ligado, e a rotina de lembretes precisaria de outra peça.
+    consequencias:
+      - O provedor cuida do backup e do certificado HTTPS.
+      - O banco volta a qualquer ponto dos últimos 7 dias, em passos de 5 minutos.
+      - Restaurar cria um banco novo, e alguém precisa apontar a aplicação para ele.
+      - É obrigatório testar a restauração antes de abrir o link e fazer uma cópia manual antes de cada mudança de estrutura do banco.
+      - A página lida oferece PostgreSQL até a versão 16, então o código não pode depender de versão mais nova.
+      - Se o teste da extensão falhar, uma nova ADR registra a mudança para o Fly.io.

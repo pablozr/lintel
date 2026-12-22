@@ -1,7 +1,7 @@
 // O eval das etapas de agente (`docs/evals/README.md`): empacota `evals/run.ts` com o esbuild e roda
 // no Node, fora do Electron. Gasta assinatura: não roda no CI.
 //
-// Uso: npm run eval -- --etapa <ata|requisitos|arquitetura> [--agente claude] [--juiz codex] [--vezes 3] [--casos a,b]
+// Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap> [--agente claude] [--juiz codex] [--vezes 3] [--casos a,b]
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';

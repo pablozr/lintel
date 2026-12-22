@@ -1,0 +1,380 @@
+projeto: Eval
+modo: completo
+resumo: >
+  Entrada de notas de fornecedor da Metalúrgica Fortaleza. O sistema busca NF-e e CT-e na
+  SEFAZ para a matriz e a filial de Joinville, manifesta, confere NCM e CFOP, lança no ERP e
+  guarda os XMLs no storage do ERP. É um código só em Java, com dois processos e PostgreSQL.
+regras:
+  - A aplicação web não chama a SEFAZ nem o ERP. Ela grava uma tarefa no banco, e o processo de segundo plano executa.
+  - Toda tarefa é gravada na mesma transação do dado que a gerou.
+  - Toda tarefa pode rodar duas vezes sem repetir o efeito. Cada evento guarda a chave da nota e o tipo.
+  - Há uma consulta por vez para cada CNPJ e serviço, e a seguinte só sai 60 minutos depois do fim da anterior.
+  - Lote e NSU são gravados na mesma transação. O NSU nunca volta para trás no funcionamento normal.
+  - Nenhuma rotina apaga XML do storage do ERP.
+  - Nenhuma rotina automática envia desconhecimento ou operação não realizada, nem estorna lançamento.
+  - Só o módulo do ERP fala com o ERP, e só pela API dele.
+  - O certificado A1 e a senha dele ficam só no processo de segundo plano, como arquivo secreto. Nunca entram no repositório, no banco nem no log.
+  - O sistema não emite nota de saída nem gera SPED.
+fases:
+  - numero: 1
+    nome: Notas da SEFAZ na tela
+    depende_de: []
+    adrs: ["0001", "0002", "0003", "0004", "0006"]
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RN-01, RN-07]
+    objetivo: As notas emitidas contra a matriz e a filial de Joinville aparecem numa tela, buscadas na SEFAZ de hora em hora.
+    entra:
+      - id: T-01
+        tarefa: Criar o projeto Java com os dois processos, web e segundo plano, e subir os dois com o PostgreSQL por Docker Compose.
+        depende_de: []
+      - id: T-02
+        tarefa: Criar as tabelas de notas, documentos recebidos com o XML temporário, NSU por CNPJ e serviço, tarefas e registro de consultas.
+        depende_de: [T-01]
+      - id: T-03
+        tarefa: Criar o executor de tarefas, que reserva com SKIP LOCKED, tenta de novo se falhar e recupera tarefa presa.
+        depende_de: [T-02]
+      - id: T-04
+        tarefa: Consultar a distribuição de NF-e pela biblioteca wmixvideo/nfe, em homologação, com o certificado A1 lido de um arquivo secreto.
+        depende_de: [T-01]
+      - id: T-05
+        tarefa: Buscar os lotes seguintes até acabar, para os dois CNPJs, e gravar cada lote com o novo NSU na mesma transação.
+        depende_de: [T-02, T-04]
+      - id: T-06
+        tarefa: Marcar a próxima consulta de cada CNPJ para 60 minutos depois do fim da anterior, inclusive depois de uma rejeição 656.
+        depende_de: [T-03, T-05]
+      - id: T-07
+        tarefa: Montar a tela com a lista de notas, o CNPJ consultado e o horário da última consulta de cada CNPJ.
+        depende_de: [T-02]
+    fica_fora:
+      - Ciência da operação, XML completo e cópia para o storage do ERP, que são a fase 2.
+      - Login, que é a fase 3. Até lá o sistema roda só em ambiente de teste.
+      - Consulta de CT-e, que é a fase 6.
+      - Emissão de nota de saída e SPED, que ficam fora do projeto (RN-07).
+    entregaveis:
+      - Os dois processos e o banco subindo com um comando do Docker Compose.
+      - A tela com as notas dos dois CNPJs vindas da homologação da SEFAZ.
+    pronto_quando:
+      - criterio: Uma nota emitida contra a matriz e outra contra a filial aparecem na tela depois da consulta seguinte.
+        verificar: Em homologação, com uma nota disponível para cada CNPJ, rodar a consulta e abrir a lista. As duas notas aparecem, cada uma com o seu CNPJ.
+      - criterio: Cada consulta parte do último NSU do seu CNPJ.
+        verificar: Teste automático com SEFAZ simulada. A matriz termina no NSU 1500, a consulta seguinte dela parte do 1500, e o NSU da filial não muda.
+      - criterio: O intervalo de uma hora vale mesmo depois de um reinício.
+        verificar: Teste automático com relógio controlado. Uma consulta termina às 10h02 sem documento novo, o processo reinicia, nenhuma consulta do mesmo CNPJ sai antes das 11h02, e uma sai a partir desse horário.
+      - criterio: Uma rejeição 656 não gera insistência.
+        verificar: Teste automático em que a SEFAZ simulada responde 656. A próxima consulta desse CNPJ fica marcada para uma hora depois.
+      - criterio: Uma falha no meio da gravação não perde documento.
+        verificar: Teste automático que força erro ao gravar o lote. Nem os documentos nem o NSU novo ficam no banco.
+      - criterio: O sistema não tem função de nota de saída nem de SPED.
+        verificar: Percorrer as telas e a lista de rotas e confirmar que nenhuma emite nota ou gera SPED.
+    notas:
+      - "A ADR 0003 está como proposta. Confirme antes de começar se a equipe usa Java ou .NET e se a matriz e a filial têm o mesmo CNPJ-base, para um certificado servir às duas."
+      - Thiago ficou de passar o certificado A1 de homologação. Sem ele, a T-04 não termina.
+      - Grave todo documento do lote, mesmo de tipo ainda não tratado, como o cancelamento. O NSU avança, e o documento não será pedido de novo.
+      - O NSU e a agenda já nascem separados por serviço, porque a fase 6 acrescenta o CT-e.
+      - "O critério do RF-04 pede uma consulta por hora. Com 60 minutos contados do fim da anterior (ADR 0002), um dia pode fechar com 23. O critério do requisito precisa ser ajustado."
+      - Nenhum outro programa pode consultar os mesmos CNPJs por NSU durante os testes.
+
+  - numero: 2
+    nome: Ciência automática e XML completo no storage
+    depende_de: [1]
+    adrs: ["0002", "0003", "0004"]
+    requisitos: [RF-05, RF-06, RNF-01, RNF-02]
+    objetivo: O sistema manifesta ciência sozinho, recebe o XML completo e o deixa no storage do ERP, pronto para baixar pela tela.
+    entra:
+      - id: T-08
+        tarefa: Testar em homologação os quatro eventos de manifestação pela biblioteca e registrar o resultado de cada um no repositório.
+        depende_de: []
+      - id: T-09
+        tarefa: Gerar a tarefa de ciência na transação que grava o resumo da nota e enviar o evento à SEFAZ.
+        depende_de: [T-08]
+      - id: T-10
+        tarefa: Reconhecer o XML completo que chega numa consulta seguinte e ligá-lo à nota do resumo.
+        depende_de: []
+      - id: T-11
+        tarefa: Copiar o XML para o storage do ERP por uma tarefa, conferir o hash, gravar caminho e hash e só então apagar a cópia temporária.
+        depende_de: []
+      - id: T-12
+        tarefa: Mostrar na tela o estado da nota (resumo, ciência enviada, XML completo) e permitir localizar e baixar o XML.
+        depende_de: [T-10, T-11]
+    fica_fora:
+      - Confirmação, desconhecimento e operação não realizada pela tela, que são a fase 3. Aqui eles só são testados em homologação.
+      - Conferência periódica entre banco e storage, que é a fase 7.
+      - Leitura de NCM e CFOP do XML, que é a fase 4.
+    entregaveis:
+      - Notas com ciência registrada e XML completo no storage do ERP.
+      - O registro do teste dos quatro eventos em homologação.
+    pronto_quando:
+      - criterio: O resumo de uma nota gera a ciência sem ação de usuário.
+        verificar: Em homologação, receber um resumo e conferir na tela que a ciência foi aceita pela SEFAZ, sem clicar em nada.
+      - criterio: A mesma ciência não é registrada duas vezes.
+        verificar: Teste automático que executa a mesma tarefa de ciência duas vezes. Fica um só evento de ciência para a nota.
+      - criterio: O XML completo está no storage do ERP e ligado à nota.
+        verificar: Abrir o storage no caminho gravado no banco e comparar o hash do arquivo com o do banco. Os dois são iguais.
+      - criterio: Uma queda do storage não perde XML.
+        verificar: Teste automático com o storage fora do ar. O NSU avança, a cópia temporária continua no banco e o arquivo é gravado quando o storage volta.
+      - criterio: Um XML antigo pode ser localizado e baixado.
+        verificar: Teste automático com uma nota guardada há 4 anos e 11 meses. A busca a encontra, e o download traz o mesmo hash.
+      - criterio: Nenhuma rotina apaga XML do storage.
+        verificar: Buscar no código as chamadas de exclusão no storage. Não há nenhuma.
+    notas:
+      - "A ADR 0003 está como proposta. Se algum dos quatro eventos falhar na T-08, pare e leve o resultado à etapa de arquitetura."
+      - É preciso ter acesso de escrita e leitura ao storage do ERP. A reunião não disse como esse acesso é feito.
+      - "A PA-10 está aberta: de quando contam os cinco anos e se valem para o CT-e. Ela não bloqueia a fase, porque nada é apagado."
+      - Guarde a data da ciência. A fase 3 usa essa data no alerta de 30 dias.
+
+  - numero: 3
+    nome: Entrada física e manifestações por pessoas
+    depende_de: [2]
+    adrs: ["0002", "0003", "0007"]
+    requisitos: [RF-07, RF-08, RF-09, RN-02, RN-03]
+    objetivo: O almoxarifado registra a chegada e a confirmação sai para a SEFAZ. O fiscal manifesta os casos manuais e vê as notas paradas há mais de 30 dias.
+    entra:
+      - id: T-13
+        tarefa: Criar o login com senha guardada em Argon2id e os papéis fiscal e almoxarifado, e exigir login em todas as telas já feitas.
+        depende_de: []
+      - id: T-14
+        tarefa: Criar um comando de administração que cria e desativa usuários e define o papel.
+        depende_de: [T-13]
+      - id: T-15
+        tarefa: Criar o histórico de ações, com quem fez, o que fez e quando.
+        depende_de: [T-13]
+      - id: T-16
+        tarefa: Criar o registro de entrada física para o almoxarifado, que grava a tarefa de confirmação da operação na mesma transação.
+        depende_de: [T-15]
+      - id: T-17
+        tarefa: Criar as ações de desconhecimento e de operação não realizada para o fiscal, com recusa no servidor para qualquer outro papel.
+        depende_de: [T-15]
+      - id: T-18
+        tarefa: Enviar os três eventos à SEFAZ pelo processo de segundo plano e mostrar o resultado na nota. O envio da confirmação recusa nota sem entrada física.
+        depende_de: [T-16, T-17]
+      - id: T-19
+        tarefa: Criar a tabela e a tela de avisos, e a verificação diária que avisa sobre nota com ciência há mais de 30 dias e sem confirmação.
+        depende_de: [T-13]
+    fica_fora:
+      - Lançamento no ERP, que é a fase 5. A entrada física aqui não movimenta estoque.
+      - Aviso de nota cancelada, que é a fase 5.
+      - Aviso por e-mail, que depende da PA-05 e não tem fase.
+      - Login único da empresa por OpenID Connect.
+    entregaveis:
+      - Telas de login, de entrada física, de manifestação manual e de avisos.
+      - Comando para criar e desativar usuários.
+    pronto_quando:
+      - criterio: A entrada física gera a confirmação da operação.
+        verificar: Em homologação, entrar como almoxarifado e registrar a entrada de uma nota com ciência. A nota passa a mostrar a confirmação aceita pela SEFAZ.
+      - criterio: Sem entrada física não há confirmação.
+        verificar: Teste automático que tenta confirmar pelo servidor uma nota sem entrada. O servidor recusa, e a SEFAZ simulada não recebe nada.
+      - criterio: O fiscal consegue manifestar desconhecimento e operação não realizada.
+        verificar: Em homologação, entrar como fiscal e manifestar um evento de cada tipo, em notas diferentes. As duas notas mostram o evento aceito e o nome de quem manifestou.
+      - criterio: Só o fiscal faz as manifestações manuais.
+        verificar: Teste automático que envia os dois eventos sem login e como almoxarifado. O servidor recusa os quatro pedidos, e nenhuma tarefa é criada.
+      - criterio: O alerta sai com mais de 30 dias, e não antes.
+        verificar: Teste automático com duas notas sem confirmação, uma com ciência há 30 dias e outra há 31. Só a de 31 dias tem aviso, e rodar a verificação de novo não cria outro.
+    notas:
+      - "A ADR 0007 está como proposta. Antes de começar, confirme a PA-04 (se a confirmação sai sozinha após a entrada física) e a PA-11 (se a manifestação manual é feita neste sistema)."
+      - Confirme também se a entrada física é registrada aqui ou no ERP e se a empresa tem um provedor de login. Se tiver, usá-lo é a troca recomendada.
+      - "A PA-05 está aberta: quem recebe o alerta e por onde. Até a resposta, os avisos ficam só na tela."
+      - Falta o cliente dizer quem cria e desliga usuários. O comando de administração da T-14 é a opção mais simples até lá, escolhida neste roadmap.
+      - "A arquitetura aponta um prazo oficial de 90 dias desde a autorização. Sem manifestação até lá, a operação vale como confirmada. O alerta de 30 dias não cobre esse prazo."
+
+  - numero: 4
+    nome: Conferência de NCM e CFOP com fila do fiscal
+    depende_de: [3]
+    adrs: ["0002", "0005", "0007"]
+    requisitos: [RF-10, RF-11, RF-12, RN-05]
+    objetivo: Cada nota com XML completo é conferida sozinha, e o fiscal vê na fila as que têm problema e o motivo.
+    entra:
+      - id: T-20
+        tarefa: Testar no ambiente de teste do ERP a leitura de produto, a entrada de nota e a repetição da mesma entrada, e registrar o resultado no repositório.
+        depende_de: []
+      - id: T-21
+        tarefa: Criar o módulo do ERP no processo de segundo plano, com a leitura do NCM do cadastro pela API.
+        depende_de: [T-20]
+      - id: T-22
+        tarefa: Ler do XML completo os itens da nota, com produto, NCM e CFOP de saída.
+        depende_de: []
+      - id: T-23
+        tarefa: Criar a tabela de-para de CFOP e a tela em que só o fiscal inclui e altera linhas, com registro no histórico.
+        depende_de: []
+      - id: T-24
+        tarefa: Isolar num só ponto do código a ligação entre o item da nota e o produto do cadastro.
+        depende_de: [T-22]
+      - id: T-25
+        tarefa: Conferir a nota quando o XML completo chega, preencher o CFOP de entrada pela tabela e pôr na fila a nota com NCM diferente, CFOP ausente ou item sem ligação.
+        depende_de: [T-21, T-23, T-24]
+      - id: T-26
+        tarefa: Montar a tela da fila do fiscal, com a nota, o item e o motivo de cada parada.
+        depende_de: [T-25]
+    fica_fora:
+      - Lançamento no ERP e bloqueio do lançamento por NCM (RN-04), que são a fase 5.
+      - Liberar nota com NCM diferente. Nenhum requisito permite, e a PA-06 está aberta.
+      - Conferência de valor com o pedido de compra (PA-02) e tratamento do Simples Nacional (PA-03), que aguardam resposta e não têm fase.
+    entregaveis:
+      - Tela da tabela de-para e tela da fila do fiscal.
+      - O registro dos testes com a API do ERP.
+    pronto_quando:
+      - criterio: Nota com NCM diferente do cadastro vai para a fila.
+        verificar: Teste automático com produto cadastrado no NCM 7318.15.00 e nota com 7318.16.00. A nota aparece na fila com esse motivo.
+      - criterio: O CFOP de entrada sai da tabela.
+        verificar: Teste automático com as linhas 5102 para 1102 e 6102 para 2102. Cada nota recebe o CFOP de entrada da sua linha.
+      - criterio: CFOP fora da tabela não é preenchido por palpite.
+        verificar: Teste automático com um CFOP de saída ausente. A nota aparece na fila, e o CFOP de entrada está vazio.
+      - criterio: A mudança feita pelo fiscal vale para a próxima nota.
+        verificar: Entrar como fiscal, alterar uma linha e processar uma nota com aquele CFOP de saída. Ela recebe o valor novo.
+      - criterio: O NCM vem do cadastro real do ERP.
+        verificar: No ambiente de teste do ERP, processar a nota de um produto conhecido e comparar o NCM mostrado na tela com o do cadastro.
+    notas:
+      - "A ADR 0005 está como proposta. Peça já a resposta sobre a API do ERP e adiante a T-20 se o acesso ao ambiente de teste chegar antes. Sem API, a decisão volta para a arquitetura."
+      - "A ADR 0007 também está como proposta. Esta fase usa o papel fiscal dela."
+      - "A PA-07 precisa de resposta antes da T-24: como achar o produto do cadastro a partir do item da nota. Sem ela, todo item fica sem ligação e toda nota cai na fila."
+      - "A PA-08 está aberta. Se um CFOP de saída puder virar mais de um CFOP de entrada, a tabela da T-23 muda."
+      - "A PA-12 pergunta se a planilha de Luciana é a carga inicial da tabela. Até a resposta, as linhas entram pela tela."
+      - Se o ERP não responder na conferência, a tarefa tenta de novo. Falta de resposta não é NCM diferente.
+
+  - numero: 5
+    nome: Lançamento no ERP e aviso de cancelamento
+    depende_de: [4]
+    adrs: ["0002", "0005", "0007"]
+    requisitos: [RF-15, RN-04, RN-06]
+    objetivo: O fiscal lança no ERP a nota sem divergência e é avisado quando o fornecedor cancela uma nota já lançada.
+    entra:
+      - id: T-27
+        tarefa: Criar a ação de lançar, só para o fiscal, que grava a tarefa de lançamento e mostra a nota como "enviando".
+        depende_de: []
+      - id: T-28
+        tarefa: Conferir de novo o NCM e o CFOP no processo de segundo plano, logo antes do envio, e devolver à fila a nota com divergência.
+        depende_de: []
+      - id: T-29
+        tarefa: Enviar a nota pela API do ERP, reconhecer pela chave um lançamento repetido e gravar o resultado.
+        depende_de: [T-28]
+      - id: T-30
+        tarefa: Mostrar na nota o resultado do lançamento e manter como pendente a nota sem resposta do ERP.
+        depende_de: [T-27, T-29]
+      - id: T-31
+        tarefa: Tratar o cancelamento que chega pela distribuição, marcar a nota como cancelada e criar o aviso ao fiscal se ela já foi lançada.
+        depende_de: []
+    fica_fora:
+      - Estorno de lançamento, de estoque ou de pagamento. O fiscal decide e age no ERP.
+      - Lançamento automático sem o fiscal, que depende da PA-09.
+      - Rateio de frete, que depende da PA-01.
+      - Tolerância de valor (PA-02) e Simples Nacional (PA-03), que aguardam resposta.
+    entregaveis:
+      - Uma nota lançada no ambiente de teste do ERP a partir da tela.
+      - Aviso de cancelamento na tela de avisos.
+    pronto_quando:
+      - criterio: Uma nota sem divergência é lançada no ERP.
+        verificar: Entrar como fiscal, mandar lançar e abrir o ambiente de teste do ERP. A nota está lá uma vez, com o CFOP de entrada da tabela.
+      - criterio: Nota com NCM diferente não é lançada.
+        verificar: Teste automático que muda o NCM do cadastro depois da primeira conferência e manda lançar. O ERP simulado não recebe a nota, e ela volta para a fila.
+      - criterio: Sem resposta do ERP, a nota não aparece como lançada.
+        verificar: Teste automático com o ERP simulado fora do ar. A nota fica pendente e é lançada uma só vez quando ele volta.
+      - criterio: Repetir a tarefa não duplica o lançamento.
+        verificar: No ambiente de teste do ERP, executar duas vezes a tarefa da mesma nota. Existe um só lançamento para a chave.
+      - criterio: O cancelamento de uma nota lançada avisa o fiscal e não muda mais nada.
+        verificar: Teste automático que recebe o cancelamento de uma nota lançada. Existe um aviso com a chave da nota, e o ERP simulado não recebe nenhuma chamada.
+    notas:
+      - "As ADRs 0005 e 0007 estão como propostas. A PA-09 precisa de resposta antes da T-27: quem manda lançar e se é antes ou depois da entrada física."
+      - "A PA-06 está aberta: o que o fiscal pode fazer com a nota na fila. Até a resposta, a nota só é lançada depois que o cadastro ou a tabela for corrigido."
+      - "A PA-05 está aberta. O aviso de cancelamento fica só na tela."
+      - O pior caso é o ERP gravar e a resposta se perder. Use o que a T-20 mostrou sobre repetição pela chave.
+      - Confira na nota técnica da SEFAZ o formato em que o cancelamento chega antes da T-31. Trate também os cancelamentos que a fase 1 já guardou.
+      - Os requisitos só falam de nota cancelada depois do lançamento. Pergunte ao cliente se a cancelada antes dele deve ter o lançamento bloqueado.
+
+  - numero: 6
+    nome: CT-e ligado às notas
+    depende_de: [2]
+    adrs: ["0002", "0003", "0004"]
+    requisitos: [RF-03, RF-04, RF-13, RF-14, RN-01, RNF-02]
+    objetivo: Os CT-es dos dois CNPJs aparecem no sistema, cada um ligado às notas que transporta.
+    entra:
+      - id: T-32
+        tarefa: Conferir na nota técnica do CT-e a espera entre consultas e registrar o que foi encontrado no repositório.
+        depende_de: []
+      - id: T-33
+        tarefa: Consultar a distribuição de CT-e para os dois CNPJs, com NSU e agenda próprios, usando o executor da fase 1.
+        depende_de: [T-32]
+      - id: T-34
+        tarefa: Gravar os dados do CT-e e copiar o XML para o storage do ERP com a tarefa da fase 2.
+        depende_de: [T-33]
+      - id: T-35
+        tarefa: Ligar o CT-e a todas as NF-es cujas chaves ele traz e guardar a chave da nota que ainda não chegou.
+        depende_de: [T-34]
+      - id: T-36
+        tarefa: Completar a ligação pendente quando a nota chegar.
+        depende_de: [T-35]
+      - id: T-37
+        tarefa: Mostrar a lista de CT-es, as notas de cada CT-e e os CT-es de cada nota.
+        depende_de: [T-35]
+    fica_fora:
+      - Rateio do frete de uma nota com vários CT-es, que depende da PA-01.
+      - Lançamento do CT-e no ERP, que nenhum requisito pede.
+    entregaveis:
+      - Tela de CT-es com as notas ligadas.
+    pronto_quando:
+      - criterio: Um CT-e disponível para um dos dois CNPJs aparece no sistema.
+        verificar: Em homologação, rodar a consulta e abrir a lista de CT-es. O documento aparece, e o XML está no storage do ERP.
+      - criterio: O CT-e é ligado a todas as notas que cita.
+        verificar: Teste automático com um CT-e de uma chave e outro de três chaves, todas de notas no sistema. O primeiro tem uma ligação, e o segundo tem três.
+      - criterio: A ligação funciona quando o CT-e chega antes da nota.
+        verificar: Teste automático que processa o CT-e e depois a nota. A ligação aparece sem ação de usuário.
+      - criterio: A consulta de CT-e não mexe na de NF-e.
+        verificar: Teste automático com SEFAZ simulada. Uma consulta de CT-e da matriz não muda o NSU de NF-e dela nem os NSUs da filial, e a próxima consulta de CT-e fica para 60 minutos depois.
+    notas:
+      - Esta fase só depende da 2 e pode andar em paralelo com as fases 3, 4 e 5.
+      - "A ADR 0003 está como proposta. A resposta sobre a linguagem e o certificado vale também para o CT-e."
+      - "A RN-01 fala em uma hora por CNPJ, e a ADR 0002 aplica por CNPJ e serviço. Se a T-32 mostrar que o limite é somado entre NF-e e CT-e, pare e leve à etapa de arquitetura."
+      - "A PA-01 está aberta. Uma nota pode ter vários CT-es ligados, e o sistema mostra todos sem dividir valor."
+
+  - numero: 7
+    nome: Operação em produção
+    depende_de: [5, 6]
+    adrs: ["0001", "0002", "0003", "0004", "0006"]
+    requisitos: [RF-04, RNF-01, RNF-02]
+    objetivo: O sistema roda no servidor da empresa, avisa quando algo para e pode ser recuperado de um backup.
+    entra:
+      - id: T-38
+        tarefa: Preparar o Docker Compose de produção, com reinício automático e o certificado A1 como arquivo secreto só no processo de segundo plano.
+        depende_de: []
+      - id: T-39
+        tarefa: Criar o backup diário do banco, com cópia fora da máquina.
+        depende_de: [T-38]
+      - id: T-40
+        tarefa: Escrever e testar o procedimento de restauração, com a recuperação dos documentos do intervalo sem causar a rejeição 656.
+        depende_de: [T-39]
+      - id: T-41
+        tarefa: Mostrar na tela um aviso quando um CNPJ passar de duas horas sem consulta concluída, calculado pela aplicação web.
+        depende_de: []
+      - id: T-42
+        tarefa: Avisar na tela, com antecedência configurável, que o certificado A1 vai vencer.
+        depende_de: []
+      - id: T-43
+        tarefa: Criar a tarefa periódica que confere se cada XML existe no storage e se o hash bate, e avisa quando não bate.
+        depende_de: []
+      - id: T-44
+        tarefa: Criar o alerta de espaço em disco da máquina do banco.
+        depende_de: [T-38]
+    fica_fora:
+      - Alta disponibilidade. A máquina é um ponto único de falha aceito na ADR 0006.
+      - Backup do storage do ERP, que é de quem cuida do ERP.
+      - Aviso por e-mail, que depende da PA-05.
+    entregaveis:
+      - O sistema no ar na máquina virtual da empresa.
+      - Procedimento de restauração escrito e testado.
+    pronto_quando:
+      - criterio: Os processos voltam sozinhos depois de uma falha.
+        verificar: Encerrar à força o programa dentro do contêiner do processo de segundo plano e reiniciar a máquina virtual. Nos dois casos os contêineres voltam, e a consulta seguinte acontece no horário marcado.
+      - criterio: A parada do processo de segundo plano aparece na tela.
+        verificar: Parar o processo de segundo plano e simular a passagem de mais de duas horas. O aviso aparece para os dois CNPJs com esse processo ainda parado.
+      - criterio: O backup do dia pode ser restaurado.
+        verificar: Seguir o procedimento numa máquina de teste com a cópia guardada fora do servidor. As notas aparecem, e os documentos do intervalo são recuperados sem rejeição 656.
+      - criterio: Um XML perdido ou alterado no storage gera aviso.
+        verificar: Num ambiente de teste, remover um arquivo e alterar outro. A tarefa periódica cria um aviso para cada um.
+      - criterio: Os avisos de certificado e de disco funcionam.
+        verificar: Usar um certificado de teste perto do vencimento e um limite de disco abaixo do uso atual. Os dois avisos aparecem.
+      - criterio: As consultas saem de hora em hora por um dia inteiro.
+        verificar: Ler o registro de consultas de 24 horas sem falha. Para cada CNPJ e serviço, a próxima começa logo depois de completar 60 minutos do fim da anterior.
+    notas:
+      - Confirme com o cliente se perder até um dia de registros num desastre é aceitável. Se não for, o backup diário não basta, e a ADR 0006 volta para a arquitetura.
+      - As ADRs 0003, 0005 e 0007 precisam estar aceitas antes da entrada em produção.
+      - A produção precisa do certificado A1 de produção. A reunião só tratou do de homologação.
+      - Não se sabe quem cuida do servidor nem com quantos dias de antecedência o aviso do certificado deve sair. Pergunte ao cliente.
+      - A guarda de cinco anos depende do backup do storage do ERP. Confirme com Thiago que ele existe.
+      - Confirme que nenhum outro programa consulta os mesmos CNPJs por NSU. O sistema antigo já causou bloqueio.

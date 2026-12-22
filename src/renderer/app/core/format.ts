@@ -15,6 +15,11 @@ export function meetingBefore(parts: readonly Inline[], index: number): string |
   return null;
 }
 
+/** `12:34` ou `1:02:03` em segundos. */
+export function clockSeconds(text: string): number {
+  return text.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+}
+
 export const statusLabel: Record<StageStatus, string> = {
   'nao-iniciada': 'Não iniciada',
   rodando: 'Rodando',
@@ -98,7 +103,7 @@ export function humanizeMeetingIds(text: string, now = new Date()): string {
   });
 }
 
-const FILE_NAMES: Record<string, string> = { 'notas.md': 'Notas', 'transcricao.md': 'Transcrição' };
+const FILE_NAMES: Record<string, string> = { 'notas.md': 'Notas', 'transcricao.md': 'Transcrição', 'README.md': 'Índice', 'AGENTS.md': 'AGENTS.md' };
 
 /**
  * O arquivo de uma etapa como a pessoa reconhece: `2026-12-17-2358/notas.md` vira "Notas · hoje, 23:58"
@@ -110,6 +115,11 @@ export function documentLabel(path: string, now = new Date()): string {
   const stem = file.replace(/\.md$/, '');
   // A ata de uma reunião (`2026-12-17-2358.md`): o nome é a própria reunião.
   if (parts.length === 1 && meetingStart(stem)) return meetingName(stem, now);
+  const adr = /^adr\/(\d{4})-(.+)\.md$/.exec(path);
+  if (adr) return `ADR ${adr[1]}: ${adr[2]!.replace(/-/g, ' ')}`;
+  if (path === 'adr/README.md') return 'Índice das ADRs';
+  const phase = /^fase-(\d+)-(.+)$/.exec(stem);
+  if (phase) return `Fase ${phase[1]}: ${phase[2]!.replace(/-/g, ' ')}`;
   const name = FILE_NAMES[file] ?? capitalize(stem.replace(/[-_]+/g, ' '));
   const folder = parts.length > 1 ? parts.at(-2)! : null;
   if (!folder) return name;

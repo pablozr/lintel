@@ -1,0 +1,221 @@
+modo: completo
+adrs:
+  - numero: "0001"
+    titulo: Construir uma aplicação só, com telas e rotinas de fundo
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-01]
+    contexto: >
+      A empresa recebe cerca de 1.800 notas de fornecedor por mês, em dois CNPJs: a matriz e a filial de Joinville.
+      O sistema precisa de telas para o fiscal e o almoxarifado e de rotinas que rodam sem usuário, como a consulta à SEFAZ e a verificação do prazo de 30 dias.
+      O escopo é só a entrada de notas. Emissão de nota de saída e SPED ficam fora (RN-07).
+    decisao: >
+      As telas, as regras fiscais e as rotinas de fundo ficam no mesmo código e são instaladas juntas.
+      As rotinas rodam em um único processo.
+      Esse processo consulta a SEFAZ, dá ciência, compara o NCM, preenche o CFOP, vincula CT-e a NF-e, copia XML, envia a fila e verifica o prazo de 30 dias.
+      As telas mostram notas, CT-es, fila do fiscal e alertas, e aplicam as permissões e as regras de cada ação.
+    alternativas:
+      - opcao: Microsserviços para captura, validação e manifestação
+        porque: Trariam consistência eventual, versões e várias instalações para operar, sem requisito que peça isso.
+    consequencias:
+      - Há uma instalação só para cuidar.
+      - Cada versão nova atualiza as telas e as rotinas ao mesmo tempo.
+      - Não pode haver um segundo processo de rotinas rodando em paralelo.
+      - Se o processo de rotinas parar, nada é consultado nem enviado. Ele precisa de reinício automático.
+      - A tela precisa avisar quando um CNPJ ficar duas horas sem consulta. As duas horas são sugestão da arquitetura.
+
+  - numero: "0002"
+    titulo: Integrar direto com os serviços da SEFAZ por uma biblioteca de código aberto
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-02]
+    contexto: >
+      O sistema precisa buscar NF-es e CT-es pela distribuição da SEFAZ e enviar as manifestações.
+      Há bibliotecas em PHP, .NET e Java para os três serviços.
+      Com a integração direta, o certificado e os XMLs ficam dentro da empresa.
+      A linguagem do projeto ainda não foi escolhida, e a biblioteca depende dela.
+    decisao: >
+      As rotinas de fundo chamam, por uma biblioteca de código aberto, três serviços da SEFAZ:
+      a distribuição da NF-e, a distribuição do CT-e e a manifestação.
+      Nenhuma chamada passa por um serviço de terceiro.
+      A biblioteca será a da linguagem escolhida para o projeto e precisa cobrir os três serviços.
+    alternativas:
+      - opcao: API intermediária paga, como Focus NFe ou NFE.io
+        porque: Cria mensalidade e dependência de um terceiro. A NFE.io exige o certificado A1, e o XML ainda teria de ser copiado para o storage do ERP.
+    consequencias:
+      - Não há mensalidade nem terceiro com acesso ao certificado e aos XMLs.
+      - A equipe precisa acompanhar as notas técnicas da SEFAZ e atualizar a biblioteca.
+      - O controle do NSU e da rejeição 656 fica por conta do sistema.
+      - A linguagem precisa ser escolhida antes de começar esta integração.
+      - As notas técnicas vigentes da NF-e e do CT-e precisam ser conferidas antes de implementar. A pesquisa leu a da NF-e em cópia de terceiro e a do CT-e na versão de 2016.
+
+  - numero: "0003"
+    titulo: Guardar a agenda de consultas no PostgreSQL, uma por CNPJ e serviço
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-03]
+    contexto: >
+      A consulta é de hora em hora para cada CNPJ e continua do último NSU recebido.
+      A SEFAZ bloqueia o CNPJ por uma hora, com a rejeição 656, se ele consultar cedo demais ou fora da sequência.
+      NF-e e CT-e vêm por serviços diferentes, cada um com o seu NSU.
+      Duas suposições da arquitetura: a espera da RN-01 vale para cada serviço, e uma rodada de vários lotes conta como uma consulta da RF-04.
+    decisao: >
+      O banco tem uma linha por CNPJ e serviço (NF-e ou CT-e), com o último NSU e o horário da próxima rodada.
+      São quatro linhas: dois CNPJs e dois serviços.
+      A rotina só consulta quando esse horário chega.
+      Uma rodada busca lotes seguidos, a partir do NSU guardado, até alcançar o maior NSU.
+      Os documentos de cada lote e o NSU novo são gravados na mesma transação.
+      A próxima rodada é marcada para uma hora depois da última resposta.
+    alternativas:
+      - opcao: Cron do sistema operacional que dispara um script
+        porque: Dispara pelo relógio e não conhece o horário da última resposta. A trava e a espera teriam de ir para o banco do mesmo jeito.
+      - opcao: Extensão pg_cron
+        porque: Exige instalar uma extensão e reiniciar o banco, e a chamada à SEFAZ continuaria fora dela.
+    consequencias:
+      - O NSU e a espera de uma hora sobrevivem a um reinício.
+      - O horário da rodada desliza alguns segundos a cada hora.
+      - Se o processo cair entre a resposta e a gravação, é preciso acertar o NSU pelo valor que a SEFAZ devolve e buscar por NSU o que faltou, até 20 consultas por hora na NF-e.
+      - Nenhum outro sistema pode usar a distribuição dos dois CNPJs. Se o ERP ou o contador já consulta, um atrapalha a sequência do outro.
+      - Se o CNPJ nunca usou a distribuição da NF-e, as notas anteriores à primeira consulta não vêm por NSU.
+      - Perder o NSU quebra a sequência com a SEFAZ, então o banco precisa de backup diário com restauração testada.
+
+  - numero: "0004"
+    titulo: Enviar manifestações e lançamentos por uma fila no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-04]
+    contexto: >
+      A SEFAZ ou o ERP pode estar fora do ar quando a pessoa clica, e o pedido não pode se perder.
+      A ciência é automática. A confirmação só pode sair depois da entrada física (RN-02).
+      Desconhecimento e operação não realizada são sempre de alguém do fiscal (RN-03).
+      A arquitetura supõe que a confirmação sai sozinha após a entrada física, como diz a RF-07. A PA-04 ainda está aberta.
+      A resposta pode mudar quem dispara a confirmação, mas não a escolha da fila.
+    decisao: >
+      Toda manifestação e todo lançamento vira uma linha numa tabela de fila, com chave única.
+      A linha é gravada na mesma transação do fato que a causou:
+      o resumo recebido gera a ciência, a entrada física gera a confirmação,
+      a escolha do fiscal gera o desconhecimento ou a operação não realizada, e o pedido de lançamento gera o envio ao ERP.
+      As rotinas leem a fila, enviam e tentam de novo se falhar.
+      O próprio banco recusa confirmação sem entrada física
+      e recusa desconhecimento ou operação não realizada sem um usuário do fiscal.
+    alternativas:
+      - opcao: Enviar durante o clique do usuário
+        porque: A tela ficaria presa à SEFAZ, e uma queda entre o registro e o envio perderia a manifestação.
+      - opcao: Fila dedicada com RabbitMQ
+        porque: É mais um serviço para operar, e ele também pode entregar a mesma mensagem duas vezes.
+    consequencias:
+      - Uma queda da SEFAZ ou do ERP não perde o pedido.
+      - O usuário vê "envio pendente" até a SEFAZ responder.
+      - Uma queda no meio pode repetir o envio. A resposta de evento já registrado deve ser tratada como sucesso, e isso precisa ser testado em homologação.
+      - As regras RN-02 e RN-03 precisam valer no banco, não só na tela.
+
+  - numero: "0005"
+    titulo: Guardar o XML no storage do ERP, com índice no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-05]
+    contexto: >
+      O XML das notas precisa ficar guardado por cinco anos (RNF-01), no storage do ERP (RNF-02).
+      O storage pode estar fora do ar no momento da consulta, e a sequência de NSU não pode parar por isso.
+      A arquitetura supõe que o CT-e segue a mesma guarda da NF-e.
+      A PA-10 ainda não disse de quando contam os cinco anos nem se valem para o CT-e. Até lá, nada é apagado do storage.
+    decisao: >
+      O XML chega primeiro ao banco, na mesma transação do NSU.
+      Depois uma rotina o copia para o storage do ERP, com a chave de acesso no nome do arquivo,
+      e confere o hash (a impressão digital do arquivo).
+      Só com o hash conferido ela apaga a cópia temporária do banco.
+      O banco guarda a chave, o caminho e o hash.
+      Uma rotina diária compara o índice com o storage e avisa quando faltar arquivo.
+      O sistema não tem rotina que apague XML do storage.
+    alternativas:
+      - opcao: Guardar o XML para sempre dentro do PostgreSQL
+        porque: Fere a RNF-02, que pede o arquivo no storage do ERP.
+      - opcao: Gravar direto no storage antes de avançar o NSU
+        porque: Com o storage parado, repetir a consulta com o NSU antigo pode bloquear o CNPJ.
+    consequencias:
+      - Com o storage parado, o documento não se perde e a consulta continua.
+      - Banco e storage podem divergir até a comparação diária apontar a falta.
+      - O espaço usado só cresce até a empresa definir quando apagar.
+      - O storage precisa de uma pasta exclusiva sem limpeza automática e de backup, acertados com quem cuida do ERP.
+
+  - numero: "0006"
+    titulo: Isolar a conversa com o ERP em um adaptador próprio
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-06]
+    contexto: >
+      O sistema precisa do NCM do cadastro de produtos e precisa enviar o lançamento ao ERP.
+      Nota com NCM divergente não pode ser lançada (RN-04), e nota cancelada depois do lançamento nunca é estornada sozinha (RN-06).
+      O ERP e seus meios de integração não foram informados.
+      Esta ADR fica como proposta até o cliente responder a três pontos.
+      Primeiro, qual é o ERP e qual é a sua interface oficial de integração.
+      Segundo, a PA-09: quem lança a nota e em que momento. A arquitetura supõe que alguém do fiscal pede o lançamento na tela.
+      Terceiro, a PA-07: como achar o produto do cadastro que corresponde ao item da nota. Sem essa ligação, a comparação de NCM não funciona.
+    decisao: >
+      Um módulo do sistema concentra toda a conversa com o ERP. O resto do código só fala com esse módulo.
+      Ele faz duas coisas: lê o NCM do cadastro de produtos
+      e envia o lançamento já validado, pela interface oficial do ERP.
+      Nota com divergência de NCM vai para a fila do fiscal e não entra na fila de lançamento.
+      Nota lançada e depois cancelada só gera aviso ao fiscal. Nada é enviado ao ERP por causa do cancelamento.
+    alternativas:
+      - opcao: Ler e gravar direto nas tabelas do ERP
+        porque: Pula as validações do ERP e pode quebrar quando ele for atualizado.
+      - opcao: Copiar o cadastro de produtos por planilha
+        porque: O NCM ficaria desatualizado entre as cargas, e a comparação daria resultado errado.
+    consequencias:
+      - O que ainda não se sabe do ERP fica em um lugar só.
+      - O módulo só pode ser fechado depois de conhecer a interface do ERP.
+      - Se alguém lançar a nota direto no ERP, o bloqueio por NCM não atua. Impedir isso exige configurar o ERP.
+      - Nenhuma outra parte do código pode acessar o ERP nem as tabelas dele.
+
+  - numero: "0007"
+    titulo: Hospedar a aplicação e o banco em um servidor na rede do ERP
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-07]
+    contexto: >
+      O sistema depende do ERP e do storage dele e tem poucos usuários, todos internos.
+      Nenhum requisito pede acesso externo nem disponibilidade mínima.
+      A comunicação com a SEFAZ usa o certificado A1 da empresa.
+      A arquitetura supõe que o ERP fica na rede da empresa e que há um servidor disponível.
+    decisao: >
+      A aplicação e o PostgreSQL rodam em um servidor na rede onde estão o ERP e o storage.
+      Se o ERP estiver na nuvem, a aplicação vai para a mesma rede dele.
+      O certificado A1 fica cifrado, legível só pela conta que roda as rotinas.
+      O sistema avisa antes do vencimento do certificado.
+    alternativas:
+      - opcao: Nuvem pública ligada à empresa por VPN
+        porque: A ligação com o ERP viraria mais um ponto de falha, sem requisito de acesso externo.
+    consequencias:
+      - O acesso ao ERP e ao storage não depende de uma VPN.
+      - Se o servidor parar, tudo para até ele voltar. A consulta retoma do NSU guardado.
+      - Backup, energia e atualizações ficam com a empresa.
+      - O banco precisa de backup diário com restauração testada, cópia fora do servidor e alerta de espaço em disco.
+      - As rotinas precisam de uma conta própria no servidor, separada das demais.
+      - O uso do certificado precisa ficar isolado no código, porque o ITI admite o A1 até março de 2029.
+
+  - numero: "0008"
+    titulo: Usar contas próprias com os papéis fiscal e almoxarifado
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-08]
+    contexto: >
+      Desconhecimento e operação não realizada precisam ser de alguém do fiscal (RN-03).
+      A confirmação depende da entrada física dada pelo almoxarifado (RN-02).
+      A empresa não informou ter login corporativo.
+      A arquitetura supõe que o almoxarifado registra a entrada física neste sistema
+      e que o fiscal manifesta por ele. O segundo ponto ainda está aberto na PA-11.
+    decisao: >
+      Cada pessoa entra com a própria conta, no papel fiscal ou almoxarifado.
+      Só o fiscal altera a tabela de CFOP e manifesta desconhecimento ou operação não realizada.
+      Só o almoxarifado registra entrada física.
+      Cada ação guarda quem fez e quando.
+    alternativas:
+      - opcao: Login único da empresa por OpenID Connect
+        porque: Depende de um provedor de identidade que ninguém citou. Se ele existir, passa a ser a melhor opção.
+    consequencias:
+      - Fica registrado quem manifestou e quem deu entrada.
+      - É mais uma senha para as pessoas.
+      - Alguém da empresa precisa desativar a conta de quem sai.
+      - Contas compartilhadas não podem ser usadas, porque apagam o registro de quem agiu.
+      - Se a entrada física for registrada no ERP, o adaptador do ERP passa a ler esse registro.

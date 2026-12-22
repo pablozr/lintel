@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, computed, effect, ElementRef, inject, input, model, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, computed, effect, ElementRef, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import type { Diagram } from '../../../shared/diagram';
 import { icons } from '../core/icons';
 import {
@@ -251,6 +251,11 @@ export class DiagramView {
   /** O nó escolhido, ou null. */
   readonly selected = model<string | null>(null);
 
+  /** Desenha tudo, sem recolher os grupos de um diagrama grande. */
+  readonly whole = input(false);
+  /** O desenho ficou pronto: vazio, ou o motivo de não ter dado. */
+  readonly drawn = output<string>();
+
   protected readonly icons = icons;
   protected readonly step = STEP;
   protected readonly tile = TILE;
@@ -282,7 +287,7 @@ export class DiagramView {
   constructor() {
     effect(() => {
       const { nodes, groups } = this.diagram();
-      this.closed.set(new Set(nodes.length > MANY_NODES && groups.length > 1 ? groups.map((g) => g.id) : []));
+      this.closed.set(new Set(!this.whole() && nodes.length > MANY_NODES && groups.length > 1 ? groups.map((g) => g.id) : []));
     });
     effect((onCleanup) => {
       const frame = this.frame().nativeElement;
@@ -300,11 +305,13 @@ export class DiagramView {
           this.failed.set('');
           this.layouts = layouts;
           untracked(() => this.fit());
+          this.drawn.emit('');
         },
         (error: unknown) => {
           if (stale) return;
           this.layout.set(null);
           this.failed.set(error instanceof Error ? error.message : String(error));
+          this.drawn.emit(this.failed());
         },
       );
     });

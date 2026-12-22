@@ -14,6 +14,13 @@ describe('parseMarkdown', () => {
     expect(documentTitle(blocks)).toBe('Requisitos');
   });
 
+  it('lê as tarefas e a quebra de linha com dois espaços', () => {
+    const [estado, tarefas] = parseMarkdown(['Estado: próxima  ', 'Depende de: nada', '', '- [ ] **T-01.** Criar', '- [x] Feito', '- comum'].join('\n'));
+    expect(estado).toEqual({ kind: 'paragraph', inline: [{ kind: 'text', text: 'Estado: próxima\nDepende de: nada' }] });
+    expect(tarefas).toMatchObject({ checked: [false, true, null], items: [[{ kind: 'strong', text: 'T-01.' }, { text: ' Criar' }], [{ text: 'Feito' }], [{ text: 'comum' }]] });
+    expect(parseMarkdown('- um')[0]).not.toHaveProperty('checked');
+  });
+
   it('não interpreta HTML: fica como texto', () => {
     expect(parseMarkdown('<img src=x onerror=alert(1)>')).toEqual([
       { kind: 'paragraph', inline: [{ kind: 'text', text: '<img src=x onerror=alert(1)>' }] },
@@ -31,6 +38,14 @@ describe('parseInline', () => {
       { kind: 'text', text: ' ' },
       { kind: 'em', text: 'd' },
       { kind: 'text', text: ' e' },
+    ]);
+  });
+
+  it('separa o link do texto, com o destino como veio', () => {
+    expect(parseInline('ADRs: [0001](../adr/0001-usar_o_banco.md), 2')).toEqual([
+      { kind: 'text', text: 'ADRs: ' },
+      { kind: 'link', text: '0001', href: '../adr/0001-usar_o_banco.md' },
+      { kind: 'text', text: ', 2' },
     ]);
   });
 

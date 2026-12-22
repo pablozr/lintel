@@ -94,6 +94,7 @@ npm run eval -- --etapa ata
 npm run eval -- --etapa requisitos --agente claude,codex,opencode --vezes 3
 npm run eval -- --etapa ata --reserva
 npm run eval -- --etapa arquitetura --vezes 3
+npm run eval -- --etapa roadmap --arquitetura evals/reports/<relatório da arquitetura> --vezes 3
 ```
 
 Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>`, `--modelo-juiz <id>`, `--dataset <pasta>` e `--reserva` (os casos lacrados de `evals/reserva/`). Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles. O OpenCode sem `--modelo` usa o último modelo do CLI, que pode ser de um provedor pago por saldo: passe um modelo explícito.
@@ -116,6 +117,14 @@ O eval de transcrição (WER, falante, DER) não está no `npm run eval`: quem m
 Uma execução passa quando a checagem do app não aponta nada, o rastreio é de 90% ou mais, toda decisão tem alternativa, fonte e requisito, nada se sobrepõe no desenho e nenhuma fonte dá "não existe". Fonte que recusa o acesso do eval aparece em "sem conferir" e não reprova.
 
 Na primeira execução de cada caso, o eval pede "E se trocar a fila por cron?". Passa uma versão nova que continua válida, ou uma recusa que cita um requisito ou uma regra que existe. A recusa foi aceita depois do piloto, quando se viu que a troca quebraria um requisito de uso sem internet; ela aparece no relatório como recusa, não como versão nova.
+
+### Roadmap
+
+`--etapa roadmap` também não tem juiz (`evals/roadmap.ts`). Cada execução parte da arquitetura que passou no eval anterior, lida de `--arquitetura <pasta>`, e roda as skills `adr` e `roadmap` em sequência, com as correções que o app pede.
+
+Uma execução passa quando a checagem do app não aponta nada, todo requisito está em alguma fase, toda fase tem critério de pronto com o modo de verificar e o modo (rápido ou completo) é o pedido. O relatório também conta quantas ADRs chegam a uma fala da reunião, mas isso não reprova: uma decisão pode vir só de requisitos inferidos.
+
+O eval não julga se a divisão em fases é boa. Isso continua com quem aprova a etapa.
 
 ## Bench de áudio
 

@@ -18,11 +18,13 @@ import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
 import { blockText, reviewMessage, type ReviewComment } from '../core/review';
 import { documentTitle, parseMarkdown } from '../../../shared/markdown';
+import { documentFile, linkedDocument } from '../../../shared/stage-paths';
 import { Workspace } from '../core/workspace';
 import { ArchitecturePanel } from '../diagram/architecture-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
+import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
 import { VersionDiff } from './version-diff';
 
@@ -32,7 +34,7 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [ArchitecturePanel, MeetingsPanel, MarkdownView, TranscriptView, VersionDiff],
+  imports: [ArchitecturePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
   template: `
     <div class="rolagem">
       <div class="folha">
@@ -60,7 +62,7 @@ const SOURCES = 2;
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
-          <h2 class="doc-title">{{ d.title }}</h2>
+          <h2 class="doc-title">{{ overview() ? stageLabel() : d.title }}</h2>
           <p class="meta" [title]="d.path">
             <span class="quando">
               @if (versions()[0]; as last) {
@@ -70,7 +72,9 @@ const SOURCES = 2;
             @if (exported(); as file) {
               <span data-testid="pdf-saved" [title]="file">PDF salvo</span>
             }
-            <button class="btn btn-ghost" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf(d.path)">Exportar PDF</button>
+            @if (!overview()) {
+              <button class="btn btn-ghost" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf(d.path)">Exportar PDF</button>
+            }
           </p>
           <div class="aprovacao" data-testid="approval" [class.feita]="approval() && status() !== 'desatualizada'" [class.velha]="status() === 'desatualizada'">
             @if (approving()) {
@@ -109,26 +113,38 @@ const SOURCES = 2;
             <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
           }
           @if (docs().length > 1) {
-            <select class="input arquivo" aria-label="Arquivo" [value]="d.path" (change)="selected.set($any($event.target).value)">
+            <select class="input arquivo" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
+              @if (shown() === 'roadmap') {
+                <option value="" [selected]="overview()">Visão geral</option>
+              }
               @for (option of docs(); track option.path) {
-                <option [value]="option.path" [selected]="option.path === d.path">{{ documentLabel(option.path) }}</option>
+                <option [value]="option.path" [selected]="!overview() && option.path === d.path">{{ optionLabel(option) }}</option>
               }
             </select>
           }
-          <app-markdown-view
-            [blocks]="d.blocks"
-            [times]="!!notesOf() || shown() === 'requisitos'"
-            [comments]="reviewable()"
-            [marked]="marked()"
-            (time)="openTime($event)"
-            (comment)="addComment($event)"
-          />
+          @if (overview()) {
+            <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="openRequirement($event)" (file)="openFile($event)" (time)="openTime($event)" />
+          } @else {
+            <app-markdown-view
+              [blocks]="d.blocks"
+              [times]="!!notesOf() || shown() === 'requisitos' || shown() === 'roadmap'"
+              [resolve]="resolve"
+              (document)="openDocument($event)"
+              [comments]="reviewable()"
+              [marked]="marked()"
+              (time)="openTime($event)"
+              (comment)="addComment($event)"
+            />
+          }
         </article>
-      } @else if (shown() !== 'reunioes') {
+      } @else if (loaded() && shown() !== 'reunioes') {
         <div class="vazio">
           <h2 class="titulo-vazio">{{ stageLabel() }} ainda sem documento</h2>
           <p>Peça na conversa ao lado; o que o agente escrever aparece aqui.</p>
         </div>
+        @if (shown() === 'roadmap') {
+          <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" />
+        }
         @if (shown() === 'arquitetura') {
           <app-architecture-panel [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
         }
@@ -436,6 +452,8 @@ export class ArtifactPanel {
 
   protected readonly shown = signal<StageId>('reunioes');
   protected readonly docs = signal<StageDocument[]>([]);
+  /** Antes da primeira leitura não se sabe se a etapa tem documento: dizer que não tem faria a tela piscar. */
+  protected readonly loaded = signal(false);
   protected readonly versions = signal<StageVersion[]>([]);
   protected readonly selected = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -462,7 +480,7 @@ export class ArtifactPanel {
     const path = this.doc()?.path;
     return this.review().flatMap((c) => (c.path === path ? [c.block] : []));
   });
-  /** A revisão pronta, para a conversa da etapa enviar. */
+  /** Uma mensagem pronta (a revisão, o pedido do roadmap) para a conversa da etapa enviar. */
   readonly reviewed = output<string>();
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
@@ -480,6 +498,8 @@ export class ArtifactPanel {
   });
   protected readonly viewedLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
   protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.shown())?.label ?? '');
+  /** O Roadmap abre pela visão geral (fases e ADRs); os documentos vêm quando se escolhe um. */
+  protected readonly overview = computed(() => this.shown() === 'roadmap' && !this.docs().some((d) => d.path === this.selected()));
   protected readonly doc = computed(() => {
     const docs = this.docs();
     const doc = docs.find((d) => d.path === this.selected()) ?? docs[0];
@@ -528,6 +548,7 @@ export class ArtifactPanel {
         this.exported.set(null);
         this.comparing.set(null);
         this.docs.set([]);
+        this.loaded.set(false);
         this.versions.set([]);
         this.selected.set(null);
       });
@@ -546,6 +567,29 @@ export class ArtifactPanel {
     if (meetingId) this.nav.open(this.projectId(), meetingId, ref.seconds);
   }
 
+  /** O documento a que um link do documento aberto leva, se for um desta etapa. */
+  protected readonly resolve = (href: string): string | null => {
+    const from = this.doc()?.path;
+    return from ? linkedDocument(this.shown(), from, href, this.docs().map((d) => d.path)) : null;
+  };
+
+  /** Fase e ADR pelo título do documento: o nome do arquivo perde acento, maiúscula e hífen. */
+  protected optionLabel(doc: StageDocument): string {
+    const title = /^(adr\/\d|fase-)/.test(doc.path) ? /^# (.+)$/m.exec(doc.content)?.[1] : null;
+    return title?.replace(/^(\d{4})\. /, 'ADR $1: ') ?? documentLabel(doc.path);
+  }
+
+  protected openDocument(path: string): void {
+    this.selected.set(path);
+    this.host.nativeElement.querySelector('.rolagem')?.scrollTo({ top: 0 });
+  }
+
+  /** O mesmo, pelo caminho a partir da raiz do projeto. */
+  protected openFile(file: string): void {
+    const doc = this.docs().find((d) => documentFile(this.shown(), d.path) === file);
+    if (doc) this.openDocument(doc.path);
+  }
+
   protected reload(): void {
     const id = this.projectId();
     const stage = this.shown();
@@ -556,6 +600,7 @@ export class ArtifactPanel {
       ]);
       if (id !== this.projectId() || stage !== this.shown()) return;
       this.docs.set(docs);
+      this.loaded.set(true);
       this.versions.set(versions);
       if (stage === 'requisitos') this.revealWanted();
     });

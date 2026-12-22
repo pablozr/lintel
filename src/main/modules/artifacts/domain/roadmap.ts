@@ -227,7 +227,7 @@ export function roadmapIndexMarkdown(roadmap: Roadmap): string {
     '## Fases',
     '',
     ...phases.map((p, i) => {
-      const after = p.dependsOn.length ? `depois da ${p.dependsOn.join(' e da ')}` : 'não depende de outra fase';
+      const after = p.dependsOn.length ? `depois da ${p.dependsOn.join(', da ').replace(/, da (\d+)$/, ' e da $1')}` : 'não depende de outra fase';
       return `- [Fase ${p.number}: ${p.name}](${fileName(p.path)}). ${oneLine(p.goal)} (${after}; ${i === 0 ? '**próxima**' : 'não iniciada'})`;
     }),
     '',

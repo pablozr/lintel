@@ -1,0 +1,271 @@
+modo: completo
+adrs:
+  - numero: "0001"
+    titulo: Usar um app web instalável que grava primeiro no celular
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-01]
+    contexto: >
+      O sinal some no galpão, perto da câmara fria, e o registro não pode se perder (RNF-01).
+      Cada voluntário registra a coleta no próprio celular (RNF-02).
+      Ainda não se sabe se os celulares são Android ou iPhone (PA-13), e o mesmo app atende os dois.
+      A arquitetura supõe que a coleta no parceiro também precisa funcionar sem sinal (PA-12).
+      Se a resposta for não, nada muda, porque ela usa o mesmo caminho dos registros do galpão.
+    decisao: >
+      O voluntário usa um app web instalado na Tela de Início (PWA).
+      Coleta, peso, validade e descarte são gravados primeiro no IndexedDB, o armazenamento do navegador,
+      com ou sem sinal. A tela só mostra "salvo" depois que a gravação termina.
+      Antes de gravar, o app confere os campos obrigatórios e mostra o que falta.
+      O app também pede armazenamento persistente ao navegador.
+      O IndexedDB serve só como fila de envio e cópia das listas; os dados centrais ficam no PostgreSQL (C-01).
+    alternativas:
+      - opcao: App nativo publicado nas lojas
+        porque: >
+          Traz contas, taxas e regras de publicação para formulários curtos que o navegador já atende.
+          O Google Play cobra US$ 25 uma vez; a Apple, US$ 99 por ano, com isenção possível para ONG.
+      - opcao: Site comum, que só grava com internet
+        porque: Não atende RNF-01, pois sem sinal nada seria registrado.
+    consequencias:
+      - O voluntário registra sem sinal, e o registro continua no celular depois de fechar e abrir o app.
+      - Cada voluntário precisa instalar o app na Tela de Início, com internet, antes do primeiro uso no galpão.
+      - No iPhone, o que foi gravado no Safari não aparece no app instalado.
+      - No Safari, sem instalar, 7 dias de uso do navegador sem abrir o site podem apagar os registros pendentes.
+      - Até o envio, o registro existe só naquele celular. Aparelho perdido ou dados do navegador apagados levam os registros juntos.
+
+  - numero: "0002"
+    titulo: Enviar os registros por uma fila com identificador único criado no celular
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-02]
+    contexto: >
+      Os registros feitos sem conexão precisam subir quando o sinal voltar, sem nova digitação,
+      e aparecer uma única vez (RF-05). A resposta do servidor pode se perder no caminho e levar o app a reenviar.
+      O peso depende da coleta, então a ordem de chegada importa.
+      O aviso de rede do navegador não é confiável, e por isso um gatilho de envio só não basta.
+    decisao: >
+      Cada registro recebe um UUID, identificador que não se repete, ao ser criado no celular.
+      O app envia a fila na ordem de criação em quatro momentos: ao abrir, ao voltar para a frente,
+      quando o sinal volta e quando o voluntário toca no botão de envio.
+      O servidor grava com chave única no UUID e ignora a repetição (ON CONFLICT, no PostgreSQL).
+      O registro só sai da fila depois da confirmação do servidor.
+      O registro recusado fica na fila com o motivo, à espera de correção.
+      O app mostra em destaque quantos registros faltam enviar.
+    alternativas:
+      - opcao: Motor de sincronização pronto (PowerSync ou ElectricSQL)
+        porque: >
+          Acrescenta um serviço para operar, e a validação e a gravação no servidor continuam por nossa conta.
+          O PowerSync ainda exige no aparelho um banco que C-01 proíbe.
+      - opcao: Depender só do envio em segundo plano do navegador (Background Sync)
+        porque: Nenhuma versão do Safari no iPhone oferece esse recurso.
+    consequencias:
+      - O app pode reenviar sem risco de duplicar o registro.
+      - O envio só é garantido com o app aberto. Quem registra e fecha o app precisa abri-lo de novo com sinal.
+      - Todo tipo de registro feito no celular precisa de UUID e de chave única no banco.
+      - Um registro recusado exige correção de uma pessoa, e o app precisa mostrar o motivo.
+
+  - numero: "0003"
+    titulo: Manter um servidor Node.js e um PostgreSQL para todo o sistema
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-03]
+    contexto: >
+      São 18 parceiros e 35 entidades, e nenhum requisito pede outra peça.
+      Cadastros, divisão e retirada usam os mesmos dados.
+      A regra C-01 permite só o PostgreSQL como banco.
+      A linguagem é suposição da arquitetura, escolhida para usar a mesma no celular e no servidor.
+      A arquitetura calcula a divisão por categoria, e o cliente ainda não confirmou isso (PA-16).
+    decisao: >
+      Um único processo em Node.js com TypeScript entrega o app e o painel, aplica as regras e gera os relatórios.
+      Todos os dados centrais ficam em um PostgreSQL, incluindo os cadastros de parceiros (nome, endereço
+      e dias de coleta) e de entidades (com o número de pessoas atendidas).
+      O servidor sugere a divisão de cada categoria proporcional ao número de pessoas atendidas por entidade.
+      A coordenação ajusta as quantidades no painel até fechar a divisão.
+    alternativas:
+      - opcao: Separar em serviços (coletas, estoque, relatórios)
+        porque: Aumenta o que publicar e vigiar sem que algum requisito peça.
+      - opcao: Continuar na planilha do Google, com formulários
+        porque: Não cobre o registro sem sinal nem o bloqueio de entidade com cadastro vencido.
+    consequencias:
+      - Há um só programa para publicar e um só banco para copiar.
+      - App, painel e servidor usam a mesma linguagem.
+      - Uma falha no servidor para o painel inteiro, com divisão, retirada e relatórios. Os registros do galpão seguem no celular.
+      - Um alerta precisa avisar quando o servidor cair.
+
+  - numero: "0004"
+    titulo: Controlar o estoque por lote e somar o saldo a partir dos movimentos
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-04]
+    contexto: >
+      O peso é lançado por categoria, mas a validade é de cada alimento. O lote liga os dois.
+      Sai primeiro o que vence primeiro (RN-02), e a retirada dá baixa no estoque (RF-14).
+      Falta o cliente confirmar duas respostas que mudam este desenho.
+      PA-14, se o estoque é controlado por lote.
+      PA-07, se cada parceiro pode ser pesado separado; sem isso, não há como somar os quilos de cada doador (RF-11).
+      A arquitetura também supõe que quem separa informa os quilos de cada validade,
+      que o descarte dá baixa no estoque (PA-20) e que o alimento sem etiqueta fica "sem data" (PA-01).
+      Também está em aberto quando a separação acontece (PA-15). O que não foi separado não tem validade nem aviso.
+    decisao: >
+      Um lote é uma quantidade em quilos de uma categoria, vinda de uma coleta, com a mesma validade.
+      Entrada, retirada e descarte são movimentos do lote, e o saldo é a soma deles.
+      A retirada trava as linhas dos lotes, confere o saldo e dá baixa em uma só transação,
+      começando pelo lote que vence primeiro.
+      O lote sem etiqueta fica "sem data", no fim da ordem de saída e em lista própria.
+      O descarte guarda peso e motivo, e o total descartado é a soma dos movimentos de descarte.
+      Se um descarte feito sem sinal passar do saldo, o servidor grava o fato e marca a diferença
+      para a coordenação revisar.
+    alternativas:
+      - opcao: Um saldo por categoria, atualizado a cada operação
+        porque: Não diz qual alimento vence primeiro nem explica de onde veio uma diferença.
+      - opcao: Controle por produto (arroz, leite)
+        porque: Pede um cadastro de produtos e mais digitação no galpão, e a pesagem é por categoria.
+    consequencias:
+      - O sistema indica o lote que sai primeiro e mostra de onde veio cada diferença de saldo.
+      - Cada parceiro precisa ser pesado separado na chegada ao galpão.
+      - Quem separa precisa informar os quilos de cada validade, um dado a mais além da data.
+      - O saldo não é editado direto. Toda mudança entra como movimento do lote.
+      - Um lote pode ficar com diferença por causa de descarte feito sem sinal, e a coordenação precisa revisar.
+
+  - numero: "0005"
+    titulo: Registrar a retirada com internet e conferir as regras no servidor
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-05]
+    contexto: >
+      A retirada acontece só às terças e quintas (RN-01), e entidade com cadastro vencido não retira (RN-04).
+      O bloqueio e o saldo precisam do dado atual.
+      Falta o cliente confirmar duas respostas que mudam este desenho.
+      PA-08, se a retirada é registrada no sistema e por quem.
+      PA-19, se esse registro precisa funcionar sem internet; nesse caso, o bloqueio usaria dados que podem estar velhos.
+      A arquitetura também supõe que o prazo conta da última renovação (PA-10) e que entidade vencida
+      fica fora da sugestão de divisão até renovar (PA-11).
+    decisao: >
+      A retirada é registrada no painel, com sinal, e guarda entidade, data, categoria e quilos.
+      O servidor recusa entidade com cadastro vencido e informa que o cadastro venceu.
+      Recusa também data que não seja terça ou quinta. O banco confere o dia da semana, no fuso de São Paulo.
+      O cadastro vence um ano após a última renovação.
+      Entidade vencida fica fora da sugestão de divisão até a renovação ser registrada.
+    alternativas:
+      - opcao: Aceitar a retirada sem sinal e conferir depois
+        porque: >
+          O celular poderia liberar uma entidade já vencida ou um alimento que já saiu,
+          e o erro só apareceria após a entrega.
+    consequencias:
+      - Nenhuma retirada é gravada com cadastro vencido, sem saldo ou em dia errado.
+      - Sem internet na terça ou na quinta, a retirada não é registrada na hora.
+      - O registro precisa ser feito em um ponto do galpão com sinal.
+      - A regra do dia da semana fica no servidor e no banco. Mudar os dias exige alterar os dois.
+
+  - numero: "0006"
+    titulo: Calcular o aviso de vencimento ao abrir a tela
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-06]
+    contexto: >
+      O sistema avisa quando faltam dois dias para um alimento vencer (RF-06).
+      Alimento retirado por inteiro não gera aviso (RF-14).
+      Falta o cliente responder PA-06, quem recebe o aviso e por qual canal.
+      A arquitetura supõe que ele aparece na tela do sistema. Notificação ou e-mail pediriam uma tarefa diária,
+      e WhatsApp pediria também um serviço de fora.
+      Também está em aberto o que fazer com o alimento que vence entre a quinta e a terça seguinte (PA-05).
+    decisao: >
+      O painel e o app mostram, na primeira tela, os lotes com saldo cuja validade está a dois dias ou menos.
+      A conta é feita na hora da consulta, com a data e o saldo do momento.
+      Sem sinal, o app usa a última lista recebida e a data do celular.
+      O lote "sem data" não gera aviso e aparece em lista própria.
+    alternativas:
+      - opcao: Tarefa diária que envia notificação ao celular
+        porque: >
+          Pede uma tarefa agendada e permissão em cada aparelho, e no iPhone só funciona com o app instalado.
+          Vale rever quando PA-06 for respondida.
+    consequencias:
+      - O aviso some sozinho quando o lote fica sem saldo, sem tarefa agendada para manter.
+      - Quem não abre o sistema não vê o aviso.
+      - Sem sinal, o aviso pode mostrar um lote que já saiu, porque usa a última lista recebida.
+      - Alimento que vence no domingo só entra no aviso na sexta, depois da última retirada. Resolver isso depende da resposta de PA-05.
+
+  - numero: "0007"
+    titulo: Manter login próprio com sessão no PostgreSQL
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-07]
+    contexto: >
+      Cada coleta precisa mostrar o nome de quem registrou, o que exige conta individual (RF-03).
+      A coordenação precisa poder bloquear uma conta na hora.
+      A sessão pode vencer enquanto o voluntário está sem sinal, e a fila não pode se perder por isso.
+      Ainda não se sabe quem ajusta a divisão nas férias da Heloísa (PA-02).
+      A arquitetura supõe que qualquer conta com papel de coordenação pode ajustar.
+    decisao: >
+      Cada pessoa tem uma conta com senha, guardada com Argon2id.
+      A sessão fica no PostgreSQL, e o navegador recebe um cookie HttpOnly, que o código da página não lê.
+      Há dois papéis, voluntário e coordenação. O papel de coordenação ajusta a divisão.
+      Cada registro da fila guarda quem o criou e só é enviado na sessão dessa pessoa.
+      Se a sessão vence sem sinal, a fila permanece e o app pede o login ao reconectar.
+      A coordenação encerra sessões e redefine senhas.
+    alternativas:
+      - opcao: Provedor de login externo (Auth0, Firebase ou conta Google)
+        porque: >
+          Acrescenta um serviço de fora para poucas contas,
+          e não se sabe se todos os voluntários têm conta Google.
+      - opcao: Token JWT guardado no celular
+        porque: >
+          Bloquear uma conta exigiria uma lista de tokens cancelados no servidor,
+          o que anula a vantagem dele.
+    consequencias:
+      - Cada registro fica ligado a uma pessoa, e uma conta pode ser bloqueada na hora.
+      - O primeiro login precisa de internet.
+      - A sessão precisa durar mais que o prazo sugerido pela OWASP para não expirar no galpão.
+      - Um celular perdido fica com acesso até a coordenação encerrar a sessão.
+      - A redefinição de senha depende da coordenação, pois não há e-mail automático.
+
+  - numero: "0008"
+    titulo: Gerar o PDF do doador na hora, no servidor
+    estado: aceita
+    data: 2026-12-22
+    decisoes: [D-08]
+    contexto: >
+      Os supermercados pedem um relatório mensal com os quilos que doaram (RF-11).
+      O PDF de um doador não pode mostrar dados de outro.
+      O relatório tem poucos dados e pode ser refeito a qualquer momento.
+      A soma por doador depende de pesar cada parceiro separado, ponto em aberto (PA-07) tratado na ADR 0004.
+    decisao: >
+      A coordenação escolhe no painel o mês e o doador.
+      O servidor soma os quilos pesados daquele parceiro no mês e monta o PDF com a biblioteca PDFKit.
+      A consulta filtra um único doador. O arquivo não é guardado.
+    alternativas:
+      - opcao: Converter uma página em PDF com um navegador no servidor (Puppeteer)
+        porque: Baixa cerca de 282 MB de Chrome para montar uma página simples.
+    consequencias:
+      - O PDF não leva dado de outro doador, e não há arquivos para guardar.
+      - O desenho da página é feito por código, e mudar o visual exige programar.
+      - Se um peso for corrigido depois, o PDF refeito sai diferente do que foi entregue.
+
+  - numero: "0009"
+    titulo: Hospedar o servidor e o PostgreSQL em planos pagos da Render
+    estado: proposta
+    data: 2026-12-22
+    decisoes: [D-09]
+    contexto: >
+      O app instalável exige HTTPS, e os dados precisam de backup sem depender de alguém cuidar de um servidor.
+      Falta o cliente confirmar o orçamento, que não foi dito na reunião.
+      A arquitetura supõe que cabem cerca de US$ 13 por mês, mais US$ 0,30 por GB de disco
+      (preços vistos em 22/12/2026).
+      O banco guarda todos os dados enviados, e a plataforma recupera só os últimos 3 dias no plano mais barato.
+    decisao: >
+      O servidor e o PostgreSQL rodam em planos pagos da Render, com HTTPS e backup feitos pela plataforma.
+      Além desse backup, há uma cópia semanal do banco guardada fora da Render e um teste de restauração.
+      Um alerta avisa a queda do servidor, e outro, a falta de espaço em disco no banco.
+    alternativas:
+      - opcao: Servidor virtual administrado à mão (VPS)
+        porque: Backup, teste de restauração e atualizações ficariam com o desenvolvedor.
+      - opcao: Fly.io, com região em São Paulo
+        porque: >
+          A recuperação a um ponto no tempo só vem no banco a partir de US$ 38 por mês.
+          É a troca a fazer se os dados precisarem ficar no Brasil.
+      - opcao: Plano gratuito da Render
+        porque: O banco expira em 30 dias e não tem backup.
+    consequencias:
+      - HTTPS e backup ficam com a plataforma, sem servidor para administrar.
+      - O instituto passa a ter um custo mensal em dólar.
+      - A Render não tem região na América do Sul. Os dados ficam fora do Brasil, e cada acesso leva mais tempo.
+      - No plano mais barato, a recuperação a um ponto no tempo cobre só 3 dias. A cópia semanal fora da plataforma passa a ser obrigatória.

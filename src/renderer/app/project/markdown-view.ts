@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { icons } from '../core/icons';
-import { humanizeMeetingIds, meetingBefore } from '../core/format';
+import { clockSeconds, humanizeMeetingIds, meetingBefore } from '../core/format';
 import type { Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
@@ -23,7 +23,7 @@ export interface TimeRef {
         @switch (part.kind) {
           @case ('code') {
             @if (times() && isClock(part.text)) {
-              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit({ seconds: seconds(part.text), meeting: meetingBefore(parts, $index) })">
+              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit({ seconds: clockSeconds(part.text), meeting: meetingBefore(parts, $index) })">
                 <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>{{ part.text }}
               </button>
             } @else {
@@ -39,8 +39,17 @@ export interface TimeRef {
           @case ('mark') {
             <span class="nota" title="Das suas notas">{{ human(part.text) }}</span>
           }
+          @case ('link') {
+            @if (external(part.href)) {
+              <a [href]="part.href" target="_blank" rel="noreferrer" [title]="part.href">{{ part.text }}</a>
+            } @else if (resolve()(part.href ?? ''); as path) {
+              <button class="ligacao" data-testid="document-link" (click)="document.emit(path)">{{ part.text }}</button>
+            } @else {
+              <ng-container>{{ part.text }}</ng-container>
+            }
+          }
           @default {
-            {{ human(part.text) }}
+            <ng-container>{{ human(part.text) }}</ng-container>
           }
         }
       }
@@ -81,7 +90,15 @@ export interface TimeRef {
           } @else {
             <ul>
               @for (item of block.items; track $index) {
-                <li><ng-container *ngTemplateOutlet="inline; context: { $implicit: item }" /></li>
+                <li [class.tarefa]="block.checked && block.checked[$index] !== null">
+                  @if (block.checked && block.checked[$index] !== null) {
+                    <span class="caixa" role="img" [attr.aria-label]="block.checked[$index] ? 'Feita' : 'Por fazer'">
+                      @if (block.checked[$index]) {
+                        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
+                      }
+                    </span>
+                  }
+                  <ng-container *ngTemplateOutlet="inline; context: { $implicit: item }" /></li>
               }
             </ul>
           }
@@ -139,6 +156,41 @@ export interface TimeRef {
     }
     li::marker {
       color: var(--text-subtle);
+    }
+    /* A quebra de linha que o autor pediu. */
+    p {
+      white-space: pre-line;
+    }
+    .tarefa {
+      position: relative;
+      list-style: none;
+    }
+    .caixa {
+      position: absolute;
+      top: 5px;
+      left: -20px;
+      display: grid;
+      place-items: center;
+      width: 14px;
+      height: 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+    .caixa .icon {
+      width: 10px;
+      height: 10px;
+    }
+    a,
+    .ligacao {
+      color: var(--accent-ink);
+    }
+    .ligacao {
+      padding: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      text-decoration: underline;
+      cursor: pointer;
     }
     .titulo {
       margin: var(--space-8) 0 var(--space-2);
@@ -274,6 +326,7 @@ export interface TimeRef {
 export class MarkdownView {
   protected readonly icons = icons;
   protected readonly meetingBefore = meetingBefore;
+  protected readonly clockSeconds = clockSeconds;
   /** O id da reunião no texto (`2026-12-17-1430`) aparece como no resto do app: "reunião de ontem, 14:30". */
   protected readonly human = (text: string) => humanizeMeetingIds(text);
   readonly blocks = input.required<Block[]>();
@@ -284,6 +337,10 @@ export class MarkdownView {
   readonly times = input(false);
   /** Clicaram num tempo: os segundos dele e a reunião citada antes, se houver. */
   readonly time = output<TimeRef>();
+  /** O documento a que um link relativo leva; null deixa o link como texto. */
+  readonly resolve = input<(href: string) => string | null>(() => null);
+  /** Clicaram num link para outro documento: o que `resolve` devolveu. */
+  readonly document = output<string>();
   /** Cada bloco ganha o botão de comentar da revisão em lote. */
   readonly comments = input(false);
   /** Os blocos que já têm comentário na revisão. */
@@ -295,7 +352,7 @@ export class MarkdownView {
     return CLOCK.test(text);
   }
 
-  protected seconds(text: string): number {
-    return text.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  protected external(href = ''): boolean {
+    return /^https?:\/\//i.test(href);
   }
 }

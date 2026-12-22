@@ -1,0 +1,389 @@
+projeto: Instituto Mesa Farta
+modo: completo
+resumo: >
+  App web que registra doações de alimentos da coleta à retirada, mesmo sem sinal no galpão.
+  Avisa o que vai vencer, sugere a divisão entre as entidades e gera o relatório de cada doador.
+  É uma só aplicação em TypeScript com PostgreSQL, hospedada no Render.
+regras:
+  - Toda regra de negócio é conferida no servidor. A conferência na tela não a substitui.
+  - Coleta, peso, validade e descarte sempre passam pela fila do aparelho, mesmo com sinal.
+  - Todo registro da fila nasce no celular com um UUID, e o servidor grava cada UUID uma só vez.
+  - O app só diz que salvou depois que a gravação no aparelho terminar.
+  - O saldo do estoque é a soma das movimentações em quilos. Não existe coluna de saldo.
+  - A sessão fica num cookie HttpOnly. Nenhum token de acesso é guardado no armazenamento do navegador.
+  - O código separa coleta, estoque, distribuição, contas e relatório em módulos com fronteiras claras.
+fases:
+  - numero: 1
+    nome: Coleta no celular, com ou sem sinal
+    depende_de: []
+    adrs: ["0001", "0002", "0003", "0004", "0008"]
+    requisitos: [RF-01, RF-03, RF-05, RF-13, RNF-02]
+    objetivo: O voluntário entra com o seu login no próprio celular e registra uma coleta, mesmo sem sinal. A coordenação vê a coleta com o nome de quem registrou.
+    entra:
+      - id: T-01
+        tarefa: Criar a aplicação em TypeScript (Node.js) com as migrações das tabelas de contas, sessões, parceiros e coletas no PostgreSQL.
+        depende_de: []
+      - id: T-02
+        tarefa: Criar um comando que cadastra as contas iniciais, com perfil de coordenação ou de voluntário, e carrega os parceiros com nome, endereço e dias de coleta.
+        depende_de: [T-01]
+      - id: T-03
+        tarefa: Criar a entrada e a saída da conta, com senha em Argon2id, sessão no PostgreSQL, cookie HttpOnly e vencimento após 30 dias sem uso.
+        depende_de: [T-01]
+      - id: T-04
+        tarefa: Criar a rota que recebe a coleta, confere sessão e campos obrigatórios e grava cada UUID uma só vez com ON CONFLICT.
+        depende_de: [T-03]
+      - id: T-05
+        tarefa: Tornar o app instalável (PWA), abrindo do cache do aparelho quando não há sinal.
+        depende_de: [T-01]
+      - id: T-06
+        tarefa: Criar no IndexedDB a fila de registros, com UUID e dono de cada item, e a cópia da lista de parceiros. Pedir armazenamento persistente ao navegador.
+        depende_de: []
+      - id: T-07
+        tarefa: Montar a tela de coleta, com parceiro escolhido em lista, categoria e número de caixas. Mostrar o campo que falta e salvar na fila.
+        depende_de: [T-05, T-06]
+      - id: T-08
+        tarefa: Enviar a fila em ordem ao abrir o app, quando o sinal volta e por um botão. Mostrar quantos registros faltam enviar e impedir a saída da conta com itens pendentes.
+        depende_de: [T-03, T-04, T-07]
+      - id: T-09
+        tarefa: Montar a consulta de coletas da coordenação, com parceiro, categoria, caixas e nome de quem registrou.
+        depende_de: [T-04]
+      - id: T-10
+        tarefa: Publicar a aplicação e o banco no Render, na mesma região e nos menores planos pagos, com verificação de saúde.
+        depende_de: [T-01]
+    fica_fora:
+      - Telas para a coordenação criar contas e cadastrar parceiros, que são a fase 2. Aqui os dados entram pelo comando da T-02.
+      - Peso da coleta e validade, que são a fase 3.
+      - Portal para o supermercado cadastrar doações e rota da Kombi, descartados na reunião.
+      - Envio com o app fechado, que nenhum requisito pede.
+    entregaveis:
+      - App publicado com HTTPS e instalado num celular, com login, coleta e envio da fila.
+      - Consulta de coletas aberta no navegador da coordenação.
+    pronto_quando:
+      - criterio: Uma coleta é registrada do login até salvar num celular pessoal, sem usar computador.
+        verificar: Em um Android e em um iPhone, abrir o endereço do Render, entrar, instalar o app e salvar uma coleta. Ela aparece na consulta da coordenação.
+      - criterio: Coletas salvas sem sinal sobrevivem ao fechamento do app e são enviadas sem nova digitação.
+        verificar: No celular em modo avião, salvar três coletas, fechar e abrir o app. O contador mostra 3. Desligar o modo avião com o app aberto. O contador vai a 0 e a consulta mostra as três.
+      - criterio: O reenvio de um registro não o duplica.
+        verificar: Teste automático que envia a mesma coleta duas vezes, com o mesmo UUID, e encontra uma só linha no banco.
+      - criterio: Uma coleta sem parceiro, sem categoria ou sem número de caixas não é salva.
+        verificar: Teste automático que tenta salvar com cada campo vazio e confere que a tela aponta o campo e a fila continua vazia. A rota também recusa os três casos.
+      - criterio: Cada coleta mostra quem a registrou, e quem não entrou não registra.
+        verificar: Teste automático com dois voluntários, uma coleta de cada um, conferindo os nomes na consulta. A mesma rota sem sessão recusa o registro.
+      - criterio: Não é possível sair da conta com registros pendentes.
+        verificar: Em modo avião, salvar uma coleta e tocar em sair. O app recusa e mostra que falta 1 registro.
+    notas:
+      - "A arquitetura não diz como nasce a primeira conta de coordenação. O comando da T-02 é a proposta deste roadmap e precisa ser confirmado."
+      - "PA-12 em aberto: supõe-se que a coleta também funciona sem sinal."
+      - "PA-13 em aberto: supõe-se que há voluntários com Android e com iPhone."
+      - "PA-09 em aberto: supõe-se que endereço e dias de coleta ficam no sistema."
+      - A lista dos 18 parceiros vem de Heloísa. Sem ela, usar dados de exemplo no desenvolvimento.
+      - A fila precisa aceitar outros tipos de registro, porque as fases 3 e 4 acrescentam peso, validade e descarte.
+      - Se a sessão vencer sem sinal, os itens continuam na fila e só saem quando a mesma pessoa entrar de novo.
+      - O Safari pode apagar dados de sites não instalados após 7 dias sem uso. Instalar o app antes do primeiro registro.
+
+  - numero: 2
+    nome: Coordenação cuida de contas, parceiros e cópias do banco
+    depende_de: [1]
+    adrs: ["0003", "0004", "0008"]
+    requisitos: [RF-03, RF-13]
+    objetivo: A coordenação cria contas, corta acessos e mantém os parceiros sem depender do desenvolvedor. Os dados reais passam a ter cópia fora do Render.
+    entra:
+      - id: T-11
+        tarefa: Montar a tela em que a coordenação cria uma conta por pessoa, com perfil de voluntário ou de coordenação.
+        depende_de: []
+      - id: T-12
+        tarefa: Permitir que a coordenação redefina uma senha esquecida, encerre as sessões de uma pessoa e corte o acesso de quem saiu.
+        depende_de: [T-11]
+      - id: T-13
+        tarefa: Montar o cadastro de parceiros, com nome, endereço e dias de coleta, para incluir e editar.
+        depende_de: []
+      - id: T-14
+        tarefa: Restringir no servidor as rotas de contas e de cadastro de parceiros ao perfil de coordenação.
+        depende_de: [T-11, T-13]
+      - id: T-15
+        tarefa: Criar a cópia semanal do banco, guardada fora do Render.
+        depende_de: []
+      - id: T-16
+        tarefa: Escrever o passo a passo de restauração e executá-lo num banco vazio.
+        depende_de: [T-15]
+      - id: T-17
+        tarefa: Configurar os alertas de saúde da aplicação e de espaço em disco, e a volta à versão anterior quando a publicação falhar.
+        depende_de: []
+    fica_fora:
+      - Cadastro das entidades, que é a fase 5.
+      - Redefinição de senha por e-mail, porque o sistema não envia e-mail.
+      - Escala de voluntários, adiada na reunião.
+    entregaveis:
+      - Telas de contas e de parceiros no painel da coordenação.
+      - Cópia semanal em funcionamento e passo a passo de restauração testado.
+    pronto_quando:
+      - criterio: Uma conta criada pela coordenação consegue entrar e registrar uma coleta com o próprio nome.
+        verificar: Criar uma conta de voluntário na tela, entrar com ela em outro aparelho e salvar uma coleta. A consulta mostra o nome da conta nova.
+      - criterio: Quem teve o acesso cortado não usa mais o sistema.
+        verificar: Teste automático que corta o acesso de uma conta com sessão aberta e confere que a próxima requisição e um novo login são recusados.
+      - criterio: Um voluntário não acessa contas nem altera parceiros.
+        verificar: Teste automático que chama essas rotas com perfil de voluntário e confere a recusa.
+      - criterio: Um parceiro cadastrado aparece na lista da tela de coleta.
+        verificar: Cadastrar um parceiro no painel, abrir o app com sinal e encontrá-lo na lista. Em modo avião, ele continua na lista.
+      - criterio: A cópia do banco pode ser restaurada.
+        verificar: Restaurar a última cópia num banco vazio pelo passo a passo e comparar o número de coletas, contas e parceiros com o da origem no momento da cópia.
+      - criterio: Uma parada da aplicação e a falta de espaço em disco geram alerta, e uma publicação com falha não derruba a versão anterior.
+        verificar: Num ambiente de teste, publicar uma versão que falha na verificação de saúde e conferir que a anterior responde. Provocar cada alerta e conferir que ele chegou.
+    notas:
+      - "A arquitetura não diz onde a cópia semanal fica nem quem cuida dela. É preciso decidir antes da T-15."
+      - "PA-02 em aberto: mais de uma pessoa pode ter o perfil de coordenação, então a resposta não muda o código."
+      - Cortar o acesso não pode apagar o nome da pessoa das coletas antigas.
+      - Registros pendentes no celular de quem perdeu o acesso não são enviados. Avisar isso na tela antes de cortar.
+
+  - numero: 3
+    nome: Peso, validade e estoque no galpão
+    depende_de: [1]
+    adrs: ["0001", "0002", "0005"]
+    requisitos: [RF-02, RF-04, RF-05, RNF-01]
+    objetivo: No fundo do galpão, sem sinal, o voluntário lança o peso e as validades. A coordenação vê quanto há de cada categoria e de cada lote.
+    entra:
+      - id: T-18
+        tarefa: Criar as migrações do peso da coleta, dos lotes, com parceiro, categoria e validade opcional, e das movimentações em quilos.
+        depende_de: []
+      - id: T-19
+        tarefa: Criar a rota que grava o peso de uma coleta, em quilos, uma só vez por UUID.
+        depende_de: [T-18]
+      - id: T-20
+        tarefa: Criar a rota de separação, em que cada parte com a sua validade vira um lote com uma movimentação de entrada.
+        depende_de: [T-18]
+      - id: T-21
+        tarefa: Guardar no celular a última cópia das coletas e dos lotes, incluindo o que ainda está na fila do próprio aparelho.
+        depende_de: []
+      - id: T-22
+        tarefa: Montar a tela de peso, que lista as coletas pendentes e salva os quilos na fila.
+        depende_de: [T-21]
+      - id: T-23
+        tarefa: Montar a tela de separação, com quilos e validade de cada parte e a opção sem etiqueta. Salvar na fila.
+        depende_de: [T-21]
+      - id: T-24
+        tarefa: Mostrar na consulta de coletas o peso ou o estado de peso pendente.
+        depende_de: [T-19]
+      - id: T-25
+        tarefa: Montar a tela de estoque, com o saldo por categoria e por lote, somado das movimentações.
+        depende_de: [T-20]
+    fica_fora:
+      - Descarte e aviso de vencimento, que são a fase 4.
+      - Baixa por retirada, que é a fase 5.
+      - Consulta do estoque pelas entidades, que segue em aberto (PA-03).
+      - Controle por produto, como arroz ou macarrão. O lote é por categoria e validade.
+    entregaveis:
+      - Telas de peso e de separação no celular, funcionando sem sinal.
+      - Tela de estoque no painel da coordenação.
+    pronto_quando:
+      - criterio: Uma chegada com pão e laticínio guarda dois pesos em quilos, um por categoria.
+        verificar: Teste automático que cria uma coleta de cada categoria, lança os dois pesos e confere os valores no banco.
+      - criterio: Uma coleta ainda não pesada mostra as caixas e o peso como pendente.
+        verificar: Registrar uma coleta sem peso e abrir a consulta. As caixas aparecem, com o peso pendente.
+      - criterio: Um laticínio com validade 20/03 fica num lote com essa data.
+        verificar: Teste automático que envia a separação e confere parceiro, categoria, validade e quilos do lote.
+      - criterio: Coleta, peso e validade lançados em sequência sem sinal chegam ao servidor em ordem.
+        verificar: Em modo avião, registrar uma coleta, pesar e separar. Fechar e abrir o app, e o contador mostra 3. Voltar o sinal com o app aberto. O estoque mostra o lote uma única vez.
+      - criterio: O saldo é a soma das movimentações.
+        verificar: Teste automático com três entradas em dois lotes de uma categoria, comparando a soma com o saldo da tela de estoque.
+    notas:
+      - "A ADR 0005 está como proposta e depende da PA-19: a retirada precisa funcionar sem internet? Lotes e movimentações nascem nesta fase. Buscar a resposta antes de começar."
+      - "PA-14 em aberto: supõe-se que o lote é a parte de uma categoria com a mesma validade."
+      - "PA-15 em aberto: não se sabe se a separação ocorre na chegada ou só na retirada. O que não foi separado não tem lote, validade nem aviso."
+      - "PA-01 em aberto: o alimento sem etiqueta vira lote sem validade. Guardar a chegada do lote, que dá a ordem de saída desses casos."
+      - "PA-07 em aberto: supõe-se que cada parceiro é pesado separado. O relatório da fase 7 depende disso."
+      - A arquitetura não diz o que fazer quando a soma dos quilos separados difere do peso lançado. Confirmar antes da T-20.
+      - As movimentações precisam aceitar retirada e descarte, usados nas fases 4 e 5.
+
+  - numero: 4
+    nome: Aviso de vencimento e descarte
+    depende_de: [3]
+    adrs: ["0002", "0005", "0006"]
+    requisitos: [RF-05, RF-06, RF-07, RF-15, RNF-01]
+    objetivo: Quem abre o app vê o que vence em até dois dias. O que se perde fica registrado com peso e motivo, e a coordenação vê o total.
+    entra:
+      - id: T-26
+        tarefa: Calcular no servidor os lotes com saldo que vencem em até dois dias, pela data de São Paulo.
+        depende_de: []
+      - id: T-27
+        tarefa: Mostrar o aviso na tela inicial de voluntários e coordenação. Sem sinal, calcular com a última cópia dos lotes e mostrar o horário dela.
+        depende_de: [T-26]
+      - id: T-28
+        tarefa: Criar a rota de descarte, que exige peso e motivo, grava uma só vez por UUID e dá baixa no lote.
+        depende_de: []
+      - id: T-29
+        tarefa: Montar a tela de descarte no celular, com lote, peso e motivo. Mostrar o campo que falta e salvar na fila.
+        depende_de: []
+      - id: T-30
+        tarefa: Marcar o descarte que chega depois de o lote já ter saído e listar os marcados para a coordenação conferir.
+        depende_de: [T-28]
+      - id: T-31
+        tarefa: Montar a tela com o total de quilos descartados num período escolhido.
+        depende_de: [T-28]
+    fica_fora:
+      - Notificação no celular, e-mail e WhatsApp, descartados na ADR 0006.
+      - Aviso para lote sem validade, como o hortifruti sem etiqueta.
+      - Sumiço do aviso por retirada, que é conferido na fase 5.
+    entregaveis:
+      - Tela inicial com os lotes perto de vencer.
+      - Tela de descarte no celular e total descartado no painel.
+    pronto_quando:
+      - criterio: Um lote com validade 20/03 não aparece no aviso em 17/03 e aparece em 18/03.
+        verificar: Teste automático com o relógio fixado nas duas datas, incluindo um horário em que São Paulo e UTC estão em dias diferentes.
+      - criterio: Sem sinal, o aviso aparece com o horário da última cópia.
+        verificar: Abrir o app com sinal, ligar o modo avião e abrir de novo. A tela inicial lista os lotes e mostra o horário da cópia.
+      - criterio: Um descarte sem peso ou sem motivo não é salvo.
+        verificar: Teste automático que tenta salvar sem cada campo e confere que a tela aponta o que falta. A rota também recusa os dois casos.
+      - criterio: Peso, validade e descarte feitos em modo avião ficam salvos no aparelho.
+        verificar: Em modo avião, lançar um de cada, fechar e abrir o app. Os três continuam na fila. Com o sinal de volta, cada um aparece uma vez no sistema.
+      - criterio: O descarte dá baixa no estoque.
+        verificar: Teste automático que descarta 10 kg de um lote de 50 kg e encontra saldo de 40 kg. Descartado o restante, o lote some do aviso.
+      - criterio: Dois descartes, de 10 kg e 15 kg, somam 25 kg.
+        verificar: Registrar os dois e consultar um período que os contenha. A tela mostra 25 kg.
+      - criterio: Um descarte de lote que já saiu é guardado e marcado.
+        verificar: Teste automático que zera o saldo de um lote, envia um descarte dele e confere o registro na lista de conferência.
+    notas:
+      - "A ADR 0005 está como proposta e depende da PA-19. A resposta pode mudar como o saldo é conferido."
+      - "PA-05 em aberto: o aviso de dois dias não resolve o intervalo entre quinta e terça. O que vence no domingo só aparece na sexta."
+      - "PA-06 em aberto: supõe-se que o aviso na tela basta."
+      - "PA-18 em aberto: não se sabe o período do total descartado. A escolha de início e fim cobre semana, mês e ano."
+      - "PA-20 em aberto: supõe-se que o descarte baixa o estoque."
+      - A arquitetura não diz se o descarte marcado para conferência baixa o saldo, que poderia ficar negativo. Confirmar antes da T-30.
+      - A arquitetura não diz se um lote já vencido e com saldo continua no aviso. Confirmar antes da T-26.
+
+  - numero: 5
+    nome: Entidades e retirada com baixa no estoque
+    depende_de: [3, 4]
+    adrs: ["0003", "0005"]
+    requisitos: [RF-08, RF-12, RF-14, RN-01, RN-02, RN-03, RN-04]
+    objetivo: Às terças e quintas, a entidade em dia retira os alimentos. O sistema indica o lote que vence primeiro e dá baixa no estoque.
+    entra:
+      - id: T-32
+        tarefa: Montar o cadastro de entidades, com o número de pessoas atendidas.
+        depende_de: []
+      - id: T-33
+        tarefa: Registrar a renovação anual, com a confirmação de que a documentação foi apresentada, e mostrar o cadastro como em dia ou vencido.
+        depende_de: [T-32]
+      - id: T-34
+        tarefa: Ordenar os lotes de cada categoria pela validade mais próxima, com os lotes sem validade ordenados pela chegada.
+        depende_de: []
+      - id: T-35
+        tarefa: Criar a rota de retirada que, numa só transação, confere dia e cadastro, trava os lotes, confere o saldo e grava as baixas.
+        depende_de: [T-33, T-34]
+      - id: T-36
+        tarefa: Montar a tela de retirada, com entidade, categoria e quilos, os lotes indicados em ordem e a mensagem de cada bloqueio.
+        depende_de: [T-34, T-35]
+      - id: T-37
+        tarefa: Desativar a tela de retirada quando não há sinal e explicar que ela exige conexão.
+        depende_de: [T-36]
+    fica_fora:
+      - Sugestão de divisão entre as entidades, que é a fase 6.
+      - Retirada sem sinal, que depende da PA-19.
+      - Guarda dos arquivos da documentação. O sistema só registra que ela foi apresentada.
+      - Agendamento de retirada, que segue em aberto (PA-17).
+    entregaveis:
+      - Cadastro de entidades com a situação da renovação.
+      - Tela de retirada com baixa por lote.
+    pronto_quando:
+      - criterio: O cadastro guarda o número de pessoas atendidas.
+        verificar: Cadastrar uma creche com 20 pessoas e reabrir o cadastro. Ele mostra 20.
+      - criterio: Uma retirada guarda entidade, data, categoria e quilos, e dá baixa no estoque.
+        verificar: Teste automático que retira 20 kg de um estoque de 50 kg de secos, confere os quatro dados gravados e encontra saldo de 30 kg.
+      - criterio: Só terça e quinta aceitam retirada.
+        verificar: Teste automático com o relógio fixado em cada dia da semana. A rota aceita em dois e recusa nos outros cinco.
+      - criterio: Cadastro vencido bloqueia a retirada até a renovação.
+        verificar: Teste automático com renovação feita há mais de um ano. O cadastro aparece vencido, e a retirada é recusada com essa mensagem. Depois de renovar, ele aparece em dia e a mesma retirada é aceita.
+      - criterio: O lote que vence primeiro é indicado primeiro.
+        verificar: Teste automático com lotes de leite de 20/03 e 25/03. A tela indica o de 20/03 antes, e a baixa começa por ele.
+      - criterio: Duas retiradas ao mesmo tempo não gastam o mesmo alimento.
+        verificar: Teste automático que dispara duas retiradas de 30 kg contra um saldo de 50 kg. Uma é gravada, a outra é recusada e o saldo fica em 20 kg.
+      - criterio: Um lote retirado por inteiro não gera aviso.
+        verificar: Teste automático que zera por retirada um lote que vence em dois dias e confere que ele não está no aviso.
+    notas:
+      - "A ADR 0005 está como proposta e depende da PA-19. Se a retirada precisar funcionar sem internet, esta fase muda. Não começar sem a resposta."
+      - "PA-08 em aberto: não se sabe se a retirada será registrada nem por quem. Supõe-se que sim."
+      - "PA-10 em aberto: supõe-se que o cadastro vence um ano depois da última renovação. Faltam os documentos exigidos."
+      - "PA-04 em aberto: ninguém ficou de montar a lista das 35 entidades com o número de pessoas. Sem ela, a fase funciona só com dados de exemplo."
+      - A arquitetura não diz se um lote já vencido pode ser retirado. Confirmar antes da T-34.
+      - A ADR 0006 fixa a data de São Paulo para o aviso. Usar a mesma no dia da retirada, para um horário em UTC não trocar o dia.
+
+  - numero: 6
+    nome: Divisão proporcional entre as entidades
+    depende_de: [5]
+    adrs: ["0003", "0005"]
+    requisitos: [RF-09, RF-10]
+    objetivo: A coordenação recebe uma sugestão de quilos por entidade, ajusta o que quiser e fecha a divisão.
+    entra:
+      - id: T-38
+        tarefa: Calcular a sugestão de cada categoria com saldo, na proporção das pessoas atendidas pelas entidades com cadastro em dia.
+        depende_de: []
+      - id: T-39
+        tarefa: Criar as migrações e as rotas para guardar a divisão aberta, ajustar quantidades e fechar, só para o perfil de coordenação.
+        depende_de: []
+      - id: T-40
+        tarefa: Montar a tela da divisão, com quilos por entidade e categoria, edição enquanto aberta e a diferença entre o total distribuído e o saldo.
+        depende_de: [T-38, T-39]
+      - id: T-41
+        tarefa: Recusar no servidor qualquer ajuste numa divisão já fechada.
+        depende_de: [T-39]
+    fica_fora:
+      - Baixa no estoque ao fechar a divisão. A baixa só ocorre na retirada, feita na fase 5.
+      - Limite da retirada pelo que a divisão prevê, que a arquitetura não definiu.
+      - Consulta da divisão pelas entidades.
+    entregaveis:
+      - Tela da divisão, da sugestão ao fechamento.
+    pronto_quando:
+      - criterio: A sugestão é proporcional às pessoas atendidas.
+        verificar: Teste automático com 140 kg de pão, uma creche com 20 pessoas e uma casa de acolhida com 120. A sugestão é de 20 kg e 120 kg.
+      - criterio: O ajuste da coordenação vale na divisão fechada.
+        verificar: Na tela, mudar uma sugestão de 20 kg para 30 kg e fechar. A divisão fechada mostra 30 kg para essa entidade.
+      - criterio: Uma divisão fechada não muda.
+        verificar: Teste automático que tenta ajustar uma divisão fechada e confere a recusa e as quantidades iguais.
+      - criterio: Entidade com cadastro vencido fica fora da sugestão.
+        verificar: Teste automático com uma entidade em dia e outra vencida. Só a primeira recebe quilos.
+      - criterio: Um voluntário não ajusta nem fecha a divisão.
+        verificar: Teste automático que chama as duas rotas com perfil de voluntário e confere a recusa.
+    notas:
+      - "A ADR 0005 está como proposta e depende da PA-19. A sugestão usa o saldo definido por ela."
+      - "PA-02 em aberto: qualquer conta com perfil de coordenação pode ajustar."
+      - "PA-11 em aberto: supõe-se que a entidade vencida fica fora até renovar."
+      - "PA-16 em aberto: supõe-se que a proporção vale para cada categoria."
+      - A arquitetura não diz como arredondar os quilos. Confirmar antes da T-38, e testar que a soma não passa do saldo.
+
+  - numero: 7
+    nome: Relatório mensal do doador em PDF
+    depende_de: [3]
+    adrs: ["0007"]
+    requisitos: [RF-02, RF-11]
+    objetivo: A coordenação escolhe o mês e o doador e baixa um PDF com o total de quilos doados.
+    entra:
+      - id: T-42
+        tarefa: Criar a consulta que soma os pesos das coletas de um doador num mês, pela data da coleta.
+        depende_de: []
+      - id: T-43
+        tarefa: Desenhar o PDF com PDFKit, com o doador, o mês, a tabela de quilos e o total.
+        depende_de: []
+      - id: T-44
+        tarefa: Criar a rota que gera e baixa o PDF na hora, só para a coordenação, sem guardar o arquivo.
+        depende_de: [T-42, T-43]
+      - id: T-45
+        tarefa: Montar a tela de escolha de mês e doador, com aviso quando há coletas do período com peso pendente.
+        depende_de: [T-44]
+    fica_fora:
+      - Envio do PDF ao doador. A coordenação baixa e envia por conta própria.
+      - Geração automática todo mês e arquivo dos PDFs, descartados na ADR 0007.
+      - Portal do doador e doação em dinheiro, fora do projeto.
+    entregaveis:
+      - Tela de relatórios que baixa um PDF por doador e mês.
+    pronto_quando:
+      - criterio: O total do mês soma as doações do doador.
+        verificar: Teste automático com coletas de 50 kg e 70 kg em março. O texto extraído do PDF de março mostra 120 kg.
+      - criterio: O PDF de um doador não mostra dados de outro.
+        verificar: Teste automático com dois doadores no mesmo mês. O texto do PDF de um não contém o nome nem os quilos do outro.
+      - criterio: Vale o mês da coleta, não o do peso.
+        verificar: Teste automático com coleta em 31/03 pesada em 01/04. Os quilos entram em março.
+      - criterio: A tela avisa quando falta peso.
+        verificar: Deixar uma coleta do mês sem peso e escolher o doador e o mês. O aviso aparece. Lançar o peso e conferir que ele some.
+    notas:
+      - "PA-07 em aberto: supõe-se que cada parceiro é pesado separado. Se a Kombi misturar parceiros antes da balança, o total por doador fica errado."
+      - Um peso enviado depois muda o relatório do mês. Dois PDFs do mesmo mês podem ter totais diferentes.
+      - Esta fase não depende das fases 4, 5 e 6 e pode andar em paralelo com elas.
