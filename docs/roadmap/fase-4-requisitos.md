@@ -33,8 +33,8 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [ ] Numa reunião real, a ata e os requisitos saem com fonte em todos os itens, e o PDF abre bem formatado.
 - [ ] Todo requisito passa na checagem EARS, tem critério de aceite, e todo tempo de origem existe na transcrição.
 - [x] Aprovar cria a tag. Editar a ata depois marca os requisitos como desatualizados. (`npm run smoke -- aprovar`: ok, com aprovadaNaTela, tag, trilhoFeito e desatualizadaDepois; também no CI.)
-- [ ] `npm run eval -- --etapa requisitos` roda nos três agentes e o relatório mostra cobertura e invenções por agente. (Parcial, 2026-12-21: Claude avaliado em 8 de 12 execuções e OpenCode gratuito em 5 de 12, todas com cobertura de 100% e nenhuma invenção; as outras pararam no limite do modelo gratuito. Falta o Codex, sem crédito. Relatórios em `evals/reports/2026-12-21-requisitos-*.md`.)
-- [ ] Os limites mínimos do eval (no `docs/evals/README.md`) são atingidos por pelo menos o agente padrão.
+- [ ] `npm run eval -- --etapa requisitos` roda nos três agentes e o relatório mostra cobertura e invenções por agente. (Parcial, 2026-12-22: Claude passa nos 4 casos, 3 de 3, com cobertura de 100% e nenhuma invenção. OpenCode com DeepSeek V4.1 Flash passa nos 4, com média de 97% ou mais, pior execução de 92% e nenhuma invenção; o `jargao` rodou no modelo gratuito e os outros no OpenCode Go. Juiz DeepSeek conferido à mão no `presencial-3p`: concordância nas 22 notas. Falta o Codex, sem crédito. Relatórios em `evals/reports/2026-12-21-requisitos-*.md`; os `-go` completam os casos que pararam no limite gratuito.)
+- [ ] Os limites mínimos do eval (no `docs/evals/README.md`) são atingidos por pelo menos o agente padrão. (Requisitos: sim, no Claude. Ata: sim em 3 dos 4 casos; falta rodar o `online-3p`.)
 
 ## Notas para o agente
 - O eval depende das reuniões do dataset, gravadas com o app das fases 3a e 3b. Grave cedo.
