@@ -4,6 +4,8 @@ import type { LoginMode, ModelOption, ProviderId, SkillInfo, ToolCall } from '..
 export interface Skill extends SkillInfo {
   /** Pasta da skill, copiada para o projeto pelo adapter que lê skills nativamente. */
   dir: string;
+  /** A skill pesquisa na internet (`web: true` no frontmatter). As outras rodam sem rede. */
+  web: boolean;
   /** As instruções, sem o frontmatter. Vão no prompt dos provedores sem skill nativa. */
   instructions: string;
 }

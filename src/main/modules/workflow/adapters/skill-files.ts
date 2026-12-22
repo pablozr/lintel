@@ -27,7 +27,7 @@ export class SkillFiles implements SkillCatalog {
 }
 
 /**
- * Lê o frontmatter (`name`, `description` e, do Lintel, `etapas`) e as instruções de um SKILL.md.
+ * Lê o frontmatter (`name`, `description` e, do Lintel, `etapas` e `web`) e as instruções de um SKILL.md.
  * `etapas` diz em que chats a skill aparece; outros agentes que leem a skill ignoram o campo.
  */
 export function parseSkill(content: string, dir: string): Skill | null {
@@ -39,10 +39,10 @@ export function parseSkill(content: string, dir: string): Skill | null {
   } catch {
     return null;
   }
-  const { name, description, etapas } = (meta ?? {}) as Record<string, unknown>;
+  const { name, description, etapas, web } = (meta ?? {}) as Record<string, unknown>;
   if (typeof name !== 'string' || typeof description !== 'string') return null;
   const stages = Array.isArray(etapas) ? etapas.filter((id): id is StageId => STAGES.some((stage) => stage.id === id)) : null;
-  return { name, description, stages, dir, instructions: (match[2] ?? '').trim() };
+  return { name, description, stages, dir, web: web === true, instructions: (match[2] ?? '').trim() };
 }
 
 /** Copia a skill para onde o provedor lê skills nativas, trocando a cópia antiga. */

@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
 import type { PdfPrinter, PdfTarget } from '../ports';
 
@@ -26,16 +26,17 @@ export class ElectronPdfPrinter implements PdfPrinter {
   }
 }
 
-/** O seletor "Salvar como" do Windows, na pasta de documentos. */
+/** O seletor "Salvar como" do Windows, na pasta de documentos, com o tipo da extensão sugerida. */
 export class DialogPdfTarget implements PdfTarget {
   constructor(private readonly defaultDir: () => string) {}
 
   async choose(defaultName: string): Promise<string | null> {
     const parent = BrowserWindow.getFocusedWindow();
+    const extension = extname(defaultName).slice(1);
     const options = {
-      title: 'Exportar PDF',
+      title: `Exportar ${extension.toUpperCase()}`,
       defaultPath: join(this.defaultDir(), defaultName),
-      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
     };
     const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;

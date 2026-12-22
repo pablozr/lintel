@@ -6,7 +6,8 @@ import {
   DialogPdfTarget,
   ElectronPdfPrinter,
   FsArtifactFiles,
-  refreshRequirements,
+  GitArtifactCommits,
+  refreshStage,
   registerArtifactsIpc,
   type ArtifactsDeps,
   type PdfTarget,
@@ -129,6 +130,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     printer: new ElectronPdfPrinter(),
     pdf: options.pdfTarget ?? new DialogPdfTarget(() => app.getPath('documents')),
+    commits: new GitArtifactCommits(),
     clock: { now: () => new Date().toISOString() },
   };
   const workflow: WorkflowDeps = {
@@ -151,13 +153,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       consents: () => settings.get().consents,
       acceptConsent: (provider, record) => settings.update({ consents: { ...settings.get().consents, [provider]: record } }),
     },
-    // Só a etapa de requisitos tem arquivo gerado e checagem por enquanto (fase 4).
-    checks: {
-      afterRun: (stage, dir) =>
-        stage === 'requisitos'
-          ? refreshRequirements(artifacts, dir)
-          : Promise.resolve({ written: [], problems: [], reviewFindings: null }),
-    },
+    checks: { afterRun: (stage, dir) => refreshStage(artifacts, stage, dir) },
     queue: {
       enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
       cancel: (jobId) => jobs.cancelJob(jobId),

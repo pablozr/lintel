@@ -336,3 +336,36 @@ describe('volta de revisão dos requisitos', () => {
     expect(notices()).toEqual([]);
   });
 });
+
+describe('correção automática da arquitetura', () => {
+  const notices = () => deps.chat.messages('p1', 'arquitetura').filter((m) => m.role === 'sistema').map((m) => m.text);
+
+  async function runQueued(problems: string[]) {
+    scripts.claude = () => [write('arquitetura/diagrama.mmd', `${queued.length}\n`), done];
+    checks = { written: [], problems, reviewFindings: null };
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+  }
+  const ask = () => sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'Proponha', provider: 'claude', skill: 'arquiteto' });
+
+  it('devolve os erros ao arquiteto no máximo 2 vezes', async () => {
+    ask();
+    await runQueued(['linha 3: seta sem rótulo.']);
+    expect(deps.chat.getRun(queued.at(-1)!)).toMatchObject({ skill: 'arquiteto' });
+    expect(deps.chat.getRun(queued.at(-1)!)!.request).toContain('- linha 3: seta sem rótulo.');
+    await runQueued(['a', 'b']);
+    await runQueued(['c']);
+    expect(queued).toHaveLength(3);
+    expect(notices()).toEqual([
+      'A checagem automática achou 1 erro. Correção automática, volta 1 de 2.',
+      'A checagem automática achou 2 erros. Correção automática, volta 2 de 2.',
+      'A checagem automática achou 1 problema:\n- c',
+    ]);
+  });
+
+  it('sem erro, para na primeira', async () => {
+    ask();
+    await runQueued([]);
+    expect(queued).toHaveLength(1);
+    expect(notices()).toEqual([]);
+  });
+});

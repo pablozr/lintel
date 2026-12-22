@@ -1,6 +1,6 @@
 # Fase 5: Arquiteto e vista do diagrama
 
-Estado: não iniciada
+Estado: em andamento
 Depende de: 4
 ADRs: 0005, 0012
 

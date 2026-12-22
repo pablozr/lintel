@@ -9,6 +9,8 @@ import { commitMessage, PROJECT_FOLDERS, type ProjectMeta } from '../domain/proj
 import type { ProjectStore } from '../ports';
 
 const META_FILE = 'projeto.yaml';
+/** Dados que também contam a mudança entre versões: sem eles, o debate do diagrama não teria diff (fase 5). */
+const DATA_FILES = ['diagrama.mmd', 'decisoes.yaml'];
 /** Um `.md` maior que isso não é documento de etapa: fica fora do painel. */
 const MAX_DOCUMENT_BYTES = 1024 * 1024;
 
@@ -107,7 +109,7 @@ export class GitProjectStore implements ProjectStore {
   }
 
   async diff(dir: string, folder: string, from: string | null, to: string): Promise<string> {
-    return new GitRepo(dir).diff(from, to, [`:(glob)${folder}/**/*.md`]);
+    return new GitRepo(dir).diff(from, to, [`:(glob)${folder}/**/*.md`, ...DATA_FILES.map((file) => `${folder}/${file}`)]);
   }
 
   async approvals(dir: string): Promise<ApprovalTag[]> {

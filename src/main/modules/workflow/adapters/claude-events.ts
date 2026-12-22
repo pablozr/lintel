@@ -71,10 +71,10 @@ export class ClaudeEventMapper {
 
   private detail(input: unknown): string {
     if (!input || typeof input !== 'object') return '';
-    const { file_path, notebook_path, path, pattern, skill } = input as Record<string, unknown>;
+    const { file_path, notebook_path, path, pattern, skill, query, url, description } = input as Record<string, unknown>;
     const target = file_path ?? notebook_path ?? path;
     if (typeof target === 'string') return toProjectPath(target, this.cwd);
     if (typeof pattern === 'string') return pattern;
-    return typeof skill === 'string' ? skill : '';
+    return [skill, query, url, description].find((v): v is string => typeof v === 'string') ?? '';
   }
 }

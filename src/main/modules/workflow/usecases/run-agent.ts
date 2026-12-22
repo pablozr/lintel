@@ -1,6 +1,6 @@
 import type { ChatMessage, RunEventKind, RunState, Thinking, ToolCall } from '../../../../shared/contracts';
 import { buildHandoff } from '../domain/handoff';
-import { REVIEW_LOOPS } from '../domain/review-loop';
+import { stageSources } from '../domain/review-loop';
 import {
   ACTIVE_RUN_STATES,
   manualEditsCommitMessage,
@@ -119,8 +119,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     if (blocked.size)
       return thread.finish('erro', `A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
     thread.finish('pronto');
-    const artifact = REVIEW_LOOPS[run.stage]?.artifact;
-    continueReview(deps, run, checks, !!artifact && changedByAgent.map(normalizePath).includes(artifact));
+    const sources = stageSources(run.stage);
+    continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));
   } catch (error) {
     thread.finish('erro', errorText(error));
   }

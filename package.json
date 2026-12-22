@@ -40,9 +40,11 @@
     "@openai/codex-sdk": "0.178.0",
     "@opencode/client": "2.5.1",
     "electron-updater": "^6.8.11",
+    "elkjs": "^0.12.2",
     "sherpa-onnx-node": "2.0.4",
     "simple-git": "^4.3.0",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@angular/build": "^22.3.2",

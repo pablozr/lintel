@@ -24,6 +24,34 @@ export const REVIEW_LOOPS: Partial<Record<StageId, ReviewLoop>> = {
   },
 };
 
+/**
+ * Etapa sem revisor: quando a checagem automática acha erro no que o autor escreveu, ela volta a
+ * ele com a lista, por no máximo `rounds` vezes (ADR-0012).
+ */
+export interface FixLoop {
+  author: string;
+  rounds: number;
+  sources: readonly string[];
+}
+
+export const FIX_LOOPS: Partial<Record<StageId, FixLoop>> = {
+  arquitetura: {
+    author: 'arquiteto',
+    rounds: 2,
+    sources: ['arquitetura/diagrama.mmd', 'arquitetura/decisoes.yaml', 'arquitetura/arquitetura.md'],
+  },
+};
+
+/** Os arquivos que, mudando, fazem a volta da etapa seguir. */
+export function stageSources(stage: StageId): readonly string[] {
+  const review = REVIEW_LOOPS[stage];
+  return review ? [review.artifact] : (FIX_LOOPS[stage]?.sources ?? []);
+}
+
+export function checkFixRequest(problems: readonly string[]): string {
+  return `A checagem automática achou estes erros. Corrija só o que eles apontam, sem mudar o resto:\n${problems.map((p) => `- ${p}`).join('\n')}`;
+}
+
 export interface ReviewState {
   /** O autor mudou o arquivo revisado nesta execução. */
   artifactChanged: boolean;

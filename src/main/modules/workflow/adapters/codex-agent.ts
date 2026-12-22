@@ -31,7 +31,7 @@ export class CodexAgent implements AgentPort {
       sandboxMode: 'workspace-write',
       approvalPolicy: 'never',
       networkAccessEnabled: false,
-      webSearchMode: 'disabled',
+      webSearchMode: input.skill.web ? 'live' : 'disabled',
       ...codexModelOptions(input),
     };
     const thread = input.resume ? codex.resumeThread(input.resume, options) : codex.startThread(options);

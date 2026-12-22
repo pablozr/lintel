@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { CONSENT_VERSION, PROVIDERS, type ProviderId, type WorkflowSettings } from '../src/shared/contracts';
-import { FsArtifactFiles, refreshRequirements } from '../src/main/modules/artifacts';
+import { FsArtifactFiles, refreshRequirements, refreshStage } from '../src/main/modules/artifacts';
 import { MEETINGS_FOLDER, quotableSegments, readTranscriptJson, transcriptFiles, transcriptMarkdown } from '../src/main/modules/meetings';
 import {
   ClaudeAgent,
@@ -200,10 +200,7 @@ function workflowDeps(options: RunOptions, agents: Record<ProviderId, AgentPort>
       acceptConsent: () => undefined,
     },
     queue: { enqueue: (runId) => (queue.push(runId), runId), cancel: async () => undefined },
-    checks: {
-      afterRun: (stage, dir) =>
-        stage === 'requisitos' ? refreshRequirements(artifacts, dir) : Promise.resolve({ written: [], problems: [], reviewFindings: null }),
-    },
+    checks: { afterRun: (stage, dir) => refreshStage(artifacts, stage, dir) },
     emit: () => undefined,
     clock: { now: () => new Date().toISOString() },
   };

@@ -28,6 +28,7 @@ function deps(chosen: string | null) {
       },
     },
     pdf: { choose: async () => chosen, write: async (path, bytes) => void written.push({ path, bytes }) },
+    commits: { commit: async () => undefined },
     clock: { now: () => '2026-12-18T10:00:00' },
   };
   return { value, written, printed };

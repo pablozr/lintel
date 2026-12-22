@@ -34,14 +34,20 @@ export async function exportPdf(deps: ArtifactsDeps, projectId: string, stage: S
 
 /** `portal-do-cliente-requisitos-v3.pdf`: sem acento, minúsculo, com hífens. */
 export function pdfFileName(projectName: string, folder: string, path: string, version: number): string {
-  const slug = (text: string) =>
-    text
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
   const stem = path.split('/').at(-1)?.replace(/\.md$/, '') ?? folder;
   const name = stem === folder ? folder : `${folder}-${stem}`;
-  return `${slug(projectName) || 'projeto'}-${slug(name)}-v${version}.pdf`;
+  return exportFileName(projectName, name, version, 'pdf');
+}
+
+export function exportFileName(projectName: string, name: string, version: number, extension: string): string {
+  return `${slug(projectName) || 'projeto'}-${slug(name)}-v${version}.${extension}`;
+}
+
+function slug(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }

@@ -72,6 +72,9 @@ const api: LintelApi = {
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),
+    architecture: (projectId) => ipcRenderer.invoke(artifactsChannels.architecture, projectId),
+    saveConstitution: (projectId, rules) => ipcRenderer.invoke(artifactsChannels.saveConstitution, projectId, rules),
+    exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
   },
 };
 

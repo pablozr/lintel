@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { ArtifactsDeps } from '../ports';
+import { exportDiagram } from './export-diagram';
+import { saveConstitution } from './save-constitution';
+
+function deps() {
+  const log: string[] = [];
+  const disk = new Map<string, string>();
+  const value: ArtifactsDeps = {
+    files: {
+      read: async (_dir, path) => disk.get(path) ?? null,
+      write: async (_dir, path, text) => void disk.set(path, text),
+      meetingSegments: async () => new Map(),
+    },
+    stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Portal <X>', versions: [{ hash: 'h', date: '', message: '' }] }) },
+    printer: { print: async (html) => (log.push(html), new Uint8Array([37])) },
+    pdf: { choose: async (name) => name, write: async (path, bytes) => void log.push(`${path}:${bytes.length}`) },
+    commits: { commit: async (_dir, paths, message) => void log.push(`${message}|${paths.join()}`) },
+    clock: { now: () => '' },
+  };
+  return { value, log, disk };
+}
+
+describe('exportDiagram', () => {
+  it('grava o SVG como veio, o PNG em bytes e o PDF impresso', async () => {
+    const d = deps();
+    expect(await exportDiagram(d.value, 'p', 'svg', '<svg/>')).toBe('portal-x-diagrama-v1.svg');
+    await exportDiagram(d.value, 'p', 'png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]));
+    await exportDiagram(d.value, 'p', 'pdf', '<svg id="d"/>');
+    expect(d.log[0]).toBe('portal-x-diagrama-v1.svg:6');
+    expect(d.log[1]).toBe('portal-x-diagrama-v1.png:5');
+    expect(d.log[2]).toContain('<svg id="d"/>');
+    expect(d.log[2]).not.toContain('<X>');
+    expect(d.log[3]).toBe('portal-x-diagrama-v1.pdf:1');
+  });
+
+  it('recusa o que não é o formato pedido', async () => {
+    const d = deps();
+    await expect(exportDiagram(d.value, 'p', 'png', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow('PNG');
+    await expect(exportDiagram(d.value, 'p', 'svg', '<script/>')).rejects.toThrow('SVG');
+    expect(d.log).toEqual([]);
+  });
+});
+
+describe('saveConstitution', () => {
+  it('numera, grava e commita só quando muda', async () => {
+    const d = deps();
+    const rules = await saveConstitution(d.value, 'p', [{ id: '', text: 'Só Postgres', forbids: ['MySQL'] }]);
+    expect(rules[0]?.id).toBe('C-01');
+    await saveConstitution(d.value, 'p', rules);
+    expect(d.log).toEqual(['projeto: atualiza a constituição|projeto/constituicao.md']);
+  });
+});

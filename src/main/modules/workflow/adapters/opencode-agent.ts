@@ -8,8 +8,9 @@ import { cacheFor, toOpencodeModelRef, toOpencodeModels } from './model-lists';
 import { promptWithSkill } from './skill-files';
 
 /** Escrever pode, o resto não. O escopo por pasta vai nas permissões da sessão (ADR-0025). */
-const SERVER_CONFIG = {
-  permission: { edit: 'allow', bash: 'deny', webfetch: 'deny', websearch: 'deny', external_directory: 'deny' },
+const serverConfig = (web: boolean) => {
+  const net = web ? 'allow' : 'deny';
+  return { permission: { edit: 'allow', bash: 'deny', webfetch: net, websearch: net, external_directory: 'deny' } };
 };
 
 /** Tempo para o `opencode serve` dizer onde está ouvindo. */
@@ -31,7 +32,7 @@ export class OpencodeAgent implements AgentPort {
     const server = spawn(exe, ['serve', '--hostname=127.0.0.1', '--port=0'], {
       cwd: input.cwd,
       windowsHide: true,
-      env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(SERVER_CONFIG) },
+      env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(serverConfig(input.skill.web)) },
     });
     const events = new AbortController();
     try {

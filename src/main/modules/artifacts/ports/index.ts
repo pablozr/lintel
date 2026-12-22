@@ -20,7 +20,12 @@ export interface PdfPrinter {
   print(html: string, footer: string): Promise<Uint8Array>;
 }
 
-/** Onde o PDF vai: o usuário escolhe o arquivo, e ele é gravado lá. */
+/** Um commit só com estes caminhos, para o que a pessoa muda pelo app. */
+export interface ArtifactCommits {
+  commit(dir: string, paths: readonly string[], message: string): Promise<void>;
+}
+
+/** Onde o arquivo exportado vai: o usuário escolhe o arquivo, e ele é gravado lá. */
 export interface PdfTarget {
   /** Devolve o caminho escolhido, ou null se o usuário cancelou. */
   choose(defaultName: string): Promise<string | null>;
@@ -32,5 +37,6 @@ export interface ArtifactsDeps {
   stages: StageSource;
   printer: PdfPrinter;
   pdf: PdfTarget;
+  commits: ArtifactCommits;
   clock: { now(): string };
 }
