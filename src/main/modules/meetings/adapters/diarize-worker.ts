@@ -3,6 +3,7 @@
 // encerra o processo.
 import { OfflineSpeakerDiarization, OfflineSpeechDenoiser, SpeakerEmbeddingExtractor } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
+import { refineSpeakers, type VoicedTurn } from '../domain/refine-speakers';
 import { meanVector, unpackTurns, type Diarization, type PackedSpan, type SpeakerTurn } from '../domain/speakers';
 import { FsMeetingFiles } from './fs-meeting-files';
 
@@ -47,21 +48,26 @@ function normalize(vector: Float32Array): number[] {
   return Array.from(vector, (v) => v / norm);
 }
 
-/** A média dos embeddings normalizados dos turnos mais longos de cada falante. */
-function centroids(samples: Float32Array, turns: readonly SpeakerTurn[], job: DiarizeJob): Record<number, number[]> {
+/** O embedding da fala inteira de cada turno, para a segunda passada e para os centroides. */
+function withVoices(samples: Float32Array, turns: readonly SpeakerTurn[], job: DiarizeJob): VoicedTurn[] {
   const extractor = new SpeakerEmbeddingExtractor({ model: job.embeddingModel, numThreads: job.threads });
-  const bySpeaker = new Map<number, SpeakerTurn[]>();
+  return turns.map((turn) => {
+    const stream = extractor.createStream();
+    stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: samples.slice(msToSamples(turn.startMs), msToSamples(turn.endMs)) });
+    stream.inputFinished();
+    return { ...turn, voice: extractor.isReady(stream) ? normalize(extractor.compute(stream, false)) : null };
+  });
+}
+
+/** A média dos embeddings normalizados dos turnos mais longos de cada falante. */
+function centroids(turns: readonly VoicedTurn[]): Record<number, number[]> {
+  const bySpeaker = new Map<number, VoicedTurn[]>();
   for (const turn of turns) bySpeaker.set(turn.speaker, [...(bySpeaker.get(turn.speaker) ?? []), turn]);
   const out: Record<number, number[]> = {};
   for (const [speaker, list] of bySpeaker) {
     const longest = [...list].sort((a, b) => b.endMs - b.startMs - (a.endMs - a.startMs)).slice(0, TURNS_PER_CENTROID);
     const usable = longest.filter((t) => t.endMs - t.startMs >= MIN_TURN_MS);
-    const embeddings = (usable.length ? usable : longest.slice(0, 1)).flatMap((turn) => {
-      const stream = extractor.createStream();
-      stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: samples.slice(msToSamples(turn.startMs), msToSamples(turn.endMs)) });
-      stream.inputFinished();
-      return extractor.isReady(stream) ? [normalize(extractor.compute(stream, false))] : [];
-    });
+    const embeddings = (usable.length ? usable : longest.slice(0, 1)).flatMap((turn) => (turn.voice ? [turn.voice] : []));
     if (embeddings.length) out[speaker] = meanVector(embeddings);
   }
   return out;
@@ -90,7 +96,9 @@ async function diarize(job: DiarizeJob): Promise<Diarization> {
   const packedTurns: SpeakerTurn[] = engine
     .process(samples)
     .map((s) => ({ speaker: s.speaker, startMs: Math.round(s.start * 1000), endMs: Math.round(s.end * 1000) }));
-  return { turns: unpackTurns(packedTurns, job.packed), centroids: centroids(samples, packedTurns, job) };
+  const refined = refineSpeakers(withVoices(samples, packedTurns, job), job.numClusters > 0);
+  const turns = refined.map(({ speaker, startMs, endMs }) => ({ speaker, startMs, endMs }));
+  return { turns: unpackTurns(turns, job.packed), centroids: centroids(refined) };
 }
 
 process.parentPort.once('message', ({ data }: { data: DiarizeJob }) => {
