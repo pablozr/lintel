@@ -1,26 +1,18 @@
 # Backlog: depois do MVP
 
-Sem ordem fixa. Para entrar numa fase, um item precisa de objetivo e de critério de pronto.
+Cada item tem um objetivo e um critério de pronto, para poder virar fase. O que está aqui **não** é para fazer agora.
 
-- Assinatura de código do instalador (rever a ADR-0013). Sem ela, o Smart App Control do Windows 11 bloqueia de vez em quando o instalador, o app e a atualização automática, sem "Executar assim mesmo". Candidatos: SignPath Foundation (grátis para código aberto) e Certum Open Source (cerca de €25/ano). Contorno até lá: [docs/guias/smart-app-control.md](../guias/smart-app-control.md).
-- Outros devs usando o app: onboarding das contas de IA e guia de instalação.
-- Importar um projeto vindo de outra máquina (clone do git).
-- Editar a transcrição (corrigir palavra e trocar falante de um trecho).
-- Modelo de documento de requisitos configurável.
-- Editar o diagrama na tela (arrastar e ajustar o layout manualmente).
-- Diagramas de sequência e ER.
-- Exportar fases para o GitHub Issues ou o Jira.
-- Mac e Linux.
-- Servidor MCP local das reuniões (como o Bluedot e o anarlog): outros agentes consultam transcrições e decisões.
-- Busca em todas as reuniões (SQLite FTS5) por tema, falante e período.
-- "Cheguei atrasado": resumo do que foi dito até agora, durante a gravação.
-- Detecção automática de chamada no Teams ou no Meet, com aviso para gravar.
-- Worktree ou branch por experimento na thread ("e se o arquiteto tentasse outra abordagem?").
-- Capturar só o processo do Teams (*process loopback* do Windows), sem notificações nem o som do próprio app (ADR-0019).
-- Nomes dos falantes pelo indicador de quem fala no Teams ou no Meet, como fonte extra à diarização (ADR-0019).
-- Alinhamento forçado com wav2vec2, se o acerto de falante ficar abaixo da meta (ADR-0015).
+Os links de cada item são a base dele; os demais achados estão em [mercado.md](../pesquisa/mercado.md). "(3º)" é dado que li só em site de terceiro ou em resumo de busca.
 
-Ideias e referências de mercado: `docs/pesquisa/mercado.md`.
+## Por onde eu começaria
+
+A ordem é uma sugestão, a decidir pelo dono do projeto. O critério foi: primeiro o que impede alguém de usar ou de confiar no app, depois o que só o Lintel pode fazer.
+
+1. **[Assinatura do instalador](#assinatura-do-instalador)** e **[onboarding](#onboarding-de-outros-devs)**: hoje o Windows pode barrar a instalação, e não há guia para quem chega de fora.
+2. **[Transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** e **[cópia e restauração](#cópia-e-restauração)**: segurança do que o cliente falou.
+3. **[Corrigir a transcrição](#corrigir-a-transcrição)** e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
+4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**: usam a ligação entre fala e decisão, que é o diferencial do app.
+5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**: leva o roadmap para onde o time já trabalha.
 
 ## Instalar e distribuir
 
@@ -270,3 +262,13 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Transcrever na nuvem:** contraria a ADR-0009.
 - **Trocar o Parakeet por Qwen3-ASR ou Whisper turbo:** empate em pt-BR no único teste que achei com os três ([mercado.md](../pesquisa/mercado.md#5-atualização-de-23122026)). Rever quando sair modelo novo.
 - **App de celular:** é pedido comum no Granola, mas exigiria outra captura e outra transcrição. Importar o áudio gravado no celular cobre boa parte do caso.
+
+## Defeitos pequenos já vistos
+
+Achados durante o desenvolvimento e ainda não consertados. O critério de pronto de cada um é não acontecer mais.
+
+- Restaurar uma versão antiga sobrescreve edição feita à mão que ainda não foi commitada. **É o mais sério: perde trabalho.** O app deve avisar antes.
+- Comparar versões não mostra as mudanças em `.mmd` (diagrama) e `.yaml` (requisitos).
+- Com um documento aberto em "Consultar", clicar na etapa atual do trilho não volta ao documento dela.
+- Trocar de etapa levou de 300 a 540 ms com a máquina carregada, porque o projeto é relido inteiro.
+- `model-picker.ts` e `transcript-view.ts` passam do orçamento de CSS do build (só aviso).
