@@ -194,3 +194,79 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** o modelo local passa nos mesmos limites do eval da ata, em até 15 minutos por hora de reunião, na máquina de referência da ADR-0027.
 - **Caminho:** [node-llama-cpp](https://github.com/withcatai/node-llama-cpp) (MIT). Não achei medição em português num notebook de 16 GB, então o primeiro passo é medir. Se nenhum modelo passar, o item sai do backlog.
 - **Toca:** ADR-0006.
+
+## Arquitetura e roadmap
+
+### Exportar as fases para o GitHub Issues
+
+- **Objetivo:** levar o roadmap aprovado para onde o time trabalha.
+- **Pronto quando:** cada fase vira uma issue com as tasks como sub-issues e as dependências marcadas; exportar de novo atualiza em vez de duplicar; e o app mostra a lista e pede confirmação antes de criar.
+- **Caminho:** o `gh` 2.102 já aceita `--parent` e `--blocked-by` ao criar issue, então não é preciso guardar token no app. Jira e Linear ficam para quando alguém pedir.
+
+### O código ainda segue as ADRs?
+
+- **Objetivo:** apontar onde o repositório se afastou do que foi decidido. A crítica mais comum às specs é que [elas envelhecem](https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html).
+- **Pronto quando:** ADRs que falam de dependência ("o domínio não importa o banco") geram uma regra que uma ferramenta comum confere na CI, e uma violação plantada quebra o build. A IA propõe a regra e explica a falha; quem reprova é a ferramenta.
+- **Base:** o [Archgate](https://pypi.org/project/archgate/0.48.0/) liga ADR a regra executável (3º, licença não conferida). O Lintel já faz isso consigo mesmo pelo `lint:deps`.
+
+### Projeto que já tem código
+
+- **Objetivo:** usar o fluxo num sistema existente: o arquiteto lê o repositório antes de propor.
+- **Pronto quando:** num repositório aberto de porte médio, o diagrama do estado atual é aprovado por alguém que conhece o código, e as propostas mostram o que muda nele.
+- **Atenção:** documento gerado a partir de código precisa de revisão humana, então passa por um portão próprio.
+- **Toca:** ADR-0005 e ADR-0020.
+
+### Editar o diagrama na tela
+
+- **Objetivo:** arrastar caixas e guardar a posição.
+- **Pronto quando:** a posição sobrevive a uma nova versão do arquiteto, para as caixas que continuam existindo, e o `.mmd` segue válido no GitHub.
+- **Toca:** ADR-0012: a posição precisa morar fora do Mermaid.
+
+### Diagramas de sequência e de dados
+
+- **Objetivo:** mostrar a ordem das chamadas de um fluxo e as tabelas com suas relações (ER).
+- **Pronto quando:** os dois tipos são desenhados pelo app no estilo do `DESIGN.md`, com o eval do arquiteto cobrindo sintaxe e ligação com requisitos.
+- **Toca:** ADR-0012, que hoje só aceita um subconjunto do Mermaid.
+
+### Várias vistas do mesmo sistema
+
+- **Objetivo:** em sistema grande, abrir do geral ao detalhe (sistema, serviços, partes de um serviço) sem um diagrama gigante.
+- **Pronto quando:** um exemplo com 40 serviços abre com no máximo 12 caixas por vista, e renomear um serviço muda todas.
+- **Base:** [LikeC4](https://github.com/likec4/likec4) (MIT) e [Structurizr](https://github.com/structurizr/structurizr) (Apache-2.0) partem de um modelo só e geram as vistas.
+- **Toca:** ADR-0012.
+
+### Experimento em paralelo
+
+- **Objetivo:** "e se o arquiteto tentasse outra abordagem?", sem perder a atual.
+- **Pronto quando:** a pessoa abre uma alternativa, compara as duas lado a lado e escolhe uma; a outra fica guardada, sem alterar a aprovada.
+- **Caminho:** uma branch do git com pasta própria (*worktree*).
+- **Toca:** ADR-0005, porque o fluxo hoje é linear.
+
+## Busca e integração
+
+### Busca em todas as reuniões
+
+- **Objetivo:** achar "quem falou de desconto em março?" em qualquer projeto.
+- **Pronto quando:** com 200 horas de transcrição, a busca por palavra, falante e período responde em menos de 300 ms e abre a fala no ponto certo do áudio.
+- **Caminho:** o índice de texto do SQLite (FTS5), recriável a partir das pastas. Busca por sentido ([híbrida](https://simonwillison.net/2024/Oct/4/hybrid-full-text-search-and-vector-search-with-sqlite/)) só se a por palavra falhar em perguntas reais.
+- **Toca:** ADR-0008 e ADR-0024.
+
+### Servidor MCP local
+
+- **Objetivo:** o agente que escreve o código consultar requisitos, decisões e falas. MCP é o protocolo que os agentes usam para acessar ferramentas.
+- **Pronto quando:** o Claude Code responde "por que escolhemos X?" citando a ADR e a fala. O servidor é só leitura, vem desligado e só expõe os projetos que a pessoa marcar.
+- **Atenção:** o conteúdo pode sair para o provedor do agente; vale o aviso da ADR-0017.
+
+### Agentes pelo protocolo ACP
+
+- **Objetivo:** aceitar outros agentes sem escrever um adaptador para cada um. ACP é um protocolo comum entre editores e agentes.
+- **Pronto quando:** um agente do [registro oficial](https://agentclientprotocol.com/get-started/registry) passa no teste de contrato do `AgentPort`, inclusive o de escrita fora da pasta.
+- **Toca:** ADR-0006 e ADR-0020.
+
+## Avaliados e deixados de fora
+
+- **Assinatura digital do PDF e aprovação por link:** contrariam a ADR-0011.
+- **Estimar prazo e custo com IA:** está fora na fase 6, e a evidência que achei é fraca.
+- **Transcrever na nuvem:** contraria a ADR-0009.
+- **Trocar o Parakeet por Qwen3-ASR ou Whisper turbo:** empate em pt-BR no único teste que achei com os três ([mercado.md](../pesquisa/mercado.md#5-atualização-de-23122026)). Rever quando sair modelo novo.
+- **App de celular:** é pedido comum no Granola, mas exigiria outra captura e outra transcrição. Importar o áudio gravado no celular cobre boa parte do caso.
