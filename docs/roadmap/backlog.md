@@ -21,3 +21,34 @@ Sem ordem fixa. Para entrar numa fase, um item precisa de objetivo e de critéri
 - Alinhamento forçado com wav2vec2, se o acerto de falante ficar abaixo da meta (ADR-0015).
 
 Ideias e referências de mercado: `docs/pesquisa/mercado.md`.
+
+## Instalar e distribuir
+
+### Assinatura do instalador
+
+- **Objetivo:** o Windows abrir o instalador e a atualização sem bloquear. Hoje o Smart App Control do Windows 11 às vezes barra os dois, sem "Executar assim mesmo" ([contorno](../guias/smart-app-control.md)).
+- **Pronto quando:** `Get-AuthenticodeSignature` devolve `Valid` no instalador e no `.exe` do app gerados pela CI, e a atualização automática passa numa máquina com o Smart App Control ligado.
+- **Caminhos:**
+  - [SignPath Foundation](https://signpath.org/terms): grátis para código aberto. Exige licença OSI, build automatizado, MFA para todos, aprovação manual de cada versão e um texto na página do projeto. Quem aparece como autor é "SignPath Foundation".
+  - Certum Open Source: cerca de €25/ano (3º).
+  - Azure Artifact Signing: descartado por enquanto, porque o Brasil não está na [lista de países](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options).
+- **Toca:** ADR-0013, que precisa ser revista.
+
+### Onboarding de outros devs
+
+- **Objetivo:** quem nunca viu o app instalar e chegar à primeira ata sem ajuda.
+- **Pronto quando:** uma pessoa de fora da equipe, numa máquina limpa, instala, conecta um provedor, baixa os modelos de voz e gera uma ata de reunião de exemplo, sem perguntar nada.
+- **Toca:** ADR-0006 e ADR-0017 (contas e aviso de dados).
+
+### Importar projeto de outra máquina
+
+- **Objetivo:** abrir no Lintel uma pasta clonada do git e ver as etapas, aprovações e documentos.
+- **Pronto quando:** um projeto criado na máquina A, clonado na B, abre com as mesmas etapas aprovadas e as mesmas versões. O que não vai pelo git (áudio e vozes) aparece como ausente, sem erro.
+- **Toca:** ADR-0008 (a pasta é a fonte da verdade) e ADR-0018 (áudio fora do git).
+
+### Mac e Linux
+
+- **Objetivo:** o mesmo fluxo fora do Windows.
+- **Pronto quando:** a CI gera o pacote de cada sistema, e uma gravação de duas trilhas passa no `bench:audio` em cada um.
+- **Atenção:** o trabalho está na captura do som do sistema e na assinatura (no Mac, a conta de desenvolvedor da Apple é paga). No Mac, o Foresight do Google e o Granola já disputam o espaço; no Windows, há menos opções locais.
+- **Toca:** ADR-0013, ADR-0019 e ADR-0027.
