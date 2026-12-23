@@ -66,7 +66,7 @@ flowchart LR
 
 ## 5. Diarização: quem falou quando
 
-**Diarização** é responder "quem falou quando" **sem saber quem são as pessoas**: o resultado é "Falante 0 de 00:12 a 00:19, Falante 1 de 00:19 a 00:31…". Dar nome vem depois (seção 7). São três passos.
+**Diarização** é responder "quem falou quando" **sem saber quem são as pessoas**: o resultado é "Falante 0 de 00:12 a 00:19, Falante 1 de 00:19 a 00:31…". Dar nome vem depois (seção 7). São três passos e uma conferência.
 
 ### 5.1 Segmentação (pyannote segmentation-3.0)
 
@@ -104,6 +104,15 @@ Com dezenas ou centenas de embeddings, é preciso juntar os que são da mesma pe
 Cada grupo final é um **falante**. Informar N quando se sabe (rodada de apresentação, `meta.yaml` da reunião) é a forma mais barata de melhorar o resultado: elimina o erro mais comum, que é dividir uma pessoa em duas ou fundir duas em uma.
 
 Depois, o sherpa-onnx junta pedaços vizinhos do mesmo falante e descarta falas curtas demais (`minDurationOn`, `minDurationOff`).
+
+### 5.4 Segunda passada: conferir com a fala inteira
+
+O clustering decide com pedaços curtos, e um pedaço curto dá um embedding instável. Depois dele, o Lintel tira o embedding da **fala inteira** de cada turno e corrige dois erros (ADR-0029, `domain/refine-speakers.ts`):
+
+- **fala com o dono errado**: o turno passa para a voz mais parecida, se ela ganhar da atual por mais de 0,1;
+- **duas pessoas num falante só**: o grupo é partido em duas metades pelo *2-means*, que escolhe duas vozes de partida, manda cada turno para a mais próxima, recalcula as médias e repete. Se as duas médias ficam com similaridade abaixo de 0,6 e cada metade tem pelo menos 15 s de fala, são duas pessoas. Com o número de falantes informado, esse passo não roda.
+
+Exemplo: na reunião presencial do bench, 4 pessoas saíam como 3; com a segunda passada, saem 4.
 
 ### Ferramenta: sherpa-onnx
 

@@ -32,6 +32,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0026](0026-passada-final-parakeet.md) | Passada final com o Parakeet via sherpa-onnx, num processo isolado (substitui em parte a 0009) | aceita |
 | [0027](0027-perfil-da-maquina.md) | Perfil da máquina para dividir a CPU na passada final | aceita |
 | [0028](0028-embedding-titanet-e-vozes-por-modelo.md) | Embedding de falante com o TitaNet e vozes guardadas com o seu modelo (escolhe o modelo deixado em aberto pela 0015) | aceita |
+| [0029](0029-segunda-passada-da-diarizacao.md) | Segunda passada da diarização com o embedding da fala inteira (complementa a 0015 e a 0028) | aceita |
 
 ## Modelo
 
