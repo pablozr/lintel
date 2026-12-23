@@ -149,3 +149,48 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Entra só se:** o acerto de falante por palavra ficar abaixo da meta depois das gravações reais.
 - **Pronto quando:** o acerto volta à meta, e a passada final não fica mais que 20% mais lenta.
 - **Toca:** ADR-0015.
+
+## Ata e requisitos
+
+### Falas sem requisito
+
+- **Objetivo:** mostrar o que o cliente pediu e nenhum requisito atende. Hoje o app leva do requisito à fala; falta o caminho de volta.
+- **Pronto quando:** a tela lista os trechos sem requisito, e a pessoa marca cada um como "criar requisito" ou "não é requisito". No dataset, a lista acha pelo menos 80% dos requisitos removidos de propósito.
+- **Base:** é a "cobertura" do [Inter2US](https://arxiv.org/html/2510.08622), que também mostra que comparar por trecho funciona bem melhor que pela reunião inteira.
+
+### Mudança de requisito como delta
+
+- **Objetivo:** depois da aprovação, uma nova reunião gerar uma proposta do que entra, muda e sai, em vez de um documento novo inteiro. Quem aprova lê só a mudança.
+- **Pronto quando:** uma segunda reunião que altera dois requisitos gera um PDF só com os dois, antes e depois, cada um com a fala de origem; ao aprovar, a versão vigente é atualizada e os outros IDs não mudam.
+- **Base:** é como o [OpenSpec](https://github.com/Fission-AI/OpenSpec/blob/main/docs/getting-started.md) trabalha (ADDED, MODIFIED, REMOVED).
+- **Toca:** ADR-0005, ADR-0011 e ADR-0016.
+
+### Contradição entre reuniões
+
+- **Objetivo:** avisar quando a reunião nova desmente uma decisão antiga ("era 30 dias, agora é 15").
+- **Pronto quando:** num conjunto com contradições plantadas, o app acha pelo menos 80% e dá no máximo um alarme falso por reunião, sempre com as duas falas lado a lado. A pessoa decide qual vale.
+- **Atenção:** não achei produto que faça isso.
+
+### Perguntas que faltaram
+
+- **Objetivo:** sugerir, antes de a reunião acabar, o que ainda não foi perguntado: volume, prazo, exceções, quem aprova.
+- **Pronto quando:** em cinco reuniões, a equipe julga úteis pelo menos metade das sugestões, e elas aparecem num painel discreto, sem som nem janela.
+- **Base:** guiadas por erros comuns de entrevistador, as perguntas da IA [superaram as humanas](https://arxiv.org/abs/2507.02858) em laboratório. Não achei estudo de uso ao vivo, por isso o critério é a opinião de quem usou. O `/perguntas-abertas`, que roda depois, já existe.
+
+### Preparar a próxima reunião
+
+- **Objetivo:** montar a pauta a partir das perguntas abertas, das pendências e das falas sem requisito.
+- **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
+
+### Modelo de documento configurável
+
+- **Objetivo:** usar o formato da empresa (seções, capa, logotipo) no PDF de requisitos.
+- **Pronto quando:** um modelo guardado na pasta do projeto muda o PDF, e o eval de requisitos passa sem alteração, porque só a apresentação muda.
+- **Toca:** ADR-0016.
+
+### Ata sem internet
+
+- **Objetivo:** gerar a ata com um modelo local, para reunião que não pode sair da máquina.
+- **Pronto quando:** o modelo local passa nos mesmos limites do eval da ata, em até 15 minutos por hora de reunião, na máquina de referência da ADR-0027.
+- **Caminho:** [node-llama-cpp](https://github.com/withcatai/node-llama-cpp) (MIT). Não achei medição em português num notebook de 16 GB, então o primeiro passo é medir. Se nenhum modelo passar, o item sai do backlog.
+- **Toca:** ADR-0006.
