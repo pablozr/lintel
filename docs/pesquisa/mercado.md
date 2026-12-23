@@ -84,3 +84,41 @@ O diferencial é ligar cada requisito e cada ADR ao trecho da reunião que o ori
 
 **Cuidados de licença:** não copie código do Screenpipe (licença comercial) nem do Amurex (AGPL). O WhisperX exige aceitar os termos do modelo pyannote. Fora esses, todos os projetos citados são MIT, BSD ou Apache.
 
+
+## 5. Atualização de 23/12/2026
+
+Pesquisa feita para montar o [backlog](../roadmap/backlog.md). "(3º)" é dado lido só em site de terceiro ou em resumo de busca, sem conferir na fonte.
+
+### O que mudou no mercado
+
+- **O Google entrou no nicho local.** O AI Edge Foresight, anunciado em outubro de 2026, faz notas offline, só no Mac com Apple Silicon ([TechCrunch](https://techcrunch.com/2026/10/08/google-releases-a-new-local-first-granola-competitor/)). No Windows, o espaço continua aberto.
+- **Gravar sem bot virou o padrão.** O Fathom lançou o modo sem bot em abril de 2026 ([TechCrunch](https://techcrunch.com/2026/04/15/fathom-adds-a-bot-less-meeting-mode-in-a-bid-to-take-on-granola/)); Otter e Fireflies também têm um (3º). Isso já não diferencia o Lintel.
+- **O que os usuários do Granola pedem** ([lista oficial](https://docs.granola.ai/help-center/feature-requests)): mais idiomas, editar a transcrição, início automático, guardar o áudio, modelo padrão, pastas e exportação automática. O Lintel já guarda o áudio; editar a transcrição e o início automático estão no backlog.
+- **Nomes dos falantes no Granola** ([ajuda](https://docs.granola.ai/help-center/taking-notes/speaker-attribution)): lidos da interface do Meet, do Zoom e do Teams pela API de acessibilidade, no Mac e no Windows.
+- **Privacidade virou processo.** Há ações nos EUA contra Fireflies, Otter (3º) e Granola. A do Granola (30/7/2026) alega captura sem aviso e treino com os dados por padrão; são alegações, sem decisão ([análise do escritório btlaw](https://btlaw.com/en/insights/alerts/2026/what-the-granola-class-action-means-for-companies-building-and-deploying-conversation-capture-tools)).
+
+### Transcrição e falantes
+
+- **Parakeet v3 em português:** WER (percentual de palavras erradas) de 4,76% no FLEURS e 7,50% no MLS, segundo a [página do modelo](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3). No MLS, o Whisper large-v3 faz 5,96% ([artigo da NVIDIA](https://arxiv.org/pdf/2509.14128)) (3º).
+- **Parakeet v3, Whisper large-v3-turbo e Qwen3-ASR 1.7B em pt-BR:** médias de 13,64%, 13,51% e 13,64% em três bases, num [teste único de uma pessoa](https://huggingface.co/Daniel178452/parakeet-tdt-0.6b-v3-gguf) com o Parakeet comprimido (3º). É empate: não há motivo, hoje, para trocar o modelo da ADR-0026.
+- **Podcast em português, fala solta:** Whisper large-v3 com 20,91% e Parakeet v3 com 23,30% ([Tagarela](https://arxiv.org/pdf/2603.15326)) (3º).
+- **Diarização:** o pyannote community-1 (CC-BY-4.0, com aceite de termos) e o Nemotron 3 Diarization (até 8 falantes, licença OpenMDW-1.1, [artigo](https://arxiv.org/abs/2611.12246)) são os candidatos. O suporte ao Nemotron no sherpa-onnx estava aberto em 23/12 ([#4032](https://github.com/k2-fsa/sherpa-onnx/pull/4032), [#4119](https://github.com/k2-fsa/sherpa-onnx/pull/4119)).
+
+### Requisitos, specs e código
+
+- **Pontuar por trecho, não pela reunião inteira:** no [Inter2US](https://arxiv.org/html/2510.08622), casar cada história com o trecho da entrevista deu F1 de 0,841, contra 0,489 com a transcrição inteira. Ele mede fidelidade (história com trecho que a apoia) e cobertura (trecho com história que o atende).
+- **Perguntas que faltaram:** guiado por erros comuns de entrevistador, o GPT-4o fez perguntas melhores que as humanas ([estudo](https://arxiv.org/abs/2507.02858)). Já conduzir a entrevista sozinho ainda vai mal ([ReqElicitGym](https://arxiv.org/html/2602.18306)) (3º). Ou seja: a IA sugere, a pessoa pergunta.
+- **A crítica às specs é que elas envelhecem** ([site do Martin Fowler](https://www.martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html), [artigo](https://arxiv.org/html/2602.00180)). O [OpenSpec](https://github.com/Fission-AI/OpenSpec) responde com **deltas**: cada mudança descreve só o que entra, muda e sai, e é incorporada à spec ao ser arquivada.
+
+### Repositórios conferidos na API do GitHub em 23/12/2026
+
+| Projeto | Licença | Estrelas | O que aproveitar |
+|---|---|---|---|
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | MIT | 77.684 | Mudança como delta sobre a spec vigente |
+| [LikeC4](https://github.com/likec4/likec4) | MIT | 6.628 | Várias vistas C4 de um modelo só |
+| [Structurizr](https://github.com/structurizr/structurizr) | Apache-2.0 | 627 | Idem, com exportação para Mermaid e PlantUML |
+| [node-llama-cpp](https://github.com/withcatai/node-llama-cpp) | MIT | 2.220 | Modelo de linguagem local dentro do Node |
+| [sqlite-vec](https://github.com/asg017/sqlite-vec) | Apache-2.0 | 8.318 | Busca por sentido no SQLite; sem commit desde maio de 2026 |
+| [loopback-capture](https://github.com/WerdoxDev/loopback-capture) | MIT | 14 | Captura do áudio de um processo só; projeto pequeno, serve mais de referência |
+| [claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp) | Apache-2.0 | 2.883 | Exemplo de adaptador ACP, o protocolo comum entre editores e agentes |
+| [electron/llm](https://github.com/electron/llm) | não identificada pela API | 100 | Só ideias, até a licença ser confirmada |
