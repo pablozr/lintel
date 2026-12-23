@@ -82,3 +82,70 @@ Ideias e referências de mercado: `docs/pesquisa/mercado.md`.
 ### Decisão em aberto: aviso de gravação
 
 O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do projeto rever antes de distribuir o app para fora da equipe: há ações nos EUA contra [Granola](https://btlaw.com/en/insights/alerts/2026/what-the-granola-class-action-means-for-companies-building-and-deploying-conversation-capture-tools) e outros por captura sem aviso, e a LGPD (art. 5º, II) trata biometria como dado sensível, o que pode alcançar a impressão de voz. É pergunta para um advogado, não conclusão minha.
+
+## Gravação e transcrição
+
+### Corrigir a transcrição
+
+- **Objetivo:** consertar uma palavra ou trocar o falante de um trecho sem abrir o JSON. É um dos [pedidos dos usuários do Granola](https://docs.granola.ai/help-center/feature-requests), que não tem isso.
+- **Pronto quando:** a correção fica guardada à parte do texto original, sobrevive a transcrever de novo, marca a ata como desatualizada e mantém os tempos citados.
+
+### Vocabulário do projeto
+
+- **Objetivo:** acertar nomes de clientes, siglas e sistemas ("SAP", "NF-e") que o modelo erra.
+- **Pronto quando:** com a lista ligada, os termos dela saem certos mais vezes no `bench:audio`, e o WER geral (percentual de palavras erradas) não piora mais que 0,5 ponto.
+- **Caminhos:** os termos podem vir do glossário dos requisitos.
+  - O sherpa-onnx aceita [palavras preferidas](https://csukuangfj.github.io/sherpa/onnx/hotwords/index.html), mas só com outro modo de decodificação (`modified_beam_search`; hoje usamos `greedy_search`). Falta testar com o Parakeet e medir a lentidão.
+  - Se falhar, uma correção depois da transcrição, com a pessoa confirmando cada troca.
+- **Toca:** ADR-0026.
+
+### Detectar que uma chamada começou
+
+- **Objetivo:** avisar "parece que você entrou numa reunião, gravar?". Nunca gravar sozinho.
+- **Pronto quando:** em dez chamadas reais de Teams e Meet, o aviso aparece em até 15 s em pelo menos nove, e não aparece num dia de uso sem chamada.
+- **Caminho:** o Windows registra qual programa está usando o microfone (`CapabilityAccessManager\ConsentStore\microphone`) (3º). É indício, não prova: gravador de voz também aparece lá.
+
+### Mini janela de gravação
+
+- **Objetivo:** ver que está gravando e anotar sem sair da chamada.
+- **Pronto quando:** uma janela pequena, sempre visível, mostra tempo e níveis, aceita nota e para a gravação. Fechá-la não interrompe nada.
+
+### "Cheguei atrasado"
+
+- **Objetivo:** resumo do que foi dito até agora, durante a gravação.
+- **Pronto quando:** aos 20 minutos de uma reunião, o resumo sai em até 60 s, cita os tempos e não faz a gravação perder áudio.
+
+### Importar transcrição ou gravação pronta
+
+- **Objetivo:** começar de uma reunião que não foi gravada no Lintel: arquivo de áudio ou vídeo, ou o VTT (legenda com tempos) do Teams, Zoom ou Meet.
+- **Pronto quando:** um VTT real de cada serviço vira uma reunião com tempos e, quando o arquivo traz, nomes; e a ata sai dela pelo fluxo normal.
+
+### Gravar só o processo da chamada
+
+- **Objetivo:** tirar da trilha as notificações, a música e o som do próprio app.
+- **Pronto quando:** com música tocando em outro programa, a trilha do sistema só tem a chamada; e, se a captura por processo falhar, o app volta sozinho à atual.
+- **Caminho:** o Windows oferece isso (*process loopback*) a partir do [build 20348](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params), mas exige um módulo nativo.
+- **Toca:** ADR-0019.
+
+## Falantes
+
+### Nomes pela janela da chamada
+
+- **Objetivo:** pegar o nome de quem fala na interface do Teams ou do Meet, como fonte extra à diarização (a separação do áudio por voz).
+- **Pronto quando:** numa chamada real com três ou mais pessoas, pelo menos 90% do tempo de fala recebe o nome certo; e, se a interface mudar, o app volta à diarização sem erro.
+- **Atenção:** o Granola [faz isso](https://docs.granola.ai/help-center/taking-notes/speaker-attribution) pela API de acessibilidade. Não achei projeto aberto que faça no Windows. O primeiro passo é um teste de um dia com o [Accessibility Insights](https://devblogs.microsoft.com/engineering-at-microsoft/accessibility-insights-for-windows/), para saber se o Teams expõe quem está falando.
+- **Toca:** ADR-0019.
+
+### Trocar o modelo de diarização
+
+- **Objetivo:** errar menos em sala cheia e com falas sobrepostas.
+- **Pronto quando:** o candidato reduz o DER (percentual de tempo com o falante errado) em pelo menos 3 pontos na média das cenas medidas na ADR-0029, sem piorar nenhuma em mais de 2, e cabe no tempo da ADR-0027.
+- **Candidatos:** Nemotron 3 Diarization (até 8 falantes; o suporte no sherpa-onnx [ainda estava aberto](https://github.com/k2-fsa/sherpa-onnx/pull/4119) em 23/12/2026) e pyannote community-1 (CC-BY-4.0, com aceite de termos; não achei versão ONNX, o formato que o app roda).
+- **Toca:** ADR-0015 e ADR-0029.
+
+### Alinhamento forçado
+
+- **Objetivo:** tempos exatos por palavra, para a fronteira entre dois falantes não cair na palavra errada.
+- **Entra só se:** o acerto de falante por palavra ficar abaixo da meta depois das gravações reais.
+- **Pronto quando:** o acerto volta à meta, e a passada final não fica mais que 20% mais lenta.
+- **Toca:** ADR-0015.
