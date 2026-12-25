@@ -114,6 +114,8 @@ O clustering decide com pedaços curtos, e um pedaço curto dá um embedding ins
 
 Exemplo: na reunião presencial do bench, 4 pessoas saíam como 3; com a segunda passada, saem 4.
 
+O TitaNet aceita no máximo 122,88 s de uma vez. Num turno maior o addon não devolve erro: ele derruba o processo, e a reunião fica sem falantes. Por isso, de um monólogo só os primeiros 120 s vão para o embedding (`voiceSpan`); o turno continua inteiro na transcrição.
+
 ### Ferramenta: sherpa-onnx
 
 Projeto da equipe do k2-fsa ("next-gen Kaldi"), Apache-2.0. É uma biblioteca C++ que roda modelos de fala (VAD, reconhecimento, diarização, realce de fala, embeddings de falante) com o **onnxruntime**, e tem binding para Node: o pacote `sherpa-onnx-node`, um addon nativo com binários prontos para Windows.

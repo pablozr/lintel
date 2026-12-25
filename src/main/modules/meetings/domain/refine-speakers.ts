@@ -1,6 +1,7 @@
 // A segunda passada da diarização (ADR-0029). O clustering decide com pedaços curtos de voz e erra
 // de dois jeitos: manda uma fala inteira para a outra pessoa e junta duas vozes parecidas num grupo
 // só. Aqui cada turno já tem o embedding da fala inteira, que é bem mais estável.
+import type { Span } from './span';
 import { cosine, meanVector, type SpeakerTurn } from './speakers';
 
 export interface VoicedTurn extends SpeakerTurn {
@@ -9,6 +10,17 @@ export interface VoicedTurn extends SpeakerTurn {
 }
 
 type Voiced = VoicedTurn & { voice: number[] };
+
+/**
+ * O TitaNet aceita no máximo 122,88 s de uma vez (12.288 quadros de 10 ms). Acima disso o addon não
+ * devolve erro: ele derruba o processo da diarização, e a reunião fica sem falantes.
+ */
+const MAX_VOICE_MS = 120_000;
+
+/** O pedaço do turno que vai para o embedding: o turno inteiro, ou o começo dele num monólogo. */
+export function voiceSpan({ startMs, endMs }: Span): Span {
+  return { startMs, endMs: Math.min(endMs, startMs + MAX_VOICE_MS) };
+}
 
 /** Só turnos deste tamanho para cima desenham a voz de um falante. */
 const MODEL_TURN_MS = 1_500;

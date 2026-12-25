@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refineSpeakers, type VoicedTurn } from './refine-speakers';
+import { refineSpeakers, voiceSpan, type VoicedTurn } from './refine-speakers';
 
 const ANA = [1, 0, 0];
 const BIA = [0, 1, 0];
@@ -16,6 +16,13 @@ function meeting(...list: [speaker: number, voice: number[] | null, seconds: num
   });
 }
 const speakers = (turns: readonly VoicedTurn[]) => turns.map((t) => t.speaker);
+
+describe('voiceSpan', () => {
+  it('manda o turno inteiro, e só o começo de um monólogo que o modelo não aguenta', () => {
+    expect(voiceSpan({ startMs: 5_000, endMs: 65_000 })).toEqual({ startMs: 5_000, endMs: 65_000 });
+    expect(voiceSpan({ startMs: 97_467, endMs: 222_629 })).toEqual({ startMs: 97_467, endMs: 217_467 });
+  });
+});
 
 describe('refineSpeakers', () => {
   it('devolve a fala que o clustering deu à outra pessoa', () => {

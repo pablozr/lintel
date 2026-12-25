@@ -3,7 +3,7 @@
 // encerra o processo.
 import { OfflineSpeakerDiarization, OfflineSpeechDenoiser, SpeakerEmbeddingExtractor } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
-import { refineSpeakers, type VoicedTurn } from '../domain/refine-speakers';
+import { refineSpeakers, voiceSpan, type VoicedTurn } from '../domain/refine-speakers';
 import { meanVector, unpackTurns, type Diarization, type PackedSpan, type SpeakerTurn } from '../domain/speakers';
 import { FsMeetingFiles } from './fs-meeting-files';
 
@@ -48,12 +48,13 @@ function normalize(vector: Float32Array): number[] {
   return Array.from(vector, (v) => v / norm);
 }
 
-/** O embedding da fala inteira de cada turno, para a segunda passada e para os centroides. */
+/** O embedding da fala inteira de cada turno (até o limite do modelo), para a segunda passada e para os centroides. */
 function withVoices(samples: Float32Array, turns: readonly SpeakerTurn[], job: DiarizeJob): VoicedTurn[] {
   const extractor = new SpeakerEmbeddingExtractor({ model: job.embeddingModel, numThreads: job.threads });
   return turns.map((turn) => {
+    const span = voiceSpan(turn);
     const stream = extractor.createStream();
-    stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: samples.slice(msToSamples(turn.startMs), msToSamples(turn.endMs)) });
+    stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: samples.slice(msToSamples(span.startMs), msToSamples(span.endMs)) });
     stream.inputFinished();
     return { ...turn, voice: extractor.isReady(stream) ? normalize(extractor.compute(stream, false)) : null };
   });
