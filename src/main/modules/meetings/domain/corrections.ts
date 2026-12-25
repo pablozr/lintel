@@ -161,11 +161,36 @@ function joinWords(words: readonly Word[]): string {
 function longestSpeaker(words: readonly { word: Word; segment: TranscriptSegment }[]): Speaker {
   const time = new Map<Speaker, number>();
   for (const { word, segment } of words) time.set(segment.speaker, (time.get(segment.speaker) ?? 0) + word.endMs - word.startMs);
-  return [...time].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+  return longest(time);
+}
+
+/**
+ * Os nomes dados na transcrição anterior, para a mesma pessoa na nova. O nome só passa se os dois lados
+ * se escolhem: com duas pessoas juntadas em uma, vale quem falou mais, e na dúvida a tela pergunta.
+ */
+export function carryNames(fresh: Transcript, corrections: readonly Correction[], previous: Transcript | null): Record<Speaker, string> {
+  const shared = sharedTime(previous, corrections, fresh);
+  const names: Record<Speaker, string> = {};
+  for (const [id, name] of Object.entries(previous?.names ?? {})) {
+    const votes = shared.get(id);
+    if (!votes) continue;
+    const speaker = longest(votes);
+    const time = votes.get(speaker)!;
+    const best = [...shared].every(([other, theirs]) => other === id || (theirs.get(speaker) ?? 0) < time);
+    if (best && isDiarizedSpeaker(speaker)) names[speaker] = name;
+  }
+  return names;
 }
 
 /** A separação de falantes numera de novo a cada vez. A mesma pessoa é quem fala nos mesmos tempos. */
 function matchSpeakers(previous: Transcript | null, corrections: readonly Correction[], fresh: Transcript): Map<Speaker, Speaker> {
+  return new Map([...sharedTime(previous, corrections, fresh)].map(([id, votes]) => [id, longest(votes)]));
+}
+
+const longest = (time: ReadonlyMap<Speaker, number>): Speaker => [...time].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+
+/** Por falante da transcrição anterior, quanto tempo ele divide com cada falante da nova. */
+function sharedTime(previous: Transcript | null, corrections: readonly Correction[], fresh: Transcript): Map<Speaker, Map<Speaker, number>> {
   const shared = new Map<Speaker, Map<Speaker, number>>();
   for (const old of previous?.segments ?? []) {
     const id = correctionOf(corrections, old)?.original.speaker ?? old.speaker;
@@ -177,7 +202,7 @@ function matchSpeakers(previous: Transcript | null, corrections: readonly Correc
       shared.set(id, votes);
     }
   }
-  return new Map([...shared].map(([id, votes]) => [id, [...votes].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0]]));
+  return shared;
 }
 
 /**

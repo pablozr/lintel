@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { benchmarkSample, FINAL_MODEL } from '../domain/benchmark';
 import { planWork } from '../domain/machine';
-import { correctionsFile, correctionsJson, readCorrections, reapplyCorrections } from '../domain/corrections';
+import { carryNames, correctionsFile, correctionsJson, readCorrections, reapplyCorrections } from '../domain/corrections';
 import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import type { Span } from '../domain/span';
@@ -172,13 +172,15 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     await (separating ?? separate());
 
     const built = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
-    const [previous, saved] = await Promise.all([
+    const [before, saved] = await Promise.all([
       deps.files.readText(join(dir, transcriptFiles.json)),
       deps.files.readText(join(dir, correctionsFile)),
     ]);
     const corrections = readCorrections(saved);
-    const fixed = reapplyCorrections(built, corrections ?? [], previous === null ? null : readTranscriptJson(previous));
-    const { transcript, lostSpeakers } = fixed;
+    const previous = before === null ? null : readTranscriptJson(before);
+    const fixed = reapplyCorrections(built, corrections ?? [], previous);
+    const { lostSpeakers } = fixed;
+    const transcript = { ...fixed.transcript, names: carryNames(built, corrections ?? [], previous) };
     if (corrections?.length) await deps.files.writeText(join(dir, correctionsFile), correctionsJson(fixed.corrections));
     await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
     await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));

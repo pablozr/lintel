@@ -757,6 +757,18 @@ describe('falantes', () => {
     expect(diarizer.calls.map((c) => c.options.denoise)).toEqual([false, true]);
   });
 
+  it('transcrever de novo mantém os nomes que a pessoa deu', async () => {
+    deps.transcriber = transcriber = twoOnCall(true);
+    const id = await meetingAt(14);
+    await transcribeLatest();
+    await nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': 'Marta', 'sistema:1': 'Caio' } });
+    Object.assign(jobs.at(-1)!, { state: 'pronto' });
+    await transcribeAgain(deps, 'p', id);
+    await transcribeLatest();
+    expect((await readTranscript(deps, 'p', id)).speakers.map((s) => s.label)).toEqual(['Você', 'Marta', 'Caio']);
+    expect(readFileSync(join(root, 'reunioes', id, 'transcricao.md'), 'utf8')).toContain('**Marta**');
+  });
+
   it('dar nome salva a voz, e na reunião seguinte o nome vem pela voz', async () => {
     deps.transcriber = transcriber = twoOnCall(true);
     const first = await meetingAt(14);

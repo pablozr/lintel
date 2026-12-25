@@ -5,6 +5,7 @@ import {
   parseVadOutput,
   parseWhisperJson,
   planWindows,
+  readTranscriptJson,
   segmentWords,
   snapWords,
   speakerFor,
@@ -157,12 +158,23 @@ describe('palavras e falas', () => {
       end: 3,
       text: 'Olá, pessoal.',
       words: [
-        { start: 2, end: 2.6, text: 'Olá,' },
-        { start: 2.6, end: 3, text: 'pessoal.' },
+        { start: 2, end: 2.6, text: ' Olá,' },
+        { start: 2.6, end: 3, text: ' pessoal.' },
       ],
     });
     expect(parseTranscriptJson('{')).toEqual([]);
     expect(parseTranscriptJson('{"segmentos":[{"inicioMs":0,"fimMs":1,"falante":"x","texto":"a"}]}')).toEqual([]);
+  });
+});
+
+describe('leitura do transcricao.json', () => {
+  it('devolve o espaço antes de cada palavra, sem abrir as que o modelo cola', () => {
+    const windows = [{ track: 'mic' as const, startMs: 0, endMs: 10_000 }];
+    const words = [[word(0, 300, ' O'), word(300, 600, ' guarda'), word(600, 900, '-chuva'), word(900, 1_200, ' é'), word(1_200, 1_500, ' o'), word(1_500, 1_800, ' meu.')]];
+    const saved = transcriptJson(buildTranscript('small', 'online', windows, words));
+    const [segment] = readTranscriptJson(saved)!.segments;
+    expect(segment!.words.map((w) => w.text).join('').trim()).toBe('O guarda-chuva é o meu.');
+    expect(transcriptJson(readTranscriptJson(saved)!)).toBe(saved);
   });
 });
 

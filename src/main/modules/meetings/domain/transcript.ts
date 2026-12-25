@@ -314,6 +314,16 @@ export function transcriptJson(transcript: Transcript): string {
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
+/** O arquivo guarda cada palavra sem o espaço de antes. Ele volta de onde a palavra está no texto da fala. */
+function restoreSpaces(words: Word[], text: string): void {
+  let from = 0;
+  for (const word of words) {
+    const at = text.indexOf(word.text, from);
+    if (at === -1 || at === 0 || /\s/.test(text[at - 1]!)) word.text = ` ${word.text}`;
+    if (at !== -1) from = at + word.text.trim().length;
+  }
+}
+
 /**
  * O `transcricao.json` de volta, da versão 1 ou da 2, para dar nome aos falantes e reescrever.
  * Um arquivo estragado é null; uma fala com campo faltando fica de fora.
@@ -338,6 +348,7 @@ export function readTranscriptJson(text: string): Transcript | null {
         ? [{ startMs, endMs, text: word }]
         : [];
     });
+    restoreSpaces(words, texto);
     const segment: TranscriptSegment = { startMs: inicioMs, endMs: fimMs, speaker: falante, track, text: texto, words };
     if (sobreposicao === true) segment.overlap = true;
     return [segment];

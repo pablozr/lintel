@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignWords, correctionsJson, correctSegment, readCorrections, reapplyCorrections, type Correction } from './corrections';
+import { alignWords, carryNames, correctionsJson, correctSegment, readCorrections, reapplyCorrections, type Correction } from './corrections';
 import type { Transcript, TranscriptSegment } from './transcript';
 
 /** Uma fala com uma palavra a cada 100 ms. */
@@ -34,6 +34,33 @@ describe('corrigir uma fala', () => {
     expect(readCorrections(null)).toEqual([]);
     expect(readCorrections('{ "correcoes": [')).toBeNull();
     expect(readCorrections('{ "correcoes": [{ "trilha": "mic" }] }')).toBeNull();
+  });
+});
+
+describe('os nomes dos falantes ao transcrever de novo', () => {
+  const previous: Transcript = {
+    ...transcript(fala(0, 'sistema:0', 'Bom dia a todos vocês.'), fala(1_000, 'sistema:1', 'Vamos usar o SAP')),
+    names: { 'sistema:0': 'Ana', 'sistema:1': 'Bruno' },
+  };
+
+  it('seguem a pessoa quando a numeração muda', () => {
+    const fresh = transcript(fala(0, 'sistema:1', 'Bom dia a todos vocês.'), fala(1_000, 'sistema:0', 'Vamos usar o SAP'));
+    expect(carryNames(fresh, [], previous)).toEqual({ 'sistema:1': 'Ana', 'sistema:0': 'Bruno' });
+  });
+
+  it('duas pessoas juntadas em uma: fica o nome de quem falou mais', () => {
+    const fresh = transcript(fala(0, 'sistema:0', 'Bom dia a todos vocês.'), fala(1_000, 'sistema:0', 'Vamos usar o SAP'));
+    expect(carryNames(fresh, [], previous)).toEqual({ 'sistema:0': 'Ana' });
+  });
+
+  it('a fala que a pessoa trocou de falante conta para quem a separação tinha dado', () => {
+    const { segment, corrections } = correctSegment([], previous.segments[1]!, { text: 'Vamos usar o SAP', speaker: 'sistema:0' });
+    const fresh = transcript(fala(0, 'sistema:0', 'Bom dia a todos vocês.'), fala(1_000, 'sistema:1', 'Vamos usar o SAP'));
+    expect(carryNames(fresh, corrections, { ...previous, segments: [previous.segments[0]!, segment] })).toEqual(previous.names);
+  });
+
+  it('sem transcrição anterior não há nomes', () => {
+    expect(carryNames(previous, [], null)).toEqual({});
   });
 });
 
