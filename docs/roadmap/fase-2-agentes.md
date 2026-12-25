@@ -34,9 +34,9 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - Um teste de contrato do `AgentPort` que roda contra um adapter falso e, de forma manual, contra os três reais.
 
 ## Pronto quando
-- [ ] A skill `eco` roda nos três provedores, gera `eco.md` e um commit, com o stream visível na UI.
+- [ ] A skill `eco` roda no Claude e no Codex, gera `eco.md` e um commit, com o stream visível na UI. (O OpenCode saiu do critério em 2026-12-25, por decisão do dono, que cancelou a assinatura; o adapter continua no app.)
   - Claude: `node scripts/smoke.mjs agente claude` → todos os checks `true` (stream, `ecoMd`, `commit` "reunioes: eco via claude").
-  - OpenCode: `node scripts/smoke.mjs agente opencode` → todos os checks `true`.
+  - OpenCode: `node scripts/smoke.mjs agente opencode` → todos os checks `true`, medido antes de ele sair do critério.
   - Codex: **bloqueado**. `node scripts/smoke.mjs agente codex` chega ao provedor, mas a conta responde "Your workspace is out of credits" (a UI mostra esse erro limpo). Falta rodar de novo com créditos.
 - [ ] Com `ANTHROPIC_API_KEY` definida e sem login de assinatura, a skill `eco` roda no Claude e a tela mostra "chave de API". Não será testado por ora (decisão do dono, 2026-12-23).
   - **Pendente**: precisa de uma chave de API da pessoa. O parser do modo está coberto em `provider-events.test.ts`.
