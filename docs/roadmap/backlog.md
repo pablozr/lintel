@@ -9,7 +9,7 @@ Os links de cada item são a base dele; os demais achados estão em [mercado.md]
 O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. O critério foi: primeiro o que impede alguém de usar ou de confiar no app, depois o que só o Lintel pode fazer.
 
 1. **Segurança, pronta em 2026-12-25**: **[transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** depois **[cópia e restauração](#cópia-e-restauração)**, **[prazo de guarda](#prazo-de-guarda-do-áudio)** e **[dados pessoais](#ocultar-dados-pessoais-antes-de-enviar)**.
-2. **[Onboarding](#onboarding-de-outros-devs)**: não há guia para quem chega de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
+2. **[Onboarding](#onboarding-de-outros-devs)**, feito em 2026-12-25, falta uma versão nova e o teste com alguém de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
 3. **[Corrigir a transcrição](#corrigir-a-transcrição)**, pronta em 2026-12-25, e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
 4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**, prontas em 2026-12-25: usam a ligação entre fala e decisão, que é o diferencial do app.
 5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**, feito em 2026-12-25, falta testar num repositório de verdade: leva o roadmap para onde o time já trabalha.
@@ -30,6 +30,9 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 
 - **Objetivo:** quem nunca viu o app instalar e chegar à primeira ata sem ajuda.
 - **Pronto quando:** uma pessoa de fora da equipe, numa máquina limpa, instala, conecta um provedor, baixa os modelos de voz e gera uma ata de reunião de exemplo, sem perguntar nada.
+- **Feito em 2026-12-25:** a tela inicial leva pelos três passos (conectar a IA, baixar os modelos, abrir uma reunião de exemplo já transcrita), e há um [guia](../guias/primeiros-passos.md). `npm run smoke -- primeiros-passos claude` parte do app vazio e termina com uma ata gerada pelo Claude; nele, a instalação da IA e o download dos modelos são simulados. O download real, à parte, trouxe os 909.713.270 bytes com os hashes certos.
+- **Achado no caminho:** o autor do Parakeet trocou um arquivo no `main` do Hugging Face, e toda instalação nova recusaria o download como corrompido. Os endereços agora apontam para um commit fixo, e um teste impede voltar para o `main`.
+- **Falta:** publicar uma versão com isto (a v0.0.4 não tem projetos nem reuniões) e uma pessoa de fora fazer o caminho numa máquina limpa.
 - **Toca:** ADR-0006 e ADR-0017 (contas e aviso de dados).
 
 ### Importar projeto de outra máquina

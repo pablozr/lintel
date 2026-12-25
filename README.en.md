@@ -15,10 +15,10 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
 
-Lintel is a desktop app for Windows. It records the meeting, transcribes it on your own laptop with Whisper, and walks the project through stages with AI agents: minutes, requirements, architecture, roadmap and ADRs. Every stage passes a human gate before the next one starts.
+Lintel is a desktop app for Windows. It records the meeting, transcribes it on your own laptop, and walks the project through stages with AI agents: minutes, requirements, architecture, roadmap and ADRs. Every stage passes a human gate before the next one starts.
 
 > [!WARNING]
-> **Work in progress.** Phases [0 (foundation)](docs/roadmap/fase-0-fundacao.md) and [1 (projects and threads)](docs/roadmap/fase-1-projetos.md) are done: the app (Electron + Angular) installs from GitHub Releases, updates itself and already creates git-versioned projects with one thread per stage, but it has no meeting features yet. Everything this README describes is what Lintel **will** do, according to the [roadmap](docs/roadmap/) and the [ADRs](docs/adr/).
+> **Work in progress.** The path from meeting to roadmap already works in this repository's code, but it still needs testing with more people and machines. The latest published version (v0.0.4) has no projects or meetings yet: to try it today, [run it from source](docs/guias/primeiros-passos.md#rodar-pelo-código).
 
 > A *lintel* is the beam over a door: it holds up everything above it. The approved meeting holds up the requirements, which hold up the architecture, which holds up the roadmap.
 
@@ -58,7 +58,7 @@ None of them links a requirement back to what was said that led to it. The full 
 A Windows desktop app that takes the project through stages, each with a human gate:
 
 1. **Meeting.** Records the microphone and system audio on separate tracks. Works for online, in-person and hybrid meetings.
-2. **Transcription.** Transcribes on the laptop itself with whisper.cpp and separates speakers with sherpa-onnx. Recognizes voices from earlier meetings.
+2. **Transcription.** Transcribes on the laptop itself with Parakeet and separates speakers, both through sherpa-onnx. Recognizes voices from earlier meetings.
 3. **Minutes.** Writes the minutes from the transcript.
 4. **Requirements.** Writes requirements and business rules in [EARS](docs/adr/0016-requisitos-ears-e-rastreabilidade.md), with acceptance criteria and their source in the meeting (date, timestamp and speaker). Exports a PDF for sign-off.
 5. **Architecture.** An architect agent proposes a diagram, decisions and chokepoints, and debates them with you in the chat.
@@ -79,7 +79,7 @@ Agents run on the login you already have: Claude Code, Codex or OpenCode, by sub
 
 ```mermaid
 flowchart LR
-  rec[Meeting<br/>mic + system] --> tr[Local transcription<br/>whisper.cpp + sherpa-onnx]
+  rec[Meeting<br/>mic + system] --> tr[Local transcription<br/>Parakeet + sherpa-onnx]
   tr --> ata[Minutes]
   ata --> g1{Approval}
   g1 --> req[EARS requirements<br/>+ PDF]
@@ -103,14 +103,15 @@ The path from audio to a transcript with speakers is covered in detail in the [d
 |---|---|---|
 | 0 | [Foundation and delivery](docs/roadmap/fase-0-fundacao.md) | done |
 | 1 | [Projects and threads](docs/roadmap/fase-1-projetos.md) | done |
-| 2 | [AI providers: three adapters and skills](docs/roadmap/fase-2-agentes.md) | **next** |
-| 3a | [Local recording and transcription](docs/roadmap/fase-3a-gravacao.md) | not started |
-| 3b | [Speakers and voiceprints](docs/roadmap/fase-3b-falantes.md) | not started |
-| 4 | [Minutes, requirements, approval and eval](docs/roadmap/fase-4-requisitos.md) | not started |
-| 5 | [Architect and diagram view](docs/roadmap/fase-5-arquiteto.md) | not started |
-| 6 | [Project roadmap and ADRs](docs/roadmap/fase-6-roadmap-adrs.md) | not started |
+| 2 | [AI providers: three adapters and skills](docs/roadmap/fase-2-agentes.md) | in progress |
+| 3a | [Local recording and transcription](docs/roadmap/fase-3a-gravacao.md) | in progress |
+| UI | [DESIGN.md interface](docs/roadmap/fase-ui-interface.md) | done |
+| 3b | [Speakers and voiceprints](docs/roadmap/fase-3b-falantes.md) | in progress |
+| 4 | [Minutes, requirements, approval and eval](docs/roadmap/fase-4-requisitos.md) | in progress |
+| 5 | [Architect and diagram view](docs/roadmap/fase-5-arquiteto.md) | done |
+| 6 | [Project roadmap and ADRs](docs/roadmap/fase-6-roadmap-adrs.md) | done |
 
-The official status of each phase lives in [docs/roadmap/README.md](docs/roadmap/README.md). What comes after the MVP is in the [backlog](docs/roadmap/backlog.md). Mac and Linux are in the backlog.
+For phases in progress, the code is written and manual testing is what remains. The official status of each phase lives in [docs/roadmap/README.md](docs/roadmap/README.md). What comes after the MVP is in the [backlog](docs/roadmap/backlog.md). Mac and Linux are in the backlog.
 
 ## Architecture
 
@@ -122,7 +123,7 @@ The official status of each phase lives in [docs/roadmap/README.md](docs/roadmap
 | Code | Modules by subject, hexagonal inside, rules checked in CI | [0004](docs/adr/0004-modulos-por-assunto.md) |
 | Agents | Claude Agent SDK, Codex SDK and OpenCode SDK behind an `AgentPort` | [0006](docs/adr/0006-agentes-por-assinatura.md), [0022](docs/adr/0022-chave-de-api-como-saida.md) |
 | Skills | `SKILL.md` as the single source, portable across the three agents | [0007](docs/adr/0007-skills-portaveis.md) |
-| Transcription | whisper.cpp as a child process, Vulkan or CPU | [0009](docs/adr/0009-transcricao-local-whisper.md) |
+| Transcription | Parakeet through sherpa-onnx for the final pass; whisper.cpp for the live draft and speech detection | [0009](docs/adr/0009-transcricao-local-whisper.md), [0026](docs/adr/0026-passada-final-parakeet.md) |
 | Speakers | Separate tracks, sherpa-onnx, VAD and voiceprints | [0010](docs/adr/0010-falantes-por-trilhas.md), [0015](docs/adr/0015-pipeline-de-audio-e-impressao-de-voz.md), [0019](docs/adr/0019-preparacao-eco-e-relogio-unico.md) |
 | Diagrams | Restricted Mermaid and YAML as data, custom renderer | [0012](docs/adr/0012-diagrama-dados-e-render-proprio.md) |
 | Distribution | NSIS installer and auto-update from GitHub Releases | [0013](docs/adr/0013-distribuicao-github-releases.md), [0023](docs/adr/0023-codigo-aberto-mit.md) |
@@ -132,24 +133,26 @@ Main-process code lives in `src/main/modules/<subject>/{domain,usecases,ports,ad
 
 ## Installation
 
-Download `Lintel-Setup-<version>.exe` from the [latest release](https://github.com/pablozr/lintel/releases/latest) and run it. From then on, the app updates itself.
+Download `Lintel-Setup-<version>.exe` from the [latest release](https://github.com/pablozr/lintel/releases/latest) and run it. From then on, the app updates itself. The [getting started guide](docs/guias/primeiros-passos.md) (in Portuguese) goes from installation to your first minutes, using a sample meeting.
 
 To run it you need:
 
 - Windows 10 or 11.
-- Node.js 22 or newer.
-- [Git for Windows](https://gitforwindows.org/). The app uses the system git, and Claude Code on Windows needs it too.
-- At least one agent CLI installed and logged in: [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex) or [OpenCode](https://opencode.ai). Only needed from phase 2 on.
+- [Git for Windows](https://gitforwindows.org/). The app uses the system git.
+- At least one agent CLI installed and logged in: [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex) or [OpenCode](https://opencode.ai). The home screen shows the commands.
 
-The Whisper models (up to about 1.6 GB) will be downloaded on first run; they are not bundled with the installer.
+The voice models (about 0.9 GB) are not bundled with the installer: download them from the home screen, or the app does it on the first transcription.
 
 > [!NOTE]
 > The installer is not signed ([ADR-0013](docs/adr/0013-distribuicao-github-releases.md)). On first install, Windows shows the SmartScreen warning: click "More info" and then "Run anyway". With Windows 11 Smart App Control turned on, Windows may block the installer or the app without offering that button: see the [workaround](docs/guias/smart-app-control.md).
 
 ## Development
 
+You need Node.js 22 or newer.
+
 ```sh
 npm install          # install dependencies
+npm run fetch:whisper  # download whisper.cpp, used in transcription
 npm run dev          # open the app in dev mode
 npm test             # unit tests (vitest)
 npm run typecheck    # type checking
@@ -160,7 +163,7 @@ npm run smoke        # open the built app and check renderer isolation
 npm run dist         # build the NSIS installer
 ```
 
-The agent-stage eval (`npm run eval -- --etapa <name>`) arrives in phase 4 and does not run in CI, because it spends subscription quota. See [docs/evals/README.md](docs/evals/README.md).
+The agent-stage eval (`npm run eval -- --etapa <name>`) does not run in CI, because it spends subscription quota. See [docs/evals/README.md](docs/evals/README.md).
 
 ## Documentation
 
@@ -169,6 +172,7 @@ The agent-stage eval (`npm run eval -- --etapa <name>`) arrives in phase 4 and d
 | [Roadmap](docs/roadmap/README.md) | Phases, what goes into each one and when it counts as done. |
 | [Decisions (ADRs)](docs/adr/) | Every architecture choice, with context and consequences. |
 | [DESIGN.md](DESIGN.md) | UI tokens, components and rules. |
+| [Getting started](docs/guias/primeiros-passos.md) | From installation to your first minutes (in Portuguese). |
 | [Diarization guide](docs/guias/diarizacao.md) | From recorded audio to a transcript with speakers. |
 | [Smart App Control](docs/guias/smart-app-control.md) | How to install with Smart App Control turned on. |
 | [Eval](docs/evals/README.md) | How the quality of the agent stages is measured. |
