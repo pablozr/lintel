@@ -1,0 +1,11 @@
+falas:
+  - pedido: Dar conta de umas mil e oitocentas notas de fornecedor por mês.
+    origem: { reuniao: 2026-01-14-0930, t: "00:16", falante: Luciana }
+  - pedido: Quando a consulta não trouxer documento novo, esperar uma hora antes de consultar de novo, sem ficar insistindo, para a SEFAZ não bloquear o CNPJ.
+    origem: { reuniao: 2026-01-14-0930, t: "01:16", falante: Luciana }
+  - pedido: Nunca confirmar a operação enquanto o almoxarifado não tiver dado a entrada física do material.
+    origem: { reuniao: 2026-01-14-0930, t: "01:59", falante: Luciana }
+  - pedido: Dar um alerta quando a nota ficar com ciência e sem confirmação por mais de trinta dias.
+    origem: { reuniao: 2026-01-14-0930, t: "02:24", falante: Luciana }
+  - pedido: Guardar o XML por cinco anos, para apresentar se a fiscalização pedir.
+    origem: { reuniao: 2026-01-14-0930, t: "04:29", falante: Luciana }

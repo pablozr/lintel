@@ -1,0 +1,15 @@
+falas:
+  - pedido: O vendedor precisa conseguir fazer e gravar o pedido no app sem internet, mesmo que fique a manhã inteira sem sinal.
+    origem: { reuniao: 2026-01-13-1400, t: "01:20", falante: Cláudio }
+  - pedido: O preço do pedido tem que sair da tabela da região do cliente (Serra, Litoral ou Capital).
+    origem: { reuniao: 2026-01-13-1400, t: "01:48", falante: Cláudio }
+  - pedido: Cliente com título vencido há mais de 15 dias fica bloqueado para pedido novo.
+    origem: { reuniao: 2026-01-13-1400, t: "03:37", falante: Patrícia }
+  - pedido: Falta definir se cheque devolvido conta como título vencido e quais são os casos negociados; a Patrícia ficou de mandar a regra escrita.
+    origem: { reuniao: 2026-01-13-1400, t: "03:56", falante: Patrícia }
+  - pedido: Falta decidir se entra ou não o pedido feito sem sinal para um cliente que foi bloqueado antes de o pedido subir; a Patrícia quer barrar e o Cláudio quer aceitar.
+    origem: { reuniao: 2026-01-13-1400, t: "04:40", falante: Patrícia }
+  - pedido: Na hora de fazer o pedido, o vendedor precisa ver os três últimos pedidos do cliente.
+    origem: { reuniao: 2026-01-13-1400, t: "05:23", falante: Cláudio }
+  - pedido: O pedido aprovado tem que entrar no ERP com o status "pendente de faturamento".
+    origem: { reuniao: 2026-01-13-1400, t: "06:02", falante: Diego }

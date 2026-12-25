@@ -1,0 +1,7 @@
+falas:
+  - pedido: Alertar quando uma nota ficar com ciência e sem confirmação por mais de trinta dias, porque às vezes o material chega e o almoxarifado esquece de dar entrada.
+    origem: { reuniao: 2026-01-14-0930, t: "02:24", falante: Luciana }
+  - pedido: Guardar o XML por cinco anos, para ter o arquivo se a fiscalização pedir.
+    origem: { reuniao: 2026-01-14-0930, t: "04:29", falante: Luciana }
+  - pedido: Cuidar só da entrada de notas; a emissão de nota de saída continua no ERP e o SPED continua com o contador, os dois fora deste projeto.
+    origem: { reuniao: 2026-01-14-0930, t: "05:28", falante: Luciana }

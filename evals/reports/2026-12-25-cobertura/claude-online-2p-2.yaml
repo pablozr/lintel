@@ -1,0 +1,13 @@
+falas:
+  - pedido: Marcar sessões de cinquenta minutos e deixar dez minutos livres entre uma e outra, para arrumar a sala.
+    origem: { reuniao: 2026-01-12-1000, t: "00:59", falante: Marina }
+  - pedido: Não deixar marcar a avaliação pelo link, só pela recepção, e só liberar as sessões para o paciente depois da avaliação.
+    origem: { reuniao: 2026-01-12-1000, t: "02:16", falante: Marina }
+  - pedido: Deixar a cobrança da falta fora do sistema por enquanto. A recepção resolve, tanto a cobrança do particular quanto a falta que conta como sessão usada no convênio.
+    origem: { reuniao: 2026-01-12-1000, t: "03:41", falante: Marina }
+  - pedido: O próprio fisioterapeuta poder bloquear os horários dele, por férias, curso, médico ou o que for.
+    origem: { reuniao: 2026-01-12-1000, t: "05:40", falante: Marina }
+  - pedido: Definir se o fisioterapeuta pode remarcar os pacientes dele ou se isso é só da recepção. Hoje a Carla remarca e dá confusão com a Joana.
+    origem: { reuniao: 2026-01-12-1000, t: "05:54", falante: Marina }
+  - pedido: Manter o pagamento na recepção, no cartão ou no Pix, sem pagamento pelo link por enquanto.
+    origem: { reuniao: 2026-01-12-1000, t: "06:19", falante: Marina }

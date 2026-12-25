@@ -162,6 +162,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** mostrar o que o cliente pediu e nenhum requisito atende. Hoje o app leva do requisito à fala; falta o caminho de volta.
 - **Pronto quando:** a tela lista os trechos sem requisito, e a pessoa marca cada um como "criar requisito" ou "não é requisito". No dataset, a lista acha pelo menos 80% dos requisitos removidos de propósito.
+- **Pronto em 2026-12-25** ([ADR-0036](../adr/0036-falas-sem-requisito.md)): no documento de requisitos, o bloco "Falas sem requisito". Evidência:
+  - `npm run smoke -- cobertura`: lista duas falas, descarta uma e volta atrás, pede a outra ao agente, vê a fala sair quando o item nasce e abre o trecho na reunião.
+  - `npm run eval -- --etapa cobertura --requisitos evals/reports/2026-12-22-arquitetura/requisitos --vezes 3`: achou 57 de 60 requisitos removidos (95%), todos na fala exata, com listas de 3 a 7 falas ([relatório](../../evals/reports/2026-12-25-cobertura.md)). Contando as falas vizinhas, as listas cobrem de 16% a 27% da reunião, então o acerto não vem de listar tudo.
+  - As três perdas foram no caso `jargao`; numa das execuções dele, a lista achou só 3 de 5. Vale procurar de novo em reunião técnica.
+  - Não medido: reunião longa (as do dataset têm de 58 a 79 falas), quantas falas da lista são mesmo pedidos, outro agente além do Claude, e o "Criar requisito" até o agente escrever o item (no smoke, quem escreve é o teste).
 - **Base:** é a "cobertura" do [Inter2US](https://arxiv.org/html/2510.08622), que também mostra que comparar por trecho funciona bem melhor que pela reunião inteira.
 
 ### Mudança de requisito como delta

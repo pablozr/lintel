@@ -1,0 +1,11 @@
+falas:
+  - pedido: Quando a consulta à SEFAZ não trouxer documento novo, esperar uma hora antes de consultar aquele CNPJ de novo, sem ficar insistindo, para não levar a rejeição 656 e ter o CNPJ bloqueado.
+    origem: { reuniao: 2026-01-14-0930, t: "01:16", falante: Luciana }
+  - pedido: Nunca confirmar a operação enquanto o material não chegou e o almoxarifado não conferiu e deu entrada física.
+    origem: { reuniao: 2026-01-14-0930, t: "01:59", falante: Luciana }
+  - pedido: Alertar quando uma nota ficar com ciência e sem confirmação por mais de trinta dias.
+    origem: { reuniao: 2026-01-14-0930, t: "02:24", falante: Luciana }
+  - pedido: Guardar o XML por cinco anos, para ter o arquivo se a fiscalização pedir.
+    origem: { reuniao: 2026-01-14-0930, t: "04:29", falante: Luciana }
+  - pedido: Tratar só a entrada de notas; nota de saída e SPED ficam fora do projeto e continuam como são hoje.
+    origem: { reuniao: 2026-01-14-0930, t: "05:28", falante: Luciana }
