@@ -3,6 +3,7 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { ProjectsDeps } from './ports';
 import { approveStage } from './usecases/approve-stage';
 import { archiveProject } from './usecases/archive-project';
+import { backUpProject } from './usecases/back-up-project';
 import { createProject } from './usecases/create-project';
 import { diffStageVersion } from './usecases/diff-stage-version';
 import { listProjects } from './usecases/list-projects';
@@ -10,6 +11,7 @@ import { listStageDocuments } from './usecases/list-stage-documents';
 import { listStageHistory } from './usecases/list-stage-history';
 import { openProject } from './usecases/open-project';
 import { renameProject } from './usecases/rename-project';
+import { restoreBackup } from './usecases/restore-backup';
 import { restoreStageVersion } from './usecases/restore-stage-version';
 
 export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void {
@@ -35,6 +37,8 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   ipc.handle(projectsChannels.restore, (_e, id, stage, hash) =>
     restoreStageVersion(deps, expectString(id, 'id'), toStage(stage), expectString(hash, 'versão')),
   );
+  ipc.handle(projectsChannels.backUp, (_e, id, dir) => backUpProject(deps, expectString(id, 'id'), expectString(dir, 'pasta')));
+  ipc.handle(projectsChannels.restoreBackup, (_e, dir) => restoreBackup(deps, expectString(dir, 'pasta')));
 }
 
 function toCreateInput(value: unknown): CreateProjectInput {

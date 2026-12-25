@@ -94,6 +94,9 @@ beforeEach(() => {
     roots: { defaultRoot: () => root, known: () => known, remember: (r) => void known.push(r) },
     clock: { now: () => '2026-12-17T10:00:00.000Z' },
     ids: { newId: () => `id-${++n}` },
+    // A cópia é testada com o disco de verdade, em adapters/fs-project-backup.test.ts.
+    backup: {} as ProjectsDeps['backup'],
+    busy: async () => null,
   };
 });
 

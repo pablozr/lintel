@@ -6,16 +6,20 @@ import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
 import { architectureThroughUi } from './smoke-architecture';
+import { backupThroughUi } from './smoke-backup';
 import { roadmapThroughUi } from './smoke-roadmap';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
 const SMOKE_PROJECT = 'Projeto do smoke';
 
+/** O que o seletor de pastas devolve; sem nada, a pasta do projeto do smoke. */
+let pickedFolder: string | null = null;
+
 export const smokeOptions: ServicesOptions = {
   onCountStep: (step) => countSteps.push(step),
-  // O "seletor" devolve <base>/projetos/Projeto do smoke, a pasta-raiz que o scripts/smoke.mjs monta.
-  chooseFolder: async () => join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
+  // O "seletor" devolve, salvo no passo copia, <base>/projetos/Projeto do smoke, a pasta-raiz que o scripts/smoke.mjs monta.
+  chooseFolder: async () => pickedFolder ?? join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
   // O tom do microfone falso do Chromium não é fala: o smoke confere o caminho do job, não o Whisper.
   transcriber: new FakeTranscriber({ downloadSteps: 3 }),
   // O passo diarizacao-queda usa a de verdade, com os modelos de LINTEL_SMOKE_MODELS.
@@ -27,9 +31,17 @@ export const smokeOptions: ServicesOptions = {
     choose: async (name) => join(dirname(app.getPath('userData')), `smoke${extname(name)}`),
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
+  voiceFile: {
+    chooseTarget: async () => smokeVoices(),
+    chooseSource: async () => smokeVoices(),
+    write: async (path, bytes) => writeFileSync(path, bytes),
+    read: async (path) => readFileSync(path),
+  },
 };
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'diarizacao-queda' | 'deriva';
+const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
+
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -127,6 +139,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
         if (!project) throw new Error('projeto não criado');
         await roadmapThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+      } else if (step === 'copia') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await backupThroughUi(win, js, waitForInRenderer, services, project.dir, (dir) => (pickedFolder = dir), report, checks);
       } else if (step === 'provedores') {
         const providers = await js<string[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;

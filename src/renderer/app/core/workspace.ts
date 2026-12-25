@@ -58,6 +58,15 @@ export class Workspace {
     });
   }
 
+  /** Traz de volta uma cópia feita pelo app e abre o projeto. */
+  async restoreBackup(dir: string): Promise<boolean> {
+    return this.run(async () => {
+      const project = await this.api.projects.restoreBackup(dir);
+      this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
+      await this.open(project.id);
+    });
+  }
+
   async rename(id: string, name: string): Promise<boolean> {
     return this.run(async () => this.replace(await this.api.projects.rename(id, name)));
   }

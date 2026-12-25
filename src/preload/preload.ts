@@ -27,6 +27,8 @@ const api: LintelApi = {
     restore: (id, stage, hash) => ipcRenderer.invoke(projectsChannels.restore, id, stage, hash),
     approve: (id, stage, by) => ipcRenderer.invoke(projectsChannels.approve, id, stage, by),
     diff: (id, stage, hash) => ipcRenderer.invoke(projectsChannels.diff, id, stage, hash),
+    backUp: (id, dir) => ipcRenderer.invoke(projectsChannels.backUp, id, dir),
+    restoreBackup: (dir) => ipcRenderer.invoke(projectsChannels.restoreBackup, dir),
   },
   settings: {
     get: () => ipcRenderer.invoke(settingsChannels.get),
@@ -69,6 +71,8 @@ const api: LintelApi = {
     nameSpeakers: (input) => ipcRenderer.invoke(meetingsChannels.nameSpeakers, input),
     voices: () => ipcRenderer.invoke(meetingsChannels.voices),
     deleteVoice: (voiceId) => ipcRenderer.invoke(meetingsChannels.deleteVoice, voiceId),
+    backUpVoices: (password) => ipcRenderer.invoke(meetingsChannels.backUpVoices, password),
+    restoreVoices: (password) => ipcRenderer.invoke(meetingsChannels.restoreVoices, password),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),

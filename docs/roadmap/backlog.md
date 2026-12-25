@@ -59,7 +59,8 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 ### Cópia e restauração
 
 - **Objetivo:** não perder reuniões se o disco falhar. O áudio e as vozes ficam fora do git por decisão (ADR-0018), então o push do projeto não os salva.
-- **Pronto quando:** o app copia o projeto com o áudio para uma pasta escolhida, e um teste restaura a cópia em outra máquina e compara os arquivos por hash. As vozes só entram se a pessoa pedir, e cifradas.
+- **Pronto em 2026-12-25** ([ADR-0031](../adr/0031-copia-e-restauracao.md)): o app copia o projeto com o áudio para uma pasta escolhida, e um teste restaura a cópia em outra máquina e compara os arquivos por hash. As vozes só entram se a pessoa pedir, e cifradas. `npm run smoke -- copia` faz isso pela tela: some com a pasta original, restaura e compara os hashes.
+- **Fica fora:** as conversas com o agente. Cada cópia é completa, e não há cópia automática.
 
 ### Prazo de guarda do áudio
 

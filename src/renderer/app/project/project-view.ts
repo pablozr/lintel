@@ -19,6 +19,7 @@ import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
+import { BackupDialog } from './backup-dialog';
 import { StageChat } from './stage-chat';
 
 const SHARE_KEY = 'lintel.conversa';
@@ -42,7 +43,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, NgTemplateOutlet],
+  imports: [StageChat, ArtifactPanel, BackupDialog, NgTemplateOutlet],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -111,6 +112,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
             @if (menuOpen()) {
               <div class="menu" role="menu">
                 <button role="menuitem" (click)="startRename()">Renomear</button>
+                <button role="menuitem" data-testid="open-backup" (click)="openBackup()">Fazer cópia…</button>
                 <button role="menuitem" (click)="archive()">Arquivar</button>
               </div>
             }
@@ -202,6 +204,9 @@ type Focus = 'ambos' | 'documento' | 'conversa';
           <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="s.status === 'aprovada'" (finished)="changed(p.id)" />
         }
       </section>
+      @if (backingUp()) {
+        <app-backup-dialog [project]="p" (closed)="backingUp.set(false)" />
+      }
     }
   `,
   styles: `
@@ -442,6 +447,7 @@ export class ProjectView {
 
   protected readonly renaming = signal(false);
   protected readonly menuOpen = signal(false);
+  protected readonly backingUp = signal(false);
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
@@ -614,6 +620,11 @@ export class ProjectView {
   protected async saveName(name: string): Promise<void> {
     const project = this.project();
     if (project && (await this.ws.rename(project.id, name))) this.renaming.set(false);
+  }
+
+  protected openBackup(): void {
+    this.menuOpen.set(false);
+    this.backingUp.set(true);
   }
 
   protected async archive(): Promise<void> {

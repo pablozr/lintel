@@ -3,6 +3,9 @@ import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
 import type { MachineInfo } from '../domain/machine';
 import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
+import type { VoiceBackupFile, VoiceVault } from './voice-backup';
+
+export type * from './voice-backup';
 
 /** Uma trilha WAV sendo gravada. O cabeçalho é atualizado a cada pedaço: uma queda perde só o último. */
 export interface TrackWriter {
@@ -208,6 +211,8 @@ export interface MeetingsDeps {
   echo: EchoCanceller;
   diarizer: Diarizer;
   voices: VoiceStore;
+  voiceVault: VoiceVault;
+  voiceFile: VoiceBackupFile;
   transcripts: TranscriptJobs;
   /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };

@@ -1,5 +1,6 @@
 // API pública do módulo meetings. Outros módulos importam só daqui (ADR-0004).
 export { readMachine } from './adapters/electron-machine';
+export { DialogVoiceBackupFile } from './adapters/dialog-voice-backup-file';
 export { FakeDiarizer } from './adapters/fake-diarizer';
 export { FakeTranscriber } from './adapters/fake-transcriber';
 export { FsMeetingFiles } from './adapters/fs-meeting-files';
@@ -7,6 +8,7 @@ export { GitMeetingCommits } from './adapters/git-meeting-commits';
 export { MemoryVoiceStore } from './adapters/memory-voice-store';
 export { NoEchoCanceller } from './adapters/no-echo-canceller';
 export { ParakeetTranscriber } from './adapters/parakeet-transcriber';
+export { ScryptVoiceVault } from './adapters/scrypt-voice-vault';
 export { SherpaDiarizer } from './adapters/sherpa-diarizer';
 export { SqliteVoiceStore } from './adapters/sqlite-voice-store';
 export { WebRtcEchoCanceller } from './adapters/webrtc-echo-canceller';
@@ -22,7 +24,8 @@ export {
   type TranscribeCheckpoint,
 } from './domain/transcript';
 export { registerMeetingsIpc } from './meetings.ipc';
-export type { Diarizer, MeetingsDeps, TranscribeInput, Transcriber } from './ports';
+export type { Diarizer, MeetingsDeps, TranscribeInput, Transcriber, VoiceBackupFile } from './ports';
+export { meetingInProgress } from './usecases/meeting-in-progress';
 export { readMeetingAudio } from './usecases/read-meeting-audio';
 export { recoverRecordings } from './usecases/recover-recordings';
 export { TRANSCRIBE_JOB, transcribeMeeting } from './usecases/transcribe-meeting';

@@ -11,6 +11,8 @@ export const meetingsChannels = {
   nameSpeakers: 'meetings:name-speakers',
   voices: 'meetings:voices',
   deleteVoice: 'meetings:delete-voice',
+  backUpVoices: 'meetings:back-up-voices',
+  restoreVoices: 'meetings:restore-voices',
 } as const;
 
 /** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
@@ -179,6 +181,13 @@ export interface NameSpeakersInput {
   names: Record<TranscriptSpeaker, string | null>;
 }
 
+/** O que voltou de uma cópia das vozes. `kept`: já havia aqui uma voz igual ou mais nova da pessoa. */
+export interface RestoredVoices {
+  restored: number;
+  kept: number;
+  voices: SavedVoiceInfo[];
+}
+
 /** Uma impressão de voz salva em `%APPDATA%/Lintel/vozes.sqlite`. O vetor não sai do main. */
 export interface SavedVoiceInfo {
   id: string;
@@ -227,4 +236,7 @@ export interface MeetingsApi {
   /** As vozes salvas, para gerenciar nas configurações. */
   voices(): Promise<SavedVoiceInfo[]>;
   deleteVoice(voiceId: string): Promise<SavedVoiceInfo[]>;
+  /** Pergunta onde salvar e grava as vozes cifradas com a senha. Devolve o caminho, ou null se a pessoa desistiu. */
+  backUpVoices(password: string): Promise<string | null>;
+  restoreVoices(password: string): Promise<RestoredVoices | null>;
 }

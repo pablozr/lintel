@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
-import { workflowChannels, type RunEvent } from '../../shared/contracts';
+import { STAGES, workflowChannels, type RunEvent } from '../../shared/contracts';
 import {
   DialogPdfTarget,
   ElectronPdfPrinter,
@@ -14,12 +14,15 @@ import {
   zip,
 } from '../modules/artifacts';
 import {
+  DialogVoiceBackupFile,
   FsMeetingFiles,
   GitMeetingCommits,
+  meetingInProgress,
   ParakeetTranscriber,
   readMachine,
   recoverRecordings,
   registerMeetingsIpc,
+  ScryptVoiceVault,
   SherpaDiarizer,
   SqliteVoiceStore,
   TRANSCRIBE_JOB,
@@ -31,8 +34,10 @@ import {
   type TranscribeCheckpoint,
   type TranscribeInput,
   type Transcriber,
+  type VoiceBackupFile,
 } from '../modules/meetings';
 import {
+  FsProjectBackup,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -86,6 +91,8 @@ export interface ServicesOptions {
   diarizer?: Diarizer;
   /** Troca o "Salvar como" do PDF, que o smoke também não clica. */
   pdfTarget?: PdfTarget;
+  /** Troca os seletores de arquivo da cópia das vozes, pelo mesmo motivo. */
+  voiceFile?: VoiceBackupFile;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -116,6 +123,15 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     clock: { now: () => new Date().toISOString() },
     ids: { newId: () => randomUUID() },
+    backup: new FsProjectBackup(),
+    busy: async (projectId) => {
+      if (STAGES.some((stage) => workflow.chat.activeRun(projectId, stage.id)))
+        return 'O agente está trabalhando neste projeto. Espere ele terminar para copiar.';
+      const meeting = await meetingInProgress(meetings, workflow.projectDir(projectId));
+      if (meeting === 'gravando') return 'Há uma reunião gravando neste projeto. Pare a gravação para copiar.';
+      if (meeting === 'transcrevendo') return 'Uma reunião deste projeto está sendo transcrita. Espere terminar para copiar.';
+      return null;
+    },
   };
   const jobs: SqliteJobQueue = new SqliteJobQueue(db, {
     [COUNT_JOB]: countJob(options.onCountStep),
@@ -190,6 +206,8 @@ export function createServices(options: ServicesOptions = {}): Services {
     // O build põe o processo da separação de falantes ao lado do main.js, como o do eco.
     diarizer: options.diarizer ?? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), join(userData, 'modelos')),
     voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),
+    voiceVault: new ScryptVoiceVault(),
+    voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {

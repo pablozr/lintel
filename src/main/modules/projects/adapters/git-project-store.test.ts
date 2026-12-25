@@ -13,6 +13,7 @@ import { listProjects } from '../usecases/list-projects';
 import { listStageHistory } from '../usecases/list-stage-history';
 import { openProject } from '../usecases/open-project';
 import { rebuildIndex } from '../usecases/rebuild-index';
+import { FsProjectBackup } from './fs-project-backup';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
 
@@ -128,6 +129,8 @@ describe('índice SQLite com as pastas', () => {
       roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
       clock: { now: () => new Date().toISOString() },
       ids: { newId: () => crypto.randomUUID() },
+      backup: new FsProjectBackup(),
+      busy: async () => null,
     };
     await createProject(deps, { name: 'Alfa' });
     await createProject(deps, { name: 'Beta' });
@@ -158,6 +161,8 @@ describe('aprovação por tag', () => {
       roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
       clock: { now: () => new Date().toISOString() },
       ids: { newId: () => 'p1' },
+      backup: {} as ProjectsDeps['backup'],
+      busy: async () => null,
     };
     const project = await createProject(deps, { name: 'Portal' });
     const git = simpleGit(project.dir);
@@ -209,6 +214,8 @@ describe('diff entre versões', () => {
       roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
       clock: { now: () => new Date().toISOString() },
       ids: { newId: () => 'p1' },
+      backup: {} as ProjectsDeps['backup'],
+      busy: async () => null,
     };
     const project = await createProject(deps, { name: 'Portal' });
     const git = simpleGit(project.dir);

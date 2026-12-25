@@ -80,6 +80,15 @@ const MODE_LABEL = {
           Escolher pasta
         </button>
       </div>
+      <div class="linha">
+        <div class="info">
+          <span class="ui">Restaurar cópia</span>
+          <span class="caption">Traz de volta um projeto copiado em Mais ações › Fazer cópia.</span>
+        </div>
+        <button class="btn" data-testid="restore-backup" [disabled]="restoring()" (click)="restoreBackup()">
+          {{ restoring() ? 'Restaurando…' : 'Escolher cópia' }}
+        </button>
+      </div>
 
       <h2 id="cfg-falantes">Falantes</h2>
       <div class="linha">
@@ -131,6 +140,27 @@ const MODE_LABEL = {
       } @empty {
         <p class="caption vazio" data-testid="no-voices">Nenhuma voz salva.</p>
       }
+      <div class="linha">
+        <div class="info">
+          <label class="ui" for="senha-vozes">Cópia das vozes</label>
+          <span class="caption">Um arquivo cifrado com a sua senha, de 10 caracteres ou mais. Sem ela, ninguém recupera as vozes.</span>
+          @if (voicesNote(); as note) {
+            <span class="caption" role="status" data-testid="voices-note">{{ note }}</span>
+          }
+        </div>
+        <input
+          class="input senha"
+          id="senha-vozes"
+          type="password"
+          autocomplete="off"
+          placeholder="Senha"
+          data-testid="voices-password"
+          [value]="password()"
+          (input)="password.set($any($event.target).value)"
+        />
+        <button class="btn" data-testid="save-voices" [disabled]="voicesBusy() || !voices().length || password().length < 10" (click)="backUpVoices()">Salvar</button>
+        <button class="btn" data-testid="restore-voices" [disabled]="voicesBusy() || password().length < 10" (click)="restoreVoices()">Restaurar</button>
+      </div>
 
       <div class="cabeca">
         <div>
@@ -329,6 +359,9 @@ const MODE_LABEL = {
     .seletor {
       width: 200px;
     }
+    .senha {
+      width: 160px;
+    }
     .vazio {
       margin: 0;
       padding: var(--space-3) 0;
@@ -369,6 +402,10 @@ export class SettingsView {
   protected readonly checking = signal(false);
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
   protected readonly denoise = signal(false);
+  protected readonly restoring = signal(false);
+  protected readonly password = signal('');
+  protected readonly voicesBusy = signal(false);
+  protected readonly voicesNote = signal('');
   protected readonly channelLabel: Record<VoiceChannel, string> = { microfone: 'Pelo microfone', sistema: 'Pela chamada' };
 
   constructor() {
@@ -411,6 +448,44 @@ export class SettingsView {
     const folder = await this.api.settings.chooseFolder();
     if (!folder) return;
     await this.ws.run(async () => this.root.set((await this.api.settings.setDefaultRoot(folder)).defaultRoot));
+  }
+
+  protected async restoreBackup(): Promise<void> {
+    const folder = await this.api.settings.chooseFolder();
+    if (!folder) return;
+    this.restoring.set(true);
+    await this.ws.restoreBackup(folder);
+    this.restoring.set(false);
+  }
+
+  protected async backUpVoices(): Promise<void> {
+    await this.withPassword(async (password) => {
+      const path = await this.api.meetings.backUpVoices(password);
+      return path && `Vozes salvas em ${path}.`;
+    });
+  }
+
+  protected async restoreVoices(): Promise<void> {
+    await this.withPassword(async (password) => {
+      const result = await this.api.meetings.restoreVoices(password);
+      if (!result) return null;
+      this.voices.set(result.voices);
+      const kept = result.kept ? ` ${result.kept} já estavam aqui iguais ou mais novas.` : '';
+      return `Vozes restauradas: ${result.restored}.${kept}`;
+    });
+  }
+
+  /** A senha só sai do campo quando deu certo; com o seletor cancelado ou erro, dá para tentar de novo. */
+  private async withPassword(action: (password: string) => Promise<string | null>): Promise<void> {
+    this.voicesNote.set('');
+    this.voicesBusy.set(true);
+    await this.ws.run(async () => {
+      const note = await action(this.password());
+      if (!note) return;
+      this.voicesNote.set(note);
+      this.password.set('');
+    });
+    this.voicesBusy.set(false);
   }
 
   protected async toggleDenoise(): Promise<void> {

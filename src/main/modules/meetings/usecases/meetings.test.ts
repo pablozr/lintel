@@ -54,6 +54,9 @@ async function joined(audio: MeetingAudio): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(Buffer.concat(pieces));
 }
 
+/** A cópia das vozes tem teste próprio, em voice-backup.test.ts. */
+const unused = () => Promise.reject(new Error('fora deste teste'));
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-meetings-'));
   commits = [];
@@ -78,6 +81,8 @@ beforeEach(() => {
     transcriber,
     diarizer,
     voices,
+    voiceVault: { seal: unused, open: unused },
+    voiceFile: { chooseTarget: unused, chooseSource: unused, write: unused, read: unused },
     echo,
     machine: async () => machine,
     transcripts: {

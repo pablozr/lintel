@@ -9,6 +9,8 @@ export const projectsChannels = {
   documents: 'projects:documents',
   approve: 'projects:approve',
   diff: 'projects:diff',
+  backUp: 'projects:back-up',
+  restoreBackup: 'projects:restore-backup',
 } as const;
 
 /**
@@ -85,6 +87,15 @@ export interface CreateProjectInput {
   dir?: string;
 }
 
+/** Uma cópia pronta e conferida (ADR-0031). */
+export interface ProjectBackupInfo {
+  dir: string;
+  files: number;
+  bytes: number;
+  /** Links que ficaram de fora, relativos à pasta do projeto. */
+  skipped: string[];
+}
+
 export interface ProjectsApi {
   list(): Promise<ProjectSummary[]>;
   create(input: CreateProjectInput): Promise<ProjectSummary>;
@@ -98,6 +109,10 @@ export interface ProjectsApi {
   approve(id: string, stage: StageId, by: string): Promise<ProjectSummary>;
   /** O que a versão `hash` mudou nos documentos da etapa, comparada com a versão anterior dela. */
   diff(id: string, stage: StageId, hash: string): Promise<DiffFile[]>;
+  /** Copia o projeto, com o áudio e o histórico, para uma pasta nova dentro de `dir`. */
+  backUp(id: string, dir: string): Promise<ProjectBackupInfo>;
+  /** Traz de volta uma cópia feita por `backUp`. Recusa se o projeto ainda existe neste computador. */
+  restoreBackup(dir: string): Promise<ProjectSummary>;
 }
 
 /** Um documento mudado numa versão, com o caminho relativo à pasta da etapa. */
