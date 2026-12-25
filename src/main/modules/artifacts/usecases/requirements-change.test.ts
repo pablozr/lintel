@@ -80,9 +80,9 @@ it('compara por ID com a versão aprovada: o que mudou, saiu e entrou, com a fal
   });
   expect(view.items[1]).toMatchObject({ reason: 'O aviso passa a ser no celular.', speech: { time: '00:30' } });
   expect(view.others).toEqual([
-    'Glossário, muda **Pedido**: de "Compra confirmada." para "Compra paga."',
-    'Pergunta em aberto, entra **PA-02**: Qual celular?',
-    'Pergunta em aberto, sai **PA-01**: Qual e-mail?',
+    'Glossário, muda Pedido: de "Compra confirmada." para "Compra paga."',
+    'Pergunta em aberto, entra PA-02: Qual celular?',
+    'Pergunta em aberto, sai PA-01: Qual e-mail?',
   ]);
 });
 

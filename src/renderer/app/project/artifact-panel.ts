@@ -24,6 +24,7 @@ import { ArchitecturePanel } from '../diagram/architecture-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
+import { ChangePanel } from '../requirements/change-panel';
 import { CoveragePanel } from '../requirements/coverage-panel';
 import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
@@ -35,7 +36,7 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [ArchitecturePanel, CoveragePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
+  imports: [ArchitecturePanel, ChangePanel, CoveragePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
   template: `
     <div class="rolagem">
       <div class="folha">
@@ -114,6 +115,7 @@ const SOURCES = 2;
             <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
           }
           @if (shown() === 'requisitos') {
+            <app-change-panel [projectId]="projectId()" [revision]="versions()" [locked]="status() === 'rodando'" (changed)="changeWithdrawn()" (time)="openTime($event)" />
             <app-coverage-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (time)="openTime($event)" />
           }
           @if (docs().length > 1) {
@@ -699,6 +701,12 @@ export class ArtifactPanel {
     });
     await this.ws.refresh(id);
     this.busy.set(false);
+  }
+
+  /** Um item saiu da mudança: há uma versão nova do documento, e o estado da etapa pode ter mudado. */
+  protected changeWithdrawn(): void {
+    this.reload();
+    void this.ws.refresh(this.projectId());
   }
 
   protected async exportPdf(path: string): Promise<void> {

@@ -36,4 +36,5 @@ jobs:
       - run: npm run smoke -- dados
       - run: npm run smoke -- vocabulario
       - run: npm run smoke -- cobertura
+      - run: npm run smoke -- mudanca
       - run: npm run smoke -- corrigir

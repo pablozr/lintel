@@ -174,10 +174,10 @@ function listChanges(what: string, before: [string, string][], after: [string, s
   const out: string[] = [];
   for (const [key, value] of current) {
     const was = old.get(key);
-    if (was === undefined) out.push(`${what}, entra **${key}**: ${value}`);
-    else if (was !== value) out.push(`${what}, muda **${key}**: de "${was}" para "${value}"`);
+    if (was === undefined) out.push(`${what}, entra ${key}: ${value}`);
+    else if (was !== value) out.push(`${what}, muda ${key}: de "${was}" para "${value}"`);
   }
-  for (const [key, value] of old) if (!current.has(key)) out.push(`${what}, sai **${key}**: ${value}`);
+  for (const [key, value] of old) if (!current.has(key)) out.push(`${what}, sai ${key}: ${value}`);
   return out;
 }
 

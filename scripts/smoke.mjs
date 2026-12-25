@@ -13,6 +13,7 @@
 // `npm run smoke -- dados` liga e desliga a ocultação de dados pessoais; `-- dados claude` também pergunta ao agente (gasta assinatura).
 // `npm run smoke -- vocabulario` escreve os termos da transcrição, traz os do glossário e tira todos.
 // `npm run smoke -- cobertura` descarta uma fala sem requisito, volta atrás, pede outra ao agente e abre o áudio dela.
+// `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).

@@ -53,6 +53,23 @@ perguntas:
     sobre: [RN-02]
 ```
 
+## Quando os requisitos já existem
+
+O cliente aprova só o que mudou: o app compara o seu yaml com a versão aprovada, item por item. Mexer à toa num item vira uma mudança que ele não pediu.
+
+- Leia a reunião nova e, para cada fala dela, veja se um item existente muda, sai ou falta. Item que ninguém citou fica idêntico, palavra por palavra: texto, critérios, origem e ID.
+- **Mudou:** altere o texto e só os critérios que a mudança atinge, no mesmo ID, e troque a `origem` pela fala nova. O app guarda a anterior.
+- **Saiu:** tire o item da seção e registre em `removidos`, com o motivo em uma frase e a fala que o tirou. As entradas de `removidos` nunca são apagadas.
+- **Entrou:** item novo, com o próximo ID livre. Os IDs de `removidos` continuam ocupados.
+- Comentário sem decisão ("talvez a gente mude isso") não altera o item: vira pergunta em aberto que o cita em `sobre`.
+
+```yaml
+removidos:
+  - id: RF-07
+    motivo: A nota fiscal continua sendo emitida pelo sistema do contador.
+    origem: { reuniao: 2026-12-17-1000, t: "08:15", falante: Helena }
+```
+
 ## Regras
 
 - **IDs:** `RF-01`, `RNF-01`, `RN-01`, `PA-01`, com dois dígitos ou mais. Um ID nunca muda de item nem é reaproveitado.
