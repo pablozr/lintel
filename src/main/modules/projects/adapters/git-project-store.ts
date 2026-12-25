@@ -100,8 +100,9 @@ export class GitProjectStore implements ProjectStore {
     return documents;
   }
 
-  async restore(dir: string, paths: readonly string[], hash: string, message: string): Promise<void> {
+  async restore(dir: string, paths: readonly string[], hash: string, message: string, pendingMessage: string): Promise<void> {
     const git = new GitRepo(dir);
+    await git.commitAll(pendingMessage);
     for (const path of paths) await git.restorePath(hash, path);
     await git.commitAll(message);
   }

@@ -6,7 +6,7 @@ import { stageHistory } from './list-stage-history';
 import { loadProject } from './open-project';
 import { refreshStageStatuses } from './refresh-stage-statuses';
 
-/** Volta os arquivos da etapa para uma versão antiga num commit novo; o histórico não é reescrito. */
+/** Volta os arquivos da etapa para uma versão antiga num commit novo; o histórico não é reescrito, e edição pendente vira versão. */
 export async function restoreStageVersion(
   deps: ProjectsDeps,
   id: string,
@@ -18,7 +18,7 @@ export async function restoreStageVersion(
   const paths = stagePaths(stage);
   const versions = await deps.store.history(dir, paths);
   if (!versions.some((v) => v.hash === hash)) throw new Error(`A versão ${hash} não é desta etapa.`);
-  await deps.store.restore(dir, paths, hash, commitMessage.restore(paths[0] ?? stage, hash));
+  await deps.store.restore(dir, paths, hash, commitMessage.restore(paths[0] ?? stage, hash), commitMessage.pendingEdits);
   await refreshStageStatuses(deps, project);
   return stageHistory(deps, dir, stage);
 }

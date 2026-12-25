@@ -18,8 +18,11 @@ export interface ProjectStore {
   history(dir: string, paths: readonly string[]): Promise<StageVersion[]>;
   /** Os `.md` da etapa, com as subpastas, em ordem de caminho: os da pasta dela e depois os dos extras. */
   documents(dir: string, paths: readonly string[]): Promise<StageDocument[]>;
-  /** Põe os caminhos como estavam no commit dado e grava isso num commit novo. */
-  restore(dir: string, paths: readonly string[], hash: string, message: string): Promise<void>;
+  /**
+   * Põe os caminhos como estavam no commit dado e grava isso num commit novo. Edição que ainda não
+   * era versão vira antes um commit próprio, com `pendingMessage`: voltar não apaga trabalho.
+   */
+  restore(dir: string, paths: readonly string[], hash: string, message: string, pendingMessage: string): Promise<void>;
   /** O diff unificado dos `.md` da etapa entre dois commits; `from` null compara com o vazio. */
   diff(dir: string, paths: readonly string[], from: string | null, to: string): Promise<string>;
   /** As tags `<etapa>-aprovado-vN` do projeto (ADR-0011). */

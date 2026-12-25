@@ -56,6 +56,25 @@ describe('GitProjectStore', () => {
     expect(files).not.toContain('reunioes/fala.wav');
   });
 
+  it('guarda a edição que ainda não era versão antes de voltar', async () => {
+    const dir = join(root, 'portal');
+    await store.create(dir, meta);
+    writeFileSync(join(dir, 'ata', 'ata.md'), 'v1');
+    await simpleGit(dir).add('-A').commit('ata: v1');
+    writeFileSync(join(dir, 'ata', 'ata.md'), 'editado à mão');
+    writeFileSync(join(dir, 'ata', 'nova.md'), 'arquivo novo');
+
+    const [v1] = await store.history(dir, ['ata']);
+    await store.restore(dir, ['ata'], v1!.hash, 'ata: volta para v1', 'pendente');
+    expect(readFileSync(join(dir, 'ata', 'ata.md'), 'utf8')).toBe('v1');
+    expect(existsSync(join(dir, 'ata', 'nova.md'))).toBe(false);
+
+    const pending = (await store.history(dir, ['ata'])).find((v) => v.message === 'pendente');
+    await store.restore(dir, ['ata'], pending!.hash, 'ata: volta para a edição', 'pendente');
+    expect(readFileSync(join(dir, 'ata', 'ata.md'), 'utf8')).toBe('editado à mão');
+    expect(readFileSync(join(dir, 'ata', 'nova.md'), 'utf8')).toBe('arquivo novo');
+  });
+
   it('volta a pasta da etapa para uma versão antiga num commit novo', async () => {
     const dir = join(root, 'portal');
     await store.create(dir, meta);
@@ -68,10 +87,10 @@ describe('GitProjectStore', () => {
     const [v2, v1] = await store.history(dir, ['ata']);
     expect(v2?.message).toBe('ata: v2');
 
-    await store.restore(dir, ['ata'], v1!.hash, 'ata: volta para v1');
+    await store.restore(dir, ['ata'], v1!.hash, 'ata: volta para v1', 'pendente');
     expect(readFileSync(join(dir, 'ata', 'ata.md'), 'utf8')).toBe('v1');
 
-    await store.restore(dir, ['ata'], initial!.hash, 'ata: volta para o início');
+    await store.restore(dir, ['ata'], initial!.hash, 'ata: volta para o início', 'pendente');
     expect(existsSync(join(dir, 'ata', 'ata.md'))).toBe(false);
     expect((await store.history(dir, ['ata'])).map((v) => v.message)).toEqual([
       'ata: volta para o início',
@@ -239,7 +258,7 @@ it('o roadmap tem versão, documentos, diff e volta com os extras da raiz', asyn
   expect(diff).toContain('AGENTS.md');
 
   // Volta para antes de o AGENTS.md existir: ele some, e a ADR fica.
-  await store.restore(dir, paths, history[1]!.hash, 'roadmap: volta');
+  await store.restore(dir, paths, history[1]!.hash, 'roadmap: volta', 'pendente');
   expect((await store.documents(dir, paths)).map((d) => d.path)).toEqual(['README.md', 'adr/0001-x.md']);
   expect(existsSync(join(dir, 'ata', 'ata.md'))).toBe(true);
 });

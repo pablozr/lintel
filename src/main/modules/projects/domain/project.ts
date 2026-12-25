@@ -54,5 +54,7 @@ export const commitMessage = {
   create: (name: string) => `projeto: cria "${name}"`,
   rename: (from: string, to: string) => `projeto: renomeia "${from}" para "${to}"`,
   archive: (name: string) => `projeto: arquiva "${name}"`,
+  /** O que a pessoa editou à mão e ainda não era versão, guardado antes de voltar para outra. */
+  pendingEdits: 'projeto: edições guardadas antes de voltar de versão',
   restore: (folder: string, hash: string) => `${folder}: volta para a versão ${hash.slice(0, 7)}`,
 };
