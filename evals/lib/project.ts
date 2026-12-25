@@ -92,9 +92,9 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
  * Manda o pedido da etapa e roda a fila até esvaziar, com a volta de revisão. Execução com erro lança.
  * Devolve quantas execuções foram: acima de uma, o app devolveu algo para o agente corrigir ou revisar.
  */
-export async function runStage({ deps, pending }: ReturnType<typeof workflowDeps>, options: StageOptions, stage: AnyEvalStage, text = REQUESTS[stage]): Promise<number> {
+export async function runStage({ deps, pending }: ReturnType<typeof workflowDeps>, options: StageOptions, stage: AnyEvalStage, text = REQUESTS[stage], skill = SKILLS[stage]): Promise<number> {
   let count = 0;
-  sendMessage(deps, { projectId: PROJECT_ID, stage, text, provider: options.agent, skill: SKILLS[stage], model: options.model });
+  sendMessage(deps, { projectId: PROJECT_ID, stage, text, provider: options.agent, skill, model: options.model });
   for (let runId = pending.shift(); runId; runId = pending.shift()) {
     await runAgent(deps, runId, { checkpoint: null, save: () => undefined, signal: options.signal });
     const run = deps.chat.getRun(runId);

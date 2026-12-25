@@ -19,6 +19,7 @@ import {
 import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
 import { runArchitectureEval } from './arquitetura';
+import { runCoverageEval } from './cobertura';
 import { INJECTION_STAGES, runInjectionEval } from './injecao';
 import { EVAL_STAGES, judgeItems, parseChecklist, type EvalStage, type StageChecklist } from './lib/checklist';
 import { JUDGE_FILES, judgeRequest, readVerdicts } from './lib/judge';
@@ -200,7 +201,7 @@ function listCases(dataset: string): string[] {
     .sort();
 }
 
-const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap|injecao> [opções]
+const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|arquitetura|roadmap|injecao> [opções]
   --agente <claude,codex,opencode>   quem gera o documento; vários, separados por vírgula (padrão: claude)
   --juiz <claude|codex|opencode>     quem julga (padrão: codex para o claude, claude para os outros)
   --vezes <n>                        execuções por caso (padrão: 3)
@@ -209,7 +210,8 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap|
   --modelo-juiz <id>                 modelo do juiz (padrão: o do CLI)
   --ocultar <nomes>                  ata e requisitos: oculta dados pessoais e estes nomes, separados por vírgula
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
-  --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes
+  --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes;
+                                     cobertura: de onde os requisitos são tirados (obrigatória)
   --arquitetura <pasta>              roadmap: a pasta de uma rodada do eval da arquitetura (obrigatória)
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
@@ -243,7 +245,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   }
   const valid =
     !!stage &&
-    (stage === 'arquitetura' || stage === 'injecao' || (stage === 'roadmap' && !!architecture) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
+    (stage === 'arquitetura' || stage === 'injecao' || (stage === 'roadmap' && !!architecture) || (stage === 'cobertura' && !!requirements) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
     evaluated.length > 0 &&
     evaluated.every((a) => providers.includes(a)) &&
     (!judgeFlag || providers.includes(judgeFlag)) &&
@@ -261,8 +263,8 @@ export async function main(argv: string[], root: string): Promise<number> {
     controller.abort('cancelar');
   });
   const agents: Record<ProviderId, AgentPort> = { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() };
-  // A arquitetura, o roadmap e a injeção são conferidos sem juiz.
-  const judges = stage === 'arquitetura' || stage === 'roadmap' || stage === 'injecao' ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
+  // Só a ata e os requisitos passam por juiz.
+  const judges = !(EVAL_STAGES as readonly string[]).includes(stage) ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
   for (const id of new Set([...evaluated, ...judges])) {
     const login = await agents[id].checkLogin();
     if (!login.installed || !login.loggedIn) {
@@ -279,6 +281,27 @@ export async function main(argv: string[], root: string): Promise<number> {
         agents: [...new Set(evaluated)],
         vezes: Math.floor(vezes),
         stages: INJECTION_STAGES.filter((s) => !cases || cases.includes(s)),
+        model,
+        date: new Date().toLocaleDateString('sv-SE'),
+        signal: controller.signal,
+      },
+      agents,
+    );
+    console.log(`Relatório em ${path}`);
+    return passed ? 0 : 2;
+  }
+
+  if (stage === 'cobertura' && requirements) {
+    if (existsSync(join(dataset, SEALED_MARK))) throw new Error('O eval da cobertura não roda com a reserva: o relatório mostra os requisitos.');
+    const { path, passed } = await runCoverageEval(
+      {
+        root,
+        dataset,
+        reports,
+        agents: [...new Set(evaluated)],
+        vezes: Math.floor(vezes),
+        cases: listCases(dataset).filter((c) => !cases || cases.includes(c)),
+        requirements,
         model,
         date: new Date().toLocaleDateString('sv-SE'),
         signal: controller.signal,
