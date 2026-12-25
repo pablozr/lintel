@@ -12,7 +12,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 2. **[Onboarding](#onboarding-de-outros-devs)**: não há guia para quem chega de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
 3. **[Corrigir a transcrição](#corrigir-a-transcrição)**, pronta em 2026-12-25, e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
 4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**, prontas em 2026-12-25: usam a ligação entre fala e decisão, que é o diferencial do app.
-5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**: leva o roadmap para onde o time já trabalha.
+5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**, feito em 2026-12-25, falta testar num repositório de verdade: leva o roadmap para onde o time já trabalha.
 
 ## Instalar e distribuir
 
@@ -225,6 +225,9 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** levar o roadmap aprovado para onde o time trabalha.
 - **Pronto quando:** cada fase vira uma issue com as tasks como sub-issues e as dependências marcadas; exportar de novo atualiza em vez de duplicar; e o app mostra a lista e pede confirmação antes de criar.
 - **Caminho:** o `gh` 2.102 já aceita `--parent` e `--blocked-by` ao criar issue, então não é preciso guardar token no app. Jira e Linear ficam para quando alguém pedir.
+- **Feito em 2026-12-25, falta o teste real** ([ADR-0038](../adr/0038-exportar-fases-para-o-github-issues.md)): no roadmap aprovado, o bloco "Enviar para o GitHub Issues". Evidência:
+  - `npm run smoke -- issues`, pela tela e com um GitHub simulado: mostra a lista, só cria depois da confirmação, e a segunda exportação atualiza a única issue que mudou, sem duplicar.
+  - A leitura pelo `gh` passou em repositórios reais. **Criar e atualizar issues no GitHub de verdade ainda não foi testado**, nem trocar a fase de uma task já exportada.
 
 ### O código ainda segue as ADRs?
 
