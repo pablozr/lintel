@@ -163,18 +163,54 @@ interface NameRow {
                   {{ clock(item.start) }}
                 </button>
               </p>
-              <p class="texto">
+              <div class="texto">
                 @for (f of item.falas; track f.index) {
-                  <span
+                  @if (editing(); as e) {
+                    @if (e.index === f.index) {
+                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="closeEditor()">
+                        <textarea
+                          #correcao
+                          class="input"
+                          data-testid="line-text"
+                          aria-label="Texto da fala"
+                          rows="3"
+                          maxlength="5000"
+                          [value]="e.text"
+                          (input)="editLine({ text: $any($event.target).value })"
+                          (keydown.enter)="$event.preventDefault(); saveLine()"
+                        ></textarea>
+                        <div class="corrigir-acoes">
+                          <button type="button" class="btn btn-ghost icone" title="Ouvir a fala" aria-label="Ouvir a fala" [disabled]="!hasAudio()" (click)="playFrom(f.line)">
+                            <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>
+                          </button>
+                          <select class="input quem" data-testid="line-speaker" aria-label="Quem falou" (change)="editLine({ speaker: $any($event.target).value })">
+                            @for (s of speakerOptions(); track s.id) {
+                              <option [value]="s.id" [selected]="s.id === e.speaker">{{ s.label }}</option>
+                            }
+                          </select>
+                          @if (f.line.original; as original) {
+                            <button type="button" class="btn btn-ghost" data-testid="line-restore" [title]="'O modelo escreveu: ' + original.text" [disabled]="saving()" (click)="editLine(original); saveLine()">
+                              Voltar ao original
+                            </button>
+                          }
+                          <span class="folga"></span>
+                          <button type="button" class="btn btn-ghost" (click)="closeEditor()">Cancelar</button>
+                          <button type="submit" class="btn btn-primary" data-testid="line-save" [disabled]="saving() || !e.text.trim()">Salvar</button>
+                        </div>
+                      </form>
+                    }
+                  }
+                  <span class="trecho" [hidden]="editing()?.index === f.index"><span
                     #fala
                     class="fala"
                     data-testid="transcript-line"
                     [attr.role]="hasAudio() ? 'button' : null"
                     [attr.tabindex]="hasAudio() ? 0 : null"
                     [attr.data-index]="f.index"
-                    [attr.title]="hasAudio() ? 'Tocar de ' + clock(f.line.start) : null"
+                    [attr.title]="lineTitle(f.line)"
                     [class.atual]="f.index === current()"
                     [class.citada]="f.index === cited()"
+                    [class.corrigida]="f.line.original"
                     (click)="playFrom(f.line)"
                     (keydown.enter)="playFrom(f.line)"
                     >@if (f.index === current() && f.line.words.length) {
@@ -184,9 +220,12 @@ interface NameRow {
                     } @else {
                       {{ f.line.text }}
                     }</span
+                  ><span class="lapis"
+                    ><button class="btn btn-ghost icone" data-testid="line-edit" title="Corrigir a fala" aria-label="Corrigir a fala" (click)="openEditor(f.index)">
+                      <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg></button></span></span
                   >{{ ' ' }}
                 }
-              </p>
+              </div>
             </section>
           }
         } @empty {
@@ -231,7 +270,7 @@ interface NameRow {
           <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
         </div>
       } @else {
-        <p class="caption sem-audio">O áudio desta reunião foi apagado: a transcrição fica só para ler.</p>
+        <p class="caption sem-audio">O áudio desta reunião foi apagado: não dá mais para ouvir as falas.</p>
       }
     }
   `,
@@ -400,6 +439,62 @@ interface NameRow {
     }
     .fala.citada.atual .palavra.dita {
       color: var(--mark-ink);
+    }
+    .fala.corrigida {
+      text-decoration: underline dotted var(--text-subtle);
+      text-underline-offset: 4px;
+    }
+    .trecho[hidden] {
+      display: none;
+    }
+    /* O lápis não ocupa largura: aparecer não pode empurrar o texto que a pessoa está lendo. */
+    .lapis {
+      position: relative;
+      display: inline-block;
+      width: 0;
+      height: 0;
+    }
+    .lapis .btn {
+      position: absolute;
+      bottom: -8px;
+      left: -4px;
+      z-index: 1;
+      width: 26px;
+      height: 26px;
+      border-color: var(--hair);
+      background: var(--raised);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .trecho:hover .lapis .btn,
+    .lapis .btn:focus-visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .corrigir {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      margin: var(--space-2) 0;
+    }
+    .corrigir textarea {
+      height: auto;
+      padding: var(--space-2) var(--space-3);
+      font: 400 14px/21px var(--font-sans);
+      resize: vertical;
+    }
+    .corrigir-acoes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .quem {
+      width: auto;
+      max-width: 200px;
+    }
+    .folga {
+      flex: 1;
     }
     .nota {
       display: flex;
@@ -601,6 +696,17 @@ export class TranscriptView {
   });
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('nomeInput');
 
+  /** A fala aberta para corrigir. */
+  protected readonly editing = signal<{ index: number; text: string; speaker: TranscriptSpeaker } | null>(null);
+  protected readonly speakerOptions = computed(() => {
+    const d = this.data();
+    const original = d?.lines[this.editing()?.index ?? -1]?.original?.speaker;
+    const speakers = (d?.speakers ?? []).map(({ id, label }) => ({ id, label }));
+    // Quem só tinha a fala que foi trocada já não está na lista, e precisa dar para voltar.
+    return original && !speakers.some((s) => s.id === original) ? [...speakers, { id: original, label: 'Falante original' }] : speakers;
+  });
+  private readonly lineInput = viewChild<ElementRef<HTMLTextAreaElement>>('correcao');
+
   protected readonly playing = signal(false);
   protected readonly time = signal(0);
   private readonly audioDuration = signal(0);
@@ -647,6 +753,7 @@ export class TranscriptView {
         const meeting = list.find((m) => m.id === reading.meetingId);
         if (!meeting) throw new Error(`Reunião não encontrada: ${reading.meetingId}`);
         this.editingNames.set(false);
+        this.editing.set(null);
         this.loaded.set({ key, meeting, ...transcript });
       });
     });
@@ -781,6 +888,62 @@ export class TranscriptView {
         this.loaded.set({ ...d, ...transcript });
         this.editingNames.set(false);
         this.dismissed.set(d.key);
+      })
+      .finally(() => this.saving.set(false));
+  }
+
+  protected lineTitle(line: TranscriptLine): string | null {
+    const play = this.hasAudio() ? `Tocar de ${clock(line.start)}` : '';
+    const fixed = line.original ? `Corrigida. O modelo escreveu: ${line.original.text}` : '';
+    return [play, fixed].filter(Boolean).join('\n') || null;
+  }
+
+  protected openEditor(index: number): void {
+    const line = this.data()?.lines[index];
+    if (!line || this.saving()) return;
+    this.editing.set({ index, text: line.text, speaker: line.speaker });
+    requestAnimationFrame(() => this.lineInput()?.nativeElement.focus());
+  }
+
+  protected editLine(change: { text?: string; speaker?: TranscriptSpeaker }): void {
+    this.editing.update((e) => e && { ...e, ...change });
+  }
+
+  /** Fecha e devolve o foco à fala, para quem usa o teclado não voltar ao começo. */
+  protected closeEditor(): void {
+    const index = this.editing()?.index;
+    this.editing.set(null);
+    requestAnimationFrame(() =>
+      this.falas()
+        .find((f) => f.nativeElement.dataset['index'] === String(index))
+        ?.nativeElement.focus({ preventScroll: true }),
+    );
+  }
+
+  protected saveLine(): void {
+    const reading = this.nav.reading();
+    const d = this.data();
+    const e = this.editing();
+    if (!reading || !d || !e || this.saving() || !e.text.trim()) return;
+    const { projectId, meetingId } = reading;
+    this.saving.set(true);
+    void this.ws
+      .run(async () => {
+        const transcript = await this.api.meetings.correctLine({
+          projectId,
+          meetingId,
+          line: e.index,
+          current: d.lines[e.index]!.text,
+          text: e.text,
+          speaker: e.speaker,
+        });
+        // A pessoa pode ter aberto outra reunião enquanto gravava.
+        if (this.data()?.key === d.key) {
+          this.loaded.set({ ...d, ...transcript });
+          this.closeEditor();
+        }
+        // As etapas aprovadas a partir desta reunião ficaram desatualizadas.
+        void this.ws.refresh(projectId);
       })
       .finally(() => this.saving.set(false));
   }

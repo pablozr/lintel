@@ -7,6 +7,7 @@ import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
 import { architectureThroughUi } from './smoke-architecture';
 import { backupThroughUi } from './smoke-backup';
+import { correctionThroughUi } from './smoke-correction';
 import { redactionThroughUi } from './smoke-redaction';
 import { retentionThroughUi } from './smoke-retention';
 import { roadmapThroughUi } from './smoke-roadmap';
@@ -43,7 +44,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'corrigir' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -67,6 +68,7 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - prazo: escolhe o prazo do áudio, vê o que venceu, apaga pela tela e abre a transcrição que ficou.
  * - dados: liga a ocultação de dados pessoais pela tela, reabre e desliga; com LINTEL_SMOKE_PROVIDER, pergunta os
  *   dados ao agente e confere que ele só recebeu marcadores (gasta assinatura).
+ * - corrigir: conserta uma fala e troca o falante pela tela, vê a ata aprovada ficar desatualizada e volta ao original.
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
  *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
@@ -157,6 +159,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const ask = (text: string) =>
           js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill: 'eco', text, timeout: 240_000 })})`);
         await redactionThroughUi(win, js, waitForInRenderer, project.dir, provider ? ask : null, report, checks);
+      } else if (step === 'corrigir') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await correctionThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'copia') {
         await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
