@@ -9,8 +9,8 @@ import { commitMessage, PROJECT_FOLDERS, toAudioDays, toHiddenNames, type Projec
 import type { ProjectStore } from '../ports';
 
 const META_FILE = 'projeto.yaml';
-/** Dados que também contam a mudança entre versões: sem eles, o debate do diagrama não teria diff (fase 5). */
-const DATA_FILES = ['diagrama.mmd', 'decisoes.yaml'];
+/** Dados que também contam a mudança entre versões: sem eles, uma versão que só mexe neles pareceria vazia. */
+const DATA_FILES = ['diagrama.mmd', 'decisoes.yaml', 'requisitos.yaml', 'roadmap.yaml', 'adrs.yaml'];
 /** Um `.md` maior que isso não é documento de etapa: fica fora do painel. */
 const MAX_DOCUMENT_BYTES = 1024 * 1024;
 

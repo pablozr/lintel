@@ -304,6 +304,10 @@ describe('diff entre versões', () => {
       { kind: 'saiu', text: 'RF-01' },
       { kind: 'entrou', text: 'RF-01 com boleto' },
     ]);
+    // Uma versão que só mexe nos dados também tem o que mostrar.
+    await save({ 'requisitos/requisitos.yaml': 'a: 2\n' });
+    const [data] = await listStageHistory(deps, 'p1', 'requisitos');
+    expect((await diffStageVersion(deps, 'p1', 'requisitos', data!.hash)).map((f) => [f.path, f.change])).toEqual([['requisitos.yaml', 'mudou']]);
     // A primeira versão da etapa entra inteira.
     const created = await diffStageVersion(deps, 'p1', 'requisitos', first!.hash);
     expect(created.map((f) => f.path)).toContain('requisitos.md');
