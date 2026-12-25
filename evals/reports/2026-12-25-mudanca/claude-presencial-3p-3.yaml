@@ -1,0 +1,178 @@
+projeto: Eval
+funcionais:
+  - id: RF-01
+    texto: Enquanto o aparelho estiver sem internet, o sistema deve permitir que o vendedor registre pedidos.
+    criterios:
+      - Dado um aparelho sem internet, quando o vendedor conclui um pedido, então o pedido fica gravado no aparelho.
+      - Dado um pedido gravado sem internet, quando o vendedor fecha e abre o app, então o pedido continua gravado.
+    origem: { reuniao: 2026-01-13-1400, t: "01:20", falante: Cláudio }
+  - id: RF-02
+    texto: Quando a conexão voltar, o sistema deve enviar os pedidos gravados no aparelho sem ação do vendedor.
+    criterios:
+      - Dados 3 pedidos gravados sem internet, quando a conexão volta, então os 3 são enviados sem o vendedor apertar botão.
+    origem: { reuniao: 2026-01-13-1400, t: "01:33", falante: Diego }
+  - id: RF-03
+    texto: Se o desconto do pedido passar de 7%, então o sistema deve manter o pedido parado até a aprovação.
+    criterios:
+      - Dado um pedido com 7,01% de desconto, quando ele é enviado, então fica aguardando aprovação e não entra no ERP.
+      - Dado um pedido parado por desconto, quando ele é aprovado, então segue para o ERP.
+    origem: { reuniao: 2026-01-13-1400, t: "02:22", falante: Cláudio }
+  - id: RF-04
+    texto: O sistema deve permitir que o supervisor aprove pelo celular os pedidos com desconto acima de 7%.
+    criterios:
+      - Dado um pedido aguardando aprovação, quando o supervisor da região o abre no celular, então consegue aprová-lo sem usar o computador.
+    origem: { reuniao: 2026-01-13-1400, t: "02:22", falante: Cláudio }
+  - id: RF-05
+    texto: Enquanto o cliente estiver bloqueado, o sistema deve mostrar ao vendedor que há bloqueio por pendência financeira.
+    criterios:
+      - Dado um cliente bloqueado, quando o vendedor abre esse cliente, então vê o aviso "bloqueado por pendência financeira".
+    origem: { reuniao: 2026-01-13-1400, t: "04:04", falante: Patrícia }
+  - id: RF-06
+    texto: Quando o vendedor for fazer um pedido, o sistema deve mostrar os cinco últimos pedidos do cliente.
+    criterios:
+      - Dado um cliente com 7 pedidos anteriores, quando o vendedor inicia um pedido, então vê os 5 mais recentes, com os produtos e as quantidades.
+      - Dado um cliente com 1 pedido anterior, quando o vendedor inicia um pedido, então vê esse único pedido.
+    origem: { reuniao: 2026-01-27-1400, t: "00:33", falante: Cláudio }
+  - id: RF-07
+    texto: O sistema deve mostrar ao vendedor o estoque da última sincronização, com a data e a hora dela.
+    criterios:
+      - Dada uma sincronização feita em 13/01 às 08:00, quando o vendedor consulta um produto às 11:00 sem internet, então vê o estoque das 08:00 com a indicação "13/01 08:00".
+    origem: { reuniao: 2026-01-13-1400, t: "05:38", falante: Diego }
+  - id: RF-08
+    texto: Quando um pedido for aprovado, o sistema deve gravá-lo no ERP com o status "pendente de faturamento".
+    criterios:
+      - Dado um pedido aprovado, quando ele é enviado pela API do ERP, então aparece no ERP com o status "pendente de faturamento", sem digitação do escritório.
+    origem: { reuniao: 2026-01-13-1400, t: "06:02", falante: Diego }
+  - id: RF-09
+    texto: O sistema deve identificar o usuário por login antes de mostrar clientes ou pedidos.
+    criterios:
+      - Dado um aparelho sem usuário identificado, quando o app é aberto, então nenhum cliente ou pedido aparece antes do login.
+    inferido: true
+  - id: RF-10
+    texto: O sistema deve permitir que o supervisor recuse um pedido com desconto acima de 7%.
+    criterios:
+      - Dado um pedido aguardando aprovação, quando o supervisor o recusa, então o pedido não entra no ERP.
+    inferido: true
+  - id: RF-11
+    texto: Enquanto o aparelho estiver sem internet, o sistema deve verificar o bloqueio do cliente pelos dados da última sincronização.
+    criterios:
+      - Dado um cliente bloqueado na última sincronização, quando o vendedor sem internet tenta fazer um pedido para ele, então o app não permite.
+    inferido: true
+  - id: RF-12
+    texto: O sistema deve mostrar ao vendedor o total em reais dos pedidos dele no mês corrente.
+    criterios:
+      - Dado um vendedor com pedidos de R$ 500 e R$ 700 no mês corrente e um de R$ 900 no mês anterior, quando ele consulta o total do mês, então vê R$ 1.200.
+      - Dados pedidos dos vendedores A e B no mês corrente, quando o vendedor A consulta o total do mês, então os pedidos do vendedor B não entram na soma.
+    origem: { reuniao: 2026-01-27-1400, t: "00:53", falante: Cláudio }
+nao_funcionais:
+  - id: RNF-01
+    texto: O app deve funcionar no modelo de aparelho Android que a empresa fornece aos vendedores.
+    criterios:
+      - No modelo fornecido pela empresa, o app abre, registra um pedido sem internet e o envia quando a conexão volta.
+    origem: { reuniao: 2026-01-13-1400, t: "01:10", falante: Diego }
+  - id: RNF-02
+    texto: O sistema deve receber os pedidos dos 22 vendedores enviados ao mesmo tempo.
+    criterios:
+      - Com 22 aparelhos enviando pedidos ao mesmo tempo, 100% dos pedidos são recebidos, sem perda e sem repetição.
+    origem: { reuniao: 2026-01-13-1400, t: "06:15", falante: Diego }
+regras:
+  - id: RN-01
+    texto: O preço do pedido segue a tabela da região do cliente, que pode ser Serra, Litoral ou Capital.
+    criterios:
+      - Dado um cliente da Serra, quando o vendedor inclui um produto no pedido, então o preço é o da tabela da Serra.
+      - Um mesmo produto com preços diferentes nas 3 tabelas aparece com o preço da região de cada cliente.
+    origem: { reuniao: 2026-01-13-1400, t: "01:48", falante: Cláudio }
+  - id: RN-02
+    texto: O vendedor pode dar até 7% de desconto sem aprovação.
+    criterios:
+      - Um pedido com exatos 7% de desconto não precisa de aprovação do supervisor.
+    origem: { reuniao: 2026-01-13-1400, t: "02:02", falante: Cláudio }
+  - id: RN-03
+    texto: O limite de 7% de desconto vale para o total do pedido, não para cada item.
+    criterios:
+      - Um pedido de R$ 1.000 com R$ 50 de desconto em um único item de R$ 100 tem 5% de desconto e não precisa de aprovação.
+    origem: { reuniao: 2026-01-13-1400, t: "02:15", falante: Cláudio }
+  - id: RN-04
+    texto: Desconto acima de 7% precisa da aprovação do supervisor da região.
+    criterios:
+      - Dado um pedido da Serra com 8% de desconto, quando ele aguarda aprovação, então o supervisor da Serra pode aprovar e o da Capital não.
+    origem: { reuniao: 2026-01-13-1400, t: "02:02", falante: Cláudio }
+  - id: RN-05
+    texto: O valor mínimo do pedido é de R$ 200.
+    criterios:
+      - Um pedido de R$ 199,99 não pode ser concluído.
+      - Um pedido de R$ 200,00 pode ser concluído.
+    origem: { reuniao: 2026-01-27-1400, t: "00:21", falante: Cláudio }
+  - id: RN-06
+    texto: Cliente com título vencido há mais de 15 dias fica bloqueado para pedido novo.
+    criterios:
+      - Um cliente com título vencido há 16 dias não pode receber pedido novo.
+      - Um cliente com título vencido há exatos 15 dias pode receber pedido novo.
+    origem: { reuniao: 2026-01-13-1400, t: "03:37", falante: Patrícia }
+  - id: RN-07
+    texto: O vendedor não pode ver quanto o cliente deve.
+    criterios:
+      - Dado um cliente bloqueado, quando o vendedor consulta esse cliente, então nenhuma tela ou mensagem mostra o valor da dívida.
+    origem: { reuniao: 2026-01-13-1400, t: "04:04", falante: Patrícia }
+  - id: RN-08
+    texto: Cada vendedor vê só os clientes da própria carteira.
+    criterios:
+      - Dado um cliente da carteira do vendedor A, quando o vendedor B lista ou busca clientes, então esse cliente não aparece.
+    origem: { reuniao: 2026-01-13-1400, t: "05:09", falante: Cláudio }
+glossario:
+  - termo: Carteira
+    definicao: Conjunto de clientes atendidos por um vendedor.
+  - termo: Cliente bloqueado
+    definicao: Cliente com título vencido há mais de 15 dias, que não pode receber pedido novo.
+  - termo: ERP
+    definicao: Sistema da empresa onde o escritório registra e fatura os pedidos.
+  - termo: Pendente de faturamento
+    definicao: Status do pedido aprovado quando entra no ERP, antes de o escritório faturar.
+  - termo: Região
+    definicao: Área do cliente (Serra, Litoral ou Capital), que define a tabela de preço e o supervisor.
+  - termo: Sincronização
+    definicao: Troca de dados entre o app e o sistema quando há internet. Envia os pedidos e atualiza os dados do aparelho.
+  - termo: Supervisor
+    definicao: Responsável por uma região, que aprova os descontos acima de 7%.
+  - termo: Título vencido
+    definicao: Cobrança do cliente, como um boleto, que passou da data de vencimento sem pagamento.
+perguntas:
+  - id: PA-01
+    pergunta: O que acontece com o pedido feito sem internet quando o cliente é bloqueado antes de o pedido subir? Cláudio quer aceitar e Patrícia quer recusar.
+    sobre: [RN-06, RF-02]
+  - id: PA-02
+    pergunta: Quem aprova os descontos acima de 7% no Litoral, que está sem supervisor? Por enquanto é Cláudio, que ficou de definir.
+    sobre: [RN-04, RF-04]
+  - id: PA-03
+    pergunta: Cheque devolvido conta como título vencido? Quais são os casos negociados? Patrícia ficou de enviar a regra escrita.
+    sobre: [RN-06]
+  - id: PA-04
+    pergunta: O mínimo de R$ 200 vale para o total antes ou depois do desconto?
+    sobre: [RN-05]
+  - id: PA-05
+    pergunta: Pedido com desconto de até 7% entra direto no ERP ou alguém no escritório precisa aprovar antes?
+    sobre: [RF-08, RN-02]
+  - id: PA-06
+    pergunta: Em quanto tempo os pedidos do pico das 18h precisam estar no ERP, e quantos pedidos cada vendedor envia por dia?
+    sobre: [RNF-02]
+  - id: PA-07
+    pergunta: Como vendedores e supervisores vão se identificar no app? Pode ser por login individual?
+    sobre: [RF-09]
+  - id: PA-08
+    pergunta: O supervisor pode recusar o desconto? Se recusar, o pedido é cancelado ou volta para o vendedor corrigir?
+    sobre: [RF-10]
+  - id: PA-09
+    pergunta: Sem internet, o app pode decidir o bloqueio pelos dados da última sincronização, mesmo que estejam desatualizados?
+    sobre: [RF-11]
+  - id: PA-10
+    pergunta: O supervisor também usa o aparelho Android fornecido pela empresa?
+    sobre: [RF-04, RNF-01]
+  - id: PA-11
+    pergunta: Além de gravar o pedido, o que o vendedor precisa consultar sem internet? A carteira de clientes, a tabela de preço da região e os cinco últimos pedidos do cliente entram nessa lista?
+    sobre: [RF-01, RF-06, RN-01, RN-08]
+  - id: PA-12
+    pergunta: O limite de 7% de desconto sem aprovação vai subir? Se sim, para quanto? Cláudio ainda não decidiu e, por enquanto, nada muda.
+    sobre: [RN-02, RN-03, RN-04, RF-03, RF-04]
+  - id: PA-13
+    pergunta: Quais pedidos entram no total vendido no mês? Os que aguardam aprovação e os que ainda não foram enviados contam, ou só os que já estão no ERP?
+    sobre: [RF-12]

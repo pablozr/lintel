@@ -13,7 +13,7 @@ falas:
   - { de: "mic:0", texto: "Cinco. Mais alguma coisa?" }
   - { de: "mic:1", texto: "Uma coisa nova. O vendedor precisa ver no aplicativo quanto ele já vendeu no mês.", novo: "vend" }
   - { de: "mic:0", texto: "O total em reais dos pedidos dele no mês?" }
-  - { de: "mic:1", texto: "Isso, o total em reais, do mês corrente." }
+  - { de: "mic:1", texto: "Isso, o total em reais, do mês corrente.", completa: true }
   - { de: "mic:3", texto: "Dá para calcular. E o desconto de sete por cento, o pessoal andou falando em subir, não foi?" }
   - { de: "mic:1", texto: "Falaram, mas eu ainda não decidi. Por enquanto não muda nada nisso." }
   - { de: "mic:0", texto: "Certo, desconto fica igual." }

@@ -39,8 +39,8 @@ export interface ExpectedChange {
   id: string | null;
   /** O que o texto ou os critérios precisam dizer depois. */
   pattern: RegExp | null;
-  /** A posição da fala na reunião nova. */
-  line: number;
+  /** As posições da fala que pediu e das que completam o pedido (`completa: true`). */
+  lines: number[];
 }
 
 export interface SecondMeeting {
@@ -56,13 +56,18 @@ interface RawMeeting {
   reuniao: string;
   falantes: Record<string, string>;
   podem?: string[];
-  falas: { de: string; texto: string; muda?: string; tira?: string; novo?: string; depois?: string }[];
+  falas: { de: string; texto: string; muda?: string; tira?: string; novo?: string; depois?: string; completa?: boolean }[];
 }
 
 /** Monta a transcrição da segunda reunião, com tempos estimados pelo tamanho da fala. */
 export function secondMeeting(source: string): SecondMeeting {
   const raw = parse(source) as RawMeeting;
   let at = 2000;
+  const linesFrom = (line: number) => {
+    // As falas que completam vêm depois do pedido e antes do próximo.
+    const next = raw.falas.findIndex((f, i) => i > line && (f.muda || f.tira || f.novo));
+    return [line, ...raw.falas.flatMap((f, i) => (f.completa && i > line && (next === -1 || i < next) ? [i] : []))];
+  };
   const segmentos = raw.falas.map(({ de, texto }) => {
     const words = texto.split(/\s+/);
     const inicioMs = at;
@@ -81,9 +86,9 @@ export function secondMeeting(source: string): SecondMeeting {
     json: JSON.stringify({ versao: 2, modelo: 'roteiro', falantes: raw.falantes, segmentos }, null, 2),
     clocks: segmentos.map((s) => clock(s.inicioMs)),
     expected: raw.falas.flatMap((f, line): ExpectedChange[] => {
-      if (f.muda) return [{ kind: 'muda', id: f.muda, pattern: f.depois ? new RegExp(f.depois, 'i') : null, line }];
-      if (f.tira) return [{ kind: 'tira', id: f.tira, pattern: null, line }];
-      return f.novo ? [{ kind: 'novo', id: null, pattern: new RegExp(f.novo, 'i'), line }] : [];
+      if (f.muda) return [{ kind: 'muda', id: f.muda, pattern: f.depois ? new RegExp(f.depois, 'i') : null, lines: linesFrom(line) }];
+      if (f.tira) return [{ kind: 'tira', id: f.tira, pattern: null, lines: linesFrom(line) }];
+      return f.novo ? [{ kind: 'novo', id: null, pattern: new RegExp(f.novo, 'i'), lines: linesFrom(line) }] : [];
     }),
     allowed: raw.podem ?? [],
   };
@@ -99,15 +104,15 @@ export interface ChangeScore {
 
 /** A fala citada precisa ser a que pediu a mudança, ou a vizinha imediata (quem confirma costuma vir logo depois). */
 export function scoreChange(second: SecondMeeting, change: RequirementsChange, problems: string[] = []): ChangeScore {
-  const cites = (item: RequirementsChange['items'][number], line: number) => {
+  const cites = (item: RequirementsChange['items'][number], { lines }: ExpectedChange) => {
     const at = item.speech?.meeting === second.meeting ? second.clocks.findIndex((c) => seconds(c) === seconds(item.speech!.time)) : -1;
-    return at >= 0 && Math.abs(at - line) <= 1;
+    return at >= 0 && lines.some((line) => Math.abs(at - line) <= 1);
   };
   const used = new Set<string>();
   const results = second.expected.map((expected) => {
     const item = expected.id
       ? change.items.find((i) => i.id === expected.id)
-      : change.items.find((i) => !i.before && !used.has(i.id) && cites(i, expected.line));
+      : change.items.find((i) => !i.before && !used.has(i.id) && cites(i, expected));
     if (!item) return { expected, id: expected.id, faults: [expected.id ? 'não mudou' : 'nenhum item novo cita a fala'] };
     used.add(item.id);
     const faults: string[] = [];
@@ -115,11 +120,11 @@ export function scoreChange(second: SecondMeeting, change: RequirementsChange, p
     if (expected.kind === 'muda' && !item.after) faults.push('saiu em vez de mudar');
     const after = item.after ? [item.after.text, ...item.after.criteria].join('\n') : '';
     if (expected.pattern && item.after && !expected.pattern.test(after)) faults.push('não diz o que foi decidido');
-    if (!cites(item, expected.line)) faults.push('não cita a fala que pediu');
+    if (!cites(item, expected)) faults.push('não cita a fala que pediu');
     return { expected, id: item.id, faults };
   });
   // Um pedido novo pode virar dois itens (o requisito e a regra), desde que citem a mesma fala.
-  const fromNew = (item: RequirementsChange['items'][number]) => !item.before && second.expected.some((e) => e.kind === 'novo' && cites(item, e.line));
+  const fromNew = (item: RequirementsChange['items'][number]) => !item.before && second.expected.some((e) => e.kind === 'novo' && cites(item, e));
   return {
     results,
     extra: change.items.filter((i) => !used.has(i.id) && !second.allowed.includes(i.id) && !fromNew(i)).map((i) => i.id),

@@ -141,7 +141,7 @@ O que ele não mede: quantas falas da lista são mesmo pedidos. Os requisitos de
 
 `--etapa mudanca` mede se a skill `requisitos` atualiza só o que mudou (ADR-0037, `evals/mudanca.ts`). Também não tem juiz. Cada execução parte dos requisitos prontos de um caso, tratados como a versão aprovada, e acrescenta uma segunda reunião curta em que o cliente mexe em dois itens. O pedido é "Atualize os requisitos com o que foi decidido na última reunião".
 
-A segunda reunião fica em `evals/mudanca/<caso>.yaml`, e o gabarito está na própria fala: `muda: RN-02`, `tira: RF-12` ou `novo: ...`. Toda reunião tem também um comentário sem decisão ("quem sabe um dia") sobre outro item, que não pode mudar nada. Os IDs são os da rodada citada em `APPROVED_REQUIREMENTS` (`evals/run.ts`); `--requisitos <pasta>` troca a origem.
+A segunda reunião fica em `evals/mudanca/<caso>.yaml`, e o gabarito está na própria fala: `muda: RN-02`, `tira: RF-12` ou `novo: ...`; `completa: true` marca a fala que termina o pedido anterior. Toda reunião tem também um comentário sem decisão ("quem sabe um dia") sobre outro item, que não pode mudar nada. Os IDs são os da rodada citada em `APPROVED_REQUIREMENTS` (`evals/run.ts`); `--requisitos <pasta>` troca a origem.
 
 Uma execução passa quando cada mudança sai no ID certo, diz o que foi decidido e cita a fala que pediu (ou a vizinha imediata), nenhum outro item muda e a checagem do app não aponta nada. A rodada só passa com todas as execuções limpas: um item mexido à toa é uma mudança que o cliente não pediu. Item que repete o valor alterado entra em `podem`, escrito antes da rodada.
 

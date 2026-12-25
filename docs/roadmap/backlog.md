@@ -11,7 +11,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 1. **Segurança, pronta em 2026-12-25**: **[transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** depois **[cópia e restauração](#cópia-e-restauração)**, **[prazo de guarda](#prazo-de-guarda-do-áudio)** e **[dados pessoais](#ocultar-dados-pessoais-antes-de-enviar)**.
 2. **[Onboarding](#onboarding-de-outros-devs)**: não há guia para quem chega de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
 3. **[Corrigir a transcrição](#corrigir-a-transcrição)**, pronta em 2026-12-25, e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
-4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**: usam a ligação entre fala e decisão, que é o diferencial do app.
+4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**, prontas em 2026-12-25: usam a ligação entre fala e decisão, que é o diferencial do app.
 5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**: leva o roadmap para onde o time já trabalha.
 
 ## Instalar e distribuir
@@ -179,6 +179,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** depois da aprovação, uma nova reunião gerar uma proposta do que entra, muda e sai, em vez de um documento novo inteiro. Quem aprova lê só a mudança.
 - **Pronto quando:** uma segunda reunião que altera dois requisitos gera um PDF só com os dois, antes e depois, cada um com a fala de origem; ao aprovar, a versão vigente é atualizada e os outros IDs não mudam.
+- **Pronto em 2026-12-25** ([ADR-0037](../adr/0037-mudanca-de-requisito-como-delta.md)): no documento de requisitos, o bloco "Mudança para aprovar". Evidência:
+  - `npm run smoke -- mudanca`: mostra os dois itens com antes, depois e fala, gera o PDF só com eles, tira um da mudança, aprova o pacote e vê a versão vigente atualizada.
+  - `npm run eval -- --etapa mudanca --agente claude --vezes 3`: em 12 de 12 execuções, mudou só o que a segunda reunião pediu, no ID certo e com a fala certa ([relatório](../../evals/reports/2026-12-25-mudanca.md)). Os comentários sem decisão não alteraram nenhum item.
+  - O gabarito foi corrigido uma vez, depois da rodada piloto: o pedido novo de `presencial-3p` ocupa duas falas, e só a primeira estava marcada.
+  - Limite conhecido: item que muda só por repetir o valor alterado (o RF-14 de `online-3p`) sai no PDF com "nenhuma fala nova explica esta mudança".
+  - Não medido: segunda reunião longa ou com erro do Whisper (as do eval são de roteiro, com 16 a 18 falas), outro agente além do Claude, e um cliente de verdade lendo o PDF.
 - **Base:** é como o [OpenSpec](https://github.com/Fission-AI/OpenSpec/blob/main/docs/getting-started.md) trabalha (ADDED, MODIFIED, REMOVED).
 - **Toca:** ADR-0005, ADR-0011 e ADR-0016.
 

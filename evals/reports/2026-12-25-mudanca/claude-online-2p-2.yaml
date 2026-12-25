@@ -1,0 +1,239 @@
+projeto: Agendamento da Clínica Movimento
+funcionais:
+  - id: RF-01
+    texto: Quando o paciente abrir o link de agendamento, o sistema deve mostrar a tela de marcação no navegador do celular, sem pedir a instalação de aplicativo.
+    criterios:
+      - Dado um celular sem nenhum aplicativo da clínica, quando o paciente abre o link, então a tela de marcação aparece no navegador.
+    origem: { reuniao: 2026-01-12-1000, t: "01:43", falante: Marina }
+  - id: RF-02
+    texto: Quando a recepção registrar a avaliação, o sistema deve gravar o fisioterapeuta que ela definiu para o paciente.
+    criterios:
+      - Dado um paciente em avaliação, quando a recepção escolhe Bruno e salva, então Bruno aparece como o fisioterapeuta desse paciente.
+    origem: { reuniao: 2026-01-12-1000, t: "02:52", falante: Marina }
+  - id: RF-03
+    texto: Quando o paciente for marcar uma sessão pelo link, o sistema deve mostrar só os horários livres do fisioterapeuta definido para ele.
+    criterios:
+      - Dado um paciente de Bruno, quando ele abre a marcação, então vê só horários livres de Bruno e nenhum horário de Carla.
+      - Dado um paciente com fisioterapeuta definido, quando ele usa o link, então não existe opção de trocar de fisioterapeuta.
+    origem: { reuniao: 2026-01-12-1000, t: "02:52", falante: Marina }
+  - id: RF-04
+    texto: Quando o paciente escolher um horário livre, o sistema deve marcar a sessão nesse horário.
+    criterios:
+      - Dado um horário livre, quando o paciente o escolhe, então a sessão aparece na agenda do fisioterapeuta e o horário deixa de ser oferecido a outros pacientes.
+      - Dados dois pacientes que escolhem o mesmo horário ao mesmo tempo, quando os dois confirmam, então só um fica com a sessão e o outro é avisado de que o horário foi ocupado.
+    origem: { reuniao: 2026-01-12-1000, t: "02:52", falante: Marina }
+  - id: RF-05
+    texto: Quando o paciente pedir o cancelamento de uma sessão pelo link, o sistema deve cancelar a sessão.
+    criterios:
+      - Dada uma sessão marcada, quando o paciente a cancela pelo link, então ela aparece como cancelada na agenda.
+    origem: { reuniao: 2026-01-12-1000, t: "03:56", falante: Marina }
+  - id: RF-06
+    texto: Quando uma sessão for cancelada, o sistema deve liberar o horário para outros pacientes, sem ação da recepção.
+    criterios:
+      - Dada uma sessão marcada às 09:00, quando o paciente a cancela, então 09:00 volta a aparecer como livre para outro paciente do mesmo fisioterapeuta.
+    origem: { reuniao: 2026-01-12-1000, t: "03:56", falante: Marina }
+  - id: RF-07
+    texto: Quando chegar o dia anterior a uma sessão marcada, o sistema deve enviar um lembrete ao paciente pelo WhatsApp, sem ação da recepção.
+    criterios:
+      - Dada uma sessão marcada para quinta-feira, quando chega a quarta-feira, então o paciente recebe um lembrete no WhatsApp com a data e o horário da sessão.
+    origem: { reuniao: 2026-01-12-1000, t: "04:32", falante: Marina }
+  - id: RF-08
+    texto: Quando o paciente responder ao lembrete que confirma, o sistema deve registrar a sessão como confirmada.
+    criterios:
+      - Dado um lembrete recebido, quando o paciente responde "confirmo" no WhatsApp, então a sessão aparece como confirmada na agenda.
+    origem: { reuniao: 2026-01-12-1000, t: "04:32", falante: Marina }
+  - id: RF-09
+    texto: Quando o paciente responder ao lembrete que cancela, o sistema deve cancelar a sessão.
+    criterios:
+      - Dado um lembrete recebido, quando o paciente responde "cancelo" no WhatsApp, então a sessão aparece como cancelada e o horário volta a ficar livre.
+    origem: { reuniao: 2026-01-12-1000, t: "04:32", falante: Marina }
+  - id: RF-10
+    texto: O sistema deve permitir que a recepção digite a guia do convênio com o número de sessões autorizadas.
+    criterios:
+      - Dado um paciente de convênio, quando a recepção digita uma guia de 10 sessões e salva, então o paciente fica com 10 sessões autorizadas.
+    origem: { reuniao: 2026-01-12-1000, t: "05:09", falante: Marina }
+  - id: RF-11
+    texto: O sistema deve mostrar o saldo de sessões autorizadas de cada paciente de convênio.
+    criterios:
+      - Dada uma guia de 10 sessões com 4 já usadas, quando a tela que mostra o saldo desse paciente é aberta, então aparecem 6 sessões restantes.
+    origem: { reuniao: 2026-01-12-1000, t: "04:48", falante: Marina }
+  - id: RF-13
+    texto: O sistema deve mostrar à recepção a agenda dos quatro fisioterapeutas no mesmo dia, em uma única tela.
+    criterios:
+      - Dado um dia escolhido, quando a recepção abre a agenda, então vê os horários dos quatro fisioterapeutas sem trocar de tela.
+    origem: { reuniao: 2026-01-12-1000, t: "06:03", falante: Marina }
+  - id: RF-14
+    texto: Quando o paciente abrir o link, o sistema deve identificar quem ele é antes de mostrar ou alterar as sessões dele.
+    criterios:
+      - Dada uma pessoa não identificada, quando ela abre o link, então não vê nem altera sessão de nenhum paciente.
+    inferido: true
+  - id: RF-15
+    texto: O sistema deve permitir que a recepção marque horários na agenda de qualquer fisioterapeuta.
+    criterios:
+      - Dado um paciente que ligou para a clínica, quando a recepção marca um horário livre para ele, então o horário aparece ocupado na agenda e deixa de ser oferecido no link.
+    inferido: true
+  - id: RF-16
+    texto: O sistema deve permitir que a recepção registre que o paciente não compareceu à sessão.
+    criterios:
+      - Dada uma sessão cujo horário já passou, quando a recepção registra que o paciente não veio, então o total de faltas dele aumenta em 1.
+    inferido: true
+nao_funcionais:
+  - id: RNF-01
+    texto: As telas do link devem funcionar no celular.
+    criterios:
+      - No navegador de um celular, o paciente marca e cancela uma sessão do começo ao fim, sem precisar de computador.
+    origem: { reuniao: 2026-01-12-1000, t: "01:48", falante: Marina }
+  - id: RNF-02
+    texto: As telas do link devem usar letra grande.
+    criterios:
+      - Nenhum texto das telas do link é menor que o tamanho mínimo aprovado pela clínica na PA-14.
+    origem: { reuniao: 2026-01-12-1000, t: "01:48", falante: Marina }
+  - id: RNF-03
+    texto: As telas do link devem caber em celular com tela de 360 px de largura.
+    criterios:
+      - Em uma tela de 360 px de largura, o paciente marca e cancela uma sessão sem rolar para os lados e sem dar zoom.
+    inferido: true
+  - id: RNF-04
+    texto: O texto das telas do link deve ter no mínimo 18 px.
+    criterios:
+      - Nenhum texto das telas do link tem menos de 18 px.
+    inferido: true
+regras:
+  - id: RN-01
+    texto: A avaliação é marcada só pela recepção, e o paciente só marca sessões pelo link depois dela.
+    criterios:
+      - Dado um paciente sem avaliação registrada, quando ele tenta marcar uma sessão pelo link, então o sistema recusa e orienta a procurar a recepção.
+      - O link não oferece a opção de marcar avaliação.
+    origem: { reuniao: 2026-01-12-1000, t: "02:16", falante: Marina }
+  - id: RN-02
+    texto: Cada paciente pode ter no máximo duas sessões por dia.
+    criterios:
+      - Dado um paciente com uma sessão marcada na terça-feira às 09:00, quando ele marca outra na mesma terça-feira às 15:00, então o sistema aceita.
+      - Dado um paciente com duas sessões marcadas na terça-feira, quando ele tenta marcar a terceira na mesma terça-feira, então o sistema recusa.
+    origem: { reuniao: 2026-01-26-1000, t: "00:22", falante: Marina }
+  - id: RN-03
+    texto: Cancelamento com menos de 24 horas de antecedência conta como falta.
+    criterios:
+      - Um cancelamento feito 23 h 59 min antes da sessão é registrado como falta.
+      - Um cancelamento feito 24 horas ou mais antes da sessão não é registrado como falta.
+    origem: { reuniao: 2026-01-12-1000, t: "03:23", falante: Marina }
+  - id: RN-04
+    texto: Não comparecer à sessão conta como falta.
+    criterios:
+      - Dada uma sessão marcada e não cancelada, quando o paciente não vem, então ela é registrada como falta.
+    origem: { reuniao: 2026-01-12-1000, t: "03:23", falante: Marina }
+  - id: RN-05
+    texto: O paciente que atingir o limite de faltas só pode marcar sessão pela recepção.
+    criterios:
+      - Dado um paciente que atingiu o limite de faltas definido pela clínica, quando ele tenta marcar pelo link, então o sistema recusa e orienta a procurar a recepção.
+      - Dado um paciente com uma falta a menos que o limite, quando ele marca pelo link, então o sistema aceita.
+    origem: { reuniao: 2026-01-12-1000, t: "04:08", falante: Marina }
+  - id: RN-06
+    texto: O paciente de convênio só pode marcar sessão se ainda tiver sessão autorizada na guia.
+    criterios:
+      - Dada uma guia de 10 sessões com 10 já usadas, quando o paciente tenta marcar outra pelo convênio, então o sistema recusa.
+      - Dada uma guia de 10 sessões com nenhuma usada ou marcada, quando o paciente marca a primeira, então o sistema aceita.
+    origem: { reuniao: 2026-01-12-1000, t: "04:48", falante: Marina }
+  - id: RN-07
+    texto: As sessões acontecem no horário da clínica, de segunda a sexta das 7h às 19h e sábado das 8h ao meio-dia.
+    criterios:
+      - O link não oferece horário no domingo, nem sessão que comece antes da abertura ou termine depois do fechamento.
+    origem: { reuniao: 2026-01-12-1000, t: "00:48", falante: Marina }
+  - id: RN-08
+    texto: Cada sessão dura 50 minutos e é seguida de 10 minutos para arrumar a sala.
+    criterios:
+      - Dada uma sessão marcada às 09:00, o próximo horário do mesmo fisioterapeuta começa às 10:00.
+    origem: { reuniao: 2026-01-12-1000, t: "00:59", falante: Marina }
+  - id: RN-09
+    texto: A cobrança da falta é resolvida pela recepção, fora do sistema.
+    criterios:
+      - Quando uma falta é registrada, o sistema não gera cobrança.
+    origem: { reuniao: 2026-01-12-1000, t: "03:41", falante: Marina }
+  - id: RN-10
+    texto: O pagamento é feito na recepção, no cartão ou no Pix, fora do sistema.
+    criterios:
+      - Nenhuma tela do link pede pagamento ou dados de cartão.
+    origem: { reuniao: 2026-01-12-1000, t: "06:19", falante: Marina }
+  - id: RN-11
+    texto: O sistema não se integra aos sistemas dos convênios.
+    criterios:
+      - A guia é registrada e o saldo é calculado sem nenhuma conexão com sistema de convênio.
+    origem: { reuniao: 2026-01-12-1000, t: "05:09", falante: Marina }
+  - id: RN-12
+    texto: O prontuário do paciente fica no outro sistema que a clínica já usa.
+    criterios:
+      - Nenhuma tela do sistema tem campo de prontuário.
+    origem: { reuniao: 2026-01-12-1000, t: "06:31", falante: Marina }
+glossario:
+  - termo: Avaliação
+    definicao: Primeira consulta do paciente, marcada pela recepção, em que a clínica vê o caso e a recepção define o fisioterapeuta.
+  - termo: Sessão
+    definicao: Atendimento de fisioterapia de 50 minutos, marcado depois da avaliação.
+  - termo: Falta
+    definicao: Sessão a que o paciente não veio ou que ele cancelou com menos de 24 horas de antecedência.
+  - termo: Guia
+    definicao: Documento do convênio que informa quantas sessões o paciente está autorizado a fazer.
+  - termo: Sessão autorizada
+    definicao: Sessão que o convênio liberou na guia do paciente.
+  - termo: Particular
+    definicao: Atendimento pago pelo próprio paciente, sem convênio.
+  - termo: Recepção
+    definicao: Quem atende os pacientes e cuida das agendas na clínica. Hoje é a Joana.
+  - termo: Link
+    definicao: Endereço que o paciente abre no navegador do celular para marcar e cancelar sessões.
+perguntas:
+  - id: PA-01
+    pergunta: Quantas faltas impedem o paciente de marcar pelo link, três ou quatro? Marina ficou de ver com a Joana.
+    sobre: [RN-05]
+  - id: PA-02
+    pergunta: As faltas são contadas em que período, e como o paciente volta a poder marcar pelo link?
+    sobre: [RN-05]
+  - id: PA-03
+    pergunta: Se a guia vencer, o paciente pode marcar como particular ou precisa esperar a nova guia?
+    sobre: [RN-06]
+  - id: PA-04
+    pergunta: Quais convênios a clínica atende e quais são as regras de cada um? Marina ficou de mandar a lista.
+    sobre: [RF-10, RN-06]
+  - id: PA-05
+    pergunta: A sessão é descontada do saldo do convênio quando é marcada ou só quando acontece?
+    sobre: [RF-11, RN-06]
+  - id: PA-06
+    pergunta: Marina disse que a falta no convênio conta como sessão usada, mas que a recepção resolve isso fora do sistema. O saldo mostrado deve descontar a falta sozinho ou a recepção ajusta à mão?
+    sobre: [RF-11, RN-09]
+  - id: PA-07
+    pergunta: O fisioterapeuta pode remarcar os pacientes dele ou só a recepção pode? Marina ficou de conversar com a equipe.
+    sobre: [RF-15]
+  - id: PA-08
+    pergunta: O lembrete sai no dia anterior, quando podem faltar menos de 24 horas para a sessão. Quem cancela pela resposta ao lembrete nesse prazo leva falta?
+    sobre: [RF-07, RF-09, RN-03]
+  - id: PA-10
+    pergunta: Como o paciente se identifica ao abrir o link? Pode ser um link só dele, enviado pelo WhatsApp, ou o número do celular, por exemplo.
+    sobre: [RF-14]
+  - id: PA-11
+    pergunta: A recepção vai marcar no sistema também as avaliações e as sessões de quem liga ou não consegue usar o link?
+    sobre: [RF-15]
+  - id: PA-12
+    pergunta: Quem registra no sistema que o paciente não veio, a recepção ou o fisioterapeuta?
+    sobre: [RF-16, RN-04]
+  - id: PA-13
+    pergunta: O paciente pode remarcar pelo link ou precisa cancelar e marcar de novo?
+    sobre: [RF-05]
+  - id: PA-14
+    pergunta: Marina pediu que funcione bem no celular e com letra grande, sem dar números. A tela de 360 px e a letra de 18 px no mínimo atendem?
+    sobre: [RNF-01, RNF-02, RNF-03, RNF-04]
+  - id: PA-15
+    pergunta: Quem deve ver quantas sessões do convênio ainda faltam, o paciente no link, a recepção ou os dois?
+    sobre: [RF-11]
+  - id: PA-16
+    pergunta: A sessão vai passar de 50 minutos para uma hora inteira? Marina contou que a Joana comentou a ideia, mas nada foi decidido.
+    sobre: [RN-08]
+  - id: PA-17
+    pergunta: As duas sessões do mesmo dia podem ser em horários seguidos? Marina citou uma de manhã e outra de tarde, e na primeira reunião disse que não adianta fazer duas seguidas.
+    sobre: [RN-02]
+  - id: PA-18
+    pergunta: Sem o bloqueio de agenda pelo fisioterapeuta, como os horários de férias, curso ou médico deixam de aparecer no link?
+    sobre: [RF-03]
+removidos:
+  - id: RF-12
+    motivo: A equipe da clínica conversou e ninguém vai usar o bloqueio de horários pelo próprio fisioterapeuta.
+    origem: { reuniao: 2026-01-26-1000, t: "00:42", falante: Marina }
