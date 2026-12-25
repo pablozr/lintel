@@ -286,7 +286,7 @@ function zipNames(bytes: Buffer): string[] {
 }
 
 /** Um WAV mudo, mono, 16 kHz e 16 bits. */
-function silence(seconds: number): Buffer {
+export function silence(seconds: number): Buffer {
   const rate = 16_000;
   const wav = Buffer.alloc(44 + seconds * rate * 2);
   wav.write('RIFF', 0);

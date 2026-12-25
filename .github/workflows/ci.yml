@@ -35,4 +35,5 @@ jobs:
       - run: npm run smoke -- prazo
       - run: npm run smoke -- dados
       - run: npm run smoke -- vocabulario
+      - run: npm run smoke -- cobertura
       - run: npm run smoke -- corrigir
