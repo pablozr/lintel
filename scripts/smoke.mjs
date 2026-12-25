@@ -15,6 +15,7 @@
 // `npm run smoke -- cobertura` descarta uma fala sem requisito, volta atrás, pede outra ao agente e abre o áudio dela.
 // `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
+// `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
@@ -30,7 +31,7 @@ const projects = join(base, 'projetos');
 mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: projects, knownRoots: [] }));
 
-const [only, provider = only === 'dados' ? '' : 'claude'] = process.argv.slice(2);
+const [only, provider = ['dados', 'primeiros-passos'].includes(only) ? '' : 'claude'] = process.argv.slice(2);
 // O padrão passa dos 60 s que a página espera por um elemento: assim o erro diz qual faltou.
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
 const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 90_000;

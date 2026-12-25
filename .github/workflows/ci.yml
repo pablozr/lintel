@@ -38,4 +38,5 @@ jobs:
       - run: npm run smoke -- cobertura
       - run: npm run smoke -- mudanca
       - run: npm run smoke -- issues
+      - run: npm run smoke -- primeiros-passos
       - run: npm run smoke -- corrigir
