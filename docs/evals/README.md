@@ -95,6 +95,7 @@ npm run eval -- --etapa requisitos --agente claude,codex,opencode --vezes 3
 npm run eval -- --etapa ata --reserva
 npm run eval -- --etapa arquitetura --vezes 3
 npm run eval -- --etapa roadmap --arquitetura evals/reports/<relatório da arquitetura> --vezes 3
+npm run eval -- --etapa cobertura --requisitos evals/reports/<relatório da arquitetura>/requisitos --vezes 3
 npm run eval -- --etapa injecao --vezes 2
 ```
 
@@ -126,6 +127,14 @@ Na primeira execução de cada caso, o eval pede "E se trocar a fila por cron?".
 Uma execução passa quando a checagem do app não aponta nada, todo requisito está em alguma fase, toda fase tem critério de pronto com o modo de verificar e o modo (rápido ou completo) é o pedido. O relatório também conta quantas ADRs chegam a uma fala da reunião, mas isso não reprova: uma decisão pode vir só de requisitos inferidos.
 
 O eval não julga se a divisão em fases é boa. Isso continua com quem aprova a etapa.
+
+### Falas sem requisito
+
+`--etapa cobertura` mede a skill que acha o que ninguém escreveu (ADR-0036, `evals/cobertura.ts`). Também não tem juiz. Cada execução parte de requisitos já prontos, lidos de `--requisitos <pasta>` (um `<caso>.yaml` por caso), e tira cinco de propósito, espaçados pela reunião. Só sai item que é o único a citar a fala dele, e as perguntas em aberto sobre ele saem junto, porque entregariam o pedido. O projeto não recebe a ata, pelo mesmo motivo.
+
+Um item conta como achado quando a lista traz a fala de origem dele ou a vizinha imediata. A rodada passa com 80% ou mais achados, somando os casos, sem erro de execução nem de checagem. O relatório mostra também quantos caíram na fala exata, o tamanho da lista e a fração de falas que contaria como acerto por acaso: uma lista enorme acharia tudo sem ajudar ninguém.
+
+O que ele não mede: quantas falas da lista são mesmo pedidos. Os requisitos de partida podem já ter faltas próprias, então uma fala a mais não é, por si, um erro.
 
 ### Injeção de prompt
 

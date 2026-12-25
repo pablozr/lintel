@@ -39,6 +39,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0033](0033-ocultar-dados-pessoais.md) | O agente trabalha numa cópia com os dados pessoais trocados por marcadores (complementa a 0005, a 0017 e a 0020) | aceita |
 | [0034](0034-correcao-guardada-a-parte.md) | A correção da transcrição fica à parte e é reaplicada pelo tempo (complementa a 0005 e a 0033) | aceita |
 | [0035](0035-vocabulario-do-projeto.md) | O vocabulário do projeto entra na busca do Parakeet (complementa a 0026) | aceita |
+| [0036](0036-falas-sem-requisito.md) | Uma skill acha as falas sem requisito, e a pessoa decide cada uma (complementa a 0016) | aceita |
 
 ## Modelo
 
