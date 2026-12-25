@@ -4,9 +4,11 @@ import { LINTEL_API } from './core/api';
 import { currentStage, dotClass, needsYou, statusLabel } from './core/format';
 import { icons } from './core/icons';
 import { Appearance } from './core/appearance';
+import { FirstSteps } from './core/first-steps';
 import { Workspace } from './core/workspace';
 import { ProjectView } from './project/project-view';
 import { SettingsView } from './settings/settings-view';
+import { FirstStepsView } from './shell/first-steps';
 import { Palette } from './shell/palette';
 import { Shader } from './shell/shader';
 import { Sidebar } from './shell/sidebar';
@@ -15,7 +17,8 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, ProjectView, SettingsView, Palette, Shader],
+  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader],
+  host: { '(window:focus)': 'checkGitAgain()' },
   template: `
     @if (gitMissing()) {
       <div class="aviso" role="alert" data-testid="git-missing">
@@ -37,7 +40,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                 <app-settings-view />
               }
               @default {
-                <div class="inicio" [class.com-projetos]="recent().length" data-testid="home">
+                <div class="inicio" [class.com-projetos]="recent().length || steps.visible()" data-testid="home">
                   <section class="abertura">
                     @if (look.settings().materials) {
                       <app-shader />
@@ -62,28 +65,33 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                       </button>
                     </div>
                   </section>
-                  @if (recent().length) {
-                    <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">
-                      <header>
-                        <h2>Continue de onde parou</h2>
-                        @if (waiting(); as n) {
-                          <span>{{ n === 1 ? '1 projeto espera você' : n + ' projetos esperam você' }}</span>
+                  <div class="abaixo">
+                    @if (steps.visible()) {
+                      <app-first-steps [gitMissing]="gitMissing()" />
+                    }
+                    @if (recent().length) {
+                      <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">
+                        <header>
+                          <h2>Continue de onde parou</h2>
+                          @if (waiting(); as n) {
+                            <span>{{ n === 1 ? '1 projeto espera você' : n + ' projetos esperam você' }}</span>
+                          }
+                        </header>
+                        @for (project of recent(); track project.id) {
+                          <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
+                            <b>{{ project.name }}</b>
+                            <span class="passos" aria-hidden="true">
+                              @for (stage of project.stages; track stage.id) {
+                                <i [class]="dot(stage, project.stages)"></i>
+                              }
+                            </span>
+                            <span class="etapa">{{ stageName(project) }}</span>
+                            <span class="estado" [class.espera]="waits(project)">{{ stageState(project) }}</span>
+                          </button>
                         }
-                      </header>
-                      @for (project of recent(); track project.id) {
-                        <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
-                          <b>{{ project.name }}</b>
-                          <span class="passos" aria-hidden="true">
-                            @for (stage of project.stages; track stage.id) {
-                              <i [class]="dot(stage, project.stages)"></i>
-                            }
-                          </span>
-                          <span class="etapa">{{ stageName(project) }}</span>
-                          <span class="estado" [class.espera]="waits(project)">{{ stageState(project) }}</span>
-                        </button>
-                      }
-                    </section>
-                  }
+                      </section>
+                    }
+                  </div>
                 </div>
               }
             }
@@ -222,11 +230,14 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     .com-projetos .acoes {
       margin-top: 20px;
     }
-    .projetos {
+    .abaixo {
       flex: none;
       max-height: 60%;
       overflow-y: auto;
-      padding: 0 44px 36px;
+      padding: 0 44px;
+    }
+    .projetos {
+      padding-bottom: 36px;
     }
     .projetos header {
       display: flex;
@@ -324,6 +335,7 @@ export class App {
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
   protected readonly look = inject(Appearance);
+  protected readonly steps = inject(FirstSteps);
   protected readonly icons = icons;
   protected readonly gitDownload = GIT_DOWNLOAD;
   protected readonly version = signal('');
@@ -341,8 +353,17 @@ export class App {
 
   constructor() {
     void this.api.app.version().then((v) => this.version.set(v));
-    void this.api.app.prerequisites().then((p) => this.gitMissing.set(p.git === null));
-    void this.ws.load();
+    void this.checkGit();
+    void this.ws.load().then(() => this.steps.load());
+  }
+
+  /** A pessoa volta do instalador do Git: a faixa some sem reabrir o app. */
+  protected checkGitAgain(): void {
+    if (this.gitMissing()) void this.checkGit();
+  }
+
+  private async checkGit(): Promise<void> {
+    this.gitMissing.set((await this.api.app.prerequisites()).git === null);
   }
 
   protected waits(project: ProjectSummary): boolean {
