@@ -75,7 +75,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 - **Pronto quando:** num conjunto de teste, nenhum CPF, telefone ou e-mail aparece no texto enviado, e o eval da ata não perde cobertura.
 - **Toca:** ADR-0017 (aviso de dados).
 - **Pronto em 2026-12-25** ([ADR-0033](../adr/0033-ocultar-dados-pessoais.md)): em "Mais ações › Ocultar dados pessoais". O agente trabalha numa cópia com marcadores, e o app põe os dados de volta. Evidência:
-  - `run-agent.test.ts` procura os dados no pedido, nos arquivos e no histórico git da cópia, e não acha nenhum. `LINTEL_SMOKE_PROVIDER=claude npm run smoke -- dados` faz o mesmo com o Claude de verdade.
+  - `run-agent.test.ts` procura os dados no pedido, nos arquivos e no histórico git da cópia, e não acha nenhum. `npm run smoke -- dados claude` faz o mesmo com o Claude de verdade.
   - Eval da ata, 3 execuções cada: [96% oculto](../../evals/reports/2026-12-25-ata-oculto.md) contra [98% sem ocultar](../../evals/reports/2026-12-25-ata.md), o pior em 93% nos dois e invenção 0. A diferença é um item a menos numa execução, o relatório em PDF, que também falta sem ocultar. São poucas execuções para dizer que é igual, e o juiz foi o próprio Claude.
   - Não medido: Codex e OpenCode.
 - **O que ainda passa:** número por extenso, nome fora da lista ou transcrito errado.

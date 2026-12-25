@@ -9,7 +9,7 @@ const EMAIL = 'mariana@exemplo.com.br';
 const MEETING = '2026-01-05-1000';
 
 /**
- * Liga a ocultação pela tela, reabre, vê um erro e desliga (ADR-0033). Com `ask` (LINTEL_SMOKE_PROVIDER), pergunta
+ * Liga a ocultação pela tela, reabre, vê um erro e desliga (ADR-0033). Com `ask` (`smoke -- dados claude`), pergunta
  * os dados ao agente de verdade: a tela mostra os dados e a cópia em que ele trabalhou não tem nenhum.
  */
 export async function redactionThroughUi(

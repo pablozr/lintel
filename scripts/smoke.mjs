@@ -10,7 +10,7 @@
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
 // `npm run smoke -- prazo` escolhe o prazo do áudio, apaga o vencido pela tela e abre a transcrição que ficou.
-// `npm run smoke -- dados` liga e desliga a ocultação de dados pessoais; com LINTEL_SMOKE_PROVIDER=claude, também pergunta ao agente.
+// `npm run smoke -- dados` liga e desliga a ocultação de dados pessoais; `-- dados claude` também pergunta ao agente (gasta assinatura).
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
 import { spawn } from 'node:child_process';
@@ -25,7 +25,7 @@ const projects = join(base, 'projetos');
 mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: projects, knownRoots: [] }));
 
-const [only, provider = 'claude'] = process.argv.slice(2);
+const [only, provider = only === 'dados' ? '' : 'claude'] = process.argv.slice(2);
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
 const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 60_000;
 
