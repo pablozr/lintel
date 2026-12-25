@@ -103,6 +103,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Caminhos:** os termos podem vir do glossário dos requisitos.
   - O sherpa-onnx aceita [palavras preferidas](https://csukuangfj.github.io/sherpa/onnx/hotwords/index.html), mas só com outro modo de decodificação (`modified_beam_search`; hoje usamos `greedy_search`). Falta testar com o Parakeet e medir a lentidão.
   - Se falhar, uma correção depois da transcrição, com a pessoa confirmando cada troca.
+- **Pronto em 2026-12-25** ([ADR-0035](../adr/0035-vocabulario-do-projeto.md)): a lista fica no projeto e aceita os termos do glossário. Evidência:
+  - `npm run bench:audio -- vocabulario`, com 30 termos ditos por 4 vozes sintéticas: 24 de 120 certos sem a lista, 61 de 120 com ela. Nos 20 termos que não serviram para escolher o peso, 17 de 80 contra 48 de 80.
+  - Em 31 minutos de leitura humana (MLS) sem nenhum dos termos, o WER foi de 7,09% para 7,33% (0,24 ponto), e a lista não inventou termo.
+  - `npm run smoke -- vocabulario` escreve os termos pela tela, traz os do glossário e tira todos.
+  - Não medido: termos ditos por gente, numa reunião real. A pronúncia das vozes sintéticas foi escrita à mão. O custo em tempo também não saiu limpo, porque havia outros testes rodando: a transcrição dos 31 minutos levou 176 s sem a lista e 192 s com ela.
+- **Fica de fora:** metade dos termos ainda sai errada; para esses, resta a correção à mão na transcrição.
 - **Toca:** ADR-0026.
 
 ### Detectar que uma chamada começou
