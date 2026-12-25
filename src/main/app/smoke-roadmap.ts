@@ -10,7 +10,7 @@ const MEETING = '2026-12-10-1400';
 const SECONDS = 90;
 
 /** O exemplo da arquitetura, agora com as falas de onde os requisitos saíram. */
-const FILES: Record<string, string> = {
+export const FILES: Record<string, string> = {
   ...ARCHITECTURE_FILES,
   'requisitos/requisitos.yaml': `projeto: Pedidos
 funcionais:
@@ -46,7 +46,7 @@ interrupted: false
 };
 
 /** O que as skills `adr` e `roadmap` escreveriam: duas ADRs e duas fases, com tarefas em paralelo. */
-const WRITTEN: Record<string, string> = {
+export const WRITTEN: Record<string, string> = {
   'adr/adrs.yaml': `modo: completo
 adrs:
   - numero: "0001"

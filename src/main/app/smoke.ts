@@ -11,6 +11,7 @@ import { correctionThroughUi } from './smoke-correction';
 import { redactionThroughUi } from './smoke-redaction';
 import { changeThroughUi } from './smoke-change';
 import { coverageThroughUi } from './smoke-coverage';
+import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { vocabularyThroughUi } from './smoke-vocabulary';
 import { retentionThroughUi } from './smoke-retention';
 import { roadmapThroughUi } from './smoke-roadmap';
@@ -37,6 +38,7 @@ export const smokeOptions: ServicesOptions = {
     choose: async (name) => join(dirname(app.getPath('userData')), `smoke${extname(name)}`),
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
+  issues: smokeIssues,
   voiceFile: {
     chooseTarget: async () => smokeVoices(),
     chooseSource: async () => smokeVoices(),
@@ -47,7 +49,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'corrigir' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'corrigir' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -72,6 +74,7 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - dados: liga a ocultação de dados pessoais pela tela, reabre e desliga; com LINTEL_SMOKE_PROVIDER, pergunta os
  *   dados ao agente e confere que ele só recebeu marcadores (gasta assinatura).
  * - mudanca: com os requisitos aprovados, uma segunda reunião muda dois; tira um da mudança, exporta o PDF e aprova o resto.
+ * - issues: aprova o roadmap, vê a lista, cria as issues num GitHub falso, muda uma tarefa e exporta de novo sem duplicar.
  * - corrigir: conserta uma fala e troca o falante pela tela, vê a ata aprovada ficar desatualizada e volta ao original.
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
@@ -178,6 +181,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
         if (!project) throw new Error('projeto não criado');
         await changeThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+      } else if (step === 'issues') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await issuesThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'corrigir') {
         await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
