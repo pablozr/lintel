@@ -1,12 +1,15 @@
 import type { AgentDefinition, CanUseTool, EffortLevel } from '@anthropic-ai/claude-agent-sdk';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { ModelOption } from '../../../../shared/contracts';
+import { accessProblem } from '../domain/agent-access';
 import { MODELS_TTL_MS } from '../domain/providers';
 import { isInScope, toProjectPath } from '../domain/write-scope';
 import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { ClaudeEventMapper, WRITE_TOOLS } from './claude-events';
 import { findExecutable, runCommand } from './executables';
 import { cacheFor, toClaudeModels } from './model-lists';
-import { installSkill, scopeNote } from './skill-files';
+import { DATA_NOTE, installSkill, scopeNote } from './skill-files';
 
 /** Ler, buscar, escrever e a própria skill. Sem shell; a rede só entra com `web` na skill. */
 const TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Skill', 'TodoWrite'];
@@ -37,10 +40,15 @@ export class ClaudeAgent implements AgentPort {
     if (input.signal.aborted) abort.abort();
     input.signal.addEventListener('abort', () => abort.abort(), { once: true });
 
+    // O Claude guarda aqui as respostas longas das ferramentas desta pasta e depois as relê.
+    const ownOutputs = join(homedir(), '.claude', 'projects', input.cwd.replace(/[^a-zA-Z0-9]/g, '-'));
     // Primeira camada do escopo (ADR-0020): o Claude pergunta antes de escrever, e a gente responde.
     const blocked: string[] = [];
     const canUseTool: CanUseTool = async (name, toolInput) => {
-      if (!WRITE_TOOLS.has(name)) return { behavior: 'allow', updatedInput: toolInput };
+      if (!WRITE_TOOLS.has(name)) {
+        const problem = accessProblem(name, toolInput, input.cwd, [ownOutputs]);
+        return problem ? { behavior: 'deny', message: problem } : { behavior: 'allow', updatedInput: toolInput };
+      }
       const target = toolInput['file_path'] ?? toolInput['notebook_path'];
       const path = typeof target === 'string' ? toProjectPath(target, input.cwd) : '';
       if (path && isInScope(path, input.scope)) return { behavior: 'allow', updatedInput: toolInput };
@@ -49,7 +57,7 @@ export class ClaudeAgent implements AgentPort {
     };
 
     // A skill entra pelo comando dela; retomando com a mesma skill, a sessão já a carregou.
-    const prompt = !input.loadSkill ? input.prompt : `/${input.skill.name} ${scopeNote(input.scope)}\n\n${input.prompt}`;
+    const prompt = !input.loadSkill ? input.prompt : `/${input.skill.name} ${scopeNote(input.scope)} ${DATA_NOTE}\n\n${input.prompt}`;
     const messages = query({
       prompt,
       options: {
