@@ -32,6 +32,7 @@ function deps(chosen: string | null) {
     pdf: { choose: async () => chosen, write: async (path, bytes) => void written.push({ path, bytes }) },
     zip: () => new Uint8Array(),
     commits: { commit: async () => undefined, read: async () => null },
+    issues: {} as ArtifactsDeps['issues'],
     clock: { now: () => '2026-12-18T10:00:00' },
   };
   return { value, written, printed };

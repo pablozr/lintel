@@ -1,4 +1,5 @@
-import type { StageId, StageVersion } from '../../../../shared/contracts';
+import type { IssueExportPlan, StageId, StageVersion } from '../../../../shared/contracts';
+import type { IssueChange, TrackedIssue } from '../domain/issue-export';
 import type { MeetingSegments } from '../domain/requirements';
 
 /** Os arquivos do projeto que os artefatos leem e geram, por caminho relativo à pasta dele. */
@@ -43,6 +44,27 @@ export interface ZipEntry {
   bytes: Uint8Array;
 }
 
+export type IssueRepository = IssueExportPlan['repository'];
+
+export interface NewIssue {
+  title: string;
+  body: string;
+  /** Endereço da issue mãe. */
+  parent: string | null;
+  /** Endereços das issues que precisam ficar prontas antes. */
+  blockedBy: string[];
+}
+
+/** Onde o time acompanha as tarefas (ADR-0038). */
+export interface IssueTracker {
+  repository(name: string): Promise<IssueRepository>;
+  /** As issues, abertas ou fechadas, com este texto no corpo. */
+  list(repository: string, mark: string): Promise<TrackedIssue[]>;
+  /** Devolve o endereço da issue criada. */
+  create(repository: string, issue: NewIssue): Promise<string>;
+  update(url: string, change: IssueChange): Promise<void>;
+}
+
 export interface ArtifactsDeps {
   files: ArtifactFiles;
   stages: StageSource;
@@ -50,5 +72,6 @@ export interface ArtifactsDeps {
   pdf: PdfTarget;
   zip(entries: readonly ZipEntry[]): Uint8Array;
   commits: ArtifactCommits;
+  issues: IssueTracker;
   clock: { now(): string };
 }

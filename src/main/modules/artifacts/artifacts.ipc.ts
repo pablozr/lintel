@@ -3,6 +3,7 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { ArtifactsDeps } from './ports';
 import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
+import { exportIssues } from './usecases/export-issues';
 import { exportPdf } from './usecases/export-pdf';
 import { exportPackage } from './usecases/export-package';
 import { exportRequirementsChange } from './usecases/export-requirements-change';
@@ -11,6 +12,7 @@ import { loadArchitecture } from './usecases/load-architecture';
 import { loadCoverage } from './usecases/load-coverage';
 import { loadRequirementsChange } from './usecases/load-requirements-change';
 import { loadRoadmap } from './usecases/load-roadmap';
+import { planIssueExport, startIssueExport } from './usecases/plan-issue-export';
 import { saveConstitution } from './usecases/save-constitution';
 import { withdrawChange } from './usecases/withdraw-change';
 
@@ -39,6 +41,12 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   ipc.handle(artifactsChannels.requirementsChange, (_e, id) => loadRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.exportRequirementsChange, (_e, id) => exportRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.withdrawChange, (_e, id, item) => withdrawChange(deps, expectString(id, 'id'), expectString(item, 'item')));
+  ipc.handle(artifactsChannels.startIssueExport, (_e, id) => startIssueExport(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.planIssueExport, (_e, id, repository) => planIssueExport(deps, expectString(id, 'id'), expectString(repository, 'repositório')));
+  ipc.handle(artifactsChannels.exportIssues, (_e, id, repository, version) => {
+    if (!Number.isInteger(version)) throw new TypeError('Versão inválida.');
+    return exportIssues(deps, expectString(id, 'id'), expectString(repository, 'repositório'), version as number);
+  });
 }
 
 function toSpeeches(value: unknown): { meeting: string; time: string }[] {

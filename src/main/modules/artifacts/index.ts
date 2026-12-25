@@ -1,10 +1,11 @@
 // API pública do módulo artifacts. Outros módulos importam só daqui (ADR-0004).
 export { DialogPdfTarget, ElectronPdfPrinter } from './adapters/electron-pdf';
 export { FsArtifactFiles } from './adapters/fs-artifact-files';
+export { GhIssues } from './adapters/gh-issues';
 export { GitArtifactCommits } from './adapters/git-artifact-commits';
 export { zip } from './adapters/zip';
 export { registerArtifactsIpc } from './artifacts.ipc';
-export type { ArtifactFiles, ArtifactsDeps, PdfTarget, StageSource } from './ports';
+export type { ArtifactFiles, ArtifactsDeps, IssueTracker, PdfTarget, StageSource } from './ports';
 export { loadArchitecture } from './usecases/load-architecture';
 export { loadCoverage } from './usecases/load-coverage';
 export { loadRequirementsChange } from './usecases/load-requirements-change';

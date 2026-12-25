@@ -14,6 +14,9 @@ export const artifactsChannels = {
   requirementsChange: 'artifacts:requirements-change',
   exportRequirementsChange: 'artifacts:export-requirements-change',
   withdrawChange: 'artifacts:withdraw-change',
+  startIssueExport: 'artifacts:start-issue-export',
+  planIssueExport: 'artifacts:plan-issue-export',
+  exportIssues: 'artifacts:export-issues',
 } as const;
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
@@ -201,6 +204,42 @@ export interface RequirementsChangeView {
   problem: string | null;
 }
 
+/** `fechada`: o time fechou a issue e o roadmap dela mudou depois; o app não mexe. */
+export type IssueAction = 'criar' | 'atualizar' | 'igual' | 'fechada';
+
+/** Uma fase ou tarefa na lista do que vai para o GitHub. */
+export interface IssueView {
+  key: string;
+  title: string;
+  action: IssueAction;
+  /** É tarefa de uma fase, e não a fase. */
+  task: boolean;
+  url: string | null;
+}
+
+export interface IssueExportStart {
+  /** A aprovação da versão que vai; sem ela não há o que exportar. */
+  approved: StageApproval | null;
+  /** `dono/nome` da última exportação. */
+  repository: string | null;
+}
+
+export interface IssueExportPlan {
+  repository: { name: string; url: string; public: boolean };
+  /** O número da aprovação comparada. */
+  version: number;
+  items: IssueView[];
+  /** Issues abertas do que saiu do roadmap. */
+  gone: IssueView[];
+}
+
+export interface IssueExportResult {
+  created: number;
+  updated: number;
+  /** A página de issues do repositório. */
+  url: string;
+}
+
 export interface ArtifactsApi {
   /**
    * Exporta um documento da etapa (caminho relativo à pasta dela) como PDF formal, no arquivo que
@@ -235,4 +274,10 @@ export interface ArtifactsApi {
   exportRequirementsChange(projectId: string): Promise<string | null>;
   /** Devolve este item à versão aprovada, com um commit, e mostra o que resta da mudança. */
   withdrawChange(projectId: string, itemId: string): Promise<RequirementsChangeView>;
+  /** A versão aprovada do roadmap e o repositório da última vez; não fala com o GitHub. */
+  startIssueExport(projectId: string): Promise<IssueExportStart>;
+  /** Compara o roadmap aprovado com as issues do repositório, sem mudar nada lá (ADR-0038). */
+  planIssueExport(projectId: string, repository: string): Promise<IssueExportPlan>;
+  /** Cria e atualiza as issues; recusa se a versão aprovada não é mais a da lista. */
+  exportIssues(projectId: string, repository: string, version: number): Promise<IssueExportResult>;
 }

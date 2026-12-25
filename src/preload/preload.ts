@@ -96,6 +96,9 @@ const api: LintelApi = {
     requirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.requirementsChange, projectId),
     exportRequirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.exportRequirementsChange, projectId),
     withdrawChange: (projectId, itemId) => ipcRenderer.invoke(artifactsChannels.withdrawChange, projectId, itemId),
+    startIssueExport: (projectId) => ipcRenderer.invoke(artifactsChannels.startIssueExport, projectId),
+    planIssueExport: (projectId, repository) => ipcRenderer.invoke(artifactsChannels.planIssueExport, projectId, repository),
+    exportIssues: (projectId, repository, version) => ipcRenderer.invoke(artifactsChannels.exportIssues, projectId, repository, version),
   },
 };
 
