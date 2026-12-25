@@ -10,7 +10,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 
 1. **Segurança, pronta em 2026-12-25**: **[transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** depois **[cópia e restauração](#cópia-e-restauração)**, **[prazo de guarda](#prazo-de-guarda-do-áudio)** e **[dados pessoais](#ocultar-dados-pessoais-antes-de-enviar)**.
 2. **[Onboarding](#onboarding-de-outros-devs)**: não há guia para quem chega de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
-3. **[Corrigir a transcrição](#corrigir-a-transcrição)** e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
+3. **[Corrigir a transcrição](#corrigir-a-transcrição)**, pronta em 2026-12-25, e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
 4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**: usam a ligação entre fala e decisão, que é o diferencial do app.
 5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**: leva o roadmap para onde o time já trabalha.
 
@@ -90,6 +90,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** consertar uma palavra ou trocar o falante de um trecho sem abrir o JSON. É um dos [pedidos dos usuários do Granola](https://docs.granola.ai/help-center/feature-requests), que não tem isso.
 - **Pronto quando:** a correção fica guardada à parte do texto original, sobrevive a transcrever de novo, marca a ata como desatualizada e mantém os tempos citados.
+- **Pronto em 2026-12-25** ([ADR-0034](../adr/0034-correcao-guardada-a-parte.md)): na reunião, o lápis ao lado da fala. Evidência:
+  - `npm run smoke -- corrigir` troca uma palavra e um falante pela tela e confere o original guardado, o tempo igual, o commit e a ata aprovada desatualizada.
+  - `corrections.test.ts` e `meetings.test.ts` transcrevem de novo com falas cortadas em outro ponto e falantes renumerados, com um transcritor de mentira.
+  - Não medido: transcrever de novo uma reunião real corrigida.
+- **Fica de fora:** trocar para alguém que a separação não achou e corrigir o mesmo erro em todas as falas de uma vez.
 
 ### Vocabulário do projeto
 
@@ -280,3 +285,5 @@ Achados durante o desenvolvimento e ainda não consertados. O critério de pront
 - Com um documento aberto em "Consultar", clicar na etapa atual do trilho não volta ao documento dela.
 - Trocar de etapa levou de 300 a 540 ms com a máquina carregada, porque o projeto é relido inteiro.
 - `model-picker.ts` e `transcript-view.ts` passam do orçamento de CSS do build (só aviso).
+- Na transcrição, a fala que está tocando aparece sem espaço entre as palavras: `transcricao.json` guarda cada palavra sem o espaço, e a tela só as junta.
+- Transcrever de novo perde os nomes dados aos falantes.
