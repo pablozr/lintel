@@ -1,0 +1,288 @@
+import { createHash } from 'node:crypto';
+
+/**
+ * Troca CPF, telefone, e-mail e os nomes escolhidos por marcadores antes de o texto ir ao provedor,
+ * e desfaz a troca na volta (ADR-0033). O marcador não tem colchete nem aspas para valer em YAML e em
+ * nome de arquivo. Desfazer devolve o texto exato: cada grafia diferente tem o próprio marcador.
+ */
+
+/** Um marcador e o texto que ele esconde. `entity` junta as grafias da mesma pessoa ou do mesmo número. */
+export interface RedactionEntry {
+  marker: string;
+  entity: string;
+  value: string;
+}
+
+type Kind = 'PESSOA_OCULTA' | 'CPF_OCULTO' | 'TELEFONE_OCULTO' | 'EMAIL_OCULTO';
+
+interface Span {
+  start: number;
+  end: number;
+  kind: Kind;
+  entity: string;
+}
+
+/** Vai no pedido quando a sessão começa. */
+export const REDACTION_NOTE = [
+  'Neste projeto, dados pessoais foram trocados por marcadores como PESSOA_OCULTA_1, CPF_OCULTO_1, TELEFONE_OCULTO_1 e EMAIL_OCULTO_1.',
+  'O mesmo número é sempre a mesma pessoa ou o mesmo dado; a letra no fim (PESSOA_OCULTA_1B) é outra forma de escrever, como só o primeiro nome.',
+  'Escreva os marcadores exatamente como estão, sem traduzir, abreviar nem adivinhar o que escondem: o app põe os dados de volta no documento.',
+].join(' ');
+
+/** Sobe quando a detecção muda: a sessão antiga do provedor pode ter visto o que agora é escondido. */
+const RULES_VERSION = 1;
+
+/** Identifica a configuração. Uma sessão do provedor só é retomada com a mesma com que começou. */
+export function redactionFingerprint(names: readonly string[]): string {
+  const sorted = [...new Set(names.map(fold))].sort();
+  return createHash('sha256').update(JSON.stringify([RULES_VERSION, sorted])).digest('hex').slice(0, 12);
+}
+
+const SEP = '[ .\\-\\u00a0]';
+/** Não começa nem termina no meio de um número maior, de uma data ou de um código. */
+const BEFORE = '(?<![\\p{L}\\p{N}]|\\d[-.,:])';
+const AFTER = '(?![\\p{L}\\p{N}]|[-.,:]\\d)';
+
+const EMAIL = /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu;
+/** Como a transcrição escreve um e-mail ditado: "ana ponto souza arroba empresa ponto com ponto br". */
+const SPOKEN_EMAIL =
+  /(?<![\p{L}\p{N}])(?:[\p{L}\p{N}_-]+(?:\s+ponto\s+|\.))*[\p{L}\p{N}_-]+\s+arroba\s+[\p{L}\p{N}-]+(?:(?:\s+ponto\s+|\s?\.\s?)[\p{L}\p{N}-]+)+/giu;
+const CPF = new RegExp(`${BEFORE}\\d{3}${SEP}?\\d{3}${SEP}?\\d{3}${SEP}{0,3}\\d{2}${AFTER}`, 'gu');
+const PHONE_WITH_AREA = new RegExp(
+  `${BEFORE}(?:\\+?55${SEP}{0,2})?\\(?0?[1-9][1-9]\\)?${SEP}{0,3}(?:9${SEP}?)?[2-9]\\d{3}${SEP}{0,3}\\d{4}${AFTER}`,
+  'gu',
+);
+const PHONE = new RegExp(`${BEFORE}(?:9${SEP}?[2-9]\\d{3}|[2-5]\\d{3})${SEP}?\\d{4}${AFTER}`, 'gu');
+
+const MARKER = /(PESSOA|CPF|TELEFONE|EMAIL)(?:\\?_|-)(OCULT[AO])(?:\\?_|-)(\d+)(\p{L}*)/giu;
+
+/** Partes do nome que não identificam ninguém. */
+const PARTICLES = new Set(['das', 'dos', 'von', 'van', 'del']);
+
+export class Redactor {
+  /** entidade + grafia → marcador. */
+  private readonly markers = new Map<string, string>();
+  private readonly values = new Map<string, string>();
+  private readonly spellings = new Map<string, number>();
+  private readonly numbers = new Map<string, number>();
+  private readonly counters = new Map<Kind, number>();
+  private readonly known: RedactionEntry[] = [];
+  private readonly people: PeopleMatcher;
+
+  /** `entries` são os marcadores das execuções anteriores: a numeração não muda no meio de uma conversa. */
+  constructor(names: readonly string[], entries: readonly RedactionEntry[] = []) {
+    this.people = new PeopleMatcher(names);
+    for (const entry of entries) this.restore(entry);
+    // O marcador sem letra fica com o nome como a pessoa escreveu na lista.
+    for (const name of names) this.markerFor('PESSOA_OCULTA', fold(name), name);
+  }
+
+  get entries(): readonly RedactionEntry[] {
+    return this.known;
+  }
+
+  mask(text: string): string {
+    let result = '';
+    let at = 0;
+    for (const span of this.spans(text)) {
+      result += text.slice(at, span.start) + this.markerFor(span.kind, span.entity, text.slice(span.start, span.end));
+      at = span.end;
+    }
+    return result + text.slice(at);
+  }
+
+  /**
+   * O conteúdo de um arquivo. Em JSON, só os textos mudam: um número solto trocado quebraria o arquivo.
+   * A transcrição vai sem a lista de palavras, onde um telefone aparece partido em pedaços.
+   */
+  maskFile(path: string, content: string): string {
+    if (!path.toLowerCase().endsWith('.json')) return this.mask(content);
+    let data: unknown;
+    try {
+      data = JSON.parse(content);
+    } catch {
+      return this.mask(content);
+    }
+    const reduced = isReducedInCopy(path);
+    const walk = (value: unknown): unknown => {
+      if (typeof value === 'string') return this.mask(value);
+      if (Array.isArray(value)) return value.map(walk);
+      if (!value || typeof value !== 'object') return value;
+      const fields = Object.entries(value).filter(([key]) => !(reduced && key === 'palavras'));
+      return Object.fromEntries(fields.map(([key, field]) => [this.mask(key), walk(field)]));
+    };
+    return `${JSON.stringify(walk(data), null, 2)}\n`;
+  }
+
+  /** Marcador que o app não conhece (inventado pelo modelo) fica como está. */
+  unmask(text: string): string {
+    return text.replace(MARKER, (whole, kind: string, tail: string, number: string, letters: string) => {
+      const base = `${kind}_${tail}_${number}`.toUpperCase();
+      const exact = this.values.get(base + letters.toUpperCase());
+      if (exact !== undefined) return exact;
+      const value = this.values.get(base);
+      return value === undefined ? whole : value + letters;
+    });
+  }
+
+  private spans(text: string): Span[] {
+    const spans: Span[] = [];
+    const add = (start: number, value: string, kind: Kind, entity: string) => {
+      const end = start + value.length;
+      if (!spans.some((s) => start < s.end && end > s.start)) spans.push({ start, end, kind, entity });
+    };
+    for (const pattern of [EMAIL, SPOKEN_EMAIL])
+      for (const { 0: value, index } of text.matchAll(pattern)) add(index, value, 'EMAIL_OCULTO', emailKey(value));
+    for (const { 0: value, index } of text.matchAll(CPF)) {
+      const digits = onlyDigits(value);
+      // Onze dígitos seguidos podem ser um celular com DDD: o dígito verificador desempata.
+      const mobile = value === digits && /^[1-9][1-9]9/.test(digits) && !isCpf(digits);
+      if (!mobile) add(index, value, 'CPF_OCULTO', digits);
+    }
+    for (const pattern of [PHONE_WITH_AREA, PHONE])
+      for (const { 0: value, index } of text.matchAll(pattern))
+        if (looksLikePhone(value)) add(index, value, 'TELEFONE_OCULTO', phoneKey(value));
+    for (const { start, value, entity } of this.people.find(text)) add(start, value, 'PESSOA_OCULTA', entity);
+    return spans.sort((a, b) => a.start - b.start);
+  }
+
+  private markerFor(kind: Kind, entity: string, value: string): string {
+    const existing = this.markers.get(spellingKey(kind, entity, value));
+    if (existing) return existing;
+    const id = `${kind}:${entity}`;
+    const number = this.numbers.get(id) ?? (this.counters.get(kind) ?? 0) + 1;
+    const marker = `${kind}_${number}${letterFor(this.spellings.get(id) ?? 0)}`;
+    this.restore({ marker, entity, value });
+    return marker;
+  }
+
+  private restore(entry: RedactionEntry): void {
+    const match = /^(.+)_(\d+)[A-Z]*$/.exec(entry.marker);
+    if (!match) return;
+    const kind = match[1] as Kind;
+    const number = Number(match[2]);
+    const id = `${kind}:${entry.entity}`;
+    this.known.push(entry);
+    this.markers.set(spellingKey(kind, entry.entity, entry.value), entry.marker);
+    this.values.set(entry.marker, entry.value);
+    this.numbers.set(id, number);
+    this.spellings.set(id, (this.spellings.get(id) ?? 0) + 1);
+    this.counters.set(kind, Math.max(this.counters.get(kind) ?? 0, number));
+  }
+}
+
+/** Desfaz os marcadores de um texto que chega em pedaços, segurando o fim que pode ser um marcador partido. */
+export class UnmaskStream {
+  private held = '';
+
+  constructor(private readonly redactor: Redactor) {}
+
+  push(chunk: string): string {
+    const text = this.held + chunk;
+    let cut = text.length;
+    while (cut > 0 && /[\p{L}\p{N}_\\-]/u.test(text[cut - 1]!)) cut--;
+    this.held = text.slice(cut);
+    return this.redactor.unmask(text.slice(0, cut));
+  }
+
+  flush(): string {
+    const rest = this.redactor.unmask(this.held);
+    this.held = '';
+    return rest;
+  }
+}
+
+/** A cópia deste arquivo vai sem parte do conteúdo: o que o agente mudar nela não pode voltar ao projeto. */
+export function isReducedInCopy(path: string): boolean {
+  return /(^|\/)transcricao\.json$/i.test(path);
+}
+
+/** Acha os nomes da lista: por palavra inteira, sem diferenciar maiúsculas nem acentos. */
+class PeopleMatcher {
+  private readonly forms = new Map<string, { entity: string; whole: boolean }>();
+  private readonly pattern: RegExp | null;
+
+  constructor(names: readonly string[]) {
+    for (const name of names) if (fold(name)) this.forms.set(fold(name), { entity: fold(name), whole: true });
+    // "Ana Souza" também esconde "Ana" e "Souza". Parte de duas pessoas da lista não diz qual delas é.
+    const owners = new Map<string, Set<string>>();
+    for (const [form] of [...this.forms]) {
+      const words = form.split(' ');
+      if (words.length < 2) continue;
+      for (const word of words)
+        if (word.length > 2 && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(form));
+    }
+    for (const [word, people] of owners)
+      if (!this.forms.has(word)) this.forms.set(word, { entity: people.size === 1 ? [...people][0]! : word, whole: false });
+    const alternatives = [...this.forms.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map((form) => [...form].map((c) => (c === ' ' ? '[\\s_-]+' : `${escape(c)}\\p{M}*`)).join(''));
+    this.pattern = alternatives.length
+      ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`, 'gu')
+      : null;
+  }
+
+  find(text: string): { start: number; value: string; entity: string }[] {
+    if (!this.pattern) return [];
+    const found = [];
+    for (const { 0: match, index } of foldInPlace(text).matchAll(this.pattern)) {
+      const form = this.forms.get(fold(match));
+      const value = text.slice(index, index + match.length);
+      // Só a parte do nome em maiúscula: "Dias" é sobrenome, "dois dias" não é.
+      if (form && (form.whole || /^\p{Lu}/u.test(value))) found.push({ start: index, value, entity: form.entity });
+    }
+    return found;
+  }
+}
+
+/** Sem acento e em minúscula, com o mesmo comprimento: a posição vale no texto original. */
+function foldInPlace(text: string): string {
+  return text.replace(/[^\0-\x7f]/g, (c) => {
+    const base = c.normalize('NFD')[0]!.toLowerCase();
+    return base.length === 1 ? base : c;
+  }).toLowerCase();
+}
+
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+}
+
+const spellingKey = (kind: Kind, entity: string, value: string) => `${kind}\0${entity}\0${value}`;
+const onlyDigits = (text: string) => text.replace(/\D/g, '');
+const escape = (c: string) => c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+/** A primeira grafia não leva letra; as seguintes, B, C… Z, BA. */
+function letterFor(index: number): string {
+  if (!index) return '';
+  let letters = '';
+  for (let n = index; n > 0; n = Math.floor(n / 26)) letters = String.fromCharCode(65 + (n % 26)) + letters;
+  return letters;
+}
+
+function emailKey(value: string): string {
+  return value.toLowerCase().replace(/\s+arroba\s+/g, '@').replace(/\s+ponto\s+/g, '.').replace(/\s/g, '');
+}
+
+function phoneKey(value: string): string {
+  const digits = onlyDigits(value);
+  return (digits.length > 11 ? digits.replace(/^55/, '') : digits).replace(/^0/, '');
+}
+
+/** Tira o que tem a forma de um telefone sem DDD e é outra coisa: anos, valores redondos e datas. */
+function looksLikePhone(value: string): boolean {
+  const digits = onlyDigits(value);
+  const [first, second] = [digits.slice(-8, -4), digits.slice(-4)];
+  if (/^(19|20)\d\d$/.test(first) && /^(19|20)\d\d$/.test(second)) return false;
+  if (digits.length > 8) return true;
+  if (first.endsWith('00') && second.endsWith('00')) return false;
+  return !/^20\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(digits);
+}
+
+function isCpf(digits: string): boolean {
+  const check = (length: number) => {
+    let sum = 0;
+    for (let i = 0; i < length; i++) sum += Number(digits[i]) * (length + 1 - i);
+    return ((sum * 10) % 11) % 10 === Number(digits[length]);
+  };
+  return check(9) && check(10);
+}

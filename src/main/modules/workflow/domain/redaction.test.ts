@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { REDACTION_NOTE, redactionFingerprint, Redactor, UnmaskStream } from './redaction';
+
+const CPFS = ['529.982.247-25', '52998224725', '529 982 247 25', '529982247-25', '111.444.777-35', '123.456.789-00', '529.982.247 - 25'];
+const PHONES = [
+  '(11) 98765-4321', '11 98765-4321', '11987654321', '+55 11 98765-4321', '+5511987654321', '5511987654321', '(011) 3333-4444',
+  '11 3333-4444', '1133334444', '98765-4321', '987654321', '3333-4444', '3333 4444', '(21) 9 8765 4321', '11.98765.4321', '+55 (11) 98765-4321', '33334444',
+];
+const EMAILS = [
+  'ana@empresa.com', 'ana.souza+nota@mail.empresa.com.br', 'JOAO_99@x.io', 'joão@empresa.com', 'ana arroba empresa ponto com',
+  'ana ponto souza arroba empresa ponto com ponto br', 'ana arroba empresa.com', 'ana.souza arroba gmail . com',
+];
+const FRAMES = [(v: string) => v, (v: string) => `Anota aí: ${v}.`, (v: string) => `contato: "${v}", ok`, (v: string) => `(${v})\n`, (v: string) => `| a | ${v} |`];
+
+describe('mask', () => {
+  it.each([...CPFS.map((v) => [v, 'CPF']), ...PHONES.map((v) => [v, 'TELEFONE']), ...EMAILS.map((v) => [v, 'EMAIL'])])('esconde %s e devolve igual', (value, kind) => {
+    for (const frame of FRAMES) {
+      const redactor = new Redactor([]);
+      const masked = redactor.mask(frame(value!));
+      expect(masked).not.toContain(value);
+      expect(masked.replace(/_\d+/, '')).not.toMatch(/\d/);
+      expect(masked).toMatch(new RegExp(`${kind}_OCULTO_1`));
+      expect(redactor.unmask(masked)).toBe(frame(value!));
+    }
+  });
+
+  it.each([
+    'reunioes/2026-12-17-1430/transcricao.md', '2026-12-17 14:30', '17/12/2026', '2026-2027', '2000-3000', '20261217', 'v1.2.3', '`12:30`',
+    'R$ 12.500,00', '35 entidades e 300 kg', 'angular@22.0.1', '@angular/core', '5d978ad940ff94f4a2c6b089c6f6a6cf842d289f', '1766649600000', '0.91234567890',
+    'RF-012, RNF-003', '12.345.678/0001-90', 'reunioes/2026-01-05-2130 2026-01-06',
+  ])('não mexe em %s', (text) => {
+    expect(new Redactor(['Ana Souza']).mask(text)).toBe(text);
+  });
+
+  it('o mesmo dado escrito de dois jeitos tem o mesmo número', () => {
+    const redactor = new Redactor([]);
+    expect(redactor.mask('52998224725 e 529.982.247-25')).toBe('CPF_OCULTO_1 e CPF_OCULTO_1B');
+    expect(redactor.mask('+55 11 98765-4321 ou (11) 98765-4321')).toBe('TELEFONE_OCULTO_1 ou TELEFONE_OCULTO_1B');
+    expect(redactor.mask('ana@x.com, ana arroba x ponto com')).toBe('EMAIL_OCULTO_1, EMAIL_OCULTO_1B');
+  });
+});
+
+describe('nomes', () => {
+  it('esconde o nome, a grafia sem acento e cada parte dele, sempre com o número da pessoa', () => {
+    const redactor = new Redactor(['João Dias', 'Heloísa']);
+    const text = 'JOAO DIAS falou com heloisa. João pediu dois dias; Dias confirmou. ata/joao-dias.md, Joãozinho';
+    const masked = redactor.mask(text);
+    expect(masked).toBe(
+      'PESSOA_OCULTA_1B falou com PESSOA_OCULTA_2B. PESSOA_OCULTA_1C pediu dois dias; PESSOA_OCULTA_1D confirmou. ata/PESSOA_OCULTA_1E.md, Joãozinho',
+    );
+    expect(redactor.unmask(masked)).toBe(text);
+    expect(redactor.unmask('PESSOA_OCULTA_1')).toBe('João Dias');
+  });
+
+  it('nome com o acento em caractere separado também sai', () => {
+    const text = 'O João Dias falou.'.normalize('NFD');
+    const redactor = new Redactor(['João Dias']);
+    expect(redactor.mask(text)).toBe('O PESSOA_OCULTA_1B falou.');
+    expect(redactor.unmask(redactor.mask(text))).toBe(text);
+  });
+
+  it('parte de duas pessoas ganha um número só dela', () => {
+    expect(new Redactor(['Ana Souza', 'Ana Lima']).mask('Ana Lima e Ana')).toBe('PESSOA_OCULTA_2 e PESSOA_OCULTA_3');
+  });
+
+  it('a numeração continua a das execuções anteriores, mesmo com a lista mudada', () => {
+    const first = new Redactor(['Ana', 'Bia']);
+    first.mask('ana@x.com');
+    const second = new Redactor(['Caio', 'Bia'], first.entries);
+    expect(second.mask('Bia, Caio, Ana, bia@x.com')).toBe('PESSOA_OCULTA_2, PESSOA_OCULTA_3, Ana, EMAIL_OCULTO_2');
+    expect(second.unmask('PESSOA_OCULTA_1')).toBe('Ana');
+  });
+
+  it('sobrenome Pessoa não estraga os marcadores', () => {
+    const redactor = new Redactor(['Fernando Pessoa']);
+    expect(redactor.unmask(redactor.mask('Pessoa, Fernando Pessoa'))).toBe('Pessoa, Fernando Pessoa');
+  });
+});
+
+describe('unmask', () => {
+  const redactor = new Redactor(['Ana Souza']);
+
+  it('aceita o marcador com caixa trocada, com escape de markdown, em slug e com plural', () => {
+    expect(redactor.unmask('pessoa_oculta_1 PESSOA\\_OCULTA\\_1 pessoa-oculta-1.md PESSOA_OCULTA_1s')).toBe('Ana Souza Ana Souza Ana Souza.md Ana Souzas');
+  });
+
+  it('marcador inventado pelo modelo fica como está', () => {
+    expect(redactor.unmask('PESSOA_OCULTA_9')).toBe('PESSOA_OCULTA_9');
+  });
+
+  it('em stream, o marcador partido em qualquer ponto volta inteiro', () => {
+    const text = 'A PESSOA_OCULTA_1 mandou; PESSOA_OCULTA_1, sim';
+    for (let size = 1; size < 20; size++) {
+      const stream = new UnmaskStream(redactor);
+      let out = '';
+      for (let i = 0; i < text.length; i += size) out += stream.push(text.slice(i, i + size));
+      expect(out + stream.flush()).toBe('A Ana Souza mandou; Ana Souza, sim');
+    }
+  });
+});
+
+describe('maskFile', () => {
+  it('na transcrição, tira as palavras e não troca números do JSON', () => {
+    const json = JSON.stringify({
+      falantes: { 'sistema:0': 'Ana' },
+      segmentos: [{ inicioMs: 33334444, texto: 'Meu telefone é 98765-4321', palavras: [{ texto: '98765' }, { texto: '4321' }] }],
+    });
+    const masked = new Redactor(['Ana']).maskFile('reunioes/x/transcricao.json', json);
+    expect(JSON.parse(masked)).toEqual({
+      falantes: { 'sistema:0': 'PESSOA_OCULTA_1' },
+      segmentos: [{ inicioMs: 33334444, texto: 'Meu telefone é TELEFONE_OCULTO_1' }],
+    });
+  });
+});
+
+it('a impressão muda com os nomes, não com a ordem nem a caixa', () => {
+  expect(redactionFingerprint(['Ana', 'Bia'])).toBe(redactionFingerprint(['bia', 'ANA']));
+  expect(redactionFingerprint(['Ana'])).not.toBe(redactionFingerprint([]));
+  expect(new Redactor([]).mask(REDACTION_NOTE)).toBe(REDACTION_NOTE);
+});
