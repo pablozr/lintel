@@ -1,0 +1,195 @@
+import { isMap, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
+import type { RequirementChange, RequirementSnapshot, SpeechQuote, StageApproval } from '../../../../shared/contracts';
+import { formalDate } from './pdf-document';
+import { originRef, quotedSegment, SECTIONS, type MeetingSegments, type Origin, type RequirementItem, type Requirements } from './requirements';
+
+/** A mudança entre a versão aprovada e a atual dos requisitos (ADR-0037). */
+export interface RequirementsChange {
+  items: RequirementChange[];
+  others: string[];
+}
+
+/** Compara as duas versões por ID. A ordem dos itens no arquivo não conta. */
+export function compareRequirements(before: Requirements, after: Requirements, meetings: MeetingSegments): RequirementsChange {
+  const items: RequirementChange[] = [];
+  for (const { field } of SECTIONS) {
+    const old = new Map(before[field].map((i) => [i.id, i]));
+    const current = new Map(after[field].map((i) => [i.id, i]));
+    for (const id of new Set([...old.keys(), ...current.keys()])) {
+      const a = old.get(id);
+      const b = current.get(id);
+      if (a && b && same(a, b)) continue;
+      const removed = b ? undefined : after.removed.find((r) => r.id === id);
+      const origin = b ? b.origin : (removed?.origin ?? null);
+      // A fala que já estava na versão aprovada não explica o que mudou depois dela.
+      const fresh = origin && !(a && same(a.origin, origin)) ? origin : null;
+      items.push({
+        id,
+        before: a ? snapshot(a, meetings) : null,
+        after: b ? snapshot(b, meetings) : null,
+        reason: removed?.reason ?? '',
+        speech: fresh && quote(fresh, meetings),
+      });
+    }
+  }
+  return {
+    items,
+    others: [
+      ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
+      ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, q.question]), after.questions.map((q) => [q.id, q.question])),
+    ],
+  };
+}
+
+/** O documento que o cliente recebe: só a mudança, com antes, depois e a fala de cada item. */
+export function changeMarkdown(projectName: string, approved: StageApproval, change: RequirementsChange): string {
+  const out = [
+    `# Mudança nos requisitos de ${projectName}`,
+    '',
+    `Este documento mostra só o que muda na versão aprovada por ${approved.by} em ${formalDate(approved.date)}. O que não aparece aqui continua como foi aprovado.`,
+  ];
+  const groups = [
+    { title: 'O que muda', items: change.items.filter((i) => i.before && i.after) },
+    { title: 'O que entra', items: change.items.filter((i) => !i.before) },
+    { title: 'O que sai', items: change.items.filter((i) => !i.after) },
+  ];
+  for (const { title, items } of groups) {
+    if (!items.length) continue;
+    out.push('', `## ${title}`);
+    for (const item of items) out.push('', `### ${item.id}`, '', ...itemLines(item));
+  }
+  if (change.others.length) out.push('', '## Glossário e perguntas em aberto', '', ...change.others.map((o) => `- ${o}`));
+  return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
+}
+
+function itemLines({ before, after, reason, speech }: RequirementChange): string[] {
+  const out: string[] = [];
+  if (before && after && before.text === after.text && same(before.criteria, after.criteria)) {
+    out.push(after.text, '', '_O texto não mudou, só a fala de origem._', '');
+  } else {
+    const criteria = !before || !after || !same(before.criteria, after.criteria);
+    if (before) out.push('**Antes**', '', ...snapshotLines(before, criteria && !!after));
+    if (after) out.push(before ? '**Depois**' : '**Novo**', '', ...snapshotLines(after, criteria));
+    if (before && after && !criteria) out.push('_Os critérios de aceite não mudam._', '');
+  }
+  if (reason) out.push(`**Motivo:** ${reason}`, '');
+  if (!speech) return [...out, '**Fala que motivou:** nenhuma fala nova explica esta mudança.'];
+  out.push(`**Fala que motivou:** ${originRef(speech)}`);
+  if (speech.quote) out.push('', `> ${speech.speaker}: "${speech.quote}"`);
+  return out;
+}
+
+function snapshotLines(item: RequirementSnapshot, criteria: boolean): string[] {
+  const out = [item.text, ''];
+  if (criteria && item.criteria.length) out.push('Critérios de aceite:', '', ...item.criteria.map((c) => `- ${c}`), '');
+  return out;
+}
+
+/**
+ * Devolve um item à versão aprovada no próprio yaml, sem tocar nos outros: o que entrou sai, o que
+ * mudou volta e o que saiu reaparece no lugar. As perguntas sobre ele acompanham.
+ */
+export function withdrawItem(current: string, approved: string, id: string): string {
+  const doc = parseDocument(current);
+  const base = parseDocument(approved);
+  const section = SECTIONS.find((s) => id.startsWith(`${s.prefix}-`));
+  if (!section) throw new Error(`ID desconhecido: ${id}`);
+
+  const old = find(seq(base, section.key), id);
+  if (old) put(ensureSeq(doc, section.key), old, seq(base, section.key));
+  else drop(seq(doc, section.key), id);
+  drop(seq(doc, 'removidos'), id);
+  if (!seq(doc, 'removidos')?.items.length) doc.delete('removidos');
+
+  const oldQuestions = seq(base, 'perguntas');
+  for (const question of maps(seq(doc, 'perguntas'))) {
+    const key = String(question.get('id'));
+    const before = find(oldQuestions, key);
+    const asked = about(before).includes(id);
+    if (asked === about(question).includes(id)) continue;
+    const next = asked ? [...about(question), id] : about(question).filter((i) => i !== id);
+    // Pergunta que só existia por causa do item que saiu não tem mais o que perguntar.
+    if (!next.length && !before) drop(seq(doc, 'perguntas'), key);
+    else question.set('sobre', doc.createNode(next, { flow: true }));
+  }
+  for (const question of maps(oldQuestions)) {
+    if (!about(question).includes(id) || find(seq(doc, 'perguntas'), String(question.get('id')))) continue;
+    const back = question.clone() as YAMLMap;
+    back.set('sobre', doc.createNode([id], { flow: true }));
+    put(ensureSeq(doc, 'perguntas'), back, oldQuestions);
+  }
+  return doc.toString({ lineWidth: 0 });
+}
+
+function seq(doc: Document, key: string): YAMLSeq | null {
+  const value = doc.get(key);
+  return isSeq(value) ? value : null;
+}
+
+function ensureSeq(doc: Document, key: string): YAMLSeq {
+  const found = seq(doc, key);
+  if (found) return found;
+  const created = doc.createNode([]) as YAMLSeq;
+  doc.set(key, created);
+  return created;
+}
+
+function maps(list: YAMLSeq | null): YAMLMap[] {
+  return (list?.items ?? []).filter((i): i is YAMLMap => isMap(i));
+}
+
+function find(list: YAMLSeq | null, id: string): YAMLMap | undefined {
+  return maps(list).find((i) => String(i.get('id')).trim() === id);
+}
+
+function drop(list: YAMLSeq | null, id: string): void {
+  if (list) list.items = list.items.filter((i) => !isMap(i) || String(i.get('id')).trim() !== id);
+}
+
+/** Troca o item de mesmo ID, ou o põe depois do vizinho que o antecedia em `order`. */
+function put(list: YAMLSeq, node: YAMLMap, order: YAMLSeq | null): void {
+  const id = String(node.get('id')).trim();
+  const at = list.items.findIndex((i) => isMap(i) && String(i.get('id')).trim() === id);
+  if (at >= 0) {
+    list.items[at] = node.clone();
+    return;
+  }
+  const siblings = maps(order).map((i) => String(i.get('id')).trim());
+  const previous = siblings.slice(0, siblings.indexOf(id)).reverse();
+  const present = list.items.map((i) => (isMap(i) ? String(i.get('id')).trim() : ''));
+  const neighbor = previous.find((p) => present.includes(p));
+  list.items.splice(neighbor ? present.indexOf(neighbor) + 1 : 0, 0, node.clone());
+  // Uma lista que era `[]` escreveria o item inteiro numa linha.
+  list.flow = false;
+}
+
+function about(question: YAMLMap | undefined): string[] {
+  const value = question?.get('sobre');
+  return isSeq(value) ? (value.toJSON() as unknown[]).map(String) : [];
+}
+
+function listChanges(what: string, before: [string, string][], after: [string, string][]): string[] {
+  const old = new Map(before);
+  const current = new Map(after);
+  const out: string[] = [];
+  for (const [key, value] of current) {
+    const was = old.get(key);
+    if (was === undefined) out.push(`${what}, entra **${key}**: ${value}`);
+    else if (was !== value) out.push(`${what}, muda **${key}**: de "${was}" para "${value}"`);
+  }
+  for (const [key, value] of old) if (!current.has(key)) out.push(`${what}, sai **${key}**: ${value}`);
+  return out;
+}
+
+function snapshot(item: RequirementItem, meetings: MeetingSegments): RequirementSnapshot {
+  return { text: item.text, criteria: item.criteria, speech: item.origin && quote(item.origin, meetings) };
+}
+
+function quote(origin: Origin, meetings: MeetingSegments): SpeechQuote {
+  const segment = quotedSegment(origin, meetings);
+  return { ...origin, speaker: origin.speaker || segment?.speaker || '', quote: segment?.text.trim() ?? '' };
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}

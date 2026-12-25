@@ -21,6 +21,17 @@ describe('GitRepo', () => {
     expect((await git.log()).map((c) => c.message)).toEqual(['ata: primeira versão']);
   });
 
+  it('lê o arquivo como estava num commit', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'ata.md'), 'versão 1');
+    const first = (await git.commitAll('v1')) ?? '';
+    writeFileSync(join(dir, 'ata.md'), 'versão 2');
+    await git.commitAll('v2');
+    expect(await git.fileAt(first, 'ata.md')).toBe('versão 1');
+    expect(await git.fileAt(first, 'outro.md')).toBeNull();
+  });
+
   it('acha o git do sistema', async () => {
     expect(await gitVersion()).toMatch(/^\d+\.\d+/);
   });

@@ -1,0 +1,149 @@
+import { beforeEach, expect, it } from 'vitest';
+import type { StageVersion } from '../../../../shared/contracts';
+import { checkRequirements, readRequirements, requirementsMarkdown } from '../domain/requirements';
+import type { ArtifactsDeps } from '../ports';
+import { exportRequirementsChange } from './export-requirements-change';
+import { loadRequirementsChange } from './load-requirements-change';
+import { withdrawChange } from './withdraw-change';
+
+const M1 = '2026-12-10-1400';
+const M2 = '2026-12-17-1000';
+const item = (id: string, texto: string, meeting: string, t: string) =>
+  `  - id: ${id}\n    texto: ${texto}\n    criterios:\n      - Funciona.\n    origem: { reuniao: ${meeting}, t: "${t}", falante: Helena }\n`;
+
+const APPROVED = `projeto: Loja
+funcionais:
+${item('RF-01', 'O sistema deve listar os pedidos.', M1, '00:10')}${item('RF-02', 'O sistema deve exportar em PDF.', M1, '00:20')}${item('RF-03', 'O sistema deve avisar por e-mail.', M1, '00:30')}glossario:
+  - { termo: Pedido, definicao: Compra confirmada. }
+perguntas:
+  - { id: PA-01, pergunta: Qual e-mail?, sobre: [RF-03] }
+`;
+/** RF-01 mudou, RF-02 ficou, RF-03 saiu e RF-04 entrou. */
+const CURRENT = `projeto: Loja
+funcionais:
+${item('RF-01', 'O sistema deve listar os pedidos do mês.', M2, '00:10')}${item('RF-02', 'O sistema deve exportar em PDF.', M1, '00:20')}${item('RF-04', 'O sistema deve avisar no celular.', M2, '00:40')}glossario:
+  - { termo: Pedido, definicao: Compra paga. }
+perguntas:
+  - { id: PA-02, pergunta: Qual celular?, sobre: [RF-04] }
+removidos:
+  - id: RF-03
+    motivo: O aviso passa a ser no celular.
+    origem: { reuniao: ${M2}, t: "00:30", falante: Helena }
+`;
+const SOURCE = 'requisitos/requisitos.yaml';
+
+const meetings = new Map(
+  [M1, M2].map((m) => [m, ['00:10', '00:20', '00:30', '00:40'].map((clock) => ({ clock, speaker: 'Helena', text: `Fala ${clock} de ${m}.` }))]),
+);
+let disk: Map<string, string>;
+let commits: string[];
+let html: string;
+let versions: StageVersion[];
+let deps: ArtifactsDeps;
+
+beforeEach(() => {
+  disk = new Map([[SOURCE, CURRENT]]);
+  commits = [];
+  html = '';
+  versions = [
+    { hash: 'h3', date: '2026-12-17', message: 'c' },
+    { hash: 'h2', date: '2026-12-11', message: 'b', approval: { version: 1, by: 'Ana', date: '2026-12-11T10:00:00' } },
+    { hash: 'h1', date: '2026-12-10', message: 'a' },
+  ];
+  deps = {
+    stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions }) },
+    files: {
+      read: async (_dir: string, path: string) => disk.get(path) ?? null,
+      write: async (_dir: string, path: string, text: string) => void disk.set(path, text),
+      meetingSegments: async () => meetings,
+    },
+    commits: {
+      commit: async (_dir: string, paths: string[], message: string) => void commits.push(`${message}|${paths.join()}`),
+      read: async (_dir: string, hash: string, path: string) => (hash === 'h2' && path === SOURCE ? APPROVED : null),
+    },
+    pdf: { choose: async (name: string) => name, write: async () => undefined },
+    printer: { print: async (page: string) => ((html = page), new Uint8Array()) },
+    clock: { now: () => '2026-12-18T10:00:00' },
+  } as unknown as ArtifactsDeps;
+});
+
+const load = () => loadRequirementsChange(deps, 'p');
+
+it('compara por ID com a versão aprovada: o que mudou, saiu e entrou, com a fala nova', async () => {
+  const view = await load();
+  expect(view.approved).toMatchObject({ version: 1, by: 'Ana' });
+  expect(view.items.map((i) => [i.id, !!i.before, !!i.after])).toEqual([['RF-01', true, true], ['RF-03', true, false], ['RF-04', false, true]]);
+  expect(view.items[0]).toMatchObject({
+    before: { text: 'O sistema deve listar os pedidos.', speech: { meeting: M1 } },
+    after: { text: 'O sistema deve listar os pedidos do mês.' },
+    speech: { meeting: M2, time: '00:10', speaker: 'Helena', quote: `Fala 00:10 de ${M2}.` },
+  });
+  expect(view.items[1]).toMatchObject({ reason: 'O aviso passa a ser no celular.', speech: { time: '00:30' } });
+  expect(view.others).toEqual([
+    'Glossário, muda **Pedido**: de "Compra confirmada." para "Compra paga."',
+    'Pergunta em aberto, entra **PA-02**: Qual celular?',
+    'Pergunta em aberto, sai **PA-01**: Qual e-mail?',
+  ]);
+});
+
+it('mudar a ordem não é mudança, e sem aprovação não há o que comparar', async () => {
+  const [head, first = '', rest] = APPROVED.split(/(?= {2}- id: RF-0[12])/);
+  disk.set(SOURCE, `${head}${rest?.split('glossario:')[0]}${first}glossario:${APPROVED.split('glossario:')[1]}`);
+  expect(await load()).toMatchObject({ items: [], others: [], problem: null });
+  versions = versions.map(({ approval: _approval, ...v }) => v);
+  disk.set(SOURCE, CURRENT);
+  expect(await load()).toMatchObject({ approved: null, items: [] });
+});
+
+it('mudança que cita a mesma fala de antes aparece sem fala que a explique', async () => {
+  disk.set(SOURCE, APPROVED.replace('listar os pedidos', 'mostrar os pedidos'));
+  expect((await load()).items).toMatchObject([{ id: 'RF-01', speech: null }]);
+  await exportRequirementsChange(deps, 'p');
+  expect(html).toContain('nenhuma fala nova explica esta mudança');
+});
+
+it('o PDF leva só o que mudou, com antes, depois e a fala', async () => {
+  expect(await exportRequirementsChange(deps, 'p')).toBe('loja-requisitos-mudanca-v3.pdf');
+  for (const part of ['Mudança nos requisitos de Loja', 'aprovada por Ana em 11 de dezembro de 2026', 'listar os pedidos.', 'listar os pedidos do mês.', 'Fala 00:10 de', 'Versão para aprovação'])
+    expect(html).toContain(part);
+  expect(html).not.toContain('RF-02');
+  disk.set(SOURCE, APPROVED);
+  await expect(exportRequirementsChange(deps, 'p')).rejects.toThrow('Nada mudou');
+});
+
+it('tirar da mudança devolve o item ao que era, com as perguntas dele, e não toca nos outros', async () => {
+  expect((await withdrawChange(deps, 'p', 'RF-01')).items.map((i) => i.id)).toEqual(['RF-03', 'RF-04']);
+  expect((await withdrawChange(deps, 'p', 'RF-03')).items.map((i) => i.id)).toEqual(['RF-04']);
+  expect((await withdrawChange(deps, 'p', 'RF-04')).items).toEqual([]);
+  expect(commits[0]).toBe('requisitos: tira RF-01 da mudança|requisitos/requisitos.yaml,requisitos/requisitos.md');
+
+  const back = readRequirements(disk.get(SOURCE) ?? '').requirements;
+  const approved = readRequirements(APPROVED).requirements;
+  expect(back?.functional).toEqual(approved?.functional);
+  expect(back?.questions).toEqual(approved?.questions);
+  expect(back?.removed).toEqual([]);
+  expect(disk.get(SOURCE)).toContain('origem: { reuniao: 2026-12-10-1400, t: "00:30", falante: Helena }');
+  expect(disk.get('requisitos/requisitos.md')).toContain('avisar por e-mail');
+  await expect(withdrawChange(deps, 'p', 'RF-02')).rejects.toThrow('não está mais na mudança');
+});
+
+it('tirar da mudança recria uma seção que ficou vazia', async () => {
+  disk.set(SOURCE, `projeto: Loja\nfuncionais: []\nremovidos:\n  - { id: RF-01, motivo: Não precisa. }\n`);
+  await withdrawChange(deps, 'p', 'RF-01');
+  expect(readRequirements(disk.get(SOURCE) ?? '').requirements?.functional.map((i) => i.id)).toEqual(['RF-01']);
+});
+
+it('confere o registro do que saiu e o mostra no documento', () => {
+  const read = (source: string) => {
+    const { requirements } = readRequirements(source);
+    if (!requirements) throw new Error('não leu');
+    return requirements;
+  };
+  expect(checkRequirements(read(CURRENT), meetings)).toEqual([]);
+  expect(requirementsMarkdown(read(CURRENT), meetings)).toContain('## Itens retirados\n\n- **RF-03.** O aviso passa a ser no celular.');
+  expect(requirementsMarkdown(read(APPROVED), meetings)).not.toContain('Itens retirados');
+  const reused = read(CURRENT.replace('id: RF-04', 'id: RF-03').replace('sobre: [RF-04]', 'sobre: [RF-03]'));
+  expect(checkRequirements(reused, meetings).map((p) => p.message)).toEqual([expect.stringContaining('ainda existe como item')]);
+  const bare = read(`${APPROVED}removidos:\n  - { id: RF-09 }\n`);
+  expect(checkRequirements(bare, meetings).map((p) => p.message)).toEqual(['Retirado sem motivo.', expect.stringContaining('Retirado sem origem')]);
+});

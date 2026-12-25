@@ -23,9 +23,11 @@ export interface PdfPrinter {
   print(html: string, footer: string): Promise<Uint8Array>;
 }
 
-/** Um commit só com estes caminhos, para o que a pessoa muda pelo app. */
 export interface ArtifactCommits {
+  /** Um commit só com estes caminhos, para o que a pessoa muda pelo app. */
   commit(dir: string, paths: readonly string[], message: string): Promise<void>;
+  /** O texto do arquivo naquele commit, ou null se ele não existia. */
+  read(dir: string, hash: string, path: string): Promise<string | null>;
 }
 
 /** Onde o arquivo exportado vai: o usuário escolhe o arquivo, e ele é gravado lá. */

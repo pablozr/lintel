@@ -5,11 +5,14 @@ import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportPdf } from './usecases/export-pdf';
 import { exportPackage } from './usecases/export-package';
+import { exportRequirementsChange } from './usecases/export-requirements-change';
 import { listGlossaryTerms } from './usecases/list-glossary-terms';
 import { loadArchitecture } from './usecases/load-architecture';
 import { loadCoverage } from './usecases/load-coverage';
+import { loadRequirementsChange } from './usecases/load-requirements-change';
 import { loadRoadmap } from './usecases/load-roadmap';
 import { saveConstitution } from './usecases/save-constitution';
+import { withdrawChange } from './usecases/withdraw-change';
 
 export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): void {
   ipc.handle(artifactsChannels.exportPdf, (_e, id, stage, path) =>
@@ -33,6 +36,9 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   ipc.handle(artifactsChannels.decideCoverage, (_e, id, speeches, decision) =>
     decideCoverage(deps, expectString(id, 'id'), toSpeeches(speeches), toDecision(decision)),
   );
+  ipc.handle(artifactsChannels.requirementsChange, (_e, id) => loadRequirementsChange(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.exportRequirementsChange, (_e, id) => exportRequirementsChange(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.withdrawChange, (_e, id, item) => withdrawChange(deps, expectString(id, 'id'), expectString(item, 'item')));
 }
 
 function toSpeeches(value: unknown): { meeting: string; time: string }[] {

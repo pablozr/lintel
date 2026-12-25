@@ -84,7 +84,7 @@ function project(files: Record<string, string>) {
     printer: { print: async () => new Uint8Array([37, 80, 68, 70]) },
     pdf: { choose: async (name) => name, write: async () => undefined },
     zip: (entries) => (zipped.push(...entries), new Uint8Array([1])),
-    commits: { commit: async () => undefined },
+    commits: { commit: async () => undefined, read: async () => null },
     clock: { now: () => '2026-12-22T10:00:00' },
   };
   return { disk, deps, zipped };

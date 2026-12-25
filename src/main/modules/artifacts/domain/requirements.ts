@@ -35,6 +35,14 @@ export interface OpenQuestion {
   origin: Origin | null;
 }
 
+/** Um item que saiu: o registro fica para sempre e impede reaproveitar o ID (ADR-0037). */
+export interface RemovedItem {
+  id: string;
+  reason: string;
+  /** A fala que tirou o item. */
+  origin: Origin | null;
+}
+
 export interface Requirements {
   project: string;
   functional: RequirementItem[];
@@ -42,6 +50,7 @@ export interface Requirements {
   rules: RequirementItem[];
   glossary: { term: string; definition: string }[];
   questions: OpenQuestion[];
+  removed: RemovedItem[];
 }
 
 /** Uma fala da transcrição, como os requisitos citam. */
@@ -60,7 +69,7 @@ export interface RequirementProblem {
   message: string;
 }
 
-const SECTIONS = [
+export const SECTIONS = [
   { key: 'funcionais', field: 'functional', prefix: 'RF', title: 'Requisitos funcionais' },
   { key: 'nao_funcionais', field: 'nonFunctional', prefix: 'RNF', title: 'Requisitos não funcionais' },
   { key: 'regras', field: 'rules', prefix: 'RN', title: 'Regras de negócio' },
@@ -105,6 +114,11 @@ export function readRequirements(source: string): { requirements: Requirements |
       about: list(field(q, 'sobre')).map(text).filter(Boolean),
       origin: origin(field(q, 'origem')),
     })),
+    removed: list(raw['removidos']).map((r) => ({
+      id: text(field(r, 'id')),
+      reason: text(field(r, 'motivo')),
+      origin: origin(field(r, 'origem')),
+    })),
   };
   for (const section of SECTIONS)
     requirements[section.field] = list(raw[section.key]).map((item) => ({
@@ -120,7 +134,7 @@ export function readRequirements(source: string): { requirements: Requirements |
 /**
  * O que a checagem determinística acha (ADR-0016): ID fora do padrão ou repetido, funcional fora
  * do EARS, item sem critério de aceite, origem que não existe na transcrição e item inferido sem
- * pergunta em aberto.
+ * pergunta em aberto. Também o item retirado sem motivo ou sem fala, ou que continua na lista (ADR-0037).
  */
 export function checkRequirements(requirements: Requirements, meetings: MeetingSegments): RequirementProblem[] {
   const problems: RequirementProblem[] = [];
@@ -154,6 +168,14 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
       const problem = originProblem(question.origin, meetings);
       if (problem) add(problem);
     }
+  }
+  for (const removed of requirements.removed) {
+    const add = (message: string) => problems.push({ id: removed.id || null, message });
+    if (!removed.id) add('Item em removidos sem ID.');
+    else if (items.has(removed.id)) add('Está em removidos, mas ainda existe como item. ID de item retirado não é reaproveitado.');
+    if (!removed.reason) add('Retirado sem motivo.');
+    const problem = removed.origin ? originProblem(removed.origin, meetings) : 'Retirado sem origem. Cite a fala que tirou o item.';
+    if (problem) add(problem);
   }
   return problems;
 }
@@ -192,6 +214,9 @@ export function requirementsMarkdown(requirements: Requirements, meetings: Meeti
     const when = question.origin ? ` ${originRef(question.origin)}` : '';
     out.push(`- **${question.id}.** ${question.question}${about}${when}`);
   }
+  if (requirements.removed.length) out.push('', '## Itens retirados', '');
+  for (const removed of requirements.removed)
+    out.push(`- **${removed.id}.** ${removed.reason}${removed.origin ? ` ${originRef(removed.origin)}` : ''}`);
   return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
 }
 

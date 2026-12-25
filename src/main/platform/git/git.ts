@@ -84,6 +84,12 @@ export class GitRepo {
       .map(([hash, date, message]) => ({ hash, date, message }));
   }
 
+  /** O texto do arquivo no commit, ou null se ele não existia lá. */
+  async fileAt(hash: string, path: string): Promise<string | null> {
+    if (!(await this.git.raw(['ls-tree', '--name-only', hash, '--', path])).trim()) return null;
+    return this.git.raw(['show', `${hash}:./${path}`]);
+  }
+
   /** Põe o caminho como estava no commit, inclusive apagando o que foi criado depois. */
   async restorePath(hash: string, path: string): Promise<void> {
     // O `restore` recusa um caminho que não existia no commit: voltar para lá é apagá-lo.

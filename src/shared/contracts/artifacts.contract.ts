@@ -1,5 +1,5 @@
 import type { Diagram } from '../diagram';
-import type { StageId } from './projects.contract';
+import type { StageApproval, StageId } from './projects.contract';
 
 export const artifactsChannels = {
   exportPdf: 'artifacts:export-pdf',
@@ -11,6 +11,9 @@ export const artifactsChannels = {
   glossaryTerms: 'artifacts:glossary-terms',
   coverage: 'artifacts:coverage',
   decideCoverage: 'artifacts:decide-coverage',
+  requirementsChange: 'artifacts:requirements-change',
+  exportRequirementsChange: 'artifacts:export-requirements-change',
+  withdrawChange: 'artifacts:withdraw-change',
 } as const;
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
@@ -157,6 +160,47 @@ export interface CoverageView {
   problems: string[];
 }
 
+/** Uma fala da reunião, com o que foi dito. */
+export interface SpeechQuote {
+  meeting: string;
+  /** O começo da fala, como `12:04`. */
+  time: string;
+  speaker: string;
+  /** Vazio se a fala não está mais na transcrição. */
+  quote: string;
+}
+
+/** Um requisito como estava, ou como ficou. */
+export interface RequirementSnapshot {
+  text: string;
+  criteria: string[];
+  speech: SpeechQuote | null;
+}
+
+/** Um item que entrou, mudou ou saiu desde a última versão aprovada. */
+export interface RequirementChange {
+  id: string;
+  /** Null quando o item entrou agora. */
+  before: RequirementSnapshot | null;
+  /** Null quando o item saiu. */
+  after: RequirementSnapshot | null;
+  /** Por que o item saiu. */
+  reason: string;
+  /** A fala que motivou a mudança; null se nenhuma fala nova a explica. */
+  speech: SpeechQuote | null;
+}
+
+/** A mudança que espera a aprovação do cliente (ADR-0037). */
+export interface RequirementsChangeView {
+  /** A versão vigente, com que a mudança é comparada. Null enquanto nada foi aprovado. */
+  approved: StageApproval | null;
+  items: RequirementChange[];
+  /** O que mudou no glossário e nas perguntas em aberto, uma frase cada. */
+  others: string[];
+  /** Por que não deu para comparar. */
+  problem: string | null;
+}
+
 export interface ArtifactsApi {
   /**
    * Exporta um documento da etapa (caminho relativo à pasta dela) como PDF formal, no arquivo que
@@ -185,4 +229,10 @@ export interface ArtifactsApi {
   coverage(projectId: string): Promise<CoverageView>;
   /** Grava a decisão sobre estas falas, com um commit; `null` desfaz. Devolve a lista nova. */
   decideCoverage(projectId: string, speeches: { meeting: string; time: string }[], decision: CoverageDecision | null): Promise<CoverageView>;
+  /** O que mudou nos requisitos desde a última versão aprovada. */
+  requirementsChange(projectId: string): Promise<RequirementsChangeView>;
+  /** Exporta um PDF só com a mudança. Devolve onde gravou, ou null se a pessoa cancelou. */
+  exportRequirementsChange(projectId: string): Promise<string | null>;
+  /** Devolve este item à versão aprovada, com um commit, e mostra o que resta da mudança. */
+  withdrawChange(projectId: string, itemId: string): Promise<RequirementsChangeView>;
 }

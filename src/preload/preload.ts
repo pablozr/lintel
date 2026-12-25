@@ -93,6 +93,9 @@ const api: LintelApi = {
     glossaryTerms: (projectId) => ipcRenderer.invoke(artifactsChannels.glossaryTerms, projectId),
     coverage: (projectId) => ipcRenderer.invoke(artifactsChannels.coverage, projectId),
     decideCoverage: (projectId, speeches, decision) => ipcRenderer.invoke(artifactsChannels.decideCoverage, projectId, speeches, decision),
+    requirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.requirementsChange, projectId),
+    exportRequirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.exportRequirementsChange, projectId),
+    withdrawChange: (projectId, itemId) => ipcRenderer.invoke(artifactsChannels.withdrawChange, projectId, itemId),
   },
 };
 

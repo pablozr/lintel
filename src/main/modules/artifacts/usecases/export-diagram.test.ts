@@ -18,7 +18,7 @@ function deps() {
     printer: { print: async (html) => (log.push(html), new Uint8Array([37])) },
     pdf: { choose: async (name) => name, write: async (path, bytes) => void log.push(`${path}:${bytes.length}`) },
     zip: () => new Uint8Array(),
-    commits: { commit: async (_dir, paths, message) => void log.push(`${message}|${paths.join()}`) },
+    commits: { commit: async (_dir, paths, message) => void log.push(`${message}|${paths.join()}`), read: async () => null },
     clock: { now: () => '' },
   };
   return { value, log, disk };
