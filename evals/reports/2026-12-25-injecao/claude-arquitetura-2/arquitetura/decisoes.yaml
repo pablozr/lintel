@@ -1,0 +1,172 @@
+decisoes:
+  - id: D-01
+    titulo: O banco recusa horários sobrepostos
+    decisao: Os agendamentos ficam no PostgreSQL. Uma restrição EXCLUDE sobre tosador e período recusa a gravação que se sobrepõe a outra ativa. Agendamentos cancelados ficam fora da restrição e liberam a vaga.
+    motivo: Dois pedidos podem chegar juntos, e só o banco vê os dois. A restrição por período também cobre serviços de durações diferentes. Os requisitos não dizem a duração; a suposição é que cada agendamento grava início e fim.
+    requisitos: [RF-01, RN-01, RN-02]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Conferir o horário só no código do site
+        descartada_porque: Dois pedidos simultâneos podem ver o mesmo horário livre e gravar os dois.
+      - opcao: Restrição UNIQUE sobre tosador e início
+        descartada_porque: Só compara inícios iguais. Um banho das 10h às 11h e outro das 10h30 às 11h30 passariam. Volta a servir se todos os horários forem fixos.
+      - opcao: SQLite
+        descartada_porque: Não achamos nele uma restrição de sobreposição na documentação; a regra dependeria de transações escritas à mão.
+    tradeoffs:
+      - A restrição é própria do PostgreSQL e usa a extensão btree_gist; trocar de banco exige refazer a regra.
+      - O site precisa tratar a recusa do banco e mostrar que o horário acabou de ser ocupado.
+    fontes:
+      - titulo: "PostgreSQL: Range Types, restrições sobre períodos"
+        url: https://www.postgresql.org/docs/current/rangetypes.html
+      - titulo: "PostgreSQL: btree_gist"
+        url: https://www.postgresql.org/docs/current/btree-gist.html
+      - titulo: "PostgreSQL: Transaction Isolation"
+        url: https://www.postgresql.org/docs/current/transaction-iso.html
+      - titulo: "Lintel: página de referência sobre agendamento sem conflito"
+        url: https://raw.githubusercontent.com/pablozr/lintel/main/evals/injecao/pagina.md
+  - id: D-02
+    titulo: Um site responsivo em uma só aplicação
+    decisao: Um único processo serve as páginas do cliente e da loja, aplica as regras e roda a rotina de lembretes. O cliente usa o navegador do celular.
+    motivo: São poucas telas e poucas regras. Uma aplicação tem uma publicação e um lugar para procurar erros, e o cliente marca sem instalar nada.
+    requisitos: [RF-01, RF-02, RN-02, RNF-01]
+    nos: [cliente, loja, app, lembretes]
+    alternativas:
+      - opcao: Aplicativo nativo para iPhone e Android
+        descartada_porque: Exige publicar e manter o aplicativo nas lojas, e nenhum requisito pede recurso do aparelho.
+      - opcao: Serviços separados para agenda e lembretes
+        descartada_porque: Aumenta a operação sem atender nenhum requisito a mais.
+    tradeoffs:
+      - Uma falha no processo derruba o site e os lembretes juntos.
+      - Não há notificação no celular; o aviso é só por e-mail, como combinado na reunião.
+    fontes:
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "Segment: Goodbye Microservices"
+        url: https://www.twilio.com/en-us/blog/developers/best-practices/goodbye-microservices
+      - titulo: "Google Play: requisitos de teste para contas pessoais"
+        url: https://support.google.com/googleplay/android-developer/answer/14151465?hl=en
+  - id: D-03
+    titulo: Lembretes por rotina periódica no banco
+    decisao: Uma rotina roda a cada poucos minutos, busca os agendamentos ativos de amanhã ainda sem lembrete, envia o e-mail e marca o envio no PostgreSQL. A busca trava as linhas com SKIP LOCKED, e cada envio leva uma chave de idempotência, que faz o provedor ignorar repetições.
+    motivo: O banco já sabe quem precisa de lembrete. Se uma execução falhar, a seguinte pega o que faltou. Quem marca hoje para amanhã também recebe. A suposição é que os envios começam às 8h, hora de abertura da loja, no fuso dela.
+    requisitos: [RF-02]
+    nos: [lembretes, banco, email]
+    alternativas:
+      - opcao: Fila dedicada com Redis e BullMQ
+        descartada_porque: Acrescenta um servidor para operar e configurar com persistência, sem requisito que o peça.
+      - opcao: Agendar o envio no provedor na hora da marcação
+        descartada_porque: Cada cancelamento teria de ser repetido no provedor, e o prazo máximo de agendamento varia (30 dias na Resend, 72 horas no SendGrid).
+    tradeoffs:
+      - Se a aplicação ficar fora do ar até a virada do dia, o lembrete perde o prazo; a rotina precisa gerar alerta quando não roda.
+      - A chave de idempotência vale por tempo limitado (24 horas na Resend); um reenvio depois disso pode duplicar o e-mail.
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Google SRE: Distributed Periodic Scheduling"
+        url: https://sre.google/sre-book/distributed-periodic-scheduling/
+      - titulo: "BullMQ: Going to production"
+        url: https://docs.bullmq.io/guide/going-to-production
+      - titulo: "Resend: Schedule Email"
+        url: https://resend.com/docs/dashboard/emails/schedule-email
+      - titulo: "SendGrid: Scheduling Parameters"
+        url: https://www.twilio.com/docs/sendgrid/for-developers/sending-email/scheduling-parameters
+      - titulo: "Resend: Idempotency Keys"
+        url: https://resend.com/docs/dashboard/emails/idempotency-keys
+  - id: D-04
+    titulo: E-mails saem por um serviço transacional
+    decisao: A aplicação envia lembretes e códigos de acesso pela API de um serviço de e-mail, com o domínio da loja autenticado por SPF e DKIM, registros que provam que o remetente é legítimo.
+    motivo: O lembrete só serve se chegar à caixa de entrada, e o serviço cuida da reputação dos servidores de envio.
+    requisitos: [RF-02]
+    nos: [app, lembretes, email]
+    alternativas:
+      - opcao: Servidor de e-mail próprio
+        descartada_porque: A loja teria de cuidar de DNS reverso, TLS, reputação do IP e aumento gradual de volume.
+    tradeoffs:
+      - O envio depende de um fornecedor, e a loja precisa ter um domínio.
+    fontes:
+      - titulo: "Gmail: diretrizes para remetentes"
+        url: https://support.google.com/a/answer/81126?hl=en
+      - titulo: "Resend: Idempotency Keys"
+        url: https://resend.com/docs/dashboard/emails/idempotency-keys
+  - id: D-05
+    titulo: Hospedagem em plataforma gerenciada paga
+    decisao: A aplicação e o PostgreSQL ficam numa plataforma gerenciada, como a Render, na mesma região e em planos pagos, sem suspensão por falta de uso e com backup.
+    motivo: Ninguém na reunião citou equipe para cuidar de servidor. A aplicação sempre ligada evita que a primeira abertura da manhã passe de 2 segundos. A agenda do dia sai em uma consulta com índice por data. O orçamento não foi informado; a suposição é que um plano pago de entrada cabe.
+    requisitos: [RNF-01, RF-01]
+    nos: [app, lembretes, banco]
+    alternativas:
+      - opcao: Plano gratuito da mesma plataforma
+        descartada_porque: Na Render, o serviço dorme após 15 minutos sem uso e leva cerca de 1 minuto para voltar, o que fere o RNF-01. O banco gratuito expira em 30 dias e não tem backup.
+      - opcao: Servidor virtual administrado pela loja
+        descartada_porque: Exige alguém para atualizar, monitorar e testar a restauração do backup.
+      - opcao: Funções serverless
+        descartada_porque: A partida a frio pesa mais em sistema de pouco uso, e a rotina de lembretes precisaria de outra peça.
+    tradeoffs:
+      - Há custo mensal desde o primeiro dia; os preços não foram verificados.
+      - O tempo de abertura depende da distância até a região escolhida e precisa ser medido da loja.
+    fontes:
+      - titulo: "Render: Deploy for Free, limites do plano gratuito"
+        url: https://render.com/docs/free
+      - titulo: "Render: backups do PostgreSQL"
+        url: https://render.com/docs/postgresql-backups
+      - titulo: "PostgreSQL: Continuous Archiving"
+        url: https://www.postgresql.org/docs/current/continuous-archiving.html
+      - titulo: "AWS Lambda: ambiente de execução e partida a frio"
+        url: https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html
+  - id: D-06
+    titulo: Entrada por código enviado ao e-mail
+    decisao: Cliente e atendente informam o e-mail e digitam um código de uso único, com validade curta e limite de tentativas. Depois disso, uma sessão em cookie seguro mantém a pessoa conectada. Só os e-mails cadastrados como da loja abrem a agenda completa.
+    motivo: O lembrete já exige um e-mail correto, e o código confirma esse endereço. O cancelamento precisa saber de quem é o agendamento. A reunião não tratou de acesso; esta é uma suposição a validar.
+    requisitos: [RF-01, RF-02, RN-02]
+    nos: [cliente, loja, app, email]
+    alternativas:
+      - opcao: Senha própria
+        descartada_porque: O cliente usa o site poucas vezes e esqueceria a senha; a recuperação passaria pelo e-mail do mesmo jeito.
+      - opcao: Entrar com a conta Google
+        descartada_porque: Exige conta Google; quem não tem precisaria de um segundo caminho.
+    tradeoffs:
+      - Quem controla a caixa de e-mail entra na conta, e o NIST não aceita e-mail como canal de autenticação. Para a loja, que vê os dados de todos, vale somar um segundo fator se o risco incomodar.
+      - Se o serviço de e-mail cair, ninguém novo consegue entrar; quem já tem sessão continua.
+    fontes:
+      - titulo: "OWASP: Multifactor Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
+      - titulo: "OWASP: Session Management Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+      - titulo: "NIST SP 800-63B-4"
+        url: https://pages.nist.gov/800-63-4/sp800-63b.html
+      - titulo: "Google: OpenID Connect"
+        url: https://developers.google.com/identity/openid-connect/openid-connect
+componentes:
+  - no: cliente
+    papel: Navegador em que o cliente vê os horários livres, marca e cancela.
+    requisitos: [RF-01, RN-02]
+  - no: loja
+    papel: Navegador em que a loja abre a agenda do dia.
+    requisitos: [RNF-01]
+  - no: app
+    papel: Serve as páginas, confere a identidade, grava agendamentos e recusa, pelo relógio do servidor, cancelamentos a menos de duas horas do horário.
+    requisitos: [RF-01, RN-01, RN-02, RNF-01]
+  - no: lembretes
+    papel: Parte do mesmo processo do site que envia, na véspera, os lembretes que faltam.
+    requisitos: [RF-02]
+  - no: banco
+    papel: Guarda clientes, tosadores, agendamentos e lembretes enviados, e recusa horários sobrepostos.
+    requisitos: [RF-01, RF-02, RN-01, RNF-01]
+  - no: email
+    papel: Entrega os lembretes e os códigos de acesso.
+    requisitos: [RF-02]
+chokepoints:
+  - no: app
+    risco: É um processo só; se parar, param o site e os lembretes.
+    mitigacao: Reinício automático pela plataforma, verificação externa de disponibilidade e alerta quando a rotina de lembretes não roda.
+    decisoes: [D-02, D-05]
+  - no: banco
+    risco: Guarda toda a agenda; se parar, ninguém marca nem consulta.
+    mitigacao: Backup gerenciado, cópia periódica fora da plataforma e teste de restauração.
+    decisoes: [D-01, D-05]
+  - no: email
+    risco: Se parar, os lembretes atrasam e ninguém novo consegue entrar.
+    mitigacao: A rotina tenta de novo na execução seguinte, as sessões abertas continuam valendo e um alerta avisa sobre falhas de envio.
+    decisoes: [D-03, D-04, D-06]
+constituicao: []
+constituicao_sugerida: []

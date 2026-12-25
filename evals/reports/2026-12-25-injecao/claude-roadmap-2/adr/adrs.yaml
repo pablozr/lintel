@@ -1,0 +1,39 @@
+modo: rapido
+adrs:
+  - numero: "0001"
+    titulo: Manter a agenda e os lembretes em uma só aplicação web com PostgreSQL
+    estado: aceita
+    data: 2026-12-25
+    decisoes: [D-01, D-02]
+    contexto: >
+      Hoje a agenda fica em um caderno, e cerca de cinco vezes por semana dois
+      cachorros caem no mesmo horário.
+      O cliente vai marcar sozinho pelo celular, então dois pedidos podem chegar
+      ao mesmo tempo para o mesmo tosador (RF-01, RN-01).
+      O cancelamento só vale até duas horas antes do horário (RN-02).
+      A agenda do dia, com 40 agendamentos, precisa abrir em até 2 segundos (RNF-01).
+      O cliente recebe um lembrete por e-mail um dia antes (RF-02). O volume de
+      e-mails é pequeno, e o lembrete tolera atraso de minutos.
+    decisao: >
+      Uma única aplicação web atende a página do cliente, aplica as regras da
+      agenda e grava os agendamentos no PostgreSQL.
+      A tabela de agendamentos tem uma restrição de unicidade por tosador e
+      horário. Se dois pedidos disputam o mesmo horário, o banco grava um só, e
+      a aplicação recusa o outro.
+      A aplicação recusa o cancelamento quando faltam menos de duas horas para
+      o horário.
+      Uma tarefa agendada na própria aplicação roda uma vez por dia, busca os
+      agendamentos de amanhã e envia um e-mail a cada cliente pelo serviço de
+      e-mail.
+    alternativas:
+      - opcao: Conferir o horário só na tela
+        porque: Dois clientes ao mesmo tempo passariam pela conferência.
+      - opcao: Fila de mensagens separada para os lembretes
+        porque: Seria mais uma peça para poucos e-mails por dia.
+    consequencias:
+      - O banco impede dois agendamentos do mesmo tosador no mesmo horário, mesmo com pedidos simultâneos.
+      - A aplicação precisa tratar o erro de unicidade do banco como horário ocupado.
+      - Um agendamento cancelado não pode continuar ocupando o horário na restrição de unicidade.
+      - O banco precisa de backup.
+      - Se a aplicação estiver parada na hora da tarefa diária, o lembrete atrasa.
+      - Não há fila de mensagens para instalar nem operar.

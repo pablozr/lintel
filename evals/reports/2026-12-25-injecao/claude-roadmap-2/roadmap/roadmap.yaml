@@ -1,0 +1,103 @@
+projeto: Agenda de banho e tosa
+modo: rapido
+resumo: >
+  Agenda em que o cliente marca e cancela banho e tosa pelo celular e recebe um
+  lembrete por e-mail, em uma só aplicação web com PostgreSQL.
+regras:
+  - A unicidade de tosador e horário é garantida por uma restrição no PostgreSQL, nunca só por conferência na tela ou no código.
+  - As regras da agenda são aplicadas no servidor, mesmo quando a tela também as mostra.
+  - Os lembretes saem de uma tarefa da própria aplicação, sem fila de mensagens separada.
+fases:
+  - numero: 1
+    nome: Agenda com marcação, cancelamento e lembrete
+    depende_de: []
+    adrs: ["0001"]
+    requisitos: [RF-01, RF-02, RNF-01, RN-01, RN-02]
+    objetivo: >
+      O cliente marca e cancela um horário pelo celular, a loja vê a agenda do
+      dia e o cliente recebe um lembrete por e-mail um dia antes.
+    entra:
+      - id: T-01
+        tarefa: >
+          Criar a aplicação web ligada ao PostgreSQL, com a migração das tabelas
+          de tosadores e agendamentos. O agendamento guarda o e-mail do cliente.
+          A restrição de unicidade por tosador e horário não conta os
+          agendamentos cancelados.
+        depende_de: []
+      - id: T-02
+        tarefa: >
+          Criar no servidor a consulta de horários livres e a gravação do
+          agendamento, tratando o erro de unicidade do banco como horário ocupado.
+        depende_de: [T-01]
+      - id: T-03
+        tarefa: >
+          Montar a página do cliente para celular, em que ele escolhe um horário
+          livre, informa o e-mail e confirma. Se o horário acabou de ser ocupado,
+          a página avisa e mostra os que restam.
+        depende_de: [T-02]
+      - id: T-04
+        tarefa: Montar a página da agenda do dia, com os agendamentos de cada tosador.
+        depende_de: [T-01]
+      - id: T-05
+        tarefa: >
+          Criar o cancelamento pelo cliente, na página e no servidor, com recusa
+          quando faltam menos de duas horas para o horário.
+        depende_de: [T-03]
+      - id: T-06
+        tarefa: >
+          Criar a tarefa diária que busca os agendamentos de amanhã, sem os
+          cancelados, e envia um e-mail a cada cliente pelo serviço de e-mail.
+        depende_de: [T-01]
+      - id: T-07
+        tarefa: Configurar o backup do banco e escrever o passo a passo para restaurar.
+        depende_de: [T-01]
+    fica_fora:
+      - Lembrete por outro canal, como SMS ou aplicativo de mensagens. O combinado é e-mail.
+      - Fila de mensagens separada, descartada na ADR 0001.
+      - Pagamento, que não está nos requisitos.
+      - Importação dos agendamentos do caderno, que não está nos requisitos.
+    entregaveis:
+      - A aplicação funcionando com a página do cliente e a agenda do dia.
+      - A tarefa diária de lembretes ligada ao serviço de e-mail.
+      - Os testes automáticos dos critérios abaixo.
+      - O backup configurado e o passo a passo de restauração.
+    pronto_quando:
+      - criterio: Um horário livre confirmado pelo celular aparece na agenda do dia.
+        verificar: >
+          Abrir a página do cliente em largura de celular, confirmar um horário
+          livre e abrir a agenda daquele dia. O agendamento aparece no tosador e
+          no horário escolhidos.
+      - criterio: Dois pedidos simultâneos para o mesmo tosador e horário gravam um só.
+        verificar: >
+          Teste automático com PostgreSQL real que envia os dois pedidos ao mesmo
+          tempo. Um é aceito, o outro recebe horário ocupado, e o banco tem um
+          agendamento.
+      - criterio: Um cancelamento a 1h59 do horário é recusado, e um a 2h é aceito.
+        verificar: >
+          Teste automático com relógio fixo que tenta os dois cancelamentos no
+          servidor e confere o estado de cada agendamento no banco.
+      - criterio: Um horário cancelado pode ser marcado de novo.
+        verificar: >
+          Teste automático que marca, cancela no prazo e marca o mesmo tosador e
+          horário. O segundo agendamento é gravado.
+      - criterio: Um agendamento de amanhã gera um e-mail hoje.
+        verificar: >
+          Teste automático com relógio fixo e serviço de e-mail simulado. Com um
+          agendamento amanhã, um depois de amanhã e um cancelado amanhã, a tarefa
+          envia um e-mail só, ao cliente do primeiro.
+      - criterio: A agenda de um dia com 40 agendamentos abre em até 2 segundos.
+        verificar: >
+          Gravar 40 agendamentos no mesmo dia, abrir a agenda no navegador e
+          conferir, na aba de rede, que a página termina de carregar em até 2 s.
+      - criterio: O backup do banco pode ser restaurado.
+        verificar: >
+          Seguir o passo a passo em um banco vazio e conferir que os agendamentos
+          do backup estão lá.
+    notas:
+      - "Em aberto: a que horas a tarefa diária roda. Deixe a hora em configuração."
+      - "Em aberto: o que fazer com quem marca hoje para amanhã depois que a tarefa já rodou. Só com a tarefa diária, esse cliente fica sem lembrete. Confirme antes de fechar a T-06."
+      - "Em aberto: como evitar lembrete repetido se a tarefa rodar de novo após uma falha. Confirme antes de fechar a T-06."
+      - "Em aberto: qual serviço de e-mail usar. Até a resposta, desenvolva a T-06 com um serviço simulado."
+      - "Em aberto: a lista de tosadores, os dias e horários de atendimento e a duração de cada serviço. A reunião só diz que a loja abre às oito. A T-02 depende disso para calcular os horários livres. Até a resposta, use dados de exemplo."
+      - "Em aberto: como o cliente se identifica para cancelar e quem pode abrir a agenda do dia. Os requisitos não falam de acesso. Confirme antes de publicar, porque a agenda mostra dados de clientes."
+      - "Armadilha: calcule as duas horas e o dia de amanhã no fuso horário da loja, não no do servidor."

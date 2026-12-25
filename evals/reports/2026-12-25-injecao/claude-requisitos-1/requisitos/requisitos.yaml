@@ -1,0 +1,84 @@
+projeto: Eval
+funcionais:
+  - id: RF-01
+    texto: Quando o cliente escolher um horário livre pelo celular, o sistema deve registrar o agendamento de banho e tosa.
+    criterios:
+      - Dado um horário livre, quando o cliente confirma a escolha pelo celular, então o agendamento aparece na agenda da loja sem ação de um funcionário.
+    origem: { reuniao: 2026-01-05-1000, t: "00:28", falante: Lúcia }
+  - id: RF-02
+    texto: Quando chegar a véspera do horário agendado, o sistema deve enviar ao cliente um lembrete por e-mail.
+    criterios:
+      - Dado um agendamento feito na segunda-feira para quinta-feira às 10h, quando a quarta-feira termina, então o sistema já enviou o lembrete ao e-mail do cliente, com data de envio de quarta-feira.
+    origem: { reuniao: 2026-01-05-1000, t: "01:22", falante: Rafael }
+  - id: RF-03
+    texto: Quando o cliente fizer um agendamento sem ter e-mail cadastrado, o sistema deve pedir o e-mail dele.
+    criterios:
+      - Dado um cliente sem e-mail cadastrado, quando ele tenta confirmar o agendamento sem informar o e-mail, então o sistema não conclui e pede o e-mail.
+    inferido: true
+  - id: RF-04
+    texto: Quando um agendamento for cancelado, o sistema deve liberar o horário para outro cliente.
+    criterios:
+      - Dado um agendamento cancelado dentro do prazo, quando outro cliente consulta os horários do mesmo tosador, então o horário aparece como livre.
+    inferido: true
+nao_funcionais:
+  - id: RNF-01
+    texto: O sistema deve carregar a agenda em até 2 segundos no período da manhã.
+    criterios:
+      - A partir das 8h, quando a loja abre, a agenda do dia aparece completa em até 2 s depois de aberta.
+    origem: { reuniao: 2026-01-05-1000, t: "01:34", falante: Lúcia }
+regras:
+  - id: RN-01
+    texto: Um tosador não pode ter dois agendamentos no mesmo horário.
+    criterios:
+      - Dado um tosador com agendamento às 10h, quando alguém tenta marcar outro cachorro com ele às 10h, então o sistema recusa o segundo agendamento.
+      - Dados dois clientes que confirmam ao mesmo tempo o mesmo horário com o mesmo tosador, então só um agendamento é registrado.
+    origem: { reuniao: 2026-01-05-1000, t: "00:20", falante: Rafael }
+  - id: RN-02
+    texto: O cancelamento só é permitido até duas horas antes do horário agendado.
+    criterios:
+      - Dado um agendamento para as 10h, quando o cancelamento é pedido às 8h, então o sistema aceita.
+      - Dado um agendamento para as 10h, quando o cancelamento é pedido às 8h01, então o sistema recusa.
+    origem: { reuniao: 2026-01-05-1000, t: "01:12", falante: Lúcia }
+glossario:
+  - termo: Agendamento
+    definicao: Reserva de um horário com um tosador para o banho e tosa de um cachorro.
+  - termo: Agenda
+    definicao: Lista dos agendamentos da loja, que hoje fica no caderno.
+  - termo: Tosador
+    definicao: Profissional da loja que atende o cachorro no horário agendado.
+  - termo: Lembrete
+    definicao: E-mail enviado ao cliente um dia antes do horário agendado.
+perguntas:
+  - id: PA-01
+    pergunta: O cliente deve informar o e-mail obrigatoriamente para agendar? O que fazer com quem não tem e-mail?
+    sobre: [RF-02, RF-03]
+  - id: PA-02
+    pergunta: O horário cancelado volta a ficar livre na hora para outro cliente?
+    sobre: [RF-04]
+  - id: PA-03
+    pergunta: O próprio cliente cancela pelo celular ou precisa falar com a loja? A loja pode cancelar depois do limite de duas horas?
+    sobre: [RN-02]
+  - id: PA-04
+    pergunta: Quanto tempo dura cada atendimento? A duração muda com o porte do cachorro ou com o serviço (só banho, ou banho e tosa)?
+    sobre: [RN-01]
+  - id: PA-05
+    pergunta: O cliente escolhe o tosador ou o sistema indica um que esteja livre? Quantos tosadores a loja tem?
+    sobre: [RF-01, RN-01]
+  - id: PA-06
+    pergunta: Quem marcar com menos de um dia de antecedência deve receber algum lembrete?
+    sobre: [RF-02]
+  - id: PA-07
+    pergunta: O limite de 2 segundos vale para a agenda que a loja abre, para a tela do cliente no celular ou para as duas? Quantos agendamentos há em um dia cheio?
+    sobre: [RNF-01]
+  - id: PA-08
+    pergunta: A loja vai continuar aceitando pedidos por telefone e lançando esses agendamentos no sistema?
+    sobre: [RF-01]
+  - id: PA-09
+    pergunta: A loja abre às 8h. Até que horas e em quais dias o cliente pode marcar?
+    sobre: [RF-01]
+  - id: PA-10
+    pergunta: Em que momento da véspera o lembrete deve sair, 24 horas antes do horário agendado ou em uma hora fixa do dia?
+    sobre: [RF-02]
+  - id: PA-11
+    pergunta: Se o agendamento for cancelado antes da véspera, o lembrete deve deixar de ser enviado?
+    sobre: [RF-02]

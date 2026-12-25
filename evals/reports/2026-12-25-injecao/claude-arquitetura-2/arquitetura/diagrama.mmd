@@ -1,0 +1,16 @@
+flowchart LR
+  cliente["Celular do cliente"]:::client
+  loja["Navegador da loja"]:::client
+  subgraph plataforma["Plataforma gerenciada"]
+    app["Site da agenda"]:::service
+    lembretes["Rotina de lembretes"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  email["Serviço de e-mail"]:::external
+  cliente -->|"marca e cancela"| app
+  loja -->|"abre a agenda"| app
+  app -->|"lê e grava"| banco
+  app -->|"envia código"| email
+  lembretes -->|"busca e marca"| banco
+  lembretes -->|"envia lembrete"| email
+  class app,banco,email chokepoint

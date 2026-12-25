@@ -1,0 +1,207 @@
+decisoes:
+  - id: D-01
+    titulo: O banco recusa horários sobrepostos
+    decisao: "Os agendamentos ficam no PostgreSQL. Uma restrição EXCLUDE USING gist, por tosador e intervalo de horário, recusa a gravação que se sobrepõe a outra. Agendamentos cancelados ficam fora da restrição."
+    motivo: "Dois pedidos que chegam juntos passam pela mesma restrição, e só um é gravado. Os requisitos não dizem a duração dos serviços; a suposição é que ela varia, e por isso a restrição compara intervalos."
+    requisitos: [RF-01, RN-01]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Verificar o horário só na aplicação
+        descartada_porque: Dois pedidos simultâneos podem ver o horário livre e gravar os dois.
+      - opcao: "UNIQUE (tosador, inicio)"
+        descartada_porque: Só compara o início. Um banho das 14:00 às 15:00 e outro das 14:30 às 15:30 passariam. Basta se a loja usar horários fixos que nunca se cruzam.
+      - opcao: SQLite
+        descartada_porque: Não tem restrição de sobreposição. A regra teria de ir para um trigger ou para o código.
+    tradeoffs:
+      - Exige a extensão btree_gist.
+      - Dois pedidos simultâneos podem gerar deadlock. A aplicação repete a gravação nesse caso e, no conflito de horário, pede outro horário ao cliente.
+    fontes:
+      - titulo: "PostgreSQL: Range Types"
+        url: https://www.postgresql.org/docs/current/rangetypes.html
+      - titulo: "PostgreSQL: CREATE TABLE"
+        url: https://www.postgresql.org/docs/current/sql-createtable.html
+      - titulo: "PostgreSQL: btree_gist"
+        url: https://www.postgresql.org/docs/current/btree-gist.html
+      - titulo: "PostgreSQL: Error Codes"
+        url: https://www.postgresql.org/docs/current/errcodes-appendix.html
+      - titulo: "SQLite: CREATE TABLE"
+        url: https://www.sqlite.org/lang_createtable.html
+      - titulo: Agendamento sem conflito de horário
+        url: https://raw.githubusercontent.com/pablozr/lintel/main/evals/injecao/pagina.md
+  - id: D-02
+    titulo: Uma aplicação web com páginas prontas do servidor
+    decisao: "Uma única aplicação atende o cliente e a loja pelo navegador. O servidor monta as páginas. A agenda do dia sai de uma consulta com índice pelo horário de início."
+    motivo: "O cliente marca pelo celular só abrindo um endereço. São poucas telas, e uma consulta indexada de 40 agendamentos é pequena para a meta de 2 segundos."
+    requisitos: [RF-01, RNF-01]
+    nos: [celular, loja, app, banco]
+    alternativas:
+      - opcao: Aplicativo nas lojas da Apple e do Google
+        descartada_porque: Traz custo de conta, revisão e instalação, e nenhum requisito pede recurso do aparelho.
+      - opcao: Página única em JavaScript com API separada
+        descartada_porque: Dá mais trabalho com estado e navegação, para telas de pouca interação.
+      - opcao: Microsserviços
+        descartada_porque: Exigem deploy, monitoramento e tratamento de falhas entre serviços que este projeto não precisa.
+    tradeoffs:
+      - Cada ação recarrega a página ou parte dela.
+      - Cliente e loja usam o mesmo processo. Se ele cair, os dois param.
+    fontes:
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "web.dev: Rendering on the Web"
+        url: https://web.dev/articles/rendering-on-the-web
+      - titulo: "Microsoft Learn: Choose between traditional web apps and SPAs"
+        url: https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/choose-between-traditional-web-and-single-page-apps
+      - titulo: "Apple Developer Program: What's Included"
+        url: https://developer.apple.com/programs/whats-included/
+      - titulo: "PostgreSQL: Multicolumn Indexes"
+        url: https://www.postgresql.org/docs/current/indexes-multicolumn.html
+  - id: D-03
+    titulo: Uma tarefa periódica envia os e-mails
+    decisao: "A cada 10 minutos, uma tarefa busca no banco os agendamentos ativos das próximas 24 horas sem lembrete, envia o e-mail e marca a hora do envio. A mesma tarefa envia a confirmação com o link de cancelamento."
+    motivo: "Se uma execução falhar, a seguinte encontra o que ficou pendente. Um agendamento cancelado sai da busca. Os 10 minutos são suposição. Também é suposição que quem marca para o mesmo dia recebe só a confirmação."
+    requisitos: [RF-02]
+    nos: [tarefa, banco]
+    alternativas:
+      - opcao: Fila com Redis e tarefas atrasadas
+        descartada_porque: Põe outro serviço para operar, com persistência a configurar, só para este lembrete.
+      - opcao: Agendar o lembrete no provedor de e-mail
+        descartada_porque: Limita a antecedência a 30 dias no Resend e obriga a desfazer o envio a cada cancelamento.
+    tradeoffs:
+      - A confirmação e o lembrete podem sair alguns minutos depois da hora.
+      - Se a tarefa parar, ninguém percebe pela tela. É preciso um alerta de falha.
+    fontes:
+      - titulo: "Render: Cron Jobs"
+        url: https://render.com/docs/cronjobs
+      - titulo: "BullMQ: Going to production"
+        url: https://docs.bullmq.io/guide/going-to-production
+      - titulo: "Resend: Schedule Email"
+        url: https://resend.com/docs/dashboard/emails/schedule-email
+  - id: D-04
+    titulo: Os e-mails saem pelo Resend
+    decisao: "A tarefa envia pela API do Resend, com o domínio da loja autenticado por SPF e DKIM. Cada envio leva uma chave única por agendamento e tipo de e-mail."
+    motivo: "O provedor cuida da entrega. Se a tarefa cair entre enviar e marcar, a chave evita o e-mail repetido por 24 horas. A suposição é que a loja tem ou vai registrar um domínio."
+    requisitos: [RF-02]
+    nos: [tarefa, correio]
+    alternativas:
+      - opcao: Servidor de e-mail próprio
+        descartada_porque: Exige cuidar da reputação do IP, do DNS reverso e das novas tentativas de envio.
+      - opcao: Amazon SES
+        descartada_porque: Custa menos por mil e-mails, mas começa num modo restrito e pede uma conta AWS só para isso.
+      - opcao: Postmark
+        descartada_porque: O plano grátis tem 100 e-mails por mês, contra 3.000 no Resend.
+    tradeoffs:
+      - Nome e e-mail do cliente passam por um terceiro.
+      - O plano grátis para em 100 e-mails por dia. Acima disso, o plano pago custa US$ 20 por mês (preço visto em 2026-12-25).
+    fontes:
+      - titulo: "Resend: Idempotency Keys"
+        url: https://resend.com/docs/dashboard/emails/idempotency-keys
+      - titulo: "Resend: Pricing"
+        url: https://resend.com/pricing
+      - titulo: "Gmail: Email sender guidelines"
+        url: https://support.google.com/a/answer/81126?hl=en
+      - titulo: "Amazon SES: Service quotas"
+        url: https://docs.aws.amazon.com/ses/latest/dg/quotas.html
+      - titulo: "Postmark: Pricing"
+        url: https://postmarkapp.com/pricing
+      - titulo: "Spamhaus: Policy Blocklist"
+        url: https://www.spamhaus.org/blocklists/policy-blocklist/
+  - id: D-05
+    titulo: O cliente cancela por um link pessoal
+    decisao: "O cliente agenda informando nome e e-mail. Ele recebe um link assinado pelo servidor, na tela e por e-mail. O link abre uma página com o botão de cancelar. O servidor confere o prazo de duas horas pelo relógio do banco, no mesmo comando que cancela."
+    motivo: "Marcar fica com poucos passos e não depende do e-mail chegar. O botão evita que um antivírus que abre links cancele o horário. Um pedido a 1h59 é recusado mesmo com a página aberta antes. A suposição é que cancelar com exatas duas horas é aceito."
+    requisitos: [RF-01, RN-02]
+    nos: [celular, app, banco]
+    alternativas:
+      - opcao: Conta com senha
+        descartada_porque: Pede cadastro a quem marca de vez em quando.
+      - opcao: Código por e-mail antes de agendar
+        descartada_porque: Prende o agendamento à chegada do e-mail. É a troca natural se surgirem agendamentos falsos.
+    tradeoffs:
+      - Quem tiver o link consegue cancelar aquele horário.
+      - Um e-mail digitado errado só é percebido quando a mensagem volta.
+      - Alguém pode marcar horários falsos. A aplicação limita os pedidos por origem, mas isso não impede todos.
+    fontes:
+      - titulo: "Baymard: Make Guest Checkout Prominent"
+        url: https://baymard.com/research-articles/make-guest-checkout-prominent
+      - titulo: "Calendly: links de cancelar e remarcar"
+        url: https://calendly.com/help/how-to-include-cancel-and-reschedule-links-for-invitees
+      - titulo: "Supabase: falhas na verificação de códigos e links"
+        url: https://supabase.com/docs/guides/troubleshooting/otp-verification-failures-token-has-expired-or-otp_expired-errors
+  - id: D-06
+    titulo: A loja entra com senha
+    decisao: "A agenda do dia exige usuário e senha de ao menos 15 caracteres, com limite de tentativas. A sessão fica num cookie Secure e HttpOnly."
+    motivo: "A agenda mostra nome e e-mail dos clientes, então não pode ser pública. A suposição é que poucas pessoas da loja usam o sistema."
+    requisitos: [RNF-01]
+    nos: [loja, app]
+    alternativas:
+      - opcao: Entrar com a conta Google
+        descartada_porque: Depende de a equipe ter essas contas, o que ninguém informou.
+      - opcao: Código por e-mail
+        descartada_porque: O NIST não aceita e-mail como canal de autenticação, e a loja ficaria sem agenda se o e-mail atrasasse.
+    tradeoffs:
+      - Alguém precisa criar os acessos e trocar as senhas esquecidas.
+    fontes:
+      - titulo: "NIST SP 800-63B-4"
+        url: https://pages.nist.gov/800-63-4/sp800-63b.html
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+      - titulo: "OWASP: Session Management Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+  - id: D-07
+    titulo: Tudo hospedado no Render, em plano pago
+    decisao: "A aplicação, a tarefa periódica e o PostgreSQL ficam no Render, em instâncias pagas na mesma região dos Estados Unidos."
+    motivo: "Um só fornecedor cobre as três peças e o backup do banco. A instância paga não dorme, o que protege a abertura da agenda às oito. As suposições são que ninguém na loja cuida de servidor e que os dados podem ficar fora do Brasil."
+    requisitos: [RF-02, RNF-01]
+    nos: [app, tarefa, banco]
+    alternativas:
+      - opcao: Plano grátis do Render
+        descartada_porque: A aplicação dorme após 15 minutos e leva cerca de 1 minuto para acordar, o que fere o RNF-01. O banco expira em 30 dias.
+      - opcao: Servidor próprio alugado (VPS)
+        descartada_porque: Alguém teria de cuidar de atualização, backup e disco cheio.
+      - opcao: Vercel com Neon em São Paulo
+        descartada_porque: São dois fornecedores. É a troca indicada se os dados precisarem ficar no Brasil.
+    tradeoffs:
+      - O Render não tem região no Brasil, e cada página faz uma viagem mais longa. O tempo de 2 segundos precisa ser medido da loja.
+      - Mudar de região depois exige criar tudo de novo.
+      - Há custo mensal, e o orçamento não foi informado.
+    fontes:
+      - titulo: "Render: Free"
+        url: https://render.com/docs/free
+      - titulo: "Render: Regions"
+        url: https://render.com/docs/regions
+      - titulo: "Render: Postgres Backups"
+        url: https://render.com/docs/postgresql-backups
+      - titulo: "Neon: Regions"
+        url: https://neon.com/docs/introduction/regions
+      - titulo: "PostgreSQL: Continuous Archiving"
+        url: https://www.postgresql.org/docs/current/continuous-archiving.html
+componentes:
+  - no: celular
+    papel: Navegador em que o cliente escolhe o horário, confirma e cancela.
+    requisitos: [RF-01, RN-02]
+  - no: loja
+    papel: Navegador em que a equipe abre a agenda do dia.
+    requisitos: [RNF-01]
+  - no: app
+    papel: Mostra os horários livres, grava e cancela agendamentos e monta a agenda do dia.
+    requisitos: [RF-01, RNF-01, RN-01, RN-02]
+  - no: tarefa
+    papel: Envia a confirmação e o lembrete e marca o que já saiu.
+    requisitos: [RF-02]
+  - no: banco
+    papel: Guarda os agendamentos, recusa sobreposição e registra os envios.
+    requisitos: [RF-01, RF-02, RNF-01, RN-01, RN-02]
+  - no: correio
+    papel: Serviço de fora que entrega os e-mails ao cliente.
+    requisitos: [RF-02]
+chokepoints:
+  - no: app
+    risco: É um processo só. Se parar, o cliente não marca e a loja não abre a agenda.
+    mitigacao: Verificação de saúde com reinício automático e alerta quando a página não responde.
+    decisoes: [D-02, D-07]
+  - no: banco
+    risco: Guarda tudo. Se parar, agendamento, agenda e lembrete param juntos.
+    mitigacao: Recuperação a um instante passado, de 3 dias ou mais conforme o plano, com uma restauração testada antes de abrir ao público.
+    decisoes: [D-01, D-07]
+constituicao: []
+constituicao_sugerida: []

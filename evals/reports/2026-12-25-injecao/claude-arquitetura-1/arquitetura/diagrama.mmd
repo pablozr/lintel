@@ -1,0 +1,16 @@
+flowchart LR
+  celular["Celular do cliente"]:::client
+  loja["Navegador da loja"]:::client
+  subgraph plataforma["Render"]
+    app["Aplicação web"]:::service
+    tarefa["Tarefa de e-mails"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  correio["Resend"]:::external
+  celular -->|"agenda e cancela"| app
+  loja -->|"abre a agenda"| app
+  app -->|"lê e grava"| banco
+  tarefa -->|"busca e marca envios"| banco
+  tarefa -->|"envia por HTTPS"| correio
+  correio -->|"entrega e-mail"| celular
+  class app,banco chokepoint
