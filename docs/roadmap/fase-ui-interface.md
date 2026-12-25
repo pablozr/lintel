@@ -1,6 +1,6 @@
 # Fase UI: Interface do DESIGN.md
 
-Estado: em andamento
+Estado: pronta
 Depende de: 1
 ADRs: 0004
 Guia: `DESIGN.md` e a prévia em `design/previa/index.html` (o mock da janela é o alvo)
@@ -40,7 +40,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 ## Pronto quando
 - [x] As capturas dos smokes (`LINTEL_SMOKE_SCREENSHOT`) nos temas claro e escuro batem com o mock da prévia: mesmas colunas, barra de título, composer e painel. Evidência (2026-12-17): `LINTEL_SMOKE_THEME=dark|light LINTEL_SMOKE_SCREENSHOT=<pasta> npm run smoke -- tour` → `ok: true` nos dois temas, 11 capturas por tema (início, início sem materiais, configurações, reunião, menu do provedor, requisitos, novo projeto, paleta, recolhida, mínima) conferidas à mão.
 - [x] A janela em 1100×700 não tem rolagem horizontal nem texto cortado na barra de título. Evidência: `npm run smoke -- janela` → `semRolagemX: true` (html, sidebar, conversa, painel, as duas barras e o composer sem estouro) e `paleta: true`.
-- [ ] Arrastar pela barra de título move a janela; os botões, o trilho e as abas continuam clicáveis. Falta conferir à mão: o smoke não arrasta janela.
+- [x] Arrastar pela barra de título move a janela; os botões, o trilho e as abas continuam clicáveis. Evidência (2026-12-23): conferido à mão pelo dono do projeto, porque o smoke não arrasta janela.
 - [x] Os smokes `criar`, `reabrir`, `reconstruir` e `gravar` continuam passando. Evidência (2026-12-17, depois da fatia 1): `npm run smoke` → criar, reabrir e reconstruir `ok: true`; `npm run smoke -- gravar` → gravar, gravar-queda e gravar-reabrir `ok: true`, também com `LINTEL_SMOKE_THEME=light`.
 - [x] Com `prefers-reduced-motion` ou os materiais desligados, nenhum shader roda (conferido pelo smoke). Evidência: `npm run smoke -- tour` → `shaderReduzido: true` (movimento reduzido emulado pelo CDP deixa o shader `parado`) e `shaderSemMateriais: true` (sem materiais o shader nem existe), nos dois temas.
 

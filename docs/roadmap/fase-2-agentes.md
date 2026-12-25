@@ -38,7 +38,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
   - Claude: `node scripts/smoke.mjs agente claude` → todos os checks `true` (stream, `ecoMd`, `commit` "reunioes: eco via claude").
   - OpenCode: `node scripts/smoke.mjs agente opencode` → todos os checks `true`.
   - Codex: **bloqueado**. `node scripts/smoke.mjs agente codex` chega ao provedor, mas a conta responde "Your workspace is out of credits" (a UI mostra esse erro limpo). Falta rodar de novo com créditos.
-- [ ] Com `ANTHROPIC_API_KEY` definida e sem login de assinatura, a skill `eco` roda no Claude e a tela mostra "chave de API".
+- [ ] Com `ANTHROPIC_API_KEY` definida e sem login de assinatura, a skill `eco` roda no Claude e a tela mostra "chave de API". Não será testado por ora (decisão do dono, 2026-12-23).
   - **Pendente**: precisa de uma chave de API da pessoa. O parser do modo está coberto em `provider-events.test.ts`.
 - [x] Sem login em um dos provedores, a tela diz qual comando rodar, e o app não trava.
   - `node scripts/smoke.mjs provedores` com o PATH sem os CLIs: os três aparecem "não instalado" com os comandos de instalar e logar; o app segue respondendo.

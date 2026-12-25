@@ -8,7 +8,7 @@ Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projeto
 | 1 | [Projetos e threads](fase-1-projetos.md) | 0 | pronta |
 | 2 | [Provedores de IA: três adapters e skills](fase-2-agentes.md) | 1 | **em andamento** |
 | 3a | [Gravação e transcrição local](fase-3a-gravacao.md) | 1 | **em andamento** |
-| UI | [Interface do DESIGN.md](fase-ui-interface.md) | 1 | **em andamento** |
+| UI | [Interface do DESIGN.md](fase-ui-interface.md) | 1 | pronta |
 | 3b | [Falantes e impressão de voz](fase-3b-falantes.md) | 3a | **em andamento** |
 | 4 | [Ata, requisitos, aprovação e eval](fase-4-requisitos.md) | 2, 3b | **em andamento** |
 | 5 | [Arquiteto e vista do diagrama](fase-5-arquiteto.md) | 4 | pronta |
@@ -18,6 +18,8 @@ Cada fase é um arquivo com o mesmo formato. O app vai gerar roadmaps de projeto
 As fases 2 e 3a/3b podem andar em paralelo depois da 1, porque não tocam nos mesmos módulos (`workflow` e `meetings`).
 
 Em 2026-12-18 as fases 2, 3a, 3b e UI tinham todas as tasks feitas, faltando só os critérios de "Pronto quando" que pedem teste manual (gravação real, contas dos provedores, notebook, colegas gravando a voz). Esses testes ficaram adiados a pedido do dono do projeto, e a fase 4 abriu em paralelo com elas. Elas continuam em andamento até os testes passarem.
+
+Em 2026-12-23 o dono do projeto fechou a fase UI e adiou para mais tarde o que falta nas fases 2, 3a, 3b e 4: tudo ali depende de gente gravando, de crédito no Codex ou de chave de API. Enquanto isso, o trabalho segue pelo [backlog](backlog.md), a começar pela segurança.
 
 ## Como acompanhar
 

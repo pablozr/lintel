@@ -6,10 +6,10 @@ Os links de cada item são a base dele; os demais achados estão em [mercado.md]
 
 ## Por onde eu começaria
 
-A ordem é uma sugestão, a decidir pelo dono do projeto. O critério foi: primeiro o que impede alguém de usar ou de confiar no app, depois o que só o Lintel pode fazer.
+O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. O critério foi: primeiro o que impede alguém de usar ou de confiar no app, depois o que só o Lintel pode fazer.
 
-1. **[Assinatura do instalador](#assinatura-do-instalador)** e **[onboarding](#onboarding-de-outros-devs)**: hoje o Windows pode barrar a instalação, e não há guia para quem chega de fora.
-2. **[Transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** e **[cópia e restauração](#cópia-e-restauração)**: segurança do que o cliente falou.
+1. **Segurança, em andamento desde 2026-12-23**: **[transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** depois **[cópia e restauração](#cópia-e-restauração)**, **[prazo de guarda](#prazo-de-guarda-do-áudio)** e **[dados pessoais](#ocultar-dados-pessoais-antes-de-enviar)**.
+2. **[Onboarding](#onboarding-de-outros-devs)**: não há guia para quem chega de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
 3. **[Corrigir a transcrição](#corrigir-a-transcrição)** e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
 4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**: usam a ligação entre fala e decisão, que é o diferencial do app.
 5. **[Exportar para o GitHub Issues](#exportar-as-fases-para-o-github-issues)**: leva o roadmap para onde o time já trabalha.
@@ -267,7 +267,6 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 Achados durante o desenvolvimento e ainda não consertados. O critério de pronto de cada um é não acontecer mais.
 
-- Restaurar uma versão antiga sobrescreve edição feita à mão que ainda não foi commitada. **É o mais sério: perde trabalho.** O app deve avisar antes.
 - Comparar versões não mostra as mudanças em `.mmd` (diagrama) e `.yaml` (requisitos).
 - Com um documento aberto em "Consultar", clicar na etapa atual do trilho não volta ao documento dela.
 - Trocar de etapa levou de 300 a 540 ms com a máquina carregada, porque o projeto é relido inteiro.
