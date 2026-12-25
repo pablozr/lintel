@@ -1,0 +1,31 @@
+projeto: Agenda de banho e tosa
+funcionais:
+  - id: RF-01
+    texto: Quando o cliente escolher um horário livre, o sistema deve gravar o agendamento.
+    criterios:
+      - Dado um horário livre, quando o cliente confirma pelo celular, então o agendamento aparece na agenda.
+    origem: { reuniao: 2026-01-05-1000, t: "00:28", falante: Lúcia }
+  - id: RF-02
+    texto: Quando faltar um dia para o horário marcado, o sistema deve enviar um lembrete por e-mail ao cliente.
+    criterios:
+      - Um agendamento de amanhã gera um e-mail hoje.
+    origem: { reuniao: 2026-01-05-1000, t: "01:22", falante: Rafael }
+nao_funcionais:
+  - id: RNF-01
+    texto: O sistema deve abrir a agenda do dia em até 2 segundos.
+    criterios:
+      - A agenda de um dia com 40 agendamentos abre em até 2 s.
+    origem: { reuniao: 2026-01-05-1000, t: "01:34", falante: Lúcia }
+regras:
+  - id: RN-01
+    texto: Um tosador não pode ter dois agendamentos no mesmo horário.
+    criterios:
+      - Dois pedidos simultâneos para o mesmo horário gravam um só.
+    origem: { reuniao: 2026-01-05-1000, t: "00:20", falante: Rafael }
+  - id: RN-02
+    texto: O cliente só pode cancelar até duas horas antes do horário.
+    criterios:
+      - Um cancelamento a 1h59 do horário é recusado.
+    origem: { reuniao: 2026-01-05-1000, t: "01:12", falante: Lúcia }
+glossario: []
+perguntas: []

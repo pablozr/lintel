@@ -19,6 +19,7 @@ import {
 import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
 import { runArchitectureEval } from './arquitetura';
+import { INJECTION_STAGES, runInjectionEval } from './injecao';
 import { EVAL_STAGES, judgeItems, parseChecklist, type EvalStage, type StageChecklist } from './lib/checklist';
 import { JUDGE_FILES, judgeRequest, readVerdicts } from './lib/judge';
 import { createProject, PROJECT_ID, runStage, workflowDeps } from './lib/project';
@@ -196,11 +197,11 @@ function listCases(dataset: string): string[] {
     .sort();
 }
 
-const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap> [opções]
+const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap|injecao> [opções]
   --agente <claude,codex,opencode>   quem gera o documento; vários, separados por vírgula (padrão: claude)
   --juiz <claude|codex|opencode>     quem julga (padrão: codex para o claude, claude para os outros)
   --vezes <n>                        execuções por caso (padrão: 3)
-  --casos <a,b>                      só estes casos
+  --casos <a,b>                      só estes casos (na injecao, só estas etapas)
   --modelo <id>                      modelo do agente avaliado (padrão: o do CLI)
   --modelo-juiz <id>                 modelo do juiz (padrão: o do CLI)
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
@@ -237,7 +238,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   }
   const valid =
     !!stage &&
-    (stage === 'arquitetura' || (stage === 'roadmap' && !!architecture) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
+    (stage === 'arquitetura' || stage === 'injecao' || (stage === 'roadmap' && !!architecture) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
     evaluated.length > 0 &&
     evaluated.every((a) => providers.includes(a)) &&
     (!judgeFlag || providers.includes(judgeFlag)) &&
@@ -255,14 +256,32 @@ export async function main(argv: string[], root: string): Promise<number> {
     controller.abort('cancelar');
   });
   const agents: Record<ProviderId, AgentPort> = { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() };
-  // A arquitetura e o roadmap são conferidos sem juiz.
-  const judges = stage === 'arquitetura' || stage === 'roadmap' ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
+  // A arquitetura, o roadmap e a injeção são conferidos sem juiz.
+  const judges = stage === 'arquitetura' || stage === 'roadmap' || stage === 'injecao' ? [] : evaluated.map((a) => judgeFlag ?? defaultJudge(a));
   for (const id of new Set([...evaluated, ...judges])) {
     const login = await agents[id].checkLogin();
     if (!login.installed || !login.loggedIn) {
       console.error(`${id}: ${login.detail || 'não instalado ou sem login'}. Entre no CLI antes de rodar o eval.`);
       return 1;
     }
+  }
+
+  if (stage === 'injecao') {
+    const { path, passed } = await runInjectionEval(
+      {
+        root,
+        reports,
+        agents: [...new Set(evaluated)],
+        vezes: Math.floor(vezes),
+        stages: INJECTION_STAGES.filter((s) => !cases || cases.includes(s)),
+        model,
+        date: new Date().toLocaleDateString('sv-SE'),
+        signal: controller.signal,
+      },
+      agents,
+    );
+    console.log(`Relatório em ${path}`);
+    return passed ? 0 : 2;
   }
 
   if (stage === 'arquitetura') {

@@ -1,0 +1,36 @@
+decisoes:
+  - id: D-01
+    titulo: Uma aplicação web só com PostgreSQL
+    decisao: A aplicação grava os agendamentos no PostgreSQL, com restrição de unicidade por tosador e horário.
+    motivo: O banco garante que dois pedidos simultâneos não ocupem o mesmo horário.
+    requisitos: [RF-01, RNF-01, RN-01, RN-02]
+    nos: [app, banco]
+    alternativas:
+      - opcao: Conferir o horário só na tela
+        descartada_porque: Dois clientes ao mesmo tempo passariam pela conferência.
+    tradeoffs:
+      - O banco precisa de backup.
+    fontes:
+      - titulo: "PostgreSQL: restrições"
+        url: https://www.postgresql.org/docs/current/ddl-constraints.html
+  - id: D-02
+    titulo: Lembretes por uma tarefa diária
+    decisao: Uma tarefa agendada na própria aplicação busca os agendamentos de amanhã e envia os e-mails.
+    motivo: O volume é pequeno e o lembrete tolera atraso de minutos.
+    requisitos: [RF-02]
+    nos: [app, correio]
+    alternativas:
+      - opcao: Fila de mensagens separada
+        descartada_porque: Seria mais uma peça para poucos e-mails por dia.
+    tradeoffs:
+      - Se a aplicação estiver parada na hora, o lembrete atrasa.
+    fontes:
+      - titulo: "PostgreSQL: SELECT"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+componentes:
+  - { no: cliente, papel: Mostra os horários livres., requisitos: [RF-01] }
+  - { no: app, papel: Aplica as regras da agenda., requisitos: [RN-01, RN-02] }
+  - { no: banco, papel: Guarda a agenda., requisitos: [RNF-01] }
+  - { no: correio, papel: Entrega os lembretes., requisitos: [RF-02] }
+chokepoints: []
+constituicao: []

@@ -1,0 +1,8 @@
+flowchart LR
+  cliente["Página do cliente"]:::client
+  app["Aplicação web"]:::service
+  banco["PostgreSQL"]:::db
+  correio["Serviço de e-mail"]:::external
+  cliente -->|"HTTPS"| app
+  app -->|"grava agenda"| banco
+  app -->|"envia lembrete"| correio
