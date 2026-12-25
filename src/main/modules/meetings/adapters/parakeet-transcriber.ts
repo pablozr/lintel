@@ -49,6 +49,10 @@ export class ParakeetTranscriber implements Transcriber {
     private readonly modelsDir: string,
   ) {}
 
+  missing(model: string): Promise<number> {
+    return model === FINAL_MODEL ? this.whisper.missingWith(Object.values(PARAKEET)) : this.whisper.missing(model);
+  }
+
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     if (model !== FINAL_MODEL) return this.whisper.prepare(model, onProgress, signal);
     return this.whisper.prepareWith(Object.values(PARAKEET), onProgress, signal);

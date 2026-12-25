@@ -42,6 +42,7 @@ export class FsMeetingFiles implements MeetingFiles {
         durationSec: parsed.durationSec ?? 0,
         interrupted: parsed.interrupted ?? false,
         ...speakerCounts(parsed.speakers),
+        ...(parsed.example === true ? { example: true } : {}),
       };
     } catch {
       return null;

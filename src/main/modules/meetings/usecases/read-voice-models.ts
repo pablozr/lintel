@@ -1,0 +1,23 @@
+import type { VoiceModels } from '../../../../shared/contracts';
+import { FINAL_MODEL } from '../domain/benchmark';
+import { LIVE_MODEL } from '../domain/live-draft';
+import { voiceModels } from '../domain/voice-models';
+import type { MeetingsDeps } from '../ports';
+
+/**
+ * Quanto falta baixar, por conjunto: o da passada final, o do ao vivo (que o benchmark da primeira
+ * transcrição mede) e o da separação de falantes. O VAD vem com os dois primeiros e conta duas vezes: é 0,1%.
+ */
+export function missingModels(deps: MeetingsDeps): Promise<[final: number, live: number, speakers: number]> {
+  return Promise.all([
+    deps.transcriber.missing(FINAL_MODEL),
+    deps.transcriber.missing(LIVE_MODEL),
+    deps.diarizer.missing({ denoise: deps.denoise() }),
+  ]);
+}
+
+/** Se os modelos de voz já estão nesta máquina, e como vai o download. */
+export async function readVoiceModels(deps: MeetingsDeps): Promise<VoiceModels> {
+  const missing = await missingModels(deps);
+  return voiceModels(missing.reduce((a, b) => a + b, 0), deps.modelDownload.current);
+}

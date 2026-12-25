@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { refreshPath } from '../../../platform/path';
 
 export interface CommandResult {
   code: number | null;
@@ -32,6 +33,14 @@ export function runCommand(
  * os SDKs querem o executável, e rodar `.cmd` sem shell não funciona no Windows.
  */
 export async function findExecutable(name: string): Promise<string | null> {
+  const found = await whereExecutable(name);
+  if (found) return found;
+  // Instalado com o Lintel aberto: o PATH novo ainda não está neste processo.
+  await refreshPath();
+  return whereExecutable(name);
+}
+
+async function whereExecutable(name: string): Promise<string | null> {
   const { code, stdout } = await runCommand('where.exe', [name], { timeoutMs: 10_000 });
   if (code !== 0) return null;
   const found = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);

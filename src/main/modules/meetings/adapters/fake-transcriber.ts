@@ -9,6 +9,10 @@ export interface FakeTranscriberOptions {
   words?: (wavPath: string, window: Span) => Word[];
   /** Quantos passos de download o `prepare` finge. Padrão: nenhum, como com o modelo já baixado. */
   downloadSteps?: number;
+  /** Quantos bytes o `missing` diz que faltam, até o `prepare` do modelo. Padrão: nenhum. */
+  missingBytes?: number;
+  /** Quanto cada passo de download demora. Padrão: nada. */
+  stepMs?: number;
   /** O fator de tempo real de cada modelo no benchmark. Padrão: uma máquina em que o ao vivo não liga. */
   rtf?: Record<string, number>;
 }
@@ -23,15 +27,23 @@ export class FakeTranscriber implements Transcriber {
   /** Os modelos que o benchmark mediu, na ordem. */
   readonly measured: string[] = [];
 
+  private readonly ready = new Set<string>();
+
   constructor(private readonly options: FakeTranscriberOptions = {}) {}
+
+  async missing(model: string): Promise<number> {
+    return this.ready.has(model) ? 0 : (this.options.missingBytes ?? 0);
+  }
 
   async prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     this.prepared.push(model);
     const steps = this.options.downloadSteps ?? 0;
     for (let i = 1; i <= steps; i++) {
       signal.throwIfAborted();
+      if (this.options.stepMs) await new Promise((resolve) => setTimeout(resolve, this.options.stepMs));
       onProgress(i / steps);
     }
+    this.ready.add(model);
   }
 
   async speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {

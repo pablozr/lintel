@@ -105,6 +105,7 @@ beforeEach(() => {
       },
     },
     benchmark: { get: () => benchmark, set: (next) => (benchmark = next) },
+    modelDownload: { current: null },
     denoise: () => denoise,
     notify: (title, body) => void notices.push(`${title}: ${body}`),
   };

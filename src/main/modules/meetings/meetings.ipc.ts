@@ -10,18 +10,21 @@ import {
 } from '../../../shared/contracts';
 import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { MeetingsDeps } from './ports';
+import { addExampleMeeting } from './usecases/add-example-meeting';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { backUpVoices } from './usecases/back-up-voices';
 import { correctLine } from './usecases/correct-line';
 import { deleteExpiredAudio } from './usecases/delete-expired-audio';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
 import { deleteVoice } from './usecases/delete-voice';
+import { downloadVoiceModels } from './usecases/download-voice-models';
 import { listExpiredAudio } from './usecases/list-expired-audio';
 import { listMeetings } from './usecases/list-meetings';
 import { listVoices } from './usecases/list-voices';
 import { nameSpeakers } from './usecases/name-speakers';
 import { readMeetingWaveform } from './usecases/read-meeting-waveform';
 import { readTranscript } from './usecases/read-transcript';
+import { readVoiceModels } from './usecases/read-voice-models';
 import { restoreVoices } from './usecases/restore-voices';
 import { saveRecordingPrefs } from './usecases/save-recording-prefs';
 import { startRecording } from './usecases/start-recording';
@@ -61,6 +64,9 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   ipc.handle(meetingsChannels.deleteVoice, (_e, voiceId) => deleteVoice(deps, expectString(voiceId, 'voz')));
   ipc.handle(meetingsChannels.backUpVoices, (_e, password) => backUpVoices(deps, expectString(password, 'senha')));
   ipc.handle(meetingsChannels.restoreVoices, (_e, password) => restoreVoices(deps, expectString(password, 'senha')));
+  ipc.handle(meetingsChannels.models, () => readVoiceModels(deps));
+  ipc.handle(meetingsChannels.downloadModels, () => downloadVoiceModels(deps));
+  ipc.handle(meetingsChannels.addExample, (_e, projectId) => addExampleMeeting(deps, expectString(projectId, 'projeto')));
   ipc.handle(meetingsChannels.prefs, (_e, next) =>
     next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),
   );

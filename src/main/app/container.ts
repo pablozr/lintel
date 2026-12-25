@@ -229,6 +229,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       retry: (jobId) => transcripts.retry(jobId),
     },
     benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },
+    modelDownload: { current: null },
     denoise: () => settings.get().denoise,
     machine: readMachine,
     notify: (title, body) => {

@@ -82,6 +82,9 @@ const api: LintelApi = {
     deleteVoice: (voiceId) => ipcRenderer.invoke(meetingsChannels.deleteVoice, voiceId),
     backUpVoices: (password) => ipcRenderer.invoke(meetingsChannels.backUpVoices, password),
     restoreVoices: (password) => ipcRenderer.invoke(meetingsChannels.restoreVoices, password),
+    models: () => ipcRenderer.invoke(meetingsChannels.models),
+    downloadModels: () => ipcRenderer.invoke(meetingsChannels.downloadModels),
+    addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),

@@ -1,0 +1,23 @@
+import { join } from 'node:path';
+import type { MeetingSummary } from '../../../../shared/contracts';
+import { exampleMeeting } from '../domain/example-meeting';
+import { commitMessage, meetingFiles, MEETINGS_FOLDER, notesMarkdown } from '../domain/meeting';
+import { transcriptFiles, transcriptJson, transcriptMarkdown } from '../domain/transcript';
+import type { MeetingsDeps } from '../ports';
+import { listMeetings } from './list-meetings';
+
+/** Põe no projeto a reunião de exemplo, já transcrita. Se ela já está lá, com ou sem correções, não muda nada. */
+export async function addExampleMeeting(deps: MeetingsDeps, projectId: string): Promise<MeetingSummary[]> {
+  const projectDir = deps.projectDir(projectId);
+  const { meta, transcript, notes } = exampleMeeting();
+  const dir = join(projectDir, MEETINGS_FOLDER, meta.id);
+  if (!(await deps.files.readMeta(dir))) {
+    // A ficha cria a pasta; os textos entram nela.
+    await deps.files.writeMeta(dir, meta);
+    await deps.files.writeText(join(dir, meetingFiles.notes), notesMarkdown(meta.id, notes));
+    await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
+    await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
+    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.example(meta.id));
+  }
+  return listMeetings(deps, projectId);
+}

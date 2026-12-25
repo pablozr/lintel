@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parseVadOutput, parseWhisperJson, type Span, type Word } from '../domain/transcript';
 import { WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
 import type { Transcriber } from '../ports';
-import { ensureModels, type ModelFile } from './model-files';
+import { ensureModels, missingBytes, type ModelFile } from './model-files';
 
 const HF = 'https://huggingface.co';
 
@@ -58,6 +58,15 @@ export class WhisperTranscriber implements Transcriber {
 
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     return this.prepareWith([modelFile(model)], onProgress, signal);
+  }
+
+  missing(model: string): Promise<number> {
+    return this.missingWith([modelFile(model)]);
+  }
+
+  /** O que falta de `files` e do VAD, que o `prepareWith` baixa junto. */
+  missingWith(files: readonly ModelFile[]): Promise<number> {
+    return missingBytes(this.modelsDir, [...files, VAD_MODEL]);
   }
 
   /** Confere o whisper.cpp e baixa o VAD junto com `files`, num progresso só: o Parakeet usa o VAD daqui. */

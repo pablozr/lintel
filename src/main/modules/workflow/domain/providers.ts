@@ -3,20 +3,21 @@ import type { LoginCommand, ModelOption, ProviderId } from '../../../../shared/c
 /**
  * O que rodar no terminal para instalar e logar, pelos dois caminhos da ADR-0022.
  * O app nunca faz o login nem guarda a chave: só mostra o comando.
+ * O winget já vem no Windows 11 e põe o programa no PATH; o npm pediria o Node, que uma máquina limpa não tem.
  */
 export const LOGIN_COMMANDS: Record<ProviderId, LoginCommand[]> = {
   claude: [
-    { label: 'Instalar', command: 'npm install -g @anthropic-ai/claude-code' },
+    { label: 'Instalar', command: 'winget install -e --id Anthropic.ClaudeCode' },
     { label: 'Entrar com a assinatura', command: 'claude auth login' },
     { label: 'Ou usar uma chave de API (reabra o Lintel depois)', command: 'setx ANTHROPIC_API_KEY "sua-chave"' },
   ],
   codex: [
-    { label: 'Instalar', command: 'npm install -g @openai/codex' },
+    { label: 'Instalar', command: 'winget install -e --id OpenAI.Codex' },
     { label: 'Entrar com a assinatura do ChatGPT', command: 'codex login' },
     { label: 'Ou usar uma chave de API', command: '$env:OPENAI_API_KEY | codex login --with-api-key' },
   ],
   opencode: [
-    { label: 'Instalar', command: 'npm install -g @opencode/cli' },
+    { label: 'Instalar', command: 'winget install -e --id Anomaly.OpenCode' },
     { label: 'Entrar num provedor (assinatura ou chave)', command: 'opencode auth login' },
   ],
 };

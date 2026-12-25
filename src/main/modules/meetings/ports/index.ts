@@ -1,6 +1,7 @@
 import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
+import type { ModelDownload } from '../domain/voice-models';
 import type { MachineInfo } from '../domain/machine';
 import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
 import type { VoiceBackupFile, VoiceVault } from './voice-backup';
@@ -81,6 +82,8 @@ export interface LiveDraft {
  * (ADR-0026). Os tempos são milissegundos desde o início da trilha.
  */
 export interface Transcriber {
+  /** Quantos bytes faltam baixar do modelo e do VAD. */
+  missing(model: string): Promise<number>;
   /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
   /** As falas da trilha pelo Silero VAD: o silêncio não vai para o Whisper (ADR-0015). */
@@ -134,6 +137,8 @@ export interface DiarizeOptions {
 export interface Diarizer {
   /** O modelo de embedding: um centroide só se compara com outro do mesmo modelo (ADR-0028). */
   readonly model: string;
+  /** Quantos bytes faltam baixar dos modelos. */
+  missing(options: { denoise: boolean }): Promise<number>;
   /** Baixa o que falta dos modelos, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
   /** Os turnos de cada falante, com o relógio da trilha, e o centroide de cada um. */
@@ -223,6 +228,8 @@ export interface MeetingsDeps {
   transcripts: TranscriptJobs;
   /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };
+  /** O download adiantado dos modelos, ou null se ninguém pediu nesta abertura do app. */
+  modelDownload: { current: ModelDownload | null };
   /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
   denoise(): boolean;
   /** Núcleos, memória, bateria e placas de vídeo, lidos na hora de rodar a passada final (ADR-0027). */

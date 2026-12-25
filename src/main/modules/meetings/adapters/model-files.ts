@@ -11,9 +11,23 @@ export interface ModelFile {
   url: string;
 }
 
+/** Quantos bytes faltam em `dir`. O pedaço de um download interrompido ainda conta como falta. */
+export async function missingBytes(dir: string, files: readonly ModelFile[]): Promise<number> {
+  return (await missingFiles(dir, files)).reduce((sum, f) => sum + f.bytes, 0);
+}
+
+async function missingFiles(dir: string, files: readonly ModelFile[]): Promise<ModelFile[]> {
+  const sizes = await Promise.all(files.map((f) => sizeOf(join(dir, f.file))));
+  return files.filter((f, i) => sizes[i] !== f.bytes);
+}
+
+/** O download em curso em cada pasta. */
+const queues = new Map<string, Promise<void>>();
+
 /**
  * Baixa os modelos que faltam em `dir`. `onProgress` vai de 0 a 1 sobre o total que falta, uma
- * vez por ponto percentual, e só é chamado se houver download.
+ * vez por ponto percentual, e só é chamado se houver download. Um por vez em cada pasta: o download
+ * adiantado e a transcrição podem pedir o mesmo arquivo, e os dois escreveriam no mesmo `.part`.
  */
 export async function ensureModels(
   dir: string,
@@ -21,8 +35,35 @@ export async function ensureModels(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const missing: ModelFile[] = [];
-  for (const file of files) if ((await sizeOf(join(dir, file.file))) !== file.bytes) missing.push(file);
+  if ((await missingFiles(dir, files)).length === 0) return;
+  const previous = queues.get(dir) ?? Promise.resolve();
+  const turn = previous.then(() => {
+    signal.throwIfAborted();
+    return downloadMissing(dir, files, onProgress, signal);
+  });
+  const settled = turn.catch(() => undefined);
+  queues.set(dir, settled);
+  void settled.then(() => queues.get(dir) === settled && queues.delete(dir));
+  // Na fila, um cancelamento não espera o download dos outros.
+  await Promise.race([previous, aborted(signal)]);
+  await turn;
+}
+
+function aborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason as Error);
+    signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
+  });
+}
+
+async function downloadMissing(
+  dir: string,
+  files: readonly ModelFile[],
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  // De novo: quem estava na frente pode ter baixado os mesmos.
+  const missing = await missingFiles(dir, files);
   if (missing.length === 0) return;
   await mkdir(dir, { recursive: true });
   const total = missing.reduce((sum, f) => sum + f.bytes, 0);
@@ -34,6 +75,11 @@ export async function ensureModels(
       const percent = Math.floor(((before + bytes) / total) * 100);
       if (percent !== reported) onProgress(percent / 100);
       reported = percent;
+    }).catch((error: unknown) => {
+      // O fetch diz só "fetch failed" ou "terminated" quando a rede cai.
+      if (error instanceof TypeError && !signal.aborted)
+        throw new Error(`A conexão caiu ao baixar ${file.file}. Confira a internet e tente de novo: o download continua de onde parou.`, { cause: error });
+      throw error;
     });
     before += file.bytes;
   }

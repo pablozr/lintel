@@ -1,0 +1,65 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeDiarizer } from '../adapters/fake-diarizer';
+import { FakeTranscriber } from '../adapters/fake-transcriber';
+import { FsMeetingFiles } from '../adapters/fs-meeting-files';
+import type { MeetingsDeps } from '../ports';
+import { addExampleMeeting } from './add-example-meeting';
+import { downloadVoiceModels } from './download-voice-models';
+import { readVoiceModels } from './read-voice-models';
+
+let root: string;
+let commits: string[];
+let transcriber: FakeTranscriber;
+let deps: MeetingsDeps;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'lintel-primeiros-passos-'));
+  commits = [];
+  transcriber = new FakeTranscriber({ missingBytes: 100, downloadSteps: 4 });
+  // Só o que estes casos de uso tocam.
+  deps = {
+    files: new FsMeetingFiles(),
+    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push(`${paths.join()} ${message}`) },
+    projectDir: () => root,
+    transcripts: { latest: () => null },
+    transcriber,
+    diarizer: new FakeDiarizer(),
+    denoise: () => false,
+    modelDownload: { current: null },
+  } as unknown as MeetingsDeps;
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe('modelos de voz', () => {
+  it('baixa os da passada final e os do ao vivo, um download por vez', async () => {
+    expect(await readVoiceModels(deps)).toMatchObject({ state: 'faltam', missingBytes: 200 });
+    const [first] = await Promise.all([downloadVoiceModels(deps), downloadVoiceModels(deps)]);
+    expect(first.state).toBe('baixando');
+    await vi.waitFor(async () => expect((await readVoiceModels(deps)).state).toBe('prontos'));
+    expect(transcriber.prepared).toEqual(['parakeet', 'small']);
+  });
+
+  it('uma falha aparece com o motivo, e pedir de novo recomeça', async () => {
+    const prepare = vi.spyOn(transcriber, 'prepare').mockRejectedValueOnce(new Error('A conexão caiu.'));
+    await downloadVoiceModels(deps);
+    await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'falhou', error: 'A conexão caiu.' }));
+    prepare.mockRestore();
+    await downloadVoiceModels(deps);
+    await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'prontos', error: null }));
+  });
+});
+
+it('a reunião de exemplo entra transcrita e com um commit; pedir de novo não muda nada', async () => {
+  const [meeting] = await addExampleMeeting(deps, 'p');
+  expect(meeting).toMatchObject({ example: true, audio: [], transcript: { state: 'pronta' } });
+  const dir = join(root, 'reunioes', meeting!.id);
+  const markdown = readFileSync(join(dir, 'transcricao.md'), 'utf8');
+  expect(markdown).toContain('**Célia**');
+  expect(markdown).toContain('**Você**');
+  expect(existsSync(join(dir, 'notas.md'))).toBe(true);
+  expect(await addExampleMeeting(deps, 'p')).toHaveLength(1);
+  expect(commits).toEqual([`reunioes/${meeting!.id} reunioes: traz a reunião de exemplo ${meeting!.id}`]);
+});

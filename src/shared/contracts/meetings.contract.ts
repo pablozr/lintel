@@ -16,6 +16,9 @@ export const meetingsChannels = {
   deleteVoice: 'meetings:delete-voice',
   backUpVoices: 'meetings:back-up-voices',
   restoreVoices: 'meetings:restore-voices',
+  models: 'meetings:models',
+  downloadModels: 'meetings:download-models',
+  addExample: 'meetings:add-example',
 } as const;
 
 /** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
@@ -46,6 +49,20 @@ export interface MeetingSummary {
   audio: Track[];
   /** A passada final, ou null se a reunião nunca foi transcrita. */
   transcript: TranscriptStatus | null;
+  /** A reunião fictícia que vem com o app: nunca teve áudio. */
+  example?: boolean;
+}
+
+/** O projeto que recebe a reunião de exemplo, na pasta padrão. */
+export const EXAMPLE_PROJECT = 'Exemplo: Padaria Trigo Bom';
+
+/** Os modelos de voz nesta máquina: a transcrição e a separação de falantes não rodam sem eles. */
+export interface VoiceModels {
+  state: 'faltam' | 'baixando' | 'prontos' | 'falhou';
+  missingBytes: number;
+  /** De 0 a 1, sobre o que faltava quando o download começou. */
+  progress: number;
+  error: string | null;
 }
 
 /** O prazo do áudio no projeto (null: nunca apagar) e as reuniões já transcritas que passaram dele (ADR-0032). */
@@ -267,4 +284,9 @@ export interface MeetingsApi {
   /** Pergunta onde salvar e grava as vozes cifradas com a senha. Devolve o caminho, ou null se a pessoa desistiu. */
   backUpVoices(password: string): Promise<string | null>;
   restoreVoices(password: string): Promise<RestoredVoices | null>;
+  models(): Promise<VoiceModels>;
+  /** Começa a baixar o que falta e volta na hora: acompanhe pelo `models`. */
+  downloadModels(): Promise<VoiceModels>;
+  /** Põe a reunião de exemplo no projeto. Se ela já está lá, não muda nada. */
+  addExample(projectId: string): Promise<MeetingSummary[]>;
 }

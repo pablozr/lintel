@@ -1,4 +1,5 @@
 import { simpleGit, type SimpleGit } from 'simple-git';
+import { refreshPath } from '../path';
 
 export interface CommitInfo {
   hash: string;
@@ -176,6 +177,14 @@ export interface FileChange {
 
 /** Versão do git do sistema, ou null se ele não estiver instalado. */
 export async function gitVersion(): Promise<string | null> {
+  const version = await readGitVersion();
+  if (version) return version;
+  // Instalado com o Lintel aberto: o PATH novo ainda não está neste processo.
+  await refreshPath();
+  return readGitVersion();
+}
+
+async function readGitVersion(): Promise<string | null> {
   try {
     const version = await simpleGit().version();
     return version.installed ? `${version.major}.${version.minor}.${version.patch}` : null;

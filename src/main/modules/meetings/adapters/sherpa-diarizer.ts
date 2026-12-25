@@ -4,7 +4,7 @@ import { packSpans, type Diarization } from '../domain/speakers';
 import type { DiarizeOptions, Diarizer } from '../ports';
 import type { DiarizeJob } from './diarize-worker';
 import { runJobWorker } from './job-worker';
-import { ensureModels, type ModelFile } from './model-files';
+import { ensureModels, missingBytes, type ModelFile } from './model-files';
 
 /** A segmentação do pyannote 3.0 em ONNX, sem Python e sem aceitar termos no Hugging Face (ADR-0015). */
 const SEGMENTATION: ModelFile = {
@@ -63,9 +63,16 @@ export class SherpaDiarizer implements Diarizer {
     this.model = embedding.file.replace(/\.onnx$/, '');
   }
 
+  missing(options: { denoise: boolean }): Promise<number> {
+    return missingBytes(this.modelsDir, this.models(options));
+  }
+
   prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
-    const models = options.denoise ? [SEGMENTATION, this.embedding, DENOISER] : [SEGMENTATION, this.embedding];
-    return ensureModels(this.modelsDir, models, onProgress, signal);
+    return ensureModels(this.modelsDir, this.models(options), onProgress, signal);
+  }
+
+  private models({ denoise }: { denoise: boolean }): ModelFile[] {
+    return denoise ? [SEGMENTATION, this.embedding, DENOISER] : [SEGMENTATION, this.embedding];
   }
 
   async diarize(wavPath: string, options: DiarizeOptions, signal: AbortSignal): Promise<Diarization> {

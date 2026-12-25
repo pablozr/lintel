@@ -192,7 +192,9 @@ const POLL_MS = 2_000;
             @if (m.interrupted) {
               <span class="selo aviso" data-testid="meeting-interrupted">interrompida</span>
             }
-            @if (!m.audio.length) {
+            @if (m.example) {
+              <span class="selo">exemplo</span>
+            } @else if (!m.audio.length) {
               <span class="selo">áudio apagado</span>
             }
             <span class="espaco"></span>

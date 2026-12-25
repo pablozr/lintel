@@ -15,6 +15,8 @@ export interface MeetingMeta {
    * lugar do limiar (ADR-0015). Escrito à mão no `meta.yaml`, como `speakers: { sistema: 3 }`.
    */
   speakers?: Partial<Record<Track, number>>;
+  /** A reunião fictícia que vem com o app: nunca teve áudio. */
+  example?: boolean;
 }
 
 /** Um pedaço gravado, para o `captura.json` medir a deriva entre o contador e o relógio (ADR-0019). */
@@ -97,10 +99,12 @@ export function toSummary(meta: MeetingMeta, audio: Track[], transcript: Transcr
     interrupted: meta.interrupted,
     audio,
     transcript,
+    ...(meta.example ? { example: true } : {}),
   };
 }
 
 export const commitMessage = {
+  example: (id: string) => `reunioes: traz a reunião de exemplo ${id}`,
   record: (id: string) => `reunioes: grava ${id}`,
   recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
   transcribe: (id: string) => `reunioes: transcreve ${id}`,

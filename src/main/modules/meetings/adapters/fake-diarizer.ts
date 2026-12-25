@@ -20,6 +20,10 @@ export class FakeDiarizer implements Diarizer {
     this.model = options.model ?? 'falso';
   }
 
+  async missing(): Promise<number> {
+    return 0;
+  }
+
   async prepare(_options: { denoise: boolean }, _onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
   }
