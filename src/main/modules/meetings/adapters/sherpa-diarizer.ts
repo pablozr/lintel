@@ -11,7 +11,7 @@ const SEGMENTATION: ModelFile = {
   file: 'pyannote-segmentation-3.0.onnx',
   bytes: 5_992_913,
   sha256: '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079',
-  url: 'https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx',
+  url: 'https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx',
 };
 
 /**

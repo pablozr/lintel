@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -47,4 +47,11 @@ it('quem está na fila e é cancelado não espera o download da frente', async (
   await expect(second).rejects.toThrow();
   finish(new Response(body));
   await first;
+});
+
+it('todo modelo do Hugging Face fixa o commit: o arquivo do `main` pode mudar e deixar de bater com o hash', () => {
+  const sources = readdirSync(__dirname).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'));
+  const revisions = sources.flatMap((name) => [...readFileSync(join(__dirname, name), 'utf8').matchAll(/\/resolve\/([^/'`]+)/g)].map((m) => m[1]!));
+  expect(revisions.length).toBeGreaterThan(0);
+  expect(revisions.filter((r) => !/^[0-9a-f]{40}$/.test(r))).toEqual([]);
 });

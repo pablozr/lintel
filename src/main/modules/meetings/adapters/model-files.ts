@@ -8,6 +8,10 @@ export interface ModelFile {
   file: string;
   bytes: number;
   sha256: string;
+  /**
+   * No Hugging Face, com o commit na URL, nunca `main`: o autor pode trocar o arquivo, e aí o hash deixa
+   * de bater em toda instalação nova. Aconteceu com o Parakeet em 24/12/2026.
+   */
   url: string;
 }
 

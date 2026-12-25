@@ -7,7 +7,7 @@ import type { ModelFile } from './model-files';
 import type { ParakeetJob } from './parakeet-worker';
 import { threads, type WhisperTranscriber } from './whisper-transcriber';
 
-const REPO = 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main';
+const REPO = 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0';
 
 /** O Parakeet TDT 0.6b v3 em int8, do sherpa-onnx (ADR-0026). Hashes do LFS do Hugging Face. */
 const PARAKEET = {

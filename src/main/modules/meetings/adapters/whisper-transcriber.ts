@@ -19,19 +19,19 @@ export const WHISPER_MODELS: Record<string, ModelFile> = {
     file: 'ggml-large-v3-turbo-q8_0.bin',
     bytes: 874_188_075,
     sha256: '317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1',
-    url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin`,
+    url: `${HF}/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q8_0.bin`,
   },
   medium: {
     file: 'ggml-medium-q5_0.bin',
     bytes: 539_212_467,
     sha256: '19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f',
-    url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin`,
+    url: `${HF}/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium-q5_0.bin`,
   },
   small: {
     file: 'ggml-small-q5_1.bin',
     bytes: 190_085_487,
     sha256: 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb',
-    url: `${HF}/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin`,
+    url: `${HF}/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin`,
   },
 };
 
@@ -39,7 +39,7 @@ const VAD_MODEL: ModelFile = {
   file: 'ggml-silero-v6.2.0.bin',
   bytes: 885_098,
   sha256: '2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987',
-  url: `${HF}/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin`,
+  url: `${HF}/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin`,
 };
 
 /** 16 kHz, 16 bits mono: 32 bytes por milissegundo. */
