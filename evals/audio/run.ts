@@ -14,8 +14,9 @@ import { indiceMls, prepararVozes, sintetizar, VOZES, VOZES_FORA } from './fonte
 import { segundaReuniao, vozes } from './humanas';
 import type { Ambiente } from './pipeline';
 import { onlineFone, onlineSemFone, presencial } from './reunioes';
+import { vocabulario } from './vocabulario';
 
-const CENARIOS = ['online-fone', 'online-sem-fone', 'presencial-3p', 'segunda-reuniao', 'vozes', 'deriva'] as const;
+const CENARIOS = ['online-fone', 'online-sem-fone', 'presencial-3p', 'segunda-reuniao', 'vozes', 'vocabulario', 'deriva'] as const;
 type Cenario = (typeof CENARIOS)[number];
 
 const USO = `Uso: npm run bench:audio -- <${CENARIOS.join('|')}|todos> [--cache <pasta>] [--saida <pasta>] [--modelos <pasta>] [--minutos 60] [--preparar]`;
@@ -56,6 +57,7 @@ export async function main(argv: string[], raiz: string): Promise<number> {
     'presencial-3p': () => presencial(amb),
     'segunda-reuniao': () => segundaReuniao(amb),
     vozes: () => vozes(amb),
+    vocabulario: () => vocabulario(amb),
     deriva: () => deriva(amb, minutos),
   };
   let falhas = 0;

@@ -14,6 +14,8 @@ export const projectsChannels = {
   setAudioRetention: 'projects:set-audio-retention',
   redaction: 'projects:redaction',
   setRedaction: 'projects:set-redaction',
+  vocabulary: 'projects:vocabulary',
+  setVocabulary: 'projects:set-vocabulary',
 } as const;
 
 /**
@@ -122,6 +124,9 @@ export interface ProjectsApi {
   redaction(id: string): Promise<string[] | null>;
   /** Liga com a lista de nomes (vazia: só CPF, telefone e e-mail) ou desliga com null. */
   setRedaction(id: string, names: string[] | null): Promise<void>;
+  /** Os termos que a transcrição do projeto prefere (ADR-0035). */
+  vocabulary(id: string): Promise<string[]>;
+  setVocabulary(id: string, terms: string[]): Promise<void>;
 }
 
 /** Um documento mudado numa versão, com o caminho relativo à pasta da etapa. */

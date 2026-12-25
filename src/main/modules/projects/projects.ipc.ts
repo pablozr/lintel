@@ -16,6 +16,8 @@ import { restoreStageVersion } from './usecases/restore-stage-version';
 import { setAudioRetention } from './usecases/set-audio-retention';
 import { getRedaction } from './usecases/get-redaction';
 import { setRedaction } from './usecases/set-redaction';
+import { getVocabulary } from './usecases/get-vocabulary';
+import { setVocabulary } from './usecases/set-vocabulary';
 
 export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void {
   ipc.handle(projectsChannels.list, () => listProjects(deps));
@@ -50,6 +52,11 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   ipc.handle(projectsChannels.setRedaction, (_e, id, names) => {
     if (names !== null && !Array.isArray(names)) throw new TypeError('Lista de nomes inválida.');
     return setRedaction(deps, expectString(id, 'id'), names && names.map((name) => expectString(name, 'nome')));
+  });
+  ipc.handle(projectsChannels.vocabulary, (_e, id) => getVocabulary(deps, expectString(id, 'id')));
+  ipc.handle(projectsChannels.setVocabulary, (_e, id, terms) => {
+    if (!Array.isArray(terms)) throw new TypeError('Vocabulário inválido.');
+    return setVocabulary(deps, expectString(id, 'id'), terms.map((term) => expectString(term, 'termo')));
   });
 }
 

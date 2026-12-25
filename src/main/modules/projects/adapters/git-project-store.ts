@@ -5,7 +5,7 @@ import { parse, stringify } from 'yaml';
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
 import { GitRepo } from '../../../platform/git';
 import { approverOf, parseApprovalTag, type ApprovalTag } from '../domain/approval';
-import { commitMessage, PROJECT_FOLDERS, toAudioDays, toHiddenNames, type ProjectMeta } from '../domain/project';
+import { commitMessage, PROJECT_FOLDERS, toAudioDays, toHiddenNames, toVocabulary, type ProjectMeta } from '../domain/project';
 import type { ProjectStore } from '../ports';
 
 const META_FILE = 'projeto.yaml';
@@ -55,10 +55,11 @@ export class GitProjectStore implements ProjectStore {
       return null;
     }
     if (!raw || typeof raw !== 'object') return null;
-    const { id, nome, criadoEm, arquivado, apagarAudioAposDias, ocultarDados } = raw as Record<string, unknown>;
+    const { id, nome, criadoEm, arquivado, apagarAudioAposDias, ocultarDados, vocabulario } = raw as Record<string, unknown>;
     if (typeof id !== 'string' || typeof nome !== 'string' || !id || !nome) return null;
     const audioDays = toAudioDays(apagarAudioAposDias);
     const hiddenNames = toHiddenNames(ocultarDados);
+    const vocabulary = toVocabulary(vocabulario);
     return {
       id,
       name: nome,
@@ -66,6 +67,7 @@ export class GitProjectStore implements ProjectStore {
       archived: arquivado === true,
       ...(audioDays ? { audioDays } : {}),
       ...(hiddenNames ? { hiddenNames } : {}),
+      ...(vocabulary ? { vocabulary } : {}),
     };
   }
 
@@ -157,6 +159,7 @@ async function writeMeta(dir: string, meta: ProjectMeta): Promise<void> {
     arquivado: meta.archived,
     ...(meta.audioDays ? { apagarAudioAposDias: meta.audioDays } : {}),
     ...(meta.hiddenNames ? { ocultarDados: { nomes: meta.hiddenNames } } : {}),
+    ...(meta.vocabulary ? { vocabulario: meta.vocabulary } : {}),
   });
   await writeFile(join(dir, META_FILE), `# Projeto do Lintel. O app relê este arquivo ao abrir o projeto.\n${body}`);
 }

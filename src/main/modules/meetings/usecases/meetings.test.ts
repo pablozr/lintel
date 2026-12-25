@@ -50,6 +50,7 @@ let diarizer: FakeDiarizer;
 let voices: MemoryVoiceStore;
 let machine: MachineInfo;
 let audioDays: number | null;
+let vocabulary: string[];
 
 /** O áudio servido, com os pedaços juntos. */
 async function joined(audio: MeetingAudio): Promise<Uint8Array<ArrayBuffer>> {
@@ -74,6 +75,7 @@ beforeEach(() => {
   benchmark = { model: 'small', live: false, rtf: { small: 0.2 }, measuredAt: '2026-12-17T14:00:00.000Z' };
   denoise = false;
   audioDays = null;
+  vocabulary = [];
   machine = { cpus: 8, cores: 8, memoryGb: 16, onBattery: false, gpus: [] };
   deps = {
     files: new FsMeetingFiles(),
@@ -81,6 +83,7 @@ beforeEach(() => {
     projectDir: () => root,
     projectDirs: () => [root],
     audioDays: async () => audioDays,
+    vocabulary: async () => vocabulary,
     prefs: { get: () => prefs, set: (next) => (prefs = next) },
     recordings: new Map(),
     clock: { now: () => new Date(2026, 11, 17, 14, 30) },
@@ -600,6 +603,16 @@ describe('passada final', () => {
     deps.transcriber = next;
     await transcribeMeeting(deps, jobs[0]!.input, jobContext());
     expect(next.measured).toEqual([]);
+  });
+
+  it('manda o vocabulário do projeto junto com cada janela', async () => {
+    vocabulary = ['SAP', 'Protheus'];
+    await recordOnline();
+    transcriber = new FakeTranscriber();
+    deps.transcriber = transcriber;
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(transcriber.calls.length).toBeGreaterThan(0);
+    for (const call of transcriber.calls) expect(call).toMatchObject({ vocabulary: ['SAP', 'Protheus'] });
   });
 
   it('com pouca fala não mede, e uma passada que começou no Whisper termina nele', async () => {

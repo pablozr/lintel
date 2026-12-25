@@ -32,6 +32,8 @@ const api: LintelApi = {
     setAudioRetention: (id, days) => ipcRenderer.invoke(projectsChannels.setAudioRetention, id, days),
     redaction: (id) => ipcRenderer.invoke(projectsChannels.redaction, id),
     setRedaction: (id, names) => ipcRenderer.invoke(projectsChannels.setRedaction, id, names),
+    vocabulary: (id) => ipcRenderer.invoke(projectsChannels.vocabulary, id),
+    setVocabulary: (id, terms) => ipcRenderer.invoke(projectsChannels.setVocabulary, id, terms),
   },
   settings: {
     get: () => ipcRenderer.invoke(settingsChannels.get),
@@ -88,6 +90,7 @@ const api: LintelApi = {
     exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
     roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
     exportPackage: (projectId, png) => ipcRenderer.invoke(artifactsChannels.exportPackage, projectId, png),
+    glossaryTerms: (projectId) => ipcRenderer.invoke(artifactsChannels.glossaryTerms, projectId),
   },
 };
 

@@ -150,6 +150,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       return running;
     };
     // Na máquina fraca, a diarização só começa quando a transcrição termina.
+    const vocabulary = await deps.vocabulary(input.projectDir);
     const separating = work.parallel ? separate() : null;
 
     for (let i = checkpoint.words.length; ; i++) {
@@ -161,7 +162,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       if (!window) break;
       waitingEcho = false;
       const words = await deps.transcriber
-        .transcribe(trackPath(window), window, { model, speech: window.speech ?? [], threads: work.transcribeThreads }, signal)
+        .transcribe(trackPath(window), window, { model, speech: window.speech ?? [], threads: work.transcribeThreads, vocabulary }, signal)
         .catch(fail);
       done += window.endMs - window.startMs;
       checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };

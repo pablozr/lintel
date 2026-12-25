@@ -57,8 +57,11 @@ declare module 'sherpa-onnx-node' {
         modelType?: string;
       };
       decodingMethod?: string;
+      /** Quantas hipóteses o `modified_beam_search` leva adiante. */
+      maxActivePaths?: number;
     });
-    createStream(): OfflineStream;
+    /** `hotwords`: `▁S A P :3/▁Pro t he us :3`, com os tokens do modelo. Só vale com `modified_beam_search`. */
+    createStream(hotwords?: string): OfflineStream;
     decode(stream: OfflineStream): void;
     getResult(stream: OfflineStream): OfflineRecognizerResult;
   }

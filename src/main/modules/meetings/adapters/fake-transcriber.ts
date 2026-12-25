@@ -17,7 +17,7 @@ export interface FakeTranscriberOptions {
 export class FakeTranscriber implements Transcriber {
   readonly windows: Span[] = [];
   /** O modelo e as falas do VAD de cada janela transcrita, na ordem. */
-  readonly calls: { model: string; speech?: Span[]; threads?: number }[] = [];
+  readonly calls: { model: string; speech?: Span[]; threads?: number; vocabulary?: readonly string[] }[] = [];
   /** Os modelos que o `prepare` recebeu, na ordem. */
   readonly prepared: string[] = [];
   /** Os modelos que o benchmark mediu, na ordem. */
@@ -46,13 +46,14 @@ export class FakeTranscriber implements Transcriber {
     return (rtf[model] ?? 1) * 30_000;
   }
 
-  async transcribe(wavPath: string, window: Span, options: { model: string; speech?: Span[]; threads?: number }, signal: AbortSignal): Promise<Word[]> {
+  async transcribe(wavPath: string, window: Span, options: { model: string; speech?: Span[]; threads?: number; vocabulary?: readonly string[] }, signal: AbortSignal): Promise<Word[]> {
     signal.throwIfAborted();
     this.windows.push(window);
     this.calls.push({
       model: options.model,
       ...(options.speech ? { speech: options.speech } : {}),
       ...(options.threads ? { threads: options.threads } : {}),
+      ...(options.vocabulary?.length ? { vocabulary: options.vocabulary } : {}),
     });
     const words = this.options.words?.(wavPath, window);
     return words ?? [{ startMs: window.startMs, endMs: window.startMs + 400, text: ` ${basename(wavPath, '.wav')}.` }];

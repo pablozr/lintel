@@ -21,6 +21,7 @@ import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import { BackupDialog } from './backup-dialog';
 import { RedactionDialog } from './redaction-dialog';
+import { VocabularyDialog } from './vocabulary-dialog';
 import { StageChat } from './stage-chat';
 
 const SHARE_KEY = 'lintel.conversa';
@@ -44,7 +45,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, BackupDialog, RedactionDialog, NgTemplateOutlet],
+  imports: [StageChat, ArtifactPanel, BackupDialog, RedactionDialog, VocabularyDialog, NgTemplateOutlet],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -115,6 +116,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
                 <button role="menuitem" (click)="startRename()">Renomear</button>
                 <button role="menuitem" data-testid="open-backup" (click)="openBackup()">Fazer cópia…</button>
                 <button role="menuitem" data-testid="open-redaction" (click)="openRedaction()">Ocultar dados pessoais…</button>
+                <button role="menuitem" data-testid="open-vocabulary" (click)="openVocabulary()">Vocabulário da transcrição…</button>
                 <button role="menuitem" (click)="archive()">Arquivar</button>
               </div>
             }
@@ -211,6 +213,9 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       }
       @if (redacting()) {
         <app-redaction-dialog [project]="p" (closed)="redacting.set(false)" />
+      }
+      @if (editingVocabulary()) {
+        <app-vocabulary-dialog [project]="p" (closed)="editingVocabulary.set(false)" />
       }
     }
   `,
@@ -454,6 +459,7 @@ export class ProjectView {
   protected readonly menuOpen = signal(false);
   protected readonly backingUp = signal(false);
   protected readonly redacting = signal(false);
+  protected readonly editingVocabulary = signal(false);
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
@@ -643,6 +649,11 @@ export class ProjectView {
   protected openRedaction(): void {
     this.menuOpen.set(false);
     this.redacting.set(true);
+  }
+
+  protected openVocabulary(): void {
+    this.menuOpen.set(false);
+    this.editingVocabulary.set(true);
   }
 
   protected async archive(): Promise<void> {

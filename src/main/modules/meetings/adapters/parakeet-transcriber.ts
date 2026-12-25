@@ -61,19 +61,19 @@ export class ParakeetTranscriber implements Transcriber {
   async transcribe(
     wavPath: string,
     window: Span,
-    options: { model: string; prompt?: string; speech?: Span[]; threads?: number },
+    options: { model: string; prompt?: string; speech?: Span[]; threads?: number; vocabulary?: readonly string[] },
     signal: AbortSignal,
   ): Promise<Word[]> {
     if (options.model !== FINAL_MODEL) return this.whisper.transcribe(wavPath, window, options, signal);
-    return (await this.run(wavPath, window, options.speech ?? [], options.threads ?? threads(), signal)).words;
+    return (await this.run(wavPath, window, options.speech ?? [], options.threads ?? threads(), options.vocabulary ?? [], signal)).words;
   }
 
   async measure(wavPath: string, window: Span, model: string, signal: AbortSignal): Promise<number> {
     if (model !== FINAL_MODEL) return this.whisper.measure(wavPath, window, model, signal);
-    return (await this.run(wavPath, window, [], threads(), signal)).decodeMs;
+    return (await this.run(wavPath, window, [], threads(), [], signal)).decodeMs;
   }
 
-  private run(wavPath: string, window: Span, speech: Span[], threadCount: number, signal: AbortSignal) {
+  private run(wavPath: string, window: Span, speech: Span[], threadCount: number, vocabulary: readonly string[], signal: AbortSignal) {
     const path = (file: ModelFile) => join(this.modelsDir, file.file);
     const job: ParakeetJob = {
       wavPath,
@@ -84,6 +84,7 @@ export class ParakeetTranscriber implements Transcriber {
       joiner: path(PARAKEET.joiner),
       tokens: path(PARAKEET.tokens),
       threads: threadCount,
+      vocabulary: [...vocabulary],
     };
     return runJobWorker<ParakeetJob, { words: Word[]; decodeMs: number }>(
       this.workerPath,

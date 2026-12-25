@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { der, distancia, normalizar, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
+import { der, distancia, normalizar, ocorrencias, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
 import { achar, aleatorio, chirp, ruido, somar, TAXA } from './sinal';
 
 const fala = (trilha: string, falante: string, texto: string, de: number): SegmentoTranscrito => ({
@@ -12,6 +12,13 @@ const fala = (trilha: string, falante: string, texto: string, de: number): Segme
 describe('wer', () => {
   it('conta troca, falta e sobra sem olhar pontuação nem caixa', () => {
     expect(distancia(normalizar('Oi, tudo bem?'), normalizar('oi tudo bom aí'))).toBe(2);
+  });
+});
+
+describe('ocorrencias', () => {
+  it('conta o termo inteiro, mesmo seguido, com a pontuação dele', () => {
+    expect(ocorrencias('A NF-e saiu. nf-e, NF-e!', 'NF-e')).toBe(3);
+    expect(ocorrencias('Sapo e sapato.', 'SAP')).toBe(0);
   });
 });
 

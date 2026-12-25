@@ -4,6 +4,7 @@ import type { ArtifactsDeps } from './ports';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportPdf } from './usecases/export-pdf';
 import { exportPackage } from './usecases/export-package';
+import { listGlossaryTerms } from './usecases/list-glossary-terms';
 import { loadArchitecture } from './usecases/load-architecture';
 import { loadRoadmap } from './usecases/load-roadmap';
 import { saveConstitution } from './usecases/save-constitution';
@@ -25,6 +26,7 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
     if (!(png instanceof Uint8Array)) throw new TypeError('Diagrama inválido.');
     return exportPackage(deps, expectString(id, 'id'), png);
   });
+  ipc.handle(artifactsChannels.glossaryTerms, (_e, id) => listGlossaryTerms(deps, expectString(id, 'id')));
 }
 
 function toRules(value: unknown): ConstitutionRule[] {

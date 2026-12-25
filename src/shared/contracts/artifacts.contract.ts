@@ -8,6 +8,7 @@ export const artifactsChannels = {
   exportDiagram: 'artifacts:export-diagram',
   roadmap: 'artifacts:roadmap',
   exportPackage: 'artifacts:export-package',
+  glossaryTerms: 'artifacts:glossary-terms',
 } as const;
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
@@ -150,4 +151,6 @@ export interface ArtifactsApi {
    * que o usuário escolher. `png` é o diagrama que a tela desenhou. Null se ele cancelou.
    */
   exportPackage(projectId: string, png: Uint8Array): Promise<string | null>;
+  /** Os termos do glossário dos requisitos; vazio se ainda não há requisitos. */
+  glossaryTerms(projectId: string): Promise<string[]>;
 }

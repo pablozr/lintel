@@ -15,8 +15,10 @@ import { openProject } from '../usecases/open-project';
 import { rebuildIndex } from '../usecases/rebuild-index';
 import { renameProject } from '../usecases/rename-project';
 import { getRedaction } from '../usecases/get-redaction';
+import { getVocabulary } from '../usecases/get-vocabulary';
 import { setAudioRetention } from '../usecases/set-audio-retention';
 import { setRedaction } from '../usecases/set-redaction';
+import { setVocabulary } from '../usecases/set-vocabulary';
 import { FsProjectBackup } from './fs-project-backup';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
@@ -208,6 +210,36 @@ describe('índice SQLite com as pastas', () => {
     expect(await getRedaction(deps, 'p1')).toEqual([]);
     writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Beta\nocultarDados: {nomes: [Ana/Beto, X]}\n');
     expect(await getRedaction(deps, 'p1')).toEqual(['Ana', 'Beto']);
+  });
+
+  it('guarda o vocabulário da transcrição na ficha, com a grafia da pessoa', async () => {
+    const deps: ProjectsDeps = {
+      store,
+      index: new SqliteProjectIndex(db),
+      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
+      clock: { now: () => new Date().toISOString() },
+      ids: { newId: () => 'p1' },
+      backup: new FsProjectBackup(),
+      busy: async () => null,
+      agentActive: () => false,
+    };
+    const { dir } = await createProject(deps, { name: 'Alfa' });
+    expect(await getVocabulary(deps, 'p1')).toEqual([]);
+    await setVocabulary(deps, 'p1', [' SAP ', '', 'NF-e', 'SAP', 'Contas  a Pagar']);
+    await renameProject(deps, 'p1', 'Beta');
+    expect(await getVocabulary(deps, 'p1')).toEqual(['SAP', 'NF-e', 'Contas a Pagar']);
+    // O histórico vai ao agente: a mensagem não leva os termos, que podem ser nomes de clientes.
+    expect((await simpleGit(dir).log()).all.map((c) => c.message).join()).not.toContain('SAP');
+
+    await expect(setVocabulary(deps, 'p1', ['CI/CD'])).rejects.toThrow('barra');
+    await expect(setVocabulary(deps, 'p1', ['X'])).rejects.toThrow('curto demais');
+    await expect(setVocabulary(deps, 'p1', ['x'.repeat(61)])).rejects.toThrow('longo demais');
+    await expect(setVocabulary(deps, 'p1', Array.from({ length: 101 }, (_, i) => `T${i}`))).rejects.toThrow('até 100');
+
+    await setVocabulary(deps, 'p1', []);
+    expect(readFileSync(join(dir, 'projeto.yaml'), 'utf8')).not.toContain('vocabulario');
+    writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Beta\nvocabulario: [SAP, CI/CD, 7, SAP]\n');
+    expect(await getVocabulary(deps, 'p1')).toEqual(['SAP']);
   });
 
   it('guarda o estado das etapas', () => {

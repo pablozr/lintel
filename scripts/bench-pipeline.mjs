@@ -16,6 +16,7 @@
 //                        diarização roda de novo, sobre as mesmas palavras
 //   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do TitaNet
 //   --sem-eco            o microfone segue como veio, sem cancelar o eco, para medir o que o cancelamento tira
+//   --vocabulario a,b    os termos do vocabulário do projeto, que a transcrição prefere (ADR-0035)
 //   --vozes <sqlite>     guarda os centroides nesse banco, para nomear depois (padrão: só na memória)
 //   --threads <T>/<D>    troca as threads do plano da máquina (transcrição/diarização), para comparar planos
 // O relatório traz também a folga do PC: um processo de prioridade normal (este, o do Node) mede o
@@ -51,6 +52,8 @@ async function nodeMain() {
     threads: flag('--threads'),
     voices: flag('--vozes'),
     noEcho: args.includes('--sem-eco'),
+    // Os termos do vocabulário, separados por vírgula (ADR-0035).
+    vocabulary: flag('--vocabulario')?.split(',') ?? [],
   };
   const [projectDir, meetingId] = args.filter((a) => !a.startsWith('--'));
   if (!projectDir || !meetingId) {
@@ -238,6 +241,7 @@ async function runPipeline(config, utilityProcess) {
     benchmark: { get: () => ({ model: config.model, rtf: {} }), set: () => {} },
     notify: () => {},
     denoise: () => false,
+    vocabulary: async () => config.vocabulary,
     // A máquina de verdade, como no app: o plano de trabalho sai no relatório.
     machine: async () => {
       const info = await readMachine();

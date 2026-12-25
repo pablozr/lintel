@@ -10,6 +10,8 @@ export interface ProjectMeta {
   audioDays?: number;
   /** Os nomes que viram marcadores antes de ir ao agente (ADR-0033). Vazia, só CPF, telefone e e-mail. Sem ela, nada é oculto. */
   hiddenNames?: string[];
+  /** Nomes, siglas e sistemas que a transcrição deve preferir (ADR-0035). */
+  vocabulary?: string[];
 }
 
 export interface Project extends ProjectMeta {
@@ -66,6 +68,37 @@ export function toHiddenNames(value: unknown): string[] | undefined {
   return normalizeHiddenNames(texts.flatMap((name) => name.split(FORBIDDEN_IN_NAME)).filter((name) => name.trim().length > 1));
 }
 
+export const MAX_VOCABULARY = 100;
+const MAX_TERM_LENGTH = 60;
+/** O `/` e o `:` separam os termos na lista que vai ao modelo. */
+const FORBIDDEN_IN_TERM = /[/:\r\n\t]/;
+
+/** O vocabulário como a pessoa digitou, sem vazios nem repetidos. A grafia fica: é ela que sai na transcrição. */
+export function normalizeVocabulary(terms: readonly string[]): string[] {
+  const cleaned = [...new Set(terms.map((term) => term.trim().replace(/ +/g, ' ')).filter(Boolean))];
+  const invalid = cleaned.find((term) => FORBIDDEN_IN_TERM.test(term));
+  if (invalid) throw new Error(`O termo ${invalid} tem uma barra ou dois-pontos, que não podem ser usados. Escreva um termo por linha.`);
+  const short = cleaned.find((term) => term.length < 2);
+  if (short) throw new Error(`"${short}" é curto demais: apareceria no lugar de outras palavras. Escreva o termo inteiro.`);
+  const long = cleaned.find((term) => term.length > MAX_TERM_LENGTH);
+  if (long) throw new Error(`"${long.slice(0, 30)}…" é longo demais: cada termo pode ter até ${MAX_TERM_LENGTH} caracteres.`);
+  if (cleaned.length > MAX_VOCABULARY) throw new Error(`O vocabulário pode ter até ${MAX_VOCABULARY} termos. Este tem ${cleaned.length}: deixe os que a transcrição mais erra.`);
+  return cleaned;
+}
+
+/** O `vocabulario` do yaml. Um termo escrito à mão que não serve sai da lista, sem impedir o projeto de abrir. */
+export function toVocabulary(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const terms = value.flatMap((term) => {
+    try {
+      return typeof term === 'string' ? normalizeVocabulary([term]) : [];
+    } catch {
+      return [];
+    }
+  });
+  return terms.length ? [...new Set(terms)].slice(0, MAX_VOCABULARY) : undefined;
+}
+
 /** Nome da pasta a partir do nome do projeto: sem acento, minúsculo, com hífens. */
 export function folderNameFor(name: string): string {
   const slug = name
@@ -91,6 +124,8 @@ export const commitMessage = {
   audioRetention: (days: number | undefined) =>
     days ? `projeto: guarda o áudio por ${days} ${days === 1 ? 'dia' : 'dias'}` : 'projeto: guarda o áudio sem prazo',
   redaction: (names: readonly string[] | null) => (names ? 'projeto: oculta dados pessoais do agente' : 'projeto: deixa de ocultar dados pessoais do agente'),
+  vocabulary: (count: number) =>
+    count ? `projeto: vocabulário da transcrição com ${count} ${count === 1 ? 'termo' : 'termos'}` : 'projeto: tira o vocabulário da transcrição',
   /** O que a pessoa editou à mão e ainda não era versão, guardado antes de voltar para outra. */
   pendingEdits: 'projeto: edições guardadas antes de voltar de versão',
   restore: (folder: string, hash: string) => `${folder}: volta para a versão ${hash.slice(0, 7)}`,

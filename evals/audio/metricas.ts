@@ -31,6 +31,11 @@ export function normalizar(texto: string): string[] {
     .filter(Boolean);
 }
 
+/** Quantas vezes o termo aparece no texto, como palavras inteiras, sem olhar caixa nem pontuação. */
+export function ocorrencias(texto: string, termo: string): number {
+  return ` ${normalizar(texto).join('  ')} `.split(` ${normalizar(termo).join('  ')} `).length - 1;
+}
+
 /** Distância de edição por palavra: substituições, remoções e inserções custam 1. */
 export function distancia(ref: readonly string[], hip: readonly string[]): number {
   let prev = Uint32Array.from({ length: hip.length + 1 }, (_, j) => j);

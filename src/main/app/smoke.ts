@@ -9,6 +9,7 @@ import { architectureThroughUi } from './smoke-architecture';
 import { backupThroughUi } from './smoke-backup';
 import { correctionThroughUi } from './smoke-correction';
 import { redactionThroughUi } from './smoke-redaction';
+import { vocabularyThroughUi } from './smoke-vocabulary';
 import { retentionThroughUi } from './smoke-retention';
 import { roadmapThroughUi } from './smoke-roadmap';
 
@@ -44,7 +45,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'corrigir' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'corrigir' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -159,6 +160,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const ask = (text: string) =>
           js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill: 'eco', text, timeout: 240_000 })})`);
         await redactionThroughUi(win, js, waitForInRenderer, project.dir, provider ? ask : null, report, checks);
+      } else if (step === 'vocabulario') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await vocabularyThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'corrigir') {
         await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);

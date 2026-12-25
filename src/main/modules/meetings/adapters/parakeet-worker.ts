@@ -1,9 +1,11 @@
 // Processo da passada final com o Parakeet (utilityProcess, ADR-0026). O sherpa-onnx é um addon
 // nativo: se ele cair, cai só este processo, e o main começa outro. Recebe uma janela, manda as
 // palavras e o main encerra o processo.
+import { readFile } from 'node:fs/promises';
 import { OfflineRecognizer } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
 import { planChunks, quietestMs, tokenWords } from '../domain/chunks';
+import { hotwords, readTokens } from '../domain/hotwords';
 import type { Span, Word } from '../domain/span';
 import { FsMeetingFiles } from './fs-meeting-files';
 
@@ -17,6 +19,8 @@ export interface ParakeetJob {
   joiner: string;
   tokens: string;
   threads: number;
+  /** Os termos que a busca prefere. Sem nenhum, a decodificação é a mais rápida, sem busca. */
+  vocabulary: string[];
 }
 
 /** `decodeMs`: o tempo do modelo, sem a carga, para o benchmark. */
@@ -27,6 +31,7 @@ const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: number }> {
   const { window } = job;
   const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
+  const preferred = job.vocabulary.length ? hotwords(job.vocabulary, readTokens(await readFile(job.tokens, 'utf8'))) : undefined;
   const recognizer = new OfflineRecognizer({
     featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
     modelConfig: {
@@ -37,7 +42,7 @@ async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: 
       debug: 0,
       modelType: 'nemo_transducer',
     },
-    decodingMethod: 'greedy_search',
+    ...(preferred ? { decodingMethod: 'modified_beam_search', maxActivePaths: 4 } : { decodingMethod: 'greedy_search' }),
   });
   const started = performance.now();
   const words: Word[] = [];
@@ -47,7 +52,7 @@ async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: 
     if (slice.length === 0) continue;
     const samples = new Float32Array(slice.length);
     for (let i = 0; i < slice.length; i++) samples[i] = slice[i]! / 32768;
-    const stream = recognizer.createStream();
+    const stream = preferred ? recognizer.createStream(preferred) : recognizer.createStream();
     stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples });
     recognizer.decode(stream);
     words.push(...tokenWords(recognizer.getResult(stream), chunk.startMs));

@@ -157,6 +157,7 @@ npm run bench:audio -- online-fone --cache D:/bench
 | `presencial-3p` | o caso do dataset com distância, reverberação e ruído | WER, falante, DER |
 | `segunda-reuniao` | fala humana do MLS português | nomes sugeridos certos, errados e em dúvida |
 | `vozes` | todos os falantes do MLS, por `calibrar-vozes.mjs` | os limiares da impressão de voz |
+| `vocabulario` | 30 nomes e siglas por vozes sintéticas, e fala humana do MLS sem nenhum deles | termos certos, WER e termos inventados, com e sem a lista |
 | `deriva` | captura de verdade do app, com chirps pelo alto-falante | deriva entre as trilhas em 1 h |
 
 Opções: `--cache` (padrão `%LOCALAPPDATA%/lintel-bench-audio`, fora do repositório), `--saida` (um JSON por cenário), `--modelos`, `--minutos` (deriva, padrão 60) e `--preparar` (só baixa). Os downloads têm sha256 fixado. A síntese usa o `sherpa-onnx-node` 1.13.8 instalado só no cache, porque o 2.x do app não converte mais texto em fonemas. As medidas puras (WER, DER com colar de 0,25 s, eco) têm teste em `evals/audio/`.

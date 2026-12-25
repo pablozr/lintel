@@ -202,6 +202,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     projectDirs: () => projects.index.list().map((p) => p.dir),
     audioDays: async (projectId) => (await loadProject(projects, projectId)).audioDays ?? null,
+    vocabulary: async (projectDir) => (await projects.store.read(projectDir))?.vocabulary ?? [],
     prefs: { get: () => settings.get().recording, set: (recording) => settings.update({ recording }) },
     recordings: new Map(),
     clock: { now: () => new Date() },

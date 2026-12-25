@@ -85,11 +85,14 @@ export interface Transcriber {
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
   /** As falas da trilha pelo Silero VAD: o silêncio não vai para o Whisper (ADR-0015). */
   speech(wavPath: string, signal: AbortSignal): Promise<Span[]>;
-  /** As palavras de um trecho da trilha. `speech`, as falas do VAD nele: o Parakeet corta os pedaços entre elas. */
+  /**
+   * As palavras de um trecho da trilha. `speech`, as falas do VAD nele: o Parakeet corta os pedaços entre
+   * elas. `vocabulary`, os termos que ele prefere (ADR-0035).
+   */
   transcribe(
     wavPath: string,
     window: Span,
-    options: { model: string; prompt?: string; speech?: Span[]; threads?: number },
+    options: { model: string; prompt?: string; speech?: Span[]; threads?: number; vocabulary?: readonly string[] },
     signal: AbortSignal,
   ): Promise<Word[]>;
   /** Quanto o modelo leva para transcrever o trecho, em ms de processamento, sem contar a carga do modelo. */
@@ -206,6 +209,8 @@ export interface MeetingsDeps {
   projectDirs(): string[];
   /** O prazo do áudio na ficha do projeto, em dias, ou null para nunca apagar (ADR-0032). */
   audioDays(projectId: string): Promise<number | null>;
+  /** Os termos que a transcrição do projeto deve preferir (ADR-0035). */
+  vocabulary(projectDir: string): Promise<readonly string[]>;
   prefs: { get(): RecordingPrefs; set(prefs: RecordingPrefs): void };
   recordings: Map<string, ActiveRecording>;
   clock: { now(): Date };
