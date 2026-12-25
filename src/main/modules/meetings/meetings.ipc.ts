@@ -1,6 +1,7 @@
 import {
   meetingsChannels,
   type AudioChunk,
+  type CorrectLineInput,
   type MeetingMode,
   type MeetingNote,
   type NameSpeakersInput,
@@ -11,6 +12,7 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { MeetingsDeps } from './ports';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { backUpVoices } from './usecases/back-up-voices';
+import { correctLine } from './usecases/correct-line';
 import { deleteExpiredAudio } from './usecases/delete-expired-audio';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
 import { deleteVoice } from './usecases/delete-voice';
@@ -54,6 +56,7 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
     readMeetingWaveform(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
   );
   ipc.handle(meetingsChannels.nameSpeakers, (_e, input) => nameSpeakers(deps, toNames(input)));
+  ipc.handle(meetingsChannels.correctLine, (_e, input) => correctLine(deps, toCorrection(input)));
   ipc.handle(meetingsChannels.voices, () => listVoices(deps));
   ipc.handle(meetingsChannels.deleteVoice, (_e, voiceId) => deleteVoice(deps, expectString(voiceId, 'voz')));
   ipc.handle(meetingsChannels.backUpVoices, (_e, password) => backUpVoices(deps, expectString(password, 'senha')));
@@ -100,6 +103,19 @@ function toNames(value: unknown): NameSpeakersInput {
   for (const [id, name] of Object.entries(names && typeof names === 'object' ? names : {}))
     if (typeof name === 'string' || name === null) out[id] = name;
   return { projectId: expectString(projectId, 'projeto'), meetingId: expectString(meetingId, 'reunião'), names: out };
+}
+
+function toCorrection(value: unknown): CorrectLineInput {
+  const { projectId, meetingId, line, current, text, speaker } = (value ?? {}) as Record<string, unknown>;
+  if (!Number.isInteger(line) || typeof current !== 'string' || typeof text !== 'string') throw new TypeError('Correção inválida.');
+  return {
+    projectId: expectString(projectId, 'projeto'),
+    meetingId: expectString(meetingId, 'reunião'),
+    line: line as number,
+    current,
+    text,
+    speaker: expectString(speaker, 'falante'),
+  };
 }
 
 function toPrefs(value: unknown): RecordingPrefs {

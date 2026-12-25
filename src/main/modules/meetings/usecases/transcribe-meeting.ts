@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { benchmarkSample, FINAL_MODEL } from '../domain/benchmark';
 import { planWork } from '../domain/machine';
+import { correctionsFile, correctionsJson, readCorrections, reapplyCorrections } from '../domain/corrections';
 import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import type { Span } from '../domain/span';
@@ -8,6 +9,7 @@ import { channelOf, diarizedTracks, meetingKey, renumberSpeakers, speakerId, typ
 import {
   buildTranscript,
   planWindows,
+  readTranscriptJson,
   transcriptFiles,
   transcriptJson,
   transcriptMarkdown,
@@ -169,14 +171,26 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);
     await (separating ?? separate());
 
-    const transcript = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
+    const built = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
+    const [previous, saved] = await Promise.all([
+      deps.files.readText(join(dir, transcriptFiles.json)),
+      deps.files.readText(join(dir, correctionsFile)),
+    ]);
+    const corrections = readCorrections(saved);
+    const fixed = reapplyCorrections(built, corrections ?? [], previous === null ? null : readTranscriptJson(previous));
+    const { transcript, lostSpeakers } = fixed;
+    if (corrections?.length) await deps.files.writeText(join(dir, correctionsFile), correctionsJson(fixed.corrections));
     await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
     await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
     await deps.git.commit(input.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.transcribe(meta.id));
     const count = transcript.segments.length;
+    const warnings = [
+      corrections ? '' : ` O arquivo ${correctionsFile} está estragado, e as correções não entraram.`,
+      lostSpeakers ? ` Confira quem falou: ${lostSpeakers} ${lostSpeakers === 1 ? 'troca de falante não coube' : 'trocas de falante não couberam'}.` : '',
+    ].join('');
     deps.notify(
       'Transcrição pronta',
-      count ? `A reunião ${meta.id} tem ${count} ${count === 1 ? 'fala' : 'falas'}.` : `Nenhuma fala detectada na reunião ${meta.id}.`,
+      (count ? `A reunião ${meta.id} tem ${count} ${count === 1 ? 'fala' : 'falas'}.` : `Nenhuma fala detectada na reunião ${meta.id}.`) + warnings,
     );
   } catch (error) {
     // O que ainda corre ao lado para junto; e a falha que parou os outros é a que conta, não o

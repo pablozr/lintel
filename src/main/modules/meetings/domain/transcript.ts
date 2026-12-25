@@ -82,6 +82,10 @@ const MAX_SEGMENT_MS = 30_000;
 const TRACK_SPEAKERS: Record<string, string> = { voce: 'Você', sala: 'Sala', outros: 'Outros' };
 const DIARIZED = /^(mic|sistema):(\d+)$/;
 
+export function isDiarizedSpeaker(id: Speaker): boolean {
+  return DIARIZED.test(id);
+}
+
 function isSpeaker(value: unknown): value is Speaker {
   return typeof value === 'string' && (value in TRACK_SPEAKERS || DIARIZED.test(value));
 }

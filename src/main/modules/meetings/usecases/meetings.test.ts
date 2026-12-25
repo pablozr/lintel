@@ -15,6 +15,7 @@ import { headerDataBytes } from '../domain/wav';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
 import { appendAudioChunk } from './append-audio-chunk';
 import { deleteExpiredAudio } from './delete-expired-audio';
+import { correctLine } from './correct-line';
 import { deleteMeetingAudio } from './delete-meeting-audio';
 import { deleteVoice } from './delete-voice';
 import { listExpiredAudio } from './list-expired-audio';
@@ -699,6 +700,44 @@ describe('falantes', () => {
       ['sistema:0', 'Falante 1', true, { name: 'Ana', source: 'apresentacao', sure: false }],
       ['sistema:1', 'Falante 2', true, { name: 'Bruno', source: 'apresentacao', sure: false }],
     ]);
+  });
+
+  it('a fala corrigida fica com o original à parte, faz commit e sobrevive a transcrever de novo', async () => {
+    deps.transcriber = transcriber = twoOnCall(true);
+    const id = await recordOnline();
+    await transcribeLatest();
+    const dir = join(root, 'reunioes', id);
+    const input = { projectId: 'p', meetingId: id, line: 2, current: 'Aqui é o Bruno.', text: ' Aqui é  o Breno. ', speaker: 'sistema:0' };
+    const { lines } = await correctLine(deps, input);
+    expect(lines[2]).toMatchObject({ text: 'Aqui é o Breno.', speaker: 'sistema:0', start: 1.6, original: { text: 'Aqui é o Bruno.', speaker: 'sistema:1' } });
+    expect(lines[1]?.original).toBeUndefined();
+    expect(commits.at(-1)).toMatchObject({ paths: [`reunioes/${id}`], message: `reunioes: corrige a transcrição de ${id}` });
+    expect(readFileSync(join(dir, 'transcricao.md'), 'utf8')).toContain('Aqui é o Breno.');
+    expect(readFileSync(join(dir, 'correcoes.json'), 'utf8')).toContain('Aqui é o Bruno.');
+
+    // A tela aberta antes da correção não corrige às cegas, e a fala não some.
+    await expect(correctLine(deps, input)).rejects.toThrow('A transcrição mudou');
+    await expect(correctLine(deps, { ...input, current: 'Aqui é o Breno.', text: ' ' })).rejects.toThrow('vazia');
+    await expect(correctLine(deps, { ...input, current: 'Aqui é o Breno.', speaker: 'sistema:7' })).rejects.toThrow('não está na reunião');
+
+    Object.assign(jobs.at(-1)!, { state: 'pronto' });
+    await transcribeAgain(deps, 'p', id);
+    await transcribeLatest();
+    expect((await readTranscript(deps, 'p', id)).lines[2]).toEqual(lines[2]);
+
+    const undone = await correctLine(deps, { ...input, current: 'Aqui é o Breno.', text: 'Aqui é o Bruno.', speaker: 'sistema:1' });
+    expect(undone.lines[2]).toMatchObject({ text: 'Aqui é o Bruno.', speaker: 'sistema:1' });
+    expect(undone.lines[2]?.original).toBeUndefined();
+  });
+
+  it('correções estragadas não são apagadas nem impedem a transcrição', async () => {
+    const id = await recordOnline();
+    const path = join(root, 'reunioes', id, 'correcoes.json');
+    writeFileSync(path, '{ quebrado');
+    await transcribeLatest();
+    expect(notices.at(-1)).toContain('correcoes.json está estragado');
+    await expect(correctLine(deps, { projectId: 'p', meetingId: id, line: 0, current: 'mic.', text: 'x', speaker: 'voce' })).rejects.toThrow('estragado');
+    expect(readFileSync(path, 'utf8')).toBe('{ quebrado');
   });
 
   it('o número de pessoas do meta.yaml vai para o clustering', async () => {

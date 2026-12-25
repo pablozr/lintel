@@ -100,6 +100,11 @@ describe('unmask', () => {
 });
 
 describe('maskFile', () => {
+  it('nas correções, tira o texto original, onde o nome pode estar errado e fora da lista', () => {
+    const json = JSON.stringify({ correcoes: [{ textoOriginal: 'Fala com a Mariama', texto: 'Fala com a Mariana' }] });
+    expect(JSON.parse(new Redactor(['Mariana']).maskFile('reunioes/x/correcoes.json', json))).toEqual({ correcoes: [{ texto: 'Fala com a PESSOA_OCULTA_1' }] });
+  });
+
   it('na transcrição, tira as palavras e não troca números do JSON', () => {
     const json = JSON.stringify({
       falantes: { 'sistema:0': 'Ana' },

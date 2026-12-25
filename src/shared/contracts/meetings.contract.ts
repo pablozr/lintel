@@ -11,6 +11,7 @@ export const meetingsChannels = {
   transcript: 'meetings:transcript',
   waveform: 'meetings:waveform',
   nameSpeakers: 'meetings:name-speakers',
+  correctLine: 'meetings:correct-line',
   voices: 'meetings:voices',
   deleteVoice: 'meetings:delete-voice',
   backUpVoices: 'meetings:back-up-voices',
@@ -139,6 +140,8 @@ export interface TranscriptLine {
   text: string;
   /** As palavras com os tempos do Whisper, para acender a que está tocando. */
   words: TranscriptWord[];
+  /** Só na fala corrigida pela pessoa: o que o modelo tinha escrito (ADR-0034). */
+  original?: { text: string; speaker: TranscriptSpeaker };
 }
 
 export interface TranscriptWord {
@@ -187,6 +190,18 @@ export interface NameSpeakersInput {
   projectId: string;
   meetingId: string;
   names: Record<TranscriptSpeaker, string | null>;
+}
+
+/** O texto e o falante certos de uma fala. Iguais aos do original, a correção é desfeita. */
+export interface CorrectLineInput {
+  projectId: string;
+  meetingId: string;
+  /** A posição da fala em `MeetingTranscript.lines`. */
+  line: number;
+  /** O texto que a tela mostra, para não corrigir outra fala se a transcrição mudou por baixo. */
+  current: string;
+  text: string;
+  speaker: TranscriptSpeaker;
 }
 
 /** O que voltou de uma cópia das vozes. `kept`: já havia aqui uma voz igual ou mais nova da pessoa. */
@@ -244,6 +259,8 @@ export interface MeetingsApi {
   waveform(projectId: string, meetingId: string): Promise<number[]>;
   /** Dá nome aos falantes, guarda a voz de cada um e devolve a transcrição com os nomes. */
   nameSpeakers(input: NameSpeakersInput): Promise<MeetingTranscript>;
+  /** Corrige uma fala, guarda o original à parte e devolve a transcrição corrigida. */
+  correctLine(input: CorrectLineInput): Promise<MeetingTranscript>;
   /** As vozes salvas, para gerenciar nas configurações. */
   voices(): Promise<SavedVoiceInfo[]>;
   deleteVoice(voiceId: string): Promise<SavedVoiceInfo[]>;

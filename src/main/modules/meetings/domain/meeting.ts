@@ -104,6 +104,7 @@ export const commitMessage = {
   record: (id: string) => `reunioes: grava ${id}`,
   recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
   transcribe: (id: string) => `reunioes: transcreve ${id}`,
+  correct: (id: string) => `reunioes: corrige a transcrição de ${id}`,
   nameSpeakers: (id: string) => `reunioes: dá nome aos falantes de ${id}`,
 } as const;
 

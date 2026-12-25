@@ -1,8 +1,9 @@
 import { join } from 'node:path';
-import type { MeetingTranscript, TranscriptSpeakerInfo } from '../../../../shared/contracts';
+import type { MeetingTranscript, TranscriptLine, TranscriptSpeakerInfo } from '../../../../shared/contracts';
+import { correctionOf, correctionsFile, readCorrections } from '../domain/corrections';
 import { assertMeetingId, meetingFiles, MEETINGS_FOLDER, parseNotesMarkdown } from '../domain/meeting';
 import { introNames, matchClusters, meetingKey, sameName } from '../domain/speakers';
-import { readTranscriptJson, transcriptFiles, transcriptLine, transcriptSpeakers, type Transcript } from '../domain/transcript';
+import { readTranscriptJson, transcriptFiles, transcriptLine, transcriptSpeakers, type Transcript, type TranscriptSegment } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
 
 /**
@@ -15,13 +16,20 @@ export async function readTranscript(deps: MeetingsDeps, projectId: string, meet
   assertMeetingId(meetingId);
   const projectDir = deps.projectDir(projectId);
   const dir = join(projectDir, MEETINGS_FOLDER, meetingId);
-  const [json, notes] = await Promise.all([
+  const [json, notes, saved] = await Promise.all([
     deps.files.readText(join(dir, transcriptFiles.json)),
     deps.files.readText(join(dir, meetingFiles.notes)),
+    deps.files.readText(join(dir, correctionsFile)),
   ]);
   const transcript = json === null ? null : readTranscriptJson(json);
+  const corrections = readCorrections(saved) ?? [];
+  const toLine = (segment: TranscriptSegment): TranscriptLine => {
+    const original = correctionOf(corrections, segment)?.original;
+    const changed = original && (original.text !== segment.text || original.speaker !== segment.speaker);
+    return changed ? { ...transcriptLine(segment), original } : transcriptLine(segment);
+  };
   return {
-    lines: transcript?.segments.map(transcriptLine) ?? [],
+    lines: transcript?.segments.map(toLine) ?? [],
     notes: notes === null ? [] : parseNotesMarkdown(notes),
     speakers: transcript ? suggestNames(deps, meetingKey(projectDir, meetingId), transcript) : [],
   };

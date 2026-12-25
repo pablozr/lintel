@@ -93,7 +93,8 @@ export class Redactor {
 
   /**
    * O conteúdo de um arquivo. Em JSON, só os textos mudam: um número solto trocado quebraria o arquivo.
-   * A transcrição vai sem a lista de palavras, onde um telefone aparece partido em pedaços.
+   * A transcrição vai sem a lista de palavras, onde um telefone aparece partido em pedaços; as correções,
+   * sem o texto original, onde um nome aparece escrito errado e fora da lista.
    */
   maskFile(path: string, content: string): string {
     if (!path.toLowerCase().endsWith('.json')) return this.mask(content);
@@ -108,7 +109,7 @@ export class Redactor {
       if (typeof value === 'string') return this.mask(value);
       if (Array.isArray(value)) return value.map(walk);
       if (!value || typeof value !== 'object') return value;
-      const fields = Object.entries(value).filter(([key]) => !(reduced && key === 'palavras'));
+      const fields = Object.entries(value).filter(([key]) => !(reduced && (key === 'palavras' || key === 'textoOriginal')));
       return Object.fromEntries(fields.map(([key, field]) => [this.mask(key), walk(field)]));
     };
     return `${JSON.stringify(walk(data), null, 2)}\n`;
@@ -194,7 +195,7 @@ export class UnmaskStream {
 
 /** A cópia deste arquivo vai sem parte do conteúdo: o que o agente mudar nela não pode voltar ao projeto. */
 export function isReducedInCopy(path: string): boolean {
-  return /(^|\/)transcricao\.json$/i.test(path);
+  return /(^|\/)(transcricao|correcoes)\.json$/i.test(path);
 }
 
 /** Acha os nomes da lista: por palavra inteira, sem diferenciar maiúsculas nem acentos. */
