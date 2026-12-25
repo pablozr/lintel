@@ -8,6 +8,7 @@ import { Workspace } from '../core/workspace';
 import { exportData } from '../diagram/diagram-export';
 import { DiagramView } from '../diagram/diagram-view';
 import type { TimeRef } from '../project/markdown-view';
+import { IssuesPanel } from './issues-panel';
 
 const MODES: { id: RoadmapMode; label: string; text: string }[] = [
   { id: 'rapido', label: 'Rápido', text: 'Uma fase só e poucas ADRs, para projeto pequeno.' },
@@ -19,7 +20,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
 /** As fases em ondas e as ADRs com a fala que originou cada uma; antes delas, a escolha do modo. */
 @Component({
   selector: 'app-roadmap-panel',
-  imports: [DiagramView],
+  imports: [DiagramView, IssuesPanel],
   template: `
     @if (view(); as v) {
       @if (v.problems.length) {
@@ -129,6 +130,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
               </div>
             </details>
           }
+          <app-issues-panel [projectId]="projectId()" [revision]="revision()" />
         </section>
       } @else if (v.adrs.length) {
         <section>
