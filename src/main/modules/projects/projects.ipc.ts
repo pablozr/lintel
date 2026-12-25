@@ -14,6 +14,8 @@ import { renameProject } from './usecases/rename-project';
 import { restoreBackup } from './usecases/restore-backup';
 import { restoreStageVersion } from './usecases/restore-stage-version';
 import { setAudioRetention } from './usecases/set-audio-retention';
+import { getRedaction } from './usecases/get-redaction';
+import { setRedaction } from './usecases/set-redaction';
 
 export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void {
   ipc.handle(projectsChannels.list, () => listProjects(deps));
@@ -43,6 +45,11 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   ipc.handle(projectsChannels.setAudioRetention, (_e, id, days) => {
     if (days !== null && typeof days !== 'number') throw new TypeError('Prazo do áudio inválido.');
     return setAudioRetention(deps, expectString(id, 'id'), days);
+  });
+  ipc.handle(projectsChannels.redaction, (_e, id) => getRedaction(deps, expectString(id, 'id')));
+  ipc.handle(projectsChannels.setRedaction, (_e, id, names) => {
+    if (names !== null && !Array.isArray(names)) throw new TypeError('Lista de nomes inválida.');
+    return setRedaction(deps, expectString(id, 'id'), names && names.map((name) => expectString(name, 'nome')));
   });
 }
 

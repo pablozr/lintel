@@ -74,4 +74,15 @@ export const migrations: string[] = [
   ALTER TABLE runs ADD COLUMN model TEXT;
   ALTER TABLE runs ADD COLUMN effort TEXT;
   `,
+  // Dados pessoais ocultos (ADR-0033): o que cada marcador esconde, e com qual lista a sessão começou.
+  `
+  CREATE TABLE redactions (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    marker TEXT NOT NULL,
+    entity TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (project_id, marker)
+  );
+  ALTER TABLE sessions ADD COLUMN redaction TEXT;
+  `,
 ];

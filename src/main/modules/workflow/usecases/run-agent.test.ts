@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -7,8 +7,10 @@ import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
 import { FakeAgent, type FakeStep } from '../adapters/fake-agent';
 import { GitWorkspace } from '../adapters/git-workspace';
+import { GitRedactedCopy } from '../adapters/git-redacted-copy';
 import { SkillFiles } from '../adapters/skill-files';
 import { SqliteChatStore } from '../adapters/sqlite-chat-store';
+import { SqliteRedactionStore } from '../adapters/sqlite-redaction-store';
 import { ConsentRequired, manualEditsCommitMessage, RESUME_PROMPT, RunInProgress } from '../domain/run';
 import type { AgentRunInput, ConsentRecord, RunCheckpoint, RunContext, StageCheckResult, WorkflowDeps } from '../ports';
 import { cancelRun } from './cancel-run';
@@ -24,12 +26,14 @@ let scripts: Record<ProviderId, (input: AgentRunInput) => FakeStep[]>;
 let agents: Record<ProviderId, FakeAgent>;
 let consents: Partial<Record<ProviderId, ConsentRecord>>;
 let checks: StageCheckResult;
+let hiddenNames: string[] | null;
 
 const accepted = { acceptedAt: '2026-12-17T10:00:00.000Z', version: CONSENT_VERSION };
 const done: FakeStep = { type: 'fim' };
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'lintel-run-'));
+  hiddenNames = null;
   const repo = new GitRepo(dir);
   await repo.init();
   writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Portal\n');
@@ -62,6 +66,8 @@ beforeEach(async () => {
     },
     queue: { enqueue: (runId) => (queued.push(runId), `job-${runId}`), cancel: async () => undefined },
     checks: { afterRun: async () => checks },
+    redaction: new SqliteRedactionStore(db, async () => hiddenNames),
+    redactedCopy: new GitRedactedCopy(`${dir}-ocultos`),
     emit: (event) => events.push(event),
     clock: { now: () => '2026-12-17T10:00:00.000Z' },
   };
@@ -70,6 +76,7 @@ beforeEach(async () => {
 afterEach(() => {
   db.close();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(`${dir}-ocultos`, { recursive: true, force: true });
 });
 
 function context(checkpoint: RunCheckpoint | null = null, controller = new AbortController()) {
@@ -404,5 +411,113 @@ describe('das ADRs ao roadmap', () => {
     checks = { ...checks, next: { skill: 'roadmap', problems: [] } };
     await runAgent(deps, queued.at(-1)!, context().ctx);
     expect(queued).toHaveLength(1);
+  });
+});
+
+describe('dados pessoais ocultos', () => {
+  const SECRETS = ['Ana', 'Souza', '529.982.247-25', '98765-4321', 'ana@empresa.com'];
+  const SPEECH = 'Ana Souza: meu CPF é 529.982.247-25, ligue no (11) 98765-4321 ou escreva para ana@empresa.com.\n';
+
+  /** Tudo o que o provedor recebeu ou podia ler na pasta em que rodou, inclusive o histórico do git. */
+  async function seen(run: AgentRunInput) {
+    const files = readdirSync(run.cwd, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && !e.parentPath.includes('.git'));
+    const history = await new GitRepo(run.cwd).diff(null, 'HEAD', ['.']);
+    return [run.prompt, history, ...files.flatMap((f) => [f.name, readFileSync(join(f.parentPath, f.name), 'utf8')])].join('\n');
+  }
+
+  beforeEach(() => {
+    hiddenNames = ['Ana Souza'];
+    mkdirSync(join(dir, 'reunioes', 'r1'), { recursive: true });
+    writeFileSync(join(dir, 'reunioes', 'r1', 'transcricao.md'), SPEECH);
+    writeFileSync(join(dir, 'reunioes', 'r1', 'transcricao.json'), JSON.stringify({ segmentos: [{ texto: SPEECH, palavras: ['98765', '4321'] }] }));
+    writeFileSync(join(dir, 'reunioes', 'r1', 'ana-souza.md'), 'Notas da Ana');
+    writeFileSync(join(dir, 'logo.png'), Buffer.from([0x89, 0x50, 0, 1]));
+  });
+
+  it('nada do que o agente recebe traz os dados, e o documento volta com eles', async () => {
+    let sight: Promise<string> | null = null;
+    scripts.claude = (input) => {
+      sight = seen(input);
+      return [
+        { type: 'pensamento', text: 'A PESSOA_OCULTA_1 pediu.' },
+        { type: 'texto', text: 'Falei com PESSOA_OCU' },
+        { type: 'texto', text: 'LTA_1' },
+        { type: 'ferramenta', tool: { name: 'Read', detail: 'reunioes/r1/PESSOA_OCULTA_1.md', ok: true } },
+        write('ata/r1.md', '# Ata\n\n- PESSOA_OCULTA_1 (CPF_OCULTO_1, TELEFONE_OCULTO_1, EMAIL_OCULTO_1)\n'),
+        done,
+      ];
+    };
+    const { record } = await send('Gere a ata do que a Ana Souza disse, CPF 529.982.247-25');
+
+    const all = await sight!;
+    for (const secret of SECRETS) expect(all.toLowerCase()).not.toContain(secret.toLowerCase());
+    expect(all).toContain('PESSOA_OCULTA_1');
+    expect(all).not.toContain('palavras');
+    expect(record.state).toBe('pronto');
+    expect(readFileSync(join(dir, 'ata', 'r1.md'), 'utf8')).toBe('# Ata\n\n- Ana Souza (529.982.247-25, (11) 98765-4321, ana@empresa.com)\n');
+    const answer = messages().find((m) => m.role === 'agente')!;
+    expect(answer.text).toBe('Falei com Ana Souza');
+    expect(answer.thinking?.text).toBe('A Ana Souza pediu.');
+    expect(answer.tools[0]?.detail).toMatch(/ana.souza\.md$/i);
+    expect(answer.diff).toContain('+- Ana Souza');
+    expect(messages().find((m) => m.role === 'sistema')?.text).toContain('logo.png');
+    // O projeto não foi tocado fora da ata, e o git dele não tem marcador.
+    expect(readFileSync(join(dir, 'reunioes', 'r1', 'transcricao.md'), 'utf8')).toBe(SPEECH);
+    expect(await new GitRepo(dir).diff(null, 'HEAD', ['.'])).not.toContain('OCULT');
+  });
+
+  it('a conversa continua com os mesmos marcadores; mudar a lista começa outra sessão', async () => {
+    await send('Fale da Ana Souza');
+    await send('E a Bia?');
+    hiddenNames = ['Bia', 'Ana Souza'];
+    await send('E agora a Bia e a Ana Souza?');
+    hiddenNames = null;
+    await send('Ana Souza sem ocultar');
+
+    const runs = agents.claude.runs;
+    expect(runs.map((r) => r.resume)).toEqual([null, 'claude-1', null, null]);
+    expect(runs[0]!.prompt).toContain('Fale da PESSOA_OCULTA_1\n');
+    expect(runs[1]!.prompt).toBe('E a Bia?');
+    expect(runs[2]!.prompt).toContain('E agora a PESSOA_OCULTA_2 e a PESSOA_OCULTA_1?');
+    expect(runs[2]!.prompt).not.toMatch(/Bia|Ana/);
+    expect(existsSync(runs[0]!.cwd)).toBe(false);
+    expect(runs[3]).toMatchObject({ cwd: dir });
+    expect(runs[3]!.prompt).toContain('Ana Souza sem ocultar');
+  });
+
+  it('o que o agente escreveu fora da etapa ou na transcrição não volta', async () => {
+    scripts.claude = () => [write('fora.md'), write('ata/ok.md', 'ok\n'), done];
+    const { record } = await send('faça');
+    expect(record.error).toContain('fora.md');
+    expect(existsSync(join(dir, 'fora.md'))).toBe(false);
+    expect(readFileSync(join(dir, 'ata', 'ok.md'), 'utf8')).toBe('ok\n');
+
+    sendMessage(deps, { projectId: 'p1', stage: 'reunioes', text: 'arrume', provider: 'claude', skill: 'eco' });
+    scripts.claude = () => [write('reunioes/r1/transcricao.json', '{}'), done];
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+    expect(deps.chat.getRun(queued.at(-1)!)?.error).toContain('reunioes/r1/transcricao.json');
+    expect(readFileSync(join(dir, 'reunioes', 'r1', 'transcricao.json'), 'utf8')).toContain('palavras');
+  });
+
+  it('erro não deixa nada no projeto, e pausar guarda o trabalho para retomar', async () => {
+    scripts.claude = () => [write('ata/meio.md', 'PESSOA_OCULTA_1'), { type: 'erro', message: 'falhou com PESSOA_OCULTA_1' }];
+    expect((await send('faça')).record.error).toBe('falhou com Ana Souza');
+    expect(existsSync(join(dir, 'ata', 'meio.md'))).toBe(false);
+
+    events.length = 0;
+    scripts.claude = () => [write('ata/meio.md', 'PESSOA_OCULTA_1'), { type: 'esperar-cancelar' }];
+    sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'faça', provider: 'claude', skill: 'eco' });
+    const first = context();
+    const running = runAgent(deps, queued.at(-1)!, first.ctx);
+    await untilWritten();
+    first.controller.abort('pausar');
+    await running;
+    expect(existsSync(join(dir, 'ata', 'meio.md'))).toBe(false);
+
+    scripts.claude = () => [write('ata/fim.md'), done];
+    await runAgent(deps, queued.at(-1)!, context(first.saved.at(-1)!).ctx);
+    expect(agents.claude.runs.at(-1)).toMatchObject({ resume: 'claude-1', prompt: RESUME_PROMPT });
+    expect(readFileSync(join(dir, 'ata', 'meio.md'), 'utf8')).toBe('Ana Souza');
+    expect(existsSync(join(dir, 'ata', 'fim.md'))).toBe(true);
   });
 });

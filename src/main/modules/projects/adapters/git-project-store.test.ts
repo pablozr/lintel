@@ -14,7 +14,9 @@ import { listStageHistory } from '../usecases/list-stage-history';
 import { openProject } from '../usecases/open-project';
 import { rebuildIndex } from '../usecases/rebuild-index';
 import { renameProject } from '../usecases/rename-project';
+import { getRedaction } from '../usecases/get-redaction';
 import { setAudioRetention } from '../usecases/set-audio-retention';
+import { setRedaction } from '../usecases/set-redaction';
 import { FsProjectBackup } from './fs-project-backup';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
@@ -133,6 +135,7 @@ describe('índice SQLite com as pastas', () => {
       ids: { newId: () => crypto.randomUUID() },
       backup: new FsProjectBackup(),
       busy: async () => null,
+      agentActive: () => false,
     };
     await createProject(deps, { name: 'Alfa' });
     await createProject(deps, { name: 'Beta' });
@@ -156,6 +159,7 @@ describe('índice SQLite com as pastas', () => {
       ids: { newId: () => 'p1' },
       backup: new FsProjectBackup(),
       busy: async () => null,
+      agentActive: () => false,
     };
     const { dir } = await createProject(deps, { name: 'Alfa' });
     expect((await store.read(dir))?.audioDays).toBeUndefined();
@@ -168,6 +172,42 @@ describe('índice SQLite com as pastas', () => {
     expect((await simpleGit(dir).log()).latest?.message).toBe('projeto: guarda o áudio sem prazo');
     writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Beta\napagarAudioAposDias: "7"\n');
     expect((await store.read(dir))?.audioDays).toBeUndefined();
+  });
+
+  it('guarda os nomes a ocultar na ficha e, na dúvida, mantém a ocultação ligada', async () => {
+    let active = false;
+    const deps: ProjectsDeps = {
+      store,
+      index: new SqliteProjectIndex(db),
+      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
+      clock: { now: () => new Date().toISOString() },
+      ids: { newId: () => 'p1' },
+      backup: new FsProjectBackup(),
+      busy: async () => null,
+      agentActive: () => active,
+    };
+    const { dir } = await createProject(deps, { name: 'Alfa' });
+    expect(await getRedaction(deps, 'p1')).toBeNull();
+    await setRedaction(deps, 'p1', [' Ana  Souza ', '', 'ana souza', 'Beto']);
+    await renameProject(deps, 'p1', 'Beta');
+    expect(await getRedaction(deps, 'p1')).toEqual(['Ana Souza', 'Beto']);
+    await expect(setRedaction(deps, 'p1', ['Ana/Beto'])).rejects.toThrow('caractere');
+    await expect(setRedaction(deps, 'p1', ['A'])).rejects.toThrow('curto demais');
+    // A mensagem do commit vai no histórico que o agente lê: sem os nomes.
+    expect((await simpleGit(dir).log()).all.map((c) => c.message).join()).not.toMatch(/Ana|Beto/);
+
+    active = true;
+    await expect(setRedaction(deps, 'p1', null)).rejects.toThrow('agente está trabalhando');
+    active = false;
+    await setRedaction(deps, 'p1', []);
+    expect(await getRedaction(deps, 'p1')).toEqual([]);
+    await setRedaction(deps, 'p1', null);
+    expect(readFileSync(join(dir, 'projeto.yaml'), 'utf8')).not.toContain('ocultarDados');
+
+    writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Beta\nocultarDados: true\n');
+    expect(await getRedaction(deps, 'p1')).toEqual([]);
+    writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Beta\nocultarDados: {nomes: [Ana/Beto, X]}\n');
+    expect(await getRedaction(deps, 'p1')).toEqual(['Ana', 'Beto']);
   });
 
   it('guarda o estado das etapas', () => {
@@ -188,6 +228,7 @@ describe('aprovação por tag', () => {
       ids: { newId: () => 'p1' },
       backup: {} as ProjectsDeps['backup'],
       busy: async () => null,
+      agentActive: () => false,
     };
     const project = await createProject(deps, { name: 'Portal' });
     const git = simpleGit(project.dir);
@@ -241,6 +282,7 @@ describe('diff entre versões', () => {
       ids: { newId: () => 'p1' },
       backup: {} as ProjectsDeps['backup'],
       busy: async () => null,
+      agentActive: () => false,
     };
     const project = await createProject(deps, { name: 'Portal' });
     const git = simpleGit(project.dir);

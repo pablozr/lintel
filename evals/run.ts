@@ -43,6 +43,8 @@ export interface EvalOptions {
   model: string | null;
   /** O modelo do juiz; null para o padrão do CLI dele. */
   judgeModel: string | null;
+  /** Nomes trocados por marcadores antes de ir ao agente, com CPF, telefone e e-mail (ADR-0033); null não oculta nada. */
+  hiddenNames: readonly string[] | null;
   /** AAAA-MM-DD, no nome do relatório. */
   date: string;
   signal: AbortSignal;
@@ -71,7 +73,7 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
 
   // Caso de reserva mostra só o número: nem o documento nem o que faltou nele (docs/evals/README.md, "Sem overfitting").
   const sealed = existsSync(join(options.dataset, SEALED_MARK));
-  const name = `${options.date}-${options.stage}${sealed ? '-reserva' : ''}`;
+  const name = `${options.date}-${options.stage}${options.hiddenNames ? '-oculto' : ''}${sealed ? '-reserva' : ''}`;
   const documents = join(options.reports, name);
   if (!sealed) rmSync(documents, { recursive: true, force: true });
   const cases: CaseResult[] = [];
@@ -85,6 +87,7 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
         log(`${agent} · ${caso}: execução ${n} de ${options.vezes}…`);
         const started = Date.now();
         try {
+          if (options.hiddenNames) notas.push('rodou com CPF, telefone, e-mail e os nomes da lista trocados por marcadores (ADR-0033).');
           const { document, ...result } = await runCase(run, agents, join(options.dataset, caso), checklist, notas);
           // O documento fica ao lado do relatório, para conferir as notas do juiz à mão.
           if (!sealed) {
@@ -204,6 +207,7 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|arquitetura|roadmap|
   --casos <a,b>                      só estes casos (na injecao, só estas etapas)
   --modelo <id>                      modelo do agente avaliado (padrão: o do CLI)
   --modelo-juiz <id>                 modelo do juiz (padrão: o do CLI)
+  --ocultar <nomes>                  ata e requisitos: oculta dados pessoais e estes nomes, separados por vírgula
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
   --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes
   --arquitetura <pasta>              roadmap: a pasta de uma rodada do eval da arquitetura (obrigatória)
@@ -225,6 +229,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   const cases = flag('--casos')?.split(',').map((c) => c.trim()).filter(Boolean) ?? null;
   const model = flag('--modelo');
   const judgeModel = flag('--modelo-juiz');
+  const hidden = flag('--ocultar');
   const reserva = args.includes('--reserva');
   const dataset = flag('--dataset') ?? join(root, 'evals', reserva ? 'reserva' : 'dataset');
   const reports = flag('--saida') ?? join(root, 'evals', 'reports');
@@ -339,6 +344,7 @@ export async function main(argv: string[], root: string): Promise<number> {
       cases,
       model,
       judgeModel,
+      hiddenNames: hidden === null ? null : hidden.split(',').map((n) => n.trim()).filter(Boolean),
       date: new Date().toLocaleDateString('sv-SE'),
       signal: controller.signal,
     },

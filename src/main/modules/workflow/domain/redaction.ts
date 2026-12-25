@@ -216,7 +216,7 @@ class PeopleMatcher {
       if (!this.forms.has(word)) this.forms.set(word, { entity: people.size === 1 ? [...people][0]! : word, whole: false });
     const alternatives = [...this.forms.keys()]
       .sort((a, b) => b.length - a.length)
-      .map((form) => [...form].map((c) => (c === ' ' ? '[\\s_-]+' : `${escape(c)}\\p{M}*`)).join(''));
+      .map((form) => [...form].map((c) => (c === ' ' ? '[^\\S\\r\\n]*[ _\\u00a0\\t-][^\\S\\r\\n]*' : `${escape(c)}\\p{M}*`)).join(''));
     this.pattern = alternatives.length
       ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`, 'gu')
       : null;

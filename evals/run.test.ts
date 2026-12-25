@@ -88,6 +88,7 @@ beforeEach(() => {
     cases: null,
     model: null,
     judgeModel: null,
+    hiddenNames: null,
     date: '2026-12-18',
     signal: new AbortController().signal,
   };

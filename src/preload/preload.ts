@@ -30,6 +30,8 @@ const api: LintelApi = {
     backUp: (id, dir) => ipcRenderer.invoke(projectsChannels.backUp, id, dir),
     restoreBackup: (dir) => ipcRenderer.invoke(projectsChannels.restoreBackup, dir),
     setAudioRetention: (id, days) => ipcRenderer.invoke(projectsChannels.setAudioRetention, id, days),
+    redaction: (id) => ipcRenderer.invoke(projectsChannels.redaction, id),
+    setRedaction: (id, names) => ipcRenderer.invoke(projectsChannels.setRedaction, id, names),
   },
   settings: {
     get: () => ipcRenderer.invoke(settingsChannels.get),

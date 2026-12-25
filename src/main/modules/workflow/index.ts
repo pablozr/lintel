@@ -1,10 +1,12 @@
 // API pública do módulo workflow. Outros módulos importam só daqui (ADR-0004).
 export { ClaudeAgent } from './adapters/claude-agent';
 export { CodexAgent } from './adapters/codex-agent';
+export { GitRedactedCopy } from './adapters/git-redacted-copy';
 export { GitWorkspace } from './adapters/git-workspace';
 export { OpencodeAgent } from './adapters/opencode-agent';
 export { SkillFiles } from './adapters/skill-files';
 export { SqliteChatStore } from './adapters/sqlite-chat-store';
+export { SqliteRedactionStore } from './adapters/sqlite-redaction-store';
 export type { AgentPort, ConsentRecord, RunCheckpoint, WorkflowDeps, WorkflowPrefs } from './ports';
 export { runAgent } from './usecases/run-agent';
 export { sendMessage } from './usecases/send-message';

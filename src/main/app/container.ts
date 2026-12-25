@@ -38,6 +38,7 @@ import {
 } from '../modules/meetings';
 import {
   FsProjectBackup,
+  getRedaction,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -50,12 +51,14 @@ import {
   AGENT_JOB,
   ClaudeAgent,
   CodexAgent,
+  GitRedactedCopy,
   GitWorkspace,
   OpencodeAgent,
   registerWorkflowIpc,
   runAgent,
   SkillFiles,
   SqliteChatStore,
+  SqliteRedactionStore,
   type RunCheckpoint,
   type WorkflowDeps,
 } from '../modules/workflow';
@@ -125,13 +128,14 @@ export function createServices(options: ServicesOptions = {}): Services {
     ids: { newId: () => randomUUID() },
     backup: new FsProjectBackup(),
     busy: async (projectId) => {
-      if (STAGES.some((stage) => workflow.chat.activeRun(projectId, stage.id)))
+      if (projects.agentActive(projectId))
         return 'O agente está trabalhando neste projeto. Espere ele terminar para copiar.';
       const meeting = await meetingInProgress(meetings, workflow.projectDir(projectId));
       if (meeting === 'gravando') return 'Há uma reunião gravando neste projeto. Pare a gravação para copiar.';
       if (meeting === 'transcrevendo') return 'Uma reunião deste projeto está sendo transcrita. Espere terminar para copiar.';
       return null;
     },
+    agentActive: (projectId) => STAGES.some((stage) => workflow.chat.activeRun(projectId, stage.id)),
   };
   const jobs: SqliteJobQueue = new SqliteJobQueue(db, {
     [COUNT_JOB]: countJob(options.onCountStep),
@@ -172,6 +176,8 @@ export function createServices(options: ServicesOptions = {}): Services {
       acceptConsent: (provider, record) => settings.update({ consents: { ...settings.get().consents, [provider]: record } }),
     },
     checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
+    redaction: new SqliteRedactionStore(db, (projectId) => getRedaction(projects, projectId)),
+    redactedCopy: new GitRedactedCopy(join(userData, 'ocultos')),
     queue: {
       enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
       cancel: (jobId) => jobs.cancelJob(jobId),

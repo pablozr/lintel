@@ -11,6 +11,7 @@ import {
 import { normalizePath, PROVIDER_FOLDERS, splitByScope, WRITE_SCOPES } from '../domain/write-scope';
 import type { NewMessage, RunContext, WorkflowDeps } from '../ports';
 import { continueReview } from './continue-review';
+import { RedactedRun } from './redacted-run';
 
 /** Diff guardado na mensagem. Acima disso ele é cortado: o commit tem o resto. */
 const MAX_DIFF_CHARS = 200_000;
@@ -32,12 +33,20 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const scope = WRITE_SCOPES[run.stage];
     thread.setState('rodando');
 
+    // Com dados ocultos, o agente trabalha numa cópia da pasta em que eles viraram marcadores (ADR-0033).
+    const redacted = await RedactedRun.open(deps, run);
+    const work = redacted?.dir ?? dir;
+    // Uma sessão que começou com outra lista (ou sem ela) não continua: lembraria do que agora é oculto.
+    const sameSession = !session.providerSessionId || session.redaction === (redacted?.fingerprint ?? null);
+
     // Retomando depois de o app fechar, o que está na pasta é da própria execução.
-    const reopened = ctx.checkpoint?.providerSession ?? null;
+    const reopened = (sameSession && ctx.checkpoint?.providerSession) || null;
     await deps.workspace.ignoreLocally(dir, PROVIDER_FOLDERS);
     if (!reopened) await deps.workspace.commitAll(dir, manualEditsCommitMessage);
+    const leftOut = (await redacted?.prepare(dir, !!reopened)) ?? [];
 
-    const resume = reopened ?? session.providerSessionId;
+    const resume = reopened ?? (sameSession ? session.providerSessionId : null);
+    if (!resume && leftOut.length) thread.notice(`Com os dados pessoais ocultos, estes arquivos não foram para o agente, porque não são texto: ${leftOut.join(', ')}`);
     const history = deps.chat.messages(run.projectId, run.stage).filter((m) => m.runId !== run.id);
     let prompt = run.request;
     if (reopened) prompt = RESUME_PROMPT;
@@ -55,11 +64,13 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const loadSkill =
       !reopened && (!resume || previousRun?.sessionId !== session.id || previousRun.skill !== run.skill);
 
+    if (redacted) prompt = redacted.prompt(prompt, loadSkill);
+
     let providerError: string | null = null;
     const blocked = new Set<string>();
     try {
       const events = deps.agents[run.provider].run({
-        cwd: dir,
+        cwd: work,
         prompt,
         skill,
         scope,
@@ -69,10 +80,10 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
         effort: run.effort,
         signal: ctx.signal,
       });
-      for await (const event of events) {
+      for await (const event of redacted ? redacted.reveal(events) : events) {
         if (event.type === 'sessao') {
           if (session.providerSessionId !== event.session) {
-            deps.chat.setProviderSession(session.id, event.session);
+            deps.chat.setProviderSession(session.id, event.session, redacted?.fingerprint ?? null);
             session.providerSessionId = event.session;
           }
           ctx.save({ providerSession: event.session }, 0.5);
@@ -84,27 +95,31 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
         else if (event.type === 'erro') providerError = event.message;
       }
     } catch (error) {
-      if (!ctx.signal.aborted) providerError = errorText(error);
+      if (!ctx.signal.aborted) providerError = redacted ? redacted.unmask(errorText(error)) : errorText(error);
     }
 
     if (ctx.signal.aborted) {
       // Pausar (fechar o app com "continuar depois") deixa tudo como está para o job retomar.
       if (ctx.signal.reason !== 'cancelar') return;
-      await deps.workspace.discard(dir, await deps.workspace.changedFiles(dir));
+      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
       return thread.finish('cancelado', null, 'Execução cancelada. O que ela tinha mudado nos arquivos foi desfeito.');
     }
     if (providerError) {
-      await deps.workspace.discard(dir, await deps.workspace.changedFiles(dir));
+      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
       return thread.finish('erro', providerError);
     }
+
+    // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
+    const refused = (await redacted?.bringBack(dir, scope)) ?? [];
 
     // O que o agente mudou; depois a checagem da etapa gera os arquivos derivados (o requisitos.md).
     const changedByAgent = await deps.workspace.changedFiles(dir);
     const checks = await deps.checks.afterRun(run.stage, dir, run.skill);
 
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
-    const { inside, outside } = splitByScope(await deps.workspace.changedFiles(dir), scope);
-    if (outside.length) await deps.workspace.discard(dir, outside);
+    const { inside, outside: strayed } = splitByScope(await deps.workspace.changedFiles(dir), scope);
+    if (strayed.length) await deps.workspace.discard(dir, strayed);
+    const outside = [...refused, ...strayed];
     if (inside.length) {
       const diff = await deps.workspace.stage(dir, inside);
       const folder = scope[0]?.replace(/\/$/, '') ?? run.stage;
@@ -171,11 +186,15 @@ class RunThread {
     this.result = { files, diff: clipped, commit };
   }
 
+  notice(text: string): void {
+    this.add({ role: 'sistema', text });
+  }
+
   /** Grava a resposta, o aviso ou o erro e fecha a execução. */
   finish(state: Exclude<RunState, 'na-fila' | 'rodando'>, error: string | null = null, notice?: string): void {
     if (this.answer.trim() || this.thought.trim() || this.tools.length || this.result.files.length)
       this.add({ role: 'agente', text: this.answer.trim(), tools: this.tools, ...this.result, thinking: this.thinking() });
-    if (notice) this.add({ role: 'sistema', text: notice });
+    if (notice) this.notice(notice);
     if (error) {
       this.add({ role: 'erro', text: error });
       this.emit({ type: 'erro', message: error });

@@ -12,6 +12,8 @@ export const projectsChannels = {
   backUp: 'projects:back-up',
   restoreBackup: 'projects:restore-backup',
   setAudioRetention: 'projects:set-audio-retention',
+  redaction: 'projects:redaction',
+  setRedaction: 'projects:set-redaction',
 } as const;
 
 /**
@@ -116,6 +118,10 @@ export interface ProjectsApi {
   restoreBackup(dir: string): Promise<ProjectSummary>;
   /** Por quantos dias guardar o áudio das reuniões; null é nunca apagar (ADR-0032). */
   setAudioRetention(id: string, days: number | null): Promise<void>;
+  /** Os nomes trocados por marcadores antes de ir ao agente; null se o projeto não oculta dados (ADR-0033). */
+  redaction(id: string): Promise<string[] | null>;
+  /** Liga com a lista de nomes (vazia: só CPF, telefone e e-mail) ou desliga com null. */
+  setRedaction(id: string, names: string[] | null): Promise<void>;
 }
 
 /** Um documento mudado numa versão, com o caminho relativo à pasta da etapa. */

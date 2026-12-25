@@ -97,6 +97,7 @@ beforeEach(() => {
     // A cópia é testada com o disco de verdade, em adapters/fs-project-backup.test.ts.
     backup: {} as ProjectsDeps['backup'],
     busy: async () => null,
+    agentActive: () => false,
   };
 });
 

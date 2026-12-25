@@ -20,6 +20,7 @@ interface SessionRow {
   stage: StageId;
   provider: ProviderId;
   provider_session_id: string | null;
+  redaction: string | null;
 }
 
 interface RunRow {
@@ -82,11 +83,11 @@ export class SqliteChatStore implements ChatStore {
     this.db
       .prepare('INSERT INTO sessions (id, project_id, stage, provider, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(id, projectId, stage, provider, this.now());
-    return { id, projectId, stage, provider, providerSessionId: null };
+    return { id, projectId, stage, provider, providerSessionId: null, redaction: null };
   }
 
-  setProviderSession(sessionId: string, providerSessionId: string): void {
-    this.db.prepare('UPDATE sessions SET provider_session_id = ? WHERE id = ?').run(providerSessionId, sessionId);
+  setProviderSession(sessionId: string, providerSessionId: string, redaction: string | null): void {
+    this.db.prepare('UPDATE sessions SET provider_session_id = ?, redaction = ? WHERE id = ?').run(providerSessionId, redaction, sessionId);
   }
 
   createRun(run: Omit<RunRecord, 'id' | 'state' | 'error' | 'jobId'>): RunRecord {
@@ -150,6 +151,7 @@ function toSession(row: SessionRow): SessionRecord {
     stage: row.stage,
     provider: row.provider,
     providerSessionId: row.provider_session_id,
+    redaction: row.redaction,
   };
 }
 

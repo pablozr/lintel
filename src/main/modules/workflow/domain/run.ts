@@ -25,6 +25,8 @@ export interface SessionRecord {
   provider: ProviderId;
   /** O id que o provedor deu à sessão, para retomar. Null até a primeira resposta. */
   providerSessionId: string | null;
+  /** A impressão da lista de dados ocultos com que a sessão começou, ou null se nada estava oculto (ADR-0033). */
+  redaction: string | null;
 }
 
 export const ACTIVE_RUN_STATES: readonly RunState[] = ['na-fila', 'rodando'];

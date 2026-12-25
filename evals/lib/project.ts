@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { CONSENT_VERSION, type ProviderId, type WorkflowSettings } from '../../src/shared/contracts';
 import { FsArtifactFiles, refreshStage } from '../../src/main/modules/artifacts';
 import { MEETINGS_FOLDER, readTranscriptJson, transcriptFiles, transcriptMarkdown } from '../../src/main/modules/meetings';
-import { GitWorkspace, runAgent, sendMessage, SkillFiles, SqliteChatStore, type AgentPort, type WorkflowDeps } from '../../src/main/modules/workflow';
+import { GitRedactedCopy, GitWorkspace, runAgent, sendMessage, SkillFiles, SqliteChatStore, SqliteRedactionStore, type AgentPort, type WorkflowDeps } from '../../src/main/modules/workflow';
 import type { openDatabase } from '../../src/main/platform/db';
 import { GitRepo } from '../../src/main/platform/git';
 import type { AnyEvalStage } from './checklist';
@@ -15,6 +15,8 @@ export interface StageOptions {
   root: string;
   agent: ProviderId;
   model: string | null;
+  /** Roda com os dados pessoais ocultos e estes nomes (ADR-0033). Sem ela, nada é oculto. */
+  hiddenNames?: readonly string[] | null;
   signal: AbortSignal;
 }
 
@@ -77,6 +79,8 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
       acceptConsent: () => undefined,
     },
     queue: { enqueue: (runId) => (queue.push(runId), runId), cancel: async () => undefined },
+    redaction: new SqliteRedactionStore(db, async () => options.hiddenNames ?? null),
+    redactedCopy: new GitRedactedCopy(`${project}-ocultos`),
     checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
     emit: () => undefined,
     clock: { now: () => new Date().toISOString() },

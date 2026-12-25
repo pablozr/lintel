@@ -11,7 +11,7 @@ export interface ChatStore {
   latestSession(projectId: string, stage: StageId): SessionRecord | null;
   getSession(id: string): SessionRecord | null;
   createSession(projectId: string, stage: StageId, provider: ProviderId): SessionRecord;
-  setProviderSession(sessionId: string, providerSessionId: string): void;
+  setProviderSession(sessionId: string, providerSessionId: string, redaction: string | null): void;
 
   createRun(run: Omit<RunRecord, 'id' | 'state' | 'error' | 'jobId'>): RunRecord;
   getRun(id: string): RunRecord | null;

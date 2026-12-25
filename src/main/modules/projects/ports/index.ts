@@ -20,4 +20,6 @@ export interface ProjectsDeps {
   backup: ProjectBackup;
   /** Por que o projeto não pode ser copiado agora (gravando, agente escrevendo), ou null se pode. */
   busy(projectId: string): Promise<string | null>;
+  /** Há uma execução do agente na fila ou rodando em alguma etapa. */
+  agentActive(projectId: string): boolean;
 }

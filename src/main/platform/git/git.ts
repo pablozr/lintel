@@ -20,11 +20,11 @@ export class GitRepo {
     this.git = simpleGit({ baseDir: dir });
   }
 
-  /** `git init` com a branch `main` e identidade local se a global não existir. */
-  async init(): Promise<void> {
+  /** `git init` com a branch `main` e identidade local se a global não existir, ou sempre com `anonymous`. */
+  async init({ anonymous = false } = {}): Promise<void> {
     await this.git.init(['--initial-branch=main']);
     const email = await this.git.getConfig('user.email');
-    if (!email.value) {
+    if (anonymous || !email.value) {
       await this.git.addConfig('user.name', fallbackIdentity.name);
       await this.git.addConfig('user.email', fallbackIdentity.email);
     }

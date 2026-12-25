@@ -2,10 +2,12 @@ import type { ProviderId, RunEvent, SkillInfo, StageId, WorkflowSettings } from 
 import type { AgentPort, Skill } from './agent-port';
 import type { ChatStore } from './chat-store';
 import type { ProjectWorkspace } from './project-workspace';
+import type { RedactedCopy, RedactionStore } from './redaction';
 
 export type * from './agent-port';
 export type * from './chat-store';
 export type * from './project-workspace';
+export type * from './redaction';
 
 export interface SkillCatalog {
   list(): SkillInfo[];
@@ -72,6 +74,8 @@ export interface WorkflowDeps {
   prefs: WorkflowPrefs;
   queue: RunQueue;
   checks: StageChecks;
+  redaction: RedactionStore;
+  redactedCopy: RedactedCopy;
   /** Manda um evento de execução para a tela. */
   emit(event: RunEvent): void;
   clock: { now(): string };

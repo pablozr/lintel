@@ -1,0 +1,75 @@
+import { existsSync } from 'node:fs';
+import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import type { StageId } from '../../../../shared/contracts';
+import { GitRepo } from '../../../platform/git';
+import type { Mask, RedactedCopy } from '../ports';
+
+/** Cópias em `<raiz>/<projeto>/<lista>/<etapa>`, cada uma com o próprio git, sem o histórico do projeto. */
+export class GitRedactedCopy implements RedactedCopy {
+  constructor(private readonly root: string) {}
+
+  dir(projectId: string, fingerprint: string, stage: StageId): string {
+    return join(this.root, projectId, fingerprint, stage);
+  }
+
+  async exists(dir: string): Promise<boolean> {
+    return existsSync(join(dir, '.git'));
+  }
+
+  async refresh(projectDir: string, dir: string, mask: Mask): Promise<string[]> {
+    await this.removeOtherLists(dirname(dir));
+    await mkdir(dir, { recursive: true });
+    const copy = new GitRepo(dir);
+    // Sem a identidade do git da pessoa: o provedor pode lê-la.
+    if (!(await this.exists(dir))) await copy.init({ anonymous: true });
+
+    const kept = new Set<string>();
+    const leftOut: string[] = [];
+    for (const path of await new GitRepo(projectDir).listFiles(['.'])) {
+      const content = await readText(join(projectDir, path));
+      if (content === null) {
+        leftOut.push(path);
+        continue;
+      }
+      const target = mask.path(path);
+      kept.add(target);
+      await writeText(join(dir, target), mask.content(path, content));
+    }
+    for (const path of await copy.listFiles(['.'])) if (!kept.has(path)) await rm(join(dir, path), { force: true });
+    return leftOut;
+  }
+
+  async bringBack(from: string, to: string, unmask: (text: string) => string): Promise<void> {
+    const info = await lstat(from).catch(() => null);
+    if (!info) return rm(to, { force: true });
+    if (!info.isFile()) throw new Error(`O agente criou algo que não é um arquivo comum: ${to}`);
+    const content = await readText(from);
+    if (content === null) throw new Error(`O agente criou um arquivo que não é texto: ${to}`);
+    await writeText(to, unmask(content));
+  }
+
+  /** O histórico de uma cópia feita com outra lista ainda teria os nomes que entraram agora. */
+  private async removeOtherLists(current: string): Promise<void> {
+    const lists = await readdir(dirname(current)).catch(() => []);
+    for (const list of lists)
+      if (list !== basename(current)) await rm(join(dirname(current), list), { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/** O texto do arquivo, ou null se ele for binário, link ou não estiver em UTF-8. */
+async function readText(file: string): Promise<string | null> {
+  if (!(await lstat(file)).isFile()) return null;
+  const bytes = await readFile(file);
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+async function writeText(file: string, content: string): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, content);
+}

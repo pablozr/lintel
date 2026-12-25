@@ -46,6 +46,7 @@ function machine(name: string): ProjectsDeps {
     ids: { newId: () => crypto.randomUUID() },
     backup: new FsProjectBackup(),
     busy: async () => null,
+    agentActive: () => false,
   };
 }
 
