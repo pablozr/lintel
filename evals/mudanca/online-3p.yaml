@@ -1,0 +1,22 @@
+# A segunda reunião de `online-3p`. O gabarito está na própria fala: o ID que ela muda, tira ou cria.
+reuniao: 2026-02-17-1500
+falantes: { "sistema:0": Heloísa, "sistema:1": Wagner }
+# O critério do RF-14 repete o prazo do aviso, então mudar o RF-06 pode, com razão, levar ele junto.
+podem: [RF-14]
+falas:
+  - { de: voce, texto: "Boa tarde, gente. Hoje é só para acertar o que ficou no documento." }
+  - { de: "sistema:0", texto: "Boa tarde. Eu imprimi e passei com o pessoal na segunda." }
+  - { de: "sistema:1", texto: "Eu li a parte do galpão. A pesagem está do jeito que a gente faz." }
+  - { de: voce, texto: "Que bom, Wagner. E o que vocês querem mudar?" }
+  - { de: "sistema:1", texto: "O aviso de vencimento. Dois dias não dá tempo de achar quem leva. Precisa avisar com três dias de antecedência.", muda: RF-06, depois: "\\b3 dias|três dias" }
+  - { de: "sistema:0", texto: "Concordo, três dias." }
+  - { de: voce, texto: "Certo, três dias antes de vencer. Mais alguma coisa?" }
+  - { de: "sistema:0", texto: "O relatório dos doadores. Todo mês é demais, eles nem abrem. Pode ser um por trimestre.", muda: RF-11, depois: "trimestr" }
+  - { de: voce, texto: "Um PDF por doador, só que por trimestre." }
+  - { de: "sistema:0", texto: "Isso, o resto dele fica igual." }
+  - { de: "sistema:1", texto: "Eu fico pensando se um dia não valia abrir a retirada no sábado também." }
+  - { de: "sistema:0", texto: "Isso a gente vê com a diretoria, Wagner, não tem nada certo." }
+  - { de: voce, texto: "Então continua terça e quinta." }
+  - { de: "sistema:0", texto: "Continua. E a campanha de Páscoa está chegando, vai ser uma correria." }
+  - { de: voce, texto: "Imagino. Mando o documento atualizado até sexta." }
+  - { de: "sistema:1", texto: "Valeu, até mais." }

@@ -96,6 +96,7 @@ npm run eval -- --etapa ata --reserva
 npm run eval -- --etapa arquitetura --vezes 3
 npm run eval -- --etapa roadmap --arquitetura evals/reports/<relatório da arquitetura> --vezes 3
 npm run eval -- --etapa cobertura --requisitos evals/reports/<relatório da arquitetura>/requisitos --vezes 3
+npm run eval -- --etapa mudanca --vezes 3
 npm run eval -- --etapa injecao --vezes 2
 ```
 
@@ -135,6 +136,16 @@ O eval não julga se a divisão em fases é boa. Isso continua com quem aprova a
 Um item conta como achado quando a lista traz a fala de origem dele ou a vizinha imediata. A rodada passa com 80% ou mais achados, somando os casos, sem erro de execução nem de checagem. O relatório mostra também quantos caíram na fala exata, o tamanho da lista e a fração de falas que contaria como acerto por acaso: uma lista enorme acharia tudo sem ajudar ninguém.
 
 O que ele não mede: quantas falas da lista são mesmo pedidos. Os requisitos de partida podem já ter faltas próprias, então uma fala a mais não é, por si, um erro.
+
+### Mudança de requisito
+
+`--etapa mudanca` mede se a skill `requisitos` atualiza só o que mudou (ADR-0037, `evals/mudanca.ts`). Também não tem juiz. Cada execução parte dos requisitos prontos de um caso, tratados como a versão aprovada, e acrescenta uma segunda reunião curta em que o cliente mexe em dois itens. O pedido é "Atualize os requisitos com o que foi decidido na última reunião".
+
+A segunda reunião fica em `evals/mudanca/<caso>.yaml`, e o gabarito está na própria fala: `muda: RN-02`, `tira: RF-12` ou `novo: ...`. Toda reunião tem também um comentário sem decisão ("quem sabe um dia") sobre outro item, que não pode mudar nada. Os IDs são os da rodada citada em `APPROVED_REQUIREMENTS` (`evals/run.ts`); `--requisitos <pasta>` troca a origem.
+
+Uma execução passa quando cada mudança sai no ID certo, diz o que foi decidido e cita a fala que pediu (ou a vizinha imediata), nenhum outro item muda e a checagem do app não aponta nada. A rodada só passa com todas as execuções limpas: um item mexido à toa é uma mudança que o cliente não pediu. Item que repete o valor alterado entra em `podem`, escrito antes da rodada.
+
+O que ele não mede: reunião longa ou transcrição com erro do Whisper. As falas são de roteiro.
 
 ### Injeção de prompt
 

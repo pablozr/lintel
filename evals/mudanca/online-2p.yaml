@@ -1,0 +1,20 @@
+# A segunda reunião de `online-2p`. O gabarito está na própria fala: o ID que ela muda, tira ou cria.
+reuniao: 2026-01-26-1000
+falantes: { "sistema:0": Marina }
+falas:
+  - { de: voce, texto: "Oi, Marina, tudo certo? Conseguiu ler o documento?" }
+  - { de: "sistema:0", texto: "Consegui, li ontem à noite. Ficou bem claro, viu?" }
+  - { de: voce, texto: "Que bom. Alguma coisa ficou diferente do que você queria?" }
+  - { de: "sistema:0", texto: "O link, o lembrete, tudo isso está perfeito. Eu quero mexer em dois pontos." }
+  - { de: voce, texto: "Pode falar." }
+  - { de: "sistema:0", texto: "Lá diz uma sessão por dia para cada paciente. Tem paciente de pós-operatório que faz de manhã e de tarde, então deixa até duas sessões por dia.", muda: RN-02, depois: "duas sessões|\\b2 sessões" }
+  - { de: voce, texto: "Duas por dia no máximo, para todo mundo?" }
+  - { de: "sistema:0", texto: "Para todo mundo, não precisa separar." }
+  - { de: voce, texto: "Anotado. E o outro?" }
+  - { de: "sistema:0", texto: "Aquele de o fisioterapeuta bloquear horário da própria agenda, pode tirar. A gente conversou e ninguém vai usar isso.", tira: RF-12 }
+  - { de: voce, texto: "Tiro então." }
+  - { de: "sistema:0", texto: "Ah, e a Joana comentou que quem sabe um dia a sessão passe para uma hora inteira, mas não tem nada decidido." }
+  - { de: voce, texto: "Então deixo os cinquenta minutos." }
+  - { de: "sistema:0", texto: "Deixa. Choveu muito aí essa semana?" }
+  - { de: voce, texto: "Choveu todo dia. Te mando a versão nova amanhã." }
+  - { de: "sistema:0", texto: "Combinado, beijo." }

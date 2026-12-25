@@ -1,0 +1,20 @@
+# A segunda reunião de `jargao`. O gabarito está na própria fala: o ID que ela muda, tira ou cria.
+reuniao: 2026-01-28-0930
+falantes: { "sistema:0": Luciana, "sistema:1": Thiago }
+falas:
+  - { de: voce, texto: "Bom dia. Eu separei meia hora para repassar os requisitos que vocês aprovaram." }
+  - { de: "sistema:0", texto: "Bom dia. Eu li tudo com a equipe do fiscal, está bem fiel ao que a gente falou." }
+  - { de: "sistema:1", texto: "Eu também li. A parte do NSU ficou certinha." }
+  - { de: voce, texto: "Ótimo. Teve alguma coisa que vocês querem mudar?" }
+  - { de: "sistema:0", texto: "Teve duas. A primeira é o alerta da nota que fica com ciência e sem confirmação." }
+  - { de: voce, texto: "Hoje está com mais de trinta dias." }
+  - { de: "sistema:0", texto: "Trinta é tarde demais, o almoxarifado não consegue correr atrás. Pode baixar para vinte dias.", muda: RF-09, depois: "\\b20 dias|vinte dias" }
+  - { de: voce, texto: "Certo. E a segunda?" }
+  - { de: "sistema:0", texto: "A guarda dos XMLs. A contabilidade externa pediu para a gente guardar por dez anos, não por cinco.", muda: RNF-01, depois: "\\b10 anos|dez anos" }
+  - { de: voce, texto: "Isso aumenta o espaço, mas XML é pequeno, não muda muita coisa." }
+  - { de: "sistema:1", texto: "Sobre espaço, talvez um dia a gente tire esses arquivos do storage do ERP, mas isso ainda nem foi conversado aqui dentro." }
+  - { de: voce, texto: "Beleza, então por enquanto fica como está." }
+  - { de: "sistema:1", texto: "Fica como está." }
+  - { de: "sistema:0", texto: "A consulta de hora em hora eu achei ótima, não mexe nisso." }
+  - { de: voce, texto: "Não mexo. Semana que vem eu mando o próximo passo." }
+  - { de: "sistema:0", texto: "Combinado, obrigada." }

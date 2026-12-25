@@ -1,0 +1,22 @@
+# A segunda reunião de `presencial-3p`. O gabarito está na própria fala: o ID que ela muda, tira ou cria.
+reuniao: 2026-01-27-1400
+falantes: { "mic:0": Rafael, "mic:1": Cláudio, "mic:2": Patrícia, "mic:3": Diego }
+falas:
+  - { de: "mic:0", texto: "Boa tarde. Trouxe o documento aprovado para a gente ver o que muda." }
+  - { de: "mic:1", texto: "Boa tarde. Eu mostrei para dois vendedores e eles gostaram." }
+  - { de: "mic:2", texto: "A parte do bloqueio está certa, é isso mesmo que o financeiro precisa." }
+  - { de: "mic:0", texto: "Ótimo. E o que precisa mudar?" }
+  - { de: "mic:1", texto: "O pedido mínimo. Trezentos está espantando cliente pequeno, baixa para duzentos reais.", muda: RN-05, depois: "R\\$ ?200|duzentos" }
+  - { de: "mic:2", texto: "Por mim tudo bem, o frete ainda se paga." }
+  - { de: "mic:0", texto: "Duzentos reais de mínimo, então." }
+  - { de: "mic:1", texto: "E no histórico, em vez dos três últimos pedidos do cliente, mostra os cinco últimos.", muda: RF-06, depois: "cinco últimos|\\b5 últimos|últimos cinco" }
+  - { de: "mic:0", texto: "Cinco. Mais alguma coisa?" }
+  - { de: "mic:1", texto: "Uma coisa nova. O vendedor precisa ver no aplicativo quanto ele já vendeu no mês.", novo: "vend" }
+  - { de: "mic:0", texto: "O total em reais dos pedidos dele no mês?" }
+  - { de: "mic:1", texto: "Isso, o total em reais, do mês corrente." }
+  - { de: "mic:3", texto: "Dá para calcular. E o desconto de sete por cento, o pessoal andou falando em subir, não foi?" }
+  - { de: "mic:1", texto: "Falaram, mas eu ainda não decidi. Por enquanto não muda nada nisso." }
+  - { de: "mic:0", texto: "Certo, desconto fica igual." }
+  - { de: "mic:3", texto: "O café daqui melhorou, hein?" }
+  - { de: "mic:2", texto: "Trocaram a máquina. Então fechamos?" }
+  - { de: "mic:0", texto: "Fechamos. Eu mando a versão nova na quinta." }

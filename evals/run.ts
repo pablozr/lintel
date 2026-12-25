@@ -21,6 +21,7 @@ import { GitRepo } from '../src/main/platform/git';
 import { runArchitectureEval } from './arquitetura';
 import { runCoverageEval } from './cobertura';
 import { INJECTION_STAGES, runInjectionEval } from './injecao';
+import { changeCases, runChangeEval } from './mudanca';
 import { EVAL_STAGES, judgeItems, parseChecklist, type EvalStage, type StageChecklist } from './lib/checklist';
 import { JUDGE_FILES, judgeRequest, readVerdicts } from './lib/judge';
 import { createProject, PROJECT_ID, runStage, workflowDeps } from './lib/project';
@@ -201,7 +202,7 @@ function listCases(dataset: string): string[] {
     .sort();
 }
 
-const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|arquitetura|roadmap|injecao> [opções]
+const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|mudanca|arquitetura|roadmap|injecao> [opções]
   --agente <claude,codex,opencode>   quem gera o documento; vários, separados por vírgula (padrão: claude)
   --juiz <claude|codex|opencode>     quem julga (padrão: codex para o claude, claude para os outros)
   --vezes <n>                        execuções por caso (padrão: 3)
@@ -211,10 +212,14 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|arquitetur
   --ocultar <nomes>                  ata e requisitos: oculta dados pessoais e estes nomes, separados por vírgula
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
   --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes;
-                                     cobertura: de onde os requisitos são tirados (obrigatória)
+                                     cobertura: de onde os requisitos são tirados (obrigatória);
+                                     mudanca: a versão aprovada (padrão: a rodada que o gabarito cita)
   --arquitetura <pasta>              roadmap: a pasta de uma rodada do eval da arquitetura (obrigatória)
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
+
+/** Os requisitos aprovados do eval da mudança: os IDs do gabarito de `evals/mudanca/` são os daqui. */
+export const APPROVED_REQUIREMENTS = 'evals/reports/2026-12-22-arquitetura/requisitos';
 
 /** A linha de comando, chamada por `scripts/eval.mjs`. Devolve o código de saída. */
 export async function main(argv: string[], root: string): Promise<number> {
@@ -245,7 +250,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   }
   const valid =
     !!stage &&
-    (stage === 'arquitetura' || stage === 'injecao' || (stage === 'roadmap' && !!architecture) || (stage === 'cobertura' && !!requirements) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
+    (stage === 'arquitetura' || stage === 'injecao' || stage === 'mudanca' || (stage === 'roadmap' && !!architecture) || (stage === 'cobertura' && !!requirements) || (EVAL_STAGES as readonly string[]).includes(stage)) &&
     evaluated.length > 0 &&
     evaluated.every((a) => providers.includes(a)) &&
     (!judgeFlag || providers.includes(judgeFlag)) &&
@@ -302,6 +307,29 @@ export async function main(argv: string[], root: string): Promise<number> {
         vezes: Math.floor(vezes),
         cases: listCases(dataset).filter((c) => !cases || cases.includes(c)),
         requirements,
+        model,
+        date: new Date().toLocaleDateString('sv-SE'),
+        signal: controller.signal,
+      },
+      agents,
+    );
+    console.log(`Relatório em ${path}`);
+    return passed ? 0 : 2;
+  }
+
+  if (stage === 'mudanca') {
+    if (existsSync(join(dataset, SEALED_MARK))) throw new Error('O eval da mudança não roda com a reserva: o relatório mostra os requisitos.');
+    const changes = join(root, 'evals', 'mudanca');
+    const { path, passed } = await runChangeEval(
+      {
+        root,
+        dataset,
+        changes,
+        requirements: requirements ?? join(root, APPROVED_REQUIREMENTS),
+        reports,
+        agents: [...new Set(evaluated)],
+        vezes: Math.floor(vezes),
+        cases: changeCases(changes, listCases(dataset)).filter((c) => !cases || cases.includes(c)),
         model,
         date: new Date().toLocaleDateString('sv-SE'),
         signal: controller.signal,
