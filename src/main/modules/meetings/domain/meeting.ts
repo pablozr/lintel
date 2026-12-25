@@ -106,3 +106,8 @@ export const commitMessage = {
   transcribe: (id: string) => `reunioes: transcreve ${id}`,
   nameSpeakers: (id: string) => `reunioes: dá nome aos falantes de ${id}`,
 } as const;
+
+/** Se o áudio de uma reunião que acabou em `endedAt` já passou do prazo (ADR-0032). Data ilegível nunca vence. */
+export function audioExpired(endedAt: string, days: number, now: Date): boolean {
+  return now.getTime() - Date.parse(endedAt) >= days * 24 * 60 * 60_000;
+}

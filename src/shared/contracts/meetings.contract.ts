@@ -4,6 +4,8 @@ export const meetingsChannels = {
   chunk: 'meetings:chunk',
   stop: 'meetings:stop',
   deleteAudio: 'meetings:delete-audio',
+  expiredAudio: 'meetings:expired-audio',
+  deleteExpiredAudio: 'meetings:delete-expired-audio',
   prefs: 'meetings:prefs',
   transcribe: 'meetings:transcribe',
   transcript: 'meetings:transcript',
@@ -43,6 +45,12 @@ export interface MeetingSummary {
   audio: Track[];
   /** A passada final, ou null se a reunião nunca foi transcrita. */
   transcript: TranscriptStatus | null;
+}
+
+/** O prazo do áudio no projeto (null: nunca apagar) e as reuniões já transcritas que passaram dele (ADR-0032). */
+export interface AudioRetention {
+  days: number | null;
+  expired: MeetingSummary[];
 }
 
 /**
@@ -224,6 +232,9 @@ export interface MeetingsApi {
   chunk(chunk: AudioChunk): Promise<AudioChunkAck>;
   stop(input: StopRecordingInput): Promise<MeetingSummary>;
   deleteAudio(projectId: string, meetingId: string): Promise<MeetingSummary[]>;
+  expiredAudio(projectId: string): Promise<AudioRetention>;
+  /** Apaga o áudio vencido das reuniões que a pessoa confirmou e devolve o que ainda está vencido. */
+  deleteExpiredAudio(projectId: string, meetingIds: string[]): Promise<AudioRetention>;
   prefs(next?: RecordingPrefs): Promise<RecordingPrefs>;
   /** Põe a passada final na fila: numa reunião sem transcrição ou depois de uma falha. Devolve a lista atualizada. */
   transcribe(projectId: string, meetingId: string): Promise<MeetingSummary[]>;

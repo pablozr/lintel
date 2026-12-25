@@ -14,8 +14,10 @@ import { meetingKey } from '../domain/speakers';
 import { headerDataBytes } from '../domain/wav';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
 import { appendAudioChunk } from './append-audio-chunk';
+import { deleteExpiredAudio } from './delete-expired-audio';
 import { deleteMeetingAudio } from './delete-meeting-audio';
 import { deleteVoice } from './delete-voice';
+import { listExpiredAudio } from './list-expired-audio';
 import { listMeetings } from './list-meetings';
 import { listVoices } from './list-voices';
 import { nameSpeakers } from './name-speakers';
@@ -46,6 +48,7 @@ let echo: NoEchoCanceller;
 let diarizer: FakeDiarizer;
 let voices: MemoryVoiceStore;
 let machine: MachineInfo;
+let audioDays: number | null;
 
 /** O áudio servido, com os pedaços juntos. */
 async function joined(audio: MeetingAudio): Promise<Uint8Array<ArrayBuffer>> {
@@ -69,12 +72,14 @@ beforeEach(() => {
   notices = [];
   benchmark = { model: 'small', live: false, rtf: { small: 0.2 }, measuredAt: '2026-12-17T14:00:00.000Z' };
   denoise = false;
+  audioDays = null;
   machine = { cpus: 8, cores: 8, memoryGb: 16, onBattery: false, gpus: [] };
   deps = {
     files: new FsMeetingFiles(),
     git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
     projectDir: () => root,
     projectDirs: () => [root],
+    audioDays: async () => audioDays,
     prefs: { get: () => prefs, set: (next) => (prefs = next) },
     recordings: new Map(),
     clock: { now: () => new Date(2026, 11, 17, 14, 30) },
@@ -156,6 +161,46 @@ describe('gravação', () => {
     expect(after?.durationSec).toBe(1);
     expect(existsSync(join(root, 'reunioes', meeting.id, 'notas.md'))).toBe(true);
     await expect(deleteMeetingAudio(deps, 'p', '../fora')).rejects.toThrow('inválida');
+  });
+});
+
+describe('prazo do áudio', () => {
+  /** Grava 1 s no dia pedido e, se for o caso, deixa a transcrição pronta no disco. */
+  async function recordOn(day: number, transcribed = true) {
+    deps.clock = { now: () => new Date(2026, 10, day, 10) };
+    const { id } = await start();
+    await appendAudioChunk(deps, { meetingId: id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
+    await stopRecording(deps, { meetingId: id, notes: [] });
+    Object.assign(jobs.at(-1)!, { state: transcribed ? 'pronto' : 'falhou' });
+    if (transcribed) writeFileSync(join(root, 'reunioes', id, 'transcricao.json'), '{}');
+    return id;
+  }
+  const ids = async () => (await listExpiredAudio(deps, 'p')).expired.map((m) => m.id);
+
+  it('sem prazo, nunca lista; com prazo, só o que venceu e já foi transcrito', async () => {
+    const old = await recordOn(1);
+    await recordOn(2, false);
+    const lost = await recordOn(3);
+    rmSync(join(root, 'reunioes', lost, 'transcricao.json'));
+    await recordOn(20);
+    deps.clock = { now: () => new Date(2026, 11, 1, 10) };
+    expect(await listExpiredAudio(deps, 'p')).toEqual({ days: null, expired: [] });
+    audioDays = 30;
+    expect(await ids()).toEqual([old]);
+    deps.clock = { now: () => new Date(2026, 11, 1, 9, 59) };
+    expect(await ids()).toEqual([]);
+  });
+
+  it('apaga só o que foi confirmado e está vencido, e a transcrição fica', async () => {
+    const first = await recordOn(1);
+    const second = await recordOn(2);
+    const recent = await recordOn(28);
+    audioDays = 20;
+    deps.clock = { now: () => new Date(2026, 10, 29, 10) };
+    expect((await deleteExpiredAudio(deps, 'p', [first, recent, '../fora'])).expired.map((m) => m.id)).toEqual([second]);
+    const audio = Object.fromEntries((await listMeetings(deps, 'p')).map((m) => [m.id, m.audio.length]));
+    expect(audio).toEqual({ [first]: 0, [second]: 2, [recent]: 2 });
+    expect(existsSync(join(root, 'reunioes', first, 'transcricao.json'))).toBe(true);
   });
 });
 

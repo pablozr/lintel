@@ -11,6 +11,7 @@ export const projectsChannels = {
   diff: 'projects:diff',
   backUp: 'projects:back-up',
   restoreBackup: 'projects:restore-backup',
+  setAudioRetention: 'projects:set-audio-retention',
 } as const;
 
 /**
@@ -113,6 +114,8 @@ export interface ProjectsApi {
   backUp(id: string, dir: string): Promise<ProjectBackupInfo>;
   /** Traz de volta uma cópia feita por `backUp`. Recusa se o projeto ainda existe neste computador. */
   restoreBackup(dir: string): Promise<ProjectSummary>;
+  /** Por quantos dias guardar o áudio das reuniões; null é nunca apagar (ADR-0032). */
+  setAudioRetention(id: string, days: number | null): Promise<void>;
 }
 
 /** Um documento mudado numa versão, com o caminho relativo à pasta da etapa. */

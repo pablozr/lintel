@@ -6,6 +6,8 @@ export interface ProjectMeta {
   name: string;
   createdAt: string;
   archived: boolean;
+  /** Por quantos dias guardar o áudio das reuniões (ADR-0032). Sem ele, o app nunca propõe apagar. */
+  audioDays?: number;
 }
 
 export interface Project extends ProjectMeta {
@@ -32,6 +34,11 @@ export function normalizeName(name: string): string {
   return trimmed;
 }
 
+/** O prazo do áudio, ou undefined se o valor não for um número inteiro de dias: na dúvida, o áudio fica. */
+export function toAudioDays(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
+}
+
 /** Nome da pasta a partir do nome do projeto: sem acento, minúsculo, com hífens. */
 export function folderNameFor(name: string): string {
   const slug = name
@@ -54,6 +61,8 @@ export const commitMessage = {
   create: (name: string) => `projeto: cria "${name}"`,
   rename: (from: string, to: string) => `projeto: renomeia "${from}" para "${to}"`,
   archive: (name: string) => `projeto: arquiva "${name}"`,
+  audioRetention: (days: number | undefined) =>
+    days ? `projeto: guarda o áudio por ${days} ${days === 1 ? 'dia' : 'dias'}` : 'projeto: guarda o áudio sem prazo',
   /** O que a pessoa editou à mão e ainda não era versão, guardado antes de voltar para outra. */
   pendingEdits: 'projeto: edições guardadas antes de voltar de versão',
   restore: (folder: string, hash: string) => `${folder}: volta para a versão ${hash.slice(0, 7)}`,

@@ -13,6 +13,8 @@ import { listProjects } from '../usecases/list-projects';
 import { listStageHistory } from '../usecases/list-stage-history';
 import { openProject } from '../usecases/open-project';
 import { rebuildIndex } from '../usecases/rebuild-index';
+import { renameProject } from '../usecases/rename-project';
+import { setAudioRetention } from '../usecases/set-audio-retention';
 import { FsProjectBackup } from './fs-project-backup';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
@@ -143,6 +145,29 @@ describe('índice SQLite com as pastas', () => {
     expect(listProjects(deps)).toEqual([]);
     expect(await rebuildIndex(deps)).toBe(2);
     expect(listProjects(deps)).toEqual(before);
+  });
+
+  it('guarda o prazo do áudio na ficha, mantém ao renomear e trata valor estranho como nunca', async () => {
+    const deps: ProjectsDeps = {
+      store,
+      index: new SqliteProjectIndex(db),
+      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
+      clock: { now: () => new Date().toISOString() },
+      ids: { newId: () => 'p1' },
+      backup: new FsProjectBackup(),
+      busy: async () => null,
+    };
+    const { dir } = await createProject(deps, { name: 'Alfa' });
+    expect((await store.read(dir))?.audioDays).toBeUndefined();
+    await setAudioRetention(deps, 'p1', 90);
+    await renameProject(deps, 'p1', 'Beta');
+    expect(await store.read(dir)).toMatchObject({ name: 'Beta', audioDays: 90 });
+    await expect(setAudioRetention(deps, 'p1', 0)).rejects.toThrow('a partir de 1');
+    await setAudioRetention(deps, 'p1', null);
+    expect(readFileSync(join(dir, 'projeto.yaml'), 'utf8')).not.toContain('apagarAudio');
+    expect((await simpleGit(dir).log()).latest?.message).toBe('projeto: guarda o áudio sem prazo');
+    writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Beta\napagarAudioAposDias: "7"\n');
+    expect((await store.read(dir))?.audioDays).toBeUndefined();
   });
 
   it('guarda o estado das etapas', () => {

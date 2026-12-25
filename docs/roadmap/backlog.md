@@ -66,7 +66,8 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 
 - **Objetivo:** apagar o áudio bruto depois de um prazo escolhido por projeto, mantendo a transcrição.
 - **Pronto quando:** com o prazo vencido, o app lista o que vai apagar, pede confirmação e apaga; a transcrição continua abrindo, com o aviso de que o áudio foi removido.
-- **Atenção:** sem o áudio, não dá para refazer a transcrição com um modelo melhor. O padrão deve ser "nunca apagar".
+- **Pronto em 2026-12-25** ([ADR-0032](../adr/0032-prazo-de-guarda-do-audio.md)): o relógio ao lado de "Nova gravação" define o prazo; o padrão é nunca. Reunião sem transcrição pronta não entra na lista. `npm run smoke -- prazo` confere pela tela.
+- **Atenção:** sem o áudio, não dá para refazer a transcrição com um modelo melhor. Cópias antigas continuam com o áudio.
 
 ### Ocultar dados pessoais antes de enviar
 

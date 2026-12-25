@@ -11,8 +11,10 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { MeetingsDeps } from './ports';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { backUpVoices } from './usecases/back-up-voices';
+import { deleteExpiredAudio } from './usecases/delete-expired-audio';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
 import { deleteVoice } from './usecases/delete-voice';
+import { listExpiredAudio } from './usecases/list-expired-audio';
 import { listMeetings } from './usecases/list-meetings';
 import { listVoices } from './usecases/list-voices';
 import { nameSpeakers } from './usecases/name-speakers';
@@ -37,6 +39,11 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   ipc.handle(meetingsChannels.deleteAudio, (_e, projectId, meetingId) =>
     deleteMeetingAudio(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
   );
+  ipc.handle(meetingsChannels.expiredAudio, (_e, projectId) => listExpiredAudio(deps, expectString(projectId, 'projeto')));
+  ipc.handle(meetingsChannels.deleteExpiredAudio, (_e, projectId, meetingIds) => {
+    if (!Array.isArray(meetingIds)) throw new TypeError('Lista de reuniões inválida.');
+    return deleteExpiredAudio(deps, expectString(projectId, 'projeto'), meetingIds.map((id) => expectString(id, 'reunião')));
+  });
   ipc.handle(meetingsChannels.transcribe, (_e, projectId, meetingId) =>
     transcribeAgain(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
   );

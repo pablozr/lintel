@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
+  type AudioRetention,
   type MeetingMode,
   type MeetingSummary,
   type TranscriptState,
@@ -7,6 +8,7 @@ import {
 import { LINTEL_API } from '../core/api';
 import { errorMessage, meetingName } from '../core/format';
 import { icons } from '../core/icons';
+import { AudioRetentionDialog } from './audio-retention-dialog';
 import { clock, meter, Recorder } from './recorder';
 import { MeetingNav } from './meeting-nav';
 
@@ -23,16 +25,34 @@ const POLL_MS = 2_000;
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
   selector: 'app-meetings-panel',
+  imports: [AudioRetentionDialog],
   template: `
     <section class="painel">
       @if (state() === 'fechado' && meetings().length) {
         <div class="topo">
           <h2>Reuniões <span>{{ meetings().length }}</span></h2>
+          <button class="btn btn-ghost icone" data-testid="open-retention" title="Prazo do áudio" aria-label="Prazo do áudio" (click)="retentionOpen.set(true)">
+            <svg viewBox="0 0 24 24"><path [attr.d]="icons.timer" /></svg>
+          </button>
           <button class="btn" data-testid="new-recording" (click)="prepare()">
             <svg class="rec" viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
             Nova gravação
           </button>
         </div>
+        @if (retention().expired.length; as n) {
+          <div class="vencido" data-testid="retention-notice">
+            <span>{{ n === 1 ? '1 áudio passou' : n + ' áudios passaram' }} do prazo de {{ retention().days }} {{ retention().days === 1 ? 'dia' : 'dias' }}.</span>
+            <button class="btn btn-ghost" data-testid="review-expired" (click)="retentionOpen.set(true)">Rever</button>
+          </div>
+        }
+      }
+      @if (retentionOpen()) {
+        <app-audio-retention-dialog
+          [projectId]="projectId()"
+          [retention]="retention()"
+          (changed)="retentionChanged($event)"
+          (closed)="retentionOpen.set(false)"
+        />
       }
 
       @if (state() === 'preparando' || state() === 'pronto') {
@@ -246,6 +266,16 @@ const POLL_MS = 2_000;
       font-weight: 400;
       color: var(--text-subtle);
     }
+    .vencido {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      color: var(--text-muted);
+    }
+    .vencido .btn {
+      margin-right: -10px;
+    }
     .convite {
       padding-top: 12vh;
     }
@@ -448,6 +478,8 @@ export class MeetingsPanel {
   readonly stopped = output();
 
   protected readonly meetings = signal<MeetingSummary[]>([]);
+  protected readonly retention = signal<AudioRetention>({ days: null, expired: [] });
+  protected readonly retentionOpen = signal(false);
   protected readonly mics = signal<MediaDeviceInfo[]>([]);
   protected readonly mode = signal<MeetingMode>('online');
   protected readonly modeHint = computed(() => MODES.find((m) => m.id === this.mode())?.hint ?? '');
@@ -513,6 +545,7 @@ export class MeetingsPanel {
       const before = this.meetings();
       const meetings = await this.api.meetings.list(projectId);
       this.meetings.set(meetings);
+      this.retention.set(await this.api.meetings.expiredAudio(projectId));
       // Uma transcrição que acabou de ficar pronta pôs arquivos na pasta da etapa.
       const finished = meetings.some(
         (m) => m.transcript?.state === 'pronta' && BUSY.includes(before.find((b) => b.id === m.id)?.transcript?.state),
@@ -521,6 +554,12 @@ export class MeetingsPanel {
     } catch (error) {
       this.error.set(errorMessage(error));
     }
+  }
+
+  /** O diálogo já traz o prazo novo; a lista é relida para mostrar o que foi apagado. */
+  protected async retentionChanged(retention: AudioRetention): Promise<void> {
+    this.retention.set(retention);
+    await this.load(this.projectId());
   }
 
   /** Do clique em "Nova gravação" (ou num modo do convite): abre as fontes com as preferências da última vez. */

@@ -29,6 +29,7 @@ const api: LintelApi = {
     diff: (id, stage, hash) => ipcRenderer.invoke(projectsChannels.diff, id, stage, hash),
     backUp: (id, dir) => ipcRenderer.invoke(projectsChannels.backUp, id, dir),
     restoreBackup: (dir) => ipcRenderer.invoke(projectsChannels.restoreBackup, dir),
+    setAudioRetention: (id, days) => ipcRenderer.invoke(projectsChannels.setAudioRetention, id, days),
   },
   settings: {
     get: () => ipcRenderer.invoke(settingsChannels.get),
@@ -64,6 +65,9 @@ const api: LintelApi = {
     chunk: (chunk) => ipcRenderer.invoke(meetingsChannels.chunk, chunk),
     stop: (input) => ipcRenderer.invoke(meetingsChannels.stop, input),
     deleteAudio: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.deleteAudio, projectId, meetingId),
+    expiredAudio: (projectId) => ipcRenderer.invoke(meetingsChannels.expiredAudio, projectId),
+    deleteExpiredAudio: (projectId, meetingIds) =>
+      ipcRenderer.invoke(meetingsChannels.deleteExpiredAudio, projectId, meetingIds),
     prefs: (next) => ipcRenderer.invoke(meetingsChannels.prefs, next),
     transcribe: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.transcribe, projectId, meetingId),
     transcript: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.transcript, projectId, meetingId),

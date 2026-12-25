@@ -5,7 +5,7 @@ import { parse, stringify } from 'yaml';
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
 import { GitRepo } from '../../../platform/git';
 import { approverOf, parseApprovalTag, type ApprovalTag } from '../domain/approval';
-import { commitMessage, PROJECT_FOLDERS, type ProjectMeta } from '../domain/project';
+import { commitMessage, PROJECT_FOLDERS, toAudioDays, type ProjectMeta } from '../domain/project';
 import type { ProjectStore } from '../ports';
 
 const META_FILE = 'projeto.yaml';
@@ -55,13 +55,15 @@ export class GitProjectStore implements ProjectStore {
       return null;
     }
     if (!raw || typeof raw !== 'object') return null;
-    const { id, nome, criadoEm, arquivado } = raw as Record<string, unknown>;
+    const { id, nome, criadoEm, arquivado, apagarAudioAposDias } = raw as Record<string, unknown>;
     if (typeof id !== 'string' || typeof nome !== 'string' || !id || !nome) return null;
+    const audioDays = toAudioDays(apagarAudioAposDias);
     return {
       id,
       name: nome,
       createdAt: typeof criadoEm === 'string' ? criadoEm : criadoEm instanceof Date ? criadoEm.toISOString() : '',
       archived: arquivado === true,
+      ...(audioDays ? { audioDays } : {}),
     };
   }
 
@@ -146,6 +148,12 @@ async function markdownFiles(path: string): Promise<string[]> {
 }
 
 async function writeMeta(dir: string, meta: ProjectMeta): Promise<void> {
-  const body = stringify({ id: meta.id, nome: meta.name, criadoEm: meta.createdAt, arquivado: meta.archived });
+  const body = stringify({
+    id: meta.id,
+    nome: meta.name,
+    criadoEm: meta.createdAt,
+    arquivado: meta.archived,
+    ...(meta.audioDays ? { apagarAudioAposDias: meta.audioDays } : {}),
+  });
   await writeFile(join(dir, META_FILE), `# Projeto do Lintel. O app relê este arquivo ao abrir o projeto.\n${body}`);
 }

@@ -204,6 +204,8 @@ export interface MeetingsDeps {
   projectDir(projectId: string): string;
   /** As pastas de todos os projetos, para recuperar gravações interrompidas ao abrir. */
   projectDirs(): string[];
+  /** O prazo do áudio na ficha do projeto, em dias, ou null para nunca apagar (ADR-0032). */
+  audioDays(projectId: string): Promise<number | null>;
   prefs: { get(): RecordingPrefs; set(prefs: RecordingPrefs): void };
   recordings: Map<string, ActiveRecording>;
   clock: { now(): Date };

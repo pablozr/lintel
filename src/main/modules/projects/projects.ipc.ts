@@ -13,6 +13,7 @@ import { openProject } from './usecases/open-project';
 import { renameProject } from './usecases/rename-project';
 import { restoreBackup } from './usecases/restore-backup';
 import { restoreStageVersion } from './usecases/restore-stage-version';
+import { setAudioRetention } from './usecases/set-audio-retention';
 
 export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void {
   ipc.handle(projectsChannels.list, () => listProjects(deps));
@@ -39,6 +40,10 @@ export function registerProjectsIpc(ipc: IpcRegistry, deps: ProjectsDeps): void 
   );
   ipc.handle(projectsChannels.backUp, (_e, id, dir) => backUpProject(deps, expectString(id, 'id'), expectString(dir, 'pasta')));
   ipc.handle(projectsChannels.restoreBackup, (_e, dir) => restoreBackup(deps, expectString(dir, 'pasta')));
+  ipc.handle(projectsChannels.setAudioRetention, (_e, id, days) => {
+    if (days !== null && typeof days !== 'number') throw new TypeError('Prazo do áudio inválido.');
+    return setAudioRetention(deps, expectString(id, 'id'), days);
+  });
 }
 
 function toCreateInput(value: unknown): CreateProjectInput {

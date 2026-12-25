@@ -7,6 +7,7 @@ import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
 import { architectureThroughUi } from './smoke-architecture';
 import { backupThroughUi } from './smoke-backup';
+import { retentionThroughUi } from './smoke-retention';
 import { roadmapThroughUi } from './smoke-roadmap';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
@@ -41,7 +42,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'diarizacao-queda' | 'deriva';
 
 /**
  * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
@@ -62,6 +63,7 @@ type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gra
  * - arquitetura: escreve uma regra da constituição, desenha um diagrama de exemplo, abre um nó e exporta SVG, PNG e PDF.
  * - roadmap: escolhe o modo, vê fases e ADRs, vai de uma ADR ao áudio da reunião, segue um link entre documentos e baixa
  *   o pacote; com LINTEL_SMOKE_SAMPLE=<pasta de projeto>, faz o mesmo sobre as saídas de verdade de um eval.
+ * - prazo: escolhe o prazo do áudio, vê o que venceu, apaga pela tela e abre a transcrição que ficou.
  * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
  *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
  *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
@@ -139,6 +141,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
         if (!project) throw new Error('projeto não criado');
         await roadmapThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+      } else if (step === 'prazo') {
+        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+        if (!project) throw new Error('projeto não criado');
+        await retentionThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'copia') {
         await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
         const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
