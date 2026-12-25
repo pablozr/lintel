@@ -281,9 +281,5 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 Achados durante o desenvolvimento e ainda não consertados. O critério de pronto de cada um é não acontecer mais.
 
-- Comparar versões não mostra as mudanças em `.mmd` (diagrama) e `.yaml` (requisitos).
-- Com um documento aberto em "Consultar", clicar na etapa atual do trilho não volta ao documento dela.
 - Trocar de etapa levou de 300 a 540 ms com a máquina carregada, porque o projeto é relido inteiro.
 - `model-picker.ts` e `transcript-view.ts` passam do orçamento de CSS do build (só aviso).
-- Na transcrição, a fala que está tocando aparece sem espaço entre as palavras: `transcricao.json` guarda cada palavra sem o espaço, e a tela só as junta.
-- Transcrever de novo perde os nomes dados aos falantes.

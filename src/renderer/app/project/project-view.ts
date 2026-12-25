@@ -76,7 +76,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
               [attr.aria-label]="stage.label"
               [attr.aria-current]="stage.id === viewed()?.id ? 'step' : null"
               [title]="stage.label + ': ' + statusLabel[stage.status]"
-              (click)="ws.open(p.id, stage.id)"
+              (click)="openStage(p.id, stage.id)"
             >
               <span class="n" [class]="railClass(stage)"></span>
               <span class="rotulo">{{ stage.label }}</span>
@@ -458,6 +458,7 @@ export class ProjectView {
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly chat = viewChild(StageChat);
+  private readonly panel = viewChild(ArtifactPanel);
 
   protected readonly focus = signal<Focus>(readFocus());
   /** Fração da área que a conversa ocupa, lembrada entre sessões. */
@@ -605,6 +606,12 @@ export class ProjectView {
     event.preventDefault();
     this.share.set((this.conversationWidth() + step) / this.areaWidth());
     this.saveShare();
+  }
+
+  /** Clicar na etapa que já está aberta volta ao documento dela, se o painel mostra outra coisa. */
+  protected openStage(projectId: string, stage: StageId): void {
+    if (stage === this.viewed()?.id) this.panel()?.back();
+    void this.ws.open(projectId, stage);
   }
 
   protected openRecording(): void {

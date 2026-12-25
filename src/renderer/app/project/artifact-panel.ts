@@ -561,6 +561,12 @@ export class ArtifactPanel {
     });
   }
 
+  /** De volta ao documento da etapa aberta, de uma consulta ou das mudanças de uma versão. */
+  back(): void {
+    this.comparing.set(null);
+    this.shown.set(this.viewed());
+  }
+
   /** Um tempo do documento: o da reunião citada antes dele (origem de requisito) ou o da reunião do documento. */
   protected openTime(ref: TimeRef): void {
     const meetingId = ref.meeting ?? this.notesOf();
