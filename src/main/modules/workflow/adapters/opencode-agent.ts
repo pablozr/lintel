@@ -196,10 +196,10 @@ export class OpencodeEventMapper {
 
   private detail(input: unknown): string {
     if (!input || typeof input !== 'object') return '';
-    const { path, filePath, file_path, pattern } = input as Partial<Record<'path' | 'filePath' | 'file_path' | 'pattern', unknown>>;
+    const { path, filePath, file_path, pattern, query, url } = input as Record<string, unknown>;
     const target = path ?? filePath ?? file_path;
     if (typeof target === 'string') return toProjectPath(target, this.cwd);
-    return typeof pattern === 'string' ? pattern : '';
+    return [pattern, query, url].find((v): v is string => typeof v === 'string') ?? '';
   }
 }
 
