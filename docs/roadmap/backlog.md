@@ -8,7 +8,7 @@ Os links de cada item são a base dele; os demais achados estão em [mercado.md]
 
 O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. O critério foi: primeiro o que impede alguém de usar ou de confiar no app, depois o que só o Lintel pode fazer.
 
-1. **Segurança, em andamento desde 2026-12-23**: **[transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** depois **[cópia e restauração](#cópia-e-restauração)**, **[prazo de guarda](#prazo-de-guarda-do-áudio)** e **[dados pessoais](#ocultar-dados-pessoais-antes-de-enviar)**.
+1. **Segurança, pronta em 2026-12-25**: **[transcrição tratada como dado](#transcrição-tratada-como-dado-não-como-instrução)** depois **[cópia e restauração](#cópia-e-restauração)**, **[prazo de guarda](#prazo-de-guarda-do-áudio)** e **[dados pessoais](#ocultar-dados-pessoais-antes-de-enviar)**.
 2. **[Onboarding](#onboarding-de-outros-devs)**: não há guia para quem chega de fora. A [assinatura do instalador](#assinatura-do-instalador) andaria junto, mas o dono do projeto a deixou para depois.
 3. **[Corrigir a transcrição](#corrigir-a-transcrição)** e **[vocabulário do projeto](#vocabulário-do-projeto)**: um erro na fala vira erro na ata, no requisito e no código.
 4. **[Falas sem requisito](#falas-sem-requisito)** e **[mudança como delta](#mudança-de-requisito-como-delta)**: usam a ligação entre fala e decisão, que é o diferencial do app.
@@ -74,6 +74,11 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 - **Objetivo:** trocar CPF, telefone, e-mail e nomes escolhidos por marcadores antes de o texto ir ao provedor de IA, e desfazer a troca no documento.
 - **Pronto quando:** num conjunto de teste, nenhum CPF, telefone ou e-mail aparece no texto enviado, e o eval da ata não perde cobertura.
 - **Toca:** ADR-0017 (aviso de dados).
+- **Pronto em 2026-12-25** ([ADR-0033](../adr/0033-ocultar-dados-pessoais.md)): em "Mais ações › Ocultar dados pessoais". O agente trabalha numa cópia com marcadores, e o app põe os dados de volta. Evidência:
+  - `run-agent.test.ts` procura os dados no pedido, nos arquivos e no histórico git da cópia, e não acha nenhum. `LINTEL_SMOKE_PROVIDER=claude npm run smoke -- dados` faz o mesmo com o Claude de verdade.
+  - Eval da ata, 3 execuções cada: [96% oculto](../../evals/reports/2026-12-25-ata-oculto.md) contra [98% sem ocultar](../../evals/reports/2026-12-25-ata.md), o pior em 93% nos dois e invenção 0. A diferença é um item a menos numa execução, o relatório em PDF, que também falta sem ocultar. São poucas execuções para dizer que é igual, e o juiz foi o próprio Claude.
+  - Não medido: Codex e OpenCode.
+- **O que ainda passa:** número por extenso, nome fora da lista ou transcrito errado.
 
 ### Decisão em aberto: aviso de gravação
 
