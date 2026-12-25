@@ -63,7 +63,7 @@ import { errorMessage, formatBytes } from '../core/format';
       font-weight: 600;
       letter-spacing: -0.01em;
     }
-    p {
+    p:not(.erro) {
       margin: 0 0 var(--space-2);
       color: var(--text-muted);
     }

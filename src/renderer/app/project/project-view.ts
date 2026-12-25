@@ -20,6 +20,7 @@ import { MeetingNav } from '../meetings/meeting-nav';
 import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import { BackupDialog } from './backup-dialog';
+import { RedactionDialog } from './redaction-dialog';
 import { StageChat } from './stage-chat';
 
 const SHARE_KEY = 'lintel.conversa';
@@ -43,7 +44,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, BackupDialog, NgTemplateOutlet],
+  imports: [StageChat, ArtifactPanel, BackupDialog, RedactionDialog, NgTemplateOutlet],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -113,6 +114,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
               <div class="menu" role="menu">
                 <button role="menuitem" (click)="startRename()">Renomear</button>
                 <button role="menuitem" data-testid="open-backup" (click)="openBackup()">Fazer cópia…</button>
+                <button role="menuitem" data-testid="open-redaction" (click)="openRedaction()">Ocultar dados pessoais…</button>
                 <button role="menuitem" (click)="archive()">Arquivar</button>
               </div>
             }
@@ -206,6 +208,9 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       </section>
       @if (backingUp()) {
         <app-backup-dialog [project]="p" (closed)="backingUp.set(false)" />
+      }
+      @if (redacting()) {
+        <app-redaction-dialog [project]="p" (closed)="redacting.set(false)" />
       }
     }
   `,
@@ -448,6 +453,7 @@ export class ProjectView {
   protected readonly renaming = signal(false);
   protected readonly menuOpen = signal(false);
   protected readonly backingUp = signal(false);
+  protected readonly redacting = signal(false);
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
@@ -625,6 +631,11 @@ export class ProjectView {
   protected openBackup(): void {
     this.menuOpen.set(false);
     this.backingUp.set(true);
+  }
+
+  protected openRedaction(): void {
+    this.menuOpen.set(false);
+    this.redacting.set(true);
   }
 
   protected async archive(): Promise<void> {

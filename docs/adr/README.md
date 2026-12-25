@@ -36,6 +36,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0030](0030-material-do-projeto-e-dado.md) | O material do projeto é dado, e o agente não lê nem manda nada para fora (complementa a 0005 e a 0020) | aceita |
 | [0031](0031-copia-e-restauracao.md) | Cópia do projeto em pasta comum e vozes em arquivo cifrado (complementa a 0018) | aceita |
 | [0032](0032-prazo-de-guarda-do-audio.md) | O áudio tem prazo por projeto, e o app só apaga com confirmação (complementa a 0018) | aceita |
+| [0033](0033-ocultar-dados-pessoais.md) | O agente trabalha numa cópia com os dados pessoais trocados por marcadores (complementa a 0005, a 0017 e a 0020) | aceita |
 
 ## Modelo
 

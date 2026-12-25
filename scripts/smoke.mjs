@@ -10,6 +10,7 @@
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
 // `npm run smoke -- prazo` escolhe o prazo do áudio, apaga o vencido pela tela e abre a transcrição que ficou.
+// `npm run smoke -- dados` liga e desliga a ocultação de dados pessoais; com LINTEL_SMOKE_PROVIDER=claude, também pergunta ao agente.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
 import { spawn } from 'node:child_process';

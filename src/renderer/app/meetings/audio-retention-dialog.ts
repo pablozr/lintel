@@ -82,7 +82,7 @@ const OPTIONS = [30, 90, 180, 365];
     .campo .input {
       width: auto;
     }
-    p {
+    p:not(.erro) {
       margin: 0 0 var(--space-2);
       color: var(--text-muted);
     }
