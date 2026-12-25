@@ -10,6 +10,9 @@ export type View = { kind: 'inicio' } | { kind: 'configuracoes' } | { kind: 'pro
 export class Workspace {
   private readonly api = inject(LINTEL_API);
 
+  /** Sobe a cada pedido de troca de tela. */
+  private navigation = 0;
+
   readonly projects = signal<ProjectSummary[]>([]);
   readonly view = signal<View>({ kind: 'inicio' });
   readonly error = signal<string | null>(null);
@@ -27,11 +30,13 @@ export class Workspace {
     await this.run(async () => this.projects.set(await this.api.projects.list()));
   }
 
+  /** Vale o último clique: uma resposta que chega atrasada não tira a pessoa de onde ela já foi. */
   async open(id: string, stage?: StageId): Promise<void> {
+    const seq = ++this.navigation;
     await this.run(async () => {
       const project = await this.api.projects.open(id);
       this.replace(project);
-      this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
+      if (seq === this.navigation) this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
     });
   }
 
@@ -79,6 +84,7 @@ export class Workspace {
   }
 
   show(view: View): void {
+    this.navigation++;
     this.error.set(null);
     this.view.set(view);
   }

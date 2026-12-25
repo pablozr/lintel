@@ -29,8 +29,9 @@ mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: projects, knownRoots: [] }));
 
 const [only, provider = only === 'dados' ? '' : 'claude'] = process.argv.slice(2);
+// O padrão passa dos 60 s que a página espera por um elemento: assim o erro diz qual faltou.
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
-const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 60_000;
+const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 90_000;
 
 function run(step) {
   return new Promise((resolve) => {
