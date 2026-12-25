@@ -6,6 +6,7 @@ export { zip } from './adapters/zip';
 export { registerArtifactsIpc } from './artifacts.ipc';
 export type { ArtifactFiles, ArtifactsDeps, PdfTarget, StageSource } from './ports';
 export { loadArchitecture } from './usecases/load-architecture';
+export { loadCoverage } from './usecases/load-coverage';
 export { loadRoadmap } from './usecases/load-roadmap';
 export { refreshRequirements, type RequirementsRefresh } from './usecases/refresh-requirements';
 export { refreshStage } from './usecases/refresh-stage';

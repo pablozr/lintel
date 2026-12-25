@@ -35,6 +35,8 @@ export interface FixLoop {
 }
 
 export const FIX_LOOPS: Partial<Record<StageId, readonly FixLoop[]>> = {
+  // Ao lado da volta de revisão do autor: esta skill só aponta falas, e o revisor não a lê.
+  requisitos: [{ author: 'cobertura', rounds: 1, sources: ['requisitos/cobertura.yaml'] }],
   arquitetura: [
     {
       author: 'arquiteto',
@@ -55,7 +57,7 @@ export function fixLoop(stage: StageId, skill: string): FixLoop | undefined {
 /** Os arquivos que, mudando numa execução da skill, fazem a volta da etapa seguir. */
 export function stageSources(stage: StageId, skill: string): readonly string[] {
   const review = REVIEW_LOOPS[stage];
-  return review ? [review.artifact] : (fixLoop(stage, skill)?.sources ?? []);
+  return fixLoop(stage, skill)?.sources ?? (review ? [review.artifact] : []);
 }
 
 export function checkFixRequest(problems: readonly string[]): string {

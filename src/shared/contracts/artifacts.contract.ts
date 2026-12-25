@@ -9,6 +9,8 @@ export const artifactsChannels = {
   roadmap: 'artifacts:roadmap',
   exportPackage: 'artifacts:export-package',
   glossaryTerms: 'artifacts:glossary-terms',
+  coverage: 'artifacts:coverage',
+  decideCoverage: 'artifacts:decide-coverage',
 } as const;
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
@@ -129,6 +131,32 @@ export interface RoadmapView {
   warnings: string[];
 }
 
+/** O que a pessoa decide sobre uma fala sem requisito: virar um, ou ficar de fora. */
+export type CoverageDecision = 'criar' | 'nao';
+
+/** Uma fala com um pedido que nenhum requisito nem pergunta em aberto atende. */
+export interface CoverageGap {
+  meeting: string;
+  /** O começo da fala, como `12:04`. */
+  time: string;
+  speaker: string;
+  quote: string;
+  /** O que falta, em uma frase do agente. */
+  request: string;
+}
+
+/** O caminho de volta, da fala ao requisito (ADR-0036). */
+export interface CoverageView {
+  /** Há requisitos e transcrição para comparar. */
+  ready: boolean;
+  /** O agente já procurou alguma vez. */
+  searched: boolean;
+  /** `asked`: a pessoa pediu o requisito, e ele ainda não apareceu. */
+  gaps: (CoverageGap & { asked: boolean })[];
+  dismissed: CoverageGap[];
+  problems: string[];
+}
+
 export interface ArtifactsApi {
   /**
    * Exporta um documento da etapa (caminho relativo à pasta dela) como PDF formal, no arquivo que
@@ -153,4 +181,8 @@ export interface ArtifactsApi {
   exportPackage(projectId: string, png: Uint8Array): Promise<string | null>;
   /** Os termos do glossário dos requisitos; vazio se ainda não há requisitos. */
   glossaryTerms(projectId: string): Promise<string[]>;
+  /** As falas com um pedido que nenhum requisito atende, e o que já foi decidido sobre elas. */
+  coverage(projectId: string): Promise<CoverageView>;
+  /** Grava a decisão sobre estas falas, com um commit; `null` desfaz. Devolve a lista nova. */
+  decideCoverage(projectId: string, speeches: { meeting: string; time: string }[], decision: CoverageDecision | null): Promise<CoverageView>;
 }

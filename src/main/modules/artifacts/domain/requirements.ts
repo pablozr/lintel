@@ -158,7 +158,7 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
   return problems;
 }
 
-function originProblem(origin: Origin, meetings: MeetingSegments): string | null {
+export function originProblem(origin: Origin, meetings: MeetingSegments): string | null {
   const segments = meetings.get(origin.meeting);
   if (!segments) return `Origem na reunião "${origin.meeting}", que não existe ou não tem transcrição.`;
   const segment = segments.find((s) => s.clock === origin.time);
@@ -230,7 +230,7 @@ export function countReviewFindings(review: string): number {
   return count;
 }
 
-function origin(value: unknown): Origin | null {
+export function origin(value: unknown): Origin | null {
   if (!value || typeof value !== 'object') return null;
   const meeting = text(field(value, 'reuniao'));
   const time = clock(field(value, 't'));

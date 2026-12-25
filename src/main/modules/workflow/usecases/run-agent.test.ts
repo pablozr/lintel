@@ -342,6 +342,19 @@ describe('volta de revisão dos requisitos', () => {
     expect(queued).toHaveLength(1);
     expect(notices()).toEqual([]);
   });
+
+  it('a skill cobertura volta uma vez com o erro da checagem, sem chamar o revisor', async () => {
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'Procure', provider: 'claude', skill: 'cobertura' });
+    const run = async (problems: string[]) => {
+      scripts.claude = () => [write('requisitos/cobertura.yaml', `${queued.length}\n`), done];
+      checks = { written: [], problems, reviewFindings: null, next: null };
+      await runAgent(deps, queued.at(-1)!, context().ctx);
+    };
+    await run(['fala que não existe']);
+    expect(queued.map((id) => deps.chat.getRun(id)!.skill)).toEqual(['cobertura', 'cobertura']);
+    await run(['fala que não existe']);
+    expect(queued).toHaveLength(2);
+  });
 });
 
 describe('correção automática da arquitetura', () => {

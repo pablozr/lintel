@@ -91,6 +91,8 @@ const api: LintelApi = {
     roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
     exportPackage: (projectId, png) => ipcRenderer.invoke(artifactsChannels.exportPackage, projectId, png),
     glossaryTerms: (projectId) => ipcRenderer.invoke(artifactsChannels.glossaryTerms, projectId),
+    coverage: (projectId) => ipcRenderer.invoke(artifactsChannels.coverage, projectId),
+    decideCoverage: (projectId, speeches, decision) => ipcRenderer.invoke(artifactsChannels.decideCoverage, projectId, speeches, decision),
   },
 };
 

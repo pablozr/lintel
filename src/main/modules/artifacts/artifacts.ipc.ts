@@ -1,11 +1,13 @@
-import { artifactsChannels, STAGES, type ConstitutionRule, type DiagramFormat, type StageId } from '../../../shared/contracts';
+import { artifactsChannels, STAGES, type ConstitutionRule, type CoverageDecision, type DiagramFormat, type StageId } from '../../../shared/contracts';
 import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { ArtifactsDeps } from './ports';
+import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportPdf } from './usecases/export-pdf';
 import { exportPackage } from './usecases/export-package';
 import { listGlossaryTerms } from './usecases/list-glossary-terms';
 import { loadArchitecture } from './usecases/load-architecture';
+import { loadCoverage } from './usecases/load-coverage';
 import { loadRoadmap } from './usecases/load-roadmap';
 import { saveConstitution } from './usecases/save-constitution';
 
@@ -27,6 +29,23 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
     return exportPackage(deps, expectString(id, 'id'), png);
   });
   ipc.handle(artifactsChannels.glossaryTerms, (_e, id) => listGlossaryTerms(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.coverage, async (_e, id) => loadCoverage(deps, (await deps.stages.stage(expectString(id, 'id'), 'requisitos')).dir));
+  ipc.handle(artifactsChannels.decideCoverage, (_e, id, speeches, decision) =>
+    decideCoverage(deps, expectString(id, 'id'), toSpeeches(speeches), toDecision(decision)),
+  );
+}
+
+function toSpeeches(value: unknown): { meeting: string; time: string }[] {
+  if (!Array.isArray(value)) throw new TypeError('Falas inválidas.');
+  return value.map((speech: { meeting?: unknown; time?: unknown } | null) => ({
+    meeting: expectString(speech?.meeting, 'reunião'),
+    time: expectString(speech?.time, 'tempo'),
+  }));
+}
+
+function toDecision(value: unknown): CoverageDecision | null {
+  if (value !== null && value !== 'criar' && value !== 'nao') throw new TypeError(`Decisão desconhecida: ${String(value)}`);
+  return value;
 }
 
 function toRules(value: unknown): ConstitutionRule[] {
