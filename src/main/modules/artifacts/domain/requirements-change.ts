@@ -11,7 +11,13 @@ export interface RequirementsChange {
 
 /** Compara as duas versões por ID. A ordem dos itens no arquivo não conta. */
 export function compareRequirements(before: Requirements, after: Requirements, meetings: MeetingSegments): RequirementsChange {
-  const items: RequirementChange[] = [];
+  return prepareChange(before, after).withQuotes(meetings);
+}
+
+/** Só os itens que mudaram precisam das falas do antes, do depois e da retirada. */
+export function prepareChange(before: Requirements, after: Requirements) {
+  const names = new Set<string>();
+  const items: Array<(meetings: MeetingSegments) => RequirementChange> = [];
   for (const { field } of SECTIONS) {
     const old = new Map(before[field].map((i) => [i.id, i]));
     const current = new Map(after[field].map((i) => [i.id, i]));
@@ -23,21 +29,25 @@ export function compareRequirements(before: Requirements, after: Requirements, m
       const origin = b ? b.origin : (removed?.origin ?? null);
       // A fala que já estava na versão aprovada não explica o que mudou depois dela.
       const fresh = origin && !(a && same(a.origin, origin)) ? origin : null;
-      items.push({
+      for (const source of [a?.origin, b?.origin, fresh]) if (source) names.add(source.meeting);
+      items.push((meetings) => ({
         id,
         before: a ? snapshot(a, meetings) : null,
         after: b ? snapshot(b, meetings) : null,
         reason: removed?.reason ?? '',
         speech: fresh && quote(fresh, meetings),
-      });
+      }));
     }
   }
   return {
-    items,
-    others: [
-      ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
-      ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, q.question]), after.questions.map((q) => [q.id, q.question])),
-    ],
+    names,
+    withQuotes: (meetings: MeetingSegments): RequirementsChange => ({
+      items: items.map((item) => item(meetings)),
+      others: [
+        ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
+        ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, q.question]), after.questions.map((q) => [q.id, q.question])),
+      ],
+    }),
   };
 }
 

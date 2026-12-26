@@ -94,6 +94,20 @@ const full = (adrs: object = ADRS, roadmap: object = ROADMAP) => project({ 'adr/
 const problemsOf = async (adrs: object, roadmap: object = ROADMAP) => (await loadRoadmap(full(adrs, roadmap).deps, 'C:/p')).problems;
 
 describe('loadRoadmap', () => {
+  it('lê só a origem que a ADR alcança, mesmo substituída e com ID de requisito repetido', async () => {
+    const { deps, disk } = full({ ...ADRS, adrs: [adr('0001', ['D-01'], { estado: 'substituida' })] });
+    const item = (id: string, reuniao: string) => ({ id, origem: { reuniao, t: '00:00' } });
+    disk.set('requisitos/requisitos.yaml', stringify({
+      funcionais: [item('RF-01', 'primeira'), item('RF-02', 'outra'), item('RF-01', 'ultima')],
+    }));
+    deps.files.meetingSegments = async (_, names) => {
+      expect(names).toEqual(new Set(['ultima']));
+      return new Map([['ultima', [{ clock: '00:00', speaker: 'Ana', text: 'Fala.' }]]]);
+    };
+    const view = await loadRoadmap(deps, 'C:/p');
+    expect(view.adrs[0]?.origins[0]?.speech?.quote).toBe('Fala.');
+  });
+
   it('sem nada escrito, só sugere o modo pelo tamanho', async () => {
     const view = await loadRoadmap(project({}).deps, 'C:/p');
     expect(view).toMatchObject({ mode: null, suggestion: { mode: 'rapido', requirements: 2, decisions: 2 }, problems: [], warnings: [] });
