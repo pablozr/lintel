@@ -6,6 +6,7 @@ export type NewMessage = Omit<ChatMessage, 'id' | 'createdAt'>;
 /** Mensagens, sessões e execuções de cada thread, no SQLite. */
 export interface ChatStore {
   messages(projectId: string, stage: StageId): ChatMessage[];
+  previousUserRunId(projectId: string, stage: StageId, currentRunId: string): string | null;
   addMessage(projectId: string, stage: StageId, message: NewMessage): ChatMessage;
 
   latestSession(projectId: string, stage: StageId): SessionRecord | null;
