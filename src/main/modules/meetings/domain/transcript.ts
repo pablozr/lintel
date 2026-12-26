@@ -178,7 +178,7 @@ export function parseWhisperJson(json: unknown, offsetMs: number): Word[] {
  */
 export function snapWords(words: readonly Word[], speech: readonly Span[]): Word[] {
   if (speech.length === 0) return [...words];
-  // Procura o primeiro fim que ainda alcan?a a palavra, inclusive na folga de
+  // Procura o primeiro fim que ainda alcança a palavra, inclusive na folga de
   // duas falas vizinhas. Checkpoints antigos podem trazer fins fora de ordem.
   const ordered = speech.every((span, i) => {
     const previous = speech[i - 1];
