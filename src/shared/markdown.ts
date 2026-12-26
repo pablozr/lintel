@@ -45,18 +45,19 @@ export function createMarkdownStream(): (source: string) => Block[] {
     const blocks = complete.slice();
     let offset = 0;
     let nextLine = 0;
-    let count = complete.length;
+    let completeBlockCount = complete.length;
     parseBlocks(tail, blocks, (lines, blank) => {
       // O índice no texto original precisa contar os dois caracteres de CRLF.
       while (nextLine <= blank) {
-        offset += lines[nextLine++]!.length;
+        offset += lines[nextLine]!.length;
+        nextLine++;
         offset += tail.startsWith('\r\n', offset) ? 2 : 1;
       }
-      count = blocks.length;
+      completeBlockCount = blocks.length;
     });
     if (offset) {
       prefix = source.slice(0, prefix.length + offset);
-      complete = blocks.slice(0, count);
+      complete = blocks.slice(0, completeBlockCount);
     }
     return blocks;
   };
