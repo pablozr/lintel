@@ -24,7 +24,8 @@ export interface ParakeetJob {
 }
 
 /** `decodeMs`: o tempo do modelo, sem a carga, para o benchmark. */
-export type ParakeetMessage = { done: { words: Word[]; decodeMs: number } } | { error: string };
+export type ParakeetResult = { words: Word[]; decodeMs: number };
+export type ParakeetMessage = { done: ParakeetResult } | { error: string };
 
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
@@ -48,10 +49,11 @@ async function load(job: ParakeetJob) {
 // O main fixa modelos, threads e vocabulário ao abrir a sessão. Cada pedaço ainda tem seu stream.
 let loaded: Awaited<ReturnType<typeof load>> | undefined;
 
-async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: number }> {
+async function transcribe(job: ParakeetJob): Promise<ParakeetResult> {
   const { window } = job;
   const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
-  const { recognizer, preferred } = (loaded ??= await load(job));
+  loaded ??= await load(job);
+  const { recognizer, preferred } = loaded;
   const started = performance.now();
   const words: Word[] = [];
   for (const chunk of planChunks(window, job.speech, (from, to) => quietestMs(pcm, window.startMs, from, to))) {
