@@ -517,20 +517,23 @@ export class MeetingsPanel {
   }
 
   /** Uma carga manual espera a anterior. Só a última arma o próximo temporizador. */
-  private refresh(projectId: string, progress = false, transcribeId?: string): Promise<void> {
+  private refresh(projectId: string, options: { progressOnly?: boolean; transcribeId?: string } = {}): Promise<void> {
     clearTimeout(this.poll);
     const visit = this.visit;
     const current = (): boolean => this.visit === visit && this.projectId() === projectId;
     const request = visit.pending.then(async () => {
       if (!current()) return;
       // Mesmo em jobs longos, conferir os prazos e as outras reuniões a cada minuto.
-      const updated = progress && Date.now() < visit.nextFull && await this.updateProgress(projectId, current);
+      const progressOnly = options.progressOnly && Date.now() < visit.nextFull;
+      const updated = progressOnly && await this.updateProgress(projectId, current);
       if (!updated && current()) {
-        await this.load(projectId, current, transcribeId);
+        await this.load(projectId, current, options.transcribeId);
         visit.nextFull = Date.now() + 60_000;
       }
-      if (current() && visit.pending === request && this.meetings().some((m) => BUSY.includes(m.transcript?.state))) {
-        this.poll = setTimeout(() => void this.refresh(projectId, true), POLL_MS);
+      if (!current() || visit.pending !== request) return;
+      const hasBusyMeeting = this.meetings().some((m) => BUSY.includes(m.transcript?.state));
+      if (hasBusyMeeting) {
+        this.poll = setTimeout(() => void this.refresh(projectId, { progressOnly: true }), POLL_MS);
       }
     });
     visit.pending = request;
@@ -666,7 +669,7 @@ export class MeetingsPanel {
 
   protected async transcribe(meeting: MeetingSummary): Promise<void> {
     this.error.set(null);
-    await this.refresh(this.projectId(), false, meeting.id);
+    await this.refresh(this.projectId(), { transcribeId: meeting.id });
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {
