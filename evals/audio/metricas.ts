@@ -52,8 +52,12 @@ export function distancia(ref: readonly string[], hip: readonly string[]): numbe
 export function melhorAtribuicao(clusters: readonly string[], pessoas: readonly string[], pontos: (cluster: string, pessoa: string) => number) {
   let melhor = { total: -1, mapa: {} as Record<string, string> };
   const nomes = [...new Set(pessoas)];
+  // Cada bit indica se a pessoa já recebeu um cluster nesta atribui??o.
+  const candidatos = nomes.map((pessoa, j) => ({ pessoa, bit: 1n << BigInt(j) }));
   const opcoes = clusters.map((cluster) =>
-    nomes.map((pessoa, j) => ({ pessoa, bit: 1n << BigInt(j), ganho: pontos(cluster, pessoa) })).filter((x) => x.ganho > 0),
+    candidatos
+      .map(({ pessoa, bit }) => ({ pessoa, bit, ganho: pontos(cluster, pessoa) }))
+      .filter(({ ganho }) => ganho > 0),
   );
   const visitados = clusters.map(() => new Map<bigint, number>());
   const mapa: Record<string, string> = {};
