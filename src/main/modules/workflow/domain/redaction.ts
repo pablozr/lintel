@@ -43,7 +43,9 @@ const SEP = '[ .\\-\\u00a0]';
 const BEFORE = '(?<![\\p{L}\\p{N}]|\\d[-.,:])';
 const AFTER = '(?![\\p{L}\\p{N}]|[-.,:]\\d)';
 
-const EMAIL = /[\p{L}\p{N}._%+-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu;
+// Sem domínio válido, consuma o candidato inteiro. Testar cada sufixo de um
+// identificador longo repetiria a mesma busca pelo domínio.
+const EMAIL_CANDIDATE = /[\p{L}\p{N}._%+-]+(@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,})?/gu;
 /** Como a transcrição escreve um e-mail ditado: "ana ponto souza arroba empresa ponto com ponto br". */
 const SPOKEN_EMAIL =
   /(?<![\p{L}\p{N}])(?:[\p{L}\p{N}_-]+(?:\s+ponto\s+|\.))*[\p{L}\p{N}_-]+\s+arroba\s+[\p{L}\p{N}-]+(?:(?:\s+ponto\s+|\s?\.\s?)[\p{L}\p{N}-]+)+/giu;
@@ -132,8 +134,15 @@ export class Redactor {
       const end = start + value.length;
       if (!spans.some((s) => start < s.end && end > s.start)) spans.push({ start, end, kind, entity });
     };
-    for (const pattern of [EMAIL, SPOKEN_EMAIL])
-      for (const { 0: value, index } of text.matchAll(pattern)) add(index, value, 'EMAIL_OCULTO', emailKey(value));
+    // Cada forma de e-mail tem seu próprio separador obrigatório.
+    if (text.includes('@')) {
+      for (const { 0: value, 1: domain, index } of text.matchAll(EMAIL_CANDIDATE)) {
+        if (domain) add(index, value, 'EMAIL_OCULTO', emailKey(value));
+      }
+    }
+    if (/arroba/iu.test(text)) {
+      for (const { 0: value, index } of text.matchAll(SPOKEN_EMAIL)) add(index, value, 'EMAIL_OCULTO', emailKey(value));
+    }
     for (const { 0: value, index } of text.matchAll(CPF)) {
       const digits = onlyDigits(value);
       // Onze dígitos seguidos podem ser um celular com DDD: o dígito verificador desempata.

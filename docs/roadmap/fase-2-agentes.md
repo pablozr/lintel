@@ -11,6 +11,7 @@ Rodar uma skill na pasta do projeto com Claude Code, Codex ou OpenCode, à escol
 
 ## Entra
 Tasks. Marque `[x]` ao terminar cada uma.
+- [x] Evitar buscas repetidas de e-mail em identificadores longos ao ocultar dados (ADR-0033). Com 4.096 caracteres sem separador, a mediana passou de 46,53 para 0,095 ms.
 - [x] Evitar reler o sufixo pendente ao restaurar marcadores no stream (ADR-0033). Com 4.096 caracteres sem separador em blocos de oito, a mediana passou de 57,74 para 0,204 ms.
 - [x] Um `AgentPort` com `run(skill, pasta, mensagens, sinal de cancelamento)`, que devolve um stream de `AgentEvent` (`texto`, `ferramenta`, `arquivo-alterado`, `fim`, `erro`) e mais `retomar(sessao)` e `checarLogin()`.
 - [x] Adapters: `claude` (`@anthropic-ai/claude-agent-sdk`), `codex` (`@openai/codex-sdk`) e `opencode` (`opencode serve` com `@opencode/client`, ADR-0025).

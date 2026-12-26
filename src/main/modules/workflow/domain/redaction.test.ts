@@ -32,6 +32,15 @@ describe('mask', () => {
     expect(new Redactor(['Ana Souza']).mask(text)).toBe(text);
   });
 
+  it('preserva o identificador longo e encontra e-mails depois de candidatos inválidos', () => {
+    const redactor = new Redactor([]);
+    const prefix = 'x'.repeat(16_384);
+    const text = prefix + ' @incompleto inválido@área+teste@empresa.com e Bia ARROBA equipe ponto com';
+    const masked = redactor.mask(text);
+    expect(masked).toBe(prefix + ' @incompleto inválido@EMAIL_OCULTO_1 e EMAIL_OCULTO_2');
+    expect(redactor.unmask(masked)).toBe(text);
+  });
+
   it('o mesmo dado escrito de dois jeitos tem o mesmo número', () => {
     const redactor = new Redactor([]);
     expect(redactor.mask('52998224725 e 529.982.247-25')).toBe('CPF_OCULTO_1 e CPF_OCULTO_1B');
