@@ -90,8 +90,9 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
       const runs: RunResult[] = [];
       for (let n = 1; n <= options.vezes; n++) {
         if (options.signal.aborted) break;
-        if (exhausted.has(authorKey) || exhausted.has(judgeKey)) {
-          const provider = exhausted.has(authorKey) ? agent : run.judgeId;
+        const authorExhausted = exhausted.has(authorKey);
+        if (authorExhausted || exhausted.has(judgeKey)) {
+          const provider = authorExhausted ? agent : run.judgeId;
           const erro = `Execução pulada por falta de créditos de ${provider} nesta rodada.`;
           notas.push(erro);
           runs.push({ n, score: null, judged: [], erro, segundos: 0 });
