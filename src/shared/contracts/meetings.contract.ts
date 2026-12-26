@@ -1,5 +1,6 @@
 export const meetingsChannels = {
   list: 'meetings:list',
+  summary: 'meetings:summary',
   start: 'meetings:start',
   chunk: 'meetings:chunk',
   stop: 'meetings:stop',
@@ -260,6 +261,7 @@ export interface RecordingPrefs {
 
 export interface MeetingsApi {
   list(projectId: string): Promise<MeetingSummary[]>;
+  summary(projectId: string, meetingId: string): Promise<MeetingSummary>;
   start(input: StartRecordingInput): Promise<MeetingSummary>;
   chunk(chunk: AudioChunk): Promise<AudioChunkAck>;
   stop(input: StopRecordingInput): Promise<MeetingSummary>;

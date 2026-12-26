@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import type { MeetingSummary } from '../../../../shared/contracts';
-import { MEETINGS_FOLDER, toSummary } from '../domain/meeting';
-import { transcriptFiles, transcriptStatus } from '../domain/transcript';
+import { MEETINGS_FOLDER } from '../domain/meeting';
 import type { MeetingsDeps } from '../ports';
+import { meetingSummary } from './read-meeting';
 
 /** As reuniões do projeto, da mais recente para a mais antiga. */
 export async function listMeetings(deps: MeetingsDeps, projectId: string): Promise<MeetingSummary[]> {
@@ -13,11 +13,7 @@ export async function listMeetings(deps: MeetingsDeps, projectId: string): Promi
     const dir = join(meetingsDir, folder);
     const meta = await deps.files.readMeta(dir);
     if (!meta) continue;
-    const transcript = transcriptStatus(
-      deps.transcripts.latest(projectDir, meta.id),
-      await deps.files.exists(join(dir, transcriptFiles.json)),
-    );
-    meetings.push(toSummary(meta, await deps.files.audioTracks(dir), transcript));
+    meetings.push(await meetingSummary(deps, projectDir, dir, meta));
   }
   return meetings.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
