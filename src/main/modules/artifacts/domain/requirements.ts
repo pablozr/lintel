@@ -63,10 +63,10 @@ export interface QuotedSegment {
 /** As falas de cada reunião do projeto que tem transcrição. */
 export type MeetingSegments = ReadonlyMap<string, readonly QuotedSegment[]>;
 
-type QuoteLookup = (origin: Origin) => QuotedSegment | undefined;
+export type QuoteLookup = (origin: Origin) => QuotedSegment | undefined;
 
 /** Índice local à checagem ou geração. Poucas citações não pagam o custo de montar um mapa. */
-function quoteLookup(meetings: MeetingSegments): QuoteLookup {
+export function quoteLookup(meetings: MeetingSegments): QuoteLookup {
   const indexes = new Map<string, { requests: number; byTime?: Map<string, QuotedSegment> }>();
   return ({ meeting, time }: Origin): QuotedSegment | undefined => {
     const segments = meetings.get(meeting);
