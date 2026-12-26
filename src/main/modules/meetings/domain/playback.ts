@@ -128,7 +128,8 @@ export function addPeaks(peaks: Float32Array, block: Int16Array, from: number, t
   let i = 0;
   while (i < block.length) {
     const bar = Math.min(peaks.length - 1, Math.floor(((from + i) * peaks.length) / total));
-    const end = bar === peaks.length - 1 ? block.length : Math.min(block.length, Math.ceil(((bar + 1) * total) / peaks.length) - from);
+    const nextBarStart = Math.ceil(((bar + 1) * total) / peaks.length);
+    const end = bar === peaks.length - 1 ? block.length : Math.min(block.length, nextBarStart - from);
     let max = 0;
     for (; i < end; i++) max = Math.max(max, Math.abs(block[i]!));
     peaks[bar] = Math.max(peaks[bar]!, max / 32768);
