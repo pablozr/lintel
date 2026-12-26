@@ -17,10 +17,13 @@ export async function probeEcho(files: Pick<MeetingsDeps['files'], 'readSamples'
     const offset = first * ((SAMPLE_RATE * FRAME_MS) / 1000);
     const start = from + offset;
     const size = Math.min(LEAK_PROBE_SAMPLES, LEAK_SEARCH_SAMPLES - start);
-    const reference = offset + size <= pcm.length || pcm.length < count
+    const reachedEnd = pcm.length < count;
+    const fitsInBlock = offset + size <= pcm.length;
+    const reference = fitsInBlock || reachedEnd
       ? pcm.subarray(offset, offset + size)
       : await files.readSamples(system, size, start);
-    return detectLeak(await files.readSamples(mic, size, start), reference);
+    const microphone = await files.readSamples(mic, size, start);
+    return detectLeak(microphone, reference);
   }
   return null;
 }
