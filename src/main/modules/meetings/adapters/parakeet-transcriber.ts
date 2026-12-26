@@ -58,6 +58,10 @@ export class ParakeetTranscriber implements Transcriber {
     return this.whisper.prepareWith(Object.values(PARAKEET), onProgress, signal);
   }
 
+  prepareVad(signal: AbortSignal): Promise<void> {
+    return this.whisper.prepareWith([], () => {}, signal);
+  }
+
   speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {
     return this.whisper.speech(wavPath, signal);
   }
