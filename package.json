@@ -24,6 +24,7 @@
     "bench:audio": "node scripts/bench-audio.mjs",
     "bench:whisper": "node scripts/bench-whisper.mjs",
     "bench:pipeline": "node scripts/bench-pipeline.mjs",
+    "bench:etapas": "esbuild scripts/bench-etapas.ts --bundle --platform=node --tsconfig=tsconfig.app.json --target=node22 --packages=external --outfile=dist/bench-etapas.cjs && node dist/bench-etapas.cjs",
     "calibrar:vozes": "node scripts/calibrar-vozes.mjs",
     "eval": "node scripts/eval.mjs",
     "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.test.json --noEmit",

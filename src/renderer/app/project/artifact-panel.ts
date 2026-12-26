@@ -79,7 +79,12 @@ const SOURCES = 2;
             }
           </p>
           <div class="aprovacao" data-testid="approval" [class.feita]="approval() && status() !== 'desatualizada'" [class.velha]="status() === 'desatualizada'">
-            @if (approving()) {
+            @if (ws.verification() === 'checking') {
+              <span>Conferindo aprovações…</span>
+            } @else if (ws.verification()) {
+              <span>{{ ws.verification() === 'slow' ? 'A conferência está demorando.' : 'Não foi possível conferir as aprovações.' }}</span>
+              <button class="btn" (click)="ws.refresh(projectId())">Tentar de novo</button>
+            } @else if (approving()) {
               <input
                 class="input"
                 data-testid="approver-input"
@@ -442,7 +447,7 @@ const SOURCES = 2;
 })
 export class ArtifactPanel {
   private readonly api = inject(LINTEL_API);
-  private readonly ws = inject(Workspace);
+  protected readonly ws = inject(Workspace);
   private readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
@@ -492,6 +497,7 @@ export class ArtifactPanel {
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
   protected readonly status = computed(() => this.stages().find((s) => s.id === this.shown())?.status);
   protected readonly approval = computed(() => {
+    if (this.ws.verification()) return null;
     const status = this.status();
     return status === 'aprovada' || status === 'desatualizada' ? (this.versions()[0]?.approval ?? null) : null;
   });

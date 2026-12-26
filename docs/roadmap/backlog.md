@@ -304,5 +304,5 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 Achados durante o desenvolvimento e ainda não consertados. O critério de pronto de cada um é não acontecer mais.
 
-- Trocar de etapa levou de 300 a 540 ms com a máquina carregada, porque o projeto é relido inteiro.
+- [x] Trocar de etapa no projeto aberto sem esperar a releitura da pasta e do git (levava de 300 a 540 ms sob carga). Em 2026-12-26, `npm run bench:etapas` selecionou a etapa em menos de 1 ms na mediana de 9 trocas com 4 aprovações e 10 mil projetos. Mede o sinal da tela, sem renderização. `npm run bench:etapas -- --sem-resposta` conferiu 100 trocas com uma chamada pendente. `npm run smoke -- aprovar` confirmou a aprovação e a desatualização após mudar a ata.
 - `model-picker.ts` e `transcript-view.ts` passam do orçamento de CSS do build (só aviso).
