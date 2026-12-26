@@ -1,5 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { documentTitle, parseInline, parseMarkdown } from './markdown';
+import { createMarkdownStream, documentTitle, parseInline, parseMarkdown } from './markdown';
+
+describe('createMarkdownStream', () => {
+  it('preserva os blocos terminados e não altera o resultado anterior', () => {
+    const parse = createMarkdownStream();
+    const source = '# Título\r\n\r\n- um\n  ';
+    const before = parse(source);
+    const after = parse(source + 'continua\n- dois');
+    expect(after[0]).toBe(before[0]);
+    expect(before).toEqual(parseMarkdown(source));
+    expect(after).toEqual(parseMarkdown(source + 'continua\n- dois'));
+  });
+
+  it('equivale ao parse completo em cada corte, inclusive dentro de CRLF e de cercas', () => {
+    const parse = createMarkdownStream();
+    const source = [
+      '## Ata', '', '- [x] **Ana**', '  continua', '- dois', ' ', '1. três', '',
+      '```ts', 'a', '', '- b', '~~~', '', '```', '', '~~~', '', 'x', '~~~', '',
+      '> um', '> dois', '', '<img onerror=alert(1)>', '', 'fim',
+    ].join('\r\n');
+    for (let i = 0; i <= source.length; i++) {
+      const prefix = source.slice(0, i);
+      expect(parse(prefix)).toEqual(parseMarkdown(prefix));
+    }
+    for (const value of [source.slice(0, 25), '## Outra\n\ntexto', '## Outra\n\nnovo', '', source]) {
+      expect(parse(value)).toEqual(parseMarkdown(value));
+    }
+  });
+
+  it('compara prefixos com linhas e tamanhos de entrega pseudoaleatórios', () => {
+    let seed = 42;
+    const pick = (limit: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * limit);
+    };
+    const lines = ['', '  ', '# A', '---', '> b', '1) c', '- [ ] d', '  e', '```js', '```', '~~~', '**f**', '🙂'];
+    const endings = ['\r', '\n', '\r\n'];
+    const parse = createMarkdownStream();
+    for (let run = 0; run < 30; run++) {
+      const source = Array.from({ length: 50 }, () => lines[pick(lines.length)]! + endings[pick(3)]!).join('');
+      let end = 0;
+      while (end < source.length) {
+        end += 1 + pick(24);
+        const prefix = source.slice(0, end);
+        expect(parse(prefix)).toEqual(parseMarkdown(prefix));
+      }
+    }
+  });
+});
 
 describe('parseMarkdown', () => {
   it('separa títulos, parágrafos, listas, código, citação e régua', () => {

@@ -29,13 +29,47 @@ const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 
 export function parseMarkdown(source: string): Block[] {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n');
+  return parseBlocks(source, []);
+}
+
+/** Uma instância por resposta. Só reutiliza blocos separados por uma linha em branco já terminada. */
+export function createMarkdownStream(): (source: string) => Block[] {
+  let prefix = '';
+  let complete: Block[] = [];
+  return (source) => {
+    if (!source.startsWith(prefix)) {
+      prefix = '';
+      complete = [];
+    }
+    const tail = source.slice(prefix.length);
+    const blocks = complete.slice();
+    let offset = 0;
+    let nextLine = 0;
+    let count = complete.length;
+    parseBlocks(tail, blocks, (lines, blank) => {
+      // O índice no texto original precisa contar os dois caracteres de CRLF.
+      while (nextLine <= blank) {
+        offset += lines[nextLine++]!.length;
+        offset += tail.startsWith('\r\n', offset) ? 2 : 1;
+      }
+      count = blocks.length;
+    });
+    if (offset) {
+      prefix = source.slice(0, prefix.length + offset);
+      complete = blocks.slice(0, count);
+    }
+    return blocks;
+  };
+}
+
+function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[], index: number) => void): Block[] {
+  const lines = source.split(/\r\n?|\n/);
   const at = (index: number): string => lines[index] ?? '';
-  const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = at(i);
     if (!line.trim()) {
+      if (i < lines.length - 1) onBlank?.(lines, i);
       i++;
       continue;
     }
