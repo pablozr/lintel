@@ -18,7 +18,7 @@ import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
 import { blockText, reviewMessage, type ReviewComment } from '../core/review';
 import { documentTitle, parseMarkdown } from '../../../shared/markdown';
-import { documentFile, linkedDocument } from '../../../shared/stage-paths';
+import { documentPathsByFile, linkedDocument } from '../../../shared/stage-paths';
 import { Workspace } from '../core/workspace';
 import { ArchitecturePanel } from '../diagram/architecture-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
@@ -584,10 +584,12 @@ export class ArtifactPanel {
     if (meetingId) this.nav.open(this.projectId(), meetingId, ref.seconds);
   }
 
+  private readonly pathsByFile = computed(() => documentPathsByFile(this.shown(), this.docs()));
+
   /** O documento a que um link do documento aberto leva, se for um desta etapa. */
   protected readonly resolve = (href: string): string | null => {
     const from = this.doc()?.path;
-    return from ? linkedDocument(this.shown(), from, href, this.docs().map((d) => d.path)) : null;
+    return from ? linkedDocument(this.shown(), from, href, this.pathsByFile()) : null;
   };
 
   /** Fase e ADR pelo título do documento: o nome do arquivo perde acento, maiúscula e hífen. */
@@ -603,8 +605,8 @@ export class ArtifactPanel {
 
   /** O mesmo, pelo caminho a partir da raiz do projeto. */
   protected openFile(file: string): void {
-    const doc = this.docs().find((d) => documentFile(this.shown(), d.path) === file);
-    if (doc) this.openDocument(doc.path);
+    const path = this.pathsByFile().get(file);
+    if (path !== undefined) this.openDocument(path);
   }
 
   protected reload(): void {
