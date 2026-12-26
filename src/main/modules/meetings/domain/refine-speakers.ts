@@ -100,7 +100,10 @@ function halves(turns: readonly Voiced[]): { a: Voiced[]; b: Voiced[]; similarit
     if (!nextA.length || !nextB.length) return null;
     const stable = nextA.length === a.length && nextA.every((t, i) => t === a[i]);
     if (stable) break;
-    [a, b, voiceA, voiceB] = [nextA, nextB, voiceOf(nextA), voiceOf(nextB)];
+    a = nextA;
+    b = nextB;
+    voiceA = voiceOf(a);
+    voiceB = voiceOf(b);
   }
   return { a, b, similarity: cosine(voiceA, voiceB) };
 }
