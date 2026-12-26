@@ -45,7 +45,7 @@ export async function cancelEchoFile(input: EchoInput, onProgress: (fraction: nu
     let written = 0;
     // Um bloco a mais no fim empurra para fora o que o atraso do motor segurou.
     for (let start = 0, block = 0; written < micSamples; block++) {
-      // No fim, basta completar o ?ltimo quadro e drenar a lat?ncia do motor.
+      // No fim, basta completar o último quadro e drenar a latência do motor.
       const remaining = micSamples - written + skip;
       const count = Math.min(BLOCK, Math.ceil(remaining / FRAME) * FRAME);
       const near = await readFloats(mic, start, count, micSamples);
