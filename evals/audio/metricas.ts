@@ -55,7 +55,12 @@ export function distancia(ref: readonly string[], hip: readonly string[]): numbe
   for (let i = 1; i <= m; i++) {
     cur[0] = i;
     const word = ref[start + i - 1];
-    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (word === hip[start + j - 1] ? 0 : 1));
+    for (let j = 1; j <= n; j++) {
+      const remover = prev[j]! + 1;
+      const inserir = cur[j - 1]! + 1;
+      const substituir = prev[j - 1]! + (word === hip[start + j - 1] ? 0 : 1);
+      cur[j] = Math.min(remover, inserir, substituir);
+    }
     const tmp = prev;
     prev = cur;
     cur = tmp;
