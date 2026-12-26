@@ -79,13 +79,24 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
   const documents = join(options.reports, name);
   if (!sealed) rmSync(documents, { recursive: true, force: true });
   const cases: CaseResult[] = [];
+  // Só nesta rodada. Um modelo gratuito esgotado não impede outro modelo do mesmo CLI.
+  const exhausted = new Set<string>();
   for (const agent of options.agents)
     for (const [caso, checklist] of checklists) {
       const run: RunOptions = { ...options, agent, judgeId: options.judge ?? defaultJudge(agent) };
+      const authorKey = JSON.stringify([agent, run.model]);
+      const judgeKey = JSON.stringify([run.judgeId, run.judgeModel]);
       const notas: string[] = [];
       const runs: RunResult[] = [];
       for (let n = 1; n <= options.vezes; n++) {
         if (options.signal.aborted) break;
+        if (exhausted.has(authorKey) || exhausted.has(judgeKey)) {
+          const provider = exhausted.has(authorKey) ? agent : run.judgeId;
+          const erro = `Execução pulada por falta de créditos de ${provider} nesta rodada.`;
+          notas.push(erro);
+          runs.push({ n, score: null, judged: [], erro, segundos: 0 });
+          continue;
+        }
         log(`${agent} · ${caso}: execução ${n} de ${options.vezes}…`);
         const started = Date.now();
         try {
@@ -98,7 +109,13 @@ export async function runEval(options: EvalOptions, agents: Record<ProviderId, A
           }
           runs.push({ n, ...result, erro: null, segundos: (Date.now() - started) / 1000 });
         } catch (error) {
-          runs.push({ n, score: null, judged: [], erro: error instanceof Error ? error.message : String(error), segundos: (Date.now() - started) / 1000 });
+          const erro = error instanceof Error ? error.message : String(error);
+          // Erros transitórios (como 429) continuam tendo as outras tentativas.
+          if (/^(?:Juiz|ata|requisitos) \([^)]+\): (?:Free usage limit reached|Your workspace is out of credits)\b/i.test(erro)) {
+            exhausted.add(erro.startsWith('Juiz (') ? judgeKey : authorKey);
+            log(erro);
+          }
+          runs.push({ n, score: null, judged: [], erro, segundos: (Date.now() - started) / 1000 });
         }
       }
       const summary = summarize(runs.flatMap((r) => (r.score ? [r.score] : [])));
