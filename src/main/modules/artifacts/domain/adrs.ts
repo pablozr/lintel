@@ -121,9 +121,13 @@ export function adrPath(adr: Pick<Adr, 'number' | 'title'>): string {
   return `${ADR_FOLDER}/${adr.number}-${fileSlug(adr.title) || 'adr'}.md`;
 }
 
+export function citedRequirements(adr: Adr, architecture: Architecture | null): Set<string> {
+  return new Set(architecture?.decisions.filter((d) => adr.decisions.includes(d.id)).flatMap((d) => d.requirements));
+}
+
 /** De cada ADR à fala: as decisões dela, os requisitos que elas atendem e a origem de cada um (ADR-0016). */
 export function traceAdr(adr: Adr, architecture: Architecture | null, items: ReadonlyMap<string, RequirementItem>, meetings: MeetingSegments): ProjectAdr {
-  const cited = new Set(architecture?.decisions.filter((d) => adr.decisions.includes(d.id)).flatMap((d) => d.requirements));
+  const cited = citedRequirements(adr, architecture);
   const origins = [...cited].flatMap((id): AdrOrigin[] => {
     const item = items.get(id);
     if (!item) return [];

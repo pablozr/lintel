@@ -1,6 +1,6 @@
 import type { RequirementsChangeView, StageApproval, StageVersion } from '../../../../shared/contracts';
 import { readRequirements, REQUIREMENTS_FILES } from '../domain/requirements';
-import { compareRequirements } from '../domain/requirements-change';
+import { prepareChange } from '../domain/requirements-change';
 import type { ArtifactsDeps } from '../ports';
 
 /** O que mudou nos requisitos desde a última versão aprovada (ADR-0037). */
@@ -10,16 +10,17 @@ export async function loadRequirementsChange(deps: Pick<ArtifactsDeps, 'files' |
   const view: RequirementsChangeView = { approved: approved?.approval ?? null, items: [], others: [], problem: null };
   if (!approved) return view;
 
-  const [before, after, meetings] = await Promise.all([
+  const [before, after] = await Promise.all([
     deps.commits.read(dir, approved.hash, REQUIREMENTS_FILES.source),
     deps.files.read(dir, REQUIREMENTS_FILES.source),
-    deps.files.meetingSegments(dir),
   ]);
   const old = before === null ? null : readRequirements(before).requirements;
   if (!old) return { ...view, problem: 'A versão aprovada não tem um requisitos.yaml que dê para comparar.' };
   const current = after === null ? null : readRequirements(after);
   if (!current?.requirements) return { ...view, problem: current?.error ?? 'O requisitos.yaml não existe mais.' };
-  return { ...view, ...compareRequirements(old, current.requirements, meetings) };
+  const change = prepareChange(old, current.requirements);
+  const meetings = await deps.files.meetingSegments(dir, change.names);
+  return { ...view, ...change.withQuotes(meetings) };
 }
 
 /** A versão com a aprovação mais nova: é a que a etapa seguinte usa. */

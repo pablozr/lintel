@@ -1,5 +1,5 @@
 import type { Architecture, ConstitutionRule, RoadmapView } from '../../../../shared/contracts';
-import { ADR_FILES, adrIndexMarkdown, adrMarkdown, adrPath, adrPaths, checkAdrs, GENERATED, readAdrs, requirementItems, traceAdr, type AdrSet } from '../domain/adrs';
+import { ADR_FILES, adrIndexMarkdown, adrMarkdown, adrPath, adrPaths, checkAdrs, citedRequirements, GENERATED, readAdrs, requirementItems, traceAdr, type AdrSet } from '../domain/adrs';
 import { ARCHITECTURE_FILES, readArchitecture } from '../domain/architecture';
 import { CONSTITUTION_FILE, readConstitution } from '../domain/constitution';
 import { readRequirements, REQUIREMENTS_FILES, type MeetingSegments, type RequirementItem } from '../domain/requirements';
@@ -54,20 +54,27 @@ export async function loadRoadmap(deps: Pick<ArtifactsDeps, 'files'>, dir: strin
 }
 
 export async function inspectRoadmap({ files }: Pick<ArtifactsDeps, 'files'>, dir: string): Promise<RoadmapInspection> {
-  const [adrsYaml, roadmapYaml, decisoes, requisitos, constituicao, agents, meetings] = await Promise.all([
+  const [adrsYaml, roadmapYaml, decisoes, requisitos, constituicao, agents] = await Promise.all([
     files.read(dir, ADR_FILES.source),
     files.read(dir, ROADMAP_FILES.source),
     files.read(dir, ARCHITECTURE_FILES.decisions),
     files.read(dir, REQUIREMENTS_FILES.source),
     files.read(dir, CONSTITUTION_FILE),
     files.read(dir, ROADMAP_FILES.agents),
-    files.meetingSegments(dir),
   ]);
   const architecture = decisoes === null ? null : readArchitecture(decisoes).architecture;
   const requirements = requisitos === null ? null : readRequirements(requisitos).requirements;
   const items = requirementItems(requirements);
   const adrs = adrsYaml === null ? null : readAdrs(adrsYaml);
   const roadmap = roadmapYaml === null ? null : readRoadmap(roadmapYaml);
+  const names = new Set<string>();
+  for (const adr of adrs?.set?.adrs ?? []) {
+    for (const id of citedRequirements(adr, architecture)) {
+      const origin = items.get(id)?.origin;
+      if (origin) names.add(origin.meeting);
+    }
+  }
+  const meetings = await files.meetingSegments(dir, names);
   const found: RoadmapInspection = {
     adrs: adrs?.set ?? null,
     roadmap: roadmap?.roadmap ?? null,

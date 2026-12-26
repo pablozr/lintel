@@ -55,7 +55,7 @@ function bench(db, turns) {
   db.exec('COMMIT');
   const before = measure(() => {
     const history = chat.messages(projectId, stage).filter((m) => m.runId !== current);
-    const previous = [...history].reverse().find((m) => m.role === 'voce' && m.runId);
+    const previous = [...history].reverse().find((m) => m.runId);
     return previous?.runId ? chat.getRun(previous.runId) : null;
   }, expected);
   const after = measure(() => {
