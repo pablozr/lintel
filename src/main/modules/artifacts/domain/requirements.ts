@@ -63,8 +63,10 @@ export interface QuotedSegment {
 /** As falas de cada reunião do projeto que tem transcrição. */
 export type MeetingSegments = ReadonlyMap<string, readonly QuotedSegment[]>;
 
+type QuoteLookup = (origin: Origin) => QuotedSegment | undefined;
+
 /** Índice local à checagem ou geração. Poucas citações não pagam o custo de montar um mapa. */
-function quoteLookup(meetings: MeetingSegments) {
+function quoteLookup(meetings: MeetingSegments): QuoteLookup {
   const indexes = new Map<string, { requests: number; byTime?: Map<string, QuotedSegment> }>();
   return ({ meeting, time }: Origin): QuotedSegment | undefined => {
     const segments = meetings.get(meeting);
@@ -74,11 +76,14 @@ function quoteLookup(meetings: MeetingSegments) {
       index = { requests: 0 };
       indexes.set(meeting, index);
     }
-    if (++index.requests <= 8) return segments.find((segment) => segment.clock === time);
+    index.requests++;
+    if (index.requests <= 8) return segments.find((segment) => segment.clock === time);
     if (!index.byTime) {
       index.byTime = new Map();
       // Como em find(), se duas falas começarem no mesmo segundo, vale a primeira.
-      for (const segment of segments) if (!index.byTime.has(segment.clock)) index.byTime.set(segment.clock, segment);
+      for (const segment of segments) {
+        if (!index.byTime.has(segment.clock)) index.byTime.set(segment.clock, segment);
+      }
     }
     return index.byTime.get(time);
   };
@@ -202,7 +207,7 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
   return problems;
 }
 
-export function originProblem(origin: Origin, meetings: MeetingSegments, lookup?: ReturnType<typeof quoteLookup>): string | null {
+export function originProblem(origin: Origin, meetings: MeetingSegments, lookup?: QuoteLookup): string | null {
   if (!meetings.has(origin.meeting)) return `Origem na reunião "${origin.meeting}", que não existe ou não tem transcrição.`;
   const segment = lookup ? lookup(origin) : quotedSegment(origin, meetings);
   if (!segment) return `Origem em ${origin.time}, que não é o começo de nenhuma fala da reunião ${origin.meeting}.`;
@@ -247,7 +252,7 @@ export function quotedSegment(origin: Origin, meetings: MeetingSegments): Quoted
   return meetings.get(origin.meeting)?.find((s) => s.clock === origin.time);
 }
 
-function originLines(origin: Origin | null, inferred: boolean, lookup: ReturnType<typeof quoteLookup>): string[] {
+function originLines(origin: Origin | null, inferred: boolean, lookup: QuoteLookup): string[] {
   if (!origin) return [inferred ? '**Origem:** inferido, ver as perguntas em aberto.' : '**Origem:** não informada.'];
   const segment = lookup(origin);
   const lines = [`**Origem:** ${originRef(origin)}`];
