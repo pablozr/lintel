@@ -62,6 +62,62 @@ it('para depois de três quedas na mesma janela', async () => {
   await session.close();
 });
 
+it('descarta respostas tardias sem perder o pedido em curso no processo substituto', async () => {
+  const session = adapter.openSession(options, new AbortController().signal)!;
+  const pending = session.transcribe('mic', window, []);
+  await Promise.resolve();
+  const first = children[0]!;
+  first.emit('exit', 1);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(first.listenerCount('message')).toBe(0);
+  first.emit('message', { done: { words: [] } });
+  children[1]!.emit('exit', 2);
+  await Promise.resolve();
+  await Promise.resolve();
+  children[2]!.emit('message', { done: { words: [window] } });
+  await expect(pending).resolves.toEqual([window]);
+  await session.close();
+});
+
+it('cancelar antes do spawn não envia áudio e mata o processo assim que ele abre', async () => {
+  const controller = new AbortController();
+  const session = adapter.openSession(options, controller.signal)!;
+  const pending = session.transcribe('mic', window, []);
+  const child = children[0]!;
+  controller.abort(new Error('pausa'));
+  expect(child.kill).not.toHaveBeenCalled();
+  await expect(pending).rejects.toThrow('pausa');
+  await session.close();
+  expect(child.postMessage).not.toHaveBeenCalled();
+  expect(child.kill).toHaveBeenCalledOnce();
+  expect(child.eventNames()).toEqual([]);
+});
+
+it('libera o pedido se postMessage falha e mantém o erro original', async () => {
+  const session = adapter.openSession(options, new AbortController().signal)!;
+  const pending = session.transcribe('mic', window, []);
+  const child = children[0]!;
+  child.postMessage.mockImplementationOnce(() => { throw new Error('envio falhou'); });
+  await expect(pending).rejects.toThrow('envio falhou');
+  expect(child.listenerCount('message')).toBe(0);
+  await session.close();
+  expect(child.kill).toHaveBeenCalledOnce();
+  expect(child.eventNames()).toEqual([]);
+});
+
+it('a chamada avulsa devolve o resultado mesmo sem receber exit após kill', async () => {
+  const pending = adapter.transcribe('mic', window, options, new AbortController().signal);
+  await Promise.resolve();
+  const child = children[0]!;
+  child.kill.mockReturnValue(false);
+  child.emit('message', { done: { words: [] } });
+  await expect(pending).resolves.toEqual([]);
+  expect(child.kill).toHaveBeenCalledOnce();
+  child.emit('exit', 0);
+  expect(child.eventNames()).toEqual([]);
+});
+
 it('cancela durante a janela sem reiniciar o processo', async () => {
   const controller = new AbortController();
   const session = adapter.openSession(options, controller.signal)!;

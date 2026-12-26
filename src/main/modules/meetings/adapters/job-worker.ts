@@ -20,7 +20,7 @@ export async function runJobWorker<Job, Result>(
   try {
     return await worker.run(job);
   } finally {
-    await worker.close();
+    void worker.close();
   }
 }
 
@@ -29,6 +29,7 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
   let child: Electron.UtilityProcess | undefined;
   let exited = Promise.resolve();
   let closed = false;
+  let spawned = false;
   let rejectPending: ((reason: unknown) => void) | undefined;
 
   function close() {
@@ -36,9 +37,11 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
       closed = true;
       signal.removeEventListener('abort', close);
       rejectPending?.(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
-      child?.kill();
+      // Antes do spawn ainda não há processo para matar. O listener de spawn cuida disso.
+      if (spawned) child?.kill();
     }
-    return exited;
+    // Só a passagem normal para a diarização sequencial precisa aguardar a saída.
+    return signal.aborted ? Promise.resolve() : exited;
   }
   signal.addEventListener('abort', close, { once: true });
 
@@ -48,30 +51,38 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
     return new Promise((resolve, reject) => {
       const fresh = !child;
       const current = (child ??= utilityProcess.fork(workerPath, [], { serviceName: `Lintel: ${service}`, stdio: 'ignore' }));
-      rejectPending = reject;
-      current.once('message', (message: { done: Result } | { error: string }) => {
+      const receive = (message: { done: Result } | { error: string }) => {
+        if (current !== child) return;
         rejectPending = undefined;
         if ('done' in message) resolve(message.done);
         else reject(new Error(`${name} falhou: ${message.error}`));
-      });
+      };
+      current.once('message', receive);
+      rejectPending = (error) => {
+        current.removeListener('message', receive);
+        rejectPending = undefined;
+        reject(error);
+      };
       const send = () => {
         if (closed || current !== child) return;
         try {
           current.postMessage(job);
         } catch (error) {
-          reject(error);
+          rejectPending?.(error);
         }
       };
       if (!fresh) return send();
       exited = new Promise<void>((done) => {
         current.once('exit', (code) => {
+          current.removeListener('spawn', onSpawn);
           child = undefined;
+          spawned = false;
           rejectPending?.(new WorkerCrash(name, code));
-          rejectPending = undefined;
           done();
         });
       });
-      current.once('spawn', () => {
+      function onSpawn() {
+        spawned = true;
         if (closed) {
           current.kill();
           return;
@@ -82,7 +93,8 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
           // Sem permissão para baixar a prioridade: segue na normal.
         }
         send();
-      });
+      }
+      current.once('spawn', onSpawn);
     });
   }
 
