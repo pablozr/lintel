@@ -14,6 +14,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] `platform/db`: SQLite (`node:sqlite`, ADR-0024) com migrations, usado como índice (projetos, etapas, estado e sessões). O que vale é a pasta (ADR-0008).
 - [x] `platform/git`: commit com mensagem padrão e tag.
 - [x] `platform/jobs`: fila durável no SQLite com estado, progresso, checkpoint e retomada ao abrir o app (ADR-0021). Nesta fase só com um job falso de teste; os jobs reais entram nas fases 2 e 3a.
+- [x] Consultar a etapa do job ativo sem desserializar as palavras da transcrição. Com 28.800 palavras, a mediana por consulta passou de 14,53 para 0,09 ms.
 - [x] Reconstruir o índice a partir das pastas, caso o SQLite seja apagado.
 - [x] Tela: barra lateral com os projetos e, ao abrir um, o stepper das etapas (Reuniões → Ata → Requisitos → Arquitetura → Roadmap e ADRs), todas "não iniciadas".
 - [x] Configurações: pasta-raiz padrão dos projetos.
