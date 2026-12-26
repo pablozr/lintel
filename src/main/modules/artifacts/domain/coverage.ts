@@ -1,7 +1,7 @@
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import type { CoverageDecision, CoverageGap, CoverageView } from '../../../../shared/contracts';
-import { origin, originProblem, quotedSegment, type MeetingSegments, type Origin, type Requirements } from './requirements';
+import { origin, originProblem, quoteLookup, type QuoteLookup, type MeetingSegments, type Origin, type Requirements } from './requirements';
 import { readYaml, text } from './yaml-source';
 
 /**
@@ -79,10 +79,11 @@ export function gapKey(origin: Pick<Origin, 'meeting' | 'time'>): string {
 
 /** Fala que não existe, com outro falante ou repetida. */
 export function checkCoverage(gaps: readonly Gap[], meetings: MeetingSegments): string[] {
+  const lookup = quoteLookup(meetings);
   const seen = new Set<string>();
   return gaps.flatMap((gap) => {
     const key = gapKey(gap.origin);
-    const problem = originProblem(gap.origin, meetings) ?? (seen.has(key) ? `A fala ${gap.origin.time} da reunião ${gap.origin.meeting} aparece duas vezes. Junte os pedidos numa entrada.` : null);
+    const problem = originProblem(gap.origin, meetings, lookup) ?? (seen.has(key) ? `A fala ${gap.origin.time} da reunião ${gap.origin.meeting} aparece duas vezes. Junte os pedidos numa entrada.` : null);
     seen.add(key);
     return problem ? [`"${gap.request}": ${problem}`] : [];
   });
@@ -104,27 +105,28 @@ export function coverageLists(
   requirements: Requirements,
   meetings: MeetingSegments,
 ): Pick<CoverageView, 'gaps' | 'dismissed'> {
+  const lookup = quoteLookup(meetings);
   const decided = new Map(decisions.map((d) => [gapKey(d.origin), d]));
   const cited = countCitations(requirements);
   const open = new Map<string, Gap & { asked: boolean }>();
   for (const gap of gaps) {
     const key = gapKey(gap.origin);
     const decision = decided.get(key);
-    if (open.has(key) || originProblem(gap.origin, meetings) || decision?.decision === 'nao') continue;
+    if (open.has(key) || originProblem(gap.origin, meetings, lookup) || decision?.decision === 'nao') continue;
     if (decision && (cited.get(key) ?? 0) > decision.citations) continue;
     open.set(key, { ...gap, asked: !!decision });
   }
   return {
-    gaps: [...open.values()].sort((a, b) => byTime(a.origin, b.origin)).map((gap) => ({ ...view(gap, meetings), asked: gap.asked })),
+    gaps: [...open.values()].sort((a, b) => byTime(a.origin, b.origin)).map((gap) => ({ ...view(gap, lookup), asked: gap.asked })),
     dismissed: decisions
-      .filter((d) => d.decision === 'nao' && !originProblem(d.origin, meetings))
+      .filter((d) => d.decision === 'nao' && !originProblem(d.origin, meetings, lookup))
       .sort((a, b) => byTime(a.origin, b.origin))
-      .map((d) => view(d, meetings)),
+      .map((d) => view(d, lookup)),
   };
 }
 
-function view({ origin, request }: Gap, meetings: MeetingSegments): CoverageGap {
-  const segment = quotedSegment(origin, meetings);
+function view({ origin, request }: Gap, lookup: QuoteLookup): CoverageGap {
+  const segment = lookup(origin);
   return { meeting: origin.meeting, time: origin.time, speaker: segment?.speaker ?? origin.speaker, quote: segment?.text.trim() ?? '', request };
 }
 
