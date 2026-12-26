@@ -48,7 +48,11 @@ function gapMs(a: Span, b: Span): number {
 }
 
 function inTimeOrder(spans: readonly Span[]): boolean {
-  return spans.every((s, i) => s.startMs <= s.endMs && (i === 0 || spans[i - 1]!.startMs <= s.startMs));
+  return spans.every((span, i) => {
+    const validInterval = span.startMs <= span.endMs;
+    const orderedStart = i === 0 || spans[i - 1]!.startMs <= span.startMs;
+    return validInterval && orderedStart;
+  });
 }
 
 /**
