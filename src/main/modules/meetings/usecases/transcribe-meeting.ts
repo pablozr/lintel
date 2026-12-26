@@ -166,9 +166,10 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
         waitingEcho = false;
         const path = trackPath(window);
         const speech = window.speech ?? [];
-        const words = await (session
+        const transcription = session
           ? session.transcribe(path, window, speech)
-          : deps.transcriber.transcribe(path, window, { ...options, speech }, signal)).catch(fail);
+          : deps.transcriber.transcribe(path, window, { ...options, speech }, signal);
+        const words = await transcription.catch(fail);
         done += window.endMs - window.startMs;
         checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
         ctx.save(checkpoint, done / total());

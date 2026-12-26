@@ -37,9 +37,14 @@ let revision: string | undefined;
 async function transcribe(job: ParakeetJob): Promise<ParakeetResult> {
   const { window } = job;
   const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
-  const digest = job.previous === undefined ? undefined : windowDigest(job, pcm, (revision ??= await modelRevision(job)));
-  if (digest && digest === job.previous) return { reused: true };
-  const { recognizer, preferred } = (loaded ??= await load(job));
+  let digest: string | undefined;
+  if (job.previous !== undefined) {
+    revision ??= await modelRevision(job);
+    digest = windowDigest(job, pcm, revision);
+    if (digest === job.previous) return { reused: true };
+  }
+  loaded ??= await load(job);
+  const { recognizer, preferred } = loaded;
   const started = performance.now();
   const words: Word[] = [];
   for (const chunk of planChunks(window, job.speech, (from, to) => quietestMs(pcm, window.startMs, from, to))) {

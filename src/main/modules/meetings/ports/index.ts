@@ -77,16 +77,24 @@ export interface LiveDraft {
   controller: AbortController;
 }
 
+export interface TranscriptionSessionOptions {
+  model: string;
+  threads: number;
+  vocabulary: readonly string[];
+}
+
+export interface TranscriptionSession {
+  transcribe(wavPath: string, window: Span, speech: Span[]): Promise<Word[]>;
+  close(): Promise<void>;
+}
+
 /**
  * A transcrição local: o Whisper no VAD e no ao vivo (ADR-0009), o Parakeet na passada final
  * (ADR-0026). Os tempos são milissegundos desde o início da trilha.
  */
 export interface Transcriber {
   /** Mantém o modelo carregado só para as janelas sequenciais desta passada. */
-  openSession?(options: { model: string; threads: number; vocabulary: readonly string[] }, signal: AbortSignal): {
-    transcribe(wavPath: string, window: Span, speech: Span[]): Promise<Word[]>;
-    close(): Promise<void>;
-  } | undefined;
+  openSession?(options: TranscriptionSessionOptions, signal: AbortSignal): TranscriptionSession | undefined;
   /** Quantos bytes faltam baixar do modelo e do VAD. */
   missing(model: string): Promise<number>;
   /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */

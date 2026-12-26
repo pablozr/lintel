@@ -90,7 +90,8 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
     if (closed || rejectPending) throw new Error(`${name}: processo encerrado ou ocupado.`);
     return new Promise((resolve, reject) => {
       const fresh = !child;
-      const current = (child ??= utilityProcess.fork(workerPath, [], { serviceName: `Lintel: ${service}`, stdio: 'ignore' }));
+      child ??= utilityProcess.fork(workerPath, [], { serviceName: `Lintel: ${service}`, stdio: 'ignore' });
+      const current = child;
       const receive = (message: { done: Result } | { error: string }) => {
         if (current !== child) return;
         rejectPending = undefined;
