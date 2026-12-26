@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>Lintel</title>
+  <defs>
+    <linearGradient id="jade" x2=".65" y2="1">
+      <stop stop-color="#A7EDDA"/>
+      <stop offset=".55" stop-color="#5BC2AE"/>
+      <stop offset="1" stop-color="#369886"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="url(#jade)"/>
+  <path transform="translate(4 4)" fill="#08110F" d="M2 2H22V18L17 23V7H2Z M2 14L7 9V17H15L10 22H2Z"/>
+</svg>

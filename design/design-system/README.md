@@ -19,7 +19,7 @@ Português direto. Botões no infinitivo: "Gerar ata", "Enviar para aprovação"
 - **Tipo:** uma família só, Inter, com tracking negativo nos títulos (`wordmark` −5,5%, `doc-title` −2,8%) e peso máximo 600. JetBrains Mono em timestamps, IDs (RF-01), YAML e código. Nenhuma fonte serifada ou decorativa.
 - **Materiais:**
   - Grão fractal a 2% (claro) e 4,5% (escuro), por cima da janela inteira.
-  - Capa em WebGL só na tela inicial: cinco pórticos na névoa, sol baixo e reflexo na água; para com reduced-motion.
+  - Capa em WebGL só na tela inicial: aurora, serras e reflexo no lago; para com reduced-motion.
 - **Espaço:** grade de 4px.
 - **Forma:** `radius-md` em botões, `radius-lg` em cartões, `radius-xl` na janela.
 - **Layout:** sidebar 244px, documento e conversa (44%, mínimo 400px). Sidebar e barra de título formam a moldura; o conteúdo se encaixa nela. Barra de 44px: projeto e trilho com os nomes das cinco etapas. "Consultar" abre as etapas anteriores.
@@ -27,7 +27,7 @@ Português direto. Botões no infinitivo: "Gerar ata", "Enviar para aprovação"
 
 ## Iconografia
 
-Lucide, traço 1.5px, 16px. O símbolo é um lintel: uma viga sobre dois pilares, em `accent-ink`, sempre ao lado do nome em `wordmark`.
+Lucide, traço 1.5px, 16px. O símbolo une o L a um pórtico em `accent-ink`. Acompanha o nome em `wordmark` e aparece sozinho na sidebar recolhida. Veja o [ícone do Windows](../lintel.svg).
 
 ## Referências
 

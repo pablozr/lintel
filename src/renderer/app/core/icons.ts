@@ -1,3 +1,6 @@
+/** Símbolo próprio do Lintel, preenchido em 24×24. */
+export const lintelMark = 'M2 2H22V18L17 23V7H2Z M2 14L7 9V17H15L10 22H2Z';
+
 /** Caminhos SVG dos ícones Lucide (ISC) usados no app, 24×24, traço 1.5px via `.icon`. */
 export const icons = {
   plus: 'M5 12h14M12 5v14',

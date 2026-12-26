@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
 import { currentStage, needsYou, statusLabel } from '../core/format';
-import { icons } from '../core/icons';
+import { icons, lintelMark } from '../core/icons';
 import { Viewport } from '../core/viewport';
 import { Workspace } from '../core/workspace';
 
@@ -21,9 +21,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       @if (!collapsed()) {
         <button class="inicio" title="Início" data-testid="go-home" (click)="ws.show({ kind: 'inicio' })">
           <svg class="marca" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="5" width="18" height="3.2" rx="1" />
-            <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
-            <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
+            <path [attr.d]="lintelMark" />
           </svg>
           <span class="nome-app">Lintel</span>
         </button>
@@ -47,9 +45,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       @if (collapsed()) {
         <button class="btn btn-ghost icone solto" title="Início" data-testid="go-home" (click)="ws.show({ kind: 'inicio' })">
           <svg class="marca" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="5" width="18" height="3.2" rx="1" />
-            <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
-            <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
+            <path [attr.d]="lintelMark" />
           </svg>
         </button>
       }
@@ -171,7 +167,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       width: 18px;
       height: 18px;
       flex: none;
-      fill: currentColor;
+      fill: var(--accent-ink);
     }
     .nome-app {
       font: 600 13px/18px var(--font-sans);
@@ -185,7 +181,6 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       margin-bottom: var(--space-2);
     }
     .solto .marca {
-      fill: currentColor;
       stroke: none;
     }
     .corpo {
@@ -380,6 +375,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
 export class Sidebar {
   protected readonly ws = inject(Workspace);
   protected readonly icons = icons;
+  protected readonly lintelMark = lintelMark;
   protected readonly showArchived = signal(false);
   private readonly viewport = inject(Viewport);
   private readonly mode = signal<SidebarMode>(readMode());

@@ -31,6 +31,7 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     minHeight: 700,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d0e0f' : '#ebe9e2',
     title: 'Lintel',
+    icon: join(__dirname, devServerUrl ? '../../src/renderer/public' : '../renderer/browser', 'favicon.ico'),
     // Sem moldura: a barra de título é do renderer, dividida pelas colunas (DESIGN.md → Layout).
     titleBarStyle: 'hidden',
     titleBarOverlay: titleBarOverlay(),

@@ -1,74 +1,89 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, viewChild } from '@angular/core';
 import { Appearance } from '../core/appearance';
 
-/* A capa: o logo virou lugar. Cinco pórticos (dois pilares e o lintel) em fila sobre água parada, um
-   para cada etapa, e o sol que passa bem devagar por trás. A névoa separa um do outro pela distância:
-   é ela que dá profundidade sem encher a tela. O canto do texto se dissolve na cor do canvas.
-   Tudo é caixa, então o raio é resolvido na conta (sem marchar) e um quadro custa pouco. */
+/* A mesma paisagem aparece no céu e no espelho do lago. Abaixo da linha
+   d’água, as ondas desviam a amostra e alongam os reflexos no primeiro plano. */
 const FRAGMENT = `precision highp float;
-uniform vec2 r;uniform float t,dark;
-const float FAR=1e5;
-vec3 L;
-float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
-float box(vec3 o,vec3 m,vec3 sg,vec3 c,vec3 s,out vec3 n){
-vec3 k=abs(m)*s,q=m*(o-c),a=-q-k,b=-q+k;
-float N=max(max(a.x,a.y),a.z),F=min(min(b.x,b.y),b.z);
-if(N>F||F<0.||N<0.)return FAR;
-n=-sg*step(a.yzx,a.xyz)*step(a.zxy,a.xyz);return N;}
-float gates(vec3 o,vec3 d,out vec3 n){
-float best=FAR;vec3 m=1./d,g=sign(d),w;n=vec3(0);
-for(int i=0;i<5;i++){float z=9.+float(i)*6.6;
-float a=box(o,m,g,vec3(0.,3.29,z),vec3(2.3,.41,.42),w);if(a<best){best=a;n=w;}
-a=box(o,m,g,vec3(-1.28,1.28,z),vec3(.385,1.28,.42),w);if(a<best){best=a;n=w;}
-a=box(o,m,g,vec3(1.28,1.28,z),vec3(.385,1.28,.42),w);if(a<best){best=a;n=w;}}
-return best;}
-float lit(vec3 p){vec3 n;return step(FAR*.5,gates(p,L,n));}
-float air(vec3 d){float c=max(dot(d,L),0.);return .1+.13*exp(-abs(d.y)*7.)+.2*pow(c,7.)+.3*pow(c,45.);}
-float sky(vec3 d){float c=dot(d,L);return air(d)+.6*smoothstep(.9972,.9976,c);}
-float stone(vec3 o,vec3 d,float s,vec3 n){
-vec3 p=o+d*s;float g=ns(p.xy*vec2(3.,9.)+p.z*5.)*.5+ns(p.zy*vec2(20.,30.)+p.x*9.)*.5;
-float l=.022+.02*g+.03*max(n.y,0.)+max(dot(n,L),0.)*lit(p+n*.01)*(.5+.25*g);
-return mix(l,air(d),1.-exp(-max(s-7.,0.)*.032));}
-vec3 ramp(float v){
-vec3 a=vec3(.071,.078,.082),b=vec3(.10,.235,.225),c=vec3(.42,.67,.61),e=vec3(.985,.945,.87);
-vec3 k=mix(a,b,smoothstep(.02,.3,v));k=mix(k,c,smoothstep(.22,.68,v));k=mix(k,e,smoothstep(.55,1.,v));
-vec3 A=vec3(.30,.44,.41),B=vec3(.72,.79,.755),C=vec3(.90,.905,.875),E=vec3(1.,.985,.94);
-vec3 q=mix(A,B,smoothstep(.0,.2,v));q=mix(q,C,smoothstep(.12,.42,v));q=mix(q,E,smoothstep(.45,.95,v));
-return dark>.5?k:q;}
-float scene(vec3 o,vec3 d,out float far){
-vec3 n,m;float s=gates(o,d,n),f=d.y<0.?-o.y/d.y:FAR;far=min(min(s,f),34.);
-if(s<f)return stone(o,d,s,n);
-if(f>FAR*.5)return sky(d);
-vec3 p=o+d*f;
-vec2 w=p.xz*vec2(.7,2.2);float e=1./(1.+f*.06);
-float a=ns(w+vec2(t*.25,t*.35))+.5*ns(w*2.3-vec2(t*.3,-t*.5))-.75;
-float b=ns(w.yx+vec2(t*.2,7.))-.5;
-vec3 q=reflect(d,normalize(vec3(b*.05*e,1.,a*.11*e)));
-float k=gates(p,q,m);
-float R=k<FAR*.5?stone(p,q,k,m):sky(q);
-return mix(R*(.3+.7*pow(1.-abs(d.y),4.)),air(d),1.-exp(-max(f-9.,0.)*.022));}
-vec3 ray(vec2 c){return normalize(vec3((c.x-r.x)/r.y+1.13,c.y/r.y-.36,.9));}
+uniform vec2 r;
+uniform float t,dark;
+float hash(vec2 p) {
+  vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
+  a+=dot(a,a.yzx+33.33);
+  return fract((a.x+a.y)*a.z);
+}
+float noise(vec2 p) {
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+             mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float ridge(float x,float seed) {
+  float h=0., a=.12;
+  for(int j=0;j<7;j++){
+    h+=a*(noise(vec2(x,seed))-.5);
+    x=x*2.17+5.3;
+    a*=.54;
+  }
+  return h;
+}
+vec3 landscape(vec2 p) {
+  float x=p.x,y=p.y;
+  vec3 night=mix(vec3(.34,.67,.63),vec3(.025,.068,.114),smoothstep(-.1,.58,y));
+  vec3 day=mix(vec3(1.,.90,.73),vec3(.47,.75,.78),smoothstep(.08,.62,y));
+  vec3 col=mix(day,night,dark);
+  // Cortinas de luz, com filamentos mais finos na borda inferior.
+  float drift=t*.055;
+  float bend=.37+.115*sin(x*4.+drift)+.055*sin(8.*x-1.2+drift);
+  float u=x+.18*y;
+  float fil=noise(vec2(u*122.,drift))*.18+noise(vec2(u*19.,drift))*.35+.47;
+  float h=y-bend-.034*noise(vec2(u*10.,drift));
+  float glow=exp(-abs(h)*mix(24.,6.,smoothstep(-.02,.05,h)));
+  col+=mix(vec3(.23,.21,.12),vec3(.04,.62,.40),dark)*fil*glow;
+  vec2 grid=p*28.;
+  float star=hash(floor(grid));
+  col+=dark*step(.76,star)*smoothstep(.18,.5,y)*(.25+.5*star)
+       *(1.-smoothstep(.0,.046,length(fract(grid)-vec2(star,hash(floor(grid)+2.)))));
+  float disk=length(p-vec2(0.,.164));
+  col=mix(col,vec3(1.,.83,.56),.57*exp(-disk*6.));
+  col=mix(col,vec3(1.,.97,.84),1.-smoothstep(.087,.091,disk));
+  // Os perfis se alternam de cada lado do vale, com névoa entre os planos.
+  for(int i=0;i<5;i++){
+    float k=float(i);
+    float side=mod(k,2.)<.5?1.:-1.;
+    float hill=.135-.052*k+side*x*.23+.18*abs(x)+ridge(x*(3.+k*.65),k+3.);
+    float fog=exp(-max(hill-y,0.)*13.);
+    vec3 rock=mix(vec3(.14,.33,.36),vec3(.025,.073,.089),k*.25);
+    rock=mix(mix(vec3(.66,.77,.72),vec3(.13,.30,.31),k*.25),rock,dark);
+    rock+=vec3(.29,.31,.27)*(1.-fog)*(1.-.19*k);
+    rock+=vec3(.45,.31,.19)*exp(-abs(x)*5.)*(1.-.25*k);
+    col=mix(col,rock,1.-smoothstep(hill,hill+.003,y));
+  }
+  return col;
+}
 void main(){
-vec2 c=gl_FragCoord.xy;
-float az=.52-.3*cos(t*.02);
-L=normalize(vec3(az,.08+.14*az,1.));
-vec3 o=vec3(-9.4,1.1,0.),d=ray(c);
-float far,x,v=(scene(o,ray(c+vec2(-.33,.12)),far)+scene(o,ray(c+vec2(.04,-.35)),x)+scene(o,ray(c+vec2(.3,.27)),x))/3.;
-float j=h1(c),sh=0.;
-for(int i=0;i<8;i++)sh+=lit(o+d*far*(float(i)+j)/8.);
-v+=(sh/8.-.6)*pow(max(dot(d,L),0.),10.)*.2*(far/34.);
-vec3 col=ramp(clamp(v,0.,1.));
-vec3 bg=dark>.5?vec3(.071,.075,.078):vec3(.961,.957,.941);
-col=mix(bg,col,smoothstep(.1,.95,length(c/r*vec2(1.15,1.))));
-gl_FragColor=vec4(col+(h1(c*1.7)-.5)*.014,1.);}`;
+  vec2 uv=gl_FragCoord.xy/r;
+  vec2 p=(uv-vec2(.74,.36))*r/r.y;
+  float depth=max(-p.y,0.);
+  vec2 wave=vec2(p.x*24.,p.y*310.);
+  float a=noise(wave+vec2(t*.28,t*.62))-.5;
+  float b=noise(wave*vec2(.48,.45)-vec2(t*.19,t*.5))-.5;
+  vec2 sampleAt=vec2(p.x,abs(p.y))+vec2(a*.25,(a+b)*.46)*depth;
+  vec3 col=landscape(sampleAt);
+  if(p.y<0.){
+    col=mix(col,vec3(.03,.15,.18),.18+depth*.75);
+    col+=vec3(1.,.85,.57)*smoothstep(.18,.58,a+b)*exp(-abs(p.x)*12.)*.74;
+  }
+  vec3 bg=mix(vec3(.961,.957,.941),vec3(.071,.075,.078),dark);
+  col=mix(bg,col,smoothstep(.22,.62,uv.x));
+  gl_FragColor=vec4(col+(hash(gl_FragCoord.xy)-.5)*.024,1.);
+}`;
 const VERTEX = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 
 /** Teto de pixels desenhados: em tela grande a cena é ampliada, e a névoa esconde a diferença. */
 const MAX_PIXELS = 1_000_000;
 /** A cena anda devagar: 20 quadros por segundo bastam e poupam a GPU. */
 const FRAME_MS = 1000 / 20;
-/** Instante do quadro fixo: o sol encostado no pórtico mais distante. */
+/** Instante do quadro fixo da aurora. */
 const STILL_AT = 8;
 
 type Gl = {

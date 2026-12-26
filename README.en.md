@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cover-dark.svg">
-  <img alt="Lintel: from a recorded meeting to the roadmap and ADRs, with a person signing off on every stage." src="docs/assets/cover-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cover-dark.webp">
+  <img alt="Lintel. From meeting to roadmap. You approve each stage." src="docs/assets/cover-light.webp" width="100%">
 </picture>
 
 <p align="center">
@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-orange">
-  <a href="https://github.com/pablozr/lintel/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/pablozr/lintel?label=release"></a>
+  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-E2AA52?labelColor=1D1F21">
+  <a href="https://github.com/pablozr/lintel/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/pablozr/lintel?label=release&amp;labelColor=1D1F21&amp;color=1E6B5D"></a>
   <a href="https://github.com/pablozr/lintel/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pablozr/lintel/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Platform: Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-informational">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Platform: Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-155247?labelColor=1D1F21">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1E6B5D.svg?labelColor=1D1F21"></a>
 </p>
 
 Lintel is a desktop app for Windows. It records the meeting, transcribes it on your own laptop, and walks the project through stages with AI agents: minutes, requirements, architecture, roadmap and ADRs. Every stage passes a human gate before the next one starts.

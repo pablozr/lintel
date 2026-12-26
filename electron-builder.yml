@@ -17,6 +17,7 @@ extraResources:
   - from: resources/whisper
     to: whisper
 win:
+  icon: src/renderer/public/favicon.ico
   target: nsis
 nsis:
   oneClick: true

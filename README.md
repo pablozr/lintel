@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/capa-escura.svg">
-  <img alt="Lintel: da reunião gravada até o roadmap e as ADRs, com uma pessoa aprovando cada etapa." src="docs/assets/capa-clara.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/capa-escura.webp">
+  <img alt="Lintel. Da reunião ao roadmap. Você aprova cada etapa." src="docs/assets/capa-clara.webp" width="100%">
 </picture>
 
 <p align="center">
@@ -8,11 +8,11 @@
 </p>
 
 <p align="center">
-  <img alt="Status: em desenvolvimento" src="https://img.shields.io/badge/status-em%20desenvolvimento-orange">
-  <a href="https://github.com/pablozr/lintel/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/pablozr/lintel?label=release"></a>
+  <img alt="Status: em desenvolvimento" src="https://img.shields.io/badge/status-em%20desenvolvimento-E2AA52?labelColor=1D1F21">
+  <a href="https://github.com/pablozr/lintel/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/pablozr/lintel?label=release&amp;labelColor=1D1F21&amp;color=1E6B5D"></a>
   <a href="https://github.com/pablozr/lintel/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pablozr/lintel/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Plataforma: Windows 10 e 11" src="https://img.shields.io/badge/plataforma-Windows%2010%20%7C%2011-informational">
-  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg"></a>
+  <img alt="Plataforma: Windows 10 e 11" src="https://img.shields.io/badge/plataforma-Windows%2010%20%7C%2011-155247?labelColor=1D1F21">
+  <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-1E6B5D.svg?labelColor=1D1F21"></a>
 </p>
 
 O Lintel é um app desktop para Windows. Ele grava a reunião, transcreve no próprio notebook e leva o projeto por etapas com agentes de IA: ata, requisitos, arquitetura, roadmap e ADRs. Cada etapa passa por um portão humano antes da próxima começar.

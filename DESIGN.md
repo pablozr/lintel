@@ -63,7 +63,7 @@ materials:
     source: "SVG feTurbulence fractalNoise, baseFrequency 0.85, 3 oitavas, tile 160px"
   vignette: { light: "rgb(84 70 48 / .08)", dark: "rgb(0 0 0 / .30)" }
   shader:
-    kind: "cena contínua em WebGL: cinco pórticos na névoa, sol baixo e reflexo na água; 20 fps, até 1 milhão de pixels"
+    kind: "cena contínua em WebGL: aurora, serras e reflexo no lago; 20 fps, até 1 milhão de pixels"
     where: "tela inicial"
 typography:
   families:
@@ -243,13 +243,11 @@ O que dá "tchan" sem virar enfeite. Todos respeitam
   inteira, a 2% no claro (multiply) e 4,5% no escuro (screen). Acima de 5% já
   parece sujeira. Os botões do Windows ficam numa barra transparente
   (`titleBarOverlay`) para receber o mesmo grão e não virar um retângulo solto.
-- **Capa.** Cinco pórticos, um por etapa do projeto, somem na névoa em direção
-  a um sol baixo, com o reflexo na água. O mais perto é o de agora; os outros
-  são o caminho. É uma cena contínua em WebGL, não caracteres nem pontos:
-  textura fina ou polui ou some, e a névoa separa os planos sem ruído. O lado
-  do texto fica livre. Roda a 20 quadros por segundo, com teto de 1 milhão de
-  pixels. Só na tela inicial; com projetos, dissolve antes da lista. Pausa fora
-  da tela, sem foco e com reduced-motion. Sem WebGL, sobra o canvas liso.
+- **Capa.** Uma aurora sobre serras em camadas e um lago. A luz no céu e
+  as ondas se movem lentamente. A paisagem se dissolve antes do texto e da
+  lista. Roda a 20 quadros por segundo, com teto de 1 milhão de pixels.
+  Pausa fora da tela, sem foco e com movimento reduzido. Sem WebGL, sobra
+  o canvas liso.
 - **Sem luz de cena nem wash.** Feixe e radiais no resto do app sujavam as
   superfícies; a profundidade vem dos degraus de cor.
 - **Nada segue o cursor.** Luz sob o ponteiro e borda que acende no hover
@@ -320,8 +318,12 @@ toast), sempre com borda.
 
 Raios: 4px em chips, 6px em botões e itens de lista, 10px em cartões e
 composer, 12px na janela e nos cartões de material. Pílula só para estado.
-Ícones de traço 1.5px, 16px (Lucide). O símbolo é um lintel: uma viga sobre
-dois pilares.
+Ícones de traço 1.5px, 16px (Lucide). O símbolo combina o L de Lintel com
+um pórtico. Os dois cortes diagonais separam o L da viga e do pilar direito.
+Na interface, use `lintelMark` em `accent-ink` sobre o fundo do tema.
+O [ícone do Windows](design/lintel.svg) usa o símbolo em `on-accent` sobre
+um quadrado verde-petróleo. O degradê dá contraste ao ícone na barra de
+tarefas. O favicon e o instalador compartilham o mesmo arquivo ICO.
 
 ## Motion & Micro-interaction
 

@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import type { ProjectSummary } from '../../shared/contracts';
 import { LINTEL_API } from './core/api';
 import { currentStage, dotClass, needsYou, statusLabel } from './core/format';
-import { icons } from './core/icons';
+import { icons, lintelMark } from './core/icons';
 import { Appearance } from './core/appearance';
 import { FirstSteps } from './core/first-steps';
 import { Workspace } from './core/workspace';
@@ -47,9 +47,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                     }
                     <h1>
                       <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="3" y="5" width="18" height="3.2" rx="1" />
-                        <rect x="5.5" y="9.5" width="3" height="10" rx="1" />
-                        <rect x="15.5" y="9.5" width="3" height="10" rx="1" />
+                        <path [attr.d]="lintelMark" />
                       </svg>
                       Lintel
                     </h1>
@@ -186,8 +184,8 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     h1 svg {
       width: 64px;
       height: 64px;
-      /* O desenho começa em 3/24 do quadro: recua para a viga alinhar com o texto de baixo. */
-      margin-left: -8px;
+      /* O desenho começa em 2/24 do quadro: recua para a viga alinhar com o texto de baixo. */
+      margin-left: -5px;
       fill: var(--accent-ink);
     }
     .abertura p {
@@ -221,7 +219,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     .com-projetos h1 svg {
       width: 40px;
       height: 40px;
-      margin-left: -5px;
+      margin-left: -3px;
     }
     .com-projetos .abertura p {
       margin-top: var(--space-2);
@@ -337,6 +335,7 @@ export class App {
   protected readonly look = inject(Appearance);
   protected readonly steps = inject(FirstSteps);
   protected readonly icons = icons;
+  protected readonly lintelMark = lintelMark;
   protected readonly gitDownload = GIT_DOWNLOAD;
   protected readonly version = signal('');
   protected readonly gitMissing = signal(false);
