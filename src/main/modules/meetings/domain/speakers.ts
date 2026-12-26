@@ -113,15 +113,21 @@ export function unpackTurns(turns: readonly SpeakerTurn[], packed: readonly Pack
     const previous = packed[i - 1];
     return !previous || previous.packedMs + previous.lengthMs <= span.packedMs;
   });
-  for (const turn of turns) {
+  function firstOverlappingBlock(startMs: number): number {
+    if (!ordered) return 0;
     let first = 0;
-    let limit = ordered ? packed.length : 0;
+    let limit = packed.length;
     while (first < limit) {
       const mid = Math.floor((first + limit) / 2);
       const span = packed[mid]!;
-      if (span.packedMs + span.lengthMs <= turn.startMs) first = mid + 1;
+      if (span.packedMs + span.lengthMs <= startMs) first = mid + 1;
       else limit = mid;
     }
+    return first;
+  }
+
+  for (const turn of turns) {
+    const first = firstOverlappingBlock(turn.startMs);
     for (let i = first; i < packed.length; i++) {
       const p = packed[i]!;
       if (ordered && p.packedMs >= turn.endMs) break;
