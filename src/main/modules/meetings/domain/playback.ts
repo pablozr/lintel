@@ -140,10 +140,10 @@ export function waveformHeights(peaks: Float32Array): number[] {
  */
 export function wavSlice(range: ByteRange, dataBytes: number, pcm: Int16Array, from: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(range.end - range.start + 1);
-  const header = wavHeader(dataBytes);
-  for (let i = range.start; i <= Math.min(range.end, WAV_HEADER_BYTES - 1); i++) out[i - range.start] = header[i] ?? 0;
+  if (range.start < WAV_HEADER_BYTES) out.set(wavHeader(dataBytes).subarray(range.start, range.end + 1));
   const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   const pcmStart = WAV_HEADER_BYTES + from * 2;
-  for (let i = Math.max(range.start, WAV_HEADER_BYTES); i <= range.end; i++) out[i - range.start] = bytes[i - pcmStart] ?? 0;
+  const start = Math.max(range.start, pcmStart);
+  if (start <= range.end) out.set(bytes.subarray(start - pcmStart, range.end + 1 - pcmStart), start - range.start);
   return out;
 }
