@@ -746,15 +746,11 @@ export class TranscriptView {
       if (untracked(this.loaded)?.key === key) return;
       untracked(() => this.cited.set(null));
       void this.ws.run(async () => {
-        const [list, transcript] = await Promise.all([
-          this.api.meetings.list(reading.projectId),
-          this.api.meetings.transcript(reading.projectId, reading.meetingId),
-        ]);
-        const meeting = list.find((m) => m.id === reading.meetingId);
-        if (!meeting) throw new Error(`Reunião não encontrada: ${reading.meetingId}`);
+        const data = await this.nav.load(reading, this.api.meetings);
+        if (!data) return;
         this.editingNames.set(false);
         this.editing.set(null);
-        this.loaded.set({ key, meeting, ...transcript });
+        this.loaded.set({ key, ...data });
       });
     });
 

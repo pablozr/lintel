@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
@@ -22,6 +22,7 @@ import { listExpiredAudio } from './list-expired-audio';
 import { listMeetings } from './list-meetings';
 import { listVoices } from './list-voices';
 import { nameSpeakers } from './name-speakers';
+import { readMeeting } from './read-meeting';
 import { readMeetingAudio, type MeetingAudio } from './read-meeting-audio';
 import { readMeetingWaveform } from './read-meeting-waveform';
 import { readTranscript } from './read-transcript';
@@ -117,6 +118,37 @@ const start = (mode: 'online' | 'presencial' = 'online', headphones = true) =>
   startRecording(deps, { projectId: 'p', mode, headphones, micLabel: 'Microfone USB' });
 
 const header = (path: string) => headerDataBytes(new Uint8Array(readFileSync(path).subarray(0, 44)));
+
+describe('ficha de uma reunião', () => {
+  it('lê só a pasta escolhida, com o mesmo estado da lista, mesmo depois de apagar o áudio', async () => {
+    const { id } = await start();
+    await stopRecording(deps, { meetingId: id, notes: [] });
+    const [expected] = await listMeetings(deps, 'p');
+    const folders = vi.spyOn(deps.files, 'folders');
+    const meta = vi.spyOn(deps.files, 'readMeta');
+    const latest = vi.spyOn(deps.transcripts, 'latest');
+    const meeting = await readMeeting(deps, 'p', id);
+    expect(meeting).toEqual(expected);
+    expect(meeting.audio).toEqual(['mic', 'sistema']);
+    expect(folders).not.toHaveBeenCalled();
+    expect(meta).toHaveBeenCalledExactlyOnceWith(join(root, 'reunioes', id));
+    expect(latest).toHaveBeenCalledExactlyOnceWith(root, id);
+    await deps.files.deleteAudio(join(root, 'reunioes', id));
+    expect(await readMeeting(deps, 'p', id)).toEqual({ ...meeting, audio: [] });
+  });
+
+  it('recusa caminhos, ficha ausente, ilegível ou de outra reunião', async () => {
+    const meta = vi.spyOn(deps.files, 'readMeta');
+    for (const id of ['', '..', '../outra', '..\\outra', '.oculta'])
+      await expect(readMeeting(deps, 'p', id)).rejects.toThrow('Reunião inválida');
+    expect(meta).not.toHaveBeenCalled();
+    const path = join(root, 'reunioes', 'm', 'meta.yaml');
+    for (const text of [null, 'id: [', 'id: outra\nstartedAt: agora']) {
+      if (text) await deps.files.writeText(path, text);
+      await expect(readMeeting(deps, 'p', 'm')).rejects.toThrow('Reunião não encontrada: m');
+    }
+  });
+});
 
 describe('gravação', () => {
   it('grava as duas trilhas, fecha a ficha e faz o commit da pasta', async () => {

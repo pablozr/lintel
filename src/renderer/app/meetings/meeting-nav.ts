@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import type { MeetingsApi } from '../../../shared/contracts';
 
 /** Uma reunião aberta para ler, e o trecho citado, se alguém pediu um. */
 export interface MeetingReading {
@@ -22,6 +23,21 @@ export class MeetingNav {
 
   open(projectId: string, meetingId: string, at: number | null = null): void {
     this.reading.set({ projectId, meetingId, at, seq: ++this.seq });
+  }
+
+  /** Uma leitura atrasada não pode substituir a seleção atual nem mostrar um erro dela. */
+  async load(reading: MeetingReading, api: Pick<MeetingsApi, 'summary' | 'transcript'>) {
+    const { projectId, meetingId } = reading;
+    try {
+      const [meeting, transcript] = await Promise.all([
+        api.summary(projectId, meetingId),
+        api.transcript(projectId, meetingId),
+      ]);
+      return this.reading() === reading ? { meeting, ...transcript } : null;
+    } catch (error) {
+      if (this.reading() !== reading) return null;
+      throw error;
+    }
   }
 
   close(): void {
