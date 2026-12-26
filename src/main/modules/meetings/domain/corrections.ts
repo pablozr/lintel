@@ -165,9 +165,11 @@ function longestSpeaker(words: readonly { word: Word; segment: TranscriptSegment
  * se escolhem: com duas pessoas juntadas em uma, vale quem falou mais, e na dúvida a tela pergunta.
  */
 export function carryNames(fresh: Transcript, corrections: readonly Correction[], previous: Transcript | null): Record<Speaker, string> {
+  const named = Object.entries(previous?.names ?? {});
+  if (!named.length) return {};
   const shared = sharedTime(previous, corrections, fresh);
   const names: Record<Speaker, string> = {};
-  for (const [id, name] of Object.entries(previous?.names ?? {})) {
+  for (const [id, name] of named) {
     const votes = shared.get(id);
     if (!votes) continue;
     const speaker = longest(votes);
@@ -185,12 +187,25 @@ function matchSpeakers(previous: Transcript | null, corrections: readonly Correc
 
 const longest = (time: ReadonlyMap<Speaker, number>): Speaker => [...time].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
 
+function orderedByStart(segments: readonly TranscriptSegment[]): boolean {
+  return segments.every((segment, i) => i === 0 || segments[i - 1]!.startMs <= segment.startMs);
+}
+
 /** Por falante da transcrição anterior, quanto tempo ele divide com cada falante da nova. */
 function sharedTime(previous: Transcript | null, corrections: readonly Correction[], fresh: Transcript): Map<Speaker, Map<Speaker, number>> {
   const shared = new Map<Speaker, Map<Speaker, number>>();
-  for (const old of previous?.segments ?? []) {
+  if (!previous) return shared;
+  // As falas saem em ordem de início. Se um arquivo veio fora de ordem, percorremos
+  // tudo sem reordenar: em caso de empate vale o primeiro falante encontrado.
+  const ordered = orderedByStart(previous.segments) && orderedByStart(fresh.segments);
+  let first = 0;
+  for (const old of previous.segments) {
     const id = correctionOf(corrections, old)?.original.speaker ?? old.speaker;
-    for (const segment of fresh.segments) {
+    // Uma fala longa pode cobrir várias curtas. Só descartamos o prefixo que já terminou.
+    while (ordered && first < fresh.segments.length && fresh.segments[first]!.endMs <= old.startMs) first++;
+    for (let i = first; i < fresh.segments.length; i++) {
+      const segment = fresh.segments[i]!;
+      if (ordered && segment.startMs >= old.endMs) break;
       const ms = Math.min(old.endMs, segment.endMs) - Math.max(old.startMs, segment.startMs);
       if (segment.track !== old.track || ms <= 0) continue;
       const votes = shared.get(id) ?? new Map<Speaker, number>();
