@@ -85,4 +85,13 @@ export const migrations: string[] = [
   );
   ALTER TABLE sessions ADD COLUMN redaction TEXT;
   `,
+  // listMeetings chama latest por reunião. Lido de trás para frente, o índice
+  // ordena por created_at DESC e, no empate, pelo rowid implícito também DESC.
+  `
+  CREATE INDEX jobs_transcricao_reuniao ON jobs (
+    json_extract(input, '$.projectDir'),
+    json_extract(input, '$.meetingId'),
+    created_at
+  ) WHERE type = 'transcricao';
+  `,
 ];
