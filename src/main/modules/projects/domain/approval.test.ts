@@ -67,6 +67,25 @@ describe('stageStatus', () => {
 });
 
 describe('withApprovals', () => {
+  it('separa as aprovações por commit e etapa e mantém a primeira em caso de empate', () => {
+    const versions = [
+      { hash: 'c2', date: 'd2', message: 'ata: corrige' },
+      { hash: 'c1', date: 'd1', message: 'ata: cria' },
+    ];
+    const tags = [
+      tag('ata', 4, 'c1'),
+      tag('ata', 5, 'c2'),
+      tag('ata', 2, 'c1'),
+      { ...tag('ata', 4, 'c1'), by: 'Ana' },
+      tag('requisitos', 7, 'c2'),
+    ];
+    const marked = withApprovals(versions, tags, 'ata');
+    expect(marked.map((v) => [v.hash, v.approval?.version, v.approval?.by])).toEqual([
+      ['c2', 5, 'Marina'],
+      ['c1', 4, 'Marina'],
+    ]);
+  });
+
   it('marca a versão com a aprovação mais nova que cai nela', () => {
     const versions = [
       { hash: 'c2', date: 'd2', message: 'requisitos: corrige' },
