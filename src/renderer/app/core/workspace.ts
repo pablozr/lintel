@@ -21,7 +21,7 @@ export class Workspace {
   private readonly check = signal<'checking' | 'failed' | 'slow' | null>(null);
   readonly verification = this.check.asReadonly();
 
-  private verify(state: 'checking' | 'failed' | null): void {
+  private setVerification(state: 'checking' | 'failed' | null): void {
     clearTimeout(this.timeout);
     this.check.set(state);
     // IPC não oferece cancelamento. Libera a tentativa manual, sem disparar leituras em série.
@@ -58,15 +58,15 @@ export class Workspace {
     }
     const revision = this.revision;
     const current = () => seq === this.navigation && (!sameProject || revision === this.revision);
-    if (sameProject) this.verify('checking');
+    if (sameProject) this.setVerification('checking');
     try {
       const project = await this.api.projects.open(id);
       if (!current()) return;
-      this.verified(project);
+      this.acceptVerifiedProject(project);
       this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
     } catch (error) {
       if (!current()) return;
-      if (this.verification()) this.verify('failed');
+      if (this.verification()) this.setVerification('failed');
       this.error.set(errorMessage(error));
     }
   }
@@ -80,8 +80,9 @@ export class Workspace {
         return;
       }
       const started = Date.now();
-      if (this.inFlight.size >= 2 || [...this.inFlight].some((read) => started - read.started < SLOW_READ_MS)) {
-        this.verify('checking');
+      const hasRecentRead = [...this.inFlight].some((read) => started - read.started < SLOW_READ_MS);
+      if (this.inFlight.size >= 2 || hasRecentRead) {
+        this.setVerification('checking');
         return;
       }
       this.pending = undefined;
@@ -93,10 +94,10 @@ export class Workspace {
   }
 
   /** Uma leitura atual bem-sucedida recupera as vagas de chamadas antigas que nunca responderam. */
-  private verified(project: ProjectSummary): void {
+  private acceptVerifiedProject(project: ProjectSummary): void {
     this.inFlight.clear();
     this.pending = undefined;
-    this.verify(null);
+    this.setVerification(null);
     this.replace(project);
   }
 
@@ -108,17 +109,17 @@ export class Workspace {
     const current = () => seq === this.navigation && revision === this.revision;
     if (visible) {
       this.pending = undefined;
-      this.verify('checking');
+      this.setVerification('checking');
       this.error.set(null);
     }
     try {
       const project = await this.api.projects.open(id);
       if (!current()) return;
-      if (visible) this.verified(project);
+      if (visible) this.acceptVerifiedProject(project);
       else this.replace(project);
     } catch (error) {
       if (!current()) return;
-      if (visible) this.verify('failed');
+      if (visible) this.setVerification('failed');
       this.error.set(errorMessage(error));
     }
   }
@@ -183,7 +184,7 @@ export class Workspace {
 
   show(view: View): void {
     this.navigation++;
-    this.verify(null);
+    this.setVerification(null);
     this.error.set(null);
     this.view.set(view);
   }
