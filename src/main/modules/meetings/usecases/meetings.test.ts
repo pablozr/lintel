@@ -377,6 +377,48 @@ async function recordOnline(seconds = 3, headphones = true) {
 }
 
 describe('passada final', () => {
+  it('planeja a fala durante o download e espera os modelos antes de transcrever', async () => {
+    await recordOnline();
+    const events: string[] = [];
+    let release!: () => void;
+    const downloading = new Promise<void>((resolve) => { release = resolve; });
+    deps.transcriber.prepareVad = async () => { events.push('silero'); };
+    transcriber.prepare = async () => {
+      events.push('download');
+      await downloading;
+      events.push('pronto');
+    };
+    transcriber.speech = async () => {
+      events.push('fala');
+      release();
+      return [{ startMs: 0, endMs: 1000 }];
+    };
+    transcriber.transcribe = async () => {
+      events.push('palavras');
+      return [];
+    };
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(events).toEqual(['silero', 'download', 'fala', 'fala', 'pronto', 'palavras', 'palavras']);
+  });
+
+  it('falha no download cancela o VAD sem salvar janelas incompletas', async () => {
+    await recordOnline();
+    deps.transcriber.prepareVad = async () => {};
+    transcriber.prepare = async () => { throw new Error('download interrompido'); };
+    let cancelled = false;
+    deps.transcriber.speech = (_path, signal) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        cancelled = true;
+        reject(new Error('cancelado'));
+      }, { once: true });
+    });
+    const ctx = jobContext();
+    await expect(transcribeMeeting(deps, jobs[0]!.input, ctx)).rejects.toThrow('download interrompido');
+    expect(cancelled).toBe(true);
+    expect(ctx.saves.every((save) => !save.checkpoint.windows)).toBe(true);
+    expect(transcriber.windows).toHaveLength(0);
+  });
+
   it('parar a gravação põe a transcrição na fila, e o job grava json, markdown e commit', async () => {
     const id = await recordOnline();
     expect(jobs).toHaveLength(1);

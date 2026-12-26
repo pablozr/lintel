@@ -86,6 +86,8 @@ export interface Transcriber {
   missing(model: string): Promise<number>;
   /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** Quando disponível, permite planejar as janelas durante o download do reconhecedor. */
+  prepareVad?(signal: AbortSignal): Promise<void>;
   /** As falas da trilha pelo Silero VAD: o silêncio não vai para o Whisper (ADR-0015). */
   speech(wavPath: string, signal: AbortSignal): Promise<Span[]>;
   /**

@@ -43,18 +43,18 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   const trackPath = (window: TranscriptWindow) => pathOf(window.track);
 
   let checkpoint: TranscribeCheckpoint = ctx.checkpoint ?? { stage: 'modelo', windows: null, words: [] };
-  const download = (fraction: number) => ctx.save({ ...checkpoint, stage: 'modelo' }, fraction);
+
   // Uma passada que começou com um modelo do Whisper termina com ele (ADR-0026).
   const model = checkpoint.model ?? FINAL_MODEL;
-  await deps.transcriber.prepare(model, download, ctx.signal);
-  // Os modelos da diarização vêm junto: sem rede, a falha aparece antes de uma hora de transcrição.
   const denoise = deps.denoise();
-  await deps.diarizer.prepare({ denoise }, download, ctx.signal);
 
   // O eco, a transcrição e a diarização correm lado a lado, cada um no seu processo, e gravam no mesmo
   // checkpoint. Se um falha, os outros param.
   const failed = new AbortController();
   const signal = AbortSignal.any([ctx.signal, failed.signal]);
+  const download = (fraction: number) => {
+    if (!signal.aborted) ctx.save({ ...checkpoint, stage: 'modelo' }, fraction);
+  };
   let failure: unknown = null;
   const fail = (error: unknown) => {
     failure ??= error;
@@ -62,6 +62,17 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     throw error;
   };
   try {
+    // O Silero basta para planejar as janelas. Em uma instalação nova, aproveita
+    // o download dos modelos maiores sem iniciar a inferência antes de tê-los.
+    const overlapDownload = !checkpoint.windows && model === FINAL_MODEL && !!deps.transcriber.prepareVad;
+    if (overlapDownload) await deps.transcriber.prepareVad!(signal);
+    let preparing = true;
+    const prepareModels = async () => {
+      await deps.transcriber.prepare(model, download, signal);
+      await deps.diarizer.prepare({ denoise }, download, signal);
+      preparing = false;
+    };
+    if (!overlapDownload) await prepareModels();
     const leak = async () =>
       detectLeak(await deps.files.readSamples(micPath, LEAK_SEARCH_SAMPLES), await deps.files.readSamples(systemPath, LEAK_SEARCH_SAMPLES));
     const plan = async (track: Track) => planWindows(track, await deps.transcriber.speech(pathOf(track), signal), meta.durationSec * 1000);
@@ -69,7 +80,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     let waitingEcho = true;
     const cleanMic = async (check: LeakCheck | null) => {
       const progress = (fraction: number) => {
-        if (waitingEcho) ctx.save({ ...checkpoint, stage: 'eco' }, fraction);
+        if (waitingEcho && !preparing) ctx.save({ ...checkpoint, stage: 'eco' }, fraction);
       };
       progress(0);
       await deps.echo.cancel({ micPath, systemPath, outPath: cleanMicPath, shiftMs: referenceShiftMs(check) }, progress, signal);
@@ -97,7 +108,9 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
           ready = tracks.filter((t) => t !== 'mic');
         }
       }
-      windows = (await Promise.all(ready.map(plan))).flat();
+      const models = overlapDownload ? prepareModels() : undefined;
+      const [planned] = await Promise.all([Promise.all(ready.map(plan)), models]);
+      windows = planned.flat();
       checkpoint = { stage: 'trechos', model, echo: Boolean(checkpoint.echo), windows, words: [], micPending: lateMic !== null };
       ctx.save(checkpoint, 0);
     }
