@@ -21,6 +21,19 @@ describe('pedaços do Parakeet', () => {
     ]);
   });
 
+  it('com 1 s de silêncio separa as falas e mantém os tempos e as margens nas duas pontas', () => {
+    const window = { startMs: 60_000, endMs: 70_000 };
+    const first = { startMs: 61_000, endMs: 63_000 };
+    const second = { startMs: 64_000, endMs: 66_000 };
+    expect(planChunks(window, [first, second], never)).toEqual([
+      { startMs: 60_850, endMs: 63_150 },
+      { startMs: 63_850, endMs: 66_150 },
+    ]);
+    expect(planChunks(window, [first, { ...second, startMs: 63_999 }], never)).toEqual([
+      { startMs: 60_850, endMs: 66_150 },
+    ]);
+  });
+
   it('um silêncio de 2 s fecha o pedaço mesmo que caiba mais', () => {
     const chunks = planChunks({ startMs: 0, endMs: 10_000 }, [
       { startMs: 0, endMs: 2_000 },
