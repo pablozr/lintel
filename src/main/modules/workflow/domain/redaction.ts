@@ -179,11 +179,16 @@ export class UnmaskStream {
   constructor(private readonly redactor: Redactor) {}
 
   push(chunk: string): string {
-    const text = this.held + chunk;
-    let cut = text.length;
-    while (cut > 0 && /[\p{L}\p{N}_\\-]/u.test(text[cut - 1]!)) cut--;
-    this.held = text.slice(cut);
-    return this.redactor.unmask(text.slice(0, cut));
+    // O trecho guardado já foi examinado e não contém separador.
+    let cut = chunk.length;
+    while (cut > 0 && /[\p{L}\p{N}_\\-]/u.test(chunk[cut - 1]!)) cut--;
+    if (cut === 0) {
+      this.held += chunk;
+      return '';
+    }
+    const ready = this.held + chunk.slice(0, cut);
+    this.held = chunk.slice(cut);
+    return this.redactor.unmask(ready);
   }
 
   flush(): string {

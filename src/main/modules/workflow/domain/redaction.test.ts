@@ -123,3 +123,13 @@ it('a impressão muda com os nomes, não com a ordem nem a caixa', () => {
   expect(redactionFingerprint(['Ana'])).not.toBe(redactionFingerprint([]));
   expect(new Redactor([]).mask(REDACTION_NOTE)).toBe(REDACTION_NOTE);
 });
+
+it('aguarda o separador em identificadores longos e preserva o próximo marcador', () => {
+  const stream = new UnmaskStream(new Redactor(['Ana']));
+  const piece = 'x'.repeat(64);
+  for (let i = 0; i < 512; i++) expect(stream.push(piece)).toBe('');
+  expect(stream.push(' PESSOA_')).toBe(piece.repeat(512) + ' ');
+  expect(stream.push('')).toBe('');
+  expect(stream.push('OCULTA_1! fim')).toBe('Ana! ');
+  expect(stream.flush()).toBe('fim');
+});
