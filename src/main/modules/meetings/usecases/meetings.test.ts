@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
@@ -495,6 +495,20 @@ describe('passada final', () => {
     await stopRecording(deps, { meetingId: meeting.id, notes: [] });
     await transcribeMeeting(deps, jobs[1]!.input, jobContext());
     expect(echo.calls).toEqual([]);
+  });
+
+  it('no presencial lê só as amostras pedidas, mesmo em limites de byte ímpares', async () => {
+    const { id } = await start('presencial', false);
+    await appendAudioChunk(deps, { meetingId: id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: null });
+    await stopRecording(deps, { meetingId: id, notes: [] });
+    const reads = vi.spyOn(deps.files, 'readSamples');
+    const header = await joined(await readMeetingAudio(deps, 'p', id, 'bytes=0-43'));
+    expect(headerDataBytes(header)).toBe(32_000);
+    expect(reads).not.toHaveBeenCalled();
+    const part = await joined(await readMeetingAudio(deps, 'p', id, 'bytes=47-50'));
+    expect([...part]).toEqual([...new Uint8Array(SECOND, 3, 4)]);
+    expect(reads).toHaveBeenCalledWith(expect.any(String), 3, 1);
+    reads.mockRestore();
   });
 
   it('a tela lê as falas e ouve as trilhas misturadas, aos pedaços', async () => {
