@@ -104,6 +104,33 @@ export async function layoutBothWays(diagram: FoldedDiagram): Promise<DiagramLay
   return [await layoutDiagram(diagram), await layoutDiagram({ ...diagram, direction: other })];
 }
 
+/** Cada vista guarda as quatro combinações mais recentes, inclusive cálculos em andamento. */
+export function createLayoutCache(calculate = layoutBothWays) {
+  let current: Diagram | undefined;
+  const recent = new Map<string, Promise<DiagramLayout[]>>();
+  return (diagram: Diagram, closed: ReadonlySet<string>) => {
+    if (current !== diagram) {
+      current = diagram;
+      recent.clear();
+    }
+    const key = JSON.stringify([...closed].sort());
+    const hit = recent.get(key);
+    if (hit) {
+      recent.delete(key);
+      recent.set(key, hit);
+      return hit;
+    }
+    const pending = calculate(foldGroups(diagram, closed));
+    recent.set(key, pending);
+    if (recent.size > 4) recent.delete(recent.keys().next().value!);
+    pending.catch(() => {
+      // Uma falha tardia não pode apagar uma tentativa mais nova.
+      if (recent.get(key) === pending) recent.delete(key);
+    });
+    return pending;
+  };
+}
+
 /** O que fica maior na área; no empate, a direção que o arquiteto pediu (a primeira). */
 export function pickLayout(layouts: DiagramLayout[], area: { width: number; height: number }): DiagramLayout {
   const zoom = (l: DiagramLayout) => Math.min(1, area.width / l.width, area.height / l.height);
