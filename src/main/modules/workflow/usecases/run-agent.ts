@@ -56,13 +56,14 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       loadSkill = previousRun?.sessionId !== session.id || previousRun.skill !== run.skill;
     } else {
       const history = deps.chat.messages(run.projectId, run.stage).filter((m) => m.runId !== run.id);
-      if (history.length)
+      if (history.length) {
         prompt = buildHandoff({
           from: lastProvider(history),
           history,
           stageFiles: await deps.workspace.listFiles(dir, scope),
           request: run.request,
         });
+      }
     }
 
     if (redacted) prompt = redacted.prompt(prompt, loadSkill);
