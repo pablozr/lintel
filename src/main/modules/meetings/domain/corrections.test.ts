@@ -62,6 +62,20 @@ describe('os nomes dos falantes ao transcrever de novo', () => {
   it('sem transcrição anterior não há nomes', () => {
     expect(carryNames(previous, [], null)).toEqual({});
   });
+
+  it('uma fala longa continua valendo depois de outras curtas que terminam antes dela', () => {
+    const fresh = transcript(fala(0, 'sistema:2', 'Bom dia a todos vocês e sejam bem vindos à reunião.'), fala(200, 'voce', 'Oi'));
+    const old = { ...transcript(fala(200, 'voce', 'Oi'), fala(700, 'sistema:0', 'Bem vindos')), names: previous.names };
+    expect(carryNames(fresh, [], old)).toEqual({ 'sistema:2': 'Ana' });
+  });
+
+  it('fora de ordem em qualquer versão, preserva as falas anteriores e a ordem de desempate', () => {
+    const fresh = transcript(fala(1_000, 'sistema:2', 'Tudo bem'), fala(200, 'sistema:3', 'Bom dia'), fala(0, 'sistema:4', 'Olá Ana'));
+    expect(carryNames(fresh, [], previous)).toEqual({ 'sistema:3': 'Ana', 'sistema:2': 'Bruno' });
+    const reversed = { ...previous, segments: [...previous.segments].reverse() };
+    const ordered = transcript(...[...fresh.segments].reverse());
+    expect(carryNames(ordered, [], reversed)).toEqual({ 'sistema:4': 'Ana', 'sistema:2': 'Bruno' });
+  });
 });
 
 describe('transcrever de novo', () => {
