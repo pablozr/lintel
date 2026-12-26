@@ -17,32 +17,41 @@ export function compareRequirements(before: Requirements, after: Requirements, m
 /** Só os itens que mudaram precisam das falas do antes, do depois e da retirada. */
 export function prepareChange(before: Requirements, after: Requirements) {
   const names = new Set<string>();
-  const items: Array<(meetings: MeetingSegments) => RequirementChange> = [];
+  const changes: Array<{
+    id: string;
+    previous: RequirementItem | undefined;
+    current: RequirementItem | undefined;
+    reason: string;
+    origin: Origin | null;
+  }> = [];
   for (const { field } of SECTIONS) {
     const old = new Map(before[field].map((i) => [i.id, i]));
     const current = new Map(after[field].map((i) => [i.id, i]));
     for (const id of new Set([...old.keys(), ...current.keys()])) {
-      const a = old.get(id);
-      const b = current.get(id);
-      if (a && b && same(a, b)) continue;
-      const removed = b ? undefined : after.removed.find((r) => r.id === id);
-      const origin = b ? b.origin : (removed?.origin ?? null);
+      const previous = old.get(id);
+      const updated = current.get(id);
+      if (previous && updated && same(previous, updated)) continue;
+      const removed = updated ? undefined : after.removed.find((r) => r.id === id);
+      const origin = updated ? updated.origin : (removed?.origin ?? null);
       // A fala que já estava na versão aprovada não explica o que mudou depois dela.
-      const fresh = origin && !(a && same(a.origin, origin)) ? origin : null;
-      for (const source of [a?.origin, b?.origin, fresh]) if (source) names.add(source.meeting);
-      items.push((meetings) => ({
-        id,
-        before: a ? snapshot(a, meetings) : null,
-        after: b ? snapshot(b, meetings) : null,
-        reason: removed?.reason ?? '',
-        speech: fresh && quote(fresh, meetings),
-      }));
+      const sameOrigin = previous && same(previous.origin, origin);
+      const newOrigin = sameOrigin ? null : origin;
+      for (const source of [previous?.origin, updated?.origin, newOrigin]) {
+        if (source) names.add(source.meeting);
+      }
+      changes.push({ id, previous, current: updated, reason: removed?.reason ?? '', origin: newOrigin });
     }
   }
   return {
     names,
     withQuotes: (meetings: MeetingSegments): RequirementsChange => ({
-      items: items.map((item) => item(meetings)),
+      items: changes.map(({ id, previous, current, reason, origin }) => ({
+        id,
+        before: previous ? snapshot(previous, meetings) : null,
+        after: current ? snapshot(current, meetings) : null,
+        reason,
+        speech: origin && quote(origin, meetings),
+      })),
       others: [
         ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
         ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, q.question]), after.questions.map((q) => [q.id, q.question])),
