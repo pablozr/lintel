@@ -34,6 +34,12 @@ async function* mixedPieces(deps: MeetingsDeps, paths: string[], samples: number
   if (!range) return;
   for (const piece of splitRange(range)) {
     const { from, count } = sampleSpan(piece);
+    // O cabeçalho dispensa áudio. Uma trilha só já é o PCM final, sem folga nem mistura.
+    if (count === 0 || paths.length === 1) {
+      const pcm = count === 0 ? new Int16Array() : await deps.files.readSamples(paths[0]!, count, from);
+      yield wavSlice(piece, samples * 2, pcm, from);
+      continue;
+    }
     // Lê uma folga em volta, a partir de um quadro inteiro: o ducking do pedaço sai igual ao do arquivo.
     const readFrom = Math.max(0, Math.floor((from - DUCK_PAD_SAMPLES) / FRAME_SAMPLES) * FRAME_SAMPLES);
     const readCount = from + count + DUCK_PAD_SAMPLES - readFrom;
