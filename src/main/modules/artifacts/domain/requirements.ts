@@ -63,6 +63,32 @@ export interface QuotedSegment {
 /** As falas de cada reunião do projeto que tem transcrição. */
 export type MeetingSegments = ReadonlyMap<string, readonly QuotedSegment[]>;
 
+type QuoteLookup = (origin: Origin) => QuotedSegment | undefined;
+
+/** Índice local à checagem ou geração. Poucas citações não pagam o custo de montar um mapa. */
+function quoteLookup(meetings: MeetingSegments): QuoteLookup {
+  const indexes = new Map<string, { requests: number; byTime?: Map<string, QuotedSegment> }>();
+  return ({ meeting, time }: Origin): QuotedSegment | undefined => {
+    const segments = meetings.get(meeting);
+    if (!segments) return undefined;
+    let index = indexes.get(meeting);
+    if (!index) {
+      index = { requests: 0 };
+      indexes.set(meeting, index);
+    }
+    index.requests++;
+    if (index.requests <= 8) return segments.find((segment) => segment.clock === time);
+    if (!index.byTime) {
+      index.byTime = new Map();
+      // Como em find(), se duas falas começarem no mesmo segundo, vale a primeira.
+      for (const segment of segments) {
+        if (!index.byTime.has(segment.clock)) index.byTime.set(segment.clock, segment);
+      }
+    }
+    return index.byTime.get(time);
+  };
+}
+
 export interface RequirementProblem {
   /** O item com problema, ou null para o arquivo todo. */
   id: string | null;
@@ -137,6 +163,7 @@ export function readRequirements(source: string): { requirements: Requirements |
  * pergunta em aberto. Também o item retirado sem motivo ou sem fala, ou que continua na lista (ADR-0037).
  */
 export function checkRequirements(requirements: Requirements, meetings: MeetingSegments): RequirementProblem[] {
+  const lookup = quoteLookup(meetings);
   const problems: RequirementProblem[] = [];
   const seen = new Set<string>();
   const asked = new Set(requirements.questions.flatMap((q) => q.about));
@@ -153,7 +180,7 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
         add('Não segue um padrão EARS ("O sistema deve…", "Quando…, o sistema deve…", "Enquanto…", "Se…, então…", "Onde…").');
       if (!item.criteria.length) add('Sem critério de aceite.');
       if (item.origin) {
-        const problem = originProblem(item.origin, meetings);
+        const problem = originProblem(item.origin, meetings, lookup);
         if (problem) add(problem);
       } else if (!item.inferred) add('Sem origem. Cite a fala (reunião, tempo e falante) ou marque inferido: true com uma pergunta em aberto.');
       else if (!asked.has(item.id)) add('Inferido, mas nenhuma pergunta em aberto cita este ID.');
@@ -164,7 +191,7 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
     if (!question.question) add('Pergunta em aberto sem texto.');
     for (const id of question.about) if (!seen.has(id)) add(`Pergunta cita ${id}, que não existe.`);
     if (question.origin) {
-      const problem = originProblem(question.origin, meetings);
+      const problem = originProblem(question.origin, meetings, lookup);
       if (problem) add(problem);
     }
   }
@@ -173,16 +200,15 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
     if (!removed.id) add('Item em removidos sem ID.');
     else if (seen.has(removed.id)) add('Está em removidos, mas ainda existe como item. ID de item retirado não é reaproveitado.');
     if (!removed.reason) add('Retirado sem motivo.');
-    const problem = removed.origin ? originProblem(removed.origin, meetings) : 'Retirado sem origem. Cite a fala que tirou o item.';
+    const problem = removed.origin ? originProblem(removed.origin, meetings, lookup) : 'Retirado sem origem. Cite a fala que tirou o item.';
     if (problem) add(problem);
   }
   return problems;
 }
 
-export function originProblem(origin: Origin, meetings: MeetingSegments): string | null {
-  const segments = meetings.get(origin.meeting);
-  if (!segments) return `Origem na reunião "${origin.meeting}", que não existe ou não tem transcrição.`;
-  const segment = segments.find((s) => s.clock === origin.time);
+export function originProblem(origin: Origin, meetings: MeetingSegments, lookup?: QuoteLookup): string | null {
+  if (!meetings.has(origin.meeting)) return `Origem na reunião "${origin.meeting}", que não existe ou não tem transcrição.`;
+  const segment = lookup ? lookup(origin) : quotedSegment(origin, meetings);
   if (!segment) return `Origem em ${origin.time}, que não é o começo de nenhuma fala da reunião ${origin.meeting}.`;
   if (origin.speaker && normalize(origin.speaker) !== normalize(segment.speaker))
     return `Origem diz que ${origin.speaker} falou em ${origin.time}, mas a fala é de ${segment.speaker}.`;
@@ -191,6 +217,7 @@ export function originProblem(origin: Origin, meetings: MeetingSegments): string
 
 /** O `requisitos.md`, gerado do yaml: cada item com critérios, origem e a fala citada. */
 export function requirementsMarkdown(requirements: Requirements, meetings: MeetingSegments): string {
+  const lookup = quoteLookup(meetings);
   const title = requirements.project ? `Requisitos de ${requirements.project}` : 'Requisitos';
   const out: string[] = [`# ${title}`, '', '_Gerado de requisitos.yaml: as mudanças vão no yaml, pelo chat da etapa._'];
   for (const section of SECTIONS) {
@@ -200,7 +227,7 @@ export function requirementsMarkdown(requirements: Requirements, meetings: Meeti
     for (const item of items) {
       out.push(`### ${item.id}`, '', item.text || '_Sem texto._', '');
       if (item.criteria.length) out.push('**Critérios de aceite**', '', ...item.criteria.map((c) => `- ${c}`), '');
-      out.push(...originLines(item.origin, item.inferred, meetings), '');
+      out.push(...originLines(item.origin, item.inferred, lookup), '');
     }
   }
   out.push('', '## Glossário', '');
@@ -222,9 +249,9 @@ export function quotedSegment(origin: Origin, meetings: MeetingSegments): Quoted
   return meetings.get(origin.meeting)?.find((s) => s.clock === origin.time);
 }
 
-function originLines(origin: Origin | null, inferred: boolean, meetings: MeetingSegments): string[] {
+function originLines(origin: Origin | null, inferred: boolean, lookup: QuoteLookup): string[] {
   if (!origin) return [inferred ? '**Origem:** inferido, ver as perguntas em aberto.' : '**Origem:** não informada.'];
-  const segment = quotedSegment(origin, meetings);
+  const segment = lookup(origin);
   const lines = [`**Origem:** ${originRef(origin)}`];
   if (segment) lines.push('', `> ${segment.speaker}: "${segment.text.trim()}"`);
   return lines;
