@@ -50,6 +50,22 @@ describe('mistura das trilhas', () => {
     expect(Math.min(...a!, ...b!)).toBe(1);
   });
 
+  it('os picos por bloco coincidem com os de cada amostra, até com mais barras que amostras', () => {
+    for (const total of [1, 17, 119, 120, 121, 997, 48_001]) {
+      const expected = new Float32Array(120);
+      const peaks = new Float32Array(120);
+      for (const seed of [0, 31]) {
+        const pcm = Int16Array.from({ length: total }, (_, i) => i * 7919 + seed - 32768);
+        for (let i = 0; i < total; i++) {
+          const bar = Math.floor((i * expected.length) / total);
+          expected[bar] = Math.max(expected[bar]!, Math.abs(pcm[i]!) / 32768);
+        }
+        for (let i = 0; i < total; i += 73) addPeaks(peaks, pcm.subarray(i, i + 73), i, total);
+      }
+      expect(peaks).toEqual(expected);
+    }
+  });
+
   it('a onda guarda o pico de cada barra em dB', () => {
     const peaks = new Float32Array(4);
     addPeaks(peaks, Int16Array.from([100, -32_768]), 0, 8);
