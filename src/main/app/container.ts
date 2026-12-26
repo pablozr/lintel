@@ -198,7 +198,7 @@ export function createServices(options: ServicesOptions = {}): Services {
   // Instalado, o binário vem em resources/whisper; em dev, de `npm run fetch:whisper`.
   const whisperDir = app.isPackaged ? join(process.resourcesPath, 'whisper') : join(app.getAppPath(), 'resources', 'whisper');
   const meetings: MeetingsDeps = {
-    files: new FsMeetingFiles(),
+    files: new FsMeetingFiles(join(userData, 'recovery.json')),
     git: new GitMeetingCommits(),
     projectDir: (projectId) => {
       const project = projects.index.get(projectId);

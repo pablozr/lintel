@@ -7,6 +7,18 @@ import { meetingFiles, type CaptureEntry, type MeetingMeta } from '../domain/mee
 import { dataBytesFromFileSize, headerDataBytes, WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
 import type { MeetingFiles, TrackWriter } from '../ports';
 
+// O git pode repor outra ficha do mesmo tamanho e com a mesma data de modificação.
+// Inclui a identidade do arquivo e a hora da mudança de metadados (inclusive ao repor o mtime).
+async function stamp(dir: string): Promise<string | null> {
+  try {
+    const info = await stat(join(dir, meetingFiles.meta), { bigint: true });
+    if (!info.isFile() || !info.ino || !info.ctimeNs) return null;
+    return [info.dev, info.ino, info.birthtimeNs, info.ctimeNs, info.mtimeNs, info.size].join('/');
+  } catch {
+    return null;
+  }
+}
+
 const TRACKS: Track[] = ['mic', 'sistema'];
 
 /** O `speakers` do `meta.yaml` é escrito à mão: só entra o número inteiro e positivo de cada trilha. */
@@ -22,6 +34,37 @@ function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
 
 /** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
 export class FsMeetingFiles implements MeetingFiles {
+  constructor(private readonly recoveryPath?: string) {}
+
+  async recoveryReader() {
+    const path = this.recoveryPath;
+    let previous: Record<string, unknown> = {};
+    if (path) {
+      try {
+        previous = JSON.parse(await readFile(path, 'utf8')) ?? {};
+      } catch {
+        // índice ausente ou truncado: a pasta continua sendo a fonte da verdade.
+      }
+    }
+    const finished = new Map<string, string>();
+    return {
+      read: async (dir: string) => {
+        const before = path ? await stamp(dir) : null;
+        if (before && previous[dir] === before) {
+          finished.set(dir, before);
+          return null;
+        }
+        const meta = await this.readMeta(dir);
+        // Nunca associar a leitura de uma ficha à assinatura de uma substituta.
+        if (before && meta?.endedAt && before === (await stamp(dir))) finished.set(dir, before);
+        return meta;
+      },
+      save: async () => {
+        if (path) await writeFile(path, JSON.stringify(Object.fromEntries(finished))).catch(() => {});
+      },
+    };
+  }
+
   async folders(meetingsDir: string): Promise<string[]> {
     if (!existsSync(meetingsDir)) return [];
     const entries = await readdir(meetingsDir, { withFileTypes: true });

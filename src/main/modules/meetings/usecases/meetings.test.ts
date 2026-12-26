@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
@@ -300,8 +300,72 @@ describe('rascunho ao vivo', () => {
 });
 
 describe('queda no meio da gravação', () => {
+  const startedAt = '2026-12-17T14:30:00Z';
+  const closed = `startedAt: ${startedAt}\nendedAt: ${startedAt}`;
+  const open = closed.replace(`endedAt: ${startedAt}`, 'endedAt: null').padEnd(closed.length);
+
+  it('não guarda como encerrada a ficha que mudou durante a leitura', async () => {
+    const file = join(root, 'reunioes', 'a', 'meta.yaml');
+    deps.files = new FsMeetingFiles(join(root, 'recovery.json'));
+    await deps.files.writeText(file, 'id: a\n' + closed);
+    const read = deps.files.readMeta.bind(deps.files);
+    vi.spyOn(deps.files, 'readMeta').mockImplementationOnce(async (dir) => {
+      const meta = await read(dir);
+      writeFileSync(file, 'id: a\n' + open + '\n');
+      return meta;
+    });
+    expect(await recoverRecordings(deps)).toEqual([]);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
+  it.each(['edição', 'substituição'])('revalida a ficha após %s com o mesmo tamanho e mtime', async (change) => {
+    const cache = join(root, 'recovery.json');
+    const dir = join(root, 'reunioes', 'a');
+    const file = join(dir, 'meta.yaml');
+    const time = new Date('2026-01-01');
+    await deps.files.writeText(file, 'id: a\n' + closed);
+    utimesSync(file, time, time);
+    deps.files = new FsMeetingFiles(cache);
+    expect(await recoverRecordings(deps)).toEqual([]);
+    deps.files = new FsMeetingFiles(cache);
+    const read = vi.spyOn(deps.files, 'readMeta');
+    expect(await recoverRecordings(deps)).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+
+    expect(open.length).toBe(closed.length);
+    const target = change === 'edição' ? file : file + '.tmp';
+    writeFileSync(target, 'id: a\n' + open);
+    utimesSync(target, time, time);
+    if (target !== file) renameSync(target, file);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+    expect(await recoverRecordings(deps)).toEqual([]);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('reconstrói o índice e não deixa uma ficha ausente ou inválida impedir o reparo das outras', async () => {
+    const cache = join(root, 'recovery.json');
+    deps.files = new FsMeetingFiles(cache);
+    const file = (id: string) => join(root, 'reunioes', id, 'meta.yaml');
+    await deps.files.writeText(file('a'), 'id: a\n' + closed);
+    await recoverRecordings(deps);
+    rmSync(file('a'));
+    await deps.files.writeText(file('b'), 'id: [');
+    await deps.files.writeText(file('c'), 'id: c\nstartedAt: inválido');
+    await deps.files.writeText(file('d'), 'id: d\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['d']);
+    expect(readFileSync(cache, 'utf8')).toBe('{}');
+    writeFileSync(cache, '{');
+    writeFileSync(file('b'), 'id: b\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['b']);
+    rmSync(cache);
+    writeFileSync(file('a'), 'id: a\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
   it('ao reabrir, acerta o cabeçalho pelo tamanho e fecha a ficha como interrompida', async () => {
+    deps.files = new FsMeetingFiles(join(root, 'recovery.json'));
     const meeting = await start();
+    expect(await recoverRecordings(deps)).toEqual([]);
     await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
     const mic = join(root, 'reunioes', meeting.id, 'mic.wav');
     // O app caiu depois de escrever mais meio segundo e antes de atualizar o cabeçalho.
