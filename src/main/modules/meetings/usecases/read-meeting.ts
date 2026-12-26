@@ -14,9 +14,9 @@ export async function readMeeting(deps: MeetingsDeps, projectId: string, meeting
 }
 
 export async function meetingSummary(deps: MeetingsDeps, projectDir: string, dir: string, meta: MeetingMeta): Promise<MeetingSummary> {
-  const transcript = transcriptStatus(
-    deps.transcripts.latest(projectDir, meta.id),
-    await deps.files.exists(join(dir, transcriptFiles.json)),
-  );
-  return toSummary(meta, await deps.files.audioTracks(dir), transcript);
+  const latestJob = deps.transcripts.latest(projectDir, meta.id);
+  const hasTranscript = await deps.files.exists(join(dir, transcriptFiles.json));
+  const transcript = transcriptStatus(latestJob, hasTranscript);
+  const tracks = await deps.files.audioTracks(dir);
+  return toSummary(meta, tracks, transcript);
 }
