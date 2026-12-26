@@ -144,6 +144,9 @@ export function wavSlice(range: ByteRange, dataBytes: number, pcm: Int16Array, f
   const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   const pcmStart = WAV_HEADER_BYTES + from * 2;
   const start = Math.max(range.start, pcmStart);
-  if (start <= range.end) out.set(bytes.subarray(start - pcmStart, range.end + 1 - pcmStart), start - range.start);
+  if (start <= range.end) {
+    const pcmSlice = bytes.subarray(start - pcmStart, range.end + 1 - pcmStart);
+    out.set(pcmSlice, start - range.start);
+  }
   return out;
 }
