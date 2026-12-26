@@ -22,6 +22,7 @@ import { listExpiredAudio } from './usecases/list-expired-audio';
 import { listMeetings } from './usecases/list-meetings';
 import { listVoices } from './usecases/list-voices';
 import { nameSpeakers } from './usecases/name-speakers';
+import { readMeeting } from './usecases/read-meeting';
 import { readMeetingWaveform } from './usecases/read-meeting-waveform';
 import { readTranscript } from './usecases/read-transcript';
 import { readVoiceModels } from './usecases/read-voice-models';
@@ -35,6 +36,9 @@ const MODES: MeetingMode[] = ['online', 'presencial', 'hibrida'];
 
 export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void {
   ipc.handle(meetingsChannels.list, (_e, projectId) => listMeetings(deps, expectString(projectId, 'projeto')));
+  ipc.handle(meetingsChannels.summary, (_e, projectId, meetingId) =>
+    readMeeting(deps, expectString(projectId, 'projeto'), expectString(meetingId, 'reunião')),
+  );
   ipc.handle(meetingsChannels.start, (_e, input) => startRecording(deps, toStartInput(input)));
   ipc.handle(meetingsChannels.chunk, (_e, chunk) => appendAudioChunk(deps, toChunk(chunk)));
   ipc.handle(meetingsChannels.stop, (_e, input) => {
