@@ -117,9 +117,10 @@ export function createServices(options: ServicesOptions = {}): Services {
     whisper: null,
     denoise: false,
   });
+  const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
-    index: new SqliteProjectIndex(db),
+    index: projectIndex,
     roots: {
       defaultRoot: () => settings.get().defaultRoot,
       known: () => settings.get().knownRoots,
@@ -205,7 +206,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       if (!project) throw new Error(`Projeto não encontrado: ${projectId}`);
       return project.dir;
     },
-    projectDirs: () => projects.index.list().map((p) => p.dir),
+    projectDirs: () => projectIndex.listDirs(),
     audioDays: async (projectId) => (await loadProject(projects, projectId)).audioDays ?? null,
     vocabulary: async (projectDir) => (await projects.store.read(projectDir))?.vocabulary ?? [],
     prefs: { get: () => settings.get().recording, set: (recording) => settings.update({ recording }) },
