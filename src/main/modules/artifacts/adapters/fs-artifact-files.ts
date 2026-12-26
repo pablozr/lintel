@@ -33,12 +33,13 @@ export class FsArtifactFiles implements ArtifactFiles {
     await rm(join(dir, path));
   }
 
-  async meetingSegments(dir: string): Promise<MeetingSegments> {
+  async meetingSegments(dir: string, names?: ReadonlySet<string>): Promise<MeetingSegments> {
     const root = join(dir, MEETINGS_FOLDER);
     const meetings = new Map<string, QuotedSegment[]>();
-    if (!existsSync(root)) return meetings;
+    if (names?.size === 0 || !existsSync(root)) return meetings;
     for (const entry of readdirSync(root, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
+      // O YAML só filtra nomes. O caminho sempre vem da entrada no disco.
+      if (!entry.isDirectory() || (names && !names.has(entry.name))) continue;
       const text = await this.read(root, join(entry.name, transcriptFiles.json));
       const segments = text === null ? null : quotableSegments(text);
       if (segments) meetings.set(entry.name, segments);

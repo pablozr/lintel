@@ -47,6 +47,14 @@ function gapMs(a: Span, b: Span): number {
   return Math.max(0, a.startMs - b.endMs, b.startMs - a.endMs);
 }
 
+function inTimeOrder(spans: readonly Span[]): boolean {
+  return spans.every((span, i) => {
+    const validInterval = span.startMs <= span.endMs;
+    const orderedStart = i === 0 || spans[i - 1]!.startMs <= span.startMs;
+    return validInterval && orderedStart;
+  });
+}
+
 /**
  * Cada palavra vai para o falante com mais tempo de fala por cima dela (o `assign_word_speakers`
  * do WhisperX, ADR-0015); a que cai num buraco entre turnos vai para o turno mais próximo. Se
@@ -54,14 +62,27 @@ function gapMs(a: Span, b: Span): number {
  */
 export function assignSpeakers(words: readonly Word[], turns: readonly SpeakerTurn[]): SpeakerWord[] {
   if (turns.length === 0) return words.map((w) => ({ ...w, speaker: 0, overlap: false }));
+  // Sem ordem temporal, percorre tudo na ordem original para preservar os desempates.
+  const ordered = inTimeOrder(turns) && inTimeOrder(words);
+  let first = 0;
+  let previous = turns[0]!;
   return words.map((word) => {
+    // Em turnos aninhados, o último a terminar pode ter começado antes dos demais.
+    while (ordered && first < turns.length && turns[first]!.endMs < word.startMs) {
+      const ended = turns[first++]!;
+      if (ended.endMs > previous.endMs) previous = ended;
+    }
+    let nearest = previous;
     const bySpeaker = new Map<number, number>();
-    for (const turn of turns) {
+    for (let i = first; i < turns.length; i++) {
+      const turn = turns[i]!;
       const ms = overlapMs(word, turn);
       if (ms > 0) bySpeaker.set(turn.speaker, (bySpeaker.get(turn.speaker) ?? 0) + ms);
+      else if (gapMs(turn, word) < gapMs(nearest, word)) nearest = turn;
+      // O primeiro turno depois da palavra já é o mais próximo desse lado.
+      if (ordered && turn.startMs >= word.endMs) break;
     }
     if (bySpeaker.size === 0) {
-      const nearest = turns.reduce((best, t) => (gapMs(t, word) < gapMs(best, word) ? t : best));
       return { ...word, speaker: nearest.speaker, overlap: false };
     }
     const [speaker] = [...bySpeaker].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
@@ -107,8 +128,30 @@ export function packSpans(speech: readonly Span[], gap = PACK_GAP_MS): PackedSpa
 /** Os turnos achados no áudio colado de volta para o relógio da trilha; um turno que passa de um trecho a outro se parte. */
 export function unpackTurns(turns: readonly SpeakerTurn[], packed: readonly PackedSpan[]): SpeakerTurn[] {
   const out: SpeakerTurn[] = [];
+  // packSpans gera blocos em ordem e sem sobreposição. Os turnos do
+  // motor podem se sobrepor ou voltar no tempo, então buscamos cada início.
+  const ordered = packed.every((span, i) => {
+    const previous = packed[i - 1];
+    return !previous || previous.packedMs + previous.lengthMs <= span.packedMs;
+  });
+  function firstOverlappingBlock(startMs: number): number {
+    if (!ordered) return 0;
+    let first = 0;
+    let limit = packed.length;
+    while (first < limit) {
+      const mid = Math.floor((first + limit) / 2);
+      const span = packed[mid]!;
+      if (span.packedMs + span.lengthMs <= startMs) first = mid + 1;
+      else limit = mid;
+    }
+    return first;
+  }
+
   for (const turn of turns) {
-    for (const p of packed) {
+    const first = firstOverlappingBlock(turn.startMs);
+    for (let i = first; i < packed.length; i++) {
+      const p = packed[i]!;
+      if (ordered && p.packedMs >= turn.endMs) break;
       const startMs = Math.max(turn.startMs, p.packedMs);
       const endMs = Math.min(turn.endMs, p.packedMs + p.lengthMs);
       if (endMs <= startMs) continue;

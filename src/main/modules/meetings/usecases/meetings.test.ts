@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
@@ -22,6 +22,7 @@ import { listExpiredAudio } from './list-expired-audio';
 import { listMeetings } from './list-meetings';
 import { listVoices } from './list-voices';
 import { nameSpeakers } from './name-speakers';
+import { readMeeting } from './read-meeting';
 import { readMeetingAudio, type MeetingAudio } from './read-meeting-audio';
 import { readMeetingWaveform } from './read-meeting-waveform';
 import { readTranscript } from './read-transcript';
@@ -118,7 +119,48 @@ const start = (mode: 'online' | 'presencial' = 'online', headphones = true) =>
 
 const header = (path: string) => headerDataBytes(new Uint8Array(readFileSync(path).subarray(0, 44)));
 
+describe('ficha de uma reunião', () => {
+  it('lê só a pasta escolhida, com o mesmo estado da lista, mesmo depois de apagar o áudio', async () => {
+    const { id } = await start();
+    await stopRecording(deps, { meetingId: id, notes: [] });
+    const [expected] = await listMeetings(deps, 'p');
+    const folders = vi.spyOn(deps.files, 'folders');
+    const meta = vi.spyOn(deps.files, 'readMeta');
+    const latest = vi.spyOn(deps.transcripts, 'latest');
+    const meeting = await readMeeting(deps, 'p', id);
+    expect(meeting).toEqual(expected);
+    expect(meeting.audio).toEqual(['mic', 'sistema']);
+    expect(folders).not.toHaveBeenCalled();
+    expect(meta).toHaveBeenCalledExactlyOnceWith(join(root, 'reunioes', id));
+    expect(latest).toHaveBeenCalledExactlyOnceWith(root, id);
+    await deps.files.deleteAudio(join(root, 'reunioes', id));
+    expect(await readMeeting(deps, 'p', id)).toEqual({ ...meeting, audio: [] });
+  });
+
+  it('recusa caminhos, ficha ausente, ilegível ou de outra reunião', async () => {
+    const meta = vi.spyOn(deps.files, 'readMeta');
+    for (const id of ['', '..', '../outra', '..\\outra', '.oculta'])
+      await expect(readMeeting(deps, 'p', id)).rejects.toThrow('Reunião inválida');
+    expect(meta).not.toHaveBeenCalled();
+    const path = join(root, 'reunioes', 'm', 'meta.yaml');
+    for (const text of [null, 'id: [', 'id: outra\nstartedAt: agora']) {
+      if (text) await deps.files.writeText(path, text);
+      await expect(readMeeting(deps, 'p', 'm')).rejects.toThrow('Reunião não encontrada: m');
+    }
+  });
+});
+
 describe('gravação', () => {
+  it('adianta a consulta só quando a gravação começa com sucesso', async () => {
+    const prewarm = vi.fn();
+    deps.prewarmPhysicalCores = prewarm;
+    const meeting = await start();
+    expect(prewarm).toHaveBeenCalledOnce();
+    await expect(start()).rejects.toThrow('Já há uma gravação');
+    expect(prewarm).toHaveBeenCalledOnce();
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+  });
+
   it('grava as duas trilhas, fecha a ficha e faz o commit da pasta', async () => {
     const meeting = await start();
     expect(meeting.id).toBe('2026-12-17-1430');
@@ -330,8 +372,60 @@ describe('rascunho ao vivo', () => {
 });
 
 describe('queda no meio da gravação', () => {
+  const startedAt = '2026-12-17T14:30:00Z';
+  const closed = `startedAt: ${startedAt}\nendedAt: ${startedAt}`;
+  const open = closed.replace(`endedAt: ${startedAt}`, 'endedAt: null').padEnd(closed.length);
+
+  it.each(['edição', 'substituição'])('revalida a ficha após %s com o mesmo tamanho e mtime', async (change) => {
+    const id = '2026-12-17-1430';
+    const dir = join(root, 'reunioes', id);
+    const file = join(dir, 'meta.yaml');
+    const time = new Date('2026-01-01');
+    const endedAt = time.toISOString();
+    await deps.files.writeMeta(dir, {
+      id, mode: 'online', headphones: true, micLabel: 'Microfone USB',
+      startedAt: endedAt, endedAt, durationSec: 0, interrupted: false,
+    });
+    utimesSync(file, time, time);
+    expect(await deps.files.readMeta(dir, { skipFinished: true })).toBeNull();
+    expect(await deps.files.readMeta(dir)).toMatchObject({ endedAt });
+    expect(await recoverRecordings(deps)).toEqual([]);
+
+    const yaml = readFileSync(file, 'utf8').replace(`endedAt: ${endedAt}`, 'endedAt: ' + 'null'.padEnd(endedAt.length));
+    expect(Buffer.byteLength(yaml)).toBe(statSync(file).size);
+    const target = change === 'edição' ? file : file + '.tmp';
+    writeFileSync(target, yaml);
+    utimesSync(target, time, time);
+    if (target !== file) renameSync(target, file);
+    expect(await recoverRecordings(deps)).toEqual([id]);
+    expect(await recoverRecordings(deps)).toEqual([]);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('não confunde endedAt no texto do microfone com o fim da gravação', async () => {
+    const file = join(root, 'reunioes', 'a', 'meta.yaml');
+    await deps.files.writeText(file, `id: a\nstartedAt: ${startedAt}\nmicLabel: |\n  endedAt: ${startedAt}\n`);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
+  it('não deixa uma ficha ausente ou inválida impedir o reparo das outras', async () => {
+    const file = (id: string) => join(root, 'reunioes', id, 'meta.yaml');
+    await deps.files.writeText(file('a'), 'id: a\n' + closed);
+    await recoverRecordings(deps);
+    rmSync(file('a'));
+    await deps.files.writeText(file('b'), 'id: [');
+    await deps.files.writeText(file('c'), 'id: c\nstartedAt: inválido');
+    await deps.files.writeText(file('d'), 'id: d\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['d']);
+    writeFileSync(file('b'), 'id: b\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['b']);
+    writeFileSync(file('a'), 'id: a\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
   it('ao reabrir, acerta o cabeçalho pelo tamanho e fecha a ficha como interrompida', async () => {
     const meeting = await start();
+    expect(await recoverRecordings(deps)).toEqual([]);
     await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
     const mic = join(root, 'reunioes', meeting.id, 'mic.wav');
     // O app caiu depois de escrever mais meio segundo e antes de atualizar o cabeçalho.
@@ -377,6 +471,48 @@ async function recordOnline(seconds = 3, headphones = true) {
 }
 
 describe('passada final', () => {
+  it('planeja a fala durante o download e espera os modelos antes de transcrever', async () => {
+    await recordOnline();
+    const events: string[] = [];
+    let release!: () => void;
+    const downloading = new Promise<void>((resolve) => { release = resolve; });
+    deps.transcriber.prepareVad = async () => { events.push('silero'); };
+    transcriber.prepare = async () => {
+      events.push('download');
+      await downloading;
+      events.push('pronto');
+    };
+    transcriber.speech = async () => {
+      events.push('fala');
+      release();
+      return [{ startMs: 0, endMs: 1000 }];
+    };
+    transcriber.transcribe = async () => {
+      events.push('palavras');
+      return [];
+    };
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(events).toEqual(['silero', 'download', 'fala', 'fala', 'pronto', 'palavras', 'palavras']);
+  });
+
+  it('falha no download cancela o VAD sem salvar janelas incompletas', async () => {
+    await recordOnline();
+    deps.transcriber.prepareVad = async () => {};
+    transcriber.prepare = async () => { throw new Error('download interrompido'); };
+    let cancelled = false;
+    deps.transcriber.speech = (_path, signal) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        cancelled = true;
+        reject(new Error('cancelado'));
+      }, { once: true });
+    });
+    const ctx = jobContext();
+    await expect(transcribeMeeting(deps, jobs[0]!.input, ctx)).rejects.toThrow('download interrompido');
+    expect(cancelled).toBe(true);
+    expect(ctx.saves.every((save) => !save.checkpoint.windows)).toBe(true);
+    expect(transcriber.windows).toHaveLength(0);
+  });
+
   it('parar a gravação põe a transcrição na fila, e o job grava json, markdown e commit', async () => {
     const id = await recordOnline();
     expect(jobs).toHaveLength(1);
@@ -497,6 +633,20 @@ describe('passada final', () => {
     expect(echo.calls).toEqual([]);
   });
 
+  it('no presencial lê só as amostras pedidas, mesmo em limites de byte ímpares', async () => {
+    const { id } = await start('presencial', false);
+    await appendAudioChunk(deps, { meetingId: id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: null });
+    await stopRecording(deps, { meetingId: id, notes: [] });
+    const reads = vi.spyOn(deps.files, 'readSamples');
+    const header = await joined(await readMeetingAudio(deps, 'p', id, 'bytes=0-43'));
+    expect(headerDataBytes(header)).toBe(32_000);
+    expect(reads).not.toHaveBeenCalled();
+    const part = await joined(await readMeetingAudio(deps, 'p', id, 'bytes=47-50'));
+    expect([...part]).toEqual([...new Uint8Array(SECOND, 3, 4)]);
+    expect(reads).toHaveBeenCalledWith(expect.any(String), 3, 1);
+    reads.mockRestore();
+  });
+
   it('a tela lê as falas e ouve as trilhas misturadas, aos pedaços', async () => {
     const id = await recordOnline(3, false);
     expect(await readTranscript(deps, 'p', id)).toEqual({ lines: [], notes: [], speakers: [] });
@@ -571,6 +721,42 @@ describe('passada final', () => {
     expect(transcriber.windows).toHaveLength(1);
     const json = JSON.parse(readFileSync(join(root, 'reunioes', id, 'transcricao.json'), 'utf8'));
     expect(json.segmentos).toHaveLength(2);
+  });
+
+  it.each([true, false])('na máquina fraca, só separa os falantes após confirmar a saída do processo (saída = %s)', async (exited) => {
+    machine = { ...machine, cores: 4, cpus: 4 };
+    await recordOnline();
+    const events: string[] = [];
+    deps.transcriber.openSession = (options, signal) => {
+      expect(options.threads).toBe(3);
+      events.push('abriu');
+      return {
+        transcribe: (path, window, speech) => {
+          events.push('janela');
+          return transcriber.transcribe(path, window, { ...options, speech }, signal);
+        },
+        close: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          if (!exited) throw new Error('saída não confirmada');
+          events.push('fechou');
+        },
+      };
+    };
+    const diarize = diarizer.diarize.bind(diarizer);
+    diarizer.diarize = async (...args) => {
+      events.push('falantes');
+      return diarize(...args);
+    };
+    const ctx = jobContext();
+    const run = transcribeMeeting(deps, jobs[0]!.input, ctx);
+    if (!exited) {
+      await expect(run).rejects.toThrow('saída não confirmada');
+      expect(events).toEqual(['abriu', 'janela', 'janela']);
+      expect(ctx.saves.at(-1)!.checkpoint.words).toHaveLength(2);
+      return;
+    }
+    await run;
+    expect(events).toEqual(['abriu', 'janela', 'janela', 'fechou', 'falantes']);
   });
 
   it('a separação de falantes corre junto com o Whisper', async () => {

@@ -20,7 +20,8 @@ export interface TrackWriter {
 export interface MeetingFiles {
   /** As pastas de reunião que já existem. */
   folders(meetingsDir: string): Promise<string[]>;
-  readMeta(dir: string): Promise<MeetingMeta | null>;
+  /** Na recuperação, pode omitir fichas já encerradas. */
+  readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
   writeMeta(dir: string, meta: MeetingMeta): Promise<void>;
   /** Cria a pasta e a trilha do zero, só com o cabeçalho. */
   openTrack(path: string): Promise<TrackWriter>;
@@ -77,15 +78,30 @@ export interface LiveDraft {
   controller: AbortController;
 }
 
+export interface TranscriptionSessionOptions {
+  model: string;
+  threads: number;
+  vocabulary: readonly string[];
+}
+
+export interface TranscriptionSession {
+  transcribe(wavPath: string, window: Span, speech: Span[]): Promise<Word[]>;
+  close(): Promise<void>;
+}
+
 /**
  * A transcrição local: o Whisper no VAD e no ao vivo (ADR-0009), o Parakeet na passada final
  * (ADR-0026). Os tempos são milissegundos desde o início da trilha.
  */
 export interface Transcriber {
+  /** Mantém o modelo carregado só para as janelas sequenciais desta passada. */
+  openSession?(options: TranscriptionSessionOptions, signal: AbortSignal): TranscriptionSession | undefined;
   /** Quantos bytes faltam baixar do modelo e do VAD. */
   missing(model: string): Promise<number>;
   /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** Quando disponível, permite planejar as janelas durante o download do reconhecedor. */
+  prepareVad?(signal: AbortSignal): Promise<void>;
   /** As falas da trilha pelo Silero VAD: o silêncio não vai para o Whisper (ADR-0015). */
   speech(wavPath: string, signal: AbortSignal): Promise<Span[]>;
   /**
@@ -187,6 +203,7 @@ export interface TranscriptJob {
   state: string;
   progress: number;
   error: string | null;
+  /** Só a transcrição rodando precisa do checkpoint para mostrar a etapa atual. */
   checkpoint: unknown;
 }
 
@@ -232,7 +249,9 @@ export interface MeetingsDeps {
   modelDownload: { current: ModelDownload | null };
   /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
   denoise(): boolean;
-  /** Núcleos, memória, bateria e placas de vídeo, lidos na hora de rodar a passada final (ADR-0027). */
+  /** Adianta a consulta dos núcleos físicos sem esperar pelo resultado (ADR-0027). */
+  prewarmPhysicalCores?(): void;
+  /** Perfil da máquina na hora de rodar a passada final (ADR-0027). */
   machine(): Promise<MachineInfo>;
   /** Notificação do Windows, para quando a transcrição termina com o app em segundo plano. */
   notify(title: string, body: string): void;

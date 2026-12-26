@@ -33,48 +33,105 @@ export function normalizar(texto: string): string[] {
 
 /** Quantas vezes o termo aparece no texto, como palavras inteiras, sem olhar caixa nem pontuação. */
 export function ocorrencias(texto: string, termo: string): number {
-  return ` ${normalizar(texto).join('  ')} `.split(` ${normalizar(termo).join('  ')} `).length - 1;
+  const contar = contadorDeTermos(texto);
+  return contar(termo);
+}
+
+/** Normaliza a transcrição uma única vez para consultar todo o vocabulário. */
+export function contadorDeTermos(texto: string) {
+  const base = ` ${normalizar(texto).join('  ')} `;
+  return (termo: string) => {
+    const alvo = ` ${normalizar(termo).join('  ')} `;
+    return base.split(alvo).length - 1;
+  };
 }
 
 /** Distância de edição por palavra: substituições, remoções e inserções custam 1. */
 export function distancia(ref: readonly string[], hip: readonly string[]): number {
-  let prev = Uint32Array.from({ length: hip.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= ref.length; i++) {
-    const cur = new Uint32Array(hip.length + 1);
-    cur[0] = i;
-    for (let j = 1; j <= hip.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (ref[i - 1] === hip[j - 1] ? 0 : 1));
-    prev = cur;
+  // Prefixo e sufixo iguais não custam edições. Reaproveita as duas linhas do restante.
+  let start = 0;
+  let m = ref.length;
+  let n = hip.length;
+  while (start < m && start < n && ref[start] === hip[start]) start++;
+  while (m > start && n > start && ref[m - 1] === hip[n - 1]) {
+    m--;
+    n--;
   }
-  return prev[hip.length]!;
+  m -= start;
+  n -= start;
+  if (!m || !n) return m + n;
+  let prev = Uint32Array.from({ length: n + 1 }, (_, j) => j);
+  let cur = new Uint32Array(n + 1);
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    const word = ref[start + i - 1];
+    for (let j = 1; j <= n; j++) {
+      const remover = prev[j]! + 1;
+      const inserir = cur[j - 1]! + 1;
+      const substituir = prev[j - 1]! + (word === hip[start + j - 1] ? 0 : 1);
+      cur[j] = Math.min(remover, inserir, substituir);
+    }
+    const tmp = prev;
+    prev = cur;
+    cur = tmp;
+  }
+  return prev[n]!;
 }
 
-/** A atribuição um para um entre clusters e pessoas que soma mais pontos, por força bruta: são poucos dos dois lados. */
+/** Atribuição um para um. Em empate vale a primeira solução, na ordem original da busca. */
 export function melhorAtribuicao(clusters: readonly string[], pessoas: readonly string[], pontos: (cluster: string, pessoa: string) => number) {
   let melhor = { total: -1, mapa: {} as Record<string, string> };
-  const usadas = new Set<string>();
+  const nomes = [...new Set(pessoas)];
+  // Cada bit indica se a pessoa já recebeu um cluster nesta atribuição.
+  const candidatos = nomes.map((pessoa, j) => ({ pessoa, bit: 1n << BigInt(j) }));
+  const opcoes = clusters.map((cluster) =>
+    candidatos
+      .map(({ pessoa, bit }) => ({ pessoa, bit, ganho: pontos(cluster, pessoa) }))
+      .filter(({ ganho }) => ganho > 0),
+  );
+  const visitados = clusters.map(() => new Map<bigint, number>());
   const mapa: Record<string, string> = {};
-  const atribuir = (i: number, total: number) => {
+  const atribuir = (i: number, total: number, usadas = 0n) => {
     const cluster = clusters[i];
     if (cluster === undefined) {
       if (total > melhor.total) melhor = { total, mapa: { ...mapa } };
       return;
     }
-    atribuir(i + 1, total);
-    for (const pessoa of pessoas) {
-      const ganho = pontos(cluster, pessoa);
-      if (usadas.has(pessoa) || ganho <= 0) continue;
-      usadas.add(pessoa);
+    // Com as mesmas pessoas livres, o restante da busca é igual. Só vale repetir se o total subir.
+    const vistos = visitados[i]!;
+    if ((vistos.get(usadas) ?? -1) >= total) return;
+    // Limita a memória em cenas com muitos falantes. Sem espaço, a busca continua exata.
+    if (vistos.size < 4096) vistos.set(usadas, total);
+    atribuir(i + 1, total, usadas);
+    for (const { pessoa, bit, ganho } of opcoes[i]!) {
+      if (usadas & bit) continue;
       mapa[cluster] = pessoa;
-      atribuir(i + 1, total + ganho);
+      atribuir(i + 1, total + ganho, usadas | bit);
       delete mapa[cluster];
-      usadas.delete(pessoa);
     }
   };
   atribuir(0, 0);
   return melhor;
 }
 
-const ativos = (turnos: readonly Turno[], t: number) => new Set(turnos.filter((x) => t >= x.inicio && t < x.fim).map((x) => x.falante));
+/** Percorre os eventos em ordem de tempo. Dois turnos da mesma pessoa podem se sobrepor. */
+function atividade(turnos: readonly Turno[]) {
+  const eventos = turnos.filter((x) => x.fim > x.inicio).flatMap(({ inicio, fim, falante }) => [
+    { tempo: inicio, falante, delta: 1 },
+    { tempo: fim, falante, delta: -1 },
+  ]).sort((a, b) => a.tempo - b.tempo);
+  const contagem = new Map<string, number>();
+  let i = 0;
+  return (t: number) => {
+    while (i < eventos.length && eventos[i]!.tempo <= t) {
+      const { falante, delta } = eventos[i++]!;
+      const n = (contagem.get(falante) ?? 0) + delta;
+      if (n) contagem.set(falante, n);
+      else contagem.delete(falante);
+    }
+    return contagem;
+  };
+}
 
 /**
  * DER = (fala perdida + fala inventada + fala com falante errado) / fala da verdade, em quadros de
@@ -83,31 +140,39 @@ const ativos = (turnos: readonly Turno[], t: number) => new Set(turnos.filter((x
  */
 export function der(verdade: readonly Turno[], hipotese: readonly Turno[], colar = COLAR_S) {
   const fim = Math.max(0, ...verdade.map((t) => t.fim), ...hipotese.map((t) => t.fim));
-  const fronteiras = verdade.flatMap((t) => [t.inicio, t.fim]);
-  const quadros: { ref: Set<string>; hip: Set<string> }[] = [];
-  const juntos = new Map<string, number>();
-  for (let i = 0; i * PASSO_S < fim; i++) {
-    const t = (i + 0.5) * PASSO_S;
-    if (fronteiras.some((f) => Math.abs(t - f) < colar)) continue;
-    const quadro = { ref: ativos(verdade, t), hip: ativos(hipotese, t) };
-    if (!quadro.ref.size && !quadro.hip.size) continue;
-    quadros.push(quadro);
-    for (const h of quadro.hip) for (const r of quadro.ref) juntos.set(`${h}|${r}`, (juntos.get(`${h}|${r}`) ?? 0) + 1);
-  }
-  const clusters = [...new Set(hipotese.map((t) => t.falante))];
-  const pessoas = [...new Set(verdade.map((t) => t.falante))];
-  const { mapa } = melhorAtribuicao(clusters, pessoas, (c, p) => juntos.get(`${c}|${p}`) ?? 0);
+  const fronteiras = verdade.flatMap((t) => [t.inicio, t.fim]).sort((a, b) => a - b);
+  let borda = 0;
+  const referencia = atividade(verdade);
+  const resultado = atividade(hipotese);
   let total = 0;
   let perdida = 0;
   let inventada = 0;
-  let trocada = 0;
-  for (const { ref, hip } of quadros) {
-    const certos = [...hip].filter((h) => ref.has(mapa[h]!)).length;
+  let pareadas = 0;
+  const juntos = new Map<string, Map<string, number>>();
+  for (let i = 0; i * PASSO_S < fim; i++) {
+    const t = (i + 0.5) * PASSO_S;
+    while (borda < fronteiras.length && t - fronteiras[borda]! >= colar) borda++;
+    if (borda < fronteiras.length && Math.abs(t - fronteiras[borda]!) < colar) continue;
+    const ref = referencia(t);
+    const hip = resultado(t);
     total += ref.size;
     perdida += Math.max(0, ref.size - hip.size);
     inventada += Math.max(0, hip.size - ref.size);
-    trocada += Math.min(ref.size, hip.size) - certos;
+    pareadas += Math.min(ref.size, hip.size);
+    for (const h of hip.keys()) {
+      let linha = juntos.get(h);
+      if (!linha) {
+        linha = new Map();
+        juntos.set(h, linha);
+      }
+      for (const r of ref.keys()) linha.set(r, (linha.get(r) ?? 0) + 1);
+    }
   }
+  const clusters = [...new Set(hipotese.map((t) => t.falante))];
+  const pessoas = [...new Set(verdade.map((t) => t.falante))];
+  // O total da atribuição já soma os acertos de todos os quadros, inclusive nas sobreposições.
+  const { mapa, total: certas } = melhorAtribuicao(clusters, pessoas, (c, p) => juntos.get(c)?.get(p) ?? 0);
+  const trocada = pareadas - certas;
   const pct = (n: number) => (total ? Math.round((n / total) * 10000) / 100 : 0);
   return { der: pct(perdida + inventada + trocada), perdida: pct(perdida), inventada: pct(inventada), trocada: pct(trocada), falaS: Math.round(total * PASSO_S), mapa };
 }

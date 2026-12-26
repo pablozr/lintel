@@ -22,6 +22,7 @@ import {
   GitMeetingCommits,
   meetingInProgress,
   ParakeetTranscriber,
+  prewarmPhysicalCores,
   readMachine,
   recoverRecordings,
   registerMeetingsIpc,
@@ -118,9 +119,10 @@ export function createServices(options: ServicesOptions = {}): Services {
     whisper: null,
     denoise: false,
   });
+  const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
     store: new GitProjectStore(),
-    index: new SqliteProjectIndex(db),
+    index: projectIndex,
     roots: {
       defaultRoot: () => settings.get().defaultRoot,
       known: () => settings.get().knownRoots,
@@ -206,7 +208,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     files: new FsMeetingFiles(),
     git: new GitMeetingCommits(),
     projectDir: workflow.projectDir,
-    projectDirs: () => projects.index.list().map((p) => p.dir),
+    projectDirs: () => projectIndex.listDirs(),
     audioDays: async (projectId) => (await loadProject(projects, projectId)).audioDays ?? null,
     vocabulary: async (projectDir) => (await projects.store.read(projectDir))?.vocabulary ?? [],
     prefs: { get: () => settings.get().recording, set: (recording) => settings.update({ recording }) },
@@ -226,13 +228,14 @@ export function createServices(options: ServicesOptions = {}): Services {
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {
       enqueue: (input) => void transcripts.enqueue(TRANSCRIBE_JOB, input),
-      latest: (projectDir, meetingId) => transcripts.latest(TRANSCRIBE_JOB, { projectDir, meetingId }),
+      latest: (projectDir, meetingId) => transcripts.latestStatus(TRANSCRIBE_JOB, { projectDir, meetingId }),
       retry: (jobId) => transcripts.retry(jobId),
     },
     benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },
     modelDownload: { current: null },
     denoise: () => settings.get().denoise,
     machine: readMachine,
+    prewarmPhysicalCores,
     notify: (title, body) => {
       if (!Notification.isSupported()) return;
       const notification = new Notification({ title, body });

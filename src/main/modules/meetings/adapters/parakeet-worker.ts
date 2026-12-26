@@ -1,36 +1,19 @@
 // Processo da passada final com o Parakeet (utilityProcess, ADR-0026). O sherpa-onnx é um addon
 // nativo: se ele cair, cai só este processo, e o main começa outro. Recebe uma janela, manda as
-// palavras e o main encerra o processo.
+// palavras e espera a próxima janela da mesma passada.
 import { readFile } from 'node:fs/promises';
+import { modelRevision, windowDigest } from './window-digest';
 import { OfflineRecognizer } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
 import { planChunks, quietestMs, tokenWords } from '../domain/chunks';
 import { hotwords, readTokens } from '../domain/hotwords';
-import type { Span, Word } from '../domain/span';
+import type { Word } from '../domain/span';
+import type { ParakeetJob, ParakeetMessage, ParakeetResult } from './parakeet-job';
 import { FsMeetingFiles } from './fs-meeting-files';
-
-export interface ParakeetJob {
-  wavPath: string;
-  window: Span;
-  /** As falas do VAD dentro da janela: o corte dos pedaços cai entre elas. */
-  speech: Span[];
-  encoder: string;
-  decoder: string;
-  joiner: string;
-  tokens: string;
-  threads: number;
-  /** Os termos que a busca prefere. Sem nenhum, a decodificação é a mais rápida, sem busca. */
-  vocabulary: string[];
-}
-
-/** `decodeMs`: o tempo do modelo, sem a carga, para o benchmark. */
-export type ParakeetMessage = { done: { words: Word[]; decodeMs: number } } | { error: string };
 
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
-async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: number }> {
-  const { window } = job;
-  const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
+async function load(job: ParakeetJob) {
   const preferred = job.vocabulary.length ? hotwords(job.vocabulary, readTokens(await readFile(job.tokens, 'utf8'))) : undefined;
   const recognizer = new OfflineRecognizer({
     featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
@@ -44,6 +27,24 @@ async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: 
     },
     ...(preferred ? { decodingMethod: 'modified_beam_search', maxActivePaths: 4 } : { decodingMethod: 'greedy_search' }),
   });
+  return { recognizer, preferred };
+}
+
+// O main fixa modelos, threads e vocabulário ao abrir a sessão. Cada pedaço ainda tem seu stream.
+let loaded: Awaited<ReturnType<typeof load>> | undefined;
+let revision: string | undefined;
+
+async function transcribe(job: ParakeetJob): Promise<ParakeetResult> {
+  const { window } = job;
+  const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
+  let digest: string | undefined;
+  if (job.previous !== undefined) {
+    revision ??= await modelRevision(job);
+    digest = windowDigest(job, pcm, revision);
+    if (digest === job.previous) return { reused: true };
+  }
+  loaded ??= await load(job);
+  const { recognizer, preferred } = loaded;
   const started = performance.now();
   const words: Word[] = [];
   for (const chunk of planChunks(window, job.speech, (from, to) => quietestMs(pcm, window.startMs, from, to))) {
@@ -57,10 +58,10 @@ async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: 
     recognizer.decode(stream);
     words.push(...tokenWords(recognizer.getResult(stream), chunk.startMs));
   }
-  return { words, decodeMs: performance.now() - started };
+  return { words, decodeMs: performance.now() - started, digest };
 }
 
-process.parentPort.once('message', ({ data }: { data: ParakeetJob }) => {
+process.parentPort.on('message', ({ data }: { data: ParakeetJob }) => {
   transcribe(data)
     .then((done) => process.parentPort.postMessage({ done } satisfies ParakeetMessage))
     .catch((error: unknown) =>

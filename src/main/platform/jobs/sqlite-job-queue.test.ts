@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../db';
+import { migrations } from '../db/migrations';
 import { COUNT_JOB, countJob } from './count-job';
 import type { JobHandler } from './job-queue';
 import { MAX_ATTEMPTS, SqliteJobQueue } from './sqlite-job-queue';
@@ -41,6 +42,47 @@ describe('SqliteJobQueue', () => {
     expect([first, second].map((id) => queue.get(id)?.state)).toEqual(['pronto', 'pronto']);
   });
 
+  it('migra a fila existente e busca a última transcrição sem varredura nem ordenação temporária', () => {
+    const file = join(dir, 'lintel.sqlite');
+    const old = openDatabase(file, migrations.slice(0, 4));
+    const insert = old.prepare(`INSERT INTO jobs (id, type, input, state, created_at, updated_at)
+      VALUES (?, ?, ?, 'pronto', ?, ?)`);
+    const match = { projectDir: 'C:/ação', meetingId: 'a' };
+    const input = JSON.stringify(match);
+    insert.run('z', 'transcricao', input, '2', '3');
+    insert.run('a', 'transcricao', input, '2', '2');
+    insert.run('anterior', 'transcricao', input, '1', '4');
+    insert.run('outra', 'transcricao', JSON.stringify({ ...match, projectDir: 'D:/b' }), '3', '3');
+    insert.run('agente', 'agente', input, '4', '4');
+    insert.run('nulo', 'outro', 'null', '5', '5');
+    insert.run('lista', 'outro', '[1,2]', '6', '6');
+    insert.run('legado', 'transcricao', "{projectDir:'C:/ação', meetingId:'c'}", '7', '7');
+    insert.run('truncado', 'transcricao', '{"projectDir":', '8', '8');
+    old.exec(`UPDATE jobs SET state = 'pausado', checkpoint = '{"done":3}' WHERE id = 'a'`);
+    const snapshot = 'SELECT rowid, * FROM jobs ORDER BY rowid';
+    const before = old.prepare(snapshot).all();
+    old.close();
+
+    const db = openDatabase(file);
+    open.push(db);
+    expect(db.prepare(snapshot).all()).toEqual(before);
+    expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
+    const queue = new SqliteJobQueue(db, {});
+    const prepare = vi.spyOn(db, 'prepare');
+    expect(queue.latest('transcricao', match)).toMatchObject({ id: 'a', state: 'pausado', checkpoint: { done: 3 } });
+    const sql = prepare.mock.calls[0]![0];
+    prepare.mockRestore();
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('transcricao', match.projectDir, match.meetingId);
+    expect(plan.map((row) => row['detail'])).toEqual([
+      expect.stringMatching(/SEARCH jobs USING INDEX jobs_transcricao_reuniao/),
+    ]);
+    expect(queue.latest('transcricao', { ...match, meetingId: 'b' })).toBeNull();
+    expect(queue.latest('transcricao', { ...match, meetingId: 'c' })?.id).toBe('legado');
+    expect(queue.latest('transcricao', {})?.id).toBe('truncado');
+    expect(queue.latest('agente', match)?.id).toBe('agente');
+    expect(queue.latest('outro', {})?.id).toBe('lista');
+  });
+
   it('duas filas no mesmo banco: cada uma roda só os tipos dela, ao mesmo tempo', async () => {
     const db = openDatabase(join(dir, 'lintel.sqlite'));
     open.push(db);
@@ -59,6 +101,27 @@ describe('SqliteJobQueue', () => {
     expect(() => transcripts.latest(COUNT_JOB, { "x') OR 1=1 --": 'a' })).toThrow('inválido');
     release();
     await agents.idle();
+  });
+
+  it('consulta o checkpoint só enquanto roda e mantém a leitura completa para a retomada', async () => {
+    const queue = openQueue({ [COUNT_JOB]: countJob() });
+    const match = { projectDir: "C:/d'água", meetingId: 'a' };
+    const status = () => queue.latestStatus(COUNT_JOB, match);
+    expect(status()).toBeNull();
+    const id = queue.enqueue(COUNT_JOB, { ...match, total: 10, stepMs: 5 });
+    await until(() => queue.get(id)!.progress > 0);
+    expect(status()).toMatchObject({ state: 'rodando', checkpoint: queue.get(id)!.checkpoint });
+    await queue.pause();
+    expect(status()).toMatchObject({ state: 'pausado', checkpoint: null });
+    expect(queue.latest(COUNT_JOB, match)?.checkpoint).toEqual(queue.get(id)?.checkpoint);
+    const resumed = openQueue({ [COUNT_JOB]: countJob() });
+    resumed.resume();
+    await resumed.idle();
+    const { checkpoint, ...summary } = queue.get(id)!;
+    expect(checkpoint).toEqual({ done: 10 });
+    expect(queue.list()).toEqual([summary]);
+    expect(status()).toEqual({ id, state: 'pronto', progress: 1, error: null, checkpoint: null });
+    expect(queue.latest(COUNT_JOB, match)).toEqual(queue.get(id));
   });
 
   it('roda o job até o fim', async () => {
@@ -108,6 +171,12 @@ describe('SqliteJobQueue', () => {
     await until(() => steps.length >= 1);
     await first.cancel();
     expect(first.get(id)).toMatchObject({ state: 'falhou', error: 'Cancelado ao fechar o app.' });
+    expect(first.latestStatus(COUNT_JOB, {})).toMatchObject({
+      id,
+      state: 'falhou',
+      error: 'Cancelado ao fechar o app.',
+      checkpoint: null,
+    });
 
     const second = openQueue({ [COUNT_JOB]: countJob() });
     second.resume();

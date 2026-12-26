@@ -53,22 +53,25 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 
     const resume = reopened ?? (sameSession ? session.providerSessionId : null);
     if (!resume && leftOut.length) thread.notice(`Com os dados pessoais ocultos, estes arquivos não foram para o agente, porque não são texto: ${leftOut.join(', ')}`);
-    const history = deps.chat.messages(run.projectId, run.stage).filter((m) => m.runId !== run.id);
     let prompt = run.request;
+    let loadSkill = !resume;
     if (reopened) prompt = RESUME_PROMPT;
-    else if (!resume && history.length)
-      prompt = buildHandoff({
-        from: lastProvider(history),
-        history,
-        stageFiles: await deps.workspace.listFiles(dir, scope),
-        request: run.request,
-      });
-
-    // A skill vai de novo quando a sessão é nova ou a mensagem anterior dela usou outra.
-    const previous = [...history].reverse().find((m) => m.runId);
-    const previousRun = previous?.runId ? deps.chat.getRun(previous.runId) : null;
-    const loadSkill =
-      !reopened && (!resume || previousRun?.sessionId !== session.id || previousRun.skill !== run.skill);
+    else if (resume) {
+      // Execuções automáticas não têm mensagem do usuário, por isso vale a última mensagem de qualquer autor.
+      const previousId = deps.chat.previousRunId(run.projectId, run.stage, run.id);
+      const previousRun = previousId ? deps.chat.getRun(previousId) : null;
+      loadSkill = previousRun?.sessionId !== session.id || previousRun.skill !== run.skill;
+    } else {
+      const history = deps.chat.messages(run.projectId, run.stage).filter((m) => m.runId !== run.id);
+      if (history.length) {
+        prompt = buildHandoff({
+          from: lastProvider(history),
+          history,
+          stageFiles: await deps.workspace.listFiles(dir, scope),
+          request: run.request,
+        });
+      }
+    }
 
     if (redacted) prompt = redacted.prompt(prompt, loadSkill);
 

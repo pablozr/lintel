@@ -4,8 +4,7 @@ import { icons } from '../core/icons';
 import {
   GROUP_HEADER,
   LABEL_LINE,
-  foldGroups,
-  layoutBothWays,
+  createLayoutCache,
   pickLayout,
   NODE_LINE,
   NODE_PAD,
@@ -269,6 +268,7 @@ export class DiagramView {
   /** Os grupos recolhidos. */
   protected readonly closed = signal<ReadonlySet<string>>(new Set());
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly getLayouts = createLayoutCache();
   private layouts: DiagramLayout[] = [];
   /** A pessoa aproximou ou afastou: mudar a largura do painel não mexe mais no zoom. */
   private zoomed = false;
@@ -296,10 +296,10 @@ export class DiagramView {
       onCleanup(() => observer.disconnect());
     });
     effect((onCleanup) => {
-      const diagram = foldGroups(this.diagram(), this.closed());
+      const pending = this.getLayouts(this.diagram(), this.closed());
       let stale = false;
       onCleanup(() => (stale = true));
-      layoutBothWays(diagram).then(
+      pending.then(
         (layouts) => {
           if (stale) return;
           this.failed.set('');
@@ -309,6 +309,7 @@ export class DiagramView {
         },
         (error: unknown) => {
           if (stale) return;
+          this.layouts = [];
           this.layout.set(null);
           this.failed.set(error instanceof Error ? error.message : String(error));
           this.drawn.emit(this.failed());

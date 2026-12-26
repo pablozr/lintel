@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { der, distancia, normalizar, ocorrencias, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
+import { der, distancia, melhorAtribuicao, normalizar, ocorrencias, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
 import { achar, aleatorio, chirp, ruido, somar, TAXA, wav } from './sinal';
 
 const fala = (trilha: string, falante: string, texto: string, de: number): SegmentoTranscrito => ({
@@ -10,8 +10,36 @@ const fala = (trilha: string, falante: string, texto: string, de: number): Segme
 });
 
 describe('wer', () => {
+  it('preserva inserções, remoções e trocas entre pontas iguais', () => {
+    expect(distancia([], [])).toBe(0);
+    expect(distancia(['a', 'b'], ['a', 'b'])).toBe(0);
+    expect(distancia(['a', 'b'], ['a', 'a', 'b'])).toBe(1);
+    expect(distancia(['a', 'x', 'y', 'b'], ['a', 'b'])).toBe(2);
+    expect(distancia(['a', 'x', 'y', 'b'], ['a', 'y', 'x', 'b'])).toBe(2);
+  });
+
   it('conta troca, falta e sobra sem olhar pontuação nem caixa', () => {
     expect(distancia(normalizar('Oi, tudo bem?'), normalizar('oi tudo bom aí'))).toBe(2);
+  });
+});
+
+describe('melhorAtribuicao', () => {
+  it('calcula cada par uma vez e mantém o primeiro empate, inclusive com cluster sem par', () => {
+    let calls = 0;
+    const result = melhorAtribuicao(['x', 'y', 'z'], ['A', 'B'], () => {
+      calls++;
+      return 1;
+    });
+    expect(result).toEqual({ total: 2, mapa: { y: 'A', z: 'B' } });
+    expect(calls).toBe(6);
+  });
+
+  it('revisita as mesmas pessoas quando chega com pontuação maior', () => {
+    const result = melhorAtribuicao(['x', 'y', 'z'], ['A', 'B'], (c, p) => {
+      if (p === 'B') return c === 'z' ? 2 : 0;
+      return c === 'x' ? 5 : 1;
+    });
+    expect(result).toEqual({ total: 7, mapa: { x: 'A', z: 'B' } });
   });
 });
 
@@ -23,6 +51,18 @@ describe('ocorrencias', () => {
 });
 
 describe('der', () => {
+  it('conta uma pessoa uma vez em turnos sobrepostos e aceita entradas fora de ordem', () => {
+    const ref = [
+      { falante: 'A', inicio: 1, fim: 3 },
+      { falante: 'B', inicio: 2, fim: 4 },
+      { falante: 'A', inicio: 0, fim: 2 },
+    ];
+    const hip = [{ falante: 'x', inicio: 0, fim: 3 }, { falante: 'y', inicio: 2, fim: 5 }];
+    expect(der(ref, hip, 0)).toEqual({ der: 20, perdida: 0, inventada: 20, trocada: 0, falaS: 5, mapa: { x: 'A', y: 'B' } });
+    expect(der(ref, [], 0.25).perdida).toBe(100);
+    expect(der([], []).der).toBe(0);
+  });
+
   const verdade = [
     { falante: 'Ana', inicio: 0, fim: 10 },
     { falante: 'Bia', inicio: 10, fim: 20 },

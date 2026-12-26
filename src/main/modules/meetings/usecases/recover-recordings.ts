@@ -12,22 +12,31 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
   const recovered: string[] = [];
   for (const projectDir of deps.projectDirs()) {
     const meetingsDir = join(projectDir, MEETINGS_FOLDER);
-    for (const folder of await deps.files.folders(meetingsDir)) {
-      if (deps.recordings.has(folder)) continue;
-      const dir = join(meetingsDir, folder);
-      const meta = await deps.files.readMeta(dir);
-      if (!meta || meta.id !== folder || meta.endedAt) continue;
-      let micBytes = 0;
-      for (const track of tracksFor(meta.mode)) {
-        const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));
-        if (track === 'mic') micBytes = bytes ?? 0;
+    const folders = await deps.files.folders(meetingsDir);
+    // Limita a quantidade de arquivos abertos e mantém reparos, commits e jobs em ordem.
+    const batchSize = 32;
+    for (let i = 0; i < folders.length; i += batchSize) {
+      const batch = folders.slice(i, i + batchSize);
+      const inactive = batch.filter((folder) => !deps.recordings.has(folder));
+      const entries = await Promise.all(inactive.map(async (folder) => {
+        const dir = join(meetingsDir, folder);
+        const meta = await deps.files.readMeta(dir, { skipFinished: true });
+        return { folder, dir, meta };
+      }));
+      for (const { folder, dir, meta } of entries) {
+        if (!meta || meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
+        let micBytes = 0;
+        for (const track of tracksFor(meta.mode)) {
+          const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));
+          if (track === 'mic') micBytes = bytes ?? 0;
+        }
+        const seconds = durationSec(micBytes);
+        const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
+        await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
+        await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
+        deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
+        recovered.push(meta.id);
       }
-      const seconds = durationSec(micBytes);
-      const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
-      await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
-      await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
-      deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
-      recovered.push(meta.id);
     }
   }
   return recovered;

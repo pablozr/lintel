@@ -69,6 +69,16 @@ beforeEach(() => {
 
 const load = () => loadRequirementsChange(deps, 'p');
 
+it('lê só as reuniões dos itens alterados, incluindo a origem aprovada e a retirada', async () => {
+  deps.commits.read = async () => APPROVED.replace('reuniao: ' + M1 + ', t: "00:20"', 'reuniao: igual, t: "00:20"');
+  disk.set(SOURCE, CURRENT.replace(M1, 'igual').replace(`reuniao: ${M2}, t: "00:30"`, 'reuniao: retirada, t: "00:30"'));
+  deps.files.meetingSegments = async (_, names) => {
+    expect(names).toEqual(new Set([M1, M2, 'retirada']));
+    return meetings;
+  };
+  expect((await load()).items[0]?.before?.speech?.quote).toBe(`Fala 00:10 de ${M1}.`);
+});
+
 it('compara por ID com a versão aprovada: o que mudou, saiu e entrou, com a fala nova', async () => {
   const view = await load();
   expect(view.approved).toMatchObject({ version: 1, by: 'Ana' });

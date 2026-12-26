@@ -11,15 +11,16 @@ const AEC_RATE = 48_000;
  * qualquer tamanho de bloco). O começo da saída é descartado para as palavras não andarem.
  */
 export const AEC_LATENCY = 165;
-/** Um segundo por leitura: o processo fica com pouca memória numa reunião de horas. */
-const BLOCK = SAMPLE_RATE;
+/** Agrupa o I/O sem mudar os quadros de 10 ms enviados ao motor. */
+const BLOCK_SECONDS = 5;
+const BLOCK = BLOCK_SECONDS * SAMPLE_RATE;
 /**
  * O motor recebe referência e microfone alternados de 10 em 10 ms, como numa chamada. Um segundo
  * inteiro de referência de uma vez estoura o buffer dela e o eco volta em parte dos trechos.
  */
 const FRAME = SAMPLE_RATE / 100;
 /** O progresso sai a cada 30 s de áudio. */
-const PROGRESS_EVERY = 30;
+const PROGRESS_EVERY = 30 / BLOCK_SECONDS;
 
 /**
  * Tira o eco do microfone com o AEC3 do WebRTC compilado para WASM (ADR-0019). A trilha do
@@ -43,9 +44,14 @@ export async function cancelEchoFile(input: EchoInput, onProgress: (fraction: nu
     let skip = AEC_LATENCY;
     let written = 0;
     // Um bloco a mais no fim empurra para fora o que o atraso do motor segurou.
-    for (let start = 0, block = 0; written < micSamples; start += BLOCK, block++) {
-      const near = await readFloats(mic, start, BLOCK, micSamples);
-      const far = await readFloats(system, start - shift, BLOCK, systemSamples);
+    for (let start = 0, block = 0; written < micSamples; block++) {
+      // No fim, basta completar o último quadro e drenar a latência do motor.
+      const remaining = micSamples - written + skip;
+      const framesNeeded = Math.ceil(remaining / FRAME);
+      const count = Math.min(BLOCK, framesNeeded * FRAME);
+      const near = await readFloats(mic, start, count, micSamples);
+      const far = await readFloats(system, start - shift, count, systemSamples);
+      start += count;
       const clean = cancelBlock(aec, near, far);
       const size = clean.length;
       const from = Math.min(skip, size);
@@ -77,21 +83,22 @@ export async function cancelEchoFile(input: EchoInput, onProgress: (fraction: nu
 /** Passa um bloco pelo motor em quadros de 10 ms e devolve o que ele soltou. */
 function cancelBlock(aec: InstanceType<Awaited<ReturnType<typeof WebRtcAec3>>['AEC3']>, near: Float32Array, far: Float32Array) {
   const rate = { sampleRateIn: SAMPLE_RATE, sampleRateOut: SAMPLE_RATE };
-  const parts: Float32Array[] = [];
+  // O motor escreve direto no bloco. A reamostragem pode mudar o tamanho de cada quadro.
+  let clean = new Float32Array(near.length);
+  let written = 0;
   for (let at = 0; at < near.length; at += FRAME) {
     aec.analyze([far.subarray(at, at + FRAME)], { sampleRateIn: SAMPLE_RATE });
-    const frame = near.subarray(at, at + FRAME);
-    const out = new Float32Array(aec.processSize([frame], rate));
-    aec.process([out], [frame], rate);
-    parts.push(out);
+    const input = [near.subarray(at, at + FRAME)];
+    const end = written + aec.processSize(input, rate);
+    if (end > clean.length) {
+      const larger = new Float32Array(end + FRAME);
+      larger.set(clean);
+      clean = larger;
+    }
+    aec.process([clean.subarray(written, end)], input, rate);
+    written = end;
   }
-  const clean = new Float32Array(parts.reduce((sum, p) => sum + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    clean.set(part, at);
-    at += part.length;
-  }
-  return clean;
+  return clean.subarray(0, written);
 }
 
 /** `count` amostras a partir de `start`, com zeros fora da trilha (antes do começo ou depois do fim). */
@@ -100,15 +107,19 @@ async function readFloats(file: FileHandle, start: number, count: number, total:
   const from = Math.max(0, start);
   const to = Math.min(total, start + count);
   if (to <= from) return floats;
-  const bytes = Buffer.alloc((to - from) * 2);
+  // O PCM de 16 bits e o Windows usam little-endian.
+  const pcm = new Int16Array(to - from);
+  const bytes = Buffer.from(pcm.buffer);
   await file.read(bytes, 0, bytes.length, WAV_HEADER_BYTES + from * 2);
-  for (let i = 0; i < to - from; i++) floats[from - start + i] = bytes.readInt16LE(i * 2) / 32768;
+  for (let i = 0; i < to - from; i++) floats[from - start + i] = pcm[i]! / 32768;
   return floats;
 }
 
 function toPcm(samples: Float32Array): Buffer {
-  const bytes = Buffer.alloc(samples.length * 2);
-  for (let i = 0; i < samples.length; i++)
-    bytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i]! * 32768))), i * 2);
-  return bytes;
+  const pcm = new Int16Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const value = Math.round(samples[i]! * 32768);
+    pcm[i] = Math.max(-32768, Math.min(32767, value));
+  }
+  return Buffer.from(pcm.buffer);
 }

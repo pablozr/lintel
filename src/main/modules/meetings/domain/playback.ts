@@ -122,10 +122,17 @@ export const WAVEFORM_BARS = 120;
 
 /** Acumula em `peaks` o maior valor absoluto de cada barra, para um bloco que começa na amostra `from`. */
 export function addPeaks(peaks: Float32Array, block: Int16Array, from: number, total: number): void {
-  for (let i = 0; i < block.length; i++) {
+  if (total <= 0 || peaks.length === 0) return;
+  // A primeira amostra da próxima barra é ceil((barra + 1) * total / barras).
+  // Calcula a fronteira uma vez por barra, mesmo quando o bloco começa no meio dela.
+  let i = 0;
+  while (i < block.length) {
     const bar = Math.min(peaks.length - 1, Math.floor(((from + i) * peaks.length) / total));
-    const value = Math.abs(block[i]!) / 32768;
-    if (value > peaks[bar]!) peaks[bar] = value;
+    const nextBarStart = Math.ceil(((bar + 1) * total) / peaks.length);
+    const end = bar === peaks.length - 1 ? block.length : Math.min(block.length, nextBarStart - from);
+    let max = 0;
+    for (; i < end; i++) max = Math.max(max, Math.abs(block[i]!));
+    peaks[bar] = Math.max(peaks[bar]!, max / 32768);
   }
 }
 
@@ -140,10 +147,13 @@ export function waveformHeights(peaks: Float32Array): number[] {
  */
 export function wavSlice(range: ByteRange, dataBytes: number, pcm: Int16Array, from: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(range.end - range.start + 1);
-  const header = wavHeader(dataBytes);
-  for (let i = range.start; i <= Math.min(range.end, WAV_HEADER_BYTES - 1); i++) out[i - range.start] = header[i] ?? 0;
+  if (range.start < WAV_HEADER_BYTES) out.set(wavHeader(dataBytes).subarray(range.start, range.end + 1));
   const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   const pcmStart = WAV_HEADER_BYTES + from * 2;
-  for (let i = Math.max(range.start, WAV_HEADER_BYTES); i <= range.end; i++) out[i - range.start] = bytes[i - pcmStart] ?? 0;
+  const start = Math.max(range.start, pcmStart);
+  if (start <= range.end) {
+    const pcmSlice = bytes.subarray(start - pcmStart, range.end + 1 - pcmStart);
+    out.set(pcmSlice, start - range.start);
+  }
   return out;
 }

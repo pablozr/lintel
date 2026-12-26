@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDiagram } from '../../../shared/diagram';
-import { findOverlaps, foldGroups, layoutBothWays, layoutDiagram, pickLayout, wrap } from './diagram-layout';
+import { createLayoutCache, findOverlaps, foldGroups, layoutBothWays, layoutDiagram, pickLayout, wrap } from './diagram-layout';
 
 const MMD = (direction: string) => `flowchart ${direction}
   loja["Loja virtual"]:::client
@@ -71,5 +71,51 @@ describe('layoutDiagram', () => {
   it('quebra o texto sem cortar palavra', () => {
     expect(wrap('Painel do gerente de operações', 20)).toEqual(['Painel do gerente de', 'operações']);
     expect(wrap('Superextraordinariamente', 10)).toEqual(['Superextraordinariamente']);
+  });
+});
+
+describe('createLayoutCache', () => {
+  const { diagram } = parseDiagram(MMD('LR'));
+  const open = new Set<string>();
+  const both = new Set(['nuvem', 'fora']);
+
+  it('compartilha o cálculo em curso ao alternar rapidamente e preserva as duas orientações', async () => {
+    const get = createLayoutCache();
+    const first = get(diagram, both);
+    const second = get(diagram, open);
+    expect(get(diagram, new Set(['fora', 'nuvem']))).toBe(first);
+    await Promise.all([first, second]);
+    expect(get(diagram, open)).toBe(second);
+    expect(await first).toStrictEqual(await layoutBothWays(foldGroups(diagram, both)));
+  });
+
+  it('descarta falhas para tentar de novo e ignora falhas de outro diagrama', async () => {
+    const get = createLayoutCache(async (input) => {
+      if (input === diagram) throw new Error('ELK');
+      return [];
+    });
+    const old = get(diagram, open);
+    const next = { ...diagram };
+    const current = get(next, open);
+    expect(current).not.toBe(old);
+    await expect(old).rejects.toThrow('ELK');
+    expect(get(next, open)).toBe(current);
+    const retry = get(diagram, open);
+    await expect(retry).rejects.toThrow('ELK');
+    const again = get(diagram, open);
+    expect(again).not.toBe(retry);
+    await expect(again).rejects.toThrow('ELK');
+  });
+
+  it('mantém as quatro combinações usadas mais recentemente', () => {
+    const get = createLayoutCache(async () => []);
+    const first = get(diagram, open);
+    const second = get(diagram, both);
+    get(diagram, new Set(['fora']));
+    get(diagram, new Set(['nuvem']));
+    expect(get(diagram, open)).toBe(first);
+    get(diagram, new Set(['terceiro']));
+    expect(get(diagram, open)).toBe(first);
+    expect(get(diagram, both)).not.toBe(second);
   });
 });

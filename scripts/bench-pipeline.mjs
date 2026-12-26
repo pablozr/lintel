@@ -267,6 +267,17 @@ async function runPipeline(config, utilityProcess) {
     transcriber: {
       prepare: (...a) => timed('preparo', { what: 'whisper' }, () => whisper.prepare(...a)),
       speech: (path, signal) => timed('vad', { track: trackOf(path) }, () => whisper.speech(path, signal)),
+      openSession: (options, signal) => {
+        const session = whisper.openSession(forced ? { ...options, threads: forced[0] } : options, signal);
+        if (!session) return undefined;
+        return {
+          close: session.close,
+          transcribe: (path, window, speech) =>
+            timed('whisper', { track: window.track ?? trackOf(path), audioMs: window.endMs - window.startMs }, () =>
+              session.transcribe(path, window, speech),
+            ),
+        };
+      },
       transcribe: (path, window, options, signal) =>
         timed('whisper', { track: window.track ?? trackOf(path), audioMs: window.endMs - window.startMs }, () =>
           whisper.transcribe(path, window, forced ? { ...options, threads: forced[0] } : options, signal),
