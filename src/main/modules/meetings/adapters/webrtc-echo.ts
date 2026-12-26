@@ -73,21 +73,22 @@ export async function cancelEchoFile(input: EchoInput, onProgress: (fraction: nu
 /** Passa um bloco pelo motor em quadros de 10 ms e devolve o que ele soltou. */
 function cancelBlock(aec: InstanceType<Awaited<ReturnType<typeof WebRtcAec3>>['AEC3']>, near: Float32Array, far: Float32Array) {
   const rate = { sampleRateIn: SAMPLE_RATE, sampleRateOut: SAMPLE_RATE };
-  const parts: Float32Array[] = [];
+  // O motor escreve direto no bloco. A reamostragem pode mudar o tamanho de cada quadro.
+  let clean = new Float32Array(near.length);
+  let written = 0;
   for (let at = 0; at < near.length; at += FRAME) {
     aec.analyze([far.subarray(at, at + FRAME)], { sampleRateIn: SAMPLE_RATE });
-    const frame = near.subarray(at, at + FRAME);
-    const out = new Float32Array(aec.processSize([frame], rate));
-    aec.process([out], [frame], rate);
-    parts.push(out);
+    const input = [near.subarray(at, at + FRAME)];
+    const end = written + aec.processSize(input, rate);
+    if (end > clean.length) {
+      const larger = new Float32Array(end + FRAME);
+      larger.set(clean);
+      clean = larger;
+    }
+    aec.process([clean.subarray(written, end)], input, rate);
+    written = end;
   }
-  const clean = new Float32Array(parts.reduce((sum, p) => sum + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    clean.set(part, at);
-    at += part.length;
-  }
-  return clean;
+  return clean.subarray(0, written);
 }
 
 /** `count` amostras a partir de `start`, com zeros fora da trilha (antes do começo ou depois do fim). */
