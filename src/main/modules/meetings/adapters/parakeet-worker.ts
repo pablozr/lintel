@@ -2,30 +2,14 @@
 // nativo: se ele cair, cai só este processo, e o main começa outro. Recebe uma janela, manda as
 // palavras e espera a próxima janela da mesma passada.
 import { readFile } from 'node:fs/promises';
+import { modelRevision, windowDigest } from './window-digest';
 import { OfflineRecognizer } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
 import { planChunks, quietestMs, tokenWords } from '../domain/chunks';
 import { hotwords, readTokens } from '../domain/hotwords';
-import type { Span, Word } from '../domain/span';
+import type { Word } from '../domain/span';
+import type { ParakeetJob, ParakeetMessage, ParakeetResult } from './parakeet-job';
 import { FsMeetingFiles } from './fs-meeting-files';
-
-export interface ParakeetJob {
-  wavPath: string;
-  window: Span;
-  /** As falas do VAD dentro da janela: o corte dos pedaços cai entre elas. */
-  speech: Span[];
-  encoder: string;
-  decoder: string;
-  joiner: string;
-  tokens: string;
-  threads: number;
-  /** Os termos que a busca prefere. Sem nenhum, a decodificação é a mais rápida, sem busca. */
-  vocabulary: string[];
-}
-
-/** `decodeMs`: o tempo do modelo, sem a carga, para o benchmark. */
-export type ParakeetResult = { words: Word[]; decodeMs: number };
-export type ParakeetMessage = { done: ParakeetResult } | { error: string };
 
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
@@ -48,10 +32,17 @@ async function load(job: ParakeetJob) {
 
 // O main fixa modelos, threads e vocabulário ao abrir a sessão. Cada pedaço ainda tem seu stream.
 let loaded: Awaited<ReturnType<typeof load>> | undefined;
+let revision: string | undefined;
 
 async function transcribe(job: ParakeetJob): Promise<ParakeetResult> {
   const { window } = job;
   const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
+  let digest: string | undefined;
+  if (job.previous !== undefined) {
+    revision ??= await modelRevision(job);
+    digest = windowDigest(job, pcm, revision);
+    if (digest === job.previous) return { reused: true };
+  }
   loaded ??= await load(job);
   const { recognizer, preferred } = loaded;
   const started = performance.now();
@@ -67,7 +58,7 @@ async function transcribe(job: ParakeetJob): Promise<ParakeetResult> {
     recognizer.decode(stream);
     words.push(...tokenWords(recognizer.getResult(stream), chunk.startMs));
   }
-  return { words, decodeMs: performance.now() - started };
+  return { words, decodeMs: performance.now() - started, digest };
 }
 
 process.parentPort.on('message', ({ data }: { data: ParakeetJob }) => {
