@@ -94,18 +94,41 @@ export function suggestMode(requirements: number, decisions: number): RoadmapMod
  * trás. O que está num ciclo vem em `stuck`.
  */
 export function taskWaves(tasks: readonly RoadmapTask[]): { waves: RoadmapTask[][]; stuck: RoadmapTask[] } {
-  const known = new Set(tasks.map((t) => t.id));
-  const done = new Set<string>();
-  const waves: RoadmapTask[][] = [];
-  let left = [...tasks];
-  while (left.length) {
-    const ready = left.filter((t) => t.dependsOn.every((id) => done.has(id) || !known.has(id)));
-    if (!ready.length) break;
-    waves.push(ready);
-    for (const t of ready) done.add(t.id);
-    left = left.filter((t) => !ready.includes(t));
+  const nodes = tasks.map((task) => ({ task, pending: 0, wave: 0 }));
+  const dependents = new Map<string, typeof nodes>();
+  for (const task of tasks) dependents.set(task.id, []);
+  for (const node of nodes) {
+    for (const id of node.task.dependsOn) {
+      const waiting = dependents.get(id);
+      if (!waiting) continue; // A validação aponta IDs desconhecidos à parte dos ciclos.
+      waiting.push(node);
+      node.pending++;
+    }
   }
-  return { waves, stuck: left };
+
+  // A fila cresce em ordem de onda. Só a última dependência libera a tarefa.
+  const ready = nodes.filter((node) => node.pending === 0);
+  for (const { task, wave } of ready) {
+    const waiting = dependents.get(task.id);
+    if (!waiting) continue;
+    dependents.delete(task.id); // Um ID repetido libera seus dependentes uma única vez.
+    for (const node of waiting) {
+      node.pending--;
+      if (node.pending === 0) {
+        node.wave = wave + 1;
+        ready.push(node);
+      }
+    }
+  }
+
+  // A ordem do YAML dentro de cada onda independe da ordem de liberação.
+  const waves: RoadmapTask[][] = [];
+  const stuck: RoadmapTask[] = [];
+  for (const { task, pending, wave } of nodes) {
+    if (pending) stuck.push(task);
+    else (waves[wave] ??= []).push(task);
+  }
+  return { waves, stuck };
 }
 
 /** O roadmap contra as ADRs e os requisitos, nos dois sentidos (ADR-0016). */

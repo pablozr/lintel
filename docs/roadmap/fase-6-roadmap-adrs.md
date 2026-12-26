@@ -12,6 +12,7 @@ Tasks. Marque `[x]` ao terminar cada uma.
 - [x] Resolver os links do roadmap e das ADRs com um índice por lista de documentos. Com 1.000 links válidos, a mediana passou de 161 para 2,33 ms.
 - [x] Skill `adr`: uma ADR por decisão de `decisoes.yaml`, no modelo de `docs/adr/README.md`.
 - [x] Skill `roadmap`: fases no modelo de `docs/roadmap/README.md` (objetivo, entra, fica fora, entregáveis, pronto quando verificável, dependências e ADRs), com o `AGENTS.md` do projeto gerado junto.
+- [x] Calcular as ondas sem rever todas as tarefas a cada passo. Em uma cadeia de 5.000 tarefas, a mediana passou de 1.331 para 4,34 ms.
 - [x] Tarefas em ondas: dentro de cada fase, o que pode andar em paralelo fica na mesma onda, calculado pelo grafo de dependências (como o cc-sdd e o Kiro).
 - [x] Dois modos (como o BMAD): **rápido**, para projeto pequeno (uma fase e poucas ADRs), e **completo**. O app sugere pelo tamanho dos requisitos; o usuário escolhe.
 - [x] Checagem automática: toda fase tem pelo menos um critério de "pronto quando", toda ADR citada existe e todo requisito aprovado aparece em alguma fase. A cadeia da ADR-0016 é percorrida nos dois sentidos: de cada ADR até a fala na reunião, e de cada requisito até a fase que o entrega.
