@@ -47,7 +47,8 @@ export async function cancelEchoFile(input: EchoInput, onProgress: (fraction: nu
     for (let start = 0, block = 0; written < micSamples; block++) {
       // No fim, basta completar o último quadro e drenar a latência do motor.
       const remaining = micSamples - written + skip;
-      const count = Math.min(BLOCK, Math.ceil(remaining / FRAME) * FRAME);
+      const framesNeeded = Math.ceil(remaining / FRAME);
+      const count = Math.min(BLOCK, framesNeeded * FRAME);
       const near = await readFloats(mic, start, count, micSamples);
       const far = await readFloats(system, start - shift, count, systemSamples);
       start += count;
@@ -115,7 +116,9 @@ async function readFloats(file: FileHandle, start: number, count: number, total:
 
 function toPcm(samples: Float32Array): Buffer {
   const pcm = new Int16Array(samples.length);
-  for (let i = 0; i < samples.length; i++)
-    pcm[i] = Math.max(-32768, Math.min(32767, Math.round(samples[i]! * 32768)));
+  for (let i = 0; i < samples.length; i++) {
+    const value = Math.round(samples[i]! * 32768);
+    pcm[i] = Math.max(-32768, Math.min(32767, value));
+  }
   return Buffer.from(pcm.buffer);
 }
