@@ -71,10 +71,10 @@ export class SqliteJobQueue implements JobQueue {
     const keys = Object.keys(match);
     if (keys.some((key) => !/^\w+$/.test(key))) throw new Error('Campo de input inválido.');
     // Mesmo filtro do índice parcial. Ignora JSON corrompido sem excluir o JSON5 que json_extract aceita.
-    const valid = type === 'transcricao' && keys.length ? ' AND json_valid(input, 2)' : '';
+    const validInputFilter = type === 'transcricao' && keys.length > 0 ? ' AND json_valid(input, 2)' : '';
     const where = keys.map((key) => ` AND json_extract(input, '$.${key}') = ?`).join('');
     const row = this.db
-      .prepare(`SELECT id FROM jobs WHERE type = ?${valid}${where} ORDER BY created_at DESC, rowid DESC LIMIT 1`)
+      .prepare(`SELECT id FROM jobs WHERE type = ?${validInputFilter}${where} ORDER BY created_at DESC, rowid DESC LIMIT 1`)
       .get(type, ...keys.map((key) => match[key]!)) as { id: string } | undefined;
     return row ? this.get(row.id) : null;
   }
