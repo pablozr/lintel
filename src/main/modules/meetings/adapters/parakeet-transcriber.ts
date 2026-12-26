@@ -1,11 +1,13 @@
 import { join } from 'node:path';
 import { FINAL_MODEL } from '../domain/benchmark';
 import type { Span, Word } from '../domain/transcript';
-import type { Transcriber } from '../ports';
-import { runJobWorker } from './job-worker';
+import type { Transcriber, TranscriptionSession, TranscriptionSessionOptions } from '../ports';
+import { createJobWorker, runJobWorker } from './job-worker';
 import type { ModelFile } from './model-files';
-import type { ParakeetJob } from './parakeet-worker';
+import type { ParakeetJob, ParakeetResult } from './parakeet-worker';
 import { threads, type WhisperTranscriber } from './whisper-transcriber';
+
+const WORKER_NAMES = { name: 'A transcrição', service: 'transcrição' };
 
 const REPO = 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0';
 
@@ -69,32 +71,51 @@ export class ParakeetTranscriber implements Transcriber {
     signal: AbortSignal,
   ): Promise<Word[]> {
     if (options.model !== FINAL_MODEL) return this.whisper.transcribe(wavPath, window, options, signal);
-    return (await this.run(wavPath, window, options.speech ?? [], options.threads ?? threads(), options.vocabulary ?? [], signal)).words;
+    const job = this.createJob(wavPath, window, options);
+    const result = await this.runOnce(job, signal);
+    return result.words;
   }
 
   async measure(wavPath: string, window: Span, model: string, signal: AbortSignal): Promise<number> {
     if (model !== FINAL_MODEL) return this.whisper.measure(wavPath, window, model, signal);
-    return (await this.run(wavPath, window, [], threads(), [], signal)).decodeMs;
+    const job = this.createJob(wavPath, window, {});
+    const result = await this.runOnce(job, signal);
+    return result.decodeMs;
   }
 
-  private run(wavPath: string, window: Span, speech: Span[], threadCount: number, vocabulary: readonly string[], signal: AbortSignal) {
+  openSession(options: TranscriptionSessionOptions, signal: AbortSignal): TranscriptionSession | undefined {
+    if (options.model !== FINAL_MODEL) return undefined;
+    const worker = createJobWorker<ParakeetJob, ParakeetResult>(this.workerPath, WORKER_NAMES, signal);
+    return {
+      transcribe: async (path, window, speech) => {
+        const job = this.createJob(path, window, { ...options, speech });
+        const result = await worker.run(job);
+        return result.words;
+      },
+      close: worker.close,
+    };
+  }
+
+  private runOnce(job: ParakeetJob, signal: AbortSignal) {
+    return runJobWorker<ParakeetJob, ParakeetResult>(this.workerPath, WORKER_NAMES, job, signal);
+  }
+
+  private createJob(
+    wavPath: string,
+    window: Span,
+    options: { speech?: Span[]; threads?: number; vocabulary?: readonly string[] },
+  ): ParakeetJob {
     const path = (file: ModelFile) => join(this.modelsDir, file.file);
-    const job: ParakeetJob = {
+    return {
       wavPath,
       window: { startMs: window.startMs, endMs: window.endMs },
-      speech,
+      speech: options.speech ?? [],
       encoder: path(PARAKEET.encoder),
       decoder: path(PARAKEET.decoder),
       joiner: path(PARAKEET.joiner),
       tokens: path(PARAKEET.tokens),
-      threads: threadCount,
-      vocabulary: [...vocabulary],
+      threads: options.threads ?? threads(),
+      vocabulary: [...(options.vocabulary ?? [])],
     };
-    return runJobWorker<ParakeetJob, { words: Word[]; decodeMs: number }>(
-      this.workerPath,
-      { name: 'A transcrição', service: 'transcrição' },
-      job,
-      signal,
-    );
   }
 }
