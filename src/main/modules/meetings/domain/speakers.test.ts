@@ -142,7 +142,7 @@ describe('nomes', () => {
   });
 });
 
-it('volta no ?udio colado com turnos sobrepostos e ignora blocos que s? tocam a borda', () => {
+it('volta no áudio colado com turnos sobrepostos e ignora blocos que só tocam a borda', () => {
   const packed = packSpans([{ startMs: 100, endMs: 200 }, { startMs: 500, endMs: 600 }], 0);
   const turns = [{ speaker: 1, startMs: 100, endMs: 120 }, { speaker: 0, startMs: 90, endMs: 110 }];
   const expected = [
