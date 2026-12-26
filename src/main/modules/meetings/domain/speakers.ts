@@ -107,8 +107,30 @@ export function packSpans(speech: readonly Span[], gap = PACK_GAP_MS): PackedSpa
 /** Os turnos achados no áudio colado de volta para o relógio da trilha; um turno que passa de um trecho a outro se parte. */
 export function unpackTurns(turns: readonly SpeakerTurn[], packed: readonly PackedSpan[]): SpeakerTurn[] {
   const out: SpeakerTurn[] = [];
+  // packSpans gera blocos em ordem e sem sobreposição. Os turnos do
+  // motor podem se sobrepor ou voltar no tempo, então buscamos cada início.
+  const ordered = packed.every((span, i) => {
+    const previous = packed[i - 1];
+    return !previous || previous.packedMs + previous.lengthMs <= span.packedMs;
+  });
+  function firstOverlappingBlock(startMs: number): number {
+    if (!ordered) return 0;
+    let first = 0;
+    let limit = packed.length;
+    while (first < limit) {
+      const mid = Math.floor((first + limit) / 2);
+      const span = packed[mid]!;
+      if (span.packedMs + span.lengthMs <= startMs) first = mid + 1;
+      else limit = mid;
+    }
+    return first;
+  }
+
   for (const turn of turns) {
-    for (const p of packed) {
+    const first = firstOverlappingBlock(turn.startMs);
+    for (let i = first; i < packed.length; i++) {
+      const p = packed[i]!;
+      if (ordered && p.packedMs >= turn.endMs) break;
       const startMs = Math.max(turn.startMs, p.packedMs);
       const endMs = Math.min(turn.endMs, p.packedMs + p.lengthMs);
       if (endMs <= startMs) continue;

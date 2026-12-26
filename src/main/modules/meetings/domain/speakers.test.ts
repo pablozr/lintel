@@ -141,3 +141,15 @@ describe('nomes', () => {
     expect(meetingKey('C:\\Projetos\\Agenda\\', '2026-12-17-1430')).toBe(meetingKey('c:/projetos/agenda', '2026-12-17-1430'));
   });
 });
+
+it('volta no áudio colado com turnos sobrepostos e ignora blocos que só tocam a borda', () => {
+  const packed = packSpans([{ startMs: 100, endMs: 200 }, { startMs: 500, endMs: 600 }], 0);
+  const turns = [{ speaker: 1, startMs: 100, endMs: 120 }, { speaker: 0, startMs: 90, endMs: 110 }];
+  const expected = [
+    { speaker: 0, startMs: 190, endMs: 200 },
+    { speaker: 1, startMs: 500, endMs: 520 },
+    { speaker: 0, startMs: 500, endMs: 510 },
+  ];
+  expect(unpackTurns(turns, packed)).toEqual(expected);
+  expect(unpackTurns(turns, packed.reverse())).toEqual(expected);
+});
