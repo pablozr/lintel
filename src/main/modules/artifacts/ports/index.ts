@@ -9,8 +9,8 @@ export interface ArtifactFiles {
   /** Os nomes dos arquivos logo abaixo da pasta; vazio se ela não existe. */
   list(dir: string, folder: string): Promise<string[]>;
   remove(dir: string, path: string): Promise<void>;
-  /** As falas de cada reunião do projeto que tem transcrição. */
-  meetingSegments(dir: string): Promise<MeetingSegments>;
+  /** Sem filtro, inclui toda reunião com transcrição (a cobertura precisa saber se há alguma). */
+  meetingSegments(dir: string, names?: ReadonlySet<string>): Promise<MeetingSegments>;
 }
 
 /** O projeto e as versões de uma etapa, que o módulo projects conhece. */

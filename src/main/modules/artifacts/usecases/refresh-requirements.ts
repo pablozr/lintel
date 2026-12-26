@@ -4,6 +4,7 @@ import {
   readRequirements,
   REQUIREMENTS_FILES,
   requirementsMarkdown,
+  SECTIONS,
 } from '../domain/requirements';
 import type { ArtifactsDeps } from '../ports';
 
@@ -28,7 +29,10 @@ export async function refreshRequirements(deps: Pick<ArtifactsDeps, 'files'>, di
 
   const { requirements, error } = readRequirements(source);
   if (!requirements) return { ...result, problems: [error ?? 'O requisitos.yaml não pôde ser lido.'] };
-  const meetings = await deps.files.meetingSegments(dir);
+  const names = new Set<string>();
+  for (const list of [...SECTIONS.map(({ field }) => requirements[field]), requirements.questions, requirements.removed])
+    for (const item of list) if (item.origin) names.add(item.origin.meeting);
+  const meetings = await deps.files.meetingSegments(dir, names);
   result.problems = checkRequirements(requirements, meetings).map((p) => (p.id ? `${p.id}: ${p.message}` : p.message));
   const markdown = requirementsMarkdown(requirements, meetings);
   if ((await deps.files.read(dir, REQUIREMENTS_FILES.document)) !== markdown) {
