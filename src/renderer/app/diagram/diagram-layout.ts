@@ -116,13 +116,17 @@ export function createLayoutCache(calculate = layoutBothWays) {
     const key = JSON.stringify([...closed].sort());
     const hit = recent.get(key);
     if (hit) {
+      // Reinserir a chave leva a combinação para o fim da fila.
       recent.delete(key);
       recent.set(key, hit);
       return hit;
     }
     const pending = calculate(foldGroups(diagram, closed));
     recent.set(key, pending);
-    if (recent.size > 4) recent.delete(recent.keys().next().value!);
+    if (recent.size > 4) {
+      const oldestKey = recent.keys().next().value!;
+      recent.delete(oldestKey);
+    }
     pending.catch(() => {
       // Uma falha tardia não pode apagar uma tentativa mais nova.
       if (recent.get(key) === pending) recent.delete(key);
