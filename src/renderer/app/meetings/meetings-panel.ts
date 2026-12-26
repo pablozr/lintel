@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   type AudioRetention,
   type MeetingMode,
@@ -18,7 +18,7 @@ const MODES: { id: MeetingMode; label: string; hint: string }[] = [
   { id: 'hibrida', label: 'Híbrida', hint: 'Gente na sala e gente na chamada' },
 ];
 
-/** Enquanto alguma transcrição anda, a lista é relida para mostrar o progresso. */
+/** Estados que ainda precisam de atualização de progresso. */
 const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'removendo-eco', 'medindo', 'transcrevendo', 'separando-falantes'];
 const POLL_MS = 2_000;
 
@@ -496,18 +496,63 @@ export class MeetingsPanel {
   protected readonly sysLevel = computed(() => meter(this.rec.levels().sistema));
 
   private poll: ReturnType<typeof setTimeout> | undefined;
+  private visit = { pending: Promise.resolve(), nextFull: 0 };
 
   constructor() {
-    effect(() => {
+    effect((cleanup) => {
       const projectId = this.projectId();
-      untracked(() => void this.load(projectId));
+      untracked(() => {
+        this.meetings.set([]);
+        this.retention.set({ days: null, expired: [] });
+        this.retentionOpen.set(false);
+        this.error.set(null);
+        void this.refresh(projectId);
+      });
+      cleanup(() => {
+        clearTimeout(this.poll);
+        // Uma resposta antiga não pertence nem a uma nova visita ao mesmo projeto.
+        this.visit = { pending: Promise.resolve(), nextFull: 0 };
+      });
     });
-    effect(() => {
-      const busy = this.meetings().some((m) => BUSY.includes(m.transcript?.state));
-      clearTimeout(this.poll);
-      if (busy) this.poll = setTimeout(() => void this.load(untracked(this.projectId)), POLL_MS);
+  }
+
+  /** Uma carga manual espera a anterior. Só a última arma o próximo temporizador. */
+  private refresh(projectId: string, progress = false, transcribeId?: string): Promise<void> {
+    clearTimeout(this.poll);
+    const visit = this.visit;
+    const current = (): boolean => this.visit === visit && this.projectId() === projectId;
+    const request = visit.pending.then(async () => {
+      if (!current()) return;
+      // Mesmo em jobs longos, conferir os prazos e as outras reuniões a cada minuto.
+      const updated = progress && Date.now() < visit.nextFull && await this.updateProgress(projectId, current);
+      if (!updated && current()) {
+        await this.load(projectId, current, transcribeId);
+        visit.nextFull = Date.now() + 60_000;
+      }
+      if (current() && visit.pending === request && this.meetings().some((m) => BUSY.includes(m.transcript?.state))) {
+        this.poll = setTimeout(() => void this.refresh(projectId, true), POLL_MS);
+      }
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.poll));
+    visit.pending = request;
+    return request;
+  }
+
+  private async updateProgress(projectId: string, current: () => boolean): Promise<boolean> {
+    const rows = this.meetings();
+    const updates = new Map<string, MeetingSummary>();
+    try {
+      for (const row of rows) {
+        if (!BUSY.includes(row.transcript?.state)) continue;
+        const summary = await this.api.meetings.summary(projectId, row.id);
+        if (!current() || summary.id !== row.id || !BUSY.includes(summary.transcript?.state)) return false;
+        updates.set(row.id, summary);
+      }
+    } catch {
+      // Uma pasta removida ou ilegível exige reconciliar a lista inteira.
+      return false;
+    }
+    this.meetings.set(rows.map((row) => updates.get(row.id) ?? row));
+    return true;
   }
 
   protected transcriptLabel(state: TranscriptState, progress: number): string {
@@ -542,26 +587,31 @@ export class MeetingsPanel {
     return MODES.find((m) => m.id === mode)?.label ?? mode;
   }
 
-  private async load(projectId: string): Promise<void> {
+  private async load(projectId: string, current = () => true, transcribeId?: string): Promise<void> {
     try {
       const before = this.meetings();
-      const meetings = await this.api.meetings.list(projectId);
+      const meetings = transcribeId
+        ? await this.api.meetings.transcribe(projectId, transcribeId)
+        : await this.api.meetings.list(projectId);
+      if (!current()) return;
       this.meetings.set(meetings);
-      this.retention.set(await this.api.meetings.expiredAudio(projectId));
+      const retention = await this.api.meetings.expiredAudio(projectId);
+      if (!current()) return;
+      this.retention.set(retention);
       // Uma transcrição que acabou de ficar pronta pôs arquivos na pasta da etapa.
       const finished = meetings.some(
         (m) => m.transcript?.state === 'pronta' && BUSY.includes(before.find((b) => b.id === m.id)?.transcript?.state),
       );
       if (finished) this.stopped.emit();
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (current()) this.error.set(errorMessage(error));
     }
   }
 
   /** O diálogo já traz o prazo novo; a lista é relida para mostrar o que foi apagado. */
   protected async retentionChanged(retention: AudioRetention): Promise<void> {
     this.retention.set(retention);
-    await this.load(this.projectId());
+    await this.refresh(this.projectId());
   }
 
   /** Do clique em "Nova gravação" (ou num modo do convite): abre as fontes com as preferências da última vez. */
@@ -607,27 +657,26 @@ export class MeetingsPanel {
   }
 
   protected async stop(): Promise<void> {
+    const visit = this.visit;
     await this.rec.stop();
-    await this.load(this.projectId());
-    this.stopped.emit();
+    if (visit !== this.visit) return;
+    await this.refresh(this.projectId());
+    if (visit === this.visit) this.stopped.emit();
   }
 
   protected async transcribe(meeting: MeetingSummary): Promise<void> {
     this.error.set(null);
-    try {
-      this.meetings.set(await this.api.meetings.transcribe(this.projectId(), meeting.id));
-    } catch (error) {
-      this.error.set(errorMessage(error));
-    }
+    await this.refresh(this.projectId(), false, meeting.id);
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {
     if (!confirm(`Apagar o áudio da reunião de ${meetingName(meeting.id)}? As notas e a transcrição continuam.`)) return;
+    const visit = this.visit;
     try {
       await this.api.meetings.deleteAudio(this.projectId(), meeting.id);
-      await this.load(this.projectId());
+      if (visit === this.visit) await this.refresh(this.projectId());
     } catch (error) {
-      this.error.set(errorMessage(error));
+      if (visit === this.visit) this.error.set(errorMessage(error));
     }
   }
 }
