@@ -92,6 +92,6 @@ export const migrations: string[] = [
     json_extract(input, '$.projectDir'),
     json_extract(input, '$.meetingId'),
     created_at
-  ) WHERE type = 'transcricao';
+  ) WHERE type = 'transcricao' AND json_valid(input, 2);
   `,
 ];

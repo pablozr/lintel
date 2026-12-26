@@ -46,13 +46,20 @@ describe('SqliteJobQueue', () => {
     insert.run('agente', 'agente', input, '4', '4');
     insert.run('nulo', 'outro', 'null', '5', '5');
     insert.run('lista', 'outro', '[1,2]', '6', '6');
+    insert.run('legado', 'transcricao', "{projectDir:'C:/ação', meetingId:'c'}", '7', '7');
+    insert.run('truncado', 'transcricao', '{"projectDir":', '8', '8');
+    old.exec(`UPDATE jobs SET state = 'pausado', checkpoint = '{"done":3}' WHERE id = 'a'`);
+    const snapshot = 'SELECT rowid, * FROM jobs ORDER BY rowid';
+    const before = old.prepare(snapshot).all();
     old.close();
 
     const db = openDatabase(file);
     open.push(db);
+    expect(db.prepare(snapshot).all()).toEqual(before);
+    expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' });
     const queue = new SqliteJobQueue(db, {});
     const prepare = vi.spyOn(db, 'prepare');
-    expect(queue.latest('transcricao', match)?.id).toBe('a');
+    expect(queue.latest('transcricao', match)).toMatchObject({ id: 'a', state: 'pausado', checkpoint: { done: 3 } });
     const sql = prepare.mock.calls[0]![0];
     prepare.mockRestore();
     const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('transcricao', match.projectDir, match.meetingId);
@@ -60,6 +67,8 @@ describe('SqliteJobQueue', () => {
       expect.stringMatching(/SEARCH jobs USING INDEX jobs_transcricao_reuniao/),
     ]);
     expect(queue.latest('transcricao', { ...match, meetingId: 'b' })).toBeNull();
+    expect(queue.latest('transcricao', { ...match, meetingId: 'c' })?.id).toBe('legado');
+    expect(queue.latest('transcricao', {})?.id).toBe('truncado');
     expect(queue.latest('agente', match)?.id).toBe('agente');
     expect(queue.latest('outro', {})?.id).toBe('lista');
   });

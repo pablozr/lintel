@@ -57,6 +57,20 @@ try {
     return performance.now() - start;
   }
 
+  // Cada chamada grava em autocommit e inicia o job. Espera a fila esvaziar fora do cronômetro.
+  async function enqueue(db) {
+    const queue = new SqliteJobQueue(db, { transcricao: async () => {} });
+    const times = [];
+    for (const meetingId of ids) {
+      const start = performance.now();
+      queue.enqueue('transcricao', { projectDir, meetingId });
+      times.push(performance.now() - start);
+      await queue.idle();
+    }
+    times.sort((a, b) => a - b);
+    return { p50: times[49], p95: times[94] };
+  }
+
   console.log(process.version, process.versions.sqlite, 'ms, mediana de 5 leituras');
   for (const count of process.argv.includes('--grande') ? [100000] : [100, 1000, 10000]) {
     const file = join(temp, count + '.sqlite');
@@ -71,7 +85,11 @@ try {
     const after = await read(upgraded);
     upgraded.close();
     const fresh = openDatabase(file + '.new');
+    const baseline = openDatabase(file + '.old', migrations.slice(0, 4));
+    insert(baseline, count);
     console.log(count, 'atual', { write: insert(fresh, count), upgrade, bytes: statSync(file).size - size, ...after });
+    console.log(count, 'enqueue (ms/job)', { v4: await enqueue(baseline), atual: await enqueue(fresh) });
+    baseline.close();
     fresh.close();
   }
 } finally {
