@@ -16,17 +16,19 @@ export async function readPacked(path: string, packed: readonly PackedSpan[]): P
   try {
     for (const span of packed) {
       let at = msToSamples(span.packedMs);
-      let position = WAV_HEADER_BYTES + msToSamples(span.sourceMs) * 2;
+      let position = WAV_HEADER_BYTES + msToSamples(span.sourceMs) * Int16Array.BYTES_PER_ELEMENT;
       const end = Math.min(samples.length, at + msToSamples(span.lengthMs));
       while (at < end) {
-        const size = Math.min(end - at, pcm.length) * 2;
+        const blockSamples = Math.min(end - at, pcm.length);
+        const size = blockSamples * Int16Array.BYTES_PER_ELEMENT;
         let read = 0;
         while (read < size) {
           const { bytesRead } = await file.read(bytes, read, size - read, position + read);
           if (!bytesRead) break;
           read += bytesRead;
         }
-        for (let i = 0; i < Math.floor(read / 2); i++) samples[at++] = pcm[i]! / 32768;
+        const samplesRead = Math.floor(read / Int16Array.BYTES_PER_ELEMENT);
+        for (let i = 0; i < samplesRead; i++) samples[at++] = pcm[i]! / 32768;
         if (read < size) break;
         position += read;
       }
