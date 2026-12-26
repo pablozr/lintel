@@ -21,16 +21,26 @@ export function documentFile(id: StageId, path: string): string {
   return extras.some((extra) => path === extra || path.startsWith(`${extra}/`)) ? path : `${folder}/${path}`;
 }
 
+/** Índice da etapa por caminho a partir da raiz, compartilhado pelos links de todos os documentos. */
+export function documentPathsByFile(id: StageId, docs: readonly { path: string }[]): ReadonlyMap<string, string> {
+  const paths = new Map<string, string>();
+  for (const { path } of docs) {
+    const file = documentFile(id, path);
+    if (!paths.has(file)) paths.set(file, path);
+  }
+  return paths;
+}
+
 /**
  * O documento da etapa para onde um link de outro documento dela aponta, ou null: de `fase-1.md`,
  * `../adr/0001-x.md` é `adr/0001-x.md`.
  */
-export function linkedDocument(id: StageId, from: string, href: string, paths: readonly string[]): string | null {
+export function linkedDocument(id: StageId, from: string, href: string, paths: ReadonlyMap<string, string>): string | null {
   if (/^[a-z][a-z\d+.-]*:|^\/|^#/i.test(href)) return null;
   const target: string[] = documentFile(id, from).split('/').slice(0, -1);
   for (const part of href.replace(/[?#].*$/, '').split('/')) {
     if (part === '..') target.pop();
     else if (part && part !== '.') target.push(part);
   }
-  return paths.find((path) => documentFile(id, path) === target.join('/')) ?? null;
+  return paths.get(target.join('/')) ?? null;
 }

@@ -106,3 +106,22 @@ it('não mostra a versão restaurada no painel de outra etapa', async () => {
   expect(panel['docs']()).toEqual([]);
   expect(panel['versions']()).toEqual([]);
 });
+
+it('resolve links com os documentos da etapa atual, inclusive depois de recarregar', () => {
+  const { panel } = setup();
+  const readme = { path: 'README.md', content: '# Índice' };
+  const adr = { path: 'adr/0001-x.md', content: '# Decisão' };
+  panel['shown'].set('roadmap');
+  panel['docs'].set([readme, adr]);
+  const resolve = panel['resolve'];
+  expect(resolve('../adr/0001-x.md')).toBe(adr.path);
+  panel['selected'].set(adr.path);
+  expect(resolve('../roadmap/README.md')).toBe(readme.path);
+  panel['docs'].set([readme]);
+  expect(resolve('../adr/0001-x.md')).toBeNull();
+  panel['docs'].set([readme, adr]);
+  panel['selected'].set(null);
+  panel['shown'].set('ata');
+  expect(resolve('../adr/0001-x.md')).toBeNull();
+  expect(resolve('adr/0001-x.md')).toBe(adr.path);
+});
