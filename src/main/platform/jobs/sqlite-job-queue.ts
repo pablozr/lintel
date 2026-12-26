@@ -28,7 +28,7 @@ type StopReason = 'pausar' | 'cancelar' | 'descartar';
  * checkpoint ficam na tabela `jobs`, então um app fechado no meio retoma de onde parou.
  */
 export class SqliteJobQueue implements JobQueue {
-  private current: { id: string; controller: AbortController; done: Promise<void> } | null = null;
+  private current: { id: string; stage: () => string | null; controller: AbortController; done: Promise<void> } | null = null;
   private draining: Promise<void> | null = null;
   private stopped = false;
   /**
@@ -79,14 +79,18 @@ export class SqliteJobQueue implements JobQueue {
   }
 
   /** Só o job rodando precisa do checkpoint para exibir a etapa atual. */
-  latestStatus(type: string, match: Record<string, string>) {
+  latestStatus(type: string, match: Record<string, string>, detail: 'full' | 'stage' = 'full') {
     const id = this.latestId(type, match);
     if (id === null) return null;
+    // A transcrição guarda todas as palavras no checkpoint. Para atualizar a tela basta
+    // a etapa do último save confirmado nesta fila. Fora dela, vale o registro no banco.
+    const stage = detail === 'stage' && this.current?.id === id ? this.current.stage() : null;
     const row = this.db
-      .prepare(`SELECT id, state, progress, error, CASE WHEN state = 'rodando' THEN checkpoint END AS checkpoint
+      .prepare(`SELECT id, state, progress, error, CASE WHEN state = 'rodando' AND ? IS NULL THEN checkpoint END AS checkpoint
                 FROM jobs WHERE id = ?`)
-      .get(id) as unknown as StatusRow | undefined;
+      .get(stage, id) as unknown as StatusRow | undefined;
     if (!row) return null;
+    if (stage !== null && row.state === 'rodando') return { ...row, checkpoint: { stage } };
     const checkpoint: unknown = row.checkpoint ? JSON.parse(row.checkpoint) : null;
     return { ...row, checkpoint };
   }
@@ -198,6 +202,7 @@ export class SqliteJobQueue implements JobQueue {
     const handler = this.handlers[row.type] as JobHandler<unknown, unknown>;
     const controller = new AbortController();
     let checkpoint: unknown = row.checkpoint ? JSON.parse(row.checkpoint) : null;
+    let stage = checkpointStage(checkpoint);
     const save = this.db.prepare('UPDATE jobs SET checkpoint = ?, progress = ?, updated_at = ? WHERE id = ?');
     this.setState(row.id, 'rodando');
 
@@ -209,6 +214,7 @@ export class SqliteJobQueue implements JobQueue {
         if (controller.signal.aborted) return;
         checkpoint = next;
         save.run(JSON.stringify(next), Math.min(1, Math.max(0, progress)), new Date().toISOString(), row.id);
+        stage = checkpointStage(next);
       },
       signal: controller.signal,
     }).then(
@@ -227,7 +233,7 @@ export class SqliteJobQueue implements JobQueue {
           .run(attempts >= MAX_ATTEMPTS ? 'falhou' : 'na-fila', attempts, message, new Date().toISOString(), row.id);
       },
     );
-    this.current = { id: row.id, controller, done };
+    this.current = { id: row.id, controller, done, stage: () => stage };
     await done;
     this.current = null;
   }
@@ -237,6 +243,11 @@ export class SqliteJobQueue implements JobQueue {
       .prepare('UPDATE jobs SET state = ?, error = ?, updated_at = ? WHERE id = ?')
       .run(state, error, new Date().toISOString(), id);
   }
+}
+
+function checkpointStage(checkpoint: unknown): string | null {
+  if (!checkpoint || typeof checkpoint !== 'object' || !('stage' in checkpoint)) return null;
+  return typeof checkpoint.stage === 'string' ? checkpoint.stage : null;
 }
 
 function toSummary(row: SummaryRow): JobSummary {

@@ -228,7 +228,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {
       enqueue: (input) => void transcripts.enqueue(TRANSCRIBE_JOB, input),
-      latest: (projectDir, meetingId) => transcripts.latestStatus(TRANSCRIBE_JOB, { projectDir, meetingId }),
+      latest: (projectDir, meetingId) => transcripts.latestStatus(TRANSCRIBE_JOB, { projectDir, meetingId }, 'stage'),
       retry: (jobId) => transcripts.retry(jobId),
     },
     benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },

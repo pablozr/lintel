@@ -103,6 +103,36 @@ describe('SqliteJobQueue', () => {
     await agents.idle();
   });
 
+  it('mostra só a etapa salva do job ativo sem alterar a retomada nem outro job', async () => {
+    let advance!: () => void;
+    let finish!: () => void;
+    const transcricao: JobHandler = async (_, ctx) => {
+      const checkpoint = { stage: 'trechos', words: ['oi'] };
+      ctx.save(checkpoint, 0.5);
+      checkpoint.stage = 'falantes';
+      await new Promise<void>((resolve) => { advance = resolve; });
+      ctx.save(checkpoint, 0.9);
+      await new Promise<void>((resolve) => { finish = resolve; });
+    };
+    const queue = openQueue({ transcricao });
+    const match = { meetingId: 'a' };
+    const status = () => queue.latestStatus('transcricao', match, 'stage');
+    const id = queue.enqueue('transcricao', match);
+    expect(status()?.checkpoint).toEqual({ stage: 'trechos' });
+    const observer = openQueue({});
+    expect(observer.latestStatus('transcricao', match, 'stage')?.checkpoint).toEqual({ stage: 'trechos', words: ['oi'] });
+    expect(queue.latestStatus('transcricao', match)?.checkpoint).toEqual({ stage: 'trechos', words: ['oi'] });
+    expect(queue.get(id)?.checkpoint).toEqual({ stage: 'trechos', words: ['oi'] });
+    expect(queue.latestStatus('transcricao', { meetingId: 'b' }, 'stage')).toBeNull();
+    advance();
+    await until(() => status()?.progress === 0.9);
+    expect(status()?.checkpoint).toEqual({ stage: 'falantes' });
+    finish();
+    await queue.idle();
+    expect(status()?.checkpoint).toBeNull();
+    expect(queue.get(id)?.checkpoint).toEqual({ stage: 'falantes', words: ['oi'] });
+  });
+
   it('consulta o checkpoint só enquanto roda e mantém a leitura completa para a retomada', async () => {
     const queue = openQueue({ [COUNT_JOB]: countJob() });
     const match = { projectDir: "C:/d'água", meetingId: 'a' };
