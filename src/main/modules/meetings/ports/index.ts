@@ -187,6 +187,7 @@ export interface TranscriptJob {
   state: string;
   progress: number;
   error: string | null;
+  /** Só a transcrição rodando precisa do checkpoint para mostrar a etapa atual. */
   checkpoint: unknown;
 }
 

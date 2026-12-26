@@ -51,6 +51,27 @@ describe('SqliteJobQueue', () => {
     await agents.idle();
   });
 
+  it('consulta o checkpoint só enquanto roda e mantém a leitura completa para a retomada', async () => {
+    const queue = openQueue({ [COUNT_JOB]: countJob() });
+    const match = { projectDir: "C:/d'água", meetingId: 'a' };
+    const status = () => queue.latestStatus(COUNT_JOB, match);
+    expect(status()).toBeNull();
+    const id = queue.enqueue(COUNT_JOB, { ...match, total: 10, stepMs: 5 });
+    await until(() => queue.get(id)!.progress > 0);
+    expect(status()).toMatchObject({ state: 'rodando', checkpoint: queue.get(id)!.checkpoint });
+    await queue.pause();
+    expect(status()).toMatchObject({ state: 'pausado', checkpoint: null });
+    expect(queue.latest(COUNT_JOB, match)?.checkpoint).toEqual(queue.get(id)?.checkpoint);
+    const resumed = openQueue({ [COUNT_JOB]: countJob() });
+    resumed.resume();
+    await resumed.idle();
+    const { checkpoint, ...summary } = queue.get(id)!;
+    expect(checkpoint).toEqual({ done: 10 });
+    expect(queue.list()).toEqual([summary]);
+    expect(status()).toEqual({ id, state: 'pronto', progress: 1, error: null, checkpoint: null });
+    expect(queue.latest(COUNT_JOB, match)).toEqual(queue.get(id));
+  });
+
   it('roda o job até o fim', async () => {
     const queue = openQueue({ [COUNT_JOB]: countJob() });
     const id = queue.enqueue(COUNT_JOB, { total: 3, stepMs: 1 });
@@ -98,6 +119,12 @@ describe('SqliteJobQueue', () => {
     await until(() => steps.length >= 1);
     await first.cancel();
     expect(first.get(id)).toMatchObject({ state: 'falhou', error: 'Cancelado ao fechar o app.' });
+    expect(first.latestStatus(COUNT_JOB, {})).toMatchObject({
+      id,
+      state: 'falhou',
+      error: 'Cancelado ao fechar o app.',
+      checkpoint: null,
+    });
 
     const second = openQueue({ [COUNT_JOB]: countJob() });
     second.resume();

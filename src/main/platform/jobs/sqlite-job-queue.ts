@@ -18,6 +18,9 @@ interface JobRow {
   updated_at: string;
 }
 
+type SummaryRow = Omit<JobRow, 'input' | 'checkpoint' | 'attempts'>;
+type StatusRow = Pick<JobRow, 'id' | 'state' | 'progress' | 'error' | 'checkpoint'>;
+
 type StopReason = 'pausar' | 'cancelar' | 'descartar';
 
 /**
@@ -57,7 +60,9 @@ export class SqliteJobQueue implements JobQueue {
   }
 
   list(): JobSummary[] {
-    const rows = this.db.prepare('SELECT * FROM jobs ORDER BY created_at DESC').all() as unknown as JobRow[];
+    const rows = this.db
+      .prepare('SELECT id, type, state, progress, error, updated_at FROM jobs ORDER BY created_at DESC')
+      .all() as unknown as SummaryRow[];
     return rows.map(toSummary);
   }
 
@@ -68,13 +73,29 @@ export class SqliteJobQueue implements JobQueue {
 
   /** O job mais recente do tipo cujo input tem esses campos de texto, como `{ meetingId }`. */
   latest(type: string, match: Record<string, string>): (JobSummary & { checkpoint: unknown }) | null {
+    const id = this.latestId(type, match);
+    return id === null ? null : this.get(id);
+  }
+
+  /** Só o job rodando precisa do checkpoint para exibir a etapa atual. */
+  latestStatus(type: string, match: Record<string, string>) {
+    const id = this.latestId(type, match);
+    if (id === null) return null;
+    const row = this.db
+      .prepare(`SELECT id, state, progress, error, CASE WHEN state = 'rodando' THEN checkpoint END AS checkpoint
+                FROM jobs WHERE id = ?`)
+      .get(id) as unknown as StatusRow | undefined;
+    return row ? { ...row, checkpoint: row.checkpoint ? (JSON.parse(row.checkpoint) as unknown) : null } : null;
+  }
+
+  private latestId(type: string, match: Record<string, string>): string | null {
     const keys = Object.keys(match);
     if (keys.some((key) => !/^\w+$/.test(key))) throw new Error('Campo de input inválido.');
     const where = keys.map((key) => ` AND json_extract(input, '$.${key}') = ?`).join('');
     const row = this.db
       .prepare(`SELECT id FROM jobs WHERE type = ?${where} ORDER BY created_at DESC, rowid DESC LIMIT 1`)
       .get(type, ...keys.map((key) => match[key]!)) as { id: string } | undefined;
-    return row ? this.get(row.id) : null;
+    return row?.id ?? null;
   }
 
   retry(id: string): void {
@@ -209,7 +230,7 @@ export class SqliteJobQueue implements JobQueue {
   }
 }
 
-function toSummary(row: JobRow): JobSummary {
+function toSummary(row: SummaryRow): JobSummary {
   return {
     id: row.id,
     type: row.type,
