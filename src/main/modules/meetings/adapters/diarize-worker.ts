@@ -5,7 +5,7 @@ import { OfflineSpeakerDiarization, OfflineSpeechDenoiser, SpeakerEmbeddingExtra
 import { SAMPLE_RATE } from '../../../../shared/contracts';
 import { refineSpeakers, voiceSpan, type VoicedTurn } from '../domain/refine-speakers';
 import { meanVector, unpackTurns, type Diarization, type PackedSpan, type SpeakerTurn } from '../domain/speakers';
-import { FsMeetingFiles } from './fs-meeting-files';
+import { readPacked } from './read-packed';
 
 export interface DiarizeJob {
   wavPath: string;
@@ -30,19 +30,6 @@ const MIN_TURN_MS = 1_000;
 
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
-async function readPacked(job: DiarizeJob): Promise<Float32Array> {
-  const last = job.packed[job.packed.length - 1];
-  const total = last ? msToSamples(last.packedMs + last.lengthMs) : 0;
-  const samples = new Float32Array(total);
-  const files = new FsMeetingFiles();
-  for (const span of job.packed) {
-    const pcm = await files.readSamples(job.wavPath, msToSamples(span.lengthMs), msToSamples(span.sourceMs));
-    const at = msToSamples(span.packedMs);
-    for (let i = 0; i < pcm.length && at + i < total; i++) samples[at + i] = pcm[i]! / 32768;
-  }
-  return samples;
-}
-
 function normalize(vector: Float32Array): number[] {
   const norm = Math.sqrt(vector.reduce((sum, v) => sum + v * v, 0)) || 1;
   return Array.from(vector, (v) => v / norm);
@@ -63,10 +50,14 @@ function withVoices(samples: Float32Array, turns: readonly SpeakerTurn[], job: D
 /** A média dos embeddings normalizados dos turnos mais longos de cada falante. */
 function centroids(turns: readonly VoicedTurn[]): Record<number, number[]> {
   const bySpeaker = new Map<number, VoicedTurn[]>();
-  for (const turn of turns) bySpeaker.set(turn.speaker, [...(bySpeaker.get(turn.speaker) ?? []), turn]);
+  for (const turn of turns) {
+    const group = bySpeaker.get(turn.speaker);
+    if (group) group.push(turn);
+    else bySpeaker.set(turn.speaker, [turn]);
+  }
   const out: Record<number, number[]> = {};
   for (const [speaker, list] of bySpeaker) {
-    const longest = [...list].sort((a, b) => b.endMs - b.startMs - (a.endMs - a.startMs)).slice(0, TURNS_PER_CENTROID);
+    const longest = list.sort((a, b) => b.endMs - b.startMs - (a.endMs - a.startMs)).slice(0, TURNS_PER_CENTROID);
     const usable = longest.filter((t) => t.endMs - t.startMs >= MIN_TURN_MS);
     const embeddings = (usable.length ? usable : longest.slice(0, 1)).flatMap((turn) => (turn.voice ? [turn.voice] : []));
     if (embeddings.length) out[speaker] = meanVector(embeddings);
@@ -83,7 +74,7 @@ function denoised(samples: Float32Array, model: string, threads: number): Float3
 }
 
 async function diarize(job: DiarizeJob): Promise<Diarization> {
-  const read = await readPacked(job);
+  const read = await readPacked(job.wavPath, job.packed);
   const samples = job.denoiseModel && read.length ? denoised(read, job.denoiseModel, job.threads) : read;
   if (samples.length === 0) return { turns: [], centroids: {} };
   const engine = new OfflineSpeakerDiarization({
