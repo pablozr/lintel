@@ -190,3 +190,11 @@ describe('estado da transcrição', () => {
     expect(transcriptStatus({ ...job, state: 'falhou', error: 'x' }, false)).toEqual({ state: 'falhou', progress: 0.4, error: 'x' });
   });
 });
+
+it('preserva a primeira fala no limite da folga e aceita palavras e fins fora de ordem', () => {
+  const first = { startMs: 0, endMs: 1000 };
+  const second = { startMs: 1200, endMs: 2000 };
+  const words = [word(1201, 1500, 'b'), word(1200, 1500, 'a')];
+  expect(snapWords(words, [first, second])).toEqual([words[0], word(1200, 1200, 'a')]);
+  expect(snapWords(words, [second, first])).toEqual(words);
+});

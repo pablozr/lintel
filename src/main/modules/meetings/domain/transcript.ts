@@ -178,7 +178,25 @@ export function parseWhisperJson(json: unknown, offsetMs: number): Word[] {
  */
 export function snapWords(words: readonly Word[], speech: readonly Span[]): Word[] {
   if (speech.length === 0) return [...words];
-  const within = (at: number) => speech.find((s) => at >= s.startMs - WINDOW_PAD_MS && at <= s.endMs + WINDOW_PAD_MS);
+  // Procura o primeiro fim que ainda alcan?a a palavra, inclusive na folga de
+  // duas falas vizinhas. Checkpoints antigos podem trazer fins fora de ordem.
+  const ordered = speech.every((span, i) => i === 0 || speech[i - 1]!.endMs <= span.endMs);
+  const within = (at: number) => {
+    let first = 0;
+    let limit = speech.length;
+    if (ordered) {
+      while (first < limit) {
+        const mid = Math.floor((first + limit) / 2);
+        if (speech[mid]!.endMs + WINDOW_PAD_MS < at) first = mid + 1;
+        else limit = mid;
+      }
+    }
+    for (let i = first; i < speech.length; i++) {
+      const span = speech[i]!;
+      if (at >= span.startMs - WINDOW_PAD_MS && at <= span.endMs + WINDOW_PAD_MS) return span;
+    }
+    return undefined;
+  };
   const distance = (s: Span, word: Span) => Math.max(0, s.startMs - word.endMs, word.startMs - s.endMs);
   return words.map((word) => {
     const span =
