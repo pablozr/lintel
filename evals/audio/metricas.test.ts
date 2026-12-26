@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { der, distancia, normalizar, ocorrencias, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
+import { der, distancia, melhorAtribuicao, normalizar, ocorrencias, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
 import { achar, aleatorio, chirp, ruido, somar, TAXA } from './sinal';
 
 const fala = (trilha: string, falante: string, texto: string, de: number): SegmentoTranscrito => ({
@@ -12,6 +12,26 @@ const fala = (trilha: string, falante: string, texto: string, de: number): Segme
 describe('wer', () => {
   it('conta troca, falta e sobra sem olhar pontuação nem caixa', () => {
     expect(distancia(normalizar('Oi, tudo bem?'), normalizar('oi tudo bom aí'))).toBe(2);
+  });
+});
+
+describe('melhorAtribuicao', () => {
+  it('calcula cada par uma vez e mantém o primeiro empate, inclusive com cluster sem par', () => {
+    let calls = 0;
+    const result = melhorAtribuicao(['x', 'y', 'z'], ['A', 'B'], () => {
+      calls++;
+      return 1;
+    });
+    expect(result).toEqual({ total: 2, mapa: { y: 'A', z: 'B' } });
+    expect(calls).toBe(6);
+  });
+
+  it('revisita as mesmas pessoas quando chega com pontuação maior', () => {
+    const result = melhorAtribuicao(['x', 'y', 'z'], ['A', 'B'], (c, p) => {
+      if (p === 'B') return c === 'z' ? 2 : 0;
+      return c === 'x' ? 5 : 1;
+    });
+    expect(result).toEqual({ total: 7, mapa: { x: 'A', z: 'B' } });
   });
 });
 

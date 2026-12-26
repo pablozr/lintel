@@ -48,26 +48,32 @@ export function distancia(ref: readonly string[], hip: readonly string[]): numbe
   return prev[hip.length]!;
 }
 
-/** A atribuição um para um entre clusters e pessoas que soma mais pontos, por força bruta: são poucos dos dois lados. */
+/** Atribuição um para um. Em empate vale a primeira solução, na ordem original da busca. */
 export function melhorAtribuicao(clusters: readonly string[], pessoas: readonly string[], pontos: (cluster: string, pessoa: string) => number) {
   let melhor = { total: -1, mapa: {} as Record<string, string> };
-  const usadas = new Set<string>();
+  const nomes = [...new Set(pessoas)];
+  const opcoes = clusters.map((cluster) =>
+    nomes.map((pessoa, j) => ({ pessoa, bit: 1n << BigInt(j), ganho: pontos(cluster, pessoa) })).filter((x) => x.ganho > 0),
+  );
+  const visitados = clusters.map(() => new Map<bigint, number>());
   const mapa: Record<string, string> = {};
-  const atribuir = (i: number, total: number) => {
+  const atribuir = (i: number, total: number, usadas = 0n) => {
     const cluster = clusters[i];
     if (cluster === undefined) {
       if (total > melhor.total) melhor = { total, mapa: { ...mapa } };
       return;
     }
-    atribuir(i + 1, total);
-    for (const pessoa of pessoas) {
-      const ganho = pontos(cluster, pessoa);
-      if (usadas.has(pessoa) || ganho <= 0) continue;
-      usadas.add(pessoa);
+    // Com as mesmas pessoas livres, o restante da busca é igual. Só vale repetir se o total subir.
+    const vistos = visitados[i]!;
+    if ((vistos.get(usadas) ?? -1) >= total) return;
+    // Limita a memória em cenas com muitos falantes. Sem espaço, a busca continua exata.
+    if (vistos.size < 4096) vistos.set(usadas, total);
+    atribuir(i + 1, total, usadas);
+    for (const { pessoa, bit, ganho } of opcoes[i]!) {
+      if (usadas & bit) continue;
       mapa[cluster] = pessoa;
-      atribuir(i + 1, total + ganho);
+      atribuir(i + 1, total + ganho, usadas | bit);
       delete mapa[cluster];
-      usadas.delete(pessoa);
     }
   };
   atribuir(0, 0);
