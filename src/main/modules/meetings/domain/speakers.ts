@@ -107,8 +107,24 @@ export function packSpans(speech: readonly Span[], gap = PACK_GAP_MS): PackedSpa
 /** Os turnos achados no áudio colado de volta para o relógio da trilha; um turno que passa de um trecho a outro se parte. */
 export function unpackTurns(turns: readonly SpeakerTurn[], packed: readonly PackedSpan[]): SpeakerTurn[] {
   const out: SpeakerTurn[] = [];
+  // packSpans gera blocos em ordem e sem sobreposi??o. Os turnos do
+  // motor podem se sobrepor ou voltar no tempo, ent?o buscamos cada in?cio.
+  const ordered = packed.every((span, i) => {
+    const previous = packed[i - 1];
+    return !previous || previous.packedMs + previous.lengthMs <= span.packedMs;
+  });
   for (const turn of turns) {
-    for (const p of packed) {
+    let first = 0;
+    let limit = ordered ? packed.length : 0;
+    while (first < limit) {
+      const mid = Math.floor((first + limit) / 2);
+      const span = packed[mid]!;
+      if (span.packedMs + span.lengthMs <= turn.startMs) first = mid + 1;
+      else limit = mid;
+    }
+    for (let i = first; i < packed.length; i++) {
+      const p = packed[i]!;
+      if (ordered && p.packedMs >= turn.endMs) break;
       const startMs = Math.max(turn.startMs, p.packedMs);
       const endMs = Math.min(turn.endMs, p.packedMs + p.lengthMs);
       if (endMs <= startMs) continue;
