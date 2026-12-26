@@ -49,20 +49,23 @@ export class Workspace {
   async open(id: string, stage?: StageId): Promise<void> {
     const seq = ++this.navigation;
     this.error.set(null);
-    if (stage && this.openProject()?.id === id) {
+    const sameProject = this.openProject()?.id === id;
+    if (stage && sameProject) {
       this.view.set({ kind: 'projeto', id, stage });
       this.pending = { id, seq };
       void this.checkStages();
       return;
     }
+    const revision = this.revision;
+    const current = () => seq === this.navigation && (!sameProject || revision === this.revision);
+    if (sameProject) this.verify('checking');
     try {
       const project = await this.api.projects.open(id);
-      if (seq !== this.navigation) return;
-      this.replace(project);
-      this.verify(null);
+      if (!current()) return;
+      this.verified(project);
       this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
     } catch (error) {
-      if (seq !== this.navigation) return;
+      if (!current()) return;
       if (this.verification()) this.verify('failed');
       this.error.set(errorMessage(error));
     }
@@ -85,8 +88,16 @@ export class Workspace {
       const read = { started };
       this.inFlight.add(read);
       await this.refresh(id);
-      this.inFlight.delete(read);
+      if (!this.inFlight.delete(read)) return;
     }
+  }
+
+  /** Uma leitura atual bem-sucedida recupera as vagas de chamadas antigas que nunca responderam. */
+  private verified(project: ProjectSummary): void {
+    this.inFlight.clear();
+    this.pending = undefined;
+    this.verify(null);
+    this.replace(project);
   }
 
   /** Relê o projeto sem mudar a tela: o estado das etapas muda com as execuções e aprovações. */
@@ -103,8 +114,8 @@ export class Workspace {
     try {
       const project = await this.api.projects.open(id);
       if (!current()) return;
-      this.replace(project);
-      if (visible) this.verify(null);
+      if (visible) this.verified(project);
+      else this.replace(project);
     } catch (error) {
       if (!current()) return;
       if (visible) this.verify('failed');
@@ -113,15 +124,24 @@ export class Workspace {
   }
 
   async approve(id: string, stage: StageId, by: string): Promise<boolean> {
-    if (this.openProject()?.id === id && this.verification()) return false;
-    return this.run(async () => {
-      this.replace(await this.api.projects.approve(id, stage, by));
-      if (this.openProject()?.id === id) {
-        this.revision++;
-        this.pending = undefined;
-        this.verify(null);
+    if (this.openProject()?.id !== id || this.verification()) return false;
+    const seq = this.navigation;
+    const revision = this.revision;
+    this.error.set(null);
+    try {
+      const project = await this.api.projects.approve(id, stage, by);
+      if (this.openProject()?.id !== id) return false;
+      // A leitura iniciada durante a aprovação pode ter consultado o git antes da nova tag.
+      if (seq !== this.navigation || revision !== this.revision) {
+        void this.refresh(id);
+        return false;
       }
-    });
+      this.replace(project);
+      return true;
+    } catch (error) {
+      if (seq === this.navigation && revision === this.revision) this.error.set(errorMessage(error));
+      return false;
+    }
   }
 
   /**

@@ -94,7 +94,7 @@ it('uma atualização explícita prevalece sobre a leitura de fundo ainda em voo
   expect(ws.openProject()?.name).toBe('Atual');
 });
 
-it('se o IPC nunca responder, permite nova conferência manual, sem repetir sozinho', async () => {
+it('depois de duas leituras travadas, uma tentativa manual bem-sucedida recupera as próximas trocas', async () => {
   vi.useFakeTimers();
   try {
     const { ws, answers } = setup(true);
@@ -103,25 +103,75 @@ it('se o IPC nunca responder, permite nova conferência manual, sem repetir sozi
     await vi.advanceTimersByTimeAsync(60_000);
     expect(answers).toHaveLength(1);
     expect(ws.verification()).toBe('slow');
-    const retry = ws.refresh('p1');
-    answers[1]!.resolve(project);
-    await retry;
-    expect(ws.verification()).toBeNull();
-    expect(ws.view()).toMatchObject({ stage: 'requisitos' });
     await ws.open('p1', 'ata');
-    expect(answers).toHaveLength(3);
+    expect(answers).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(60_000);
     await ws.open('p1', 'requisitos');
-    expect(answers).toHaveLength(3);
+    expect(answers).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const retry = ws.refresh('p1');
     answers[2]!.resolve(project);
-    await vi.advanceTimersByTimeAsync(0);
+    await retry;
+    expect(ws.verification()).toBeNull();
+    await ws.open('p1', 'ata');
     expect(answers).toHaveLength(4);
+    answers[0]!.resolve({ ...project, name: 'Antigo' });
+    answers[1]!.reject(new Error('antigo'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ws.openProject()).toBe(project);
+    expect(ws.error()).toBeNull();
+    expect(ws.verification()).toBe('checking');
     answers[3]!.resolve(project);
     await vi.advanceTimersByTimeAsync(0);
     expect(ws.verification()).toBeNull();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('a aprovação anterior não libera a nova etapa com dados antigos', async () => {
+  const { ws, answers, approve } = setup(true);
+  let finish!: (project: ProjectSummary) => void;
+  approve.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  await ws.open('p1', 'requisitos');
+  finish({ ...project, name: 'Antigo' });
+  await approval;
+  expect(ws.openProject()).toBe(project);
+  expect(ws.verification()).toBe('checking');
+  expect(await ws.approve('p1', 'requisitos', 'Ana')).toBe(false);
+  answers[0]!.resolve(project);
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]!.resolve({ ...project, name: 'Atual' });
+  await Promise.resolve();
+  expect(ws.openProject()?.name).toBe('Atual');
+  expect(ws.verification()).toBeNull();
+});
+
+it('erro de aprovação atrasado não aparece na etapa nova', async () => {
+  const { ws, approve } = setup(true);
+  approve.mockRejectedValueOnce(new Error('antigo'));
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  await ws.open('p1', 'requisitos');
+  expect(await approval).toBe(false);
+  expect(ws.error()).toBeNull();
+  expect(ws.verification()).toBe('checking');
+  ws.show({ kind: 'inicio' });
+});
+
+it('reabrir o projeto não pode liberar aprovação durante uma conferência mais recente', async () => {
+  const { ws, answers } = setup(true);
+  const reopen = ws.open('p1');
+  expect(await ws.approve('p1', 'ata', 'Ana')).toBe(false);
+  const refresh = ws.refresh('p1');
+  answers[0]!.resolve({ ...project, name: 'Antigo' });
+  await reopen;
+  expect(ws.openProject()).toBe(project);
+  expect(ws.verification()).toBe('checking');
+  answers[1]!.reject(new Error('sem pasta'));
+  await refresh;
+  expect(ws.verification()).toBe('failed');
+  expect(await ws.approve('p1', 'ata', 'Ana')).toBe(false);
 });
 
 it('sem etapa explícita, recalcula a etapa atual, e outro projeto também espera a leitura', async () => {
