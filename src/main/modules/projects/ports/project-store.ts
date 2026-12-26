@@ -16,6 +16,7 @@ export interface ProjectStore {
   // Em `paths`, os caminhos de uma etapa a partir da raiz: primeiro a pasta dela, depois os extras.
   /** Commits que mexeram nos caminhos, do mais novo para o mais antigo. */
   history(dir: string, paths: readonly string[]): Promise<StageVersion[]>;
+  hasDocument(dir: string, paths: readonly string[]): Promise<boolean>;
   /** Os `.md` da etapa, com as subpastas, em ordem de caminho: os da pasta dela e depois os dos extras. */
   documents(dir: string, paths: readonly string[]): Promise<StageDocument[]>;
   /**

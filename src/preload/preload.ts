@@ -23,6 +23,7 @@ const api: LintelApi = {
     rename: (id, name) => ipcRenderer.invoke(projectsChannels.rename, id, name),
     archive: (id) => ipcRenderer.invoke(projectsChannels.archive, id),
     history: (id, stage) => ipcRenderer.invoke(projectsChannels.history, id, stage),
+    hasDocument: (id, stage) => ipcRenderer.invoke(projectsChannels.hasDocument, id, stage),
     documents: (id, stage) => ipcRenderer.invoke(projectsChannels.documents, id, stage),
     restore: (id, stage, hash) => ipcRenderer.invoke(projectsChannels.restore, id, stage, hash),
     approve: (id, stage, by) => ipcRenderer.invoke(projectsChannels.approve, id, stage, by),

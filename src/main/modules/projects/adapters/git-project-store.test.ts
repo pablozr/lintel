@@ -37,6 +37,25 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+it('detecta os mesmos documentos do painel, inclusive em extras e no limite de tamanho', async () => {
+  const paths = ['roadmap', 'adr', 'AGENTS.md'];
+  const check = async (expected: boolean) => {
+    expect(await store.hasDocument(root, paths)).toBe(expected);
+    expect((await store.documents(root, paths)).length > 0).toBe(expected);
+  };
+  await check(false);
+  mkdirSync(join(root, 'roadmap'));
+  writeFileSync(join(root, 'roadmap', 'notas.yaml'), 'teste');
+  writeFileSync(join(root, 'roadmap', 'grande.md'), Buffer.alloc(1024 * 1024 + 1));
+  await check(false);
+  writeFileSync(join(root, 'AGENTS.md'), '');
+  await check(true);
+  rmSync(join(root, 'AGENTS.md'));
+  mkdirSync(join(root, 'adr', 'grupo'), { recursive: true });
+  writeFileSync(join(root, 'adr', 'grupo', 'item.md'), Buffer.alloc(1024 * 1024));
+  await check(true);
+});
+
 function projectDeps(overrides: Partial<ProjectsDeps> = {}): ProjectsDeps {
   return {
     store,

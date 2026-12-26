@@ -6,6 +6,7 @@ export const projectsChannels = {
   archive: 'projects:archive',
   history: 'projects:history',
   restore: 'projects:restore',
+  hasDocument: 'projects:hasDocument',
   documents: 'projects:documents',
   approve: 'projects:approve',
   diff: 'projects:diff',
@@ -109,6 +110,7 @@ export interface ProjectsApi {
   archive(id: string): Promise<ProjectSummary>;
   history(id: string, stage: StageId): Promise<StageVersion[]>;
   restore(id: string, stage: StageId, hash: string): Promise<StageVersion[]>;
+  hasDocument(id: string, stage: StageId): Promise<boolean>;
   documents(id: string, stage: StageId): Promise<StageDocument[]>;
   /** Marca a versão atual da etapa como aprovada por `by` e devolve o projeto com os estados novos. */
   approve(id: string, stage: StageId, by: string): Promise<ProjectSummary>;
