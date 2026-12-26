@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -300,8 +300,60 @@ describe('rascunho ao vivo', () => {
 });
 
 describe('queda no meio da gravação', () => {
+  const startedAt = '2026-12-17T14:30:00Z';
+  const closed = `startedAt: ${startedAt}\nendedAt: ${startedAt}`;
+  const open = closed.replace(`endedAt: ${startedAt}`, 'endedAt: null').padEnd(closed.length);
+
+  it.each(['edição', 'substituição'])('revalida a ficha após %s com o mesmo tamanho e mtime', async (change) => {
+    const id = '2026-12-17-1430';
+    const dir = join(root, 'reunioes', id);
+    const file = join(dir, 'meta.yaml');
+    const time = new Date('2026-01-01');
+    const endedAt = time.toISOString();
+    await deps.files.writeMeta(dir, {
+      id, mode: 'online', headphones: true, micLabel: 'Microfone USB',
+      startedAt: endedAt, endedAt, durationSec: 0, interrupted: false,
+    });
+    utimesSync(file, time, time);
+    expect(await deps.files.readMeta(dir, { skipFinished: true })).toBeNull();
+    expect(await deps.files.readMeta(dir)).toMatchObject({ endedAt });
+    expect(await recoverRecordings(deps)).toEqual([]);
+
+    const yaml = readFileSync(file, 'utf8').replace(`endedAt: ${endedAt}`, 'endedAt: ' + 'null'.padEnd(endedAt.length));
+    expect(Buffer.byteLength(yaml)).toBe(statSync(file).size);
+    const target = change === 'edição' ? file : file + '.tmp';
+    writeFileSync(target, yaml);
+    utimesSync(target, time, time);
+    if (target !== file) renameSync(target, file);
+    expect(await recoverRecordings(deps)).toEqual([id]);
+    expect(await recoverRecordings(deps)).toEqual([]);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('não confunde endedAt no texto do microfone com o fim da gravação', async () => {
+    const file = join(root, 'reunioes', 'a', 'meta.yaml');
+    await deps.files.writeText(file, `id: a\nstartedAt: ${startedAt}\nmicLabel: |\n  endedAt: ${startedAt}\n`);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
+  it('não deixa uma ficha ausente ou inválida impedir o reparo das outras', async () => {
+    const file = (id: string) => join(root, 'reunioes', id, 'meta.yaml');
+    await deps.files.writeText(file('a'), 'id: a\n' + closed);
+    await recoverRecordings(deps);
+    rmSync(file('a'));
+    await deps.files.writeText(file('b'), 'id: [');
+    await deps.files.writeText(file('c'), 'id: c\nstartedAt: inválido');
+    await deps.files.writeText(file('d'), 'id: d\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['d']);
+    writeFileSync(file('b'), 'id: b\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['b']);
+    writeFileSync(file('a'), 'id: a\n' + open);
+    expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
   it('ao reabrir, acerta o cabeçalho pelo tamanho e fecha a ficha como interrompida', async () => {
     const meeting = await start();
+    expect(await recoverRecordings(deps)).toEqual([]);
     await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
     const mic = join(root, 'reunioes', meeting.id, 'mic.wav');
     // O app caiu depois de escrever mais meio segundo e antes de atualizar o cabeçalho.

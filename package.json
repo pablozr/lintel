@@ -21,6 +21,7 @@
     "smoke": "node scripts/smoke.mjs",
     "dist": "npm run fetch:whisper && npm run build && electron-builder --win nsis --publish never",
     "fetch:whisper": "node scripts/fetch-whisper.mjs",
+    "bench:recovery": "node scripts/bench-recovery.mjs",
     "bench:audio": "node scripts/bench-audio.mjs",
     "bench:whisper": "node scripts/bench-whisper.mjs",
     "bench:pipeline": "node scripts/bench-pipeline.mjs",
