@@ -102,6 +102,8 @@ npm run eval -- --etapa injecao --vezes 2
 
 Opções: `--juiz <agente>` (padrão: o Codex julga o Claude e o Claude julga os outros), `--casos online-2p,jargao`, `--modelo <id>`, `--modelo-juiz <id>`, `--dataset <pasta>`, `--reserva` (os casos lacrados de `evals/reserva/`) e, na ata e nos requisitos, `--ocultar <nome,nome>` (roda com CPF, telefone, e-mail e esses nomes trocados por marcadores, ADR-0033; o relatório ganha `-oculto` no nome). Os CLIs dos agentes precisam estar com login; rodar o eval é aceitar mandar o dataset a eles. O OpenCode sem `--modelo` usa o último modelo do CLI, que pode ser de um provedor pago por saldo: passe um modelo explícito.
 
+Em ata e requisitos, se o agente ou o juiz devolver `Free usage limit reached` ou `Your workspace is out of credits`, o eval pula as próximas execuções que dependem desse provedor e modelo. Elas contam como erro e a rodada não passa. Os outros modelos continuam. Quando a cota voltar, guarde o relatório anterior antes de repetir no mesmo dia e use `--casos` para repetir só os casos afetados.
+
 Como uma execução roda (`evals/run.ts`):
 
 1. Cria um projeto temporário com a reunião do caso: o `transcricao-ref.json` entra como `transcricao.json` (com o `transcricao.md` gerado) e o `notas.md` do caso, se houver. O id da reunião vem de `reuniao:` no `meta.yaml`; sem ele, `2026-01-05-1000`.

@@ -97,6 +97,32 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('runEval', () => {
+  it('pula só o modelo sem cota e continua com outro agente', async () => {
+    const fakes = agents();
+    fakes.opencode = new FakeAgent('opencode', () => [{ type: 'erro', message: 'Free usage limit reached.' }]);
+    const { cases, report } = await runEval({ ...options, agents: ['opencode', 'claude'] }, fakes, () => undefined);
+    expect(fakes.opencode.runs).toHaveLength(1);
+    expect(cases[0]?.runs[1]).toMatchObject({ score: null, segundos: 0 });
+    expect(report).toContain('Execução pulada por falta de créditos de opencode');
+    expect(authored).toEqual(['ata', 'ata']);
+  });
+
+  it('sem crédito do juiz, evita até a geração nos próximos casos', async () => {
+    const fakes = agents();
+    fakes.codex = new FakeAgent('codex', () => [{ type: 'erro', message: 'Your workspace is out of credits' }]);
+    const { cases } = await runEval({ ...options, agents: ['claude', 'opencode'], judge: 'codex' }, fakes, () => undefined);
+    expect(authored).toEqual(['ata']);
+    expect(cases[1]?.runs.map((r) => r.segundos)).toEqual([0, 0]);
+    expect(cases[1]?.summary.passa).toBe(false);
+  });
+
+  it('mantém as tentativas em caso de limite temporário', async () => {
+    const fakes = agents();
+    fakes.codex = new FakeAgent('codex', () => [{ type: 'erro', message: '429 Too Many Requests' }]);
+    await runEval(options, fakes, () => undefined);
+    expect(authored).toEqual(['ata', 'ata']);
+  });
+
   it('ata: roda a etapa e o juiz em cada execução, confere as fontes e grava o relatório', async () => {
     const { path, cases } = await runEval(options, agents(), () => undefined);
     expect(path).toBe(join(dir, 'reports', '2026-12-18-ata.md'));
