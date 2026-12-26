@@ -232,7 +232,9 @@ export interface MeetingsDeps {
   modelDownload: { current: ModelDownload | null };
   /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
   denoise(): boolean;
-  /** Núcleos, memória, bateria e placas de vídeo, lidos na hora de rodar a passada final (ADR-0027). */
+  /** Adianta a consulta dos núcleos físicos sem esperar pelo resultado (ADR-0027). */
+  prewarmPhysicalCores?(): void;
+  /** Perfil da máquina na hora de rodar a passada final (ADR-0027). */
   machine(): Promise<MachineInfo>;
   /** Notificação do Windows, para quando a transcrição termina com o app em segundo plano. */
   notify(title: string, body: string): void;

@@ -21,6 +21,7 @@ import {
   GitMeetingCommits,
   meetingInProgress,
   ParakeetTranscriber,
+  prewarmPhysicalCores,
   readMachine,
   recoverRecordings,
   registerMeetingsIpc,
@@ -232,6 +233,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     modelDownload: { current: null },
     denoise: () => settings.get().denoise,
     machine: readMachine,
+    prewarmPhysicalCores,
     notify: (title, body) => {
       if (!Notification.isSupported()) return;
       const notification = new Notification({ title, body });

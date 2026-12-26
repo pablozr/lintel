@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
@@ -119,6 +119,16 @@ const start = (mode: 'online' | 'presencial' = 'online', headphones = true) =>
 const header = (path: string) => headerDataBytes(new Uint8Array(readFileSync(path).subarray(0, 44)));
 
 describe('gravação', () => {
+  it('adianta a consulta só quando a gravação começa com sucesso', async () => {
+    const prewarm = vi.fn();
+    deps.prewarmPhysicalCores = prewarm;
+    const meeting = await start();
+    expect(prewarm).toHaveBeenCalledOnce();
+    await expect(start()).rejects.toThrow('Já há uma gravação');
+    expect(prewarm).toHaveBeenCalledOnce();
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+  });
+
   it('grava as duas trilhas, fecha a ficha e faz o commit da pasta', async () => {
     const meeting = await start();
     expect(meeting.id).toBe('2026-12-17-1430');
