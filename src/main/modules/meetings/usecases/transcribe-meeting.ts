@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { benchmarkSample, FINAL_MODEL } from '../domain/benchmark';
 import { planWork } from '../domain/machine';
 import { carryNames, correctionsFile, correctionsJson, readCorrections, reapplyCorrections } from '../domain/corrections';
-import { detectLeak, LEAK_SEARCH_SAMPLES, needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
+import { needsEchoCancel, referenceShiftMs, type LeakCheck } from '../domain/echo';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import type { Span } from '../domain/span';
 import { channelOf, diarizedTracks, meetingKey, renumberSpeakers, speakerId, type SpeakerTurn } from '../domain/speakers';
@@ -19,6 +19,7 @@ import {
 import type { Track } from '../../../../shared/contracts';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput } from '../ports';
 import { benchmarkWhisper } from './benchmark-whisper';
+import { probeEcho } from './probe-echo';
 
 export const TRANSCRIBE_JOB = 'transcricao';
 
@@ -62,8 +63,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     throw error;
   };
   try {
-    const leak = async () =>
-      detectLeak(await deps.files.readSamples(micPath, LEAK_SEARCH_SAMPLES), await deps.files.readSamples(systemPath, LEAK_SEARCH_SAMPLES));
+    const leak = () => probeEcho(deps.files, micPath, systemPath, signal);
     const plan = async (track: Track) => planWindows(track, await deps.transcriber.speech(pathOf(track), signal), meta.durationSec * 1000);
     // A barra só mostra o eco enquanto a transcrição não tem janela para transcrever.
     let waitingEcho = true;
