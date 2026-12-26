@@ -95,6 +95,30 @@ export class GitProjectStore implements ProjectStore {
     return new GitRepo(dir).log(...paths);
   }
 
+  /** Para decidir a divisão da tela basta achar o primeiro documento, sem ler o conteúdo. */
+  async hasDocument(dir: string, paths: readonly string[]): Promise<boolean> {
+    for (const path of paths) {
+      const target = join(dir, path);
+      if (!existsSync(target)) continue;
+      const info = await stat(target);
+      if (!info.isDirectory()) {
+        if (target.endsWith('.md') && info.size <= MAX_DOCUMENT_BYTES) return true;
+        continue;
+      }
+      // readdir recursivo visitaria todas as reuniões antes de devolver a primeira nota.
+      const pending = [target];
+      while (pending.length) {
+        const folder = pending.pop()!;
+        for (const entry of await readdir(folder, { withFileTypes: true })) {
+          if (entry.isDirectory()) pending.push(join(folder, entry.name));
+          if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+          if ((await stat(join(folder, entry.name))).size <= MAX_DOCUMENT_BYTES) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   async documents(dir: string, [folder, ...extras]: readonly string[]): Promise<StageDocument[]> {
     if (!folder) return [];
     const documents: StageDocument[] = [];

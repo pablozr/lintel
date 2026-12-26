@@ -688,7 +688,7 @@ export class ProjectView {
     const key = `${projectId}/${stage}`;
     if (this.withDocument().get(key)) return;
     await this.ws.run(async () => {
-      const has = (await this.api.projects.documents(projectId, stage)).length > 0;
+      const has = await this.api.projects.hasDocument(projectId, stage);
       this.withDocument.update((known) => new Map(known).set(key, has));
     });
   }
