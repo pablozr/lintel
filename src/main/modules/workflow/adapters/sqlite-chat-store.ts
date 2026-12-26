@@ -54,6 +54,18 @@ export class SqliteChatStore implements ChatStore {
     return rows.map(toMessage);
   }
 
+  previousUserRunId(projectId: string, stage: StageId, currentRunId: string): string | null {
+    // Percorre messages_thread de trás para frente, sem ler os diffs em meta.
+    const row = this.db
+      .prepare(
+        `SELECT run_id FROM messages
+         WHERE project_id = ? AND stage = ? AND role = 'voce' AND run_id <> ? AND run_id <> ''
+         ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(projectId, stage, currentRunId) as { run_id: string } | undefined;
+    return row?.run_id ?? null;
+  }
+
   addMessage(projectId: string, stage: StageId, message: NewMessage): ChatMessage {
     const id = randomUUID();
     const meta: MessageMeta = { tools: message.tools, files: message.files, diff: message.diff, commit: message.commit, thinking: message.thinking, model: message.model };

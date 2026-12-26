@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONSENT_VERSION, type ProviderId, type RunEvent, type WorkflowSettings } from '../../../../shared/contracts';
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
@@ -168,8 +168,12 @@ describe('runAgent', () => {
 
     // O app reabre: a fila roda o job de novo com o checkpoint salvo.
     scripts.claude = () => [write('ata/fim.md'), done];
+    const readHistory = vi.spyOn(deps.chat, 'messages');
+    const readPrevious = vi.spyOn(deps.chat, 'previousUserRunId');
     await runAgent(deps, runId, context(first.saved.at(-1)!).ctx);
 
+    expect(readHistory).not.toHaveBeenCalled();
+    expect(readPrevious).not.toHaveBeenCalled();
     expect(agents.claude.runs[1]).toMatchObject({ resume: 'claude-1', prompt: RESUME_PROMPT, loadSkill: false });
     expect(deps.chat.getRun(runId)?.state).toBe('pronto');
     expect(messages().find((m) => m.role === 'agente')?.files.sort()).toEqual(['ata/fim.md', 'ata/meio.md']);
@@ -203,11 +207,35 @@ describe('runAgent', () => {
 
   it('a segunda mensagem continua a mesma sessão do provedor', async () => {
     await send('primeira');
-    await send('segunda');
+    sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'segunda', provider: 'claude', skill: 'eco' });
+    const readHistory = vi.spyOn(deps.chat, 'messages');
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+    expect(readHistory).not.toHaveBeenCalled();
     expect(agents.claude.runs.map((r) => [r.resume, r.prompt, r.loadSkill])).toEqual([
       [null, 'primeira', true],
       ['claude-1', 'segunda', false],
     ]);
+  });
+
+  it('usa o último pedido da etapa mesmo se veio de outra sessão com a mesma skill', async () => {
+    const first = await send('primeira');
+    const other = deps.chat.createSession('p1', 'ata', 'codex');
+    const last = deps.chat.createRun({ ...first.record, sessionId: other.id, provider: 'codex' });
+    const user = messages()[0]!;
+    deps.chat.addMessage('p1', 'ata', { ...user, runId: last.id });
+    deps.chat.addMessage('p1', 'ata', { ...user, runId: null });
+    deps.chat.addMessage('p1', 'ata', { ...user, role: 'agente', runId: first.runId, diff: 'x'.repeat(200_000) });
+    deps.chat.addMessage('p1', 'requisitos', user);
+    db.exec("INSERT INTO projects (id, name, dir, created_at) VALUES ('p2', 'Outro', 'outro', '2026-12-17')");
+    deps.chat.addMessage('p2', 'ata', user);
+    const current = deps.chat.createRun(first.record);
+    deps.chat.addMessage('p1', 'ata', { ...user, runId: current.id });
+    const expected = messages().reverse().find((m) => m.role === 'voce' && m.runId && m.runId !== current.id);
+    expect(expected?.runId).toBe(last.id);
+    expect(deps.chat.previousUserRunId('p1', 'ata', current.id)).toBe(expected?.runId);
+    expect(deps.chat.previousUserRunId('p2', 'ata', first.runId)).toBeNull();
+    await runAgent(deps, current.id, context().ctx);
+    expect(agents.claude.runs[1]).toMatchObject({ resume: 'claude-1', loadSkill: true });
   });
 
   it('o modelo e o raciocínio escolhidos chegam ao provedor; sem escolha, vão null', async () => {
