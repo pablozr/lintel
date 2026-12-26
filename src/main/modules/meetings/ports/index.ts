@@ -20,12 +20,8 @@ export interface TrackWriter {
 export interface MeetingFiles {
   /** As pastas de reunião que já existem. */
   folders(meetingsDir: string): Promise<string[]>;
-  /** Uma varredura na abertura. Pode omitir fichas já encerradas e guardar o índice para a próxima. */
-  recoveryReader(): Promise<{
-    read(dir: string): Promise<MeetingMeta | null>;
-    save(): Promise<void>;
-  }>;
-  readMeta(dir: string): Promise<MeetingMeta | null>;
+  /** Na recuperação, pode omitir fichas já encerradas. */
+  readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
   writeMeta(dir: string, meta: MeetingMeta): Promise<void>;
   /** Cria a pasta e a trilha do zero, só com o cabeçalho. */
   openTrack(path: string): Promise<TrackWriter>;

@@ -50,7 +50,7 @@ try {
     await recoverRecordings({
       projectDirs: () => dirs,
       recordings: new Map(),
-      files: new FsMeetingFiles(join(root, 'recovery.json')),
+      files: new FsMeetingFiles(),
     });
     return Math.round(performance.now() - start);
   }

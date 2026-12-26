@@ -10,7 +10,6 @@ import type { MeetingsDeps } from '../ports';
  */
 export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
   const recovered: string[] = [];
-  const reader = await deps.files.recoveryReader();
   for (const projectDir of deps.projectDirs()) {
     const meetingsDir = join(projectDir, MEETINGS_FOLDER);
     const folders = await deps.files.folders(meetingsDir);
@@ -19,7 +18,7 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       const batch = folders.slice(i, i + 32).filter((folder) => !deps.recordings.has(folder));
       const entries = await Promise.all(batch.map(async (folder) => {
         const dir = join(meetingsDir, folder);
-        return { dir, meta: await reader.read(dir) };
+        return { dir, meta: await deps.files.readMeta(dir, { skipFinished: true }) };
       }));
       for (const { dir, meta } of entries) {
         if (!meta || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
@@ -37,6 +36,5 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       }
     }
   }
-  await reader.save();
   return recovered;
 }

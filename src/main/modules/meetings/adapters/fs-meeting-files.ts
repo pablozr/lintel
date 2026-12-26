@@ -7,19 +7,20 @@ import { meetingFiles, type CaptureEntry, type MeetingMeta } from '../domain/mee
 import { dataBytesFromFileSize, headerDataBytes, WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
 import type { MeetingFiles, TrackWriter } from '../ports';
 
-// O git pode repor outra ficha do mesmo tamanho e com a mesma data de modificação.
-// Inclui a identidade do arquivo e a hora da mudança de metadados (inclusive ao repor o mtime).
-async function stamp(dir: string): Promise<string | null> {
-  try {
-    const info = await stat(join(dir, meetingFiles.meta), { bigint: true });
-    if (!info.isFile() || !info.ino || !info.ctimeNs) return null;
-    return [info.dev, info.ino, info.birthtimeNs, info.ctimeNs, info.mtimeNs, info.size].join('/');
-  } catch {
-    return null;
-  }
-}
-
 const TRACKS: Track[] = ['mic', 'sistema'];
+
+// Só dispensa o parser para a ficha inteira no formato simples de stopRecording.
+// Comentários, blocos, aspas e campos extras seguem pelo YAML normal.
+const finishedMeta = new RegExp([
+  /^id: \d{4}-\d\d-\d\d-\d{4}(?:-\d+)?/,
+  /mode: (?:online|presencial|hibrida)/,
+  /headphones: (?:true|false)/,
+  /micLabel: (?:[\p{L}\d][\p{L}\d ._()+,-]*|"")/u,
+  /startedAt: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/,
+  /endedAt: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/,
+  /durationSec: \d+(?:\.\d+)?/,
+  /interrupted: (?:true|false)\r?\n$/,
+].map((line) => line.source).join('\\r?\\n'), 'u');
 
 /** O `speakers` do `meta.yaml` é escrito à mão: só entra o número inteiro e positivo de cada trilha. */
 function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
@@ -34,46 +35,17 @@ function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
 
 /** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
 export class FsMeetingFiles implements MeetingFiles {
-  constructor(private readonly recoveryPath?: string) {}
-
-  async recoveryReader() {
-    const path = this.recoveryPath;
-    let previous: Record<string, unknown> = {};
-    if (path) {
-      try {
-        previous = JSON.parse(await readFile(path, 'utf8')) ?? {};
-      } catch {
-        // índice ausente ou truncado: a pasta continua sendo a fonte da verdade.
-      }
-    }
-    const finished = new Map<string, string>();
-    return {
-      read: async (dir: string) => {
-        const before = path ? await stamp(dir) : null;
-        if (before && previous[dir] === before) {
-          finished.set(dir, before);
-          return null;
-        }
-        const meta = await this.readMeta(dir);
-        // Nunca associar a leitura de uma ficha à assinatura de uma substituta.
-        if (before && meta?.endedAt && before === (await stamp(dir))) finished.set(dir, before);
-        return meta;
-      },
-      save: async () => {
-        if (path) await writeFile(path, JSON.stringify(Object.fromEntries(finished))).catch(() => {});
-      },
-    };
-  }
-
   async folders(meetingsDir: string): Promise<string[]> {
     if (!existsSync(meetingsDir)) return [];
     const entries = await readdir(meetingsDir, { withFileTypes: true });
     return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name);
   }
 
-  async readMeta(dir: string): Promise<MeetingMeta | null> {
+  async readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null> {
     try {
-      const parsed = parse(await readFile(join(dir, meetingFiles.meta), 'utf8')) as Partial<MeetingMeta> | null;
+      const yaml = await readFile(join(dir, meetingFiles.meta), 'utf8');
+      if (options?.skipFinished && finishedMeta.test(yaml)) return null;
+      const parsed = parse(yaml) as Partial<MeetingMeta> | null;
       if (!parsed || typeof parsed.id !== 'string' || typeof parsed.startedAt !== 'string') return null;
       return {
         id: parsed.id,
