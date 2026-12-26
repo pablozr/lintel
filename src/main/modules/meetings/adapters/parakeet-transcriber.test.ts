@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { EventEmitter, getEventListeners } from 'node:events';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ParakeetTranscriber } from './parakeet-transcriber';
 import { WhisperTranscriber } from './whisper-transcriber';
@@ -116,6 +116,40 @@ it('a chamada avulsa devolve o resultado mesmo sem receber exit após kill', asy
   expect(child.kill).toHaveBeenCalledOnce();
   child.emit('exit', 0);
   expect(child.eventNames()).toEqual([]);
+});
+
+it.each(['timeout', 'cancelamento', 'saída'])('limpa a espera pelo fim do processo em caso de %s', async (outcome) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const controller = new AbortController();
+    const session = adapter.openSession(options, controller.signal)!;
+    const pending = session.transcribe('mic', window, []);
+    await Promise.resolve();
+    const child = children[0]!;
+    child.kill.mockReturnValue(true);
+    child.emit('message', { done: { words: [] } });
+    await pending;
+    const closing = session.close();
+    expect(session.close()).toBe(closing);
+    expect(child.kill).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(4_999);
+    if (outcome === 'timeout') {
+      vi.advanceTimersByTime(1);
+      await expect(closing).rejects.toThrow('não confirmou a saída');
+    } else if (outcome === 'cancelamento') {
+      controller.abort(new Error('pausa'));
+      await expect(closing).rejects.toThrow('pausa');
+    } else {
+      child.emit('exit', 0);
+      await expect(closing).resolves.toBeUndefined();
+    }
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(controller.signal, 'abort')).toEqual([]);
+    expect(child.eventNames()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('cancela durante a janela sem reiniciar o processo', async () => {

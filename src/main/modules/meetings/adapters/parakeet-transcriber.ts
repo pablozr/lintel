@@ -100,7 +100,7 @@ export class ParakeetTranscriber implements Transcriber {
     try {
       return await worker.run(this.job(wavPath, window, speech, threadCount, vocabulary));
     } finally {
-      void worker.close();
+      worker.stop();
     }
   }
 

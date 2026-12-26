@@ -527,7 +527,7 @@ describe('passada final', () => {
     expect(json.segmentos).toHaveLength(2);
   });
 
-  it('na máquina fraca, fecha a sessão das duas trilhas antes de separar os falantes', async () => {
+  it.each([true, false])('na máquina fraca, só separa os falantes após confirmar a saída do processo (saída = %s)', async (exited) => {
     machine = { ...machine, cores: 4, cpus: 4 };
     await recordOnline();
     const events: string[] = [];
@@ -541,6 +541,7 @@ describe('passada final', () => {
         },
         close: async () => {
           await new Promise((resolve) => setTimeout(resolve, 1));
+          if (!exited) throw new Error('saída não confirmada');
           events.push('fechou');
         },
       };
@@ -550,7 +551,15 @@ describe('passada final', () => {
       events.push('falantes');
       return diarize(...args);
     };
-    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    const ctx = jobContext();
+    const run = transcribeMeeting(deps, jobs[0]!.input, ctx);
+    if (!exited) {
+      await expect(run).rejects.toThrow('saída não confirmada');
+      expect(events).toEqual(['abriu', 'janela', 'janela']);
+      expect(ctx.saves.at(-1)!.checkpoint.words).toHaveLength(2);
+      return;
+    }
+    await run;
     expect(events).toEqual(['abriu', 'janela', 'janela', 'fechou', 'falantes']);
   });
 

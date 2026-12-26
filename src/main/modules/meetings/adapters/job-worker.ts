@@ -3,6 +3,7 @@ import { utilityProcess } from 'electron';
 
 /** Um processo que cai no meio é começado de novo até este número de vezes antes de o job falhar. */
 const MAX_ATTEMPTS = 3;
+const EXIT_TIMEOUT_MS = 5_000;
 
 /**
  * Roda um job num `utilityProcess` de prioridade baixa que manda uma mensagem só, `{ done }` ou
@@ -20,30 +21,69 @@ export async function runJobWorker<Job, Result>(
   try {
     return await worker.run(job);
   } finally {
-    void worker.close();
+    worker.stop();
   }
 }
 
 /** Uma sequência de pedidos, um por vez. Só repete o pedido em curso se o processo cair. */
 export function createJobWorker<Job, Result>(workerPath: string, { name, service }: { name: string; service: string }, signal: AbortSignal) {
   let child: Electron.UtilityProcess | undefined;
-  let exited = Promise.resolve();
+  let detach: (() => void) | undefined;
+  let closing: Promise<void> | undefined;
   let closed = false;
   let spawned = false;
   let rejectPending: ((reason: unknown) => void) | undefined;
 
-  function close() {
-    if (!closed) {
-      closed = true;
-      signal.removeEventListener('abort', close);
-      rejectPending?.(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
-      // Antes do spawn ainda não há processo para matar. O listener de spawn cuida disso.
-      if (spawned) child?.kill();
+  function stop() {
+    if (closed) return;
+    closed = true;
+    signal.removeEventListener('abort', stop);
+    rejectPending?.(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
+    // Antes do spawn ainda não há processo para matar. O listener de spawn cuida disso.
+    if (spawned) {
+      detach?.();
+      child?.kill();
     }
-    // Só a passagem normal para a diarização sequencial precisa aguardar a saída.
-    return signal.aborted ? Promise.resolve() : exited;
   }
-  signal.addEventListener('abort', close, { once: true });
+  signal.addEventListener('abort', stop, { once: true });
+
+  // A sessão só libera a próxima etapa com a saída confirmada, inclusive no plano paralelo.
+  function close(): Promise<void> {
+    if (closing) return closing;
+    if (closed || !child) {
+      stop();
+      return Promise.resolve();
+    }
+    const current = child;
+    closing = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`${name}: o processo não confirmou a saída em 5 segundos.`));
+      }, EXIT_TIMEOUT_MS);
+      function cleanup() {
+        clearTimeout(timer);
+        current.removeListener('exit', onExit);
+        signal.removeEventListener('abort', onAbort);
+      }
+      function onExit() {
+        cleanup();
+        resolve();
+      }
+      function onAbort() {
+        cleanup();
+        reject(signal.reason);
+      }
+      current.once('exit', onExit);
+      signal.addEventListener('abort', onAbort, { once: true });
+      try {
+        stop();
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    });
+    return closing;
+  }
 
   function runOnce(job: Job): Promise<Result> {
     signal.throwIfAborted();
@@ -72,18 +112,22 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
         }
       };
       if (!fresh) return send();
-      exited = new Promise<void>((done) => {
-        current.once('exit', (code) => {
-          current.removeListener('spawn', onSpawn);
-          child = undefined;
-          spawned = false;
-          rejectPending?.(new WorkerCrash(name, code));
-          done();
-        });
-      });
+      function onExit(code: number) {
+        detach?.();
+        child = undefined;
+        spawned = false;
+        rejectPending?.(new WorkerCrash(name, code));
+      }
+      detach = () => {
+        current.removeListener('spawn', onSpawn);
+        current.removeListener('exit', onExit);
+        detach = undefined;
+      };
+      current.once('exit', onExit);
       function onSpawn() {
         spawned = true;
         if (closed) {
+          detach?.();
           current.kill();
           return;
         }
@@ -108,7 +152,7 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
       }
     }
   }
-  return { run, close };
+  return { run, close, stop };
 }
 
 /** O processo saiu sem responder: o addon caiu ou alguém o matou. Vale começar de novo. */
