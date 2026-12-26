@@ -77,6 +77,7 @@ export class WhisperTranscriber implements Transcriber {
   }
 
   async speech(wavPath: string, signal: AbortSignal): Promise<Span[]> {
+    if (await silentTrack(wavPath, signal)) return [];
     // O VAD é 2 s de um núcleo e sai igual com uma thread. Ele pode rodar ao lado do Whisper da outra
     // trilha: em prioridade baixa e com 4 threads, ficava minutos esperando a vez.
     const { stdout, stderr } = await this.run(
@@ -97,7 +98,8 @@ export class WhisperTranscriber implements Transcriber {
     const dir = await mkdtemp(join(tmpdir(), 'lintel-whisper-'));
     try {
       const clip = join(dir, 'janela.wav');
-      await cutWav(wavPath, clip, window);
+      signal.throwIfAborted();
+      if (!(await cutWav(wavPath, clip, window, true))) return [];
       const args = [
         '-m', join(this.modelsDir, modelFile(options.model).file),
         '-f', clip,
@@ -177,19 +179,46 @@ function modelFile(model: string): ModelFile {
   return file;
 }
 
-/** Um WAV novo só com o trecho da janela, para o Whisper não ler a reunião inteira a cada chamada. */
-async function cutWav(source: string, target: string, window: Span): Promise<void> {
+/** Uma trilha muda não precisa abrir o Silero. Qualquer byte de PCM não nulo mantém o VAD. */
+async function silentTrack(path: string, signal: AbortSignal): Promise<boolean> {
+  signal.throwIfAborted();
+  const input = await open(path, 'r');
+  try {
+    const block = Buffer.allocUnsafe(64 * 1024);
+    const zeros = Buffer.alloc(block.length);
+    let offset = WAV_HEADER_BYTES;
+    for (;;) {
+      signal.throwIfAborted();
+      const { bytesRead } = await input.read(block, 0, block.length, offset);
+      if (!bytesRead) return offset > WAV_HEADER_BYTES;
+      if (!block.subarray(0, bytesRead).equals(zeros.subarray(0, bytesRead))) return false;
+      offset += bytesRead;
+    }
+  } finally {
+    await input.close();
+  }
+}
+
+/** Recorta o WAV. Só a transcrição pode pular silêncio digital, nunca o benchmark. */
+async function cutWav(source: string, target: string, window: Span, skipSilence = false): Promise<boolean> {
   const input = await open(source, 'r');
   try {
     const { size } = await input.stat();
     const start = WAV_HEADER_BYTES + Math.floor(window.startMs) * BYTES_PER_MS;
     const length = Math.max(0, Math.min(Math.ceil(window.endMs - window.startMs) * BYTES_PER_MS, size - start));
     const data = Buffer.alloc(length);
-    await input.read(data, 0, length, start);
+    let read = 0;
+    while (read < length) {
+      const { bytesRead } = await input.read(data, read, length - read, start + read);
+      if (!bytesRead) break;
+      read += bytesRead;
+    }
+    if (skipSilence && read === length && length && !data.some((byte) => byte !== 0)) return false;
     const output = await open(target, 'w');
     try {
       await output.write(wavHeader(length));
       await output.write(data);
+      return true;
     } finally {
       await output.close();
     }
