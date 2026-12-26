@@ -151,6 +151,16 @@ describe('ficha de uma reunião', () => {
 });
 
 describe('gravação', () => {
+  it('adianta a consulta só quando a gravação começa com sucesso', async () => {
+    const prewarm = vi.fn();
+    deps.prewarmPhysicalCores = prewarm;
+    const meeting = await start();
+    expect(prewarm).toHaveBeenCalledOnce();
+    await expect(start()).rejects.toThrow('Já há uma gravação');
+    expect(prewarm).toHaveBeenCalledOnce();
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+  });
+
   it('grava as duas trilhas, fecha a ficha e faz o commit da pasta', async () => {
     const meeting = await start();
     expect(meeting.id).toBe('2026-12-17-1430');

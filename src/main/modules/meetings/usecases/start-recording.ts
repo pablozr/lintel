@@ -32,5 +32,6 @@ export async function startRecording(deps: MeetingsDeps, input: StartRecordingIn
     ? { startMs: 0, levels: [], busy: false, lines: [], controller: new AbortController() }
     : null;
   deps.recordings.set(id, { projectDir, dir, meta, writers, capture: [], leak, live });
+  deps.prewarmPhysicalCores?.();
   return toSummary(meta, tracks);
 }

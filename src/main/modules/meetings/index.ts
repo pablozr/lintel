@@ -1,5 +1,5 @@
 // API pública do módulo meetings. Outros módulos importam só daqui (ADR-0004).
-export { readMachine } from './adapters/electron-machine';
+export { prewarmPhysicalCores, readMachine } from './adapters/electron-machine';
 export { DialogVoiceBackupFile } from './adapters/dialog-voice-backup-file';
 export { FakeDiarizer } from './adapters/fake-diarizer';
 export { FakeTranscriber } from './adapters/fake-transcriber';

@@ -33,6 +33,11 @@ export async function readMachine(): Promise<MachineInfo> {
 
 let cores: Promise<number> | null = null;
 
+/** Devolve o controle à gravação antes de abrir o PowerShell. A passada final usa a mesma consulta. */
+export function prewarmPhysicalCores(): void {
+  if (!cores) setImmediate(() => void physicalCores(availableParallelism()));
+}
+
 /**
  * Os núcleos físicos pelo WMI do Windows, uma vez por sessão: o PowerShell leva perto de 2 s para
  * abrir. Se falhar, supõe SMT, que é o comum em notebook, e conta metade dos lógicos.
