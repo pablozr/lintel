@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { detectLeak, LEAK_PROBE_SAMPLES, LEAK_SEARCH_SAMPLES } from '../domain/echo';
-import { echoOf, pcm, RATE, speechLike } from '../domain/test-signals';
+import { echoOf, pcm, speechLike } from '../domain/test-signals';
 import { probeEcho } from './probe-echo';
 
 it('mantém a medida original nas bordas dos blocos e da busca, sem ler cinco minutos de microfone', async () => {
