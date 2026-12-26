@@ -60,6 +60,18 @@ describe('isEars', () => {
 });
 
 describe('checkRequirements', () => {
+  it('preserva a primeira fala no mesmo segundo e lê de novo após correção', () => {
+    const req = read(YAML);
+    const id = '2026-12-10-1400';
+    const segments = [...MEETINGS.get(id)!, { clock: '00:01', speaker: 'Outra', text: 'Segunda fala.' }];
+    const meetings = new Map([[id, segments]]);
+    for (let i = 10; i < 20; i++) req.rules.push({ ...req.functional[0]!, id: 'RN-' + i });
+    expect(checkRequirements(req, meetings)).toEqual([]);
+    expect(requirementsMarkdown(req, meetings)).not.toContain('Segunda fala.');
+    segments[0] = { clock: '00:01', speaker: 'Marina', text: 'Corrigida.' };
+    expect(requirementsMarkdown(req, meetings).match(/Corrigida\./g)).toHaveLength(11);
+  });
+
   it('um yaml certo não tem problema', () => {
     expect(checkRequirements(read(YAML), MEETINGS)).toEqual([]);
   });
