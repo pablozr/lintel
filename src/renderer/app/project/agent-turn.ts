@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, type ElementRef, inject, input
 import type { ProviderId, ToolCall } from '../../../shared/contracts';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
-import { parseMarkdown } from '../../../shared/markdown';
+import { createMarkdownStream } from '../../../shared/markdown';
 import { MarkdownView } from './markdown-view';
 
 /** Em que pé a resposta está. `pronto` é uma mensagem gravada. */
@@ -291,7 +291,8 @@ export class AgentTurn {
   readonly thoughtUntil = input<number | null>(null);
   readonly tools = input<ToolCall[]>([]);
   readonly text = input('');
-  protected readonly blocks = computed(() => parseMarkdown(this.text()));
+  private readonly parseStream = createMarkdownStream();
+  protected readonly blocks = computed(() => this.parseStream(this.text()));
 
   protected readonly icons = icons;
   protected readonly providerIcons = providerIcons;
