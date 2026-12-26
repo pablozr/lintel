@@ -153,20 +153,28 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     const vocabulary = await deps.vocabulary(input.projectDir);
     const separating = work.parallel ? separate() : null;
 
-    for (let i = checkpoint.words.length; ; i++) {
-      if (i >= windows.length && micJoined) {
-        waitingEcho = true;
-        await micJoined;
+    const options = { model, threads: work.transcribeThreads, vocabulary };
+    const session = deps.transcriber.openSession?.(options, signal);
+    try {
+      for (let i = checkpoint.words.length; ; i++) {
+        if (i >= windows.length && micJoined) {
+          waitingEcho = true;
+          await micJoined;
+        }
+        const window = windows[i];
+        if (!window) break;
+        waitingEcho = false;
+        const path = trackPath(window);
+        const speech = window.speech ?? [];
+        const words = await (session
+          ? session.transcribe(path, window, speech)
+          : deps.transcriber.transcribe(path, window, { ...options, speech }, signal)).catch(fail);
+        done += window.endMs - window.startMs;
+        checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
+        ctx.save(checkpoint, done / total());
       }
-      const window = windows[i];
-      if (!window) break;
-      waitingEcho = false;
-      const words = await deps.transcriber
-        .transcribe(trackPath(window), window, { model, speech: window.speech ?? [], threads: work.transcribeThreads, vocabulary }, signal)
-        .catch(fail);
-      done += window.endMs - window.startMs;
-      checkpoint = { ...checkpoint, stage: 'trechos', words: [...checkpoint.words, words] };
-      ctx.save(checkpoint, done / total());
+    } finally {
+      await session?.close();
     }
     // A transcrição terminou antes: o que falta é só a separação de falantes.
     if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);

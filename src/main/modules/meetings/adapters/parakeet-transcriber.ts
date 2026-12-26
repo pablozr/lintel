@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { FINAL_MODEL } from '../domain/benchmark';
 import type { Span, Word } from '../domain/transcript';
 import type { Transcriber } from '../ports';
-import { runJobWorker } from './job-worker';
+import { createJobWorker } from './job-worker';
 import type { ModelFile } from './model-files';
 import type { ParakeetJob } from './parakeet-worker';
 import { threads, type WhisperTranscriber } from './whisper-transcriber';
@@ -77,9 +77,36 @@ export class ParakeetTranscriber implements Transcriber {
     return (await this.run(wavPath, window, [], threads(), [], signal)).decodeMs;
   }
 
-  private run(wavPath: string, window: Span, speech: Span[], threadCount: number, vocabulary: readonly string[], signal: AbortSignal) {
+  openSession(options: { model: string; threads: number; vocabulary: readonly string[] }, signal: AbortSignal) {
+    if (options.model !== FINAL_MODEL) return undefined;
+    const worker = this.worker(signal);
+    return {
+      transcribe: async (path: string, window: Span, speech: Span[]) =>
+        (await worker.run(this.job(path, window, speech, options.threads, options.vocabulary))).words,
+      close: worker.close,
+    };
+  }
+
+  private worker(signal: AbortSignal) {
+    return createJobWorker<ParakeetJob, { words: Word[]; decodeMs: number }>(
+      this.workerPath,
+      { name: 'A transcrição', service: 'transcrição' },
+      signal,
+    );
+  }
+
+  private async run(wavPath: string, window: Span, speech: Span[], threadCount: number, vocabulary: readonly string[], signal: AbortSignal) {
+    const worker = this.worker(signal);
+    try {
+      return await worker.run(this.job(wavPath, window, speech, threadCount, vocabulary));
+    } finally {
+      await worker.close();
+    }
+  }
+
+  private job(wavPath: string, window: Span, speech: Span[], threadCount: number, vocabulary: readonly string[]): ParakeetJob {
     const path = (file: ModelFile) => join(this.modelsDir, file.file);
-    const job: ParakeetJob = {
+    return {
       wavPath,
       window: { startMs: window.startMs, endMs: window.endMs },
       speech,
@@ -90,11 +117,5 @@ export class ParakeetTranscriber implements Transcriber {
       threads: threadCount,
       vocabulary: [...vocabulary],
     };
-    return runJobWorker<ParakeetJob, { words: Word[]; decodeMs: number }>(
-      this.workerPath,
-      { name: 'A transcrição', service: 'transcrição' },
-      job,
-      signal,
-    );
   }
 }

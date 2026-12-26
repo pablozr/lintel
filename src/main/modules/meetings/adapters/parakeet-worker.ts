@@ -1,6 +1,6 @@
 // Processo da passada final com o Parakeet (utilityProcess, ADR-0026). O sherpa-onnx é um addon
 // nativo: se ele cair, cai só este processo, e o main começa outro. Recebe uma janela, manda as
-// palavras e o main encerra o processo.
+// palavras e espera a próxima janela da mesma passada.
 import { readFile } from 'node:fs/promises';
 import { OfflineRecognizer } from 'sherpa-onnx-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
@@ -28,9 +28,7 @@ export type ParakeetMessage = { done: { words: Word[]; decodeMs: number } } | { 
 
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
-async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: number }> {
-  const { window } = job;
-  const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
+async function load(job: ParakeetJob) {
   const preferred = job.vocabulary.length ? hotwords(job.vocabulary, readTokens(await readFile(job.tokens, 'utf8'))) : undefined;
   const recognizer = new OfflineRecognizer({
     featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
@@ -44,6 +42,16 @@ async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: 
     },
     ...(preferred ? { decodingMethod: 'modified_beam_search', maxActivePaths: 4 } : { decodingMethod: 'greedy_search' }),
   });
+  return { recognizer, preferred };
+}
+
+// O main fixa modelos, threads e vocabulário ao abrir a sessão. Cada pedaço ainda tem seu stream.
+let loaded: Awaited<ReturnType<typeof load>> | undefined;
+
+async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: number }> {
+  const { window } = job;
+  const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
+  const { recognizer, preferred } = (loaded ??= await load(job));
   const started = performance.now();
   const words: Word[] = [];
   for (const chunk of planChunks(window, job.speech, (from, to) => quietestMs(pcm, window.startMs, from, to))) {
@@ -60,7 +68,7 @@ async function transcribe(job: ParakeetJob): Promise<{ words: Word[]; decodeMs: 
   return { words, decodeMs: performance.now() - started };
 }
 
-process.parentPort.once('message', ({ data }: { data: ParakeetJob }) => {
+process.parentPort.on('message', ({ data }: { data: ParakeetJob }) => {
   transcribe(data)
     .then((done) => process.parentPort.postMessage({ done } satisfies ParakeetMessage))
     .catch((error: unknown) =>

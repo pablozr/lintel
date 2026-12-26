@@ -527,6 +527,33 @@ describe('passada final', () => {
     expect(json.segmentos).toHaveLength(2);
   });
 
+  it('na máquina fraca, fecha a sessão das duas trilhas antes de separar os falantes', async () => {
+    machine = { ...machine, cores: 4, cpus: 4 };
+    await recordOnline();
+    const events: string[] = [];
+    deps.transcriber.openSession = (options, signal) => {
+      expect(options.threads).toBe(3);
+      events.push('abriu');
+      return {
+        transcribe: (path, window, speech) => {
+          events.push('janela');
+          return transcriber.transcribe(path, window, { ...options, speech }, signal);
+        },
+        close: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          events.push('fechou');
+        },
+      };
+    };
+    const diarize = diarizer.diarize.bind(diarizer);
+    diarizer.diarize = async (...args) => {
+      events.push('falantes');
+      return diarize(...args);
+    };
+    await transcribeMeeting(deps, jobs[0]!.input, jobContext());
+    expect(events).toEqual(['abriu', 'janela', 'janela', 'fechou', 'falantes']);
+  });
+
   it('a separação de falantes corre junto com o Whisper', async () => {
     await recordOnline();
     const events: string[] = [];

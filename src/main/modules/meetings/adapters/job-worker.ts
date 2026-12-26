@@ -16,46 +16,87 @@ export async function runJobWorker<Job, Result>(
   job: Job,
   signal: AbortSignal,
 ): Promise<Result> {
-  const { name } = names;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runOnce<Job, Result>(workerPath, names, job, signal);
-    } catch (error) {
-      if (!(error instanceof WorkerCrash) || attempt >= MAX_ATTEMPTS) throw error;
-      console.error(`${name}: o processo caiu (tentativa ${attempt} de ${MAX_ATTEMPTS}). Começando de novo.`);
-    }
+  const worker = createJobWorker<Job, Result>(workerPath, names, signal);
+  try {
+    return await worker.run(job);
+  } finally {
+    await worker.close();
   }
 }
 
-function runOnce<Job, Result>(workerPath: string, { name, service }: { name: string; service: string }, job: Job, signal: AbortSignal): Promise<Result> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(workerPath, [], { serviceName: `Lintel: ${service}`, stdio: 'ignore' });
-    let settled = false;
-    const finish = (result: { value: Result } | Error) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', abort);
-      child.kill();
-      if (result instanceof Error) reject(result);
-      else resolve(result.value);
-    };
-    const abort = () => finish(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
-    signal.addEventListener('abort', abort, { once: true });
-    child.once('spawn', () => {
+/** Uma sequência de pedidos, um por vez. Só repete o pedido em curso se o processo cair. */
+export function createJobWorker<Job, Result>(workerPath: string, { name, service }: { name: string; service: string }, signal: AbortSignal) {
+  let child: Electron.UtilityProcess | undefined;
+  let exited = Promise.resolve();
+  let closed = false;
+  let rejectPending: ((reason: unknown) => void) | undefined;
+
+  function close() {
+    if (!closed) {
+      closed = true;
+      signal.removeEventListener('abort', close);
+      rejectPending?.(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
+      child?.kill();
+    }
+    return exited;
+  }
+  signal.addEventListener('abort', close, { once: true });
+
+  function runOnce(job: Job): Promise<Result> {
+    signal.throwIfAborted();
+    if (closed || rejectPending) throw new Error(`${name}: processo encerrado ou ocupado.`);
+    return new Promise((resolve, reject) => {
+      const fresh = !child;
+      const current = (child ??= utilityProcess.fork(workerPath, [], { serviceName: `Lintel: ${service}`, stdio: 'ignore' }));
+      rejectPending = reject;
+      current.once('message', (message: { done: Result } | { error: string }) => {
+        rejectPending = undefined;
+        if ('done' in message) resolve(message.done);
+        else reject(new Error(`${name} falhou: ${message.error}`));
+      });
+      const send = () => {
+        if (closed || current !== child) return;
+        try {
+          current.postMessage(job);
+        } catch (error) {
+          reject(error);
+        }
+      };
+      if (!fresh) return send();
+      exited = new Promise<void>((done) => {
+        current.once('exit', (code) => {
+          child = undefined;
+          rejectPending?.(new WorkerCrash(name, code));
+          rejectPending = undefined;
+          done();
+        });
+      });
+      current.once('spawn', () => {
+        if (closed) {
+          current.kill();
+          return;
+        }
+        try {
+          if (current.pid) setPriority(current.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+        } catch {
+          // Sem permissão para baixar a prioridade: segue na normal.
+        }
+        send();
+      });
+    });
+  }
+
+  async function run(job: Job): Promise<Result> {
+    for (let attempt = 1; ; attempt++) {
       try {
-        if (child.pid) setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
-      } catch {
-        // Sem permissão para baixar a prioridade: segue na normal.
+        return await runOnce(job);
+      } catch (error) {
+        if (!(error instanceof WorkerCrash) || attempt >= MAX_ATTEMPTS) throw error;
+        console.error(`${name}: o processo caiu (tentativa ${attempt} de ${MAX_ATTEMPTS}). Começando de novo.`);
       }
-      child.postMessage(job);
-    });
-    child.on('message', (message: { done: Result } | { error: string }) => {
-      if ('done' in message) finish({ value: message.done });
-      else finish(new Error(`${name} falhou: ${message.error}`));
-    });
-    child.once('exit', (code) => finish(new WorkerCrash(name, code)));
-  });
+    }
+  }
+  return { run, close };
 }
 
 /** O processo saiu sem responder: o addon caiu ou alguém o matou. Vale começar de novo. */

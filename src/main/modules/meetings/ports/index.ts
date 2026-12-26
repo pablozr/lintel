@@ -82,6 +82,11 @@ export interface LiveDraft {
  * (ADR-0026). Os tempos são milissegundos desde o início da trilha.
  */
 export interface Transcriber {
+  /** Mantém o modelo carregado só para as janelas sequenciais desta passada. */
+  openSession?(options: { model: string; threads: number; vocabulary: readonly string[] }, signal: AbortSignal): {
+    transcribe(wavPath: string, window: Span, speech: Span[]): Promise<Word[]>;
+    close(): Promise<void>;
+  } | undefined;
   /** Quantos bytes faltam baixar do modelo e do VAD. */
   missing(model: string): Promise<number>;
   /** Baixa o que falta do modelo e do VAD, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
