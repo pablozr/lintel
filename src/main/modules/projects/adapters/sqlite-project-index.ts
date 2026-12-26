@@ -20,6 +20,11 @@ export class SqliteProjectIndex implements ProjectIndex {
     return rows.map((row) => this.withStages(row));
   }
 
+  listDirs(): string[] {
+    const rows = this.db.prepare('SELECT dir FROM projects ORDER BY created_at, name').all();
+    return rows.map((row) => row['dir'] as string);
+  }
+
   get(id: string): IndexedProject | null {
     const row = this.db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as unknown as ProjectRow | undefined;
     return row ? this.withStages(row) : null;
