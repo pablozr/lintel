@@ -14,11 +14,14 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
     const meetingsDir = join(projectDir, MEETINGS_FOLDER);
     const folders = await deps.files.folders(meetingsDir);
     // Limita a quantidade de arquivos abertos e mantém reparos, commits e jobs em ordem.
-    for (let i = 0; i < folders.length; i += 32) {
-      const batch = folders.slice(i, i + 32).filter((folder) => !deps.recordings.has(folder));
-      const entries = await Promise.all(batch.map(async (folder) => {
+    const batchSize = 32;
+    for (let i = 0; i < folders.length; i += batchSize) {
+      const batch = folders.slice(i, i + batchSize);
+      const inactive = batch.filter((folder) => !deps.recordings.has(folder));
+      const entries = await Promise.all(inactive.map(async (folder) => {
         const dir = join(meetingsDir, folder);
-        return { dir, meta: await deps.files.readMeta(dir, { skipFinished: true }) };
+        const meta = await deps.files.readMeta(dir, { skipFinished: true });
+        return { dir, meta };
       }));
       for (const { dir, meta } of entries) {
         if (!meta || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
