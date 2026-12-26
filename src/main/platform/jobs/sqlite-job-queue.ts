@@ -85,7 +85,9 @@ export class SqliteJobQueue implements JobQueue {
       .prepare(`SELECT id, state, progress, error, CASE WHEN state = 'rodando' THEN checkpoint END AS checkpoint
                 FROM jobs WHERE id = ?`)
       .get(id) as unknown as StatusRow | undefined;
-    return row ? { ...row, checkpoint: row.checkpoint ? (JSON.parse(row.checkpoint) as unknown) : null } : null;
+    if (!row) return null;
+    const checkpoint: unknown = row.checkpoint ? JSON.parse(row.checkpoint) : null;
+    return { ...row, checkpoint };
   }
 
   private latestId(type: string, match: Record<string, string>): string | null {
