@@ -9,6 +9,19 @@ import type { MeetingFiles, TrackWriter } from '../ports';
 
 const TRACKS: Track[] = ['mic', 'sistema'];
 
+// Só dispensa o parser para a ficha inteira no formato simples de stopRecording.
+// Comentários, blocos, aspas e campos extras seguem pelo YAML normal.
+const finishedMeta = new RegExp([
+  /^id: \d{4}-\d\d-\d\d-\d{4}(?:-\d+)?/,
+  /mode: (?:online|presencial|hibrida)/,
+  /headphones: (?:true|false)/,
+  /micLabel: (?:[\p{L}\d][\p{L}\d ._()+,-]*|"")/u,
+  /startedAt: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/,
+  /endedAt: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/,
+  /durationSec: \d+(?:\.\d+)?/,
+  /interrupted: (?:true|false)\r?\n$/,
+].map((line) => line.source).join('\\r?\\n'), 'u');
+
 /** O `speakers` do `meta.yaml` é escrito à mão: só entra o número inteiro e positivo de cada trilha. */
 function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
   if (!value || typeof value !== 'object') return {};
@@ -28,9 +41,11 @@ export class FsMeetingFiles implements MeetingFiles {
     return entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name);
   }
 
-  async readMeta(dir: string): Promise<MeetingMeta | null> {
+  async readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null> {
     try {
-      const parsed = parse(await readFile(join(dir, meetingFiles.meta), 'utf8')) as Partial<MeetingMeta> | null;
+      const yaml = await readFile(join(dir, meetingFiles.meta), 'utf8');
+      if (options?.skipFinished && finishedMeta.test(yaml)) return null;
+      const parsed = parse(yaml) as Partial<MeetingMeta> | null;
       if (!parsed || typeof parsed.id !== 'string' || typeof parsed.startedAt !== 'string') return null;
       return {
         id: parsed.id,
