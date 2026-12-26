@@ -64,8 +64,12 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
   try {
     // O Silero basta para planejar as janelas. Em uma instalação nova, aproveita
     // o download dos modelos maiores sem iniciar a inferência antes de tê-los.
-    const overlapDownload = !checkpoint.windows && model === FINAL_MODEL && !!deps.transcriber.prepareVad;
-    if (overlapDownload) await deps.transcriber.prepareVad!(signal);
+    const needsPlanning = !checkpoint.windows && model === FINAL_MODEL;
+    let overlapDownload = false;
+    if (needsPlanning && deps.transcriber.prepareVad) {
+      await deps.transcriber.prepareVad(signal);
+      overlapDownload = true;
+    }
     let preparing = true;
     const prepareModels = async () => {
       await deps.transcriber.prepare(model, download, signal);
@@ -109,7 +113,8 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
         }
       }
       const models = overlapDownload ? prepareModels() : undefined;
-      const [planned] = await Promise.all([Promise.all(ready.map(plan)), models]);
+      const planning = Promise.all(ready.map(plan));
+      const [planned] = await Promise.all([planning, models]);
       windows = planned.flat();
       checkpoint = { stage: 'trechos', model, echo: Boolean(checkpoint.echo), windows, words: [], micPending: lateMic !== null };
       ctx.save(checkpoint, 0);
