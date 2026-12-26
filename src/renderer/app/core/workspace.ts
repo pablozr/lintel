@@ -4,6 +4,7 @@ import { LINTEL_API } from './api';
 import { currentStage, errorMessage } from './format';
 
 export type View = { kind: 'inicio' } | { kind: 'configuracoes' } | { kind: 'projeto'; id: string; stage: StageId };
+const SLOW_READ_MS = 15_000;
 
 /** Estado da tela: a lista de projetos e o que está aberto. */
 @Injectable({ providedIn: 'root' })
@@ -12,6 +13,20 @@ export class Workspace {
 
   /** Sobe a cada pedido de troca de tela. */
   private navigation = 0;
+  /** Uma atualização explícita ou aprovação pode ultrapassar a leitura da navegação. */
+  private revision = 0;
+  private readonly inFlight = new Set<{ started: number }>();
+  private pending: { id: string; seq: number } | undefined;
+  private timeout?: ReturnType<typeof setTimeout>;
+  private readonly check = signal<'checking' | 'failed' | 'slow' | null>(null);
+  readonly verification = this.check.asReadonly();
+
+  private setVerification(state: 'checking' | 'failed' | null): void {
+    clearTimeout(this.timeout);
+    this.check.set(state);
+    // IPC não oferece cancelamento. Libera a tentativa manual, sem disparar leituras em série.
+    if (state === 'checking') this.timeout = setTimeout(() => this.check.set('slow'), SLOW_READ_MS);
+  }
 
   readonly projects = signal<ProjectSummary[]>([]);
   readonly view = signal<View>({ kind: 'inicio' });
@@ -33,20 +48,101 @@ export class Workspace {
   /** Vale o último clique: uma resposta que chega atrasada não tira a pessoa de onde ela já foi. */
   async open(id: string, stage?: StageId): Promise<void> {
     const seq = ++this.navigation;
-    await this.run(async () => {
+    this.error.set(null);
+    const sameProject = this.openProject()?.id === id;
+    if (stage && sameProject) {
+      this.view.set({ kind: 'projeto', id, stage });
+      this.pending = { id, seq };
+      void this.checkStages();
+      return;
+    }
+    const revision = this.revision;
+    const current = () => seq === this.navigation && (!sameProject || revision === this.revision);
+    if (sameProject) this.setVerification('checking');
+    try {
       const project = await this.api.projects.open(id);
-      this.replace(project);
-      if (seq === this.navigation) this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
-    });
+      if (!current()) return;
+      this.acceptVerifiedProject(project);
+      this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
+    } catch (error) {
+      if (!current()) return;
+      if (this.verification()) this.setVerification('failed');
+      this.error.set(errorMessage(error));
+    }
+  }
+
+  /** Agrupa cliques na última leitura pedida. Reserva uma segunda vaga se o IPC não responder. */
+  private async checkStages(): Promise<void> {
+    while (this.pending) {
+      const { id, seq } = this.pending;
+      if (seq !== this.navigation) {
+        this.pending = undefined;
+        return;
+      }
+      const started = Date.now();
+      const hasRecentRead = [...this.inFlight].some((read) => started - read.started < SLOW_READ_MS);
+      if (this.inFlight.size >= 2 || hasRecentRead) {
+        this.setVerification('checking');
+        return;
+      }
+      this.pending = undefined;
+      const read = { started };
+      this.inFlight.add(read);
+      await this.refresh(id);
+      if (!this.inFlight.delete(read)) return;
+    }
+  }
+
+  /** Uma leitura atual bem-sucedida recupera as vagas de chamadas antigas que nunca responderam. */
+  private acceptVerifiedProject(project: ProjectSummary): void {
+    this.inFlight.clear();
+    this.pending = undefined;
+    this.setVerification(null);
+    this.replace(project);
   }
 
   /** Relê o projeto sem mudar a tela: o estado das etapas muda com as execuções e aprovações. */
   async refresh(id: string): Promise<void> {
-    await this.run(async () => this.replace(await this.api.projects.open(id)));
+    const seq = this.navigation;
+    const visible = this.openProject()?.id === id;
+    const revision = visible ? ++this.revision : this.revision;
+    const current = () => seq === this.navigation && revision === this.revision;
+    if (visible) {
+      this.pending = undefined;
+      this.setVerification('checking');
+      this.error.set(null);
+    }
+    try {
+      const project = await this.api.projects.open(id);
+      if (!current()) return;
+      if (visible) this.acceptVerifiedProject(project);
+      else this.replace(project);
+    } catch (error) {
+      if (!current()) return;
+      if (visible) this.setVerification('failed');
+      this.error.set(errorMessage(error));
+    }
   }
 
   async approve(id: string, stage: StageId, by: string): Promise<boolean> {
-    return this.run(async () => this.replace(await this.api.projects.approve(id, stage, by)));
+    if (this.openProject()?.id !== id || this.verification()) return false;
+    const seq = this.navigation;
+    const revision = this.revision;
+    this.error.set(null);
+    try {
+      const project = await this.api.projects.approve(id, stage, by);
+      if (this.openProject()?.id !== id) return false;
+      // A leitura iniciada durante a aprovação pode ter consultado o git antes da nova tag.
+      if (seq !== this.navigation || revision !== this.revision) {
+        void this.refresh(id);
+        return false;
+      }
+      this.replace(project);
+      return true;
+    } catch (error) {
+      if (seq === this.navigation && revision === this.revision) this.error.set(errorMessage(error));
+      return false;
+    }
   }
 
   /**
@@ -73,18 +169,22 @@ export class Workspace {
   }
 
   async rename(id: string, name: string): Promise<boolean> {
-    return this.run(async () => this.replace(await this.api.projects.rename(id, name)));
+    return this.run(async () => {
+      this.replace(await this.api.projects.rename(id, name));
+      if (this.openProject()?.id === id && this.verification()) await this.refresh(id);
+    });
   }
 
   async archive(id: string): Promise<boolean> {
     return this.run(async () => {
       this.replace(await this.api.projects.archive(id));
-      this.view.set({ kind: 'inicio' });
+      this.show({ kind: 'inicio' });
     });
   }
 
   show(view: View): void {
     this.navigation++;
+    this.setVerification(null);
     this.error.set(null);
     this.view.set(view);
   }

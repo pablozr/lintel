@@ -205,7 +205,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
           <ng-container [ngTemplateOutlet]="acoes" />
         </header>
         @if (viewed(); as s) {
-          <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="s.status === 'aprovada'" (finished)="changed(p.id)" />
+          <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" (finished)="changed(p.id)" />
         }
       </section>
       @if (backingUp()) {
