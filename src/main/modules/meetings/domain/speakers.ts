@@ -47,6 +47,10 @@ function gapMs(a: Span, b: Span): number {
   return Math.max(0, a.startMs - b.endMs, b.startMs - a.endMs);
 }
 
+function inTimeOrder(spans: readonly Span[]): boolean {
+  return spans.every((s, i) => s.startMs <= s.endMs && (i === 0 || spans[i - 1]!.startMs <= s.startMs));
+}
+
 /**
  * Cada palavra vai para o falante com mais tempo de fala por cima dela (o `assign_word_speakers`
  * do WhisperX, ADR-0015); a que cai num buraco entre turnos vai para o turno mais próximo. Se
@@ -54,14 +58,27 @@ function gapMs(a: Span, b: Span): number {
  */
 export function assignSpeakers(words: readonly Word[], turns: readonly SpeakerTurn[]): SpeakerWord[] {
   if (turns.length === 0) return words.map((w) => ({ ...w, speaker: 0, overlap: false }));
+  // Sem ordem temporal, percorre tudo na ordem original para preservar os desempates.
+  const ordered = inTimeOrder(turns) && inTimeOrder(words);
+  let first = 0;
+  let previous = turns[0]!;
   return words.map((word) => {
+    // Em turnos aninhados, o último a terminar pode ter começado antes dos demais.
+    while (ordered && first < turns.length && turns[first]!.endMs < word.startMs) {
+      const ended = turns[first++]!;
+      if (ended.endMs > previous.endMs) previous = ended;
+    }
+    let nearest = previous;
     const bySpeaker = new Map<number, number>();
-    for (const turn of turns) {
+    for (let i = first; i < turns.length; i++) {
+      const turn = turns[i]!;
       const ms = overlapMs(word, turn);
       if (ms > 0) bySpeaker.set(turn.speaker, (bySpeaker.get(turn.speaker) ?? 0) + ms);
+      else if (gapMs(turn, word) < gapMs(nearest, word)) nearest = turn;
+      // O primeiro turno depois da palavra já é o mais próximo desse lado.
+      if (ordered && turn.startMs >= word.endMs) break;
     }
     if (bySpeaker.size === 0) {
-      const nearest = turns.reduce((best, t) => (gapMs(t, word) < gapMs(best, word) ? t : best));
       return { ...word, speaker: nearest.speaker, overlap: false };
     }
     const [speaker] = [...bySpeaker].reduce((best, entry) => (entry[1] > best[1] ? entry : best));

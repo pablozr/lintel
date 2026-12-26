@@ -12,6 +12,7 @@ import {
   renumberSpeakers,
   unpackTurns,
   type SavedVoice,
+  type SpeakerTurn,
 } from './speakers';
 
 const word = (startMs: number, endMs: number, text = 'x') => ({ startMs, endMs, text });
@@ -45,6 +46,49 @@ describe('alinhamento por palavra', () => {
     expect(assignSpeakers([word(2_700, 2_900)], turns)[0]?.speaker).toBe(0);
     expect(assignSpeakers([word(2_050, 2_200)], turns)[0]?.speaker).toBe(1);
     expect(assignSpeakers([word(0, 100)], [])).toEqual([{ ...word(0, 100), speaker: 0, overlap: false }]);
+  });
+
+  it('soma trechos do mesmo falante e desempata pela primeira ocorrência, inclusive no silêncio', () => {
+    const nested = [
+      { speaker: 3, startMs: 0, endMs: 5 },
+      { speaker: 1, startMs: 1, endMs: 11 },
+      { speaker: 3, startMs: 5, endMs: 10 },
+      { speaker: 2, startMs: 15, endMs: 20 },
+    ];
+    expect(assignSpeakers([word(0, 11), word(12, 14)], nested)).toEqual([
+      { ...word(0, 11), speaker: 3, overlap: true },
+      { ...word(12, 14), speaker: 1, overlap: false },
+    ]);
+  });
+
+  it('equivale à busca completa com tempos aleatórios, inclusive fora de ordem e com duração zero', () => {
+    let seed = 42;
+    const random = (limit: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * limit);
+    };
+    const span = () => {
+      const startMs = random(100);
+      return { startMs, endMs: startMs + random(15) };
+    };
+    for (let n = 0; n < 200; n++) {
+      const sample: SpeakerTurn[] = Array.from({ length: 20 }, () => ({ ...span(), speaker: random(4) }));
+      const words = Array.from({ length: 30 }, () => ({ ...span(), text: 'x' }));
+      if (n % 4 !== 1) sample.sort((a, b) => a.startMs - b.startMs);
+      if (n % 4 !== 2) words.sort((a, b) => a.startMs - b.startMs);
+      const expected = words.map((w) => {
+        const totals = new Map<number, number>();
+        const gap = (t: SpeakerTurn) => Math.max(0, t.startMs - w.endMs, w.startMs - t.endMs);
+        for (const t of sample) {
+          const ms = Math.min(t.endMs, w.endMs) - Math.max(t.startMs, w.startMs);
+          if (ms > 0) totals.set(t.speaker, (totals.get(t.speaker) ?? 0) + ms);
+        }
+        const winner = [...totals].sort((a, b) => b[1] - a[1])[0];
+        const speaker = winner?.[0] ?? sample.reduce((a, b) => (gap(b) < gap(a) ? b : a)).speaker;
+        return { ...w, speaker, overlap: totals.size > 1 };
+      });
+      expect(assignSpeakers(words, sample)).toEqual(expected);
+    }
   });
 });
 
