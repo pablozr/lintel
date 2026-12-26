@@ -33,7 +33,13 @@ export function normalizar(texto: string): string[] {
 
 /** Quantas vezes o termo aparece no texto, como palavras inteiras, sem olhar caixa nem pontuação. */
 export function ocorrencias(texto: string, termo: string): number {
-  return ` ${normalizar(texto).join('  ')} `.split(` ${normalizar(termo).join('  ')} `).length - 1;
+  return contadorDeTermos(texto)(termo);
+}
+
+/** Normaliza a transcrição uma única vez para consultar todo o vocabulário. */
+export function contadorDeTermos(texto: string) {
+  const base = ` ${normalizar(texto).join('  ')} `;
+  return (termo: string) => base.split(` ${normalizar(termo).join('  ')} `).length - 1;
 }
 
 /** Distância de edição por palavra: substituições, remoções e inserções custam 1. */

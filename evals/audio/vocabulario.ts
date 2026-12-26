@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { linhaDoTempo, montarOnline, type Cena, type Fala } from './cena';
 import { audiosMls, indiceMls, opus, prepararVozes, sintetizar, VOZES } from './fontes';
-import { ocorrencias } from './metricas';
+import { contadorDeTermos } from './metricas';
 import { gravarReuniao, guardarVerdade, transcrever, type Ambiente, type Reuniao } from './pipeline';
 
 const SEMENTE = 6;
@@ -56,14 +56,18 @@ const fala = (falante: string, texto: string): Fala => ({ falante, trilha: 'sist
 
 export async function vocabulario(amb: Ambiente) {
   await prepararVozes(amb.cache);
-  const lista = [...AJUSTE, ...RESERVA].map(([escrito]) => escrito).join(',');
+  const palavras = [...AJUSTE, ...RESERVA].map(([escrito]) => escrito);
+  const lista = palavras.join(',');
   const casos = [];
 
   for (const [caso, termos] of Object.entries({ ajuste: AJUSTE, reserva: RESERVA })) {
     const ditas = VOZES.flatMap((voz) => termos.map(([escrito, falado, frase]) => ({ voz: voz.id, escrito: frase.replace('@', escrito), texto: frase.replace('@', falado) })));
     const clipes = sintetizar(amb.cache, amb.raiz, ditas);
     const cena = montar(amb, ditas.map((d) => fala(d.voz, d.escrito)), clipes);
-    const contar = (texto: string) => termos.reduce((n, [escrito]) => n + Math.min(ocorrencias(texto, escrito), VOZES.length), 0);
+    const contar = (texto: string) => {
+      const ocorrencias = contadorDeTermos(texto);
+      return termos.reduce((n, [escrito]) => n + Math.min(ocorrencias(escrito), VOZES.length), 0);
+    };
     casos.push(comparar(amb, caso, cena, lista, (texto) => ({ certos: contar(texto), ditos: ditas.length })));
   }
 
@@ -71,9 +75,13 @@ export async function vocabulario(amb: Ambiente) {
   const audios = await audiosMls(amb.cache, trechos, amb.cache);
   const cena = montar(amb, trechos.map((t) => fala(t.falante, t.texto)), trechos.map((t) => audios.get(t.id)!));
   const lido = trechos.map((t) => t.texto).join('\n');
-  const inventados = (texto: string) => [...AJUSTE, ...RESERVA].map(([escrito]) => escrito).filter((termo) => ocorrencias(texto, termo) > ocorrencias(lido, termo));
+  const referencia = contadorDeTermos(lido);
+  const inventados = (texto: string) => {
+    const ocorrencias = contadorDeTermos(texto);
+    return palavras.filter((termo) => ocorrencias(termo) > referencia(termo));
+  };
   casos.push(comparar(amb, 'humana', cena, lista, (texto) => ({ inventados: inventados(texto) })));
-  return { termos: lista.split(','), casos };
+  return { termos: palavras, casos };
 }
 
 const montar = (amb: Ambiente, falas: Fala[], clipes: Float32Array[]) => montarOnline(linhaDoTempo(falas, clipes), { eco: false, semente: SEMENTE, codec: (x) => opus(x, amb.cache) });
