@@ -2,7 +2,7 @@ import { EventEmitter, getEventListeners } from 'node:events';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ParakeetTranscriber } from './parakeet-transcriber';
 import { WhisperTranscriber } from './whisper-transcriber';
-import type { ParakeetJob } from './parakeet-worker';
+import type { ParakeetJob } from './parakeet-job';
 
 const fork = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({ utilityProcess: { fork } }));
@@ -48,6 +48,24 @@ it('reaproveita o processo entre trilhas, repete só a janela da queda e fecha a
   await session.close();
   expect(second.kill).toHaveBeenCalledOnce();
   expect(adapter.openSession({ ...options, model: 'small' }, signal)).toBeUndefined();
+});
+
+it('só reutiliza com confirmação do worker e protege as palavras contra edições', async () => {
+  const local = new ParakeetTranscriber(new WhisperTranscriber('bin', 'models'), 'worker', 'models');
+  const signal = new AbortController().signal;
+  const words = [{ ...window, text: ' original' }];
+  for (let i = 0; i < 3; i++) {
+    const session = local.openSession(options, signal)!;
+    const pending = session.transcribe('mic', window, [window]);
+    await Promise.resolve();
+    const child = children[i]!;
+    expect(child.postMessage.mock.calls[0]![0].previous).toBe(i === 0 ? null : 'hash');
+    child.emit('message', { done: i === 0 ? { words: structuredClone(words), digest: 'hash' } : { reused: true } });
+    const result = await pending;
+    expect(result).toEqual(words);
+    result[0]!.text = ' editada';
+    await session.close();
+  }
 });
 
 it('para depois de três quedas na mesma janela', async () => {
