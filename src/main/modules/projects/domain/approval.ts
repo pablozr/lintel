@@ -85,10 +85,14 @@ export function stageStatus(stored: StageStatus, drift: ApprovalDrift | null): S
 
 /** Põe nas versões da etapa as aprovações que caem nelas. */
 export function withApprovals(versions: StageVersion[], tags: readonly ApprovalTag[], stage: StageId): StageVersion[] {
+  const latestByCommit = new Map<string, ApprovalTag>();
+  for (const tag of tags) {
+    if (tag.stage !== stage) continue;
+    const current = latestByCommit.get(tag.commit);
+    if (!current || tag.version > current.version) latestByCommit.set(tag.commit, tag);
+  }
   return versions.map((version) => {
-    const tag = tags
-      .filter((t) => t.stage === stage && t.commit === version.hash)
-      .reduce<ApprovalTag | null>((best, t) => (!best || t.version > best.version ? t : best), null);
+    const tag = latestByCommit.get(version.hash);
     return tag ? { ...version, approval: { version: tag.version, by: tag.by, date: tag.date } } : version;
   });
 }
