@@ -549,9 +549,11 @@ export class MeetingsPanel {
       this.meetings.set(meetings);
       this.retention.set(await this.api.meetings.expiredAudio(projectId));
       // Uma transcrição que acabou de ficar pronta pôs arquivos na pasta da etapa.
-      const finished = meetings.some(
-        (m) => m.transcript?.state === 'pronta' && BUSY.includes(before.find((b) => b.id === m.id)?.transcript?.state),
-      );
+      const wasBusy = new Map<string, boolean>();
+      for (const { id, transcript } of before) {
+        if (!wasBusy.has(id)) wasBusy.set(id, BUSY.includes(transcript?.state));
+      }
+      const finished = meetings.some((m) => m.transcript?.state === 'pronta' && wasBusy.get(m.id));
       if (finished) this.stopped.emit();
     } catch (error) {
       this.error.set(errorMessage(error));
