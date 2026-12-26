@@ -184,13 +184,14 @@ export function snapWords(words: readonly Word[], speech: readonly Span[]): Word
     const previous = speech[i - 1];
     return !previous || (previous.startMs <= span.startMs && previous.endMs <= span.endMs);
   });
-  const within = (at: number) => {
+  const findPaddedSpeech = (at: number) => {
     if (!ordered) return speech.find((s) => at >= s.startMs - WINDOW_PAD_MS && at <= s.endMs + WINDOW_PAD_MS);
     let first = 0;
     let limit = speech.length;
     while (first < limit) {
       const mid = Math.floor((first + limit) / 2);
-      if (speech[mid]!.endMs + WINDOW_PAD_MS < at) first = mid + 1;
+      const paddedEnd = speech[mid]!.endMs + WINDOW_PAD_MS;
+      if (paddedEnd < at) first = mid + 1;
       else limit = mid;
     }
     const span = speech[first];
@@ -199,8 +200,8 @@ export function snapWords(words: readonly Word[], speech: readonly Span[]): Word
   const distance = (s: Span, word: Span) => Math.max(0, s.startMs - word.endMs, word.startMs - s.endMs);
   return words.map((word) => {
     const span =
-      within(word.startMs) ??
-      within(word.endMs) ??
+      findPaddedSpeech(word.startMs) ??
+      findPaddedSpeech(word.endMs) ??
       speech.reduce((best, s) => (distance(s, word) < distance(best, word) ? s : best));
     const low = span.startMs - WINDOW_PAD_MS;
     const high = span.endMs + WINDOW_PAD_MS;
