@@ -4,7 +4,7 @@ import type { Span, Word } from '../domain/transcript';
 import type { Transcriber, TranscriptionSession, TranscriptionSessionOptions } from '../ports';
 import { createJobWorker, runJobWorker } from './job-worker';
 import type { ModelFile } from './model-files';
-import type { ParakeetJob, ParakeetResult } from './parakeet-worker';
+import type { ParakeetJob, ParakeetResult } from './parakeet-job';
 import { threads, type WhisperTranscriber } from './whisper-transcriber';
 
 const WORKER_NAMES = { name: 'A transcrição', service: 'transcrição' };
@@ -44,6 +44,9 @@ const PARAKEET = {
  * modelos do Whisper de checkpoints antigos continuam no whisper.cpp.
  */
 export class ParakeetTranscriber implements Transcriber {
+  // Até 32 janelas de 10 min por instância. Nenhum áudio, hash ou texto vai para o disco aqui.
+  private readonly recent = new Map<string, { digest: string; words: Word[] }>();
+
   /** `workerPath`: o `parakeet-worker.js` que o build põe ao lado do main. */
   constructor(
     private readonly whisper: WhisperTranscriber,
@@ -89,15 +92,31 @@ export class ParakeetTranscriber implements Transcriber {
     return {
       transcribe: async (path, window, speech) => {
         const job = this.createJob(path, window, { ...options, speech });
-        const result = await worker.run(job);
+        const key = JSON.stringify([path, window.startMs, window.endMs]);
+        const cached = this.recent.get(key);
+        const result = await worker.run({ ...job, previous: cached?.digest ?? null });
+        if ('reused' in result) {
+          if (!cached) throw new Error('Resposta do Parakeet sem janela anterior.');
+          return structuredClone(cached.words);
+        }
+        if (result.digest) {
+          this.recent.delete(key);
+          this.recent.set(key, { digest: result.digest, words: structuredClone(result.words) });
+          if (this.recent.size > 32) {
+            const oldestKey = this.recent.keys().next().value!;
+            this.recent.delete(oldestKey);
+          }
+        }
         return result.words;
       },
       close: worker.close,
     };
   }
 
-  private runOnce(job: ParakeetJob, signal: AbortSignal) {
-    return runJobWorker<ParakeetJob, ParakeetResult>(this.workerPath, WORKER_NAMES, job, signal);
+  private async runOnce(job: ParakeetJob, signal: AbortSignal) {
+    const result = await runJobWorker<ParakeetJob, ParakeetResult>(this.workerPath, WORKER_NAMES, job, signal);
+    if ('reused' in result) throw new Error('Resposta inesperada do Parakeet fora da sessão.');
+    return result;
   }
 
   private createJob(
