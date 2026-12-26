@@ -10,7 +10,7 @@ Reunião pelo Teams, 3 pessoas, de 10 a 15 min, sobre a entrada de notas fiscais
 
 - Grave **com fone**, no modo online. Luciana e Thiago entram cada um do seu computador e chegam juntos pela trilha do sistema.
 - As siglas são o ponto do caso: fale como quem usa no dia a dia ("o NSU", "a ciência", "o de-para de CFOP"), sem soletrar.
-- As falas em **negrito** carregam um item do gabarito (`checklist.yaml`, campo `fala`). Elas precisam ser ditas, com estas ou outras palavras, mas com o mesmo conteúdo. O resto pode mudar à vontade.
+- As falas em **negrito** carregam um item do gabarito (`checklist.yaml`, campo `fala`). Elas precisam ser ditas, com estas ou outras palavras, mas com o mesmo conteúdo. Preserve também as três perguntas sem resposta de F35 a F37 e F43 a F46 sobre o rateio do frete, a tolerância de valor e o crédito de ICMS do Simples Nacional.
 - Não acrescente fatos novos: prazo, preço, outro sistema.
 - Depois de gravar, siga o `evals/dataset/README.md`.
 

@@ -46,3 +46,7 @@ export const manualEditsCommitMessage = 'projeto: alterações feitas fora do Li
 
 /** Sem resposta nova, o que mandar ao provedor quando o job retoma depois de o app fechar. */
 export const RESUME_PROMPT = 'O app foi fechado no meio desta tarefa. Continue de onde parou e termine.';
+
+export function message(role: 'voce' | 'sistema', provider: ProviderId, text: string, runId: string, model: string | null = null) {
+  return { role, provider, model, text, runId, tools: [], files: [], diff: null, commit: null, thinking: null };
+}

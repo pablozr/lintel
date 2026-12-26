@@ -10,6 +10,7 @@ for (const c of readdirSync(root)) {
   const dir = join(root, c);
   if (!existsSync(join(dir, 'roteiro.md'))) continue;
   const meta = parse(readFileSync(join(dir, 'meta.yaml'), 'utf8'));
+  if (meta.transcricao !== 'roteiro') continue;
   const ids = {}, names = {}, count = { mic: 0, sistema: 0 };
   for (const p of meta.participantes) {
     if (meta.modo === 'online' && p.trilha === 'mic') { ids[p.nome] = { id: 'voce', track: 'mic' }; continue; }
@@ -37,11 +38,11 @@ for (const c of readdirSync(root)) {
   }
   for (const s of segs) if (s.sobreposicao) { const { palavras, ...rest } = s; Object.keys(s).forEach((k) => delete s[k]); Object.assign(s, rest, { sobreposicao: true, palavras }); }
   const json = { versao: 2, modelo: 'roteiro', falantes: names, segmentos: segs };
-  writeFileSync(join(dir, 'transcricao-ref.json'), `${JSON.stringify(json, null, 2)}\n`);
   // fonte: logo depois da linha `fala: Fxx`, com a mesma indentação.
   const cl = readFileSync(join(dir, 'checklist.yaml'), 'utf8').split('\n').filter((l) => !/^\s+fonte: /.test(l));
   const out = [];
   for (const l of cl) { out.push(l); const m = /^(\s+)fala: (F\d\d)\s*$/.exec(l); if (m) { if (!(m[2] in start)) throw new Error(`${c}: ${m[2]}`); out.push(`${m[1]}fonte: "${clock(start[m[2]])}"`); } }
+  writeFileSync(join(dir, 'transcricao-ref.json'), `${JSON.stringify(json, null, 2)}\n`);
   writeFileSync(join(dir, 'checklist.yaml'), out.join('\n'));
   console.log(c, segs.length, 'falas,', clock(t), 'de duração, previsto', meta.duracao_min, 'min');
 }

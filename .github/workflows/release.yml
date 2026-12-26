@@ -18,9 +18,16 @@ jobs:
   publicar:
     runs-on: windows-latest
     steps:
+      - name: Validar a tag antes do checkout
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" == v* ]]
+          git check-ref-format "refs/tags/$TAG"
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
       - uses: actions/setup-node@v5
         with:
           node-version: 24

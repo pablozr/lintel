@@ -152,7 +152,9 @@ export async function segundaReuniao(amb: Ambiente) {
       const montar = (id: string, quem: { p: Pessoa; capitulo: number }[], semente: number) => {
         const cena = reuniaoHumana(amb, quem.map(({ p, capitulo }) => ({ nome: p.id, falas: falasDe(p, capitulo) })), audios, modo, semente);
         const reuniao = gravarReuniao(projeto, id, cena, modo, modo === 'online');
-        const rodada = transcrever(amb, reuniao, `segunda-reuniao-g${g + 1}-${id.slice(-4)}`, ['--vozes', arquivo]);
+        const rodada = transcrever(amb, reuniao, `segunda-reuniao-g${g + 1}-${id}`, ['--vozes', arquivo]);
+        // As chamadas da tela leem do projeto sintético. O benchmark trabalha em uma cópia.
+        writeFileSync(join(projeto, 'reunioes', id, 'transcricao.json'), JSON.stringify(rodada.transcricao));
         return { reuniao, rodada };
       };
       const primeira = montar('2026-01-05-1000', trio.map((p) => ({ p, capitulo: 0 })), SEMENTE + g);

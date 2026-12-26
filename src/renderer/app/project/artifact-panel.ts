@@ -159,7 +159,7 @@ const SOURCES = 2;
       </div>
     </div>
 
-    @if (review().length) {
+    @if (reviewable() && review().length) {
       <section class="revisao" data-testid="review" aria-label="Revisão">
         <div class="cabeca">
           <span class="caption">Revisão · {{ review().length }}</span>
@@ -446,7 +446,6 @@ export class ArtifactPanel {
   private readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
-  protected readonly documentLabel = documentLabel;
   protected readonly humanize = humanizeMeetingIds;
 
   readonly projectId = input.required<string>();
@@ -666,7 +665,7 @@ export class ArtifactPanel {
   }
 
   protected sendReview(): void {
-    if (!this.reviewReady()) return;
+    if (!this.reviewable() || !this.reviewReady()) return;
     this.reviewed.emit(reviewMessage(this.review(), documentLabel));
     this.setReview([]);
   }
@@ -696,8 +695,12 @@ export class ArtifactPanel {
     this.busy.set(true);
     this.comparing.set(null);
     await this.ws.run(async () => {
-      this.versions.set(await this.api.projects.restore(id, stage, version.hash));
-      this.docs.set(await this.api.projects.documents(id, stage));
+      const versions = await this.api.projects.restore(id, stage, version.hash);
+      if (id !== this.projectId() || stage !== this.shown()) return;
+      const docs = await this.api.projects.documents(id, stage);
+      if (id !== this.projectId() || stage !== this.shown()) return;
+      this.versions.set(versions);
+      this.docs.set(docs);
     });
     await this.ws.refresh(id);
     this.busy.set(false);

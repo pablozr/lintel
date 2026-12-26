@@ -70,6 +70,8 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
     chat: new SqliteChatStore(db),
     workspace: new GitWorkspace(),
     projectDir: () => project,
+    // O dataset fornece os insumos de referência no lugar das versões aprovadas pelo usuário.
+    approved: async () => true,
     skills: new SkillFiles(join(options.root, 'src', 'main', 'modules', 'workflow', 'skills')),
     prefs: {
       get: () => settings,
@@ -100,7 +102,7 @@ export async function runStage({ deps, pending }: ReturnType<typeof workflowDeps
     const run = deps.chat.getRun(runId);
     if (options.signal.aborted) throw new Error('Interrompido.');
     count++;
-    if (run?.state === 'erro') throw new Error(`${stage} (${run.skill}): ${run.error ?? 'erro sem mensagem'}`);
+    if (run?.state !== 'pronto') throw new Error(`${stage} (${run?.skill ?? skill}): ${run?.error ?? 'execução incompleta'}`);
   }
   return count;
 }

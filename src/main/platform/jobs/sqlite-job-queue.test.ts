@@ -31,6 +31,16 @@ afterEach(() => {
 });
 
 describe('SqliteJobQueue', () => {
+  it.each([0, 1, 2, 3, 4])('não perde a entrada durante o encerramento da fila (%i microtarefas)', async (turns) => {
+    const queue = openQueue({ imediato: async () => {} });
+    queue.resume();
+    const first = queue.enqueue('imediato', {});
+    for (let i = 0; i < turns; i++) await Promise.resolve();
+    const second = queue.enqueue('imediato', {});
+    await queue.idle();
+    expect([first, second].map((id) => queue.get(id)?.state)).toEqual(['pronto', 'pronto']);
+  });
+
   it('duas filas no mesmo banco: cada uma roda só os tipos dela, ao mesmo tempo', async () => {
     const db = openDatabase(join(dir, 'lintel.sqlite'));
     open.push(db);

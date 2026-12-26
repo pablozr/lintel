@@ -31,6 +31,7 @@ export class ClaudeAgent implements AgentPort {
   readonly listModels = cacheFor(MODELS_TTL_MS, () => this.loadModels());
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    if (input.signal.aborted) return;
     const exe = await findExecutable('claude');
     if (!exe) return yield { type: 'erro', message: 'O Claude Code não está instalado. Veja os comandos em Configurações.' };
     installSkill(input.skill, input.cwd, '.claude/skills');

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { AudioRetention } from '../../../../shared/contracts';
 import { audioExpired, MEETINGS_FOLDER } from '../domain/meeting';
-import { transcriptFiles } from '../domain/transcript';
+import { readTranscriptJson, transcriptFiles } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
 import { listMeetings } from './list-meetings';
 
@@ -17,7 +17,8 @@ export async function listExpiredAudio(deps: MeetingsDeps, projectId: string): P
   for (const meeting of await listMeetings(deps, projectId)) {
     if (!meeting.audio.length || meeting.transcript?.state !== 'pronta' || deps.recordings.has(meeting.id)) continue;
     if (!audioExpired(meeting.endedAt ?? meeting.startedAt, days, deps.clock.now())) continue;
-    if (await deps.files.exists(join(meetingsDir, meeting.id, transcriptFiles.json))) expired.push(meeting);
+    const text = await deps.files.readText(join(meetingsDir, meeting.id, transcriptFiles.json));
+    if (text && readTranscriptJson(text, { strict: true })) expired.push(meeting);
   }
   return { days, expired };
 }

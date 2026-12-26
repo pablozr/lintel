@@ -30,18 +30,22 @@ async function readDocument(deps: ArtifactsDeps, projectId: string, stage: Stage
   if (!path.endsWith('.md') || path.split('/').some((part) => !part || part === '..'))
     throw new Error(`Documento inválido: ${path}`);
   const { dir, projectName, versions } = await deps.stages.stage(projectId, stage);
-  const markdown = await deps.files.read(dir, documentFile(stage, path));
+  const file = documentFile(stage, path);
+  const markdown = await deps.files.read(dir, file);
   if (markdown === null) throw new Error(`O documento ${path} não existe mais.`);
   const [latest] = versions;
+  const committed = latest && await deps.commits.read(dir, latest.hash, file);
+  // O checkout no Windows pode trocar LF por CRLF sem mudar o texto.
+  const matches = latest && committed?.replaceAll('\r\n', '\n') === markdown.replaceAll('\r\n', '\n');
   return {
     projectName,
     stageLabel: label,
     markdown,
     fallbackTitle: path.replace(/\.md$/, ''),
-    version: versions.length,
-    hash: latest?.hash ?? null,
+    version: matches ? versions.length : 0,
+    hash: matches ? latest.hash : null,
     exportedAt: deps.clock.now(),
-    approval: latest?.approval ?? null,
+    approval: matches ? latest.approval ?? null : null,
   };
 }
 
@@ -53,5 +57,5 @@ export function pdfFileName(projectName: string, folder: string, path: string, v
 }
 
 export function exportFileName(projectName: string, name: string, version: number, extension: string): string {
-  return `${slug(projectName) || 'projeto'}-${slug(name)}-v${version}.${extension}`;
+  return `${slug(projectName) || 'projeto'}-${slug(name)}-${version ? 'v' + version : 'rascunho'}.${extension}`;
 }

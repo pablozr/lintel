@@ -25,6 +25,7 @@ export class OpencodeAgent implements AgentPort {
   readonly listModels = cacheFor(MODELS_TTL_MS, () => this.loadModels());
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    if (input.signal.aborted) return;
     const exe = await findExecutable('opencode');
     if (!exe) return yield { type: 'erro', message: 'O OpenCode não está instalado. Veja os comandos em Configurações.' };
     const { OpenCode } = await import('@opencode/client');
@@ -34,7 +35,6 @@ export class OpencodeAgent implements AgentPort {
       windowsHide: true,
       env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(serverConfig(input.skill.web)) },
     });
-    const events = new AbortController();
     try {
       const { url, password } = await waitForServer(server, input.signal);
       const client = OpenCode.make({
@@ -63,25 +63,21 @@ export class OpencodeAgent implements AgentPort {
       yield { type: 'sessao', session: sessionID };
       if (input.resume && model) await client.session.switchModel({ sessionID, model });
 
-      const stream = client.event.subscribe({ signal: events.signal });
+      if (input.signal.aborted) return;
       const onAbort = () => void client.session.interrupt({ sessionID }).catch(() => undefined);
       input.signal.addEventListener('abort', onAbort, { once: true });
       try {
         const text = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
-        // O prompt só volta no fim da execução; os eventos chegam antes, pelo stream.
-        const prompt = client.session.prompt({ sessionID, text });
-        prompt.catch(() => undefined);
-        const mapper = new OpencodeEventMapper(sessionID, input.cwd);
-        for await (const event of stream) {
-          const mapped = mapper.map(event as unknown as OpencodeEvent);
-          yield* mapped;
-          if (mapped.some((e) => e.type === 'fim' || e.type === 'erro') || input.signal.aborted) break;
-        }
+        yield* promptEvents(
+          (signal) => client.event.subscribe({ signal }),
+          () => client.session.prompt({ sessionID, text }),
+          new OpencodeEventMapper(sessionID, input.cwd),
+          input.signal,
+        );
       } finally {
         input.signal.removeEventListener('abort', onAbort);
       }
     } finally {
-      events.abort();
       await killTree(server.pid);
     }
   }
@@ -101,6 +97,25 @@ export class OpencodeAgent implements AgentPort {
     return toOpencodeModels(stdout);
   }
 
+}
+
+/** O envio e o stream são independentes. Uma recusa do pedido pode nunca gerar evento. */
+export async function* promptEvents(
+  subscribe: (signal: AbortSignal) => AsyncIterable<unknown>,
+  prompt: () => Promise<unknown>,
+  mapper: OpencodeEventMapper,
+  signal: AbortSignal,
+): AsyncIterable<AgentEvent> {
+  const failure = new AbortController();
+  const stream = subscribe(AbortSignal.any([signal, failure.signal]));
+  void prompt().catch((error: unknown) => failure.abort(error));
+  for await (const event of stream) {
+    if (signal.aborted || failure.signal.aborted) break;
+    const mapped = mapper.map(event as OpencodeEvent);
+    yield* mapped;
+    if (mapped.some((e) => e.type === 'fim' || e.type === 'erro')) return;
+  }
+  if (!signal.aborted) failure.signal.throwIfAborted();
 }
 
 function waitForServer(server: ChildProcess, signal: AbortSignal): Promise<{ url: string; password: string }> {

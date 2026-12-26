@@ -19,6 +19,8 @@
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
+// provedores lê os estados nas configurações. tour também troca o tema.
+// deriva usa captura REAL de microfone e sistema por LINTEL_SMOKE_SECONDS (bench:audio).
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,25 +36,42 @@ writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: pro
 const [only, provider = ['dados', 'primeiros-passos'].includes(only) ? '' : 'claude'] = process.argv.slice(2);
 // O padrão passa dos 60 s que a página espera por um elemento: assim o erro diz qual faltou.
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
-const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : only === 'agente' ? 900_000 : only === 'diarizacao-queda' ? 300_000 : 90_000;
+const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000 };
+let checkpoint;
+const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : 90_000);
 
 function run(step) {
   return new Promise((resolve) => {
     const env = { ...process.env, LINTEL_SMOKE: '1', LINTEL_SMOKE_STEP: step, LINTEL_USER_DATA: userData, LINTEL_SMOKE_PROVIDER: provider };
     delete env.ELECTRON_RUN_AS_NODE;
+    if (step === 'reabrir') env.LINTEL_SMOKE_CHECKPOINT = String(checkpoint);
     const child = spawn(electronPath, ['.'], { env });
     let output = '';
-    child.stdout.on('data', (chunk) => (output += chunk));
+    let failed = false;
+    child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
     child.stderr.on('data', (chunk) => process.stderr.write(chunk));
     const timer = setTimeout(() => {
       console.error(`smoke ${step}: o app não respondeu em ${timeoutMs / 1000} s`);
+      failed = true;
       child.kill();
     }, timeoutMs);
-    child.on('exit', (code) => {
+    child.on('error', (error) => {
+      failed = true;
+      console.error(error);
+    });
+    child.on('close', (code) => {
       clearTimeout(timer);
       const line = output.split('\n').find((l) => l.startsWith('LINTEL_SMOKE '));
       console.log(line ?? output);
-      resolve(code ?? 1);
+      try {
+        if (!line) throw new Error(`smoke ${step}: faltou o relatório LINTEL_SMOKE`);
+        const report = JSON.parse(line.slice('LINTEL_SMOKE '.length));
+        if (step === 'criar') checkpoint = report.jobCheckpoint?.done;
+        resolve(!failed && code === 0 && report.step === step && report.ok === true ? 0 : 1);
+      } catch (error) {
+        console.error(error);
+        resolve(1);
+      }
     });
   });
 }

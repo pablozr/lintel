@@ -37,6 +37,8 @@ export interface PlannedIssue {
 }
 
 export interface IssuePlan {
+  /** Inclui as issues que saíram do roadmap, mesmo fechadas, para desfazer vínculos antigos. */
+  urls: ReadonlyMap<string, string>;
   issues: PlannedIssue[];
   /** Issues abertas de fases e tarefas que não estão mais no roadmap. */
   gone: TrackedIssue[];
@@ -100,6 +102,7 @@ export function planIssues(projectId: string, drafts: readonly IssueDraft[], tra
   const urls = new Map([...byKey].map(([key, { issue }]) => [key, issue.url]));
   const keys = new Set(drafts.map((d) => d.key));
   return {
+    urls,
     issues: drafts.map((draft) => {
       const found = byKey.get(draft.key);
       if (!found) return { draft, current: null, action: 'criar' };

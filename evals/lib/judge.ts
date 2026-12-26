@@ -30,19 +30,29 @@ export function judgeRequest(): string {
  */
 export function readVerdicts(raw: string, items: readonly JudgeItem[], document: string): JudgedItem[] {
   const answers = new Map<string, { veredito: unknown; trecho: unknown }>();
-  for (const entry of jsonEntries(raw)) if (typeof entry['id'] === 'string') answers.set(entry['id'].trim(), { veredito: entry['veredito'], trecho: entry['trecho'] });
+  const repeated = new Set<string>();
+  for (const entry of jsonEntries(raw)) {
+    if (typeof entry['id'] !== 'string') continue;
+    const id = entry['id'].trim();
+    if (answers.has(id)) repeated.add(id);
+    answers.set(id, { veredito: entry['veredito'], trecho: entry['trecho'] });
+  }
   const haystack = normalize(document);
 
   return items.map((item) => {
     const base = { id: item.id, kind: item.kind, texto: item.texto };
     const answer = answers.get(item.id);
+    if (repeated.has(item.id)) return { ...base, veredito: 'ausente', trecho: null, motivo: 'O juiz repetiu a nota deste item.' };
     if (!answer) return { ...base, veredito: 'ausente', trecho: null, motivo: 'O juiz não deu nota a este item.' };
-    const veredito = String(answer.veredito ?? '').trim().toLowerCase();
+    const veredito = typeof answer.veredito === 'string' ? answer.veredito.trim().toLowerCase() : '';
     const trecho = typeof answer.trecho === 'string' && answer.trecho.trim() ? answer.trecho.trim() : null;
-    if (veredito === 'ausente') return { ...base, veredito: 'ausente', trecho, motivo: null };
+    if (veredito === 'ausente') return { ...base, veredito, trecho: null, motivo: answer.trecho == null ? null : 'Nota ausente com trecho.' };
     if (veredito !== 'presente' && veredito !== 'contradito')
       return { ...base, veredito: 'ausente', trecho, motivo: `Nota desconhecida: "${veredito}".` };
     if (!trecho) return { ...base, veredito: 'ausente', trecho: null, motivo: `"${veredito}" sem trecho.` };
+    const words = normalize(trecho).split(/\s+|\.{3}/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    if (words.length < 5 || words.length > 40)
+      return { ...base, veredito: 'ausente', trecho, motivo: 'O trecho precisa ter de 5 a 40 palavras.' };
     if (!quoteFound(trecho, haystack)) return { ...base, veredito: 'ausente', trecho, motivo: `"${veredito}", mas o trecho não está no documento.` };
     return { ...base, veredito, trecho, motivo: null };
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { appChannels } from '../../shared/contracts';
-import { registerAppIpc, type IpcRegistry } from './app.ipc';
+import type { IpcRegistry } from '../platform/ipc';
+import { registerAppIpc } from './app.ipc';
 
 function fakeIpc() {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();

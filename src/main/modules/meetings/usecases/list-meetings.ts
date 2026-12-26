@@ -12,7 +12,7 @@ export async function listMeetings(deps: MeetingsDeps, projectId: string): Promi
   for (const folder of await deps.files.folders(meetingsDir)) {
     const dir = join(meetingsDir, folder);
     const meta = await deps.files.readMeta(dir);
-    if (!meta) continue;
+    if (!meta || meta.id !== folder) continue;
     const transcript = transcriptStatus(
       deps.transcripts.latest(projectDir, meta.id),
       await deps.files.exists(join(dir, transcriptFiles.json)),

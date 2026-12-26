@@ -1,4 +1,4 @@
-import type { ChatMessage, RunEventKind, RunState, Thinking, ToolCall } from '../../../../shared/contracts';
+import { STAGES, type ChatMessage, type RunEventKind, type RunState, type Thinking, type ToolCall } from '../../../../shared/contracts';
 import { buildHandoff } from '../domain/handoff';
 import { stageSources } from '../domain/review-loop';
 import {
@@ -29,9 +29,15 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const session = deps.chat.getSession(run.sessionId);
     const skill = deps.skills.get(run.skill);
     if (!session || !skill) return thread.finish('erro', `Execução sem ${session ? 'skill' : 'sessão'}.`);
+    if (skill.stages && !skill.stages.includes(run.stage)) return thread.finish('erro', 'A skill não pertence a esta etapa.');
     const dir = deps.projectDir(run.projectId);
     const scope = WRITE_SCOPES[run.stage];
     thread.setState('rodando');
+
+    // A ata é o primeiro documento com aprovação. Reuniões fornecem a gravação original.
+    const source = STAGES[STAGES.findIndex((s) => s.id === run.stage) - 1];
+    if (source && source.id !== 'reunioes' && !(await deps.approved(dir, source.id)))
+      return thread.finish('erro', `Aprove a versão atual de ${source.label} antes de iniciar esta etapa.`);
 
     // Com dados ocultos, o agente trabalha numa cópia da pasta em que eles viraram marcadores (ADR-0033).
     const redacted = await RedactedRun.open(deps, run);
@@ -59,13 +65,14 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       });
 
     // A skill vai de novo quando a sessão é nova ou a mensagem anterior dela usou outra.
-    const previous = [...history].reverse().find((m) => m.role === 'voce' && m.runId);
+    const previous = [...history].reverse().find((m) => m.runId);
     const previousRun = previous?.runId ? deps.chat.getRun(previous.runId) : null;
     const loadSkill =
       !reopened && (!resume || previousRun?.sessionId !== session.id || previousRun.skill !== run.skill);
 
     if (redacted) prompt = redacted.prompt(prompt, loadSkill);
 
+    let finished = false;
     let providerError: string | null = null;
     const blocked = new Set<string>();
     try {
@@ -92,7 +99,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
         else if (event.type === 'ferramenta') thread.tool(event.tool);
         else if (event.type === 'arquivo-alterado') thread.emit({ type: 'arquivo-alterado', path: event.path });
         else if (event.type === 'bloqueado') blocked.add(normalizePath(event.path));
-        else if (event.type === 'erro') providerError = event.message;
+        else if (event.type === 'erro') providerError = event.message || 'O provedor retornou um erro.';
+        else if (event.type === 'fim') finished = true;
       }
     } catch (error) {
       if (!ctx.signal.aborted) providerError = redacted ? redacted.unmask(errorText(error)) : errorText(error);
@@ -104,7 +112,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
       return thread.finish('cancelado', null, 'Execução cancelada. O que ela tinha mudado nos arquivos foi desfeito.');
     }
-    if (providerError) {
+    if (!finished) providerError ??= 'O provedor interrompeu a resposta antes de terminar. Tente de novo.';
+    if (providerError !== null) {
       await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
       return thread.finish('erro', providerError);
     }

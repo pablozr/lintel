@@ -32,6 +32,21 @@ describe('GitRepo', () => {
     expect(await git.fileAt(first, 'outro.md')).toBeNull();
   });
 
+  it('detecta edições manuais, arquivos novos e alterações preparadas só na etapa de entrada', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    const file = join(dir, 'ata.md');
+    writeFileSync(file, 'v1');
+    expect(await git.hasChanges(['ATA.md'])).toBe(true);
+    await git.commitAll('ata');
+    writeFileSync(join(dir, 'outro.md'), 'outro');
+    expect(await git.hasChanges(['ata.md'])).toBe(false);
+    writeFileSync(file, 'v2');
+    expect(await git.hasChanges(['ata.md'])).toBe(true);
+    await git.stage(['ata.md']);
+    expect(await git.hasChanges(['ata.md'])).toBe(true);
+  });
+
   it('acha o git do sistema', async () => {
     expect(await gitVersion()).toMatch(/^\d+\.\d+/);
   });

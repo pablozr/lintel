@@ -66,18 +66,13 @@ class FakeIndex implements ProjectIndex {
   get(id: string) {
     return this.rows.get(id) ?? null;
   }
-  upsert(project: Omit<IndexedProject, 'stages'>) {
-    const row = { ...project, stages: this.rows.get(project.id)?.stages ?? initialStageStatuses() };
+  upsert(project: Omit<IndexedProject, 'stages'>, stages?: StageStatuses) {
+    const row = { ...project, stages: stages ?? this.rows.get(project.id)?.stages ?? initialStageStatuses() };
     this.rows.set(project.id, row);
     return row;
   }
   count() {
     return this.rows.size;
-  }
-  setStages(id: string, stages: StageStatuses) {
-    const row = { ...this.rows.get(id)!, stages };
-    this.rows.set(id, row);
-    return row;
   }
 }
 

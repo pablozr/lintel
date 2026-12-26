@@ -65,11 +65,14 @@ function isFolderName(name: string): boolean {
   return !/[\\/:]/.test(name) && !/^\.+$/.test(name);
 }
 
-/** Os arquivos que não batem com a ficha: sumiram, mudaram ou apareceram depois. */
+/** Pastas ausentes e arquivos que sumiram, mudaram ou apareceram depois. */
 export function backupDifferences(manifest: BackupManifest, copy: TreeCopy): string[] {
   const now = new Map(copy.files.map((f) => [f.path, f.sha256]));
   const before = new Map(manifest.files.map((f) => [f.path, f.sha256]));
-  return [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path) !== now.get(path)).sort();
+  const dirs = new Set(copy.dirs);
+  const missing = new Set([...manifest.dirs, '.git/refs', '.git/objects'].filter((path) => !dirs.has(path)));
+  const changed = [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path) !== now.get(path));
+  return [...missing, ...changed].sort();
 }
 
 export function totalBytes(files: readonly { bytes: number }[]): number {

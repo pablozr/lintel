@@ -201,7 +201,6 @@ export class IssuesPanel {
       this.projectId();
       untracked(() => {
         this.start.set(null);
-        this.repository.set('');
         this.busy.set('');
         this.edit('');
       });

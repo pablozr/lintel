@@ -326,9 +326,14 @@ h2{margin:56px 0 6px;font:600 22px/28px Inter;letter-spacing:-.025em}
 </div>
 
 <script>
-const C={dark:{canvas:"#0E0F10",surface:"#151617",sidebar:"#121314",hover:"#1D1F21",border:"#24272A","border-strong":"#5C6066",text:"#ECEBE7","text-muted":"#A6A49D","text-subtle":"#8C8A84",accent:"#5BC2AE","accent-subtle":"#12302A","accent-ink":"#86D6C6",mark:"#3A331E","mark-ink":"#F1E2A8",success:"#64B96F",warning:"#E2AA52",danger:"#F07F72",info:"#80A9E6"},
-light:{canvas:"#F3F2EE",surface:"#FBFAF7",sidebar:"#ECEAE4",hover:"#E5E3DC",border:"#E2DFD8","border-strong":"#8E8A82",text:"#1B1A17","text-muted":"#57534C","text-subtle":"#67635B",accent:"#1E6B5D","accent-subtle":"#DDEBE5","accent-ink":"#155247",mark:"#F2E3A4","mark-ink":"#1B1A17",success:"#2E7A3B",warning:"#8E5C0C",danger:"#B23A2E",info:"#2D5FA6"}};
-for(const t of ["light","dark"])document.getElementById("sw-"+t).innerHTML=Object.entries(C[t]).map(([k,v])=>`<div><i style="background:${v}"></i><span>${k}</span><code>${v}</code></div>`).join("");
+const tokens="canvas surface sidebar hover border border-strong text text-muted text-subtle accent accent-subtle accent-ink mark mark-ink success warning danger info".split(" ");
+for(const sw of document.querySelectorAll(".themebox .sw")){
+  const style=getComputedStyle(sw);
+  sw.innerHTML=tokens.map(k=>{
+    const v=style.getPropertyValue("--"+k).trim();
+    return `<div><i style="background:${v}"></i><span>${k}</span><code>${v}</code></div>`;
+  }).join("");
+}
 
 const PAL={dark:[[14,15,16],[20,64,56],[74,52,34]],light:[[234,232,225],[198,224,213],[234,212,186]]};
 const LIGHT={dark:{L:[.06,.05,.04],vk:.3},light:{L:[.04,.035,.03],vk:.08}};
@@ -343,16 +348,17 @@ float f=fbm(p+2.5*w);
 vec3 col=mix(a,b,smoothstep(.35,.95,f)*.9);
 col=mix(col,c,smoothstep(.5,1.,length(q)*.9)*.55);
 vec2 uv=gl_FragCoord.xy/r;float asp=r.x/r.y;
-float d1=(uv.x-.22)*asp-(1.-uv.y)*.75;float d2=(uv.x-.42)*asp-(1.-uv.y)*.75;
+float d1=(uv.x-.22)*asp-(1.-uv.y)*.75;
 float sh=fbm(vec2(d1*3.,t*.04));
-float beam=(exp(-d1*d1*9.)*.9+exp(-d2*d2*40.)*0.)*smoothstep(-.1,.9,uv.y)*(.55+.6*sh);
+float beam=exp(-d1*d1*9.)*.9*smoothstep(-.1,.9,uv.y)*(.55+.6*sh);
 col+=L*beam;
 float v=smoothstep(1.2,.25,length((uv-vec2(.35,.7))*vec2(min(asp,2.5)*.6,1.)));
 col*=mix(1.-vk,1.,v);
 col+=(h(gl_FragCoord.xy+t)-.5)*.025;
 gl_FragColor=vec4(col,1.);}`;
 const VS="attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
-const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+let frame;
 const shaders=[...document.querySelectorAll("canvas.shader")].map(cv=>{
   const gl=cv.getContext("webgl",{antialias:false});if(!gl)return null;
   const sh=(ty,src)=>{const o=gl.createShader(ty);gl.shaderSource(o,src);gl.compileShader(o);return o};
@@ -370,10 +376,16 @@ function draw(time){
     const w=cv.clientWidth*dpr|0,h=cv.clientHeight*dpr|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
     gl.viewport(0,0,w,h);gl.uniform2f(U("r"),w,h);gl.uniform1f(U("t"),time/1000);gl.uniform1f(U("s"),o.scale);
     ["a","b","c"].forEach((k,i)=>gl.uniform3f(U(k),...P[i].map(v=>v/255)));const Li=LIGHT[document.documentElement.dataset.theme];gl.uniform3f(U("L"),...Li.L);gl.uniform1f(U("vk"),Li.vk);gl.drawArrays(gl.TRIANGLES,0,3);}
-  if(!reduce)requestAnimationFrame(draw);
+  if(!reduce.matches)frame=requestAnimationFrame(draw);
 }
-requestAnimationFrame(draw);
-document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));if(reduce){visible=new Set(shaders);requestAnimationFrame(draw);}});
+function redraw(){
+  cancelAnimationFrame(frame);
+  if(reduce.matches)visible=new Set(shaders);
+  frame=requestAnimationFrame(draw);
+}
+reduce.addEventListener("change",redraw);
+redraw();
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));if(reduce.matches)redraw();});
 </script>
 </body>
 </html>

@@ -39,6 +39,10 @@ describe('parseChecklist', () => {
     expect(() => parseChecklist('ata:\n  obrigatorios:\n    - { id: A1, fato: x }\n    - { id: A1, fato: y }\n')).toThrow('A1 aparece duas vezes');
   });
 
+  it.each(['{}', 'ata: {}', 'requisitos: { obrigatorios: [] }', CHECKLIST.replace('A1', 'X1'), CHECKLIST.replace('R1', 'Q1')])(
+    'recusa gabarito vazio ou com colisão de IDs %#', (yaml) => expect(() => parseChecklist(yaml)).toThrow(),
+  );
+
   it('numera proibidos e perguntas; perguntas só nos requisitos', () => {
     const checklist = parseChecklist(CHECKLIST);
     expect(judgeItems('requisitos', checklist.requisitos!).map((i) => `${i.kind}:${i.id}`)).toEqual([
@@ -71,14 +75,32 @@ describe('readVerdicts', () => {
   });
 
   it('sem trecho ou com trecho que não está no documento, conta como ausente', () => {
-    const raw = 'Pronto.\n```json\n{"itens": [{"id": "R1", "veredito": "presente"}, {"id": "R2", "veredito": "contradito", "trecho": "em até 10 dias"}]}\n```';
+    const raw = 'Pronto.\n```json\n{"itens": [{"id": "R1", "veredito": "presente"}, {"id": "R2", "veredito": "contradito", "trecho": "em até 10 dias úteis"}]}\n```';
     const [r1, r2] = readVerdicts(raw, items, doc);
     expect(r1).toMatchObject({ veredito: 'ausente', motivo: '"presente" sem trecho.' });
     expect(r2).toMatchObject({ veredito: 'ausente', motivo: '"contradito", mas o trecho não está no documento.' });
   });
 
   it('resposta que não é JSON deixa tudo ausente', () => {
-    expect(readVerdicts('não sei', items, doc).every((j) => j.veredito === 'ausente')).toBe(true);
+    const judged = readVerdicts('não sei', items, doc);
+    expect(judged.map((j) => j.veredito)).toEqual(['ausente', 'ausente', 'ausente', 'ausente']);
+  });
+
+  it.each([1, 4, 5, 40, 41])('confere a extensão de %i palavras', (count) => {
+    const trecho = Array(count).fill('a').join(' ');
+    const [item] = readVerdicts(JSON.stringify([{ id: 'R1', veredito: 'presente', trecho }]), items, trecho);
+    expect(item?.veredito).toBe(count >= 5 && count <= 40 ? 'presente' : 'ausente');
+  });
+
+  it.each([[], [{ veredito: 'presente', trecho: 'a' }], [{ veredito: 'talvez' }], [{ veredito: 'ausente' }, { veredito: 'ausente' }]])(
+    'não aprova proibido com resposta inválida %#', (...answers) => {
+      const raw = JSON.stringify(answers.map((answer) => ({ id: 'X1', ...answer })));
+      expect(() => scoreRun(readVerdicts(raw, items, doc), { sourceProblems: [], format: null })).toThrow('proibido X1');
+    },
+  );
+
+  it('não aprova uma rodada incompleta', () => {
+    expect(summarize([{ cobertura: 1, perguntas: null, formato: null, invencoes: 0, falhas: [] }], 2).passa).toBe(false);
   });
 });
 
@@ -88,7 +110,7 @@ describe('scoreRun e summarize', () => {
   const judged = readVerdicts(
     JSON.stringify([
       { id: 'R1', veredito: 'presente', trecho: 'Nota com CNPJ inválido é rejeitada' },
-      { id: 'X1', veredito: 'presente', trecho: 'Integração com SAP' },
+      { id: 'X1', veredito: 'presente', trecho: 'Integração com SAP via fila' },
     ]),
     items,
     doc,
@@ -118,6 +140,11 @@ describe('checagens determinísticas', () => {
     ]);
   });
 
+  it('conta o ID inválido uma vez e não atribui o problema a outro item', () => {
+    const yaml = 'funcionais: [{ id: XX-01 }, { id: RF-01 }, {}]';
+    expect(requirementsCheck(yaml, ['XX-01: ID fora do padrão.', 'XX-01: Sem texto.', 'Sem ID.']).format).toEqual({ items: 3, badItems: 2 });
+  });
+
   it('requisitos: problemas de origem são invenção e qualquer problema tira o item do formato', () => {
     const yaml = 'funcionais:\n  - id: RF-01\n  - id: RF-02\nregras:\n  - id: RN-01\nperguntas:\n  - id: PA-01\n';
     const check = requirementsCheck(yaml, [
@@ -134,7 +161,7 @@ describe('checagens determinísticas', () => {
 describe('reportMarkdown', () => {
   it('traz a tabela, as falhas com trecho e as notas do juiz', () => {
     const items = judgeItems('ata', parseChecklist(CHECKLIST).ata!);
-    const judged = readVerdicts('[]', items, '');
+    const judged = readVerdicts('[{"id":"X1","veredito":"ausente"}]', items, '');
     const score = scoreRun(judged, { sourceProblems: [], format: null });
     const report = reportMarkdown({
       date: '2026-12-18',

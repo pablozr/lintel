@@ -43,6 +43,9 @@ it('vale a fala exata ou a vizinha, e conta o acerto por acaso', () => {
   const score = scoreCoverage(removed, [gap('00:05'), gap('00:25')], new Map([[M, clocks]]));
   expect(score.results.map((r) => r.match)).toEqual(['exata', 'vizinha', null]);
   expect(score.chance).toBeCloseTo(4 / 6);
+  const invalid = scoreCoverage(removed, [gap('99:59')], new Map([[M, clocks]]));
+  expect(invalid.results[0]?.match).toBeNull();
+  expect(invalid.chance).toBe(0);
 });
 
 it('roda a skill cobertura sobre os requisitos podados e grava o relatório', async () => {

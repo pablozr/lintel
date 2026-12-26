@@ -167,6 +167,20 @@ it('atualiza só o que mudou, e guarda o que o time escreveu, marcou e ligou', a
   expect(new Set(Object.values(await actions()))).toEqual(new Set(['igual']));
 });
 
+it('remove o bloqueio da tarefa retirada e transfere a tarefa da fase retirada', async () => {
+  await send();
+  github.get('T-01').closed = true;
+  approve(({ fases }) => {
+    fases[0]!.entra = [task('T-02', 'Usar o @angular/core na tela.'), task('T-03', 'Ligar os dois.', ['T-02']), task('T-04', 'Fazer o painel.')];
+    fases.pop();
+  });
+  expect(await actions()).toMatchObject({ 'T-03': 'atualizar', 'T-04': 'atualizar' });
+  expect(await send(2)).toMatchObject({ updated: 2 });
+  expect(github.get('T-03').blockedBy).toEqual([github.get('T-02').url]);
+  expect(github.get('T-04').parent).toBe(github.get('Fase 1').url);
+  expect(await send(2)).toMatchObject({ updated: 0 });
+});
+
 it('não mexe em issue fechada, nem fecha a que saiu do roadmap', async () => {
   await send();
   github.get('T-01').closed = true;

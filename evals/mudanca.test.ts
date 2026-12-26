@@ -92,6 +92,12 @@ it('os casos do repositório citam itens que existem e que a versão aprovada ai
     const items = new Map([...requirements!.functional, ...requirements!.nonFunctional, ...requirements!.rules].map((i) => [i.id, i]));
     const { expected, allowed } = secondMeeting(readFileSync(join(root, 'evals', 'mudanca', `${caso}.yaml`), 'utf8'));
     expect(expected.filter((e) => e.id)).toHaveLength(2);
+    const additions = expected.filter((e) => e.kind === 'novo');
+    expect(additions).toHaveLength(caso === 'presencial-3p' ? 1 : 0);
+    for (const addition of additions) {
+      expect(addition.pattern).not.toBeNull();
+      for (const item of items.values()) expect([item.text, ...item.criteria].join('\n')).not.toMatch(addition.pattern!);
+    }
     for (const { id, pattern } of expected) {
       if (!id) continue;
       expect(items.has(id), `${caso} ${id}`).toBe(true);
@@ -99,4 +105,40 @@ it('os casos do repositório citam itens que existem e que a versão aprovada ai
     }
     for (const id of allowed) expect(items.has(id)).toBe(true);
   }
+});
+
+it('escolhe o conteúdo certo entre dois itens da mesma fala em qualquer ordem', async () => {
+  const extra = item('RN-06', 'Regra complementar.', M2, at(6));
+  for (const text of [GOOD.replace('regras:\n', 'regras:\n' + extra), GOOD.replace('removidos:', extra + 'removidos:')]) {
+    const result = await run(text);
+    expect(result.runs[0]?.score?.results.at(-1)).toMatchObject({ id: 'RN-05', faults: [] });
+    expect(result.passed).toBe(true);
+  }
+});
+
+it('não permite retirar um item que podia mudar junto', async () => {
+  const result = await run(GOOD.replace(item('RN-04', 'Junto dois.'), ''));
+  expect(result.runs[0]?.score?.extra).toEqual(['RN-04']);
+  expect(result.passed).toBe(false);
+});
+
+it('não aprova se a cópia do resultado falhar depois da pontuação', async () => {
+  mkdirSync(join(dir, 'reports'));
+  writeFileSync(join(dir, 'reports', '2026-12-25-mudanca'), 'bloqueio');
+  const result = await run(GOOD);
+  expect(result.runs[0]?.score?.problems).toEqual([]);
+  expect(result.runs[0]?.error).toBeTruthy();
+  expect(result.passed).toBe(false);
+  expect(result.report).toContain('0 de 1');
+});
+
+it('o presencial exige duzentos reais, cinco últimos e total mensal de vendas', () => {
+  const { expected } = secondMeeting(readFileSync(join(__dirname, 'mudanca', 'presencial-3p.yaml'), 'utf8'));
+  const [minimum, history, monthly] = expected.map((e) => e.pattern!);
+  expect('R$ 200,00').toMatch(minimum!);
+  for (const wrong of ['R$ 2000', 'R$ 200,01', 'R$ 200.000']) expect(wrong).not.toMatch(minimum!);
+  for (const right of ['últimos 5', '5 últimos', 'últimos cinco']) expect(right).toMatch(history!);
+  expect('O vendedor consulta seu cadastro.').not.toMatch(monthly!);
+  expect('O vendedor consulta o total de vendas.').not.toMatch(monthly!);
+  expect('O vendedor vê o total de vendas no mês.').toMatch(monthly!);
 });

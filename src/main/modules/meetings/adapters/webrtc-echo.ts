@@ -65,8 +65,12 @@ export async function cancelEchoFile(input: EchoInput, onProgress: (fraction: nu
     await Promise.all([mic.close(), system.close(), out.close()]);
     if (!done) await rm(part, { force: true });
   }
-  await rm(input.outPath, { force: true });
-  await rename(part, input.outPath);
+  try {
+    await rename(part, input.outPath);
+  } catch (error) {
+    await rm(part, { force: true });
+    throw error;
+  }
   onProgress(1);
 }
 

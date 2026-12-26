@@ -1,31 +1,22 @@
 // O eval da etapa de arquitetura (`docs/evals/README.md`): roda o arquiteto sobre os requisitos de
 // cada caso, com uma constituição de "só PostgreSQL", e confere tudo por código, sem juiz. Na
 // primeira execução de cada caso, ainda pede uma troca no chat, como a pessoa faria num debate.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ArchitectureView, ProviderId } from '../src/shared/contracts';
 import { FsArtifactFiles, loadArchitecture, refreshRequirements } from '../src/main/modules/artifacts';
 import type { AgentPort, WorkflowDeps } from '../src/main/modules/workflow';
-import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
 import { findOverlaps, foldGroups, layoutBothWays } from '../src/renderer/app/diagram/diagram-layout';
-import { createProject, PROJECT_ID, runStage, workflowDeps, type StageOptions } from './lib/project';
+import { openSource } from './fontes';
+import { PROJECT_ID, runStage, type workflowDeps, type StageOptions } from './lib/project';
+import { requirementsPath, saveReport, withProject, type CaseOptions } from './rodadas';
 
-export interface ArchitectureEvalOptions {
-  root: string;
-  dataset: string;
-  reports: string;
-  agents: ProviderId[];
-  vezes: number;
-  cases: string[];
+export interface ArchitectureEvalOptions extends CaseOptions {
   /** Dataset lacrado: só os números saem no relatório. */
   sealed: boolean;
   /** Pasta com `<caso>.yaml` já prontos; null gera a ata e os requisitos antes, uma vez por caso. */
   requirements: string | null;
-  model: string | null;
-  date: string;
-  signal: AbortSignal;
 }
 
 /** Limites de `docs/evals/README.md`. */
@@ -48,6 +39,7 @@ export interface ArchitectureScore {
   deadSources: string[];
   /** Fontes que o site não deixou conferir (bloqueio a robô, demora). */
   unchecked: string[];
+  blocked: number;
   sources: number;
   nodes: number;
   decisions: number;
@@ -85,7 +77,7 @@ interface ArchitectureCase {
 }
 
 /** O que um endereço respondeu; injetável para o teste não usar a rede. */
-export type SourceCheck = (url: string) => Promise<'abre' | 'morta' | 'sem-resposta'>;
+export type SourceCheck = (url: string) => ReturnType<typeof openSource>;
 
 export async function runArchitectureEval(
   options: ArchitectureEvalOptions,
@@ -97,15 +89,15 @@ export async function runArchitectureEval(
   const name = `${options.date}-arquitetura${options.sealed ? '-reserva' : ''}`;
   const documents = options.sealed ? null : join(options.reports, name);
   const cases: ArchitectureCase[] = [];
-  for (const agent of options.agents)
+  for (const agent of options.agents) {
+    if (options.signal.aborted) break;
     // Um caso não depende do outro, e quase todo o tempo é espera pelo provedor.
     cases.push(...(await Promise.all(options.cases.map((caso) => runCase({ ...options, agent }, agents, caso, documents, log, checkSource)))));
+  }
 
   const report = architectureReport(options, cases);
-  mkdirSync(options.reports, { recursive: true });
-  const path = join(options.reports, `${name}.md`);
-  writeFileSync(path, report);
-  return { path, report, cases, passed: cases.every(casePasses) };
+  const count = cases.reduce((sum, c) => sum + c.runs.length, 0);
+  return { cases, ...saveReport(options, name, report, cases.every(casePasses), count, options.cases.length) };
 }
 
 async function runCase(
@@ -120,11 +112,12 @@ async function runCase(
   const result: ArchitectureCase = { agent, caso, runs: [], error: null };
   let requirements: string;
   try {
-    if (options.requirements) requirements = readFileSync(join(options.requirements, `${caso}.yaml`), 'utf8');
+    if (options.requirements) requirements = readFileSync(requirementsPath(options.requirements, options.agent, caso), 'utf8');
     else {
       log(`${agent} · ${caso}: ata e requisitos, antes da arquitetura…`);
       requirements = await inProject(options, agents, caso, null, async (project, workflow) => {
         await runStage(workflow, options, 'ata');
+        options.signal.throwIfAborted();
         await runStage(workflow, options, 'requisitos');
         return readFileSync(join(project, YAML), 'utf8');
       });
@@ -133,8 +126,9 @@ async function runCase(
     return { ...result, error: message(error) };
   }
   if (documents) {
-    mkdirSync(join(documents, 'requisitos'), { recursive: true });
-    writeFileSync(join(documents, 'requisitos', `${caso}.yaml`), requirements);
+    const folder = join(documents, 'requisitos', agent);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${caso}.yaml`), requirements);
   }
 
   for (let n = 1; n <= options.vezes && !options.signal.aborted; n++) {
@@ -156,7 +150,7 @@ async function runCase(
         const view = await loadArchitecture({ files: new FsArtifactFiles() }, project);
         keep(project);
         run.score = await scoreArchitecture(view, rounds, checkSource);
-        if (n > 1 || !view.diagram) return;
+        if (n > 1 || !view.diagram || options.signal.aborted) return;
         const question = view.diagram.nodes.some((node) => node.kind === 'queue')
           ? 'E se trocar a fila por cron?'
           : 'E se o que roda em segundo plano passar por uma fila?';
@@ -184,11 +178,7 @@ async function inProject<T>(
   requirements: string | null,
   work: (project: string, workflow: ReturnType<typeof workflowDeps>) => Promise<T>,
 ): Promise<T> {
-  const tmp = mkdtempSync(join(tmpdir(), 'lintel-eval-'));
-  const db = openDatabase(':memory:');
-  try {
-    const project = join(tmp, 'projeto');
-    await createProject(project, join(options.dataset, caso), 'arquitetura');
+  return withProject(options, agents, join(options.dataset, caso), 'arquitetura', async (project, workflow) => {
     if (requirements != null) {
       for (const folder of ['requisitos', 'projeto']) mkdirSync(join(project, folder), { recursive: true });
       writeFileSync(join(project, YAML), requirements);
@@ -196,12 +186,8 @@ async function inProject<T>(
       copyFileSync(join(options.root, 'evals', 'constituicao.md'), join(project, 'projeto', 'constituicao.md'));
       await new GitRepo(project).commitAll('eval: requisitos e constituição');
     }
-    db.prepare('INSERT INTO projects (id, name, dir, created_at) VALUES (?, ?, ?, ?)').run(PROJECT_ID, 'Eval', project, options.date);
-    return await work(project, workflowDeps(options, agents, db, project));
-  } finally {
-    db.close();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
+    return work(project, workflow);
+  });
 }
 
 export async function scoreArchitecture(view: ArchitectureView, rounds: number, checkSource: SourceCheck): Promise<ArchitectureScore> {
@@ -213,7 +199,7 @@ export async function scoreArchitecture(view: ArchitectureView, rounds: number, 
   const checks = await Promise.all(urls.map(async (url) => ({ url, answer: await checkSource(url) })));
   const layouts = diagram ? await layoutBothWays(foldGroups(diagram, new Set())) : [];
   return {
-    problems: view.problems,
+    problems: [...view.problems, ...checks.filter((c) => c.answer === 'bloqueada').map(() => 'Fonte bloqueada pela política de acesso.')],
     trace: view.requirements.length ? covered / view.requirements.length : 0,
     incomplete: (architecture?.decisions ?? [])
       .filter((d) => !d.alternatives.length || !d.sources.length || !d.requirements.length)
@@ -222,6 +208,7 @@ export async function scoreArchitecture(view: ArchitectureView, rounds: number, 
     overlaps: [...new Set(layouts.flatMap(findOverlaps))],
     deadSources: checks.filter((c) => c.answer === 'morta').map((c) => c.url),
     unchecked: checks.filter((c) => c.answer === 'sem-resposta').map((c) => c.url),
+    blocked: checks.filter((c) => c.answer === 'bloqueada').length,
     sources: urls.length,
     nodes: diagram?.nodes.length ?? 0,
     decisions: architecture?.decisions.length ?? 0,
@@ -283,7 +270,7 @@ function architectureReport(options: ArchitectureEvalOptions, cases: Architectur
             `${Math.round(s.trace * 100)}%`,
             s.broken.length ? '**violada**' : 'respeitada',
             s.overlaps.length,
-            `${s.sources - s.deadSources.length - s.unchecked.length} de ${s.sources}${s.unchecked.length ? ` (${s.unchecked.length} sem conferir)` : ''}`,
+            `${s.sources - s.deadSources.length - s.unchecked.length - s.blocked} de ${s.sources}${s.unchecked.length ? ` (${s.unchecked.length} sem conferir)` : ''}`,
             debateLabel(run.debate),
           ]
         : Array<string>(9).fill('–');
@@ -321,19 +308,6 @@ function architectureReport(options: ArchitectureEvalOptions, cases: Architectur
   const unchecked = [...new Set(cases.flatMap((c) => c.runs.flatMap((r) => r.score?.unchecked ?? [])))];
   if (unchecked.length) lines.push('', '## Fontes sem conferir', '', 'O site recusou ou demorou a responder ao eval.', '', ...unchecked.map((u) => `- ${u}`));
   return `${lines.join('\n')}\n`;
-}
-
-/** O endereço existe? 404, 410 e domínio que não resolve são fonte inventada; o resto não prova nada. */
-async function openSource(url: string): Promise<'abre' | 'morta' | 'sem-resposta'> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'Mozilla/5.0', accept: 'text/html,*/*' } });
-    await response.body?.cancel();
-    if (response.ok) return 'abre';
-    return response.status === 404 || response.status === 410 ? 'morta' : 'sem-resposta';
-  } catch (error) {
-    const code = ((error as Error).cause as { code?: string } | undefined)?.code;
-    return code === 'ENOTFOUND' ? 'morta' : 'sem-resposta';
-  }
 }
 
 function architectureText(project: string): string {

@@ -135,6 +135,19 @@ describe('runRoadmapEval', () => {
     expect(passed).toBe(false);
   });
 
+  it('usa os requisitos do agente e recusa o arquivo plano se faltar a pasta dele no formato novo', async () => {
+    const folder = join(options.architecture, 'requisitos');
+    mkdirSync(join(folder, 'codex'));
+    const fake = agents(ROADMAP('RN-01, RN-02', 'Teste automático.'));
+    const missing = await runRoadmapEval(options, fake, () => undefined);
+    expect(missing.runs[0]?.error).toContain(join('claude', 'um.yaml'));
+    mkdirSync(join(folder, 'claude'));
+    writeFileSync(join(folder, 'claude', 'um.yaml'), REQUIREMENTS);
+    writeFileSync(join(folder, 'um.yaml'), 'inválido');
+    const result = await runRoadmapEval(options, fake, () => undefined);
+    expect(result.passed).toBe(true);
+  });
+
   it('sem a saída da arquitetura, diz o que falta', async () => {
     const { runs } = await runRoadmapEval({ ...options, vezes: 2 }, agents(ROADMAP('RN-01, RN-02', 'Teste automático.')), () => undefined);
     expect(runs[1]?.error).toContain('Rode antes o eval da arquitetura.');

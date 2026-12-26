@@ -3,12 +3,13 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { cpus, release, totalmem } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { FINAL_MODEL } from '../../src/main/modules/meetings/domain/benchmark';
 import { cosine, VOICE_THRESHOLDS } from '../../src/main/modules/meetings/domain/speakers';
 import { ParakeetTranscriber } from '../../src/main/modules/meetings/adapters/parakeet-transcriber';
 import { SherpaDiarizer } from '../../src/main/modules/meetings/adapters/sherpa-diarizer';
 import { WhisperTranscriber } from '../../src/main/modules/meetings/adapters/whisper-transcriber';
+import { cacheExterno } from './cache';
 import { deriva } from './deriva';
 import { indiceMls, prepararVozes, sintetizar, VOZES, VOZES_FORA } from './fontes';
 import { segundaReuniao, vozes } from './humanas';
@@ -35,12 +36,12 @@ export async function main(argv: string[], raiz: string): Promise<number> {
   const minutos = Number(flag('--minutos') ?? 60);
   const pedido = args[0] ?? (so ? 'todos' : '');
   const lista = pedido === 'todos' ? [...CENARIOS] : CENARIOS.filter((c) => c === pedido);
-  if (!lista.length || args.length > 1 || !(minutos > 0)) {
+  if (!lista.length || args.length > 1 || !Number.isFinite(minutos) || minutos <= 0) {
     console.error(USO);
     return 2;
   }
   // Áudio e embeddings não podem cair no repositório.
-  if (!relative(raiz, cache).startsWith('..')) throw new Error('O cache precisa ficar fora do repositório.');
+  if (!cacheExterno(raiz, cache)) throw new Error('O cache precisa ficar fora do repositório.');
   mkdirSync(saida, { recursive: true });
   const amb: Ambiente = { raiz, cache, saida, modelos };
   await prepararModelos(amb);

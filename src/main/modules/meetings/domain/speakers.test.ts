@@ -5,7 +5,6 @@ import {
   diarizedTracks,
   introNames,
   matchClusters,
-  matchVoice,
   meetingKey,
   nameKey,
   packSpans,
@@ -93,13 +92,15 @@ describe('numeração e vozes salvas', () => {
 
   it('acima do limiar alto o nome é certo, na faixa de dúvida é pergunta, abaixo dela é pessoa nova', () => {
     const ana = voice('1', 'Ana', [1, 0]);
-    expect(matchVoice([1, 0.1], 'sistema', 'm', [ana])?.sure).toBe(true);
-    expect(matchVoice([1, 1.2], 'sistema', 'm', [ana])).toMatchObject({ sure: false });
-    expect(matchVoice([0.2, 1], 'sistema', 'm', [ana])).toBeNull();
+    const match = (centroid: number[], model: string, voices: SavedVoice[]) =>
+      matchClusters([{ id: 'sistema:0', channel: 'sistema', model, centroid }], voices).get('sistema:0');
+    expect(match([1, 0.1], 'm', [ana])?.sure).toBe(true);
+    expect(match([1, 1.2], 'm', [ana])).toMatchObject({ sure: false });
+    expect(match([0.2, 1], 'm', [ana])).toBeUndefined();
     // A voz do microfone de mesa não serve para a chamada (ADR-0019).
-    expect(matchVoice([1, 0], 'sistema', 'm', [voice('2', 'Ana', [1, 0], 'microfone')])).toBeNull();
+    expect(match([1, 0], 'm', [voice('2', 'Ana', [1, 0], 'microfone')])).toBeUndefined();
     // Nem a de outro modelo de embedding: os vetores não se comparam (ADR-0028).
-    expect(matchVoice([1, 0], 'sistema', 'outro', [ana])).toBeNull();
+    expect(match([1, 0], 'outro', [ana])).toBeUndefined();
   });
 
   it('a mesma pessoa não vai para dois falantes: o par mais parecido escolhe primeiro', () => {

@@ -161,7 +161,10 @@ describe('gravação', () => {
     await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
     await stopRecording(deps, { meetingId: meeting.id, notes: [{ at: 0, text: 'oi' }] });
     Object.assign(jobs[0]!, { state: 'pronto' });
+    const part = join(root, 'reunioes', meeting.id, 'mic-sem-eco.wav.part');
+    writeFileSync(part, 'parcial');
     const [after] = await deleteMeetingAudio(deps, 'p', meeting.id);
+    expect(existsSync(part)).toBe(false);
     expect(after?.audio).toEqual([]);
     expect(after?.durationSec).toBe(1);
     expect(existsSync(join(root, 'reunioes', meeting.id, 'notas.md'))).toBe(true);
@@ -177,7 +180,9 @@ describe('prazo do áudio', () => {
     await appendAudioChunk(deps, { meetingId: id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
     await stopRecording(deps, { meetingId: id, notes: [] });
     Object.assign(jobs.at(-1)!, { state: transcribed ? 'pronto' : 'falhou' });
-    if (transcribed) writeFileSync(join(root, 'reunioes', id, 'transcricao.json'), '{}');
+    if (transcribed) writeFileSync(join(root, 'reunioes', id, 'transcricao.json'), JSON.stringify({
+      segmentos: [{ inicioMs: 0, fimMs: 900, falante: 'voce', texto: 'Olá.' }],
+    }));
     return id;
   }
   const ids = async () => (await listExpiredAudio(deps, 'p')).expired.map((m) => m.id);
@@ -194,6 +199,29 @@ describe('prazo do áudio', () => {
     expect(await ids()).toEqual([old]);
     deps.clock = { now: () => new Date(2026, 11, 1, 9, 59) };
     expect(await ids()).toEqual([]);
+  });
+
+  it('preserva o áudio se uma fala se corrompe depois da confirmação ou a ficha aponta para outra pasta', async () => {
+    const old = await recordOn(1);
+    const wrong = await recordOn(2);
+    const recent = await recordOn(28);
+    audioDays = 20;
+    deps.clock = { now: () => new Date(2026, 10, 29, 10) };
+    expect(await ids()).toEqual([wrong, old]);
+    const dir = join(root, 'reunioes');
+    const path = join(dir, old, 'transcricao.json');
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    data.segmentos.push({});
+    writeFileSync(path, JSON.stringify(data));
+    const meta = join(dir, wrong, 'meta.yaml');
+    writeFileSync(meta, readFileSync(meta, 'utf8').replace(wrong, recent));
+    expect(await ids()).toEqual([]);
+    await deleteExpiredAudio(deps, 'p', [old, wrong, recent]);
+    for (const id of [old, wrong, recent]) expect(existsSync(join(dir, id, 'mic.wav'))).toBe(true);
+    await expect(deleteMeetingAudio(deps, 'p', wrong)).rejects.toThrow('não encontrada');
+    await expect(transcribeAgain(deps, 'p', wrong)).rejects.toThrow('não encontrada');
+    await expect(transcribeAgain(deps, 'p', '')).rejects.toThrow('inválida');
+    await expect(transcribeMeeting(deps, jobs[1]!.input, jobContext())).rejects.toThrow('não encontrada');
   });
 
   it('apaga só o que foi confirmado e está vencido, e a transcrição fica', async () => {
@@ -280,7 +308,9 @@ describe('rascunho ao vivo', () => {
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.every((l) => l.track === null && l.text === 'mic.')).toBe(true);
     deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
-    expect((await recordLive('presencial', false)).every((l) => l.track === null)).toBe(true);
+    const room = await recordLive('presencial', false);
+    expect(room.length).toBeGreaterThan(1);
+    expect(room.every((l) => l.track === null && l.text === 'mic.')).toBe(true);
   });
 
   it('desligado quando o benchmark não liberou, e um erro do Whisper desliga sem parar a gravação', async () => {
@@ -384,6 +414,22 @@ describe('passada final', () => {
     expect(json.segmentos.map((s: { texto: string }) => s.texto)).toEqual(['mic-sem-eco.', 'sistema.']);
     // O microfone limpo é derivado: a ficha segue mostrando as duas trilhas gravadas.
     expect((await listMeetings(deps, 'p'))[0]?.audio).toEqual(['mic', 'sistema']);
+  });
+
+  it('a falha no VAD cancela o eco pendente e preserva o erro original', async () => {
+    await recordOnline(3, false);
+    let cancelled = false;
+    deps.echo = {
+      cancel: (_input, _progress, signal) => new Promise<void>((_, reject) => {
+        signal.addEventListener('abort', () => {
+          cancelled = true;
+          reject(new Error('Eco cancelado'));
+        }, { once: true });
+      }),
+    };
+    transcriber.speech = async () => { throw new Error('Falha no VAD'); };
+    await expect(transcribeMeeting(deps, jobs[0]!.input, jobContext())).rejects.toThrow('Falha no VAD');
+    expect(cancelled).toBe(true);
   });
 
   it('a chamada vai para o Whisper enquanto o eco sai do microfone', async () => {
@@ -679,7 +725,7 @@ describe('falantes', () => {
     deps.transcriber = transcriber = twoOnCall(true);
     await recordOnline();
     await transcribeLatest();
-    expect(transcriber.calls.map((c) => c.threads)).toEqual(transcriber.calls.map(() => 5));
+    expect(transcriber.calls.map((c) => c.threads)).toEqual([5, 5]);
     expect(diarizer.calls.map((c) => c.options.threads)).toEqual([2]);
 
     machine = { cpus: 4, cores: 4, memoryGb: 8, onBattery: false, gpus: [] };
@@ -687,7 +733,7 @@ describe('falantes', () => {
     diarizer.calls.length = 0;
     await recordOnline();
     await transcribeLatest();
-    expect(transcriber.calls.map((c) => c.threads)).toEqual(transcriber.calls.map(() => 3));
+    expect(transcriber.calls.map((c) => c.threads)).toEqual([3, 3]);
     expect(diarizer.calls.map((c) => c.options.threads)).toEqual([3]);
   });
 

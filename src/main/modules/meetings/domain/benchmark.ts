@@ -6,7 +6,7 @@ import type { TranscriptWindow } from './transcript';
  * benchmark mede um bloco do small e divide por 30 s, que é o que uma reunião com fala contínua paga.
  */
 export const BENCHMARK_MS = 30_000;
-/** Com menos fala que isso numa janela, a medida não vale: a reunião usa o small e mede na próxima. */
+/** Com menos fala que isso numa janela, a medida não vale: o benchmark espera a próxima reunião. */
 const MIN_SAMPLE_MS = 15_000;
 
 /** A passada final é sempre do Parakeet (ADR-0026): o benchmark só decide o ao vivo. */

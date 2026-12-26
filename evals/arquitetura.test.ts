@@ -91,20 +91,42 @@ describe('runArchitectureEval', () => {
       debate: { question: 'E se trocar a fila por cron?', changed: true, problems: [] },
     });
     expect(passed).toBe(true);
+    expect(readFileSync(join(dir, 'reports', '2026-12-22-arquitetura', 'requisitos', 'claude', 'um.yaml'), 'utf8')).toBe(REQUIREMENTS);
     expect(readFileSync(path, 'utf8')).toContain('| claude | um | 1 | 3 | 1 | 1 | sim | 100% | respeitada | 0 | 1 de 1 | nova versão válida |');
     for (const run of ['claude-um-1', 'claude-um-1-debate'])
       expect(existsSync(join(dir, 'reports', '2026-12-22-arquitetura', run, 'decisoes.yaml'))).toBe(true);
   });
 
-  it('banco proibido pela constituição e fonte que não existe reprovam, depois das voltas de correção', async () => {
-    const { cases, passed, report } = await runArchitectureEval(options, agents([{ database: 'MongoDB', queue: false }]), () => undefined, async () => 'morta');
+  it('reprova o banco proibido mesmo com fonte acessível e recusa justificada', async () => {
+    const fake = agents([{ database: 'MongoDB', queue: false, reply: 'A RN-01 impede.' }]);
+    const { cases, passed, report } = await runArchitectureEval(options, fake, () => undefined, async () => 'abre');
     const score = cases[0]?.runs[0]?.score;
     expect(score?.broken[0]).toContain('C-01');
-    expect(score?.deadSources).toEqual(['https://exemplo.org/manual']);
+    expect(score?.deadSources).toEqual([]);
     expect(score?.rounds).toBeGreaterThan(1);
     expect(passed).toBe(false);
     expect(report).toContain('**violada**');
+  });
+
+  it('uma fonte inexistente basta para reprovar uma arquitetura válida', async () => {
+    const fake = agents([{ database: 'PostgreSQL', queue: true }, { database: 'PostgreSQL', queue: false }]);
+    const { cases, passed, report } = await runArchitectureEval(options, fake, () => undefined, async () => 'morta');
+    expect(cases[0]?.runs[0]).toMatchObject({
+      error: null, score: { problems: [], broken: [], deadSources: ['https://exemplo.org/manual'] },
+      debate: { changed: true, problems: [] },
+    });
+    expect(passed).toBe(false);
     expect(report).toContain('- Fonte que não existe: https://exemplo.org/manual');
+  });
+
+  it('não aprova uma única rodada boa após interrupção', async () => {
+    const abort = new AbortController();
+    const fake = agents([{ database: 'PostgreSQL', queue: true }, { database: 'PostgreSQL', queue: false }]);
+    const result = await runArchitectureEval({ ...options, vezes: 2, signal: abort.signal }, fake,
+      (line) => { if (line.includes('1 em ')) abort.abort(); }, async () => 'abre');
+    expect(result.cases[0]?.runs).toHaveLength(1);
+    expect(result.passed).toBe(false);
+    expect(result.report).toContain('interrompida');
   });
 
   it('recusa a troca que quebra um requisito só vale se a resposta diz qual', async () => {

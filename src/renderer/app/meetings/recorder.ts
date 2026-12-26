@@ -77,6 +77,7 @@ export class Recorder {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private streams: MediaStream[] = [];
+  private opening = 0;
   private hasSystem = false;
   /** Envios ao main em ordem; parar espera o último. */
   private sending: Promise<void> = Promise.resolve();
@@ -93,11 +94,14 @@ export class Recorder {
    * exige gesto do usuário, por isso ele vem antes de qualquer outra espera.
    */
   async open(micId: string | null, mode: MeetingMode): Promise<void> {
+    const opening = ++this.opening;
     await this.release();
+    if (opening !== this.opening) return;
     this.state.set('preparando');
     this.error.set(null);
     try {
       const system = mode === 'presencial' ? null : await this.systemStream();
+      if (system && !this.keepStream(system, opening)) return;
       const mic = await navigator.mediaDevices.getUserMedia({
         audio: {
           ...(micId ? { deviceId: { exact: micId } } : {}),
@@ -107,17 +111,20 @@ export class Recorder {
           channelCount: 1,
         },
       });
-      this.streams = system ? [mic, system] : [mic];
+      if (!this.keepStream(mic, opening)) return;
       this.hasSystem = !!system;
 
       const context = new AudioContext({ sampleRate: SAMPLE_RATE });
+      this.context = context;
       await context.audioWorklet.addModule('/capture-worklet.js');
+      if (opening !== this.opening) return;
       const node = new AudioWorkletNode(context, 'lintel-captura', {
         numberOfInputs: 2,
         numberOfOutputs: 1,
         outputChannelCount: [1],
         processorOptions: { chunkSamples: CHUNK_SAMPLES, micGain: MIC_GAIN },
       });
+      this.node = node;
       context.createMediaStreamSource(mic).connect(node, 0, 0);
       if (system) context.createMediaStreamSource(system).connect(node, 0, 1);
       // Sem ligação ao destino o Chromium pode parar de chamar o processor. O worklet não escreve na saída.
@@ -127,11 +134,12 @@ export class Recorder {
       keepAlive.connect(context.destination);
       keepAlive.start();
       node.port.onmessage = ({ data }: MessageEvent<WorkletMessage>) => this.onWorklet(data);
-      this.context = context;
-      this.node = node;
       this.state.set('pronto');
     } catch (error) {
-      await this.close();
+      if (opening !== this.opening) return;
+      await this.release();
+      if (opening !== this.opening) return;
+      this.state.set('fechado');
       this.error.set(captureError(error));
     }
   }
@@ -186,8 +194,19 @@ export class Recorder {
 
   /** Fecha a preparação sem gravar. */
   async close(): Promise<void> {
+    const closing = ++this.opening;
     await this.release();
-    this.state.set('fechado');
+    if (closing === this.opening) this.state.set('fechado');
+  }
+
+  /** A permissão pode chegar depois de fechar a preparação ou trocar de microfone. */
+  private keepStream(stream: MediaStream, opening: number): boolean {
+    if (opening !== this.opening) {
+      for (const track of stream.getTracks()) track.stop();
+      return false;
+    }
+    this.streams.push(stream);
+    return true;
   }
 
   /** Solta microfone, loopback e o AudioContext. */

@@ -75,7 +75,7 @@ function block(b: Block): string {
 
 /** Rodapé de cada página, no formato do `footerTemplate` do Chromium. */
 export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLabel' | 'version' | 'hash'>): string {
-  const left = escapeHtml(`${input.projectName} · ${input.stageLabel} · v${input.version}`);
+  const left = escapeHtml(`${input.projectName} · ${input.stageLabel} · ${input.hash ? 'v' + input.version : 'Rascunho'}`);
   const hash = input.hash ? ` · commit ${escapeHtml(input.hash.slice(0, 12))}` : '';
   return `<div style="width:100%;padding:0 18mm;font:8px 'Segoe UI',Arial,sans-serif;color:#666;display:flex;justify-content:space-between">
 <span>${left}${hash}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
@@ -131,7 +131,7 @@ export function pdfHtml(input: PdfDocumentInput): string {
     <p class="projeto">${escapeHtml(input.projectName)}</p>
   </div>
   <dl>
-    <dt>Versão</dt><dd>v${input.version}</dd>
+    <dt>Versão</dt><dd>${input.hash ? 'v' + input.version : 'Rascunho'}</dd>
     <dt>Data</dt><dd>${formalDate(input.exportedAt)}</dd>
     <dt>Situação</dt><dd>${approval}</dd>
     <dt>Commit</dt><dd>${input.hash ? escapeHtml(input.hash) : 'sem commit'}</dd>

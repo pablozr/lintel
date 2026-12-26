@@ -270,7 +270,7 @@ interface NameRow {
           <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
         </div>
       } @else {
-        <p class="caption sem-audio">O áudio desta reunião foi apagado: não dá mais para ouvir as falas.</p>
+        <p class="caption sem-audio">{{ d.meeting.example ? 'Esta reunião de exemplo não tem áudio.' : 'O áudio desta reunião foi apagado: não dá mais para ouvir as falas.' }}</p>
       }
     }
   `,

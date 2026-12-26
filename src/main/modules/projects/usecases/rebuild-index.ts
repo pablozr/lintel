@@ -12,7 +12,6 @@ export async function rebuildIndex(deps: ProjectsDeps): Promise<number> {
     for (const dir of await deps.store.findProjects(root)) {
       const meta = await deps.store.read(dir);
       if (!meta) continue;
-      deps.index.upsert({ ...meta, dir });
       await refreshStageStatuses(deps, { ...meta, dir });
       found++;
     }

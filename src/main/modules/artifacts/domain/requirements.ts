@@ -159,11 +159,10 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
       else if (!asked.has(item.id)) add('Inferido, mas nenhuma pergunta em aberto cita este ID.');
     }
   }
-  const items = new Set(seen);
   for (const question of requirements.questions) {
     const add = (message: string) => problems.push({ id: question.id || null, message });
     if (!question.question) add('Pergunta em aberto sem texto.');
-    for (const id of question.about) if (!items.has(id)) add(`Pergunta cita ${id}, que não existe.`);
+    for (const id of question.about) if (!seen.has(id)) add(`Pergunta cita ${id}, que não existe.`);
     if (question.origin) {
       const problem = originProblem(question.origin, meetings);
       if (problem) add(problem);
@@ -172,7 +171,7 @@ export function checkRequirements(requirements: Requirements, meetings: MeetingS
   for (const removed of requirements.removed) {
     const add = (message: string) => problems.push({ id: removed.id || null, message });
     if (!removed.id) add('Item em removidos sem ID.');
-    else if (items.has(removed.id)) add('Está em removidos, mas ainda existe como item. ID de item retirado não é reaproveitado.');
+    else if (seen.has(removed.id)) add('Está em removidos, mas ainda existe como item. ID de item retirado não é reaproveitado.');
     if (!removed.reason) add('Retirado sem motivo.');
     const problem = removed.origin ? originProblem(removed.origin, meetings) : 'Retirado sem origem. Cite a fala que tirou o item.';
     if (problem) add(problem);
@@ -210,9 +209,7 @@ export function requirementsMarkdown(requirements: Requirements, meetings: Meeti
   out.push('', '## Perguntas em aberto', '');
   if (!requirements.questions.length) out.push('Nenhuma.');
   for (const question of requirements.questions) {
-    const about = question.about.length ? ` (sobre ${question.about.join(', ')})` : '';
-    const when = question.origin ? ` ${originRef(question.origin)}` : '';
-    out.push(`- **${question.id}.** ${question.question}${about}${when}`);
+    out.push(`- **${question.id}.** ${questionText(question)}`);
   }
   if (requirements.removed.length) out.push('', '## Itens retirados', '');
   for (const removed of requirements.removed)
@@ -231,6 +228,12 @@ function originLines(origin: Origin | null, inferred: boolean, meetings: Meeting
   const lines = [`**Origem:** ${originRef(origin)}`];
   if (segment) lines.push('', `> ${segment.speaker}: "${segment.text.trim()}"`);
   return lines;
+}
+
+export function questionText(question: OpenQuestion): string {
+  const about = question.about.length ? ` (sobre ${question.about.join(', ')})` : '';
+  const when = question.origin ? ` ${originRef(question.origin)}` : '';
+  return question.question + about + when;
 }
 
 /** `Marina, reunião 2026-12-10-1400` seguido do tempo em código, que a tela transforma em botão. */

@@ -1,7 +1,7 @@
 import { isMap, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import type { RequirementChange, RequirementSnapshot, SpeechQuote, StageApproval } from '../../../../shared/contracts';
 import { formalDate } from './pdf-document';
-import { originRef, quotedSegment, SECTIONS, type MeetingSegments, type Origin, type RequirementItem, type Requirements } from './requirements';
+import { originRef, questionText, quotedSegment, SECTIONS, type MeetingSegments, type Origin, type RequirementItem, type Requirements } from './requirements';
 
 /** A mudança entre a versão aprovada e a atual dos requisitos (ADR-0037). */
 export interface RequirementsChange {
@@ -36,7 +36,7 @@ export function compareRequirements(before: Requirements, after: Requirements, m
     items,
     others: [
       ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
-      ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, q.question]), after.questions.map((q) => [q.id, q.question])),
+      ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, questionText(q)]), after.questions.map((q) => [q.id, questionText(q)])),
     ],
   };
 }

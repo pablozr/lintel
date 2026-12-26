@@ -149,7 +149,20 @@ export function qualidade(
     const juntos = new Map<string, number>();
     let cobertas = 0;
     for (const w of palavras) {
-      const frase = frases.find((f) => w.at >= f[1] - FOLGA_PALAVRA_S && w.at <= f[2] + FOLGA_PALAVRA_S);
+      // A folga só desempata palavras nas pausas. Na fronteira vale a fala que começa ali.
+      let frase: Frase | undefined;
+      let menor = Infinity;
+      for (const f of frases) {
+        if (w.at >= f[1] && w.at < f[2]) {
+          frase = f;
+          break;
+        }
+        const distancia = Math.max(f[1] - w.at, w.at - f[2]);
+        if (distancia <= FOLGA_PALAVRA_S && distancia < menor) {
+          frase = f;
+          menor = distancia;
+        }
+      }
       if (!frase) continue;
       cobertas++;
       const chave = `${w.falante}|${frase[0]}`;

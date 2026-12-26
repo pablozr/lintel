@@ -81,9 +81,19 @@ it('compara por ID com a versão aprovada: o que mudou, saiu e entrou, com a fal
   expect(view.items[1]).toMatchObject({ reason: 'O aviso passa a ser no celular.', speech: { time: '00:30' } });
   expect(view.others).toEqual([
     'Glossário, muda Pedido: de "Compra confirmada." para "Compra paga."',
-    'Pergunta em aberto, entra PA-02: Qual celular?',
-    'Pergunta em aberto, sai PA-01: Qual e-mail?',
+    'Pergunta em aberto, entra PA-02: Qual celular? (sobre RF-04)',
+    'Pergunta em aberto, sai PA-01: Qual e-mail? (sobre RF-03)',
   ]);
+});
+
+it.each([
+  ['sobre: [RF-02]', 'sobre RF-02'],
+  ['sobre: [RF-03], origem: { reuniao: 2026-12-17-1000, t: "00:10", falante: Helena }', 'Helena'],
+])('mostra a mudança só nos dados da pergunta (%s)', async (fields, expected) => {
+  disk.set(SOURCE, APPROVED.replace('sobre: [RF-03]', fields));
+  expect((await load()).others).toEqual([expect.stringContaining('muda PA-01')]);
+  await exportRequirementsChange(deps, 'p');
+  expect(html).toContain(expected);
 });
 
 it('mudar a ordem não é mudança, e sem aprovação não há o que comparar', async () => {

@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import type { AudioChunk, DraftLine, Track } from '../../../../shared/contracts';
 import { FRAME_MS, frameLevels } from '../domain/echo';
-import { DRAFT_BEHIND_MS, DRAFT_MAX_MS, draftCut, draftText, LIVE_MODEL } from '../domain/live-draft';
+import { DRAFT_BEHIND_MS, DRAFT_MAX_MS, draftCut, LIVE_MODEL } from '../domain/live-draft';
 import { meetingFiles } from '../domain/meeting';
-import type { Span } from '../domain/transcript';
+import { joinWords, type Span } from '../domain/span';
 import type { ActiveRecording, LiveDraft, MeetingsDeps } from '../ports';
 
 /**
@@ -47,7 +47,7 @@ async function transcribePiece(deps: MeetingsDeps, recording: ActiveRecording, l
     for (const track of tracks) {
       const path = join(recording.dir, meetingFiles.track(track));
       const words = await deps.transcriber.transcribe(path, span, { model: LIVE_MODEL }, live.controller.signal);
-      const text = draftText(words);
+      const text = joinWords(words);
       if (text) lines.push({ track: separate ? track : null, at: words[0]!.startMs / 1000, text });
     }
     live.lines.push(...lines.sort((a, b) => a.at - b.at));

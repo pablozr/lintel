@@ -1,3 +1,5 @@
+import { approvePrevious } from './smoke-fixture';
+import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
@@ -52,40 +54,7 @@ const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvo
 
 type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva';
 
-/**
- * Com LINTEL_SMOKE=1, confere o isolamento do renderer e roda um passo de LINTEL_SMOKE_STEP:
- * - criar: cria um projeto pela tela, confere o git log e derruba o app com o job falso no meio;
- * - reabrir: a lista continua lá e o job retoma do checkpoint;
- * - reconstruir: com o .sqlite apagado, a lista volta a partir das pastas;
- * - agente: pelo chat, roda `eco`, uma pergunta na mesma sessão e `fora` no provedor de
- *   LINTEL_SMOKE_PROVIDER, de verdade (gasta a assinatura; não roda no CI);
- * - provedores: abre Configurações e lê o estado de cada provedor (rode com e sem os CLIs no PATH);
- * - gravar: grava uns segundos pela tela, com o microfone falso do Chromium, e confere WAVs, ficha,
- *   notas e o commit sem áudio;
- * - gravar-queda: começa outra gravação e sai no meio, como numa queda;
- * - gravar-reabrir: a gravação derrubada volta como interrompida, com o áudio até a queda;
- * - tour: passa pelas telas (início, configurações, etapas, paleta, sidebar automática e fixa), confere o
- *   layout documento | conversa (ordem, 400px, Ctrl+\, ícone, arrasto do divisor, 1280 e 1920)
- *   e, com LINTEL_SMOKE_SCREENSHOT, captura cada uma; confere o shader (vivo e parado com movimento reduzido), os materiais e a troca de tema.
- * - aprovar: aprova os requisitos pela tela, confere a tag, exporta o PDF e, com a ata mudada depois, a etapa desatualizada.
- * - arquitetura: escreve uma regra da constituição, desenha um diagrama de exemplo, abre um nó e exporta SVG, PNG e PDF.
- * - roadmap: escolhe o modo, vê fases e ADRs, vai de uma ADR ao áudio da reunião, segue um link entre documentos e baixa
- *   o pacote; com LINTEL_SMOKE_SAMPLE=<pasta de projeto>, faz o mesmo sobre as saídas de verdade de um eval.
- * - prazo: escolhe o prazo do áudio, vê o que venceu, apaga pela tela e abre a transcrição que ficou.
- * - dados: liga a ocultação de dados pessoais pela tela, reabre e desliga; com LINTEL_SMOKE_PROVIDER, pergunta os
- *   dados ao agente e confere que ele só recebeu marcadores (gasta assinatura).
- * - mudanca: com os requisitos aprovados, uma segunda reunião muda dois; tira um da mudança, exporta o PDF e aprova o resto.
- * - issues: aprova o roadmap, vê a lista, cria as issues num GitHub falso, muda uma tarefa e exporta de novo sem duplicar.
- * - primeiros-passos: do app vazio, conecta a IA (login falso), baixa os modelos (falsos) e abre a reunião de exemplo;
- *   com LINTEL_SMOKE_PROVIDER, gera a ata dela de verdade (gasta assinatura).
- * - corrigir: conserta uma fala e troca o falante pela tela, vê a ata aprovada ficar desatualizada e volta ao original.
- * - diarizacao-queda: com uma gravação rodando pela tela, separa os falantes de LINTEL_SMOKE_WAV com os modelos
- *   de LINTEL_SMOKE_MODELS, mata o processo da separação no meio e confere que ela recomeça e termina, que a
- *   gravação seguiu e que a tela respondeu (só local: precisa dos modelos e de uma reunião com várias vozes).
- * - deriva: grava LINTEL_SMOKE_SECONDS segundos pela tela, com o microfone e o áudio do sistema de verdade
- *   e a janela oculta depois de começar, para o `npm run bench:audio -- deriva` comparar os relógios das duas trilhas.
- * Imprime o resultado em JSON e fecha. Usado por `npm run smoke` e pelo CI.
- */
+/** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
   const step = (process.env['LINTEL_SMOKE_STEP'] ?? 'criar') as Step;
   // O teste clica por código: um clique de verdade na janela (quem está usando o PC) mudaria a tela no meio dele.
@@ -95,6 +64,7 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
   win.webContents.once('did-finish-load', async () => {
     // Com gesto do usuário: o `getDisplayMedia` da gravação exige.
     const js = <T>(code: string) => win.webContents.executeJavaScript(code, true) as Promise<T>;
+    let countJobId: string | undefined;
     const report: Record<string, unknown> = { step };
     const checks: Record<string, boolean> = {};
     try {
@@ -108,17 +78,15 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       checks['versao'] = isolation['version'] === app.getVersion();
 
       if (step === 'criar') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        const log = project ? await new GitRepo(project.dir).log() : [];
-        report['dir'] = project?.dir;
+        const project = await createProject(js, services);
+        const log = await new GitRepo(project.dir).log();
+        report['dir'] = project.dir;
         report['gitLog'] = log.map((c) => c.message);
         checks['gitLog'] = log.length === 1 && log[0]?.message === `projeto: cria "${SMOKE_PROJECT}"`;
 
-        const id = services.jobs.enqueue(COUNT_JOB, { total: 20, stepMs: 100 });
+        countJobId = services.jobs.enqueue(COUNT_JOB, { total: 20, stepMs: 100 });
         await until(() => countSteps.length >= 3);
-        report['jobCheckpoint'] = services.jobs.get(id)?.checkpoint;
-        checks['jobRodando'] = services.jobs.get(id)?.state === 'rodando';
+        checks['jobRodando'] = services.jobs.get(countJobId)?.state === 'rodando';
         // Sai sem pausar o job, como se o app tivesse caído.
       } else if (step === 'agente') {
         await agentThroughUi(win, js, services, report, checks);
@@ -149,67 +117,55 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'aprovar') {
         await approveThroughUi(js, services, report, checks);
       } else if (step === 'arquitetura') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
-        await architectureThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+        const project = await createProject(js, services);
+        await architectureThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'roadmap') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
-        await roadmapThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+        const project = await createProject(js, services);
+        await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'prazo') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
+        const project = await createProject(js, services);
         await retentionThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'dados') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
+        const project = await createProject(js, services);
         const provider = process.env['LINTEL_SMOKE_PROVIDER'];
         const ask = (text: string) =>
           js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill: 'eco', text, timeout: 240_000 })})`);
-        await redactionThroughUi(win, js, waitForInRenderer, project.dir, provider ? ask : null, report, checks);
+        await redactionThroughUi(win, js, waitForInRenderer, project.dir, services.workflow.agents, provider ? ask : null, report, checks);
       } else if (step === 'vocabulario') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
+        const project = await createProject(js, services);
         await vocabularyThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'cobertura') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
-        await coverageThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+        const project = await createProject(js, services);
+        await coverageThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'mudanca') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
-        await changeThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+        const project = await createProject(js, services);
+        await changeThroughUi(win, js, waitForInRenderer, project, services.artifacts.printer, report, checks);
       } else if (step === 'issues') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
-        await issuesThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
+        const project = await createProject(js, services);
+        await issuesThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (logins) {
         const provider = process.env['LINTEL_SMOKE_PROVIDER'];
         const ask = (text: string) =>
           js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill: 'ata', text, timeout: 600_000 })})`);
         await firstStepsThroughUi(win, js, waitForInRenderer, services, logins, provider ? ask : null, report, checks);
       } else if (step === 'corrigir') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
+        const project = await createProject(js, services);
         await correctionThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'copia') {
-        await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-        const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-        if (!project) throw new Error('projeto não criado');
+        const project = await createProject(js, services);
         await backupThroughUi(win, js, waitForInRenderer, services, project.dir, (dir) => (pickedFolder = dir), report, checks);
       } else if (step === 'provedores') {
-        const providers = await js<string[]>(`(${providersInSettings})()`);
+        const providers = await js<{ row: string; detail: string; connected: boolean; commands: string[] }[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;
-        checks['provedores'] = providers.length === 3;
+        const expected = [
+          ['Claude Code', 'winget install -e --id Anthropic.ClaudeCode', 'claude auth login'],
+          ['Codex', 'winget install -e --id OpenAI.Codex', 'codex login'],
+          ['OpenCode', 'winget install -e --id Anomaly.OpenCode', 'opencode auth login'],
+        ] as const;
+        checks['provedores'] = providers.length === expected.length && expected.every(([label, install, login]) => {
+          const status = providers.find((p) => p.row.startsWith(label + ' '));
+          return !!status?.detail && (status.connected ? !status.commands.length : status.commands[0] === install && status.commands[1] === login);
+        });
       } else {
         const names = await js<string[]>(`(${sidebarProjects})()`);
         report['sidebar'] = names;
@@ -221,7 +177,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         await services.jobs.idle();
         report['retomouNoPasso'] = countSteps[0];
         report['job'] = services.jobs.get(job?.id ?? '');
-        checks['jobRetomado'] = (countSteps[0] ?? 0) > 1 && services.jobs.get(job?.id ?? '')?.state === 'pronto';
+        const done = Number(process.env['LINTEL_SMOKE_CHECKPOINT']);
+        checks['jobRetomado'] = done >= 3 && done < 20 && countSteps.length === 20 - done &&
+          countSteps.every((step, i) => step === done + i + 1) && services.jobs.get(job?.id ?? '')?.state === 'pronto';
       }
     } catch (error) {
       report['erro'] = String(error);
@@ -235,10 +193,22 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         .then(() => win.webContents.capturePage())
         .then((image) => writeFileSync(join(shots, `${step}.png`), image.toPNG()))
         .catch((error: unknown) => console.error('smoke: sem captura de tela', error));
+    if (countJobId) {
+      // Congela o job como numa queda antes de ler o último passo persistido.
+      await services.jobs.discard();
+      report['jobCheckpoint'] = services.jobs.get(countJobId)?.checkpoint;
+    }
     const ok = Object.values(checks).every(Boolean);
     console.log(`LINTEL_SMOKE ${JSON.stringify({ ok, checks, ...report })}`);
     app.exit(ok ? 0 : 1);
   });
+}
+
+async function createProject(js: <T>(code: string) => Promise<T>, services: Services) {
+  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
+  if (!project) throw new Error('projeto não criado');
+  return project;
 }
 
 /** Três mensagens pelo chat da etapa Reunião, com o provedor escolhido no composer. */
@@ -251,9 +221,7 @@ async function agentThroughUi(
 ): Promise<void> {
   const provider = process.env['LINTEL_SMOKE_PROVIDER'] ?? 'claude';
   report['provider'] = provider;
-  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-  if (!project) throw new Error('projeto não criado');
+  const project = await createProject(js, services);
   const send = (skill: string, text: string) =>
     js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider, skill, text, timeout: 240_000 })})`);
 
@@ -284,16 +252,30 @@ async function agentThroughUi(
   checks['ecoMd'] = existsSync(join(project.dir, 'reunioes', 'eco.md'));
   checks['commit'] = log.length === 2 && eco.diffs > 0;
 
-  const question = await send('eco', 'Qual o nome do projeto que você leu? Responda só o nome, sem escrever arquivo.');
+  const session = () => {
+    const message = services.workflow.chat.messages(project.id, 'reunioes').filter((m) => m.role === 'voce').at(-1);
+    const run = message?.runId && services.workflow.chat.getRun(message.runId);
+    return run && services.workflow.chat.getSession(run.sessionId);
+  };
+  const first = session();
+  const remote = first && first.providerSessionId;
+  const agent = services.workflow.agents[provider as keyof typeof services.workflow.agents];
+  const original = agent.run;
+  let resumed = false;
+  agent.run = async function* (input) {
+    for await (const event of original.call(agent, input)) {
+      if (event.type === 'sessao') resumed = !!remote && input.resume === remote && event.session === remote;
+      yield event;
+    }
+  };
+  const question = await send('eco', 'Qual o nome do projeto que você leu? Responda só o nome, sem escrever arquivo.')
+    .finally(() => { agent.run = original; });
   report['pergunta'] = question;
   checks['avisoNaoVolta'] = !question.consentShown;
-  checks['mesmaSessao'] = question.lastAgent.includes(SMOKE_PROJECT);
-  const sessions = new Set(
-    services.workflow.chat
-      .messages(project.id, 'reunioes')
-      .flatMap((m) => (m.role === 'voce' && m.runId ? [services.workflow.chat.getRun(m.runId)?.sessionId] : [])),
-  );
-  checks['umaSessao'] = sessions.size === 1;
+  const second = session();
+  checks['respostaNova'] = !question.timedOut && !question.errors.length && question.lastAgent.includes(SMOKE_PROJECT);
+  checks['mesmaSessao'] = resumed && !!second && second.providerSessionId === remote;
+  checks['umaSessao'] = !!first && !!second && first.id === second.id;
 
   const outside = await send('fora', 'Rode a skill.');
   report['fora'] = outside;
@@ -308,15 +290,14 @@ async function approveThroughUi(
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-  if (!project) throw new Error('projeto não criado');
+  const project = await createProject(js, services);
   const git = new GitRepo(project.dir);
   const save = async (path: string, text: string) => {
     writeFileSync(join(project.dir, path), text);
     await git.commitAll(`${path.split('/')[0]}: muda`);
   };
   await save('ata/ata.md', '# Ata\n\nDecidimos o portal.');
+  await approvePrevious(js, project, 'requisitos');
   await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
 
   const result = await js<{ approved: string; rail: string }>(`(${approveInRenderer})()`);
@@ -357,7 +338,7 @@ async function approveThroughUi(
     reviewed.composer.startsWith('Revisão em Requisitos: 2 comentários.') &&
     reviewed.composer.includes('Sobre "RF-01":\n   Separe em dois requisitos.') &&
     reviewed.composer.includes('Sobre "O sistema deve emitir o boleto e o pix.":\n   Diga o prazo.') &&
-    reviewed.trayGone;
+    reviewed.consent && reviewed.trayGone;
   checks['diffEntreVersoes'] =
     diff.added.some((t) => t.includes('boleto e o pix')) && diff.removed.some((t) => t.includes('o boleto.')) && diff.closed;
 }
@@ -421,7 +402,7 @@ async function tourThroughUi(
   await new Promise((resolve) => setTimeout(resolve, 200));
   checks['materiaisOn'] = (await materials()) === 'on';
   await shot('configuracoes');
-  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
+  const project = await createProject(js, services);
   await shot('reuniao');
   await js(`document.querySelector('[data-testid="chat-provider"]').click()`);
   checks['menuProvedor'] = await js<boolean>(`document.querySelectorAll('[data-testid^="chat-provider-"] svg').length >= 3`);
@@ -435,8 +416,6 @@ async function tourThroughUi(
   checks['modelosNoMenu'] = Number(report['modelos']) >= 1;
   await shot('provedor');
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-  if (!project) throw new Error('projeto não criado');
   writeFileSync(join(project.dir, 'requisitos', 'requisitos.md'), SAMPLE_REQUIREMENTS);
   // Abrir a etapa relê o projeto no git: com o PC ocupado passa do tempo da captura, então espera a etapa.
   const openStage = (index: number) =>
@@ -667,7 +646,7 @@ async function recordThroughUi(
     report['meta'] = meta;
     checks['interrompida'] = items.some((i) => i.includes('interrompida')) && /interrupted: true/.test(meta);
     // A queda saiu com uns 3 s gravados; o reparo aproveita o que chegou ao disco.
-    checks['audioAteQueda'] = size(join(dir, 'mic.wav')) > 44 + 16000 * 2;
+    checks['audioAteQueda'] = repairedWav(readFileSync(join(dir, 'mic.wav')));
     const log = (await new GitRepo(project.dir).log()).map((c) => c.message);
     report['gitLog'] = log;
     // A reunião recuperada também entra na fila da transcrição, que pode commitar logo depois.
@@ -708,7 +687,8 @@ async function recordThroughUi(
   // 4 s a 16 kHz mono 16 bits são 128 kB; aceita uma folga para o início e o fim.
   checks['micWav'] = size(join(dir, 'mic.wav')) > 44 + 3 * 16000 * 2;
   checks['sistemaWav'] = size(join(dir, 'sistema.wav')) > 44;
-  checks['ficha'] = /durationSec: [3-9]/.test(readFileSync(join(dir, 'meta.yaml'), 'utf8'));
+  const duration = Number(/^durationSec: ([\d.]+)\s*$/m.exec(readFileSync(join(dir, 'meta.yaml'), 'utf8'))?.[1]);
+  checks['ficha'] = duration >= 6 && duration <= 12;
   checks['captura'] = existsSync(join(dir, 'captura.json'));
   checks['notas'] = readFileSync(join(dir, 'notas.md'), 'utf8').includes('nota do smoke');
   checks['lista'] = result.items === 1;
@@ -735,7 +715,7 @@ async function recordThroughUi(
   report['gitLog'] = log;
   checks['commit'] = log[1]?.startsWith('reunioes: grava') ?? false;
   checks['commitTranscreve'] = log[0]?.startsWith('reunioes: transcreve') ?? false;
-  checks['audioFora'] = !(await repo.changes()).some((c) => c.path.endsWith('.wav'));
+  checks['audioFora'] = audioOutsideGit(project.dir) && !(await repo.changes()).some((c) => /\.wav$/i.test(c.path));
 
   // A chamada passou pela separação de falantes: o painel pede o nome, e ele vai para a transcrição.
   const naming = await js<NamingResult>(`(${nameSpeaker})()`);
@@ -774,9 +754,7 @@ async function diarizeCrashDuringRecording(
 ): Promise<void> {
   const wav = process.env['LINTEL_SMOKE_WAV'];
   if (!wav || !process.env['LINTEL_SMOKE_MODELS']) throw new Error('faltam LINTEL_SMOKE_WAV e LINTEL_SMOKE_MODELS');
-  await js(`(${createThroughUi})(${JSON.stringify(SMOKE_PROJECT)})`);
-  const project = services.projects.index.list().find((p) => p.name === SMOKE_PROJECT);
-  if (!project) throw new Error('projeto não encontrado');
+  const project = await createProject(js, services);
   await js(`(${recordInRenderer})(${JSON.stringify({ seconds: 3, stop: false })})`);
   const folder = join(project.dir, 'reunioes');
   const meeting = readdirSync(folder, { withFileTypes: true }).find((d) => d.isDirectory())?.name;
@@ -901,16 +879,19 @@ const diffInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   document.querySelectorAll('.trilho .passo')[3].click();
-  await sleep(200);
+  await waitFor('.trilho .passo[aria-label="Arquitetura"][aria-current]');
   document.querySelectorAll('.trilho .passo')[2].click();
+  await waitFor('.trilho .passo[aria-label="Requisitos"][aria-current]');
   // Espera a lista com a versão nova e o painel livre (o botão fica desabilitado enquanto ele carrega).
   const started = Date.now();
   let button = null;
-  while (Date.now() - started < 10000) {
+  while (Date.now() - started < 60000) {
     button = document.querySelector('[data-testid="version-diff"]');
     if (button && !button.disabled && document.querySelectorAll('[data-testid="stage-version"]').length >= 3) break;
+    button = null;
     await sleep(50);
   }
+  if (!button) throw new Error('A nova versão de requisitos não apareceu.');
   document.querySelector('details.versoes').open = true;
   button.click();
   await waitFor('[data-testid="diff-added"]');
@@ -995,7 +976,7 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const byId = (id) => document.querySelector('[data-testid="' + id + '"]');
-  const answers = () => document.querySelectorAll('[data-testid="chat-agent"], [data-testid="chat-error"]').length;
+  const answers = () => [...document.querySelectorAll('[data-testid="chat-agent"], [data-testid="chat-error"]')];
   await waitFor('[data-testid="chat-send"]');
   for (const [id, value] of [['chat-provider', provider], ['chat-skill', skill]]) {
     byId(id).click();
@@ -1008,7 +989,7 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
   byId('chat-input').value = text;
   byId('chat-input').dispatchEvent(new Event('input', { bubbles: true }));
   await sleep(50);
-  const before = answers();
+  const before = answers().length;
   byId('chat-send').click();
   let consentShown = false;
   let sawStream = false;
@@ -1023,20 +1004,21 @@ const sendThroughUi = `async ({ provider, skill, text, timeout }) => {
     }
     if (document.querySelector('[data-testid="chat-stream"] .texto, [data-testid="chat-stream"] .linha li')) sawStream = true;
     if (document.querySelector('[data-testid="chat-stream"] [data-testid="turn-thinking"] .corpo p')?.textContent.trim().length > 1) sawThinking = true;
-    if (!byId('chat-stream') && answers() > before && byId('chat-send')) {
+    if (!byId('chat-stream') && answers().length > before && byId('chat-send')) {
       timedOut = false;
       break;
     }
     await sleep(100);
   }
-  const agents = [...document.querySelectorAll('[data-testid="chat-agent"]')];
+  const current = answers().slice(before);
+  const agents = current.filter((el) => el.dataset.testid === 'chat-agent');
   return {
     consentShown,
     sawStream,
     sawThinking,
     timedOut,
     lastAgent: agents.at(-1)?.textContent.trim() ?? '',
-    errors: [...document.querySelectorAll('[data-testid="chat-error"]')].map((e) => e.textContent.trim()),
+    errors: current.filter((el) => el.dataset.testid === 'chat-error').map((e) => e.textContent.trim()),
     diffs: document.querySelectorAll('[data-testid="chat-diff"]').length,
   };
 }`;
@@ -1045,7 +1027,12 @@ const providersInSettings = `async () => {
   const waitFor = ${waitForInRenderer};
   (await waitFor('[data-testid="open-settings"]')).click();
   await waitFor('[data-testid="provider-status"]', 60000);
-  return [...document.querySelectorAll('[data-testid="provider-status"]')].map((el) => el.innerText.replace(/\\s+/g, ' ').trim());
+  return [...document.querySelectorAll('[data-testid="provider-status"]')].map((el) => ({
+    row: el.innerText.replace(/\\s+/g, ' ').trim(),
+    detail: el.querySelector('[data-testid="provider-detail"]')?.textContent.trim(),
+    connected: !!el.querySelector('.estado.ok'),
+    commands: [...el.querySelectorAll('.comando')].map((command) => command.textContent.trim()),
+  }));
 }`;
 
 interface RecordResult {

@@ -29,6 +29,8 @@ describe('cena', () => {
     const em = Math.round(4 * TAXA);
     expect(Math.abs(cena.sistema![em]!)).toBeGreaterThan(0.01);
     expect(Math.abs(cena.mic[em]!)).toBeLessThan(0.01);
+    expect(Math.abs(cena.mic[2 * TAXA]!)).toBeGreaterThan(0.01);
+    expect(cena.sistema![2 * TAXA]).toBe(0);
     expect(cena.mic).toEqual(montar().mic);
   });
 
@@ -41,6 +43,11 @@ describe('cena', () => {
   });
 
   it('presencial tem uma trilha só', () => {
-    expect(montarPresencial(postas, 1).sistema).toBeUndefined();
+    const cena = montarPresencial(postas, 1);
+    expect(cena.sistema).toBeUndefined();
+    for (const segundo of [2, 4]) {
+      const trecho = cena.mic.subarray(segundo * TAXA, (segundo + 1) * TAXA);
+      expect(trecho.reduce((s, v) => s + v * v, 0) / TAXA).toBeGreaterThan(0.0001);
+    }
   });
 });

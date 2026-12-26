@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildTranscript,
-  parseTranscriptJson,
   parseVadOutput,
   parseWhisperJson,
   planWindows,
@@ -10,6 +9,7 @@ import {
   snapWords,
   speakerFor,
   transcriptJson,
+  transcriptLine,
   transcriptMarkdown,
   transcriptStatus,
   type Word,
@@ -152,7 +152,7 @@ describe('palavras e falas', () => {
     );
     expect(transcriptMarkdown('x', { model: 'small', segments: [] })).toContain('Nenhuma fala detectada');
     // A tela lê de volta só o que precisa para tocar cada fala.
-    expect(parseTranscriptJson(transcriptJson(transcript))[1]).toEqual({
+    expect(readTranscriptJson(transcriptJson(transcript))?.segments.map(transcriptLine)[1]).toEqual({
       speaker: 'outros',
       start: 2,
       end: 3,
@@ -162,8 +162,8 @@ describe('palavras e falas', () => {
         { start: 2.6, end: 3, text: ' pessoal.' },
       ],
     });
-    expect(parseTranscriptJson('{')).toEqual([]);
-    expect(parseTranscriptJson('{"segmentos":[{"inicioMs":0,"fimMs":1,"falante":"x","texto":"a"}]}')).toEqual([]);
+    expect(readTranscriptJson('{')).toBeNull();
+    expect(readTranscriptJson('{"segmentos":[{"inicioMs":0,"fimMs":1,"falante":"x","texto":"a"}]}')?.segments).toEqual([]);
   });
 });
 

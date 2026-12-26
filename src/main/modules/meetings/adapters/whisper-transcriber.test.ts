@@ -9,6 +9,8 @@ import { appendAudioChunk } from '../usecases/append-audio-chunk';
 import { startRecording } from '../usecases/start-recording';
 import { stopRecording } from '../usecases/stop-recording';
 import { transcribeMeeting } from '../usecases/transcribe-meeting';
+import { FakeDiarizer } from './fake-diarizer';
+import { MemoryVoiceStore } from './memory-voice-store';
 import { FsMeetingFiles } from './fs-meeting-files';
 import { WhisperTranscriber } from './whisper-transcriber';
 
@@ -60,7 +62,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
     }
   }, 60_000);
 
-  it('a passada final de uma reunião com fala de verdade gera a transcrição', async () => {
+  it('retoma uma passada iniciada no Whisper small e transcreve fala de verdade', async () => {
     const root = mkdtempSync(join(tmpdir(), 'lintel-passada-'));
     try {
       const dir = join(root, 'reunioes', '2026-12-17-1430');
@@ -81,6 +83,10 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
         git: { commit: async () => undefined },
         transcriber: new WhisperTranscriber(bin, models!),
         notify: () => undefined,
+        denoise: () => false,
+        diarizer: new FakeDiarizer(),
+        voices: new MemoryVoiceStore(),
+        vocabulary: async () => [],
         benchmark: { get: () => ({ model: 'small', live: false, rtf: {}, measuredAt: '' }) },
         machine: async () => ({ cpus: 8, cores: 8, memoryGb: 16, onBattery: false, gpus: [] }),
       } as unknown as MeetingsDeps;
@@ -88,7 +94,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
       await transcribeMeeting(
         deps,
         { projectDir: root, meetingId: '2026-12-17-1430' },
-        { checkpoint: null, save: (_cp, progress) => void saves.push(progress), signal: new AbortController().signal },
+        { checkpoint: { stage: 'modelo', model: 'small', windows: null, words: [] }, save: (_cp, progress) => void saves.push(progress), signal: new AbortController().signal },
       );
       const markdown = readFileSync(join(dir, 'transcricao.md'), 'utf8');
       console.log(markdown);

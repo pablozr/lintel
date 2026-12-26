@@ -16,7 +16,7 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       if (deps.recordings.has(folder)) continue;
       const dir = join(meetingsDir, folder);
       const meta = await deps.files.readMeta(dir);
-      if (!meta || meta.endedAt) continue;
+      if (!meta || meta.id !== folder || meta.endedAt) continue;
       let micBytes = 0;
       for (const track of tracksFor(meta.mode)) {
         const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));

@@ -1,5 +1,5 @@
-import { STAGES, workflowChannels, type SendMessageInput, type StageId, type WorkflowSettings } from '../../../shared/contracts';
-import { expectString, type IpcRegistry } from '../../platform/ipc';
+import { workflowChannels, type SendMessageInput, type WorkflowSettings } from '../../../shared/contracts';
+import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
 import type { WorkflowDeps } from './ports';
 import { acceptConsent } from './usecases/accept-consent';
 import { cancelRun } from './usecases/cancel-run';
@@ -24,12 +24,6 @@ export function registerWorkflowIpc(ipc: IpcRegistry, deps: WorkflowDeps): void 
   ipc.handle(workflowChannels.getSettings, () => deps.prefs.get());
   ipc.handle(workflowChannels.models, (_e, provider) => listModels(deps, toProvider(provider)));
   ipc.handle(workflowChannels.setSettings, (_e, settings) => saveWorkflowSettings(deps, toSettings(settings)));
-}
-
-function toStage(value: unknown): StageId {
-  const stage = STAGES.find((s) => s.id === value);
-  if (!stage) throw new TypeError(`Etapa desconhecida: ${String(value)}`);
-  return stage.id;
 }
 
 function toProvider(value: unknown) {

@@ -1,3 +1,4 @@
+import { smokeUi } from './smoke-ui';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserWindow } from 'electron';
@@ -22,13 +23,7 @@ export async function correctionThroughUi(
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
+  const { shot, click } = smokeUi(win, js, waitForInRenderer);
   const set = (selector: string, value: string, event: string) =>
     js(`(${waitForInRenderer})('${selector}').then((el) => { el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('${event}')); })`);
   const until = (condition: string) =>

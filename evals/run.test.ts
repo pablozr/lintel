@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderId } from '../src/shared/contracts';
 import { FakeAgent, type FakeStep } from '../src/main/modules/workflow/adapters/fake-agent';
 import type { AgentRunInput } from '../src/main/modules/workflow/ports';
-import { runEval, SEALED_MARK, type EvalOptions } from './run';
+import { main, runEval, SEALED_MARK, type EvalOptions } from './run';
 
 const MEETING = '2026-01-05-1000';
 const TRANSCRIPT = {
@@ -27,7 +27,7 @@ requisitos:
   obrigatorios:
     - { id: R1, fato: "Nota com CNPJ inválido é rejeitada", fonte: "00:05" }
   perguntas_em_aberto:
-    - "Quem avisa o fornecedor?"
+    - "Quem avisa o fornecedor agora?"
   proibidos:
     - "Integração com SAP"
 `;
@@ -41,14 +41,14 @@ regras:
     origem: { reuniao: ${MEETING}, t: "00:05" }
 perguntas:
   - id: PA-01
-    pergunta: Quem avisa o fornecedor?
+    pergunta: Quem avisa o fornecedor agora?
 `;
 
 let dir: string;
 let options: EvalOptions;
 let authored: string[];
 
-/** O avaliado escreve pela skill; o juiz dá "presente" a tudo que acha no documento e cita a primeira palavra-chave. */
+/** O avaliado escreve pela skill; o juiz dá "presente" a tudo que acha no documento e cita o trecho correspondente. */
 function agents(): Record<ProviderId, FakeAgent> {
   const author = (input: AgentRunInput): FakeStep[] => {
     authored.push(input.skill.name);
@@ -58,7 +58,7 @@ function agents(): Record<ProviderId, FakeAgent> {
   };
   const judge = (input: AgentRunInput): FakeStep[] => {
     const doc = readFileSync(join(input.cwd, 'documento.md'), 'utf8');
-    const quotes: Record<string, string> = { A1: 'Validar as notas numa fila', R1: 'Nota com CNPJ inválido é rejeitada', Q1: 'Quem avisa o fornecedor?' };
+    const quotes: Record<string, string> = { A1: 'Validar as notas numa fila', R1: 'Nota com CNPJ inválido é rejeitada', Q1: 'Quem avisa o fornecedor agora?' };
     const items = JSON.parse(readFileSync(join(input.cwd, 'itens.json'), 'utf8')) as { id: string }[];
     const verdicts = items.map(({ id }) => {
       const quote = quotes[id];
@@ -150,10 +150,66 @@ describe('runEval', () => {
     expect(existsSync(join(dir, 'reports', '2026-12-18-ata-reserva'))).toBe(false);
   });
 
+  it('oculta o documento e o gabarito com os mesmos marcadores antes do juiz e no disco', { timeout: 90_000 }, async () => {
+    const contact = 'Marina marina@example.org 123.456.789-00 (11) 98765-4321';
+    writeFileSync(join(options.dataset, 'online-2p', 'checklist.yaml'), CHECKLIST.replace('Decidiram', contact));
+    const fakes = agents();
+    fakes.claude = new FakeAgent('claude', () => [
+      { type: 'escrever', path: `ata/${MEETING}.md`, content: ATA + contact }, { type: 'fim' },
+    ]);
+    let doc = '', items = '';
+    fakes.codex = new FakeAgent('codex', ({ cwd }) => {
+      doc = readFileSync(join(cwd, 'documento.md'), 'utf8');
+      items = readFileSync(join(cwd, 'itens.json'), 'utf8');
+      return [{ type: 'texto', text: JSON.stringify([
+        { id: 'A1', veredito: 'presente', trecho: 'Validar as notas numa fila' },
+        { id: 'X1', veredito: 'ausente' },
+      ]) }, { type: 'fim' }];
+    });
+    const result = await runEval({ ...options, vezes: 1, hiddenNames: ['Marina'] }, fakes, () => undefined);
+    expect(result.cases[0]?.runs[0]?.erro).toBeNull();
+    const file = readFileSync(join(options.reports, '2026-12-18-ata-oculto', 'claude-online-2p-1.md'), 'utf8');
+    for (const text of [doc, items, file, readFileSync(result.path, 'utf8')]) {
+      expect(text).toContain('PESSOA_OCULTA_1 EMAIL_OCULTO_1 CPF_OCULTO_1 TELEFONE_OCULTO_1');
+      expect(text).not.toMatch(/Marina|example|123\.456|98765/);
+    }
+  });
+
+  it('oculta também os erros do juiz', { timeout: 90_000 }, async () => {
+    const fakes = agents();
+    fakes.codex = new FakeAgent('codex', () => [{ type: 'erro', message: 'Marina marina@example.org' }]);
+    const result = await runEval({ ...options, vezes: 1, hiddenNames: ['Marina'] }, fakes, () => undefined);
+    expect(result.report).toContain('PESSOA_OCULTA_1 EMAIL_OCULTO_1');
+    expect(result.report).not.toMatch(/Marina|example/);
+    expect(result.passed).toBe(false);
+  });
+
+  it('não aprova uma rodada cancelada', async () => {
+    const result = await runEval({ ...options, signal: AbortSignal.abort() }, agents(), () => undefined);
+    expect(result.passed).toBe(false);
+    expect(result.report).toContain('0 de 2');
+    expect(result.report).toContain('**não**');
+  });
+
   it('documento que não sai vira erro da execução, sem parar o eval', async () => {
     const silent = { ...agents(), claude: new FakeAgent('claude', () => [{ type: 'fim' }]) };
     const { cases } = await runEval({ ...options, vezes: 1 }, silent, () => undefined);
     expect(cases[0]?.runs[0]?.erro).toBe(`O agente não escreveu ata/${MEETING}.md.`);
     expect(cases[0]?.summary.passa).toBe(false);
   });
+});
+
+describe('CLI', () => {
+  it.each(['--vezes Infinity', '--vezes 1.5', '--vezes 0', '--vezes 9007199254740992', '--ocultar', '--ocultar --reserva',
+    '--ocultar a,,b', '--vezes 1 --vezes 2', '--desconhecida x', '--casos inexistente', '--juiz xyz', '--arquitetura pasta'])(
+    'recusa %s antes do login', async (flags) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(await main(['--etapa', 'ata', '--dataset', options.dataset, ...flags.split(' ')], dir)).toBe(1);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('Uso:'));
+      } finally {
+        error.mockRestore();
+      }
+    },
+  );
 });

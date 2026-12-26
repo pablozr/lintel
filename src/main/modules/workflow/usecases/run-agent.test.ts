@@ -57,6 +57,7 @@ beforeEach(async () => {
     chat: new SqliteChatStore(db),
     workspace: new GitWorkspace(),
     projectDir: () => dir,
+    approved: async () => true,
     skills: new SkillFiles(join(__dirname, '..', 'skills')),
     prefs: {
       get: () => settings,
@@ -245,6 +246,15 @@ describe('runAgent', () => {
     expect(messages().some((m) => m.role === 'sistema' && m.text.includes('Claude Code para Codex'))).toBe(true);
   });
 
+  it('desfaz uma escrita parcial se o stream fecha sem fim', async () => {
+    scripts.claude = () => [write('ata/parcial.md'), { type: 'texto', text: 'Comecei' }];
+    const { record } = await send('faça');
+    expect(record.state).toBe('erro');
+    expect(record.error).toContain('interrompeu');
+    expect(existsSync(join(dir, 'ata', 'parcial.md'))).toBe(false);
+    expect(await log()).toEqual(['projeto: cria']);
+  });
+
   it('erro do provedor desfaz as mudanças', async () => {
     scripts.claude = () => [write('ata/eco.md'), { type: 'erro', message: 'sem créditos' }];
     const { record } = await send('faça');
@@ -314,6 +324,9 @@ describe('volta de revisão dos requisitos', () => {
     const before = queued.length;
     await runQueued(null, ['RN-02: Sem origem.']);
 
+    expect(agents.claude.runs.map((r) => [r.skill.name, r.loadSkill])).toEqual([
+      ['requisitos', true], ['revisor', true], ['requisitos', true], ['revisor', true], ['requisitos', true],
+    ]);
     expect(queued.length).toBe(before);
     expect(notices()).toEqual([
       'Revisão automática, volta 1 de 2.',
@@ -366,6 +379,16 @@ describe('correção automática da arquitetura', () => {
     await runAgent(deps, queued.at(-1)!, context().ctx);
   }
   const ask = () => sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'Proponha', provider: 'claude', skill: 'arquiteto' });
+
+  it.each([false, true])('barra requisitos sem aprovação atual, ocultação %s', async (hide) => {
+    hiddenNames = hide ? ['Ana'] : null;
+    deps.approved = async (path, stage) => path !== dir || stage !== 'requisitos';
+    ask();
+    await runQueued([]);
+    expect(deps.chat.getRun(queued.at(-1)!)?.error).toContain('Aprove a versão atual de Requisitos');
+    expect(agents.claude.runs).toHaveLength(0);
+    expect(await log()).toEqual(['projeto: cria']);
+  });
 
   it('devolve os erros ao arquiteto no máximo 2 vezes', async () => {
     ask();

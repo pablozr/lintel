@@ -22,6 +22,7 @@ export class FakeAgent implements AgentPort {
   ) {}
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    if (input.signal.aborted) return;
     this.runs.push(input);
     yield { type: 'sessao', session: input.resume ?? `${this.provider}-${++this.sessions}` };
     for (const step of this.script(input)) {

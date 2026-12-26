@@ -1,5 +1,4 @@
 import { FRAME_MS, SILENCE_DB } from './echo';
-import type { Word } from './transcript';
 
 /** O modelo do rascunho ao vivo (ADR-0009): o mais leve, o único que o benchmark mede para isso. */
 export const LIVE_MODEL = 'small';
@@ -23,13 +22,4 @@ export function draftCut(levels: ArrayLike<number>): number | null {
   for (let f = min + 1; f < end; f++) if (levels[f]! < levels[quietest]!) quietest = f;
   if (levels[quietest]! > SILENCE_DB && levels.length < max) return null;
   return quietest * FRAME_MS;
-}
-
-/** O texto de um pedaço, das palavras do Whisper. Vazio quando ele não ouviu fala. */
-export function draftText(words: readonly Word[]): string {
-  return words
-    .map((w) => w.text)
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim();
 }

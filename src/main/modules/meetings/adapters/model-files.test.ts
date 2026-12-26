@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -28,6 +28,27 @@ it('dois pedidos do mesmo modelo ao mesmo tempo baixam uma vez só', async () =>
   expect(fetched).toHaveBeenCalledTimes(1);
   expect(readdirSync(dir)).toEqual(['modelo.bin']);
   expect(await missingBytes(dir, [MODEL])).toBe(0);
+});
+
+it('retoma um .part completo sem pedir os bytes além do fim', async () => {
+  const fetched = vi.fn();
+  vi.stubGlobal('fetch', fetched);
+  writeFileSync(join(dir, 'modelo.bin.part'), body);
+  const progress: number[] = [];
+  await ensureModels(dir, [MODEL], (n) => progress.push(n), never);
+  expect(fetched).not.toHaveBeenCalled();
+  expect(progress).toEqual([1]);
+  expect(readdirSync(dir)).toEqual(['modelo.bin']);
+  expect(readFileSync(join(dir, 'modelo.bin'))).toEqual(Buffer.from(body));
+});
+
+it('baixa desde o começo se um .part completo tiver hash errado', async () => {
+  const fetched = vi.fn(async () => new Response(body));
+  vi.stubGlobal('fetch', fetched);
+  writeFileSync(join(dir, 'modelo.bin.part'), Buffer.alloc(MODEL.bytes));
+  await ensureModels(dir, [MODEL], () => undefined, never);
+  expect(fetched).toHaveBeenCalledWith(MODEL.url, { signal: never, headers: {} });
+  expect(readFileSync(join(dir, 'modelo.bin'))).toEqual(Buffer.from(body));
 });
 
 it('sem internet, diz o que fazer em português e não trava o próximo pedido', async () => {

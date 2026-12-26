@@ -1,3 +1,5 @@
+import { commitExample, line, meeting, SECONDS, silence } from './smoke-fixture';
+import { smokeUi } from './smoke-ui';
 import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, nativeTheme, type BrowserWindow } from 'electron';
@@ -7,7 +9,6 @@ import { ARCHITECTURE_FILES } from './smoke-architecture';
 
 const MEETING = '2026-12-10-1400';
 /** Mais de 1 MiB de áudio (32 s): o player precisa chegar além do primeiro pedaço lido. */
-const SECONDS = 90;
 
 /** O exemplo da arquitetura, agora com as falas de onde os requisitos saíram. */
 export const FILES: Record<string, string> = {
@@ -23,26 +24,12 @@ funcionais:
     criterios: [Um pedido pendente fica aprovado depois do gesto do gerente.]
     origem: { reuniao: ${MEETING}, t: "01:12", falante: Helena }
 `,
-  [`reunioes/${MEETING}/meta.yaml`]: `id: ${MEETING}
-mode: online
-headphones: true
-micLabel: Microfone
-startedAt: 2026-12-10T14:00:00
-endedAt: 2026-12-10T14:01:30
-durationSec: ${SECONDS}
-interrupted: false
-`,
-  [`reunioes/${MEETING}/transcricao.json`]: JSON.stringify({
-    versao: 2,
-    modelo: 'smoke',
-    falantes: { 'sistema:0': 'Helena' },
-    segmentos: [
-      // A fala citada em 01:05 começa em 65,4 s, logo depois desta.
-      { inicioMs: 60_000, fimMs: 65_200, falante: 'sistema:0', trilha: 'sistema', texto: 'Hoje ninguém avisa o cliente de nada.', palavras: [] },
-      { inicioMs: 65_400, fimMs: 69_000, falante: 'sistema:0', trilha: 'sistema', texto: 'Quando o cliente confirma, ele tem que receber um e-mail.', palavras: [] },
-      { inicioMs: 72_000, fimMs: 76_000, falante: 'sistema:0', trilha: 'sistema', texto: 'E o gerente aprova o que ficou pendente.', palavras: [] },
-    ],
-  }),
+  ...meeting(MEETING, [
+    // A fala citada em 01:05 começa em 65,4 s, logo depois desta.
+    line(60_000, 'Hoje ninguém avisa o cliente de nada.', 65_200),
+    line(65_400, 'Quando o cliente confirma, ele tem que receber um e-mail.', 69_000),
+    line(72_000, 'E o gerente aprova o que ficou pendente.', 76_000),
+  ]),
 };
 
 /** O que as skills `adr` e `roadmap` escreveriam: duas ADRs e duas fases, com tarefas em paralelo. */
@@ -122,10 +109,11 @@ export async function roadmapThroughUi(
   win: BrowserWindow,
   js: <T>(code: string) => Promise<T>,
   waitForInRenderer: string,
-  dir: string,
+  project: { id: string; dir: string },
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
+  const { dir } = project;
   const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
   const shot = async (name: string) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -146,15 +134,8 @@ export async function roadmapThroughUi(
       writeFileSync(join(dir, path), text);
     }
   };
-  /** Sai da etapa e volta, para reler os arquivos. */
-  const openRoadmap = (selector: string) =>
-    js(`(async () => {
-      const waitFor = ${waitForInRenderer};
-      document.querySelectorAll('.trilho .passo')[2].click();
-      await waitFor('.trilho .passo:nth-of-type(3)[aria-current]', 10000);
-      document.querySelectorAll('.trilho .passo')[4].click();
-      await waitFor(${JSON.stringify(selector)}, 20000);
-    })()`);
+  const { reopen } = smokeUi(win, js, waitForInRenderer);
+  const openRoadmap = (selector: string) => reopen('roadmap', selector);
   win.setContentSize(1440, 900);
   const sample = process.env['LINTEL_SMOKE_SAMPLE'];
 
@@ -170,7 +151,7 @@ export async function roadmapThroughUi(
     // O áudio é silêncio: o que se confere é o tempo em que ele abre.
     for (const track of ['mic', 'sistema']) writeFileSync(join(dir, 'reunioes', MEETING, `${track}.wav`), silence(SECONDS));
   }
-  await git.commitAll('arquitetura: exemplo');
+  await commitExample(js, project, 'roadmap', 'arquitetura: exemplo');
   await openRoadmap('[data-testid="roadmap-start"]');
   report['modo'] = await js(`(async () => {
     const inicio = document.querySelector('[data-testid="roadmap-start"]');
@@ -216,22 +197,27 @@ export async function roadmapThroughUi(
     const waitFor = ${waitForInRenderer};
     const time = document.querySelector('[data-testid="adr"][open] [data-testid="adr-time"]');
     const pedido = time.textContent.trim();
+    const quote = time.closest('p').textContent.split('“')[1]?.split('”')[0]?.trim();
     time.click();
     await waitFor('[data-testid="transcript-line"]', 20000);
+    await waitFor('[data-testid="transcript-play"][aria-label="Pausar"]', 20000);
+    const position = () => Number(document.querySelector('[data-testid="transcript-wave"]')?.getAttribute('aria-valuenow') ?? -1);
+    const inicio = position();
     await new Promise((r) => setTimeout(r, 1200));
     return {
-      pedido,
+      pedido, quote, inicio,
       citada: document.querySelector('[data-testid="transcript-line"].citada')?.textContent.trim() ?? '',
-      segundos: Number(document.querySelector('[data-testid="transcript-wave"]')?.getAttribute('aria-valuenow') ?? -1),
+      segundos: position(),
     };
   })()`);
   report['cliquesAteAFala'] = 2;
   report['fala'] = heard;
-  const [minutes, seconds] = String(heard['pedido']).split(':').slice(-2).map(Number);
-  const asked = (minutes ?? 0) * 60 + (seconds ?? 0);
-  checks['falaCitada'] = heard['citada'] !== '';
-  // O áudio pode já estar tocando: alguns segundos adiante ainda é a mesma fala.
-  checks['audioNoTempo'] = Number(heard['segundos']) >= asked - 1 && Number(heard['segundos']) <= asked + 5;
+  const asked = String(heard['pedido']).split(':').reduce((total, part) => total * 60 + Number(part), 0);
+  const expected = sample ? String(heard['quote'] ?? '') : 'Quando o cliente confirma, ele tem que receber um e-mail.';
+  checks['falaCitada'] = !!expected && String(heard['citada']).includes(expected);
+  const start = Number(heard['inicio']);
+  const end = Number(heard['segundos']);
+  checks['audioNoTempo'] = start >= asked - 1 && end <= asked + 5 && end > start + 0.2;
   await shot('fala');
 
   // Do índice das ADRs a uma delas, pelo link do documento.
@@ -283,23 +269,4 @@ function zipNames(bytes: Buffer): string[] {
     at += 46 + length + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
   }
   return names;
-}
-
-/** Um WAV mudo, mono, 16 kHz e 16 bits. */
-export function silence(seconds: number): Buffer {
-  const rate = 16_000;
-  const wav = Buffer.alloc(44 + seconds * rate * 2);
-  wav.write('RIFF', 0);
-  wav.writeUInt32LE(wav.length - 8, 4);
-  wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(rate, 24);
-  wav.writeUInt32LE(rate * 2, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write('data', 36);
-  wav.writeUInt32LE(wav.length - 44, 40);
-  return wav;
 }

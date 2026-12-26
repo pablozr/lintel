@@ -101,6 +101,11 @@ export class GitRepo {
     await this.git.raw(['restore', `--source=${hash}`, '--staged', '--worktree', '--', path]);
   }
 
+  async hasChanges(paths: readonly string[]): Promise<boolean> {
+    const specs = paths.map((path) => `:(icase,literal)${path}`);
+    return Boolean(await this.git.raw(['status', '--porcelain=v1', '--untracked-files=all', '--', ...specs]));
+  }
+
   /** Arquivos mudados desde o HEAD, um a um (pastas novas viram os arquivos delas). */
   async changes(): Promise<FileChange[]> {
     const out = await this.git.raw(['status', '--porcelain=v1', '-z', '--untracked-files=all']);

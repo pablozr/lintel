@@ -37,6 +37,20 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+function projectDeps(overrides: Partial<ProjectsDeps> = {}): ProjectsDeps {
+  return {
+    store,
+    index: new SqliteProjectIndex(db),
+    roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
+    clock: { now: () => new Date().toISOString() },
+    ids: { newId: () => 'p1' },
+    backup: new FsProjectBackup(),
+    busy: async () => null,
+    agentActive: () => false,
+    ...overrides,
+  };
+}
+
 describe('GitProjectStore', () => {
   it('cria a estrutura, o .gitignore do áudio e o commit inicial', async () => {
     const dir = join(root, 'portal');
@@ -56,11 +70,27 @@ describe('GitProjectStore', () => {
     const dir = join(root, 'portal');
     await store.create(dir, meta);
     writeFileSync(join(dir, 'reunioes', 'fala.wav'), 'RIFF');
+    writeFileSync(join(dir, 'reunioes', 'mic-sem-eco.wav.part'), 'RIFF');
     writeFileSync(join(dir, 'reunioes', 'transcricao.md'), '# fala');
     await store.saveMeta(dir, { ...meta, name: 'Outro' }, 'projeto: teste');
     const files = (await simpleGit(dir).raw(['ls-files'])).split('\n');
     expect(files).toContain('reunioes/transcricao.md');
     expect(files).not.toContain('reunioes/fala.wav');
+    expect(files).not.toContain('reunioes/mic-sem-eco.wav.part');
+  });
+
+  it('ao abrir projeto antigo, exclui o áudio parcial sem mudar as regras da pessoa', async () => {
+    const deps = projectDeps();
+    const { dir, id } = await createProject(deps, { name: 'Antigo' });
+    writeFileSync(join(dir, '.gitignore'), '*.wav\n*.meu');
+    const git = simpleGit(dir);
+    await git.add('-A').commit('regras antigas');
+    writeFileSync(join(dir, 'reunioes', 'mic-sem-eco.wav.part'), 'RIFF');
+    await openProject(deps, id);
+    await openProject(deps, id);
+    await git.add('-A');
+    expect((await git.status()).isClean()).toBe(true);
+    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8').match(/\*\.wav\.part/g)).toHaveLength(1);
   });
 
   it('guarda a edição que ainda não era versão antes de voltar', async () => {
@@ -129,16 +159,7 @@ describe('GitProjectStore', () => {
 
 describe('índice SQLite com as pastas', () => {
   it('reconstrói a lista quando o banco é apagado', async () => {
-    const deps: ProjectsDeps = {
-      store,
-      index: new SqliteProjectIndex(db),
-      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
-      clock: { now: () => new Date().toISOString() },
-      ids: { newId: () => crypto.randomUUID() },
-      backup: new FsProjectBackup(),
-      busy: async () => null,
-      agentActive: () => false,
-    };
+    const deps = projectDeps({ ids: { newId: () => crypto.randomUUID() } });
     await createProject(deps, { name: 'Alfa' });
     await createProject(deps, { name: 'Beta' });
     const before = listProjects(deps);
@@ -153,16 +174,7 @@ describe('índice SQLite com as pastas', () => {
   });
 
   it('guarda o prazo do áudio na ficha, mantém ao renomear e trata valor estranho como nunca', async () => {
-    const deps: ProjectsDeps = {
-      store,
-      index: new SqliteProjectIndex(db),
-      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
-      clock: { now: () => new Date().toISOString() },
-      ids: { newId: () => 'p1' },
-      backup: new FsProjectBackup(),
-      busy: async () => null,
-      agentActive: () => false,
-    };
+    const deps = projectDeps();
     const { dir } = await createProject(deps, { name: 'Alfa' });
     expect((await store.read(dir))?.audioDays).toBeUndefined();
     await setAudioRetention(deps, 'p1', 90);
@@ -178,16 +190,7 @@ describe('índice SQLite com as pastas', () => {
 
   it('guarda os nomes a ocultar na ficha e, na dúvida, mantém a ocultação ligada', async () => {
     let active = false;
-    const deps: ProjectsDeps = {
-      store,
-      index: new SqliteProjectIndex(db),
-      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
-      clock: { now: () => new Date().toISOString() },
-      ids: { newId: () => 'p1' },
-      backup: new FsProjectBackup(),
-      busy: async () => null,
-      agentActive: () => active,
-    };
+    const deps = projectDeps({ agentActive: () => active });
     const { dir } = await createProject(deps, { name: 'Alfa' });
     expect(await getRedaction(deps, 'p1')).toBeNull();
     await setRedaction(deps, 'p1', [' Ana  Souza ', '', 'ana souza', 'Beto']);
@@ -213,16 +216,7 @@ describe('índice SQLite com as pastas', () => {
   });
 
   it('guarda o vocabulário da transcrição na ficha, com a grafia da pessoa', async () => {
-    const deps: ProjectsDeps = {
-      store,
-      index: new SqliteProjectIndex(db),
-      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
-      clock: { now: () => new Date().toISOString() },
-      ids: { newId: () => 'p1' },
-      backup: new FsProjectBackup(),
-      busy: async () => null,
-      agentActive: () => false,
-    };
+    const deps = projectDeps();
     const { dir } = await createProject(deps, { name: 'Alfa' });
     expect(await getVocabulary(deps, 'p1')).toEqual([]);
     await setVocabulary(deps, 'p1', [' SAP ', '', 'NF-e', 'SAP', 'Contas  a Pagar']);
@@ -252,16 +246,7 @@ describe('índice SQLite com as pastas', () => {
 
 describe('aprovação por tag', () => {
   it('aprova, fica desatualizada quando a ata muda e pede aprovação nova quando a etapa muda', async () => {
-    const deps: ProjectsDeps = {
-      store,
-      index: new SqliteProjectIndex(db),
-      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
-      clock: { now: () => new Date().toISOString() },
-      ids: { newId: () => 'p1' },
-      backup: {} as ProjectsDeps['backup'],
-      busy: async () => null,
-      agentActive: () => false,
-    };
+    const deps = projectDeps();
     const project = await createProject(deps, { name: 'Portal' });
     const git = simpleGit(project.dir);
     const save = async (path: string, text: string) => {
@@ -306,16 +291,7 @@ describe('aprovação por tag', () => {
 
 describe('diff entre versões', () => {
   it('compara a versão com a anterior da etapa, só nos documentos', async () => {
-    const deps: ProjectsDeps = {
-      store,
-      index: new SqliteProjectIndex(db),
-      roots: { defaultRoot: () => root, known: () => [], remember: () => {} },
-      clock: { now: () => new Date().toISOString() },
-      ids: { newId: () => 'p1' },
-      backup: {} as ProjectsDeps['backup'],
-      busy: async () => null,
-      agentActive: () => false,
-    };
+    const deps = projectDeps();
     const project = await createProject(deps, { name: 'Portal' });
     const git = simpleGit(project.dir);
     const save = async (files: Record<string, string>) => {
@@ -366,6 +342,10 @@ it('o roadmap tem versão, documentos, diff e volta com os extras da raiz', asyn
   const diff = await store.diff(dir, paths, history[2]!.hash, history[0]!.hash);
   expect(diff).toContain('adr/0001-x.md');
   expect(diff).toContain('AGENTS.md');
+
+  await save('adr/adrs.yaml', 'adrs: []');
+  const [latest] = await store.history(dir, paths);
+  expect(await store.diff(dir, paths, history[0]!.hash, latest!.hash)).toContain('adr/adrs.yaml');
 
   // Volta para antes de o AGENTS.md existir: ele some, e a ADR fica.
   await store.restore(dir, paths, history[1]!.hash, 'roadmap: volta', 'pendente');

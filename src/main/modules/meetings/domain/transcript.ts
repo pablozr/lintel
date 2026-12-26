@@ -7,7 +7,7 @@ import type {
   Track,
 } from '../../../../shared/contracts';
 import { formatClock } from './meeting';
-import type { Span, Word } from './span';
+import { joinWords, type Span, type Word } from './span';
 import { assignSpeakers, speakerId, type SpeakerTurn } from './speakers';
 
 export type { Span, Word } from './span';
@@ -202,7 +202,7 @@ export function segmentWords(track: Track, speaker: Speaker, words: readonly Spe
   let current: SpeakerWordInput[] = [];
   const close = () => {
     if (current.length === 0) return;
-    const text = current.map((w) => w.text).join('').replace(/\s+/g, ' ').trim();
+    const text = joinWords(current);
     const first = current[0]!;
     const last = current[current.length - 1]!;
     const segment: TranscriptSegment = {
@@ -328,7 +328,7 @@ function restoreSpaces(words: Word[], text: string): void {
  * O `transcricao.json` de volta, da versão 1 ou da 2, para dar nome aos falantes e reescrever.
  * Um arquivo estragado é null; uma fala com campo faltando fica de fora.
  */
-export function readTranscriptJson(text: string): Transcript | null {
+export function readTranscriptJson(text: string, { strict = false } = {}): Transcript | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -353,15 +353,15 @@ export function readTranscriptJson(text: string): Transcript | null {
     if (sobreposicao === true) segment.overlap = true;
     return [segment];
   });
+  // Para apagar o áudio, uma leitura parcial não basta (ADR-0032).
+  if (strict) {
+    if (!segments.length || segments.length !== segmentos.length) return null;
+    if (segments.some((s) => !s.text.trim() || s.startMs < 0 || s.endMs < s.startMs)) return null;
+  }
   const names: Record<Speaker, string> = {};
   for (const [id, name] of Object.entries((falantes ?? {}) as Record<string, unknown>))
     if (isSpeaker(id) && typeof name === 'string' && name.trim()) names[id] = name.trim();
   return { model: typeof modelo === 'string' ? modelo : '', segments, names };
-}
-
-/** As falas do `transcricao.json`, para a tela. Um arquivo estragado não tem falas. */
-export function parseTranscriptJson(text: string): TranscriptLine[] {
-  return (readTranscriptJson(text)?.segments ?? []).map(transcriptLine);
 }
 
 export function transcriptLine(segment: TranscriptSegment): TranscriptLine {

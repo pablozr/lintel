@@ -18,6 +18,7 @@ import type {
   ProviderId,
   ProviderStatus,
   RunEvent,
+  SendMessageInput,
   SkillInfo,
   StageId,
   ThreadView,
@@ -236,8 +237,8 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
       }
     </div>
 
-    @if (consentFor(); as p) {
-      <app-consent-dialog [provider]="p" (accepted)="accept(p.id)" (cancelled)="consentFor.set(null)" />
+    @if (consentFor(); as pending) {
+      <app-consent-dialog [provider]="pending.status" (accepted)="accept()" (cancelled)="consentFor.set(null)" />
     }
   `,
   styles: `
@@ -461,10 +462,12 @@ export class StageChat {
     const main = MAIN_SKILL[this.stage()] ?? this.stage();
     return this.stageSkills().some((s) => s.name === main) ? main : 'eco';
   });
-  protected readonly text = signal('');
+  private readonly destination = computed(() => ({ projectId: this.projectId(), stage: this.stage() }));
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
   protected readonly draft = signal<Draft | null>(null);
-  protected readonly consentFor = signal<ProviderStatus | null>(null);
-  protected readonly sending = signal(false);
+  protected readonly consentFor = signal<{ status: ProviderStatus; input: SendMessageInput; original: string } | null>(null);
+  protected readonly sending = linkedSignal({ source: this.destination, computation: () => false });
   protected readonly error = signal<string | null>(null);
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
@@ -532,6 +535,7 @@ export class StageChat {
         this.thread.set(null);
         this.draft.set(null);
         this.chosen.set(null);
+        this.consentFor.set(null);
         this.error.set(null);
         void this.reload(projectId, stage);
       });
@@ -552,7 +556,7 @@ export class StageChat {
     });
 
     const stop = this.api.workflow.onEvent((event) => this.onEvent(event));
-    inject(DestroyRef).onDestroy(stop);
+    this.destroyRef.onDestroy(stop);
   }
 
   /** Instalado, falta só logar: o comando de instalar sai da lista. */
@@ -590,45 +594,48 @@ export class StageChat {
   }
 
   protected async send(): Promise<void> {
-    if (!this.text().trim() || this.sending() || this.thread()?.activeRun) return;
-    await this.loadProviders();
-    const status = this.status();
-    if (status && !status.consentAcceptedAt) {
-      this.consentFor.set(status);
-      return;
-    }
-    await this.submit();
+    const original = this.text();
+    if (!original.trim() || this.sending() || this.consentFor() || this.thread()?.activeRun) return;
+    const provider = this.provider();
+    const { skill, text } = slashCommand(original, this.skill(), this.stageSkills());
+    const input = { ...this.destination(), text, provider, skill, ...this.models.choice(provider) };
+    await this.submit(input, original, false);
   }
 
-  protected async accept(provider: ProviderId): Promise<void> {
+  protected async accept(): Promise<void> {
+    const pending = this.consentFor();
+    if (!pending || pending.input.projectId !== this.projectId() || pending.input.stage !== this.stage()) return;
     this.consentFor.set(null);
-    if (await this.attempt(async () => this.providers.set(await this.api.workflow.acceptConsent(provider))))
-      await this.submit();
+    await this.submit(pending.input, pending.original, true);
   }
 
   protected async cancel(runId: string): Promise<void> {
     await this.attempt(() => this.api.workflow.cancel(runId));
   }
 
-  private async submit(): Promise<void> {
+  private async submit(input: SendMessageInput, original: string, accept: boolean): Promise<void> {
+    const destination = this.destination();
+    const current = () => !this.destroyRef.destroyed && destination === this.destination();
     this.sending.set(true);
     await this.attempt(async () => {
-      const { skill, text } = slashCommand(this.text(), this.skill(), this.stageSkills());
-      const thread = await this.api.workflow.send({
-        projectId: this.projectId(),
-        stage: this.stage(),
-        text,
-        provider: this.provider(),
-        skill,
-        ...this.models.choice(this.provider()),
-      });
+      if (accept) this.providers.set(await this.api.workflow.acceptConsent(input.provider));
+      else await this.loadProviders();
+      if (!current() || this.thread()?.activeRun) return;
+      const status = this.providers().find((p) => p.id === input.provider);
+      if (!status) return;
+      if (!status.consentAcceptedAt) {
+        this.consentFor.set({ status, input, original });
+        return;
+      }
+      const thread = await this.api.workflow.send(input);
+      if (!current()) return;
       this.settle(() => this.thread.set(thread));
-      this.text.set('');
-      this.chosen.set(null);
+      if (this.text() === original) this.text.set('');
+      if (this.provider() === input.provider) this.chosen.set(null);
       const run = thread.activeRun;
       if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));
     });
-    this.sending.set(false);
+    if (current()) this.sending.set(false);
   }
 
   /** A primeira mensagem tira o composer do meio: ele desce até o rodapé em vez de pular. */
@@ -698,14 +705,13 @@ export class StageChat {
   }
 
   /** Roda a ação e mostra o erro embaixo do composer. */
-  private async attempt(action: () => Promise<unknown>): Promise<boolean> {
+  private async attempt(action: () => Promise<unknown>): Promise<void> {
+    const destination = this.destination();
     this.error.set(null);
     try {
       await action();
-      return true;
     } catch (error) {
-      this.error.set(errorMessage(error));
-      return false;
+      if (destination === this.destination()) this.error.set(errorMessage(error));
     }
   }
 }

@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { smokeUi } from './smoke-ui';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nativeTheme, type BrowserWindow } from 'electron';
 import { EXAMPLE_PROJECT } from '../../shared/contracts';
@@ -32,21 +33,15 @@ export async function firstStepsThroughUi(
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `primeiros-passos-${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
-  const has = (selector: string) => js<boolean>(`(${waitForInRenderer})('${selector}', 10000).then(() => true, () => false)`);
+  const { shot: capture, click, has } = smokeUi(win, js, waitForInRenderer);
+  const shot = (name: string) => capture(`primeiros-passos-${name}`);
   const commands = () => js<string[]>(`[...document.querySelectorAll('[data-testid="step-ai"] code')].map((e) => e.textContent)`);
   const home = () => js(`(() => { document.querySelector('[data-testid="go-home"]').click(); })()`);
 
   win.setContentSize(1280, 800);
   checks['mostraOsPassos'] = (await has('[data-testid="step-ai"][data-state="falta"]')) && (await has('[data-testid="step-models"][data-state="faltam"]'));
   report['semIA'] = await commands();
-  checks['ensinaAInstalar'] = (await commands()).some((c) => c.includes('Anthropic.ClaudeCode'));
+  checks['ensinaAInstalar'] = JSON.stringify(report['semIA']) === JSON.stringify(['winget install -e --id Anthropic.ClaudeCode', 'claude auth login']);
   await shot('vazio');
   nativeTheme.themeSource = 'light';
   await shot('claro');
@@ -71,7 +66,8 @@ export async function firstStepsThroughUi(
   await js(`window.dispatchEvent(new Event('focus'))`);
   checks['pedeSoOLogin'] = await js<boolean>(`(async () => {
     for (let i = 0; i < 100; i++) {
-      if (document.querySelectorAll('[data-testid="step-ai"] code').length === 1) return true;
+      const commands = document.querySelectorAll('[data-testid="step-ai"] code');
+      if (commands.length === 1 && commands[0].textContent.trim() === 'claude auth login') return true;
       await new Promise((r) => setTimeout(r, 50));
     }
     return false;
@@ -86,7 +82,8 @@ export async function firstStepsThroughUi(
   checks['baixouOsModelos'] = await has('[data-testid="step-models"][data-state="prontos"]');
 
   await click('[data-testid="step-example-open"]');
-  checks['abreNaAta'] = await has('[data-testid="chat-send"]');
+  checks['abreNaAta'] = (await has('.trilho .passo:nth-of-type(2)[aria-current="step"]')) &&
+    (await has('[data-testid="chat-send"]')) && await js<boolean>(`document.querySelector('[data-testid="chat-skill"]')?.textContent.trim().includes('ata') === true`);
   const project = services.projects.index.list().find((p) => p.name === EXAMPLE_PROJECT);
   if (!project) throw new Error('projeto de exemplo não criado');
   report['gitLog'] = (await new GitRepo(project.dir).log()).map((c) => c.message);

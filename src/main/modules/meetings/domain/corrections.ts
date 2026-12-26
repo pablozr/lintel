@@ -1,5 +1,5 @@
 import type { Track } from '../../../../shared/contracts';
-import type { Span, Word } from './span';
+import { joinWords, type Span, type Word } from './span';
 import { isDiarizedSpeaker, type Speaker, type Transcript, type TranscriptSegment } from './transcript';
 
 /**
@@ -152,10 +152,6 @@ function leftovers(segment: TranscriptSegment, owners: readonly number[]): Trans
     else pieces.push([word]);
   });
   return pieces.map((words) => ({ ...segment, startMs: words[0]!.startMs, endMs: words.at(-1)!.endMs, text: joinWords(words), words }));
-}
-
-function joinWords(words: readonly Word[]): string {
-  return words.map((w) => w.text).join('').replace(/\s+/g, ' ').trim();
 }
 
 function longestSpeaker(words: readonly { word: Word; segment: TranscriptSegment }[]): Speaker {

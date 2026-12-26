@@ -10,7 +10,7 @@ import { ensureModels, missingBytes, type ModelFile } from './model-files';
 
 const HF = 'https://huggingface.co';
 
-/** Os modelos que o benchmark escolhe (fase 3a), quantizados para caber em notebook. Hashes do LFS do Hugging Face. */
+/** Modelos do ao vivo, do comparativo e dos checkpoints anteriores ao Parakeet (ADR-0026). */
 export const WHISPER_MODELS: Record<string, ModelFile> = {
   // O q8_0, não o q5_0: em CPU com AVX2 o ggml reempacota o q8_0 para o encoder, que é quase todo o
   // tempo. Mediu 17% a menos no Whisper da passada no Ryzen 5 5600G, com as mesmas palavras, por

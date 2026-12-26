@@ -1,27 +1,17 @@
 // O eval da etapa de roadmap (`docs/evals/README.md`): roda as skills `adr` e `roadmap` sobre as saídas
 // de uma rodada do eval da arquitetura, no modo que o app sugere, e confere tudo por código, sem juiz.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProviderId, RoadmapMode, RoadmapView } from '../src/shared/contracts';
 import { FsArtifactFiles, loadArchitecture, loadRoadmap, refreshStage } from '../src/main/modules/artifacts';
 import type { AgentPort } from '../src/main/modules/workflow';
-import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
-import { createProject, PROJECT_ID, runStage, workflowDeps } from './lib/project';
+import { runStage } from './lib/project';
+import { repeatCases, requirementsPath, saveReport, withProject, type CaseOptions } from './rodadas';
 
-export interface RoadmapEvalOptions {
-  root: string;
-  dataset: string;
-  reports: string;
-  agents: ProviderId[];
-  vezes: number;
-  cases: string[];
-  /** A pasta de uma rodada da arquitetura: `requisitos/<caso>.yaml` e `<agente>-<caso>-<n>/`. */
+export interface RoadmapEvalOptions extends CaseOptions {
+  /** A pasta de uma rodada da arquitetura: `requisitos/<agente>/<caso>.yaml` e `<agente>-<caso>-<n>/`. */
   architecture: string;
-  model: string | null;
-  date: string;
-  signal: AbortSignal;
 }
 
 export interface RoadmapScore {
@@ -56,30 +46,14 @@ interface RoadmapRun {
 export async function runRoadmapEval(options: RoadmapEvalOptions, agents: Record<ProviderId, AgentPort>, log: (line: string) => void = console.log) {
   if (!options.cases.length) throw new Error(`Nenhum caso em ${options.dataset}. Veja docs/evals/README.md.`);
   const name = `${options.date}-roadmap`;
-  const runs: RoadmapRun[] = [];
-  for (const agent of options.agents)
-    // Os casos não dependem um do outro, e quase todo o tempo é espera pelo provedor.
-    runs.push(
-      ...(
-        await Promise.all(
-          options.cases.map(async (caso) => {
-            const list: RoadmapRun[] = [];
-            for (let n = 1; n <= options.vezes && !options.signal.aborted; n++) {
-              log(`${agent} · ${caso}: roadmap ${n} de ${options.vezes}…`);
-              const run = await runOnce(options, agents, agent, caso, n, join(options.reports, name, `${agent}-${caso}-${n}`));
-              log(`${agent} · ${caso}: roadmap ${n} em ${Math.round(run.seconds)} s${run.error ? `, com erro: ${run.error}` : ''}`);
-              list.push(run);
-            }
-            return list;
-          }),
-        )
-      ).flat(),
-    );
+  const runs = await repeatCases(options, options.cases, async (agent, caso, n) => {
+    log(`${agent} · ${caso}: roadmap ${n} de ${options.vezes}…`);
+    const run = await runOnce(options, agents, agent, caso, n, join(options.reports, name, `${agent}-${caso}-${n}`));
+    log(`${agent} · ${caso}: roadmap ${n} em ${Math.round(run.seconds)} s${run.error ? `, com erro: ${run.error}` : ''}`);
+    return run;
+  });
   const report = roadmapReport(options, runs);
-  mkdirSync(options.reports, { recursive: true });
-  const path = join(options.reports, `${name}.md`);
-  writeFileSync(path, report);
-  return { path, report, runs, passed: runs.length > 0 && runs.every(runPasses) };
+  return { runs, ...saveReport(options, name, report, runs.every(runPasses), runs.length, options.cases.length) };
 }
 
 async function runOnce(
@@ -92,26 +66,20 @@ async function runOnce(
 ): Promise<RoadmapRun> {
   const started = Date.now();
   const run: RoadmapRun = { agent, caso, n, score: null, error: null, seconds: 0 };
-  const tmp = mkdtempSync(join(tmpdir(), 'lintel-eval-'));
-  const db = openDatabase(':memory:');
   try {
-    const project = join(tmp, 'projeto');
-    await createProject(project, join(options.dataset, caso), 'roadmap');
-    await previousStages(options, agent, caso, n, project);
-    db.prepare('INSERT INTO projects (id, name, dir, created_at) VALUES (?, ?, ?, ?)').run(PROJECT_ID, 'Eval', project, options.date);
-    const files = { files: new FsArtifactFiles() };
-    const asked = (await loadRoadmap(files, project)).suggestion?.mode;
-    if (!asked) throw new Error('Os requisitos ou a arquitetura de entrada não puderam ser lidos.');
-    const rounds = await runStage(workflowDeps({ ...options, agent }, agents, db, project), { ...options, agent }, 'roadmap', roadmapRequest(asked));
-    const view = await loadRoadmap(files, project);
-    for (const path of ['adr', 'roadmap', 'AGENTS.md']) if (existsSync(join(project, path))) cpSync(join(project, path), join(target, path), { recursive: true });
-    const { requirements } = await loadArchitecture(files, project);
-    run.score = scoreRoadmap(view, requirements.map((r) => r.id), asked, rounds);
+    await withProject({ ...options, agent }, agents, join(options.dataset, caso), 'roadmap', async (project, workflow) => {
+      await previousStages(options, agent, caso, n, project);
+      const files = { files: new FsArtifactFiles() };
+      const asked = (await loadRoadmap(files, project)).suggestion?.mode;
+      if (!asked) throw new Error('Os requisitos ou a arquitetura de entrada não puderam ser lidos.');
+      const rounds = await runStage(workflow, { ...options, agent }, 'roadmap', roadmapRequest(asked));
+      const view = await loadRoadmap(files, project);
+      for (const path of ['adr', 'roadmap', 'AGENTS.md']) if (existsSync(join(project, path))) cpSync(join(project, path), join(target, path), { recursive: true });
+      const { requirements } = await loadArchitecture(files, project);
+      run.score = scoreRoadmap(view, requirements.map((r) => r.id), asked, rounds);
+    });
   } catch (error) {
     run.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    db.close();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   return { ...run, seconds: (Date.now() - started) / 1000 };
 }
@@ -123,7 +91,7 @@ function roadmapRequest(mode: RoadmapMode): string {
 
 /** Os requisitos, a constituição e a arquitetura daquela execução, com os `.md` que o app gera. */
 async function previousStages(options: RoadmapEvalOptions, agent: ProviderId, caso: string, n: number, project: string): Promise<void> {
-  const requirements = join(options.architecture, 'requisitos', `${caso}.yaml`);
+  const requirements = requirementsPath(join(options.architecture, 'requisitos'), agent, caso);
   const architecture = join(options.architecture, `${agent}-${caso}-${n}`);
   for (const path of [requirements, architecture]) if (!existsSync(path)) throw new Error(`Falta ${path}. Rode antes o eval da arquitetura.`);
   mkdirSync(join(project, 'requisitos'), { recursive: true });

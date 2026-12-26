@@ -4,7 +4,8 @@ import { BACKUP_CONTENT, BACKUP_MANIFEST, backupDifferences, InvalidBackup, pars
 import type { ProjectsDeps } from '../ports';
 import { ensureSpace } from './ensure-space';
 import { freeDir } from './free-dir';
-import { openProject } from './open-project';
+import { refreshStageStatuses } from './refresh-stage-statuses';
+import { toSummary } from './to-summary';
 
 /**
  * Traz uma cópia para a pasta-raiz padrão, confere cada arquivo com a ficha e põe o projeto na
@@ -37,12 +38,11 @@ export async function restoreBackup(deps: ProjectsDeps, chosen: string): Promise
     const meta = await deps.store.read(dir);
     if (meta?.id !== manifest.project.id) throw new InvalidBackup('O projeto dentro da cópia não é o que a ficha dela descreve.');
     deps.roots.remember(root);
-    deps.index.upsert({ ...meta, dir });
+    return toSummary(await refreshStageStatuses(deps, { ...meta, dir }));
   } catch (error) {
     await deps.backup.discard(dir);
     throw error;
   }
-  return openProject(deps, manifest.project.id);
 }
 
 function listed(paths: string[]): string {

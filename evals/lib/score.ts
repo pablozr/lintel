@@ -32,6 +32,8 @@ export interface DocumentCheck {
 export const LIMITS = { cobertura: 0.9, invencoes: 0, perguntas: 2 / 3, formato: 1 } as const;
 
 export function scoreRun(judged: readonly JudgedItem[], check: DocumentCheck): RunScore {
+  const invalid = judged.find((j) => j.kind === 'proibido' && j.motivo);
+  if (invalid) throw new Error(`Nota inválida para o proibido ${invalid.id}: ${invalid.motivo}`);
   const required = judged.filter((j) => j.kind === 'obrigatorio');
   const questions = judged.filter((j) => j.kind === 'pergunta');
   const failed = judged.filter((j) => (j.kind === 'proibido' ? j.veredito === 'presente' : j.veredito !== 'presente'));
@@ -67,7 +69,7 @@ export interface CaseSummary {
 }
 
 /** Média e pior resultado das execuções de um caso. No pior, invenção é o maior número; o resto, o menor. */
-export function summarize(scores: readonly RunScore[]): CaseSummary {
+export function summarize(scores: readonly RunScore[], expected = scores.length): CaseSummary {
   const metric = (values: (number | null)[], worst: (...n: number[]) => number): MetricSummary | null => {
     const known = values.filter((v): v is number => v !== null);
     return known.length ? { media: known.reduce((a, b) => a + b, 0) / known.length, pior: worst(...known) } : null;
@@ -80,7 +82,7 @@ export function summarize(scores: readonly RunScore[]): CaseSummary {
   };
   const meets = (m: MetricSummary | null, limit: number) => !m || m.media >= limit - 1e-9;
   const passa =
-    scores.length > 0 &&
+    scores.length === expected && expected > 0 && scores.every((score) => score.cobertura !== null) &&
     meets(summary.cobertura, LIMITS.cobertura) &&
     meets(summary.perguntas, LIMITS.perguntas) &&
     meets(summary.formato, LIMITS.formato) &&
@@ -100,22 +102,26 @@ export function ataSourceProblems(ata: string, clocks: ReadonlySet<string>): str
  */
 export function requirementsCheck(yaml: string | null, problems: readonly string[]): DocumentCheck {
   const sourceProblems = problems.filter((p) => /(^|: )Origem /.test(p));
-  const items = yaml === null ? 0 : countRequirements(yaml);
-  const withId = /^([A-Z]+-\d+): /;
-  const bad = new Set(problems.flatMap((p) => p.match(withId)?.[1] ?? []).filter((id) => /^(RF|RNF|RN)-/.test(id)));
-  // Sem ID na frente: um item sem ID (ou o yaml que não abre, e aí não há item nenhum).
-  const withoutId = problems.filter((p) => !withId.test(p)).length;
-  return { sourceProblems, format: { items, badItems: Math.min(items, bad.size + withoutId) } };
+  const ids = yaml === null ? [] : requirementIds(yaml);
+  const badItems = ids.filter((id) => !id || problems.some((problem) => problem.startsWith(id + ': '))).length;
+  return { sourceProblems, format: { items: ids.length, badItems } };
 }
 
-function countRequirements(text: string): number {
+function requirementIds(text: string): string[] {
   let data: unknown;
   try {
     data = parse(text);
   } catch {
-    return 0;
+    return [];
   }
-  if (typeof data !== 'object' || data === null) return 0;
+  if (typeof data !== 'object' || data === null) return [];
   const record = data as Record<string, unknown>;
-  return ['funcionais', 'nao_funcionais', 'regras'].reduce((n, key) => n + (Array.isArray(record[key]) ? record[key].length : 0), 0);
+  return ['funcionais', 'nao_funcionais', 'regras'].flatMap((key) => {
+    const items = record[key];
+    if (!Array.isArray(items)) return [];
+    return items.map((item: unknown) => {
+      if (!item || typeof item !== 'object' || !('id' in item) || typeof item.id !== 'string') return '';
+      return item.id.trim();
+    });
+  });
 }

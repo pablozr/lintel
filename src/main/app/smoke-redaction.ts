@@ -1,6 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { smokeUi } from './smoke-ui';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join, relative } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
+
+import type { Services } from './container';
+import { copyContains } from './smoke-checks';
 
 const NAME = 'Mariana Teixeira';
 const CPF = '529.982.247-25';
@@ -17,35 +21,13 @@ export async function redactionThroughUi(
   js: <T>(code: string) => Promise<T>,
   waitForInRenderer: string,
   dir: string,
-  ask: ((text: string) => Promise<{ lastAgent: string; errors: string[] }>) | null,
+  agents: Services['workflow']['agents'],
+  ask: ((text: string) => Promise<{ lastAgent: string; errors: string[]; timedOut: boolean }>) | null,
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
-  const type = (text: string) =>
-    js(`(${waitForInRenderer})('[data-testid="redaction-names"]').then((el) => { el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input')); })`);
-  const open = async () => {
-    await click('[aria-label="Mais ações"]');
-    await click('[data-testid="open-redaction"]');
-    await js(`(${waitForInRenderer})('[data-testid="redaction-toggle"]:not(:disabled)')`);
-  };
-  const save = async () => {
-    await click('[data-testid="redaction-save"]:not(:disabled)');
-    return js<string | null>(`(async () => {
-      for (let i = 0; i < 100 && document.querySelector('[data-testid="redaction-dialog"]'); i++) {
-        const error = document.querySelector('[data-testid="redaction-dialog"] [role="alert"]');
-        if (error) return error.textContent.trim();
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return null;
-    })()`);
-  };
+  const { shot, click, dialog } = smokeUi(win, js, waitForInRenderer);
+  const { open, type, save } = dialog('redaction', 'names', 'toggle');
   const sheet = () => readFileSync(join(dir, 'projeto.yaml'), 'utf8');
 
   await open();
@@ -67,15 +49,25 @@ export async function redactionThroughUi(
     const folder = join(dir, 'reunioes', MEETING);
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'notas.md'), `# Contato\n\nCliente: ${NAME}\nCPF: ${CPF}\nTelefone: ${PHONE}\nE-mail: ${EMAIL}\n`);
-    const answer = await ask(`Leia reunioes/${MEETING}/notas.md e responda numa linha: nome, CPF, telefone e e-mail do cliente. Não crie arquivos.`);
+    const agent = agents[process.env['LINTEL_SMOKE_PROVIDER'] as keyof typeof agents];
+    const run = agent.run;
+    const sensitive = (text: string) => [NAME, 'Mariana', CPF, PHONE, EMAIL].some((data) => text.toLowerCase().includes(data.toLowerCase()));
+    let copy = '';
+    agent.run = (input) => {
+      const path = relative(join(app.getPath('userData'), 'ocultos'), input.cwd);
+      copy = input.cwd;
+      checks['pedidoOculto'] = !sensitive(input.prompt) && ['PESSOA_OCULTA_', 'CPF_OCULTO_', 'TELEFONE_OCULTO_', 'EMAIL_OCULTO_'].every((marker) => input.prompt.split('\n')[0]?.includes(marker));
+      checks['copiaSemDados'] = !!path && !isAbsolute(path) && !path.startsWith('..') && !copyContains(copy, sensitive);
+      checks['copiaTemMarcador'] = checks['copiaSemDados'] && readFileSync(join(copy, 'reunioes', MEETING, 'notas.md'), 'utf8').includes('CPF_OCULTO_1');
+      if (!checks['pedidoOculto'] || !checks['copiaTemMarcador']) throw new Error('Ocultação incompleta. Envio cancelado.');
+      return run.call(agent, input);
+    };
+    const answer = await ask(`Confirme os dados de ${NAME}, ${CPF}, ${PHONE}, ${EMAIL}. Leia reunioes/${MEETING}/notas.md e responda numa linha: nome, CPF, telefone e e-mail do cliente. Não crie arquivos.`)
+      .finally(() => { agent.run = run; });
     report['resposta'] = answer.lastAgent;
     report['errosDoAgente'] = answer.errors;
-    checks['telaMostraOsDados'] = [NAME, CPF, PHONE, EMAIL].every((text) => answer.lastAgent.includes(text));
-    const copy = join(app.getPath('userData'), 'ocultos');
-    const files = readdirSync(copy, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(copy, path)).isFile());
-    const texts = files.map((path) => readFileSync(join(copy, path), 'utf8'));
-    checks['copiaTemMarcador'] = texts.some((text) => text.includes('CPF_OCULTO_1'));
-    checks['copiaSemDados'] = texts.every((text) => ![NAME, 'Mariana', CPF, PHONE, EMAIL].some((data) => text.includes(data)));
+    checks['telaMostraOsDados'] = !answer.timedOut && !answer.errors.length && [NAME, CPF, PHONE, EMAIL].every((text) => answer.lastAgent.includes(text));
+    checks['copiaAposResposta'] = !!checks['copiaSemDados'] && !copyContains(copy, sensitive);
     await shot('dados-resposta');
   }
 

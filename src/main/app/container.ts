@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { STAGES, workflowChannels, type RunEvent } from '../../shared/contracts';
+import { stagePaths } from '../../shared/stage-paths';
 import {
   DialogPdfTarget,
   ElectronPdfPrinter,
@@ -65,7 +66,7 @@ import {
   type WorkflowDeps,
 } from '../modules/workflow';
 import { openDatabase, type Database } from '../platform/db';
-import { gitVersion } from '../platform/git';
+import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
 import { registerAppIpc } from './app.ipc';
@@ -164,6 +165,10 @@ export function createServices(options: ServicesOptions = {}): Services {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
     chat: new SqliteChatStore(db),
     workspace: new GitWorkspace(),
+    approved: async (dir, stage) => {
+      const [latest] = await stageHistory(projects, dir, stage);
+      return !!latest?.approval && !(await new GitRepo(dir).hasChanges(stagePaths(stage)));
+    },
     projectDir: (projectId) => {
       const project = projects.index.get(projectId);
       if (!project) throw new Error(`Projeto não encontrado: ${projectId}`);
@@ -200,11 +205,7 @@ export function createServices(options: ServicesOptions = {}): Services {
   const meetings: MeetingsDeps = {
     files: new FsMeetingFiles(),
     git: new GitMeetingCommits(),
-    projectDir: (projectId) => {
-      const project = projects.index.get(projectId);
-      if (!project) throw new Error(`Projeto não encontrado: ${projectId}`);
-      return project.dir;
-    },
+    projectDir: workflow.projectDir,
     projectDirs: () => projects.index.list().map((p) => p.dir),
     audioDays: async (projectId) => (await loadProject(projects, projectId)).audioDays ?? null,
     vocabulary: async (projectDir) => (await projects.store.read(projectDir))?.vocabulary ?? [],
@@ -276,7 +277,6 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   });
   registerJobsIpc(ipcMain, {
     list: () => services.jobs.list(),
-    enqueue: (type, input) => services.jobs.enqueue(type, input),
     // Cada fila só aceita os tipos dela: a que não conhece o job ignora.
     retry: (id) => {
       services.jobs.retry(id);

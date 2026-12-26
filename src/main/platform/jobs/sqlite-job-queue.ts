@@ -38,13 +38,14 @@ export class SqliteJobQueue implements JobQueue {
     private readonly db: Database,
     private readonly handlers: Record<string, JobHandler<never, never>>,
   ) {
-    this.types = Object.keys(handlers)
+    this.handlers = Object.freeze({ ...handlers });
+    this.types = Object.keys(this.handlers)
       .map((type) => `'${type.replace(/'/g, "''")}'`)
       .join(', ');
   }
 
   enqueue(type: string, input: unknown): string {
-    if (!this.handlers[type]) throw new Error(`Tipo de job desconhecido: ${type}`);
+    if (!Object.hasOwn(this.handlers, type)) throw new Error(`Tipo de job desconhecido: ${type}`);
     const id = randomUUID();
     const now = new Date().toISOString();
     this.db
@@ -144,14 +145,22 @@ export class SqliteJobQueue implements JobQueue {
   }
 
   private drain(): void {
-    if (this.draining || this.stopped || !this.nextQueued()) return;
-    const draining = (async () => {
-      let next: JobRow | undefined;
-      while (!this.stopped && (next = this.nextQueued())) await this.run(next);
-    })().finally(() => {
-      if (this.draining === draining) this.draining = null;
-    });
-    this.draining = draining;
+    if (this.draining || this.stopped) return;
+    const first = this.nextQueued();
+    if (first) this.draining = this.runQueue(first);
+  }
+
+  private async runQueue(first: JobRow): Promise<void> {
+    try {
+      let next: JobRow | undefined = first;
+      while (next) {
+        await this.run(next);
+        next = this.stopped ? undefined : this.nextQueued();
+      }
+    } finally {
+      // Liberar na mesma microtarefa que viu a fila vazia, antes do próximo enqueue.
+      this.draining = null;
+    }
   }
 
   private nextQueued(): JobRow | undefined {
@@ -161,11 +170,7 @@ export class SqliteJobQueue implements JobQueue {
   }
 
   private async run(row: JobRow): Promise<void> {
-    const handler = this.handlers[row.type] as JobHandler<unknown, unknown> | undefined;
-    if (!handler) {
-      this.setState(row.id, 'falhou', `Tipo de job desconhecido: ${row.type}`);
-      return;
-    }
+    const handler = this.handlers[row.type] as JobHandler<unknown, unknown>;
     const controller = new AbortController();
     let checkpoint: unknown = row.checkpoint ? JSON.parse(row.checkpoint) : null;
     const save = this.db.prepare('UPDATE jobs SET checkpoint = ?, progress = ?, updated_at = ? WHERE id = ?');

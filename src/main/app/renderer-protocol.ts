@@ -27,7 +27,7 @@ export function serveRenderer(rendererDir: string): void {
     if (rel.startsWith('..') || isAbsolute(rel)) {
       return new Response('Not found', { status: 404 });
     }
-    const file = rel === '' || !rel.includes('.') ? join(rendererDir, 'index.html') : wanted;
+    const file = !rel.includes('.') ? join(rendererDir, 'index.html') : wanted;
     return net.fetch(pathToFileURL(file).toString());
   });
 }

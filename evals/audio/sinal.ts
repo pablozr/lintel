@@ -1,6 +1,8 @@
 // Processamento de sinal do bench de áudio, sobre amostras em ponto flutuante a 16 kHz. Tudo
 // determinístico: o que é aleatório sai de uma semente.
 
+import { wavHeader } from '../../src/main/modules/meetings/domain/wav';
+
 export const TAXA = 16_000;
 
 /** Gerador mulberry32: a mesma semente dá a mesma cena. */
@@ -213,18 +215,7 @@ export function lerWav(buf: Buffer): Float32Array {
 /** WAV mono de 16 bits com o cabeçalho de 44 bytes que o app grava. */
 export function wav(x: Float32Array, taxa = TAXA): Buffer {
   const out = Buffer.alloc(44 + x.length * 2);
-  out.write('RIFF', 0, 'ascii');
-  out.writeUInt32LE(36 + x.length * 2, 4);
-  out.write('WAVEfmt ', 8, 'ascii');
-  out.writeUInt32LE(16, 16);
-  out.writeUInt16LE(1, 20);
-  out.writeUInt16LE(1, 22);
-  out.writeUInt32LE(taxa, 24);
-  out.writeUInt32LE(taxa * 2, 28);
-  out.writeUInt16LE(2, 32);
-  out.writeUInt16LE(16, 34);
-  out.write('data', 36, 'ascii');
-  out.writeUInt32LE(x.length * 2, 40);
+  out.set(wavHeader(x.length * 2, taxa));
   for (let i = 0; i < x.length; i++) out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, x[i]!)) * 32767), 44 + i * 2);
   return out;
 }

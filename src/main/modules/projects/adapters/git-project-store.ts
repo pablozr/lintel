@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
@@ -15,9 +15,11 @@ const DATA_FILES = ['diagrama.mmd', 'decisoes.yaml', 'requisitos.yaml', 'roadmap
 const MAX_DOCUMENT_BYTES = 1024 * 1024;
 
 /** Áudio bruto fica fora do git (ADR-0018). */
+const PARTIAL_AUDIO = '*.wav.part';
 const GITIGNORE = `# Áudio bruto não vai para o git (ADR-0018). Só a transcrição em texto entra.
 reunioes/**/*.wav
 *.wav
+${PARTIAL_AUDIO}
 *.mp3
 *.m4a
 *.ogg
@@ -57,6 +59,7 @@ export class GitProjectStore implements ProjectStore {
     if (!raw || typeof raw !== 'object') return null;
     const { id, nome, criadoEm, arquivado, apagarAudioAposDias, ocultarDados, vocabulario } = raw as Record<string, unknown>;
     if (typeof id !== 'string' || typeof nome !== 'string' || !id || !nome) return null;
+    await ignorePartialAudio(dir);
     const audioDays = toAudioDays(apagarAudioAposDias);
     const hiddenNames = toHiddenNames(ocultarDados);
     const vocabulary = toVocabulary(vocabulario);
@@ -113,11 +116,11 @@ export class GitProjectStore implements ProjectStore {
     await git.commitAll(message);
   }
 
-  async diff(dir: string, [folder, ...extras]: readonly string[], from: string | null, to: string): Promise<string> {
-    return new GitRepo(dir).diff(from, to, [
-      ...[folder, ...extras].map((path) => (path?.endsWith('.md') ? path : `:(glob)${path}/**/*.md`)),
-      ...DATA_FILES.map((file) => `${folder}/${file}`),
-    ]);
+  async diff(dir: string, paths: readonly string[], from: string | null, to: string): Promise<string> {
+    const files = paths.flatMap((path) => path.endsWith('.md')
+      ? [path]
+      : [`:(glob)${path}/**/*.md`, ...DATA_FILES.map((file) => `${path}/${file}`)]);
+    return new GitRepo(dir).diff(from, to, files);
   }
 
   async approvals(dir: string): Promise<ApprovalTag[]> {
@@ -149,6 +152,27 @@ async function markdownFiles(path: string): Promise<string[]> {
     .filter((e) => e.isFile() && e.name.endsWith('.md'))
     .map((e) => join(e.parentPath, e.name))
     .sort();
+}
+
+/** Em projetos antigos, atualiza a exclusão local sem alterar o .gitignore versionado. */
+async function ignorePartialAudio(dir: string): Promise<void> {
+  const ignore = join(dir, '.gitignore');
+  if (existsSync(ignore) && (await readFile(ignore, 'utf8')).split(/\r?\n/).includes(PARTIAL_AUDIO)) return;
+  const git = join(dir, '.git');
+  if (!existsSync(git) || !(await lstat(git)).isDirectory()) return;
+  const info = join(git, 'info');
+  if (!existsSync(info)) await mkdir(info, { recursive: true });
+  if (!(await lstat(info)).isDirectory()) throw new Error('Pasta .git/info inválida.');
+  const exclude = join(info, 'exclude');
+  const entry = await lstat(exclude).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (entry) {
+    if (!entry.isFile()) throw new Error('Arquivo .git/info/exclude inválido.');
+    if ((await readFile(exclude, 'utf8')).split(/\r?\n/).includes(PARTIAL_AUDIO)) return;
+  }
+  await appendFile(exclude, '\n' + PARTIAL_AUDIO + '\n');
 }
 
 async function writeMeta(dir: string, meta: ProjectMeta): Promise<void> {

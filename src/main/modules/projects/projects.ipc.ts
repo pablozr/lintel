@@ -1,5 +1,5 @@
-import { projectsChannels, STAGES, type CreateProjectInput, type StageId } from '../../../shared/contracts';
-import { expectString, type IpcRegistry } from '../../platform/ipc';
+import { projectsChannels, type CreateProjectInput } from '../../../shared/contracts';
+import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
 import type { ProjectsDeps } from './ports';
 import { approveStage } from './usecases/approve-stage';
 import { archiveProject } from './usecases/archive-project';
@@ -67,10 +67,4 @@ function toCreateInput(value: unknown): CreateProjectInput {
     ...(root === undefined ? {} : { root: expectString(root, 'pasta') }),
     ...(dir === undefined ? {} : { dir: expectString(dir, 'pasta do projeto') }),
   };
-}
-
-function toStage(value: unknown): StageId {
-  const stage = STAGES.find((s) => s.id === value);
-  if (!stage) throw new TypeError(`Etapa desconhecida: ${String(value)}`);
-  return stage.id;
 }

@@ -70,6 +70,8 @@ export interface WorkflowDeps {
   workspace: ProjectWorkspace;
   /** A pasta de um projeto, pelo módulo projects. */
   projectDir(projectId: string): string;
+  /** A versão atual no disco corresponde à aprovada pelo responsável (ADR-0005). */
+  approved(dir: string, stage: StageId): Promise<boolean>;
   skills: SkillCatalog;
   prefs: WorkflowPrefs;
   queue: RunQueue;

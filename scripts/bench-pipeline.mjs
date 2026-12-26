@@ -21,19 +21,17 @@
 //   --threads <T>/<D>    troca as threads do plano da máquina (transcrição/diarização), para comparar planos
 // O relatório traz também a folga do PC: um processo de prioridade normal (este, o do Node) mede o
 // atraso de um timer de 10 ms e quanto uma conta fixa demora, antes e durante a passada.
-// Precisa de `npm run fetch:whisper` antes. Apaga a transcrição e o mic-sem-eco.wav da reunião antes de rodar.
-import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { cpus } from 'node:os';
-import { join, resolve } from 'node:path';
+// Precisa de `npm run fetch:whisper` antes. Roda numa cópia descartável da reunião.
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism, cpus } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-
-const root = resolve(import.meta.dirname, '..');
-const work = join(root, 'node_modules', '.cache', 'lintel-bench-pipeline');
+import { parse, stringify } from 'yaml';
+import { electronMain, root, runElectron, withWorkspace } from '../evals/audio/electron.mjs';
 
 // ---------------------------------------------------------------- lado do Node: build, Electron e relatório
 
-async function nodeMain() {
+async function nodeMain(work, audio) {
   const args = process.argv.slice(2);
   const flag = (name) => {
     const i = args.indexOf(name);
@@ -58,41 +56,27 @@ async function nodeMain() {
   const [projectDir, meetingId] = args.filter((a) => !a.startsWith('--'));
   if (!projectDir || !meetingId) {
     console.error('Uso: node scripts/bench-pipeline.mjs <pasta-do-projeto> <id-da-reuniao> [--modelo parakeet] [--verdade v.json] [--saida r.json] [--detalhe]');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
-  config.projectDir = resolve(projectDir);
+  config.sourceProject = resolve(projectDir);
+  config.projectDir = audio;
   config.meetingId = meetingId;
   config.workerDir = work;
-
-  await buildBundles();
-  const configPath = join(work, 'config.json');
-  writeFileSync(configPath, JSON.stringify(config));
-  const electron = (await import('electron')).default;
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
+  const dir = prepareMeeting(config);
+  await buildBundles(work);
   // 5 s parado antes, como referência do que este PC já sofre com os outros programas abertos.
   const before = responsiveness();
   await new Promise((r) => setTimeout(r, 5_000));
   const idle = before.stop();
   const during = responsiveness();
-  const output = await new Promise((done, fail) => {
-    const child = spawn(electron, [join(root, 'scripts', 'bench-pipeline.mjs'), '--config', configPath], { env, cwd: root });
-    let stdout = '';
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-      for (const line of String(chunk).split('\n')) if (line.startsWith('PROGRESSO ')) process.stdout.write(`${line.slice(10)}\n`);
-    });
-    child.stderr.on('data', (chunk) => process.stderr.write(chunk));
-    child.on('error', fail);
-    child.on('exit', (code) => {
-      const line = stdout.split('\n').find((l) => l.startsWith('RESULTADO '));
-      if (code !== 0 || !line) fail(new Error(`O Electron saiu com o código ${code}.`));
-      else done(JSON.parse(line.slice(10)));
-    });
-  });
-
-  output.responsiveness = { idle, during: during.stop() };
-  const dir = join(config.projectDir, 'reunioes', meetingId);
+  let output;
+  try {
+    output = await runElectron(import.meta.url, config);
+  } finally {
+    const measured = during.stop();
+    if (output) output.responsiveness = { idle, during: measured };
+  }
   const transcript = JSON.parse(readFileSync(join(dir, 'transcricao.json'), 'utf8'));
   const metrics = (await import(pathToFileURL(join(work, 'metricas.cjs')).href)).default;
   if (config.truth) output.quality = metrics.qualidade(transcript, JSON.parse(readFileSync(config.truth, 'utf8')), output.mode, output.checkpoint.speakers);
@@ -100,8 +84,51 @@ async function nodeMain() {
   report(output);
   if (config.out) {
     writeFileSync(config.out, JSON.stringify(output, null, 2));
-    copyFileSync(join(dir, 'transcricao.json'), config.out.replace(/\.json$/, '.transcricao.json'));
+    copyFileSync(join(dir, 'transcricao.json'), transcriptPath(config.out));
   }
+}
+
+export function transcriptPath(out) {
+  return out.replace(/\.json$/i, '') + '.transcricao.json';
+}
+
+export function prepareMeeting(config) {
+  const { sourceProject, projectDir, meetingId, speakers, out, voices } = config;
+  if (!meetingId || /^[.]|[\\/:]/.test(meetingId)) throw new Error('Id de reunião inválido.');
+  const source = realpathSync(join(sourceProject, 'reunioes', meetingId));
+  for (const path of [out, out && transcriptPath(out), voices]) {
+    if (!path) continue;
+    const target = lstatSync(path, { throwIfNoEntry: false });
+    if (realpathSync(dirname(resolve(path))) === source || target?.isSymbolicLink() || target?.nlink > 1)
+      throw new Error('Escolha uma saída sem links fora da reunião.');
+  }
+  const meta = parse(readFileSync(join(source, 'meta.yaml'), 'utf8'));
+  if (meta?.id !== meetingId || typeof meta.startedAt !== 'string') throw new Error('Metadados da reunião inválidos.');
+  config.mode = meta.mode ?? 'online';
+  if (speakers) {
+    const match = /^(mic|sistema)=([1-9]\d*)$/.exec(speakers);
+    if (!match || !Number.isSafeInteger(Number(match[2]))) throw new Error('Use --falantes mic=N ou sistema=N.');
+    meta.speakers = { ...meta.speakers, [match[1]]: Number(match[2]) };
+  }
+  const dir = join(projectDir, 'reunioes', meetingId);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'meta.yaml'), stringify(meta));
+  for (const file of ['mic.wav', 'sistema.wav']) {
+    if (existsSync(join(source, file))) copyFileSync(join(source, file), join(dir, file));
+  }
+  if (!existsSync(join(dir, 'mic.wav')) && !existsSync(join(dir, 'sistema.wav'))) throw new Error('Reunião sem áudio.');
+  if (config.speakersOnly) {
+    const saved = JSON.parse(readFileSync(config.speakersOnly, 'utf8'));
+    const cp = saved.checkpoint;
+    if ((saved.meeting && saved.meeting !== meetingId) || !Array.isArray(cp?.windows) || !Array.isArray(cp.words) ||
+        cp.words.length !== cp.windows.length || cp.micPending || cp.windows.some((w) => !['mic', 'sistema'].includes(w.track)))
+      throw new Error('O checkpoint precisa ter todas as janelas desta reunião transcritas.');
+    config.model = cp.model ?? saved.model ?? config.model;
+    const echo = Boolean(cp.echo && saved.echo !== false && !config.noEcho);
+    config.checkpoint = { ...cp, echo, stage: 'trechos', speakers: undefined };
+    if (echo && existsSync(join(source, 'mic-sem-eco.wav'))) copyFileSync(join(source, 'mic-sem-eco.wav'), join(dir, 'mic-sem-eco.wav'));
+  }
+  return dir;
 }
 
 /**
@@ -144,9 +171,8 @@ function responsiveness() {
   };
 }
 
-async function buildBundles() {
+async function buildBundles(work) {
   const { build } = await import('esbuild');
-  mkdirSync(work, { recursive: true });
   const meetings = './src/main/modules/meetings';
   const shared = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'], packages: 'external', logLevel: 'error' };
   await Promise.all([
@@ -155,7 +181,7 @@ async function buildBundles() {
       stdin: {
         contents: [
           `export { transcribeMeeting } from '${meetings}/usecases/transcribe-meeting';`,
-          `export { WhisperTranscriber } from '${meetings}/adapters/whisper-transcriber';`,
+          `export { WhisperTranscriber, WHISPER_MODELS } from '${meetings}/adapters/whisper-transcriber';`,
           `export { ParakeetTranscriber } from '${meetings}/adapters/parakeet-transcriber';`,
           `export { SherpaDiarizer } from '${meetings}/adapters/sherpa-diarizer';`,
           `export { WebRtcEchoCanceller } from '${meetings}/adapters/webrtc-echo-canceller';`,
@@ -163,7 +189,8 @@ async function buildBundles() {
           `export { MemoryVoiceStore } from '${meetings}/adapters/memory-voice-store';`,
           `export { SqliteVoiceStore } from '${meetings}/adapters/sqlite-voice-store';`,
           `export { NoEchoCanceller } from '${meetings}/adapters/no-echo-canceller';`,
-          `export { packSpans } from '${meetings}/domain/speakers';`,
+          `export { detectLeak, referenceShiftMs, LEAK_SEARCH_SAMPLES } from '${meetings}/domain/echo';`,
+          `export { packSpans, meetingKey } from '${meetings}/domain/speakers';`,
           `export { readMachine } from '${meetings}/adapters/electron-machine';`,
           `export { planWork } from '${meetings}/domain/machine';`,
         ].join('\n'),
@@ -184,28 +211,11 @@ async function buildBundles() {
 
 // ---------------------------------------------------------------- lado do Electron: a passada medida
 
-async function electronMain() {
-  const { app, utilityProcess } = await import('electron');
-  const config = JSON.parse(readFileSync(process.argv[process.argv.indexOf('--config') + 1], 'utf8'));
-  app.on('window-all-closed', () => {});
-  await app.whenReady();
-  try {
-    const result = await runPipeline(config, utilityProcess);
-    process.stdout.write(`RESULTADO ${JSON.stringify(result)}\n`);
-    app.exit(0);
-  } catch (error) {
-    console.error(error);
-    app.exit(1);
-  }
-}
-
 async function runPipeline(config, utilityProcess) {
-  const p = await import(pathToFileURL(join(config.workerDir, 'pipeline.cjs')).href);
-  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, SqliteVoiceStore, NoEchoCanceller, readMachine, planWork } = p.default ?? p;
+  const p = (await import(pathToFileURL(join(config.workerDir, 'pipeline.cjs')).href)).default;
+  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, SqliteVoiceStore, NoEchoCanceller, readMachine, planWork } = p;
   const dir = join(config.projectDir, 'reunioes', config.meetingId);
-  for (const file of ['transcricao.json', 'transcricao.md', 'mic-sem-eco.wav', 'mic-sem-eco.wav.part']) rmSync(join(dir, file), { force: true });
-  const meta = readFileSync(join(dir, 'meta.yaml'), 'utf8');
-  const mode = /mode:\s*(\w+)/.exec(meta)?.[1] ?? 'online';
+  const mode = config.mode;
 
   const cpu = cpuSampler();
   const spans = [];
@@ -231,13 +241,19 @@ async function runPipeline(config, utilityProcess) {
   const diarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir, embedding || undefined);
   const echo = config.noEcho ? new NoEchoCanceller() : new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
   const files = new FsMeetingFiles();
+  // A chave usada depois para nomear as vozes é a do projeto de origem.
+  const key = p.meetingKey(config.sourceProject, config.meetingId);
+  const voices = config.voices ? new SqliteVoiceStore(resolve(config.voices)) : new MemoryVoiceStore();
   let plan = null;
   const forced = config.threads ? config.threads.split('/').map(Number) : null;
   // Cada port medido por fora, sem mexer no adapter: o que o caso de uso chama é o que conta.
   const deps = {
     git: { commit: () => timed('montagem', { what: 'commit' }, async () => {}) },
     clock: { now: () => new Date() },
-    voices: config.voices ? new SqliteVoiceStore(resolve(config.voices)) : new MemoryVoiceStore(),
+    voices: {
+      clusters: () => voices.clusters(key),
+      saveClusters: (_, clusters) => voices.saveClusters(key, clusters),
+    },
     benchmark: { get: () => ({ model: config.model, rtf: {} }), set: () => {} },
     notify: () => {},
     denoise: () => false,
@@ -275,14 +291,14 @@ async function runPipeline(config, utilityProcess) {
       },
     }),
   };
-  const speakers = config.speakers ? Object.fromEntries([config.speakers.split('=')].map(([t, n]) => [t, Number(n)])) : null;
-  if (speakers) writeFileSync(join(dir, 'meta.yaml'), `${meta.replace(/\nspeakers:[\s\S]*$/, '')}\nspeakers:\n${Object.entries(speakers).map(([t, n]) => `  ${t}: ${n}`).join('\n')}\n`);
-
-  // O modelo entra pelo checkpoint, como numa passada que começou com ele: o caso de uso não escolhe outro.
-  let checkpoint = { stage: 'modelo', model: config.model, windows: null, words: [] };
-  if (config.speakersOnly) {
-    const saved = JSON.parse(readFileSync(config.speakersOnly, 'utf8')).checkpoint;
-    checkpoint = { ...saved, stage: 'trechos', speakers: undefined };
+  let checkpoint = config.checkpoint ?? { stage: 'modelo', model: config.model, windows: null, words: [] };
+  // Uma rodada nova não deixa o WAV limpo no projeto. Na retomada, refaça só o eco se necessário.
+  const outPath = join(dir, 'mic-sem-eco.wav');
+  if (checkpoint.echo && !existsSync(outPath)) {
+    const micPath = join(dir, 'mic.wav');
+    const systemPath = join(dir, 'sistema.wav');
+    const leak = p.detectLeak(await files.readSamples(micPath, p.LEAK_SEARCH_SAMPLES), await files.readSamples(systemPath, p.LEAK_SEARCH_SAMPLES));
+    await deps.echo.cancel({ micPath, systemPath, outPath, shiftMs: p.referenceShiftMs(leak) }, () => {}, new AbortController().signal);
   }
   let lastLine = '';
   const ctx = {
@@ -300,6 +316,7 @@ async function runPipeline(config, utilityProcess) {
   const before = cpu.mark();
   await transcribeMeeting(deps, { projectDir: config.projectDir, meetingId: config.meetingId }, ctx);
   const totalMs = performance.now() - started;
+  if (config.noEcho) checkpoint.echo = false;
   const result = {
     meeting: config.meetingId,
     mode,
@@ -314,20 +331,17 @@ async function runPipeline(config, utilityProcess) {
     // As palavras e os turnos, para o --so-falantes de outra rodada. Sem áudio nem embeddings.
     checkpoint,
   };
-  cpu.stop();
   if (config.detail) result.detail = await measureFixedCosts(config, utilityProcess, checkpoint, dir, p);
   return result;
 }
 
-function trackOf(path) {
-  return /sistema/.test(path) ? 'sistema' : 'mic';
+export function trackOf(path) {
+  return basename(path) === 'sistema.wav' ? 'sistema' : 'mic';
 }
 
-/** A CPU da máquina inteira, amostrada a cada 200 ms: média de ocupação de todos os núcleos entre duas marcas. */
+/** A CPU da máquina inteira, média de ocupação de todos os núcleos entre duas marcas. */
 function cpuSampler() {
-  const samples = [];
   const read = () => cpus().reduce((acc, c) => ({ busy: acc.busy + c.times.user + c.times.sys + c.times.irq, total: acc.total + c.times.user + c.times.sys + c.times.irq + c.times.idle + c.times.nice }), { busy: 0, total: 0 });
-  const timer = setInterval(() => samples.push(read()), 200);
   return {
     mark: () => read(),
     since: (from) => {
@@ -335,17 +349,17 @@ function cpuSampler() {
       const total = now.total - from.total;
       return total > 0 ? Math.round(((now.busy - from.busy) / total) * 1000) / 10 : 0;
     },
-    stop: () => clearInterval(timer),
   };
 }
 
 /** Os custos fixos: abrir um utilityProcess, carregar o Whisper e a diarização por dentro. */
-async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
+export async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
   const detail = {};
   // Abrir um utilityProcess vazio e receber a primeira mensagem.
   const t0 = performance.now();
-  await new Promise((done) => {
+  await new Promise((done, fail) => {
     const child = utilityProcess.fork(join(config.workerDir, 'empty-worker.js'), [], { stdio: 'ignore' });
+    child.once('exit', (code) => fail(new Error(`O processo de medição saiu com código ${code}.`)));
     child.once('spawn', () => {
       detail.utilitySpawnMs = performance.now() - t0;
       child.postMessage('oi');
@@ -358,22 +372,24 @@ async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
   });
   // O whisper-cli sem -np imprime os tempos dele: carga do modelo, encoder, decoder.
   const window = checkpoint.windows[0];
-  const { spawnSync } = await import('node:child_process');
-  const { availableParallelism } = await import('node:os');
-  const clip = join(config.workerDir, 'janela.wav');
-  const source = window.track === 'mic' && checkpoint.echo ? join(dir, 'mic-sem-eco.wav') : join(dir, `${window.track}.wav`);
-  const pcm = readFileSync(source);
-  const from = 44 + Math.floor(window.startMs) * 32;
-  const data = pcm.subarray(from, from + Math.ceil(window.endMs - window.startMs) * 32);
-  const header = Buffer.from(pcm.subarray(0, 44));
-  header.writeUInt32LE(36 + data.length, 4);
-  header.writeUInt32LE(data.length, 40);
-  writeFileSync(clip, Buffer.concat([header, data]));
-  const models = { turbo: 'ggml-large-v3-turbo-q8_0.bin', medium: 'ggml-medium-q5_0.bin', small: 'ggml-small-q5_1.bin' };
-  const bin = join(root, 'resources', 'whisper');
-  const run = spawnSync(join(bin, 'whisper-cli.exe'), ['-m', join(config.modelsDir, models[config.model]), '-f', clip, '-l', 'pt', '--vad', '-vm', join(config.modelsDir, 'ggml-silero-v6.2.0.bin'), '-ml', '1', '-sow', '-mc', '0', '-t', String(Math.max(1, Math.min(8, availableParallelism() - 1)))], { cwd: bin, encoding: 'utf8' });
-  const timing = (name) => Number(new RegExp(`${name} time =\\s*([\\d.]+) ms`).exec(run.stderr)?.[1] ?? NaN);
-  detail.whisper = { audioMs: window.endMs - window.startMs, load: timing('load'), mel: timing('mel'), encode: timing('encode'), decode: timing('decode'), batchd: timing('batchd'), prompt: timing('prompt'), total: timing('total'), system: /system_info:.*$/m.exec(run.stderr)?.[0] };
+  if (!window) return detail;
+  if (p.WHISPER_MODELS[config.model]) {
+    const { spawnSync } = await import('node:child_process');
+    const clip = join(dir, 'janela.wav');
+    const source = window.track === 'mic' && checkpoint.echo ? join(dir, 'mic-sem-eco.wav') : join(dir, `${window.track}.wav`);
+    const pcm = readFileSync(source);
+    const from = 44 + Math.floor(window.startMs) * 32;
+    const data = pcm.subarray(from, from + Math.ceil(window.endMs - window.startMs) * 32);
+    const header = Buffer.from(pcm.subarray(0, 44));
+    header.writeUInt32LE(36 + data.length, 4);
+    header.writeUInt32LE(data.length, 40);
+    writeFileSync(clip, Buffer.concat([header, data]));
+    const bin = join(root, 'resources', 'whisper');
+    const run = spawnSync(join(bin, 'whisper-cli.exe'), ['-m', join(config.modelsDir, p.WHISPER_MODELS[config.model].file), '-f', clip, '-l', 'pt', '--vad', '-vm', join(config.modelsDir, 'ggml-silero-v6.2.0.bin'), '-ml', '1', '-sow', '-mc', '0', '-t', String(Math.max(1, Math.min(8, availableParallelism() - 1)))], { cwd: bin, encoding: 'utf8' });
+    if (run.status !== 0) throw run.error ?? new Error(run.stderr);
+    const timing = (name) => Number(new RegExp(`${name} time =\\s*([\\d.]+) ms`).exec(run.stderr)?.[1] ?? NaN);
+    detail.whisper = { audioMs: window.endMs - window.startMs, load: timing('load'), mel: timing('mel'), encode: timing('encode'), decode: timing('decode'), batchd: timing('batchd'), prompt: timing('prompt'), total: timing('total'), system: /system_info:.*$/m.exec(run.stderr)?.[0] };
+  }
   // A diarização por dentro: ler o áudio, carregar os modelos, processar, centroides.
   const track = checkpoint.speakers ? Object.keys(checkpoint.speakers)[0] : null;
   if (track) {
@@ -381,6 +397,7 @@ async function measureFixedCosts(config, utilityProcess, checkpoint, dir, p) {
     const path = track === 'mic' && checkpoint.echo ? join(dir, 'mic-sem-eco.wav') : join(dir, `${track}.wav`);
     detail.diarization = await new Promise((done, fail) => {
       const child = utilityProcess.fork(join(config.workerDir, 'probe-worker.js'), [], { stdio: 'inherit' });
+      child.once('exit', (code) => fail(new Error(`A sondagem saiu com código ${code}.`)));
       child.once('spawn', () =>
         child.postMessage({
           wavPath: path,
@@ -417,12 +434,13 @@ process.parentPort.once('message', ({ data: job }) => {
     }
     out.audioSec = total / 16000;
     out.readMs = performance.now() - t;
-    const mk = (ratio) => new OfflineSpeakerDiarization({
-      segmentation: { pyannote: { model: job.segmentationModel, ...(ratio ? { windowShiftRatio: ratio } : {}) }, numThreads: job.threads },
+    t = performance.now();
+    const engine = new OfflineSpeakerDiarization({
+      segmentation: { pyannote: { model: job.segmentationModel }, numThreads: job.threads },
       embedding: { model: job.embeddingModel, numThreads: job.threads },
       clustering: { numClusters: -1, threshold: 0.5 }, minDurationOn: 0.3, minDurationOff: 0.5,
     });
-    t = performance.now(); const engine = mk(); out.loadMs = performance.now() - t;
+    out.loadMs = performance.now() - t;
     t = performance.now(); const turns = engine.process(samples); out.processMs = performance.now() - t;
     out.turns = turns.length;
     // O embedding sozinho: o áudio colado uma vez, em pedaços de 10 s. A segmentação e o clustering são o resto.
@@ -468,7 +486,7 @@ function report(r) {
   const accounted = r.spans.reduce((a, x) => a + x.ms, 0);
   console.log(`${'(sobreposto)'.padEnd(12)} ${s(Math.max(0, accounted - r.totalMs)).padStart(8)}`);
   console.log(`${'total'.padEnd(12)} ${s(r.totalMs).padStart(8)}   ${`${r.totalCpu.toFixed(0)}%`.padStart(4)}`);
-  console.log('\nWhisper por janela:');
+  console.log(`\nTranscrição por janela (${r.model}):`);
   for (const w of r.spans.filter((x) => x.phase === 'whisper'))
     console.log(`  ${w.track.padEnd(8)} áudio ${s(w.audioMs).padStart(7)}  levou ${s(w.ms).padStart(7)}  fator ${(w.ms / w.audioMs).toFixed(2)}  CPU ${w.cpu}%`);
   for (const d of r.spans.filter((x) => x.phase === 'diarizacao'))
@@ -488,5 +506,5 @@ function report(r) {
 
 // No fim do arquivo: as constantes de cima já existem quando um dos lados começa.
 // No Electron, o módulo principal não pode esperar o `ready` no topo: o `ready` espera o módulo terminar.
-if (process.versions.electron) void electronMain();
-else await nodeMain();
+if (process.versions.electron) void electronMain(runPipeline);
+else if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await withWorkspace(nodeMain);

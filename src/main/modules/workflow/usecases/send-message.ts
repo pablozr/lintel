@@ -1,5 +1,5 @@
 import { CONSENT_VERSION, PROVIDERS, type SendMessageInput, type ThreadView } from '../../../../shared/contracts';
-import { ConsentRequired, RunInProgress, UnknownSkill } from '../domain/run';
+import { ConsentRequired, message, RunInProgress, UnknownSkill } from '../domain/run';
 import type { WorkflowDeps } from '../ports';
 import { getThread } from './get-thread';
 
@@ -40,8 +40,4 @@ export function sendMessage(deps: WorkflowDeps, input: SendMessageInput): Thread
   }
   deps.chat.updateRun(run.id, { jobId: deps.queue.enqueue(run.id) });
   return getThread(deps, projectId, stage);
-}
-
-function message(role: 'voce' | 'sistema', provider: SendMessageInput['provider'], text: string, runId: string) {
-  return { role, provider, model: null, text, runId, tools: [], files: [], diff: null, commit: null, thinking: null };
 }

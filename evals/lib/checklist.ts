@@ -48,10 +48,12 @@ export function parseChecklist(text: string): Checklist {
         text1(item, `${stage}.perguntas_em_aberto[${i}]`),
       ),
     };
-    const ids = checklist[stage].obrigatorios.map((item) => item.id);
+    if (!checklist[stage].obrigatorios.length) throw new Error(stage + '.obrigatorios: informe pelo menos um fato.');
+    const ids = judgeItems(stage, checklist[stage]).map((item) => item.id);
     const repeated = ids.find((id, i) => ids.indexOf(id) !== i);
     if (repeated) throw new Error(`${stage}.obrigatorios: o id ${repeated} aparece duas vezes.`);
   }
+  if (!Object.keys(checklist).length) throw new Error('O checklist.yaml precisa ter ata ou requisitos.');
   return checklist;
 }
 

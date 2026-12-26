@@ -114,7 +114,9 @@ describe.each(cases)('AgentPort: %s', (_name, make) => {
         events.push(event);
         if (event.type === 'texto' || event.type === 'ferramenta') controller.abort('cancelar');
       }
-    })().catch(() => undefined);
+    })().catch((error: unknown) => {
+      if (!controller.signal.aborted || (error !== controller.signal.reason && !(error instanceof Error && error.name === 'AbortError'))) throw error;
+    });
     await run;
     expect(controller.signal.aborted).toBe(true);
     expect(events.some((e) => e.type === 'fim')).toBe(false);
@@ -126,7 +128,6 @@ describe.each(cases)('AgentPort: %s', (_name, make) => {
   it('para quando o sinal é cancelado', { timeout: 120_000 }, async () => {
     const controller = new AbortController();
     controller.abort('cancelar');
-    const events = await collect(make(), { signal: controller.signal }).catch(() => []);
-    expect(events.some((e) => e.type === 'fim')).toBe(false);
+    await expect(collect(make(), { signal: controller.signal })).resolves.toEqual([]);
   });
 });

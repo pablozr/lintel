@@ -4,7 +4,7 @@ import { parseClaudeAuth } from './claude-agent';
 import { ClaudeEventMapper } from './claude-events';
 import { codexErrorText, isolatedConfig, mapCodexEvent, parseCodexLogin } from './codex-agent';
 import { exeFromCmdShim } from './executables';
-import { OpencodeEventMapper, parseOpencodeAuth } from './opencode-agent';
+import { OpencodeEventMapper, parseOpencodeAuth, promptEvents } from './opencode-agent';
 
 const cwd = 'C:\\Projetos\\portal';
 /** As mensagens dos SDKs têm muitos campos; os testes só montam os que o mapeador lê. */
@@ -190,4 +190,13 @@ describe('exeFromCmdShim', () => {
     expect(exeFromCmdShim(cmd, 'C:\\npm')).toBe('C:\\npm\\node_modules\\@opencode\\cli\\bin\\opencode.exe');
     expect(exeFromCmdShim('node "%~dp0\\cli.js" %*', 'C:\\npm')).toBeNull();
   });
+});
+
+it('uma recusa do prompt encerra a espera mesmo sem eventos do OpenCode', async () => {
+  async function* silent(signal: AbortSignal): AsyncIterable<unknown> {
+    if (!signal.aborted) await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+    yield* [];
+  }
+  const events = promptEvents(silent, async () => { throw new Error('pedido recusado'); }, new OpencodeEventMapper('s', cwd), new AbortController().signal);
+  await expect(events[Symbol.asyncIterator]().next()).rejects.toThrow('pedido recusado');
 });

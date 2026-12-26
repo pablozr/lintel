@@ -1,0 +1,108 @@
+/// <reference lib="dom" />
+import '@angular/compiler';
+import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { expect, it, vi } from 'vitest';
+import type { StageId, StageVersion } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { Appearance } from '../core/appearance';
+import { Models } from '../core/models';
+import { Workspace } from '../core/workspace';
+import { MeetingNav } from '../meetings/meeting-nav';
+import { Recorder } from '../meetings/recorder';
+import { ArtifactPanel } from './artifact-panel';
+import { StageChat } from './stage-chat';
+
+// Estes testes acionam os comandos sem montar a janela ou os efeitos que leem o DOM.
+vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn() }));
+
+function delayed<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+function setup() {
+  const projectId = signal('A');
+  const stage = signal<StageId>('ata');
+  const status = { id: 'claude', consentAcceptedAt: '2026-12-25' };
+  const providers = delayed<typeof status[]>();
+  const accepted = delayed<typeof status[]>();
+  const result = delayed<unknown>();
+  const send = vi.fn(() => result.promise);
+  const workflow = {
+    skills: async () => [], getSettings: async () => null, onEvent: () => () => {},
+    providers: () => providers.promise, acceptConsent: () => accepted.promise, send,
+  };
+  const projects = { restore: () => result.promise, documents: async () => [{ path: 'ata.md' }] };
+  const injector = Injector.create({ providers: [
+    { provide: LINTEL_API, useValue: { workflow, projects } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), refresh: vi.fn() } },
+    { provide: Models, useValue: { choice: () => ({}) } },
+    ...[Appearance, Recorder, MeetingNav, ElementRef].map((provide) => ({ provide, useValue: {} })),
+  ] });
+  const chat = runInInjectionContext(injector, () => new StageChat());
+  Object.assign(chat, { projectId, stage });
+  const panel = runInInjectionContext(injector, () => new ArtifactPanel());
+  Object.assign(panel, { projectId, viewed: stage });
+  panel['shown'].set('ata');
+  chat['text'].set('Dados de A');
+  return { projectId, stage, chat, panel, send, providers, accepted, status, result };
+}
+
+it('não envia para outro projeto enquanto os provedores carregam', async () => {
+  const { chat, projectId, providers, status, send } = setup();
+  const pending = chat['send']();
+  projectId.set('B');
+  providers.resolve([status]);
+  await pending;
+  expect(send).not.toHaveBeenCalled();
+  expect(chat['text']()).toBe('');
+});
+
+it('não envia em outra etapa depois de aceitar o aviso', async () => {
+  const { chat, stage, providers, accepted, status, send } = setup();
+  providers.resolve([{ ...status, consentAcceptedAt: '' }]);
+  await chat['send']();
+  expect(chat['consentFor']()?.status.id).toBe('claude');
+  const pending = chat['accept']();
+  stage.set('requisitos');
+  accepted.resolve([status]);
+  await pending;
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('uma resposta atrasada não substitui a outra conversa ou o texto novo', async () => {
+  const { chat, stage, providers, status, send, result } = setup();
+  providers.resolve([status]);
+  const pending = chat['send']();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'A', stage: 'ata', text: 'Dados de A' })));
+  stage.set('requisitos');
+  chat['text'].set('Nova pergunta');
+  result.resolve({ messages: [], activeRun: null });
+  await pending;
+  expect(chat['thread']()).toBeNull();
+  expect(chat['text']()).toBe('Nova pergunta');
+});
+
+it('consultar outra etapa preserva a revisão sem enviá-la', () => {
+  const { panel, stage } = setup();
+  const sent = vi.fn();
+  panel.reviewed.subscribe(sent);
+  panel['setReview']([{ path: 'ata.md', block: 0, excerpt: 'A', note: 'Corrigir' }]);
+  stage.set('requisitos');
+  panel['sendReview']();
+  expect(sent).not.toHaveBeenCalled();
+  stage.set('ata');
+  panel['sendReview']();
+  expect(sent).toHaveBeenCalledWith(expect.stringContaining('Corrigir'));
+});
+
+it('não mostra a versão restaurada no painel de outra etapa', async () => {
+  const { panel, result } = setup();
+  const pending = panel['restore']({ hash: 'antiga' } as StageVersion);
+  panel['shown'].set('requisitos');
+  result.resolve([{ hash: 'restaurada' }]);
+  await pending;
+  expect(panel['docs']()).toEqual([]);
+  expect(panel['versions']()).toEqual([]);
+});

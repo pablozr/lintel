@@ -1,0 +1,23 @@
+.quem {
+  display: block;
+  font: var(--font-ui);
+}
+.tempo {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--text-muted);
+  font: 400 12px/18px var(--font-mono);
+  cursor: pointer;
+}
+.tempo:hover {
+  background: var(--selected);
+  color: var(--text);
+}
+.tempo svg {
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  fill: currentColor;
+}

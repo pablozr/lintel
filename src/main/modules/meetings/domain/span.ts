@@ -8,3 +8,7 @@ export interface Span {
 export interface Word extends Span {
   text: string;
 }
+
+export function joinWords(words: readonly Word[]): string {
+  return words.map((w) => w.text).join('').replace(/\s+/g, ' ').trim();
+}

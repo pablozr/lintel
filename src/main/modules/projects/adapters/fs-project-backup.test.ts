@@ -86,12 +86,12 @@ describe('cópia e restauração', () => {
 
     rmSync(project.dir, { recursive: true, force: true });
     const there = machine('maquina-b');
-    // O que veio da cópia, antes de o app abrir o projeto e o git mexer no índice dele.
+    // O que veio da cópia, no momento de registrar o projeto.
     let arrived: Record<string, string> = {};
     const { upsert } = there.index;
-    there.index.upsert = (row) => {
+    there.index.upsert = (row, stages) => {
       if (!Object.keys(arrived).length) arrived = hashes(row.dir);
-      return upsert.call(there.index, row);
+      return upsert.call(there.index, row, stages);
     };
     const restored = await restoreBackup(there, copy.dir);
 
@@ -99,6 +99,30 @@ describe('cópia e restauração', () => {
     expect(restored).toMatchObject({ id: project.id, name: 'Portal do Cliente', dir: join(base, 'maquina-b', 'portal-do-cliente') });
     expect(restored.stages.find((s) => s.id === 'ata')?.status).toBe('aprovada');
     expect((await listStageHistory(there, project.id, 'ata'))[0]?.approval).toMatchObject({ version: 1, by: 'Lúcia' });
+  });
+
+  it('recusa a perda das referências vazias depois de compactar o Git', async () => {
+    const project = await projectWithAudio();
+    await simpleGit(project.dir).raw(['gc', '-q']);
+    const copy = await backUpProject(here, project.id, disk);
+    rmSync(join(copy.dir, BACKUP_CONTENT, '.git', 'refs'), { recursive: true });
+    const there = machine('maquina-b');
+    await expect(restoreBackup(there, copy.dir)).rejects.toThrow('.git/refs');
+    expect(there.index.count()).toBe(0);
+    expect(readdirSync(there.roots.defaultRoot())).toEqual([]);
+  });
+
+  it('descarta a pasta e mantém o índice antigo se o Git falhar ao abrir', async () => {
+    const project = await projectWithAudio();
+    const copy = await backUpProject(here, project.id, disk);
+    const before = here.index.upsert({ ...project, dir: join(base, 'disco-antigo') });
+    rmSync(project.dir, { recursive: true });
+    here.store.approvals = async () => {
+      throw new Error('Git indisponível');
+    };
+    await expect(restoreBackup(here, copy.dir)).rejects.toThrow('Git indisponível');
+    expect(here.index.get(project.id)).toEqual(before);
+    expect(readdirSync(here.roots.defaultRoot())).toEqual([]);
   });
 
   it('não escreve por cima da cópia anterior', async () => {

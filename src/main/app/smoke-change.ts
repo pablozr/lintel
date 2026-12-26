@@ -1,29 +1,14 @@
+import { commitExample, line, meeting, SECONDS, silence } from './smoke-fixture';
+import { smokeUi } from './smoke-ui';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { FsArtifactFiles, refreshStage } from '../modules/artifacts';
 import { GitRepo } from '../platform/git';
-import { silence } from './smoke-roadmap';
 
 const FIRST = '2026-12-10-1400';
 const SECOND = '2026-12-17-1000';
-const SECONDS = 90;
 const SOURCE = 'requisitos/requisitos.yaml';
-const line = (start: number, text: string) => ({ inicioMs: start, fimMs: start + 4000, falante: 'sistema:0', trilha: 'sistema', texto: text, palavras: [] });
-
-const meeting = (id: string, lines: ReturnType<typeof line>[]): Record<string, string> => ({
-  [`reunioes/${id}/meta.yaml`]: `id: ${id}
-mode: online
-headphones: true
-micLabel: Microfone
-startedAt: ${id.slice(0, 10)}T10:00:00
-endedAt: ${id.slice(0, 10)}T10:01:30
-durationSec: ${SECONDS}
-interrupted: false
-`,
-  [`reunioes/${id}/transcricao.json`]: JSON.stringify({ versao: 2, modelo: 'smoke', falantes: { 'sistema:0': 'Helena' }, segmentos: lines }),
-});
-
 const FILES: Record<string, string> = {
   ...meeting(FIRST, [
     line(10_000, 'Quando o cliente confirma, ele tem que receber um e-mail.'),
@@ -59,17 +44,13 @@ export async function changeThroughUi(
   win: BrowserWindow,
   js: <T>(code: string) => Promise<T>,
   waitForInRenderer: string,
-  dir: string,
+  project: { id: string; dir: string },
+  printer: import('./container').Services['artifacts']['printer'],
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
+  const { dir } = project;
+  const { shot, click, approve, reopen, shots } = smokeUi(win, js, waitForInRenderer);
   const until = async (check: () => Promise<boolean>) => {
     for (let i = 0; i < 100; i++) {
       if (await check()) return true;
@@ -85,34 +66,18 @@ export async function changeThroughUi(
     writeFileSync(join(dir, path), text);
   };
   const git = new GitRepo(dir);
-  const save = async (text: string, message: string) => {
+  const save = async (text: string, message: string, initial = false) => {
     write(SOURCE, text);
     const { problems } = await refreshStage({ files: new FsArtifactFiles() }, 'requisitos', dir, 'requisitos');
-    await git.commitAll(message);
+    if (initial) await commitExample(js, project, 'requisitos', message);
+    else await git.commitAll(message);
     return problems;
   };
-  /** Sai da etapa e volta, para reler os arquivos. */
-  const openStage = () =>
-    js(`(async () => {
-      const waitFor = ${waitForInRenderer};
-      document.querySelectorAll('.trilho .passo')[1].click();
-      await waitFor('.trilho .passo:nth-of-type(2)[aria-current]', 10000);
-      document.querySelectorAll('.trilho .passo')[2].click();
-      await waitFor('[data-testid="coverage"]', 20000);
-    })()`);
-  const approve = async (by: string) => {
-    await click('[data-testid="approve"]');
-    await js(`(${waitForInRenderer})('[data-testid="approver-input"]').then((el) => {
-      el.value = '${by}';
-      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    })`);
-    return until(() => js<boolean>(`!!document.querySelector('[data-testid="approval"]')?.textContent.includes('Aprovada por ${by}')`));
-  };
-
+  const openStage = () => reopen('requisitos', '[data-testid="coverage"]');
   win.setContentSize(1440, 900);
   for (const [path, text] of Object.entries(FILES)) write(path, text);
   for (const id of [FIRST, SECOND]) for (const track of ['mic', 'sistema']) writeFileSync(join(dir, 'reunioes', id, `${track}.wav`), silence(SECONDS));
-  checks['checagemLimpa'] = (await save(APPROVED, 'requisitos: exemplo')).length === 0;
+  checks['checagemLimpa'] = (await save(APPROVED, 'requisitos: exemplo', true)).length === 0;
   await openStage();
   checks['semAprovacaoNaoHaMudanca'] = (await items()).length === 0;
   checks['aprovouAPrimeira'] = await approve('Marina');
@@ -125,10 +90,22 @@ export async function changeThroughUi(
   checks['antesDepoisEFala'] = ['e-mail de confirmação', 'mensagem no WhatsApp', 'ninguém lê e-mail'].every((t) => shown[0]?.includes(t));
   await shot('mudanca-itens');
 
+  // Confere o documento entregue ao printToPDF e os mesmos bytes no destino.
+  const print = printer.print;
+  let documentHtml = '';
+  let printed = Buffer.alloc(0);
+  printer.print = async (html, footer) => {
+    documentHtml = html;
+    printed = Buffer.from(await print.call(printer, html, footer));
+    return printed;
+  };
   await click('[data-testid="change-export"]');
   checks['pdfDosDois'] = await until(() => js<boolean>(`!!document.querySelector('[data-testid="change-saved"]')`));
   const pdf = join(dirname(app.getPath('userData')), 'smoke.pdf');
-  checks['pdf'] = existsSync(pdf) && readFileSync(pdf).subarray(0, 5).toString() === '%PDF-';
+  printer.print = print;
+  checks['pdf'] = existsSync(pdf) && printed.subarray(0, 5).toString() === '%PDF-' && printed.equals(readFileSync(pdf));
+  checks['conteudoPdf'] = ['RF-01', 'RN-01', 'WhatsApp', 'e-mail de confirmação', '1.000', '5.000', 'ninguém lê e-mail', 'cinco mil reais']
+    .every((part) => documentHtml.includes(part)) && !documentHtml.includes('RF-02') && !documentHtml.includes('contabilidade');
   if (shots && existsSync(pdf)) copyFileSync(pdf, join(shots, 'mudanca.pdf'));
 
   // O cliente recusou o RF-01: ele volta ao que era, e o RN-01 continua na mudança.
@@ -136,7 +113,10 @@ export async function changeThroughUi(
   checks['tirouUm'] = (await shows(1)) && ((await items())[0]?.includes('RN-01') ?? false);
   const now = readFileSync(join(dir, SOURCE), 'utf8');
   checks['voltouAoAprovado'] = now.includes('e-mail de confirmação') && !now.includes('WhatsApp') && now.includes('R$ 5.000');
-  checks['documentoAcompanhou'] = await until(() => js<boolean>(`!document.querySelector('app-markdown-view')?.textContent.includes('WhatsApp')`));
+  checks['documentoAcompanhou'] = await until(() => js<boolean>(`(() => {
+    const text = document.querySelector('app-markdown-view')?.textContent;
+    return !!text && text.includes('e-mail de confirmação') && text.includes('5.000') && !text.includes('WhatsApp');
+  })()`));
 
   checks['aprovouOPacote'] = await approve('Helena');
   checks['mudancaSome'] = await shows(0);

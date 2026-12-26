@@ -1,15 +1,13 @@
+import { commitExample, line, meeting, SECONDS, silence } from './smoke-fixture';
+import { smokeUi } from './smoke-ui';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { FsArtifactFiles, refreshStage } from '../modules/artifacts';
 import { GitRepo } from '../platform/git';
-import { silence } from './smoke-roadmap';
 
 const MEETING = '2026-12-10-1400';
-const SECONDS = 90;
-const line = (start: number, text: string) => ({ inicioMs: start, fimMs: start + 4000, falante: 'sistema:0', trilha: 'sistema', texto: text, palavras: [] });
-
 const FILES: Record<string, string> = {
   'requisitos/requisitos.yaml': `projeto: Pedidos
 funcionais:
@@ -18,25 +16,11 @@ funcionais:
     criterios: ["Dado um pedido confirmado, o cliente recebe o e-mail em até 1 minuto."]
     origem: { reuniao: ${MEETING}, t: "00:10", falante: Helena }
 `,
-  [`reunioes/${MEETING}/meta.yaml`]: `id: ${MEETING}
-mode: online
-headphones: true
-micLabel: Microfone
-startedAt: 2026-12-10T14:00:00
-endedAt: 2026-12-10T14:01:30
-durationSec: ${SECONDS}
-interrupted: false
-`,
-  [`reunioes/${MEETING}/transcricao.json`]: JSON.stringify({
-    versao: 2,
-    modelo: 'smoke',
-    falantes: { 'sistema:0': 'Helena' },
-    segmentos: [
-      line(10_000, 'Quando o cliente confirma, ele tem que receber um e-mail.'),
-      line(40_000, 'Todo mês eu mando a lista de pedidos para a contabilidade.'),
-      line(65_000, 'Pedido parado há mais de um dia, alguém tem que me avisar.'),
-    ],
-  }),
+  ...meeting(MEETING, [
+    line(10_000, 'Quando o cliente confirma, ele tem que receber um e-mail.'),
+    line(40_000, 'Todo mês eu mando a lista de pedidos para a contabilidade.'),
+    line(65_000, 'Pedido parado há mais de um dia, alguém tem que me avisar.'),
+  ]),
 };
 
 /** O que a skill `cobertura` escreveria. */
@@ -52,17 +36,12 @@ export async function coverageThroughUi(
   win: BrowserWindow,
   js: <T>(code: string) => Promise<T>,
   waitForInRenderer: string,
-  dir: string,
+  project: { id: string; dir: string },
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
+  const { dir } = project;
+  const { shot, click, reopen } = smokeUi(win, js, waitForInRenderer);
   const count = (id: string) => js<number>(`document.querySelectorAll('[data-testid="${id}"]').length`);
   /** Espera a tela ficar com `expected` elementos. */
   const settles = async (id: string, expected: number) => {
@@ -78,24 +57,14 @@ export async function coverageThroughUi(
   };
   const git = new GitRepo(dir);
   const files = { files: new FsArtifactFiles() };
-  /** Sai da etapa e volta, para reler os arquivos. */
-  const openStage = async () => {
-    await js(`(async () => {
-      const waitFor = ${waitForInRenderer};
-      document.querySelectorAll('.trilho .passo')[1].click();
-      await waitFor('.trilho .passo:nth-of-type(2)[aria-current]', 10000);
-      document.querySelectorAll('.trilho .passo')[2].click();
-      const painel = await waitFor('[data-testid="coverage"]', 20000);
-      painel.open = true;
-    })()`);
-  };
+  const openStage = () => reopen('requisitos', '[data-testid="coverage"]', true);
   const decided = () => readFileSync(join(dir, 'projeto', 'falas-sem-requisito.yaml'), 'utf8');
 
   win.setContentSize(1440, 900);
   for (const [path, text] of Object.entries(FILES)) write(path, text);
   for (const track of ['mic', 'sistema']) writeFileSync(join(dir, 'reunioes', MEETING, `${track}.wav`), silence(SECONDS));
   await refreshStage(files, 'requisitos', dir, 'requisitos');
-  await git.commitAll('requisitos: exemplo');
+  await commitExample(js, project, 'requisitos', 'requisitos: exemplo');
   await openStage();
   checks['antesDeProcurar'] = (await count('coverage-count')) === 0 && (await count('coverage-search')) === 1;
   await shot('cobertura-inicio');

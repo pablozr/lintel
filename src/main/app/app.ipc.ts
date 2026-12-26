@@ -1,8 +1,6 @@
 import { appChannels, type Prerequisites } from '../../shared/contracts';
 import type { IpcRegistry } from '../platform/ipc';
 
-export type { IpcRegistry };
-
 export interface AppIpcDeps {
   getVersion(): string;
   prerequisites(): Promise<Prerequisites>;

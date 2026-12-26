@@ -58,11 +58,11 @@ export function reportMarkdown(input: ReportInput): string {
       c.agente,
       c.juiz,
       c.caso,
-      ok === c.runs.length ? `${ok}` : `${ok} de ${c.runs.length}`,
+      ok === input.vezes ? `${ok}` : `${ok} de ${input.vezes}`,
       pair(c.summary.cobertura, pct),
       pair(c.summary.invencoes, count),
       ...(stage === 'requisitos' ? [pair(c.summary.perguntas, pct), pair(c.summary.formato, pct)] : []),
-      c.summary.passa && ok === c.runs.length ? 'sim' : '**não**',
+      c.summary.passa && ok === input.vezes ? 'sim' : '**não**',
     ];
     lines.push(`| ${cells.join(' | ')} |`);
   }
@@ -70,7 +70,7 @@ export function reportMarkdown(input: ReportInput): string {
     '',
     `Limites (\`docs/evals/README.md\`): cobertura ≥ ${pct(LIMITS.cobertura)}, invenção = ${LIMITS.invencoes} em toda execução` +
       (stage === 'requisitos' ? `, perguntas ≥ 2 de 3 e formato ${pct(LIMITS.formato)}.` : '.'),
-    'Passa quando a média atinge os limites, nenhuma execução inventou nada e nenhuma deu erro.',
+    'Passa quando a média atinge os limites, todas as execuções previstas terminaram sem erro e nenhuma inventou nada.',
   );
 
   const notes = input.cases.flatMap((c) => c.notas.map((n) => `- ${c.agente} · ${c.caso}: ${n}`));

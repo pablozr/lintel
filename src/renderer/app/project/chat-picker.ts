@@ -4,23 +4,13 @@ import { icons } from '../core/icons';
 export interface PickerItem {
   id: string;
   label: string;
-  /** Uma palavra à direita do item: "não logado", "assinatura". */
-  hint?: string;
   /** Texto do title, para o que não cabe na linha. */
   title?: string;
-  /** Item que ainda não dá para usar: aparece apagado, mas pode ser escolhido. */
-  muted?: boolean;
-  /** Marca em caminho de preenchimento, viewBox 24. */
-  icon?: { path: string; color: string };
 }
 
 /** Com mais itens que isso, o menu ganha um filtro. */
 const FILTER_FROM = 8;
 
-/**
- * Chip do composer que abre um menu para cima: provedor ou skill. No lugar do <select> nativo,
- * que mostra a lista do Windows sem ícone.
- */
 @Component({
   selector: 'app-chat-picker',
   template: `
@@ -33,9 +23,6 @@ const FILTER_FROM = 8;
       [attr.aria-expanded]="open()"
       (click)="toggle()"
     >
-      @if (current()?.icon; as icon) {
-        <svg class="marca" viewBox="0 0 24 24" [style.color]="icon.color"><path [attr.d]="icon.path" /></svg>
-      }
       <span class="texto">{{ current()?.label ?? '—' }}</span>
       <svg class="seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
     </button>
@@ -56,19 +43,12 @@ const FILTER_FROM = 8;
               class="item"
               role="option"
               [class.mono]="mono()"
-              [class.apagado]="item.muted"
               [attr.aria-selected]="item.id === value()"
               [attr.data-testid]="testid() + '-' + item.id"
               [title]="item.title ?? ''"
               (click)="pick(item.id)"
             >
-              @if (item.icon; as icon) {
-                <svg class="marca" viewBox="0 0 24 24" [style.color]="icon.color"><path [attr.d]="icon.path" /></svg>
-              }
               <span class="nome">{{ item.label }}</span>
-              @if (item.hint) {
-                <span class="dica">{{ item.hint }}</span>
-              }
               @if (item.id === value()) {
                 <svg class="marcado" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
               }
@@ -171,26 +151,12 @@ const FILTER_FROM = 8;
       background: var(--hover);
       outline: none;
     }
-    .item.apagado .nome {
-      color: var(--text-muted);
-    }
-    .marca {
-      width: 14px;
-      height: 14px;
-      flex: none;
-      fill: currentColor;
-    }
     .nome {
       flex: 1;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-    .dica {
-      flex: none;
-      font: var(--font-caption);
-      color: var(--text-subtle);
     }
     .marcado {
       width: 14px;

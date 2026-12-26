@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { settingsChannels, type ThemeChoice } from '../../shared/contracts';
 import type { IpcRegistry } from '../platform/ipc';
 import { SettingsFile } from '../platform/settings';
 import { registerSettingsIpc } from './settings.ipc';
 
 const dir = mkdtempSync(join(tmpdir(), 'lintel-settings-ipc-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 afterEach(() => rmSync(join(dir, 'settings.json'), { force: true }));
 
 function setup() {

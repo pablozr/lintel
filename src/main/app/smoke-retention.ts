@@ -1,3 +1,4 @@
+import { smokeUi } from './smoke-ui';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserWindow } from 'electron';
@@ -15,14 +16,7 @@ export async function retentionThroughUi(
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
-  const text = (selector: string) => js<string>(`(${waitForInRenderer})('${selector}').then((el) => el.innerText)`);
+  const { shot, click, text } = smokeUi(win, js, waitForInRenderer);
   const wav = (id: string) => join(dir, 'reunioes', id, 'mic.wav');
 
   const today = new Date();

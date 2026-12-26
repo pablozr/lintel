@@ -183,23 +183,6 @@ export interface VoiceMatch {
   sure: boolean;
 }
 
-/** A voz salva mais parecida no mesmo canal e modelo, se passar da faixa de dúvida. Abaixo dela, é pessoa nova. */
-export function matchVoice(
-  centroid: readonly number[],
-  channel: VoiceChannel,
-  model: string,
-  voices: readonly SavedVoice[],
-  thresholds: { high: number; doubt: number } = VOICE_THRESHOLDS,
-): VoiceMatch | null {
-  let best: VoiceMatch | null = null;
-  for (const voice of voices) {
-    if (voice.channel !== channel || voice.model !== model) continue;
-    const score = cosine(centroid, voice.centroid);
-    if (score >= thresholds.doubt && (!best || score > best.score)) best = { voice, score, sure: score >= thresholds.high };
-  }
-  return best;
-}
-
 /**
  * Cada cluster recebe a voz mais parecida, sem a mesma pessoa ir para dois clusters da trilha:
  * os pares de maior similaridade escolhem primeiro.

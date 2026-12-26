@@ -110,12 +110,23 @@ async function download(file: ModelFile, path: string, signal: AbortSignal, onBy
     have = 0;
   }
   if (have > 0) await hashFile(part, hash);
+  signal.throwIfAborted();
+  if (have === file.bytes) {
+    // A queda pode ter ocorrido entre o último byte e a troca de nome.
+    if (hash.digest('hex') === file.sha256) {
+      await rename(part, path);
+      onBytes(have);
+      return;
+    }
+    await rm(part);
+    have = 0;
+  }
 
   const response = await fetch(file.url, { signal, headers: have > 0 ? { Range: `bytes=${have}-` } : {} });
   if (!response.ok || !response.body) throw new Error(`Não foi possível baixar ${file.file}: HTTP ${response.status}.`);
   const handle = await open(part, response.status === 206 ? 'a' : 'w');
   let bytes = response.status === 206 ? have : 0;
-  const digest = response.status === 206 ? hash : createHash('sha256');
+  const digest = response.status === 206 && have > 0 ? hash : createHash('sha256');
   try {
     const reader = response.body.getReader();
     for (;;) {

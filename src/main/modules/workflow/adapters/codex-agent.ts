@@ -19,6 +19,7 @@ export class CodexAgent implements AgentPort {
   readonly listModels = cacheFor(MODELS_TTL_MS, loadCodexModels);
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    if (input.signal.aborted) return;
     const exe = await findExecutable('codex');
     if (!exe) return yield { type: 'erro', message: 'O Codex não está instalado. Veja os comandos em Configurações.' };
     const { Codex } = await import('@openai/codex-sdk');

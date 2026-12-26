@@ -1,5 +1,5 @@
 import { checkFixRequest, fixLoop, fixRequest, nextReviewStep, nextSkillRequest, REVIEW_LOOPS, reviewRequest } from '../domain/review-loop';
-import type { RunRecord } from '../domain/run';
+import { message, type RunRecord } from '../domain/run';
 import type { StageCheckResult, WorkflowDeps } from '../ports';
 
 /**
@@ -77,16 +77,5 @@ function runsSinceRequest(deps: WorkflowDeps, run: RunRecord, skill: string): nu
 }
 
 function notice(deps: WorkflowDeps, run: RunRecord, text: string, runId = run.id): void {
-  deps.chat.addMessage(run.projectId, run.stage, {
-    role: 'sistema',
-    provider: run.provider,
-    model: null,
-    text,
-    runId,
-    tools: [],
-    files: [],
-    diff: null,
-    commit: null,
-    thinking: null,
-  });
+  deps.chat.addMessage(run.projectId, run.stage, message('sistema', run.provider, text, runId));
 }

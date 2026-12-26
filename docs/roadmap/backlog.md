@@ -4,6 +4,27 @@ Cada item tem um objetivo e um critério de pronto, para poder virar fase. O que
 
 Os links de cada item são a base dele; os demais achados estão em [mercado.md](../pesquisa/mercado.md). "(3º)" é dado que li só em site de terceiro ou em resumo de busca.
 
+## Revisão de integridade e confiabilidade de 26 de dezembro de 2026
+
+### Entra
+
+- [x] Vincular envios e revisões ao destino original, verificar a aprovação da entrada, separar PDFs de rascunho e validar as cópias antes de registrá-las.
+- [x] Proteger o áudio durante a retenção, a interrupção da gravação e a execução de benchmarks. Ocultar os dados também no juiz e nos relatórios de avaliação.
+- [x] Corrigir a retomada da fila, a troca de skill, o fim prematuro do stream, o download interrompido, a comparação das versões e a atualização de dependências das issues.
+- [x] Fortalecer os testes de regressão, os critérios dos evals, os smokes e a verificação do instalador.
+- [x] Compartilhar a validação de etapas, estilos, montagem de testes e execução dos scripts e remover opções sem uso.
+
+### Verificação local
+
+- [x] `npm test -- --maxWorkers=2 --hookTimeout=60000 --testTimeout=120000` passou com 627 testes e seis casos opcionais pulados.
+- [x] `npm run typecheck`, `npm run lint` e `npm run lint:deps` passaram. O último verificou 307 módulos, sem violação.
+- [x] `npm run build` passou com avisos de tamanho do CSS em model-picker e transcript-view. Após ajustar o smoke, `node scripts/build-main.mjs` passou novamente.
+- [x] `node scripts/smoke.mjs` passou nos três passos padrão e com cada argumento do CI (aprovar, arquitetura, roadmap, copia, prazo, dados, vocabulario, cobertura, mudanca, issues, primeiros-passos e corrigir). O job retomou no passo 4 após salvar o passo 3.
+
+### Fica fora
+
+Os testes com contas reais, gravações de pessoas, publicação de release e GitHub Issues em repositório externo continuam nas respectivas fases e no backlog.
+
 ## Por onde eu começaria
 
 O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. O critério foi: primeiro o que impede alguém de usar ou de confiar no app, depois o que só o Lintel pode fazer.

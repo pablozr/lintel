@@ -10,7 +10,6 @@ const BLOCK_SAMPLES = 30 * SAMPLE_RATE;
 export async function readMeetingWaveform(deps: MeetingsDeps, projectId: string, meetingId: string): Promise<number[]> {
   const { paths, samples } = await meetingTracks(deps, projectId, meetingId);
   const peaks = new Float32Array(WAVEFORM_BARS);
-  if (samples === 0) return waveformHeights(peaks);
   for (const path of paths)
     for (let from = 0; from < samples; from += BLOCK_SAMPLES)
       addPeaks(peaks, await deps.files.readSamples(path, BLOCK_SAMPLES, from), from, samples);

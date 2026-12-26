@@ -1,8 +1,7 @@
 // O eval da mudança de requisito (`docs/evals/README.md`): parte de requisitos já aprovados, acrescenta
 // uma segunda reunião que mexe em dois deles e confere por código que a skill mudou só esses, com a
 // fala certa. O gabarito fica em `evals/mudanca/<caso>.yaml`, marcado na própria fala.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import type { ProviderId } from '../src/shared/contracts';
@@ -11,24 +10,15 @@ import { readRequirements, REQUIREMENTS_FILES } from '../src/main/modules/artifa
 import { compareRequirements, type RequirementsChange } from '../src/main/modules/artifacts/domain/requirements-change';
 import { MEETINGS_FOLDER, readTranscriptJson, transcriptFiles, transcriptMarkdown } from '../src/main/modules/meetings';
 import type { AgentPort } from '../src/main/modules/workflow';
-import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
-import { createProject, PROJECT_ID, runStage, workflowDeps, type StageOptions } from './lib/project';
+import { runStage, type StageOptions } from './lib/project';
+import { seconds, repeatCases, requirementsPath, saveReport, withProject, type CaseOptions } from './rodadas';
 
-export interface ChangeEvalOptions {
-  root: string;
-  dataset: string;
+export interface ChangeEvalOptions extends CaseOptions {
   /** Pasta com a segunda reunião e o gabarito de cada caso. */
   changes: string;
   /** Pasta com o `<caso>.yaml` de requisitos aprovados. Os IDs do gabarito são os dela. */
   requirements: string;
-  reports: string;
-  agents: ProviderId[];
-  vezes: number;
-  cases: string[];
-  model: string | null;
-  date: string;
-  signal: AbortSignal;
 }
 
 const REQUEST = 'Atualize os requisitos com o que foi decidido na última reunião';
@@ -108,18 +98,21 @@ export function scoreChange(second: SecondMeeting, change: RequirementsChange, p
     const at = item.speech?.meeting === second.meeting ? second.clocks.findIndex((c) => seconds(c) === seconds(item.speech!.time)) : -1;
     return at >= 0 && lines.some((line) => Math.abs(at - line) <= 1);
   };
+  type Item = RequirementsChange['items'][number];
+  const matches = (item: Item, expected: ExpectedChange) =>
+    !!item.after && (!expected.pattern || expected.pattern.test([item.after.text, ...item.after.criteria].join('\n')));
   const used = new Set<string>();
   const results = second.expected.map((expected) => {
-    const item = expected.id
-      ? change.items.find((i) => i.id === expected.id)
-      : change.items.find((i) => !i.before && !used.has(i.id) && cites(i, expected));
+    const candidates = change.items.filter((i) =>
+      expected.id ? i.id === expected.id : !i.before && !used.has(i.id) && cites(i, expected),
+    ).sort((a, b) => a.id.localeCompare(b.id));
+    const item = candidates.find((i) => matches(i, expected)) ?? candidates[0];
     if (!item) return { expected, id: expected.id, faults: [expected.id ? 'não mudou' : 'nenhum item novo cita a fala'] };
     used.add(item.id);
     const faults: string[] = [];
     if (expected.kind === 'tira' && item.after) faults.push('não saiu');
     if (expected.kind === 'muda' && !item.after) faults.push('saiu em vez de mudar');
-    const after = item.after ? [item.after.text, ...item.after.criteria].join('\n') : '';
-    if (expected.pattern && item.after && !expected.pattern.test(after)) faults.push('não diz o que foi decidido');
+    if (item.after && !matches(item, expected)) faults.push('não diz o que foi decidido');
     if (!cites(item, expected)) faults.push('não cita a fala que pediu');
     return { expected, id: item.id, faults };
   });
@@ -127,12 +120,12 @@ export function scoreChange(second: SecondMeeting, change: RequirementsChange, p
   const fromNew = (item: RequirementsChange['items'][number]) => !item.before && second.expected.some((e) => e.kind === 'novo' && cites(item, e));
   return {
     results,
-    extra: change.items.filter((i) => !used.has(i.id) && !second.allowed.includes(i.id) && !fromNew(i)).map((i) => i.id),
+    extra: change.items.filter((i) => !used.has(i.id) && !(i.before && i.after && second.allowed.includes(i.id)) && !fromNew(i)).map((i) => i.id),
     problems,
   };
 }
 
-const clean = (score: ChangeScore) => !score.extra.length && !score.problems.length && score.results.every((r) => !r.faults.length);
+const clean = (score: ChangeScore) => score.results.length > 0 && !score.extra.length && !score.problems.length && score.results.every((r) => !r.faults.length);
 
 interface ChangeRun {
   agent: ProviderId;
@@ -148,68 +141,51 @@ interface ChangeRun {
 
 export async function runChangeEval(options: ChangeEvalOptions, agents: Record<ProviderId, AgentPort>, log: (line: string) => void = console.log) {
   if (!options.cases.length) throw new Error(`Nenhum caso com a segunda reunião em ${options.changes}. Veja docs/evals/README.md.`);
-  const runs: ChangeRun[] = [];
-  for (const agent of options.agents) {
-    // Um caso não depende do outro, e quase todo o tempo é espera pelo provedor.
-    const cases = options.cases.map(async (caso) => {
-      const done: ChangeRun[] = [];
-      for (let n = 1; n <= options.vezes && !options.signal.aborted; n++) {
-        log(`${agent} · ${caso}: mudança ${n} de ${options.vezes}…`);
-        done.push(await runCase({ ...options, agent }, agents, caso, n));
-      }
-      return done;
-    });
-    runs.push(...(await Promise.all(cases)).flat());
-  }
+  const name = options.date + '-mudanca';
+  const runs = await repeatCases(options, options.cases, async (agent, caso, n) => {
+    log(`${agent} · ${caso}: mudança ${n} de ${options.vezes}…`);
+    return runCase({ ...options, agent }, agents, caso, n);
+  });
   const { report, passed } = changeReport(options, runs);
-  mkdirSync(options.reports, { recursive: true });
-  const path = join(options.reports, `${options.date}-mudanca.md`);
-  writeFileSync(path, report);
-  return { path, report, runs, passed };
+  return { runs, ...saveReport(options, name, report, passed, runs.length, options.cases.length) };
 }
 
 async function runCase(options: ChangeEvalOptions & StageOptions, agents: Record<ProviderId, AgentPort>, caso: string, n: number): Promise<ChangeRun> {
   const started = Date.now();
   const run: ChangeRun = { agent: options.agent, caso, n, score: null, change: null, total: 0, error: null, seconds: 0 };
-  const tmp = mkdtempSync(join(tmpdir(), 'lintel-eval-'));
-  const db = openDatabase(':memory:');
   const artifacts = { files: new FsArtifactFiles() };
   try {
-    const project = join(tmp, 'projeto');
-    await createProject(project, join(options.dataset, caso), 'arquitetura');
-    const repo = new GitRepo(project);
-    const source = readFileSync(join(options.requirements, `${caso}.yaml`), 'utf8');
-    const approved = readRequirements(source).requirements;
-    if (!approved) throw new Error('Os requisitos aprovados do caso não podem ser lidos.');
-    run.total = approved.functional.length + approved.nonFunctional.length + approved.rules.length;
-    mkdirSync(join(project, 'requisitos'), { recursive: true });
-    writeFileSync(join(project, REQUIREMENTS_FILES.source), source);
-    await refreshRequirements(artifacts, project);
-    await repo.commitAll('eval: requisitos aprovados');
+    await withProject(options, agents, join(options.dataset, caso), 'arquitetura', async (project, workflow) => {
+      const repo = new GitRepo(project);
+      const source = readFileSync(requirementsPath(options.requirements, options.agent, caso), 'utf8');
+      const approved = readRequirements(source).requirements;
+      if (!approved) throw new Error('Os requisitos aprovados do caso não podem ser lidos.');
+      run.total = approved.functional.length + approved.nonFunctional.length + approved.rules.length;
+      mkdirSync(join(project, 'requisitos'), { recursive: true });
+      writeFileSync(join(project, REQUIREMENTS_FILES.source), source);
+      await refreshRequirements(artifacts, project);
+      await repo.commitAll('eval: requisitos aprovados');
 
-    const second = secondMeeting(readFileSync(join(options.changes, `${caso}.yaml`), 'utf8'));
-    const dir = join(project, MEETINGS_FOLDER, second.meeting);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, transcriptFiles.json), second.json);
-    writeFileSync(join(dir, transcriptFiles.markdown), transcriptMarkdown(second.meeting, readTranscriptJson(second.json)!));
-    await repo.commitAll('eval: segunda reunião');
-    db.prepare('INSERT INTO projects (id, name, dir, created_at) VALUES (?, ?, ?, ?)').run(PROJECT_ID, 'Eval', project, options.date);
+      const second = secondMeeting(readFileSync(join(options.changes, `${caso}.yaml`), 'utf8'));
+      const dir = join(project, MEETINGS_FOLDER, second.meeting);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, transcriptFiles.json), second.json);
+      writeFileSync(join(dir, transcriptFiles.markdown), transcriptMarkdown(second.meeting, readTranscriptJson(second.json)!));
+      await repo.commitAll('eval: segunda reunião');
 
-    await runStage(workflowDeps(options, agents, db, project), options, 'requisitos', REQUEST);
-    const written = join(project, REQUIREMENTS_FILES.source);
-    const { requirements, error } = readRequirements(readFileSync(written, 'utf8'));
-    if (!requirements) throw new Error(error ?? 'O requisitos.yaml não pôde ser lido.');
-    const { problems } = await refreshRequirements(artifacts, project);
-    run.change = compareRequirements(approved, requirements, await artifacts.files.meetingSegments(project));
-    run.score = scoreChange(second, run.change, problems);
-    const documents = join(options.reports, `${options.date}-mudanca`);
-    mkdirSync(documents, { recursive: true });
-    copyFileSync(written, join(documents, `${options.agent}-${caso}-${n}.yaml`));
+      await runStage(workflow, options, 'requisitos', REQUEST);
+      const written = join(project, REQUIREMENTS_FILES.source);
+      const { requirements, error } = readRequirements(readFileSync(written, 'utf8'));
+      if (!requirements) throw new Error(error ?? 'O requisitos.yaml não pôde ser lido.');
+      const { problems } = await refreshRequirements(artifacts, project);
+      run.change = compareRequirements(approved, requirements, await artifacts.files.meetingSegments(project));
+      run.score = scoreChange(second, run.change, problems);
+      const documents = join(options.reports, `${options.date}-mudanca`);
+      mkdirSync(documents, { recursive: true });
+      copyFileSync(written, join(documents, `${options.agent}-${caso}-${n}.yaml`));
+    });
   } catch (error) {
     run.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    db.close();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   run.seconds = (Date.now() - started) / 1000;
   return run;
@@ -228,7 +204,7 @@ function changeReport(options: ChangeEvalOptions, runs: ChangeRun[]): { report: 
     '|---|---|---|---|---|---|---|---|',
   ];
   for (const run of runs) {
-    const s = run.score;
+    const s = run.error ? null : run.score;
     const cells = s ? [run.total, `${s.results.filter((r) => !r.faults.length).length} de ${s.results.length}`, s.extra.join(', ') || '0', s.problems.length] : ['–', '**erro**', '–', '–'];
     lines.push(`| ${[run.agent, run.caso, run.n, ...cells, `${Math.round(run.seconds)} s`].join(' | ')} |`);
   }
@@ -236,8 +212,8 @@ function changeReport(options: ChangeEvalOptions, runs: ChangeRun[]): { report: 
   let passed = runs.length > 0;
   for (const agent of options.agents) {
     const own = runs.filter((r) => r.agent === agent);
-    const good = own.filter((r) => r.score && clean(r.score)).length;
-    const ok = own.length > 0 && good === own.length;
+    const good = own.filter((r) => !r.error && r.score && clean(r.score)).length;
+    const ok = !options.signal.aborted && own.length === options.cases.length * options.vezes && own.length > 0 && good === own.length;
     passed &&= ok;
     lines.push(`**${agent}:** ${good} de ${own.length} execuções sem nenhum erro. ${ok ? 'Passa.' : '**Não passa.**'}`);
   }
@@ -273,8 +249,4 @@ export function changeCases(changes: string, cases: readonly string[]): string[]
 function clock(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
-
-function seconds(time: string): number {
-  return time.split(':').reduce((total, part) => total * 60 + Number(part), 0);
 }

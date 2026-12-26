@@ -96,7 +96,7 @@ function Get-LintelExe {
   }
   $candidates += (Join-Path $env:LOCALAPPDATA 'Programs\Lintel\Lintel.exe')
   foreach ($candidate in $candidates) {
-    if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+    if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
   }
   return $null
 }
@@ -147,7 +147,8 @@ function Save-WindowScreenshot([IntPtr] $Handle, [string] $Path) {
 }
 
 Write-Host "Etapa: instalar $from pelo instalador do Release ($installer)"
-$install = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+$install = Start-Process -FilePath $installer -ArgumentList '/S' -PassThru
+if (-not $install.WaitForExit($InstallTimeoutSeconds * 1000)) { throw 'tempo esgotado na instalação inicial' }
 if ($install.ExitCode -ne 0) { throw "instalador $from terminou com código $($install.ExitCode)" }
 Wait-Until { (Get-InstalledVersion) -eq $from } 60 "versão $from instalada"
 
@@ -262,12 +263,12 @@ if (-not $app.WaitForExit(30000)) { throw 'o Lintel não fechou depois de WM_CLO
 Write-Host "Lintel fechou com código $($app.ExitCode)"
 
 Write-Host "Etapa: esperar o updater instalar $to"
-$versionAfter = $null
+$completed = $false
 $deadline = (Get-Date).AddSeconds($InstallTimeoutSeconds)
 while ((Get-Date) -lt $deadline) {
   $versionAfter = Get-InstalledVersion
   $installerRunning = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'Lintel-Setup*' })
-  if ($versionAfter -eq $to -and $installerRunning.Count -eq 0) { break }
+  if ($versionAfter -eq $to -and $installerRunning.Count -eq 0) { $completed = $true; break }
   Start-Sleep -Milliseconds 1000
 }
 $versionAfter = Get-InstalledVersion
@@ -287,7 +288,9 @@ $summary = @(
 ) -join "`n"
 Set-Content -LiteralPath (Join-Path $EvidenceDir 'resultado.txt') -Value $summary -Encoding UTF8
 
+if (-not $completed) { throw "tempo esgotado esperando o instalador concluir a atualização para $to" }
+if (-not $exeAfter) { throw 'Lintel.exe ausente depois da atualização' }
 if ($versionAfter -ne $to) { throw "versão instalada continuou $versionAfter; esperado $to" }
-if ($exeVersionAfter -and $exeVersionAfter -notlike "$to*") { throw "Lintel.exe ficou em $exeVersionAfter; esperado $to" }
+if ([string]::IsNullOrWhiteSpace($exeVersionAfter) -or $exeVersionAfter -ne $to) { throw "Lintel.exe ficou em $exeVersionAfter; esperado $to" }
 
 Write-Host "OK: $FromTag instalada e atualizada sozinha para $to"

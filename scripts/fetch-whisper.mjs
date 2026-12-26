@@ -3,7 +3,7 @@
 // se o binário já está lá, não faz nada.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, statSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,14 +11,26 @@ import { fileURLToPath } from 'node:url';
 const VERSION = 'b5907';
 const URL = `https://github.com/ggml-org/whisper.cpp/releases/download/${VERSION}/whisper-bin-x64.zip`;
 const SHA256 = 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b';
-/** Só o que o Lintel chama, mais as dlls de que eles dependem. */
-const KEEP = /^(whisper-cli\.exe|whisper-vad-speech-segments\.exe|.*\.dll)$/i;
+// Conjunto distribuído pelo build de CPU b5907, inclusive as variantes por processador.
+const binaries = [
+  'whisper-cli.exe', 'whisper-vad-speech-segments.exe', 'whisper.dll',
+  'ggml.dll', 'ggml-base.dll', 'llama.dll', 'parakeet.dll', 'SDL2.dll',
+  ...['alderlake', 'cannonlake', 'cascadelake', 'haswell', 'icelake', 'sandybridge', 'skylakex', 'sse42', 'x64']
+    .map((cpu) => `ggml-cpu-${cpu}.dll`),
+];
+
+function complete(dir) {
+  return binaries.every((name) => {
+    const stat = statSync(join(dir, name), { throwIfNoEntry: false });
+    return stat?.isFile() && stat.size > 0;
+  });
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = join(root, 'resources', 'whisper');
 const stamp = join(target, 'VERSION');
 
-if (existsSync(join(target, 'whisper-cli.exe')) && existsSync(stamp)) {
+if (statSync(stamp, { throwIfNoEntry: false })?.isFile() && readFileSync(stamp, 'utf8').trim() === VERSION && complete(target)) {
   console.log(`whisper.cpp já está em ${target}.`);
   process.exit(0);
 }
@@ -37,9 +49,11 @@ try {
   const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
   const result = spawnSync(tar, ['-xf', join(work, 'whisper.zip'), '-C', work], { stdio: 'inherit' });
   if (result.status !== 0) throw new Error('Não foi possível extrair o zip do whisper.cpp.');
+  const release = join(work, 'Release');
+  if (!complete(release)) throw new Error('Binários do whisper.cpp incompletos.');
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
-  for (const name of readdirSync(join(work, 'Release'))) if (KEEP.test(name)) cpSync(join(work, 'Release', name), join(target, name));
+  for (const name of binaries) cpSync(join(release, name), join(target, name));
   writeFileSync(
     join(target, 'LICENSE.txt'),
     'whisper.cpp, MIT License, Copyright (c) 2023-2026 The ggml authors.\nhttps://github.com/ggml-org/whisper.cpp/blob/master/LICENSE\n',

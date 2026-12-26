@@ -9,7 +9,7 @@ export async function deleteMeetingAudio(deps: MeetingsDeps, projectId: string, 
   if (deps.recordings.has(meetingId)) throw new Error('Esta reunião ainda está gravando. Pare a gravação antes.');
   assertMeetingId(meetingId);
   const dir = join(deps.projectDir(projectId), MEETINGS_FOLDER, meetingId);
-  if (!(await deps.files.readMeta(dir))) throw new Error(`Reunião não encontrada: ${meetingId}`);
+  if ((await deps.files.readMeta(dir))?.id !== meetingId) throw new Error(`Reunião não encontrada: ${meetingId}`);
   const job = deps.transcripts.latest(deps.projectDir(projectId), meetingId);
   if (job && ['na-fila', 'rodando', 'pausado'].includes(job.state))
     throw new Error('A transcrição desta reunião ainda não terminou. Apague o áudio depois dela.');

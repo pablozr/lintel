@@ -176,7 +176,7 @@ export interface VoiceStore {
   deleteVoice(id: string): void;
 }
 
-/** O que a fila de jobs guarda da passada final de uma reunião. O modelo sai do benchmark na hora de rodar. */
+/** O que a fila de jobs guarda da passada final de uma reunião. O modelo fica no checkpoint (ADR-0026). */
 export interface TranscribeInput {
   projectDir: string;
   meetingId: string;

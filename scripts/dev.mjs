@@ -1,33 +1,42 @@
 // Sobe o Angular em modo dev, recompila main e preload ao salvar e abre o Electron.
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { fork, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import electronPath from 'electron';
 
 const devUrl = 'http://localhost:4200';
 const children = [];
 
-function run(command, args, env = {}) {
-  const child = spawn(command, args, { stdio: 'inherit', shell: true, env: { ...process.env, ...env } });
-  children.push(child);
-  return child;
-}
-
-function stopAll(code = 0) {
-  for (const child of children) if (!child.killed) child.kill();
+function stopAll(code) {
+  for (const child of children) if (child.exitCode === null && !child.killed) child.kill();
   process.exit(code);
 }
-process.on('SIGINT', () => stopAll());
 
-run('npx', ['ng', 'serve', '--port', '4200']);
-run('node', ['scripts/build-main.mjs', '--watch']);
+function monitor(child, app = false) {
+  children.push(child);
+  child.on('error', (error) => {
+    console.error(error);
+    stopAll(1);
+  });
+  child.on('exit', (code) => stopAll(app ? code ?? 1 : code || 1));
+}
+process.on('SIGINT', () => stopAll(0));
+process.on('SIGTERM', () => stopAll(0));
 
-for (;;) {
-  const ready = existsSync('dist/main/main.js') && existsSync('dist/preload/preload.js');
-  const served = await fetch(devUrl).then((r) => r.ok, () => false);
-  if (ready && served) break;
+const timeout = setTimeout(() => {
+  console.error('Tempo esgotado esperando o Angular e a compilação do Electron.');
+  stopAll(1);
+}, 120_000);
+
+monitor(spawn(process.execPath, ['node_modules/@angular/cli/bin/ng.js', 'serve', '--port', '4200'], { stdio: 'inherit' }));
+const compiler = fork('scripts/build-main.mjs', ['--watch']);
+monitor(compiler);
+await new Promise((resolve) => compiler.once('message', (message) => {
+  if (message !== 'ready') stopAll(1);
+  resolve();
+}));
+
+while (!await fetch(devUrl, { method: 'HEAD', signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)) {
   await sleep(500);
 }
-
-const electron = spawn(electronPath, ['.'], { stdio: 'inherit', env: { ...process.env, LINTEL_DEV_URL: devUrl } });
-electron.on('exit', (code) => stopAll(code ?? 0));
+clearTimeout(timeout);
+monitor(spawn(electronPath, ['.'], { stdio: 'inherit', env: { ...process.env, LINTEL_DEV_URL: devUrl } }), true);

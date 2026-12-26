@@ -25,7 +25,20 @@ export class SqliteProjectIndex implements ProjectIndex {
     return row ? this.withStages(row) : null;
   }
 
-  upsert(project: Project): IndexedProject {
+  upsert(project: Project, stages?: StageStatuses): IndexedProject {
+    this.db.exec('BEGIN');
+    try {
+      this.save(project, stages);
+      const saved = this.get(project.id)!;
+      this.db.exec('COMMIT');
+      return saved;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  private save(project: Project, stages?: StageStatuses): void {
     this.db
       .prepare(
         `INSERT INTO projects (id, name, dir, created_at, archived) VALUES (?, ?, ?, ?, ?)
@@ -35,13 +48,9 @@ export class SqliteProjectIndex implements ProjectIndex {
       .run(project.id, project.name, project.dir, project.createdAt, project.archived ? 1 : 0);
     const insertStage = this.db.prepare('INSERT OR IGNORE INTO stages (project_id, stage) VALUES (?, ?)');
     for (const stage of STAGES) insertStage.run(project.id, stage.id);
-    return this.get(project.id)!;
-  }
-
-  setStages(id: string, stages: StageStatuses): IndexedProject {
+    if (!stages) return;
     const update = this.db.prepare('UPDATE stages SET status = ? WHERE project_id = ? AND stage = ?');
-    for (const stage of STAGES) update.run(stages[stage.id], id, stage.id);
-    return this.get(id)!;
+    for (const stage of STAGES) update.run(stages[stage.id], project.id, stage.id);
   }
 
   count(): number {

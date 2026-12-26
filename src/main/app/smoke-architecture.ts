@@ -1,3 +1,4 @@
+import { commitExample } from './smoke-fixture';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, nativeTheme, type BrowserWindow } from 'electron';
@@ -166,10 +167,11 @@ export async function architectureThroughUi(
   win: BrowserWindow,
   js: <T>(code: string) => Promise<T>,
   waitForInRenderer: string,
-  dir: string,
+  project: { id: string; dir: string },
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
+  const { dir } = project;
   const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
   const shot = async (name: string) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -205,7 +207,7 @@ export async function architectureThroughUi(
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
-  await git.commitAll('arquitetura: exemplo');
+  await commitExample(js, project, 'arquitetura', 'arquitetura: exemplo');
   const drawn = await js<Record<string, unknown>>(`(async () => {
     const waitFor = ${waitForInRenderer};
     document.querySelectorAll('.trilho .passo')[2].click();

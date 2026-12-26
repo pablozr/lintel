@@ -1,5 +1,5 @@
-import { artifactsChannels, STAGES, type ConstitutionRule, type CoverageDecision, type DiagramFormat, type StageId } from '../../../shared/contracts';
-import { expectString, type IpcRegistry } from '../../platform/ipc';
+import { artifactsChannels, type ConstitutionRule, type CoverageDecision, type DiagramFormat } from '../../../shared/contracts';
+import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
 import type { ArtifactsDeps } from './ports';
 import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
@@ -74,10 +74,4 @@ function toRules(value: unknown): ConstitutionRule[] {
 function toFormat(value: unknown): DiagramFormat {
   if (value !== 'svg' && value !== 'png' && value !== 'pdf') throw new TypeError(`Formato desconhecido: ${String(value)}`);
   return value;
-}
-
-function toStage(value: unknown): StageId {
-  const stage = STAGES.find((s) => s.id === value);
-  if (!stage) throw new TypeError(`Etapa desconhecida: ${String(value)}`);
-  return stage.id;
 }

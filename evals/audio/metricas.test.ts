@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { der, distancia, normalizar, ocorrencias, qualidade, vazamentoDeEco, type Frase, type SegmentoTranscrito } from './metricas';
-import { achar, aleatorio, chirp, ruido, somar, TAXA } from './sinal';
+import { achar, aleatorio, chirp, ruido, somar, TAXA, wav } from './sinal';
 
 const fala = (trilha: string, falante: string, texto: string, de: number): SegmentoTranscrito => ({
   trilha,
@@ -66,6 +66,13 @@ describe('qualidade e eco', () => {
     expect(q.wer['mic']?.wer).toBe(100);
   });
 
+  it('prioriza a fala da palavra mesmo dentro da folga da anterior', () => {
+    const segmentos = [fala('mic', 'mic:0', 'oi', 0), fala('mic', 'mic:1', 'sim', 1)];
+    const q = qualidade({ segmentos }, [['Ana', 0, 1, 'oi', 'mic'], ['Bia', 1, 2, 'sim', 'mic']], 'presencial');
+    expect(q.wer['mic']?.wer).toBe(0);
+    expect(q.speakers['mic']).toMatchObject({ accuracy: 100, words: 2, unmatched: 0 });
+  });
+
   it('conta como vazada a palavra dos outros que sai como Você', () => {
     const transcricao = { segmentos: [fala('mic', 'voce', 'vamos começar agora', 0), fala('mic', 'voce', 'pode ser sim', 5)] };
     expect(vazamentoDeEco(transcricao, verdade, 'eu')).toEqual({ vazadas: 3, dosOutros: 6, pct: 50 });
@@ -86,6 +93,16 @@ describe('deriva', () => {
   });
 
   it('repete a cena com a mesma semente', () => {
-    expect([aleatorio(7)(), aleatorio(7)()]).toEqual([aleatorio(7)(), aleatorio(7)()]);
+    const sequencia = (semente: number) => Array.from({ length: 8 }, aleatorio(semente));
+    const valores = sequencia(7);
+    expect(valores).toEqual(sequencia(7));
+    expect(valores).not.toEqual(sequencia(8));
+    expect(new Set(valores).size).toBe(8);
+  });
+
+  it('grava os bytes do WAV mono de 16 bits com a taxa pedida', () => {
+    expect(wav(Float32Array.of(-1, 0, 1), 8000).toString('hex')).toBe(
+      '524946462a00000057415645666d74201000000001000100401f0000803e000002001000646174610600000001800000ff7f',
+    );
   });
 });

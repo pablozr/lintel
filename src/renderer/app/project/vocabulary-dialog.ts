@@ -9,7 +9,7 @@ const termsOf = (text: string) => text.split('\n').map((term) => term.trim()).fi
 @Component({
   selector: 'app-vocabulary-dialog',
   template: `
-    <dialog #dialog class="dialogo" data-testid="vocabulary-dialog" aria-labelledby="vocabulario-titulo" (cancel)="$event.preventDefault(); close()">
+    <dialog #dialog class="dialogo" data-testid="vocabulary-dialog" aria-labelledby="vocabulario-titulo" (cancel)="$event.preventDefault(); closed.emit()">
       <h2 class="titulo" id="vocabulario-titulo">Vocabulário da transcrição</h2>
       <p>Escreva os nomes, siglas e sistemas que a transcrição costuma errar. Ela passa a preferir estes termos quando o som é parecido.</p>
       <label class="campo">
@@ -35,40 +35,13 @@ const termsOf = (text: string) => text.split('\n').map((term) => term.trim()).fi
         <p class="erro" role="alert">{{ message }}</p>
       }
       <div class="acoes">
-        <button class="btn" (click)="close()">Cancelar</button>
+        <button class="btn" (click)="closed.emit()">Cancelar</button>
         <button class="btn btn-primary" data-testid="vocabulary-save" [disabled]="busy()" (click)="save()">Salvar</button>
       </div>
     </dialog>
   `,
+  styleUrl: './project-dialog.css',
   styles: `
-    .dialogo {
-      width: 480px;
-      max-width: calc(100vw - 64px);
-      padding: var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background: var(--raised);
-      color: var(--text);
-      box-shadow: var(--shadow-float);
-    }
-    /* O foco cai no diálogo ao abrir e quando o botão some; o contorno é para os controles. */
-    .dialogo:focus-visible {
-      outline: 0;
-    }
-    .dialogo::backdrop {
-      background: var(--scrim);
-    }
-    .titulo {
-      margin: 0 0 var(--space-3);
-      font-size: 17px;
-      line-height: 24px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-    p:not(.erro) {
-      margin: 0 0 var(--space-2);
-      color: var(--text-muted);
-    }
     .campo {
       display: grid;
       gap: var(--space-2);
@@ -83,12 +56,6 @@ const termsOf = (text: string) => text.split('\n').map((term) => term.trim()).fi
     .glossario,
     .erro {
       margin-top: var(--space-3);
-    }
-    .acoes {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
     }
   `,
 })
@@ -116,10 +83,6 @@ export class VocabularyDialog {
       dialog.showModal();
       void this.load();
     });
-  }
-
-  protected close(): void {
-    this.closed.emit();
   }
 
   protected addGlossary(): void {

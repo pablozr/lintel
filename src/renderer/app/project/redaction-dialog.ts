@@ -7,7 +7,7 @@ import { errorMessage } from '../core/format';
 @Component({
   selector: 'app-redaction-dialog',
   template: `
-    <dialog #dialog class="dialogo" data-testid="redaction-dialog" aria-labelledby="ocultar-titulo" (cancel)="$event.preventDefault(); close()">
+    <dialog #dialog class="dialogo" data-testid="redaction-dialog" aria-labelledby="ocultar-titulo" (cancel)="$event.preventDefault(); closed.emit()">
       <h2 class="titulo" id="ocultar-titulo">Ocultar dados pessoais</h2>
       <p>O agente recebe marcadores, como CPF_OCULTO_1 e PESSOA_OCULTA_1, no lugar dos dados. Aqui no app você continua vendo os dados de verdade.</p>
       <div class="linha">
@@ -47,40 +47,13 @@ import { errorMessage } from '../core/format';
         <p class="erro" role="alert">{{ message }}</p>
       }
       <div class="acoes">
-        <button class="btn" (click)="close()">Cancelar</button>
+        <button class="btn" (click)="closed.emit()">Cancelar</button>
         <button class="btn btn-primary" data-testid="redaction-save" [disabled]="busy()" (click)="save()">Salvar</button>
       </div>
     </dialog>
   `,
+  styleUrl: './project-dialog.css',
   styles: `
-    .dialogo {
-      width: 480px;
-      max-width: calc(100vw - 64px);
-      padding: var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background: var(--raised);
-      color: var(--text);
-      box-shadow: var(--shadow-float);
-    }
-    /* O foco cai no diálogo ao abrir e quando o botão some; o contorno é para os controles. */
-    .dialogo:focus-visible {
-      outline: 0;
-    }
-    .dialogo::backdrop {
-      background: var(--scrim);
-    }
-    .titulo {
-      margin: 0 0 var(--space-3);
-      font-size: 17px;
-      line-height: 24px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-    p:not(.erro) {
-      margin: 0 0 var(--space-2);
-      color: var(--text-muted);
-    }
     .linha {
       display: flex;
       align-items: center;
@@ -101,12 +74,6 @@ import { errorMessage } from '../core/format';
     }
     .atencao {
       color: var(--warning);
-    }
-    .acoes {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
     }
   `,
 })
@@ -129,10 +96,6 @@ export class RedactionDialog {
       dialog.showModal();
       void this.load();
     });
-  }
-
-  protected close(): void {
-    this.closed.emit();
   }
 
   protected async save(): Promise<void> {

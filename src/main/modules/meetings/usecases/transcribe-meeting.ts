@@ -35,7 +35,7 @@ export const TRANSCRIBE_JOB = 'transcricao';
 export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInput, ctx: TranscribeContext): Promise<void> {
   const dir = join(input.projectDir, MEETINGS_FOLDER, input.meetingId);
   const meta = await deps.files.readMeta(dir);
-  if (!meta) throw new Error(`Reunião não encontrada: ${input.meetingId}`);
+  if (!meta || meta.id !== input.meetingId) throw new Error(`Reunião não encontrada: ${input.meetingId}`);
   const micPath = join(dir, meetingFiles.track('mic'));
   const cleanMicPath = join(dir, meetingFiles.micWithoutEcho);
   const systemPath = join(dir, meetingFiles.track('sistema'));
@@ -92,6 +92,8 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
         if (needsEchoCancel(meta.headphones, check)) {
           checkpoint = { ...checkpoint, echo: true };
           lateMic = cleanMic(check).catch(fail);
+          // O VAD da chamada pode falhar antes de juntarmos a promessa do microfone.
+          lateMic.catch(() => {});
           ready = tracks.filter((t) => t !== 'mic');
         }
       }
@@ -99,7 +101,6 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       checkpoint = { stage: 'trechos', model, echo: Boolean(checkpoint.echo), windows, words: [], micPending: lateMic !== null };
       ctx.save(checkpoint, 0);
     }
-    lateMic?.catch(() => {});
 
     // O progresso anda pelo tempo de áudio, não pela contagem de janelas. Do microfone que ainda
     // não tem janelas, conta a reunião inteira.

@@ -24,23 +24,39 @@ function skillFiles(dir: string): string[] {
   );
 }
 
+function mentions(text: string, name: string): boolean {
+  const literal = name.normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const boundary = '[\\p{L}\\p{M}\\p{N}_]';
+  return new RegExp(`(?<!${boundary})${literal}(?!${boundary})`, 'iu').test(text.normalize('NFC'));
+}
+
 // Uma skill que cita gente do dataset aprende o caso, não a tarefa (docs/evals/README.md, "Sem overfitting").
 describe('vazamento do dataset', () => {
   const files = [...skillFiles(join(root, 'src', 'main', 'modules', 'workflow', 'skills')), join(root, 'evals', 'juiz', 'SKILL.md')];
   const leaks = (names: string[]) =>
     files.flatMap((file) => {
       const text = readFileSync(file, 'utf8');
-      return names.filter((name) => new RegExp(`\\b${name}\\b`, 'u').test(text)).map((name) => ({ name, file }));
+      return names.filter((name) => mentions(text, name)).map((name) => ({ name, file }));
     });
+
+  it('busca nomes literais com fronteiras Unicode', () => {
+    expect(mentions('Olá, Érica (A.)!', 'Érica (A.)')).toBe(true);
+    expect(mentions('Érica (AB)', 'Érica (A.)')).toBe(false);
+    expect(mentions('PréÁlvaro ÁLVAROé', 'Álvaro')).toBe(false);
+    expect(mentions('ÍRIS', 'Íris')).toBe(true);
+  });
 
   it('nenhuma skill do app nem a do juiz cita um participante dos casos', () => {
     const names = participantNames(dataset);
+    expect(files.length).toBeGreaterThan(1);
     expect(names.length).toBeGreaterThan(0);
     expect(leaks(names).map(({ name, file }) => `${name} em ${file}`)).toEqual([]);
   });
 
   // A falha mostra só o arquivo: o nome é da reserva lacrada.
   it('nem um participante da reserva', () => {
-    expect(leaks(participantNames(reserva)).map(({ file }) => file)).toEqual([]);
+    const names = participantNames(reserva);
+    expect(names.length).toBeGreaterThan(0);
+    expect(leaks(names).map(({ file }) => file)).toEqual([]);
   });
 });

@@ -1,3 +1,5 @@
+import { commitExample } from './smoke-fixture';
+import { smokeUi } from './smoke-ui';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { BrowserWindow } from 'electron';
@@ -33,51 +35,23 @@ export async function issuesThroughUi(
   win: BrowserWindow,
   js: <T>(code: string) => Promise<T>,
   waitForInRenderer: string,
-  dir: string,
+  project: { id: string; dir: string },
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
-  const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
-  const shot = async (name: string) => {
-    if (!shots) return;
-    await js(`document.querySelector('[data-testid="issues"]').scrollIntoView({ block: 'center' })`);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    writeFileSync(join(shots, `issues-${name}.png`), (await win.webContents.capturePage()).toPNG());
-  };
-  const click = (selector: string) => js(`(${waitForInRenderer})('${selector}').then((el) => { el.click(); return true; })`);
-  const has = (selector: string) => js<boolean>(`(${waitForInRenderer})('${selector}', 10000).then(() => true, () => false)`);
+  const { dir } = project;
+  const { shot: capture, click, has, approve, reopen } = smokeUi(win, js, waitForInRenderer);
+  const shot = (name: string) => capture(`issues-${name}`, '[data-testid="issues"]');
   const git = new GitRepo(dir);
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   };
-  const save = async (message: string) => {
+  const save = async (message: string, initial = false) => {
     await refreshStage({ files: new FsArtifactFiles() }, 'roadmap', dir, 'roadmap');
-    await git.commitAll(message);
-    // Sai da etapa e volta, para reler os arquivos.
-    await js(`(async () => {
-      const waitFor = ${waitForInRenderer};
-      document.querySelectorAll('.trilho .passo')[2].click();
-      await waitFor('.trilho .passo:nth-of-type(3)[aria-current]', 10000);
-      document.querySelectorAll('.trilho .passo')[4].click();
-      const painel = await waitFor('[data-testid="issues"]', 20000);
-      painel.open = true;
-    })()`);
-  };
-  const approve = async (by: string) => {
-    await click('[data-testid="approve"]');
-    await js(`(${waitForInRenderer})('[data-testid="approver-input"]').then((el) => {
-      el.value = '${by}';
-      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    })`);
-    // Pelo nome: a aprovação anterior continua na tela até esta entrar.
-    return js<boolean>(`(async () => {
-      for (let i = 0; i < 100; i++) {
-        if (document.querySelector('[data-testid="approval"]')?.textContent.includes('Aprovada por ${by}')) return true;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return false;
-    })()`);
+    if (initial) await commitExample(js, project, 'roadmap', message);
+    else await git.commitAll(message);
+    await reopen('roadmap', '[data-testid="issues"]', true);
   };
   const actions = () => js<string[]>(`[...document.querySelectorAll('[data-testid="issue-item"]')].map((e) => e.dataset.action)`);
   const count = async (action: string) => (await actions()).filter((a) => a === action).length;
@@ -85,7 +59,7 @@ export async function issuesThroughUi(
 
   win.setContentSize(1440, 900);
   for (const [path, content] of Object.entries({ ...FILES, ...WRITTEN })) write(path, content);
-  await save('roadmap: exemplo');
+  await save('roadmap: exemplo', true);
   checks['semAprovacaoExplica'] = await has('[data-testid="issues-blocked"]');
   checks['aprovou'] = await approve('Marina');
   checks['pedeORepositorio'] = await has('[data-testid="issues-repo"]');
@@ -106,7 +80,9 @@ export async function issuesThroughUi(
   await click('[data-testid="issues-send"]');
   checks['criou'] = (await has('[data-testid="issues-done"]')) && smokeIssues.issues.length === 6;
   const send = smokeIssues.issues.find((i) => i.title.startsWith('T-03'));
-  checks['ligacoes'] = !!send?.parent && send.blockedBy.length === 1;
+  const phase = smokeIssues.issues.find((i) => i.title.startsWith('Fase 1:'));
+  const blocker = smokeIssues.issues.find((i) => i.title.startsWith('T-01'));
+  checks['ligacoes'] = !!phase && !!blocker && send?.parent === phase.url && send.blockedBy.length === 1 && send.blockedBy[0] === blocker.url;
   await shot('feito');
 
   write('roadmap/roadmap.yaml', WRITTEN['roadmap/roadmap.yaml']!.replace('Montar o painel com os pendentes.', 'Montar o painel com os pendentes do dia.'));
@@ -119,6 +95,6 @@ export async function issuesThroughUi(
   checks['soUmaMuda'] = (await count('atualizar')) === 1 && (await count('igual')) === 5;
   await shot('segunda');
   await click('[data-testid="issues-send"]');
-  await has('[data-testid="issues-done"]');
-  checks['atualizouSemDuplicar'] = smokeIssues.issues.length === 6 && smokeIssues.issues.some((i) => i.title.includes('pendentes do dia'));
+  checks['atualizouSemDuplicar'] = (await has('[data-testid="issues-done"]')) &&
+    smokeIssues.issues.length === 6 && smokeIssues.issues.some((i) => i.title.startsWith('T-04') && i.title.includes('pendentes do dia'));
 }

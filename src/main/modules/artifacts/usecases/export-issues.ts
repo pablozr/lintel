@@ -17,7 +17,7 @@ export async function exportIssues(deps: ArtifactsDeps, projectId: string, repos
     await deps.commits.commit(dir, [GITHUB_FILE], 'projeto: escolhe o repositório das issues');
   }
 
-  const urls = new Map(plan.issues.flatMap(({ draft, current: issue }) => (issue ? [[draft.key, issue.url] as const] : [])));
+  const urls = new Map(plan.urls);
   const result: IssueExportResult = { created: 0, updated: 0, url: `${target.url}/issues` };
   for (const { draft, current: issue, action } of plan.issues) {
     try {

@@ -1,29 +1,19 @@
 // O eval das falas sem requisito (`docs/evals/README.md`): tira de propósito alguns requisitos já
 // prontos de cada caso, roda a skill `cobertura` e confere por código se as falas deles voltam na
 // lista. A regra de quem sai e a de acerto ficam aqui, fixas, para a rodada não escolher o alvo.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { CoverageGap, ProviderId } from '../src/shared/contracts';
 import { FsArtifactFiles, loadCoverage, refreshRequirements } from '../src/main/modules/artifacts';
 import type { AgentPort } from '../src/main/modules/workflow';
-import { openDatabase } from '../src/main/platform/db';
 import { GitRepo } from '../src/main/platform/git';
-import { createProject, PROJECT_ID, runStage, workflowDeps, type StageOptions } from './lib/project';
+import { runStage, type StageOptions } from './lib/project';
+import { seconds, repeatCases, requirementsPath, saveReport, withProject, type CaseOptions } from './rodadas';
 
-export interface CoverageEvalOptions {
-  root: string;
-  dataset: string;
-  reports: string;
-  agents: ProviderId[];
-  vezes: number;
-  cases: string[];
+export interface CoverageEvalOptions extends CaseOptions {
   /** Pasta com o `<caso>.yaml` de requisitos completos. */
   requirements: string;
-  model: string | null;
-  date: string;
-  signal: AbortSignal;
 }
 
 /** Meta do backlog: a lista acha pelo menos 80% dos requisitos removidos. */
@@ -85,7 +75,7 @@ export interface CoverageScore {
 export function scoreCoverage(removed: readonly Removed[], gaps: readonly CoverageGap[], clocks: ReadonlyMap<string, readonly string[]>, problems: string[] = []): CoverageScore {
   const position = (meeting: string, time: string) => (clocks.get(meeting) ?? []).findIndex((clock) => seconds(clock) === seconds(time));
   const listed = gaps.map((gap) => ({ gap, at: position(gap.meeting, gap.time) }));
-  const near = (meeting: string, at: number, reach: number) => listed.find((l) => at >= 0 && l.gap.meeting === meeting && Math.abs(l.at - at) <= reach)?.gap;
+  const near = (meeting: string, at: number, reach: number) => listed.find((l) => at >= 0 && l.at >= 0 && l.gap.meeting === meeting && Math.abs(l.at - at) <= reach)?.gap;
   let covered = 0;
   let total = 0;
   for (const [meeting, times] of clocks) {
@@ -118,59 +108,41 @@ interface CoverageRun {
 
 export async function runCoverageEval(options: CoverageEvalOptions, agents: Record<ProviderId, AgentPort>, log: (line: string) => void = console.log) {
   if (!options.cases.length) throw new Error(`Nenhum caso em ${options.dataset}. Veja docs/evals/README.md.`);
-  const runs: CoverageRun[] = [];
-  for (const agent of options.agents) {
-    // Um caso não depende do outro, e quase todo o tempo é espera pelo provedor.
-    const cases = options.cases.map(async (caso) => {
-      const done: CoverageRun[] = [];
-      for (let n = 1; n <= options.vezes && !options.signal.aborted; n++) {
-        log(`${agent} · ${caso}: cobertura ${n} de ${options.vezes}…`);
-        done.push(await runCase({ ...options, agent }, agents, caso, n));
-      }
-      return done;
-    });
-    runs.push(...(await Promise.all(cases)).flat());
-  }
+  const name = options.date + '-cobertura';
+  const runs = await repeatCases(options, options.cases, async (agent, caso, n) => {
+    log(`${agent} · ${caso}: cobertura ${n} de ${options.vezes}…`);
+    return runCase({ ...options, agent }, agents, caso, n);
+  });
   const { report, passed } = coverageReport(options, runs);
-  mkdirSync(options.reports, { recursive: true });
-  const path = join(options.reports, `${options.date}-cobertura.md`);
-  writeFileSync(path, report);
-  return { path, report, runs, passed };
+  return { runs, ...saveReport(options, name, report, passed, runs.length, options.cases.length) };
 }
 
 async function runCase(options: CoverageEvalOptions & StageOptions, agents: Record<ProviderId, AgentPort>, caso: string, n: number): Promise<CoverageRun> {
   const started = Date.now();
   const run: CoverageRun = { agent: options.agent, caso, n, score: null, gaps: [], error: null, seconds: 0 };
-  const tmp = mkdtempSync(join(tmpdir(), 'lintel-eval-'));
-  const db = openDatabase(':memory:');
   const artifacts = { files: new FsArtifactFiles() };
   try {
-    const project = join(tmp, 'projeto');
-    // `arquitetura`: sem a ata de referência, que entregaria o que falta.
-    await createProject(project, join(options.dataset, caso), 'arquitetura');
-    const { source, removed } = prune(readFileSync(join(options.requirements, `${caso}.yaml`), 'utf8'));
-    if (!removed.length) throw new Error('Nenhum requisito do caso cita uma fala só dele.');
-    mkdirSync(join(project, 'requisitos'), { recursive: true });
-    writeFileSync(join(project, 'requisitos', 'requisitos.yaml'), source);
-    await refreshRequirements(artifacts, project);
-    await new GitRepo(project).commitAll('eval: requisitos podados');
-    db.prepare('INSERT INTO projects (id, name, dir, created_at) VALUES (?, ?, ?, ?)').run(PROJECT_ID, 'Eval', project, options.date);
+    await withProject(options, agents, join(options.dataset, caso), 'arquitetura', async (project, workflow) => {
+      const { source, removed } = prune(readFileSync(requirementsPath(options.requirements, options.agent, caso), 'utf8'));
+      if (!removed.length) throw new Error('Nenhum requisito do caso cita uma fala só dele.');
+      mkdirSync(join(project, 'requisitos'), { recursive: true });
+      writeFileSync(join(project, 'requisitos', 'requisitos.yaml'), source);
+      await refreshRequirements(artifacts, project);
+      await new GitRepo(project).commitAll('eval: requisitos podados');
 
-    await runStage(workflowDeps(options, agents, db, project), options, 'requisitos', 'Procure as falas que nenhum requisito atende.', 'cobertura');
-    const view = await loadCoverage(artifacts, project);
-    const segments = await artifacts.files.meetingSegments(project);
-    if (!view.searched) throw new Error('O agente não escreveu requisitos/cobertura.yaml.');
-    run.gaps = view.gaps;
-    run.score = scoreCoverage(removed, view.gaps, new Map([...segments].map(([id, list]) => [id, list.map((s) => s.clock)])), view.problems);
-    const documents = join(options.reports, `${options.date}-cobertura`);
-    mkdirSync(documents, { recursive: true });
-    const written = join(project, 'requisitos', 'cobertura.yaml');
-    if (existsSync(written)) copyFileSync(written, join(documents, `${options.agent}-${caso}-${n}.yaml`));
+      await runStage(workflow, options, 'requisitos', 'Procure as falas que nenhum requisito atende.', 'cobertura');
+      const view = await loadCoverage(artifacts, project);
+      const segments = await artifacts.files.meetingSegments(project);
+      if (!view.searched) throw new Error('O agente não escreveu requisitos/cobertura.yaml.');
+      run.gaps = view.gaps;
+      run.score = scoreCoverage(removed, view.gaps, new Map([...segments].map(([id, list]) => [id, list.map((s) => s.clock)])), view.problems);
+      const documents = join(options.reports, `${options.date}-cobertura`);
+      mkdirSync(documents, { recursive: true });
+      const written = join(project, 'requisitos', 'cobertura.yaml');
+      if (existsSync(written)) copyFileSync(written, join(documents, `${options.agent}-${caso}-${n}.yaml`));
+    });
   } catch (error) {
     run.error = error instanceof Error ? error.message : String(error);
-  } finally {
-    db.close();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   run.seconds = (Date.now() - started) / 1000;
   return run;
@@ -203,7 +175,7 @@ function coverageReport(options: CoverageEvalOptions, runs: CoverageRun[]): { re
     const results = own.flatMap((r) => r.score?.results ?? []);
     const found = results.filter((r) => r.match).length;
     const exact = results.filter((r) => r.match === 'exata').length;
-    const ok = results.length > 0 && found / results.length >= FOUND_LIMIT && own.every((r) => !r.error && !r.score?.problems.length);
+    const ok = !options.signal.aborted && own.length === options.cases.length * options.vezes && results.length > 0 && found / results.length >= FOUND_LIMIT && own.every((r) => !r.error && !r.score?.problems.length);
     passed &&= ok;
     lines.push(`**${agent}:** achou ${found} de ${results.length} (${percent(found, results.length)}), ${exact} na fala exata (${percent(exact, results.length)}). Meta: ${FOUND_LIMIT * 100}%. ${ok ? 'Passa.' : '**Não passa.**'}`);
   }
@@ -223,8 +195,4 @@ function coverageReport(options: CoverageEvalOptions, runs: CoverageRun[]): { re
     if (run.score?.results.some((r) => !r.match)) lines.push('', 'A lista toda:', '', ...run.gaps.map((g) => `- ${g.time}: ${g.request}`));
   }
   return { report: `${lines.join('\n')}\n`, passed };
-}
-
-function seconds(clock: string): number {
-  return clock.split(':').reduce((total, part) => total * 60 + Number(part), 0);
 }

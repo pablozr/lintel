@@ -8,18 +8,17 @@
 //   --modelos <pasta>   onde ficam os modelos (padrão: %APPDATA%/Lintel/modelos)
 //   --relatorio <md>    onde gravar o relatório (padrão: <pasta>/relatorio.md)
 // Os centroides ficam só na memória: nunca vão para o relatório nem para o disco (ADR-0018).
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { electronMain, root, runElectron, withWorkspace } from '../evals/audio/electron.mjs';
 
-const root = resolve(import.meta.dirname, '..');
-const work = join(root, 'node_modules', '.cache', 'lintel-calibrar-vozes');
 const CHANNELS = ['microfone', 'sistema'];
 const RATE = 16_000;
 
 // ---------------------------------------------------------------- lado do Node: trechos, Electron e relatório
 
-async function nodeMain() {
+async function nodeMain(work, audio) {
   const args = process.argv.slice(2);
   const flag = (name) => {
     const i = args.indexOf(name);
@@ -30,31 +29,21 @@ async function nodeMain() {
   const dir = resolve(args.find((a) => !a.startsWith('--')) ?? join(root, 'evals', 'vozes'));
   const reportPath = resolve(reportFlag ?? join(dir, 'relatorio.md'));
 
-  rmSync(work, { recursive: true, force: true });
-  mkdirSync(join(work, 'trechos'), { recursive: true });
-  try {
-    const clips = collectClips(dir);
-    if (!clips.length) {
-      console.error(`Nenhum trecho em ${dir}. Veja evals/vozes/README.md.`);
-      process.exit(1);
-    }
-    console.log(`${clips.length} trechos de ${new Set(clips.map((c) => c.person)).size} pessoas.`);
-    await buildBundles();
-    const configPath = join(work, 'config.json');
-    writeFileSync(configPath, JSON.stringify({ clips, modelsDir, workerDir: work }));
-    const result = await runElectron(configPath);
-    const report = markdown(dir, clips, result);
-    writeFileSync(reportPath, report);
-    console.log(report);
-    console.log(`Relatório em ${reportPath}`);
-  } finally {
-    // As cópias normalizadas são áudio de colegas: não ficam no cache.
-    rmSync(work, { recursive: true, force: true });
-  }
+  if (/\.wav$/i.test(reportPath)) throw new Error('O relatório não pode substituir um WAV.');
+  await buildBundles(work);
+  const { wavHeader } = (await import(pathToFileURL(join(work, 'wav.cjs')).href)).default;
+  const clips = collectClips(dir, audio, wavHeader);
+  if (!clips.length) throw new Error(`Nenhum trecho em ${dir}. Veja evals/vozes/README.md.`);
+  console.log(`${clips.length} trechos de ${new Set(clips.map((c) => c.person)).size} pessoas.`);
+  const result = await runElectron(import.meta.url, { clips, modelsDir, workerDir: work });
+  const report = markdown(dir, clips, result);
+  writeFileSync(reportPath, report);
+  console.log(report);
+  console.log(`Relatório em ${reportPath}`);
 }
 
 /** Os trechos da pasta, cada um copiado para 16 kHz mono de 16 bits com o cabeçalho de 44 bytes que a diarização lê. */
-function collectClips(dir) {
+function collectClips(dir, audio, wavHeader) {
   const clips = [];
   if (!existsSync(dir)) return clips;
   for (const person of readdirSync(dir).sort()) {
@@ -65,8 +54,8 @@ function collectClips(dir) {
       for (const file of readdirSync(channelDir).filter((f) => f.toLowerCase().endsWith('.wav')).sort()) {
         const source = join(channelDir, file);
         const samples = readPcm16Mono(source);
-        const path = join(work, 'trechos', `${clips.length}.wav`);
-        writeFileSync(path, wav(samples));
+        const path = join(audio, `${clips.length}.wav`);
+        writeFileSync(path, Buffer.concat([wavHeader(samples.byteLength), Buffer.from(samples.buffer)]));
         clips.push({ person, channel, take: file, path, durationMs: Math.round((samples.length / RATE) * 1000), source: relative(dir, source) });
       }
     }
@@ -92,7 +81,7 @@ function readPcm16Mono(path) {
       if (!format) fail('o bloco de dados vem antes do formato');
       if (format.tag !== 1 || format.bits !== 16) fail('só PCM de 16 bits');
       if (format.rate !== RATE) fail(`está a ${format.rate} Hz, e a diarização usa ${RATE} Hz`);
-      if (format.channels > 2) fail(`tem ${format.channels} canais`);
+      if (format.channels < 1 || format.channels > 2) fail(`tem ${format.channels} canais`);
       const data = buf.subarray(body, Math.min(buf.length, body + size));
       const frames = Math.floor(data.length / (2 * format.channels));
       const out = new Int16Array(frames);
@@ -108,28 +97,12 @@ function readPcm16Mono(path) {
   return fail('sem bloco de dados');
 }
 
-function wav(samples) {
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0, 'ascii');
-  header.writeUInt32LE(36 + samples.byteLength, 4);
-  header.write('WAVEfmt ', 8, 'ascii');
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(RATE, 24);
-  header.writeUInt32LE(RATE * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36, 'ascii');
-  header.writeUInt32LE(samples.byteLength, 40);
-  return Buffer.concat([header, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)]);
-}
-
-async function buildBundles() {
+async function buildBundles(work) {
   const { build } = await import('esbuild');
   const meetings = './src/main/modules/meetings';
   const shared = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'], packages: 'external', logLevel: 'error' };
   await Promise.all([
+    build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/domain/wav.ts')], outfile: join(work, 'wav.cjs') }),
     build({
       ...shared,
       stdin: {
@@ -145,29 +118,6 @@ async function buildBundles() {
     }),
     build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/diarize-worker.ts')], outfile: join(work, 'diarize-worker.js') }),
   ]);
-}
-
-function runElectron(configPath) {
-  return import('electron').then(
-    ({ default: electron }) =>
-      new Promise((done, fail) => {
-        const env = { ...process.env };
-        delete env.ELECTRON_RUN_AS_NODE;
-        const child = spawn(electron, [join(root, 'scripts', 'calibrar-vozes.mjs'), '--config', configPath], { env, cwd: root });
-        let stdout = '';
-        child.stdout.on('data', (chunk) => {
-          stdout += chunk;
-          for (const line of String(chunk).split('\n')) if (line.startsWith('PROGRESSO ')) process.stdout.write(`${line.slice(10)}\n`);
-        });
-        child.stderr.on('data', (chunk) => process.stderr.write(chunk));
-        child.on('error', fail);
-        child.on('exit', (code) => {
-          const line = stdout.split('\n').find((l) => l.startsWith('RESULTADO '));
-          if (code !== 0 || !line) fail(new Error(`O Electron saiu com o código ${code}.`));
-          else done(JSON.parse(line.slice(10)));
-        });
-      }),
-  );
 }
 
 /** A pasta relativa ao repositório, ou inteira quando fica fora dele. */
@@ -237,44 +187,34 @@ function markdown(dir, clips, result) {
 
 // ---------------------------------------------------------------- lado do Electron: um centroide por trecho
 
-async function electronMain() {
-  const { app } = await import('electron');
-  const config = JSON.parse(readFileSync(process.argv[process.argv.indexOf('--config') + 1], 'utf8'));
-  app.on('window-all-closed', () => {});
-  await app.whenReady();
-  try {
-    const { createRequire } = await import('node:module');
-    const lib = createRequire(import.meta.url)(join(config.workerDir, 'calibracao.cjs'));
-    const diarizer = new lib.SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir);
-    const signal = new AbortController().signal;
-    await diarizer.prepare({ denoise: false }, (f) => process.stdout.write(`PROGRESSO Modelos: ${Math.round(f * 100)}%\n`), signal);
-    const withVoice = [];
-    const failed = [];
-    for (const [i, clip] of config.clips.entries()) {
-      process.stdout.write(`PROGRESSO ${i + 1}/${config.clips.length} ${clip.source}\n`);
-      // Um trecho é uma pessoa só: o clustering é forçado a um falante, e o centroide é o que o app salvaria.
-      const result = await diarizer.diarize(clip.path, { speech: [{ startMs: 0, endMs: clip.durationMs }], speakers: 1 }, signal);
-      const centroid = result.centroids[0] ?? Object.values(result.centroids)[0];
-      if (centroid) withVoice.push({ person: clip.person, channel: clip.channel, take: clip.take, centroid });
-      else failed.push(clip.source);
-    }
-    const pairs = lib.calibrationPairs(withVoice);
-    const reports = [];
-    for (const channel of [...CHANNELS, 'os dois']) {
-      const subset = channel === 'os dois' ? pairs : pairs.filter((p) => p.channel === channel);
-      if (!subset.length) continue;
-      reports.push({ channel, label: 'de hoje', report: lib.evaluateThresholds(subset, lib.VOICE_THRESHOLDS) });
-      const proposed = lib.proposeThresholds(subset);
-      if (proposed) reports.push({ channel, label: 'propostos', report: lib.evaluateThresholds(subset, proposed) });
-    }
-    process.stdout.write(`RESULTADO ${JSON.stringify({ pairs, reports, failed })}\n`);
-    app.exit(0);
-  } catch (error) {
-    console.error(error);
-    app.exit(1);
+async function calibrate(config) {
+  const { createRequire } = await import('node:module');
+  const lib = createRequire(import.meta.url)(join(config.workerDir, 'calibracao.cjs'));
+  const diarizer = new lib.SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir);
+  const signal = new AbortController().signal;
+  await diarizer.prepare({ denoise: false }, (f) => process.stdout.write(`PROGRESSO Modelos: ${Math.round(f * 100)}%\n`), signal);
+  const withVoice = [];
+  const failed = [];
+  for (const [i, clip] of config.clips.entries()) {
+    process.stdout.write(`PROGRESSO ${i + 1}/${config.clips.length} ${clip.source}\n`);
+    // Um trecho é uma pessoa só: o clustering é forçado a um falante, e o centroide é o que o app salvaria.
+    const result = await diarizer.diarize(clip.path, { speech: [{ startMs: 0, endMs: clip.durationMs }], speakers: 1 }, signal);
+    const centroid = result.centroids[0] ?? Object.values(result.centroids)[0];
+    if (centroid) withVoice.push({ person: clip.person, channel: clip.channel, take: clip.take, centroid });
+    else failed.push(clip.source);
   }
+  const pairs = lib.calibrationPairs(withVoice);
+  const reports = [];
+  for (const channel of [...CHANNELS, 'os dois']) {
+    const subset = channel === 'os dois' ? pairs : pairs.filter((p) => p.channel === channel);
+    if (!subset.length) continue;
+    reports.push({ channel, label: 'de hoje', report: lib.evaluateThresholds(subset, lib.VOICE_THRESHOLDS) });
+    const proposed = lib.proposeThresholds(subset);
+    if (proposed) reports.push({ channel, label: 'propostos', report: lib.evaluateThresholds(subset, proposed) });
+  }
+  return { pairs, reports, failed };
 }
 
 // No Electron, o módulo principal não pode esperar o `ready` no topo: o `ready` espera o módulo terminar.
-if (process.versions.electron) void electronMain();
-else await nodeMain();
+if (process.versions.electron) void electronMain(calibrate);
+else await withWorkspace(nodeMain);

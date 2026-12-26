@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { draftCut, draftText } from './live-draft';
+import { draftCut } from './live-draft';
+import { joinWords } from './span';
 
 /** `seconds` de níveis de 10 ms, com fala a -20 dB e pausas de 100 ms a -60 dB começando nos quadros de `pauses`. */
 function levels(seconds: number, pauses: number[] = []): number[] {
@@ -21,7 +22,7 @@ describe('rascunho ao vivo', () => {
 
   it('junta as palavras do Whisper num texto só', () => {
     const word = (text: string) => ({ startMs: 0, endMs: 0, text });
-    expect(draftText([word(' O'), word(' prazo'), word(' é'), word(' março.')])).toBe('O prazo é março.');
-    expect(draftText([])).toBe('');
+    expect(joinWords([word(' O'), word(' prazo'), word(' é'), word(' março.')])).toBe('O prazo é março.');
+    expect(joinWords([])).toBe('');
   });
 });
