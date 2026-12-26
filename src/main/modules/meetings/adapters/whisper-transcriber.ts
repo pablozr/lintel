@@ -99,7 +99,8 @@ export class WhisperTranscriber implements Transcriber {
     try {
       const clip = join(dir, 'janela.wav');
       signal.throwIfAborted();
-      if (!(await cutWav(wavPath, clip, window, true))) return [];
+      const hasClip = await cutWav(wavPath, clip, window, true);
+      if (!hasClip) return [];
       const args = [
         '-m', join(this.modelsDir, modelFile(options.model).file),
         '-f', clip,
@@ -213,7 +214,8 @@ async function cutWav(source: string, target: string, window: Span, skipSilence 
       if (!bytesRead) break;
       read += bytesRead;
     }
-    if (skipSilence && read === length && length && !data.some((byte) => byte !== 0)) return false;
+    const complete = length > 0 && read === length;
+    if (skipSilence && complete && data.every((byte) => byte === 0)) return false;
     const output = await open(target, 'w');
     try {
       await output.write(wavHeader(length));
