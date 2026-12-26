@@ -2,7 +2,7 @@
 // de dois jeitos: manda uma fala inteira para a outra pessoa e junta duas vozes parecidas num grupo
 // só. Aqui cada turno já tem o embedding da fala inteira, que é bem mais estável.
 import type { Span } from './span';
-import { cosine, meanVector, type SpeakerTurn } from './speakers';
+import { cosine, type SpeakerTurn } from './speakers';
 
 export interface VoicedTurn extends SpeakerTurn {
   /** O embedding normalizado do turno; null quando ele é curto demais para o modelo. */
@@ -39,12 +39,22 @@ const isModel = (t: VoicedTurn): t is Voiced => t.voice !== null && length(t) >=
 
 /** A voz média, em que cada turno pesa pelo tempo de fala. */
 function voiceOf(turns: readonly Voiced[]): number[] {
-  return meanVector(turns.map((t) => t.voice.map((v) => v * length(t))));
+  const sum = new Array<number>(turns[0]!.voice.length).fill(0);
+  for (const turn of turns) {
+    const weight = length(turn);
+    for (let i = 0; i < sum.length; i++) sum[i] = sum[i]! + (turn.voice[i] ?? 0) * weight;
+  }
+  return sum.map((value) => value / turns.length);
 }
 
 function voices(turns: readonly VoicedTurn[]): Map<number, number[]> {
   const bySpeaker = new Map<number, Voiced[]>();
-  for (const turn of turns) if (isModel(turn)) bySpeaker.set(turn.speaker, [...(bySpeaker.get(turn.speaker) ?? []), turn]);
+  for (const turn of turns) {
+    if (!isModel(turn)) continue;
+    const group = bySpeaker.get(turn.speaker);
+    if (group) group.push(turn);
+    else bySpeaker.set(turn.speaker, [turn]);
+  }
   return new Map([...bySpeaker].map(([speaker, list]) => [speaker, voiceOf(list)]));
 }
 
@@ -81,12 +91,19 @@ function halves(turns: readonly Voiced[]): { a: Voiced[]; b: Voiced[]; similarit
   let a: Voiced[] = [];
   let b: Voiced[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const nextA = turns.filter((t) => cosine(t.voice, voiceA) >= cosine(t.voice, voiceB));
-    const nextB = turns.filter((t) => !nextA.includes(t));
+    const nextA: Voiced[] = [];
+    const nextB: Voiced[] = [];
+    for (const turn of turns) {
+      const group = cosine(turn.voice, voiceA) >= cosine(turn.voice, voiceB) ? nextA : nextB;
+      group.push(turn);
+    }
     if (!nextA.length || !nextB.length) return null;
     const stable = nextA.length === a.length && nextA.every((t, i) => t === a[i]);
-    [a, b, voiceA, voiceB] = [nextA, nextB, voiceOf(nextA), voiceOf(nextB)];
     if (stable) break;
+    a = nextA;
+    b = nextB;
+    voiceA = voiceOf(a);
+    voiceB = voiceOf(b);
   }
   return { a, b, similarity: cosine(voiceA, voiceB) };
 }
@@ -94,8 +111,11 @@ function halves(turns: readonly Voiced[]): { a: Voiced[]; b: Voiced[]; similarit
 /** Parte em dois o primeiro grupo com duas vozes, ou devolve null se não houver nenhum. */
 function splitOne(turns: readonly VoicedTurn[]): VoicedTurn[] | null {
   const speakers = [...new Set(turns.map((t) => t.speaker))];
+  const models = turns.filter(isModel);
   for (const speaker of speakers) {
-    const found = halves(turns.filter(isModel).filter((t) => t.speaker === speaker));
+    const group = models.filter((t) => t.speaker === speaker);
+    if (group.length < 2 * SPLIT_MIN_TURNS || total(group) < 2 * SPLIT_MIN_MS) continue;
+    const found = halves(group);
     if (!found || found.similarity >= SPLIT_BELOW) continue;
     if ([found.a, found.b].some((half) => half.length < SPLIT_MIN_TURNS || total(half) < SPLIT_MIN_MS)) continue;
     const [voiceA, voiceB] = [voiceOf(found.a), voiceOf(found.b)];
