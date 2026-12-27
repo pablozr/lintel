@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import type { StageVersion } from '../../../../shared/contracts';
+import { compareRequirements } from '../domain/requirements-change';
 import { checkRequirements, readRequirements, requirementsMarkdown } from '../domain/requirements';
 import type { ArtifactsDeps } from '../ports';
 import { exportRequirementsChange } from './export-requirements-change';
@@ -166,4 +167,19 @@ it('confere o registro do que saiu e o mostra no documento', () => {
   expect(checkRequirements(reused, meetings).map((p) => p.message)).toEqual([expect.stringContaining('ainda existe como item')]);
   const bare = read(`${APPROVED}removidos:\n  - { id: RF-09 }\n`);
   expect(checkRequirements(bare, meetings).map((p) => p.message)).toEqual(['Retirado sem motivo.', expect.stringContaining('Retirado sem origem')]);
+});
+
+it('usa a primeira fala por segundo e a primeira retirada por ID em mudanças grandes', () => {
+  const before = readRequirements(APPROVED).requirements!;
+  const after = readRequirements(CURRENT).requirements!;
+  const first = before.functional[0]!;
+  before.functional = Array.from({ length: 20 }, (_, i) => ({ ...first, id: 'RF-' + i }));
+  after.functional = [];
+  after.removed = [{ id: 'RF-19', reason: 'Primeira', origin: null }, { id: 'RF-19', reason: 'Outra', origin: null }];
+  const lines = [
+    { clock: '00:10', speaker: 'Helena', text: 'Primeira fala' },
+    { clock: '00:10', speaker: 'Helena', text: 'Outra fala' },
+  ];
+  const result = compareRequirements(before, after, new Map([[M1, lines]]));
+  expect(result.items.at(-1)).toMatchObject({ reason: 'Primeira', before: { speech: { quote: 'Primeira fala' } } });
 });

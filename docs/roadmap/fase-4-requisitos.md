@@ -9,6 +9,7 @@ Da transcrição para a ata e dela para um documento formal de requisitos e regr
 
 ## Entra
 Tasks. Marque `[x]` ao terminar cada uma.
+- [x] Indexar as falas e retiradas ao comparar versões (ADR-0037). Com 500 mudanças e 4.800 falas por reunião, a mediana passou de 166 para 5,12 ms.
 - [x] Reutilizar o índice de falas na cobertura (ADR-0036). Com 7.200 falas e 720 pedidos, a mediana passou de 151 para 11,84 ms.
 - [x] Skill `ata`: resumo, decisões, pendências e quem disse o quê, citando o trecho da transcrição (tempo). Ela parte das notas que o usuário tomou durante a gravação e as completa com a transcrição; o texto vindo da IA aparece em cor diferente do texto do usuário (como o Granola). (As notas entram entre `==` e `==`, que o painel mostra em outra cor; os tempos da ata `ata/<reunião>.md` tocam o trecho.)
 - [x] Comandos rápidos no chat da etapa (`/pendencias`, `/email-resumo`, `/perguntas-abertas`): cada um é uma skill pequena, como os Recipes do Granola. (`/comando` no começo da mensagem roda a skill; o chat de cada etapa mostra só as skills da etapa, pelo campo `etapas` do frontmatter, e abre na skill de mesmo nome.)
