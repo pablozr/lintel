@@ -25,6 +25,18 @@ Os controles usam modelos originais no mesmo ensaio de reutilização. Comparand
 
 Experimento separado com [otimização offline do ONNX Runtime](https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html) 1.24.4, pesos embutidos, CUDA, TF32 desativado e otimização de grafo desativada na carga do modelo NeMo. Mesma cena sintética. Os seis pares frio/quente em segundos foram 25,279/5,978, 10,519/6,197, 14,184/8,346, 11,372/6,487, 14,585/6,269 e 20,459/9,780. Medianas de 14,384 e 6,378 s. O encoder levou de 5,239 a 12,356 s para inicializar. Os seis arquivos de transcrição tiveram o mesmo SHA-256 do ensaio GPU anterior, WER 14,01% e DER 2,98%. Nenhuma execução atingiu os 9,168 s frios necessários contra o controle histórico de 91,683 s. A carga do sistema variou e o controle não foi intercalado. Não há evidência para distribuir esse grafo.
 
+### Otimização do grafo durante a carga
+
+Seis processos novos alternaram otimização normal e desativada para as sessões NeMo. O encoder usou pesos embutidos no grafo original. Mantivemos carregamento CUDA sob demanda, uma thread intra-op sem espera ativa no reconhecimento e sobreposição com o preparo da reunião. O relógio interno exclui validação do pacote e abertura do Electron.
+
+| Par | Normal frio / quente (s) | Desativada frio / quente (s) |
+|---|---|---|
+| 1 | 23,468 / 5,920 | 13,606 / 12,365 |
+| 2 | 18,139 / 7,150 | 20,233 / 9,369 |
+| 3 | 15,585 / 5,736 | 19,356 / 8,257 |
+
+Otimização normal venceu em dois dos três pares frios e em todos os quentes. O SHA-256 das seis transcrições coincidiu com o resultado GPU anterior. Cada par interno repetiu o checkpoint, com WER 14,01% e DER 2,98%. A carga de fundo variou. Nenhum resultado chega a 9,168 s frios.
+
 ## Votação em fala humana
 
 Uma reunião, seis grupos de frases inteiras em 0–94, 94–250, 250–400, 400–650, 650–800 e 800–1000 s. A referência delimitou os trechos e serviu para pontuar. Nenhum modelo recebeu o texto. Os dois sistemas adicionais usaram a trilha de sistema com margem de 150 ms e cortes no quadro de 100 ms de menor energia entre 18 e 28 s. O Parakeet original usou as janelas de fala do ensaio anterior. A comparação mede as configurações completas, sem isolar o efeito dos pesos.
@@ -42,6 +54,24 @@ Uma reunião, seis grupos de frases inteiras em 0–94, 94–250, 250–400, 400
 Whisper Large V3 Turbo via faster-whisper, CUDA FP16, português, busca de largura cinco, temperatura zero, sem contexto anterior. [Parakeet pt-BR de alefiury](https://huggingface.co/alefiury/parakeet-tdt-v3-ptBR-30s-onnx/tree/467eab0884532adfb9d532c074efa1230962ce34) em INT8, onnx-asr 0.13 em CPU com três threads. O voto alinha a GPU ajustada e o pt-BR ao Turbo, que desempata. No sexto trecho o Turbo sozinho venceu o voto e a GPU perdeu por uma palavra para a CPU. A votação custa três inferências, sem validação de tempos ou de falantes. Não foi integrada ao app.
 
 Para repetir a pontuação com dados locais, execute `node evals/10wh/consensus.mjs arquivo.json` no Node 24.19. O arquivo é uma lista de objetos com `ref`, `plainCPU`, `alignGPU`, `turbo` e `pt`, cada campo um vetor de até 2000 palavras normalizadas por `normalizar` de `evals/audio/metricas.ts`. Mantenha os textos fora do Git. A saída só contém contagens. Ausentes conta ocorrências da referência que nenhum dos quatro sistemas produziu no respectivo trecho. Mesmo permitindo reordenação e repetição livres, selecionar palavras dessas saídas deixa pelo menos 29 erros. A meta de 10× exige no máximo 13. Isso não limita um modelo que gere palavras novas.
+
+### Comparação com Whisper Large V2 e V3
+
+Com os mesmos cortes de baixa energia, avaliamos os pesos locais do [Large V2](https://huggingface.co/Systran/faster-whisper-large-v2/tree/f0fe81560cb8b68660e564f55dd99207059c092e) e do [Large V3](https://huggingface.co/Systran/faster-whisper-large-v3/tree/edaa852ec7e145841d8ffdb056a99866b5f0a478). Conferimos os hashes dos arquivos de cada revisão. Usamos faster-whisper 1.2.1 e CTranslate2 4.8.3, CUDA FP16 e os mesmos parâmetros do Turbo. A avaliação reutiliza a reunião de exploração e não mede diarização nem latência do app.
+
+Para repetir, execute `python evals/10wh/compare_whisper.py PASTA_DA_REUNIAO TRECHOS.json PASTA_V2 PASTA_V3`. Use a pasta com `verdade.json` e `sistema.wav`, o arquivo de seis trechos descrito acima na mesma ordem e os dois diretórios locais dos modelos verificados. O script abre um processo por modelo em sequência. As transcrições intermediárias ficam em pasta temporária privada durante o ensaio. A saída contém somente contagens. O comparador rejeita divergências na referência normalizada antes de somar os erros. Os dois votos usam Turbo para desempatar. O voto Whisper usa V2 e V3. O misto usa Parakeet GPU e V3.
+
+| Palavras | V2 | V3 | Voto Whisper | Voto misto | Ausentes nos seis sistemas |
+|---:|---:|---:|---:|---:|---:|
+| 195 | 4 | 4 | 3 | 4 | 0 |
+| 293 | 18 | 13 | 13 | 10 | 3 |
+| 265 | 13 | 10 | 11 | 11 | 1 |
+| 501 | 34 | 34 | 25 | 24 | 9 |
+| 287 | 20 | 17 | 18 | 18 | 11 |
+| 374 | 23 | 27 | 18 | 17 | 4 |
+| **1915** | **112** | **105** | **88** | **84** | **28** |
+
+O voto misto reduz os erros de 133 para 84 (36,8%) e melhora em uma palavra o voto anterior. Ainda custa três inferências e não tem tempos nem atribuição de falantes validados. O mínimo de 28 erros ao selecionar palavras das seis saídas continua acima da meta de 13. Os ensaios usaram processos locais separados por modelo. O comando consolidado foi testado com modelos simulados e o comparador com as saídas reais.
 
 ## Verificação adicional
 
@@ -78,7 +108,7 @@ Para testar sem inferência, rode `python -B -m unittest` neste diretório. Os t
 
 ## Proteções em avaliação
 
-O laboratório usa o verificador de assinatura e integridade em `verify-gpu-pack.ts`. As medições de tempo acima não incluem essa verificação. O coordenador `final-inference.ts` ainda está isolado do fluxo de produção. Seus testes simulam falhas e cancelamento. Ele exige uma tentativa que mantenha palavras, turnos e centroides privados até o sucesso das duas etapas, informe os provedores observados e aguarde a saída dos processos antes de abrir uma única tentativa limpa em CPU. Não repita o caso de uso inteiro após uma falha, pois ele já salva checkpoints e vozes.
+O laboratório usa o verificador de assinatura e integridade em `verify-gpu-pack.ts`. As medições de tempo acima não incluem essa verificação. O coordenador `final-inference.ts` ainda está isolado do fluxo de produção. Seus testes simulam falhas, prazo vencido e cancelamento. O chamador deve definir o prazo da tentativa conforme a duração da reunião. O coordenador exige confirmação separada de CUDA no reconhecimento, na segmentação e nos embeddings. Um prazo vencido exige o encerramento confirmado dos processos antes da recuperação. Falha ao fechar impede a recuperação. Ele exige uma tentativa que mantenha palavras, turnos e centroides privados até o sucesso das duas etapas, informe os provedores observados e aguarde a saída dos processos antes de abrir uma única tentativa limpa em CPU. Não repita o caso de uso inteiro após uma falha, pois ele já salva checkpoints e vozes.
 
 ## Antes de integrar
 
