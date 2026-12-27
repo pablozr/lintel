@@ -94,6 +94,12 @@ const full = (adrs: object = ADRS, roadmap: object = ROADMAP) => project({ 'adr/
 const problemsOf = async (adrs: object, roadmap: object = ROADMAP) => (await loadRoadmap(full(adrs, roadmap).deps, 'C:/p')).problems;
 
 describe('loadRoadmap', () => {
+  it('mantém a ordem das decisões na arquitetura e as origens de ADRs com número repetido', async () => {
+    const { deps } = full({ modo: 'rapido', adrs: [adr('0001', ['D-02', 'D-01', 'D-02']), adr('0001', ['D-02'])] });
+    const view = await loadRoadmap(deps, 'C:/p');
+    expect(view.adrs.map((a) => a.origins.map((o) => o.requirement))).toEqual([['RF-01', 'RF-02'], ['RF-02']]);
+  });
+
   it('lê só a origem que a ADR alcança, mesmo substituída e com ID de requisito repetido', async () => {
     const { deps, disk } = full({ ...ADRS, adrs: [adr('0001', ['D-01'], { estado: 'substituida' })] });
     const item = (id: string, reuniao: string) => ({ id, origem: { reuniao, t: '00:00' } });
