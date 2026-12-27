@@ -1,7 +1,7 @@
 import { isMap, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import type { RequirementChange, RequirementSnapshot, SpeechQuote, StageApproval } from '../../../../shared/contracts';
 import { formalDate } from './pdf-document';
-import { originRef, questionText, quotedSegment, SECTIONS, type MeetingSegments, type Origin, type RequirementItem, type Requirements } from './requirements';
+import { originRef, questionText, quoteLookup, SECTIONS, type QuoteLookup, type RemovedItem, type MeetingSegments, type Origin, type RequirementItem, type Requirements } from './requirements';
 
 /** A mudança entre a versão aprovada e a atual dos requisitos (ADR-0037). */
 export interface RequirementsChange {
@@ -17,6 +17,7 @@ export function compareRequirements(before: Requirements, after: Requirements, m
 /** Só os itens que mudaram precisam das falas do antes, do depois e da retirada. */
 export function prepareChange(before: Requirements, after: Requirements) {
   const names = new Set<string>();
+  let removals: Map<string, RemovedItem> | undefined;
   const changes: Array<{
     id: string;
     previous: RequirementItem | undefined;
@@ -31,7 +32,12 @@ export function prepareChange(before: Requirements, after: Requirements) {
       const previous = old.get(id);
       const updated = current.get(id);
       if (previous && updated && same(previous, updated)) continue;
-      const removed = updated ? undefined : after.removed.find((r) => r.id === id);
+      if (!updated && !removals) {
+        removals = new Map();
+        // Mesmo com IDs duplicados, vale o primeiro registro de retirada.
+        for (const item of after.removed) if (!removals.has(item.id)) removals.set(item.id, item);
+      }
+      const removed = updated ? undefined : removals?.get(id);
       const origin = updated ? updated.origin : (removed?.origin ?? null);
       // A fala que já estava na versão aprovada não explica o que mudou depois dela.
       const sameOrigin = previous && same(previous.origin, origin);
@@ -44,19 +50,22 @@ export function prepareChange(before: Requirements, after: Requirements) {
   }
   return {
     names,
-    withQuotes: (meetings: MeetingSegments): RequirementsChange => ({
-      items: changes.map(({ id, previous, current, reason, origin }) => ({
-        id,
-        before: previous ? snapshot(previous, meetings) : null,
-        after: current ? snapshot(current, meetings) : null,
-        reason,
-        speech: origin && quote(origin, meetings),
-      })),
-      others: [
-        ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
-        ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, questionText(q)]), after.questions.map((q) => [q.id, questionText(q)])),
-      ],
-    }),
+    withQuotes(meetings: MeetingSegments): RequirementsChange {
+      const lookup = quoteLookup(meetings);
+      return {
+        items: changes.map(({ id, previous, current, reason, origin }) => ({
+          id,
+          before: previous ? snapshot(previous, lookup) : null,
+          after: current ? snapshot(current, lookup) : null,
+          reason,
+          speech: origin && quote(origin, lookup),
+        })),
+        others: [
+          ...listChanges('Glossário', before.glossary.map((g) => [g.term, g.definition]), after.glossary.map((g) => [g.term, g.definition])),
+          ...listChanges('Pergunta em aberto', before.questions.map((q) => [q.id, questionText(q)]), after.questions.map((q) => [q.id, questionText(q)])),
+        ],
+      };
+    },
   };
 }
 
@@ -200,12 +209,12 @@ function listChanges(what: string, before: [string, string][], after: [string, s
   return out;
 }
 
-function snapshot(item: RequirementItem, meetings: MeetingSegments): RequirementSnapshot {
-  return { text: item.text, criteria: item.criteria, speech: item.origin && quote(item.origin, meetings) };
+function snapshot(item: RequirementItem, lookup: QuoteLookup): RequirementSnapshot {
+  return { text: item.text, criteria: item.criteria, speech: item.origin && quote(item.origin, lookup) };
 }
 
-function quote(origin: Origin, meetings: MeetingSegments): SpeechQuote {
-  const segment = quotedSegment(origin, meetings);
+function quote(origin: Origin, lookup: QuoteLookup): SpeechQuote {
+  const segment = lookup(origin);
   return { ...origin, speaker: origin.speaker || segment?.speaker || '', quote: segment?.text.trim() ?? '' };
 }
 
