@@ -4,6 +4,13 @@ Cada item tem um objetivo e um critério de pronto, para poder virar fase. O que
 
 Os links de cada item são a base dele; os demais achados estão em [mercado.md](../pesquisa/mercado.md). "(3º)" é dado que li só em site de terceiro ou em resumo de busca.
 
+## 10WH na passada final
+
+### Entra
+
+- [x] Isolar o [experimento de GPU](../../evals/10wh/README.md) com patches, receita de compilação, medições e critérios de liberação na [proposta 0039](../adr/0039-gpu-opcional.md). Os dois patches aplicaram nas bases indicadas e os quatro testes do laboratório passaram em 27/12/2026.
+- [ ] Validar o pacote e a recuperação em CPU antes de propor a integração no app. A ADR-0027 continua em vigor.
+
 ## Revisão de integridade e confiabilidade de 26 de dezembro de 2026
 
 ### Entra
