@@ -36,12 +36,19 @@ class LabTest(unittest.TestCase):
                 bench.main()
             run.assert_not_called()
 
-    def test_partial_manifest(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            file = Path(tmp) / "manifest.json"
-            file.write_text(json.dumps({"masked.onnx": "0" * 64}))
-            with self.assertRaises(ValueError):
-                bench.check_pack(file)
+    def test_verification_failure_stops_before_electron(self):
+        with (
+            patch.object(sys, "argv", ["bench.py", "gpu", "--trusted-release", "release.json"]),
+            patch.object(bench, "verify"),
+            patch("subprocess.run", side_effect=RuntimeError) as run,
+        ):
+            with self.assertRaises(RuntimeError):
+                bench.main()
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][1].name, "verify-pack.mjs")
+            env = run.call_args.kwargs["env"]
+            self.assertNotIn("GPU10WH", env)
+            self.assertNotIn("pack", env["PATH"].lower())
 
     def test_glossary_uses_original_cpu_before_accessing_pack(self):
         with (
@@ -62,6 +69,18 @@ class LabTest(unittest.TestCase):
             self.assertEqual(env["ASR_BATCH"], "1")
             self.assertEqual(env["LINTEL_EMBED_PROVIDER"], "cpu")
             self.assertNotIn("LEAD", env)
+
+    def test_rejects_different_checkpoints(self):
+        def simulate(cmd, **kwargs):
+            Path(cmd[-1]).write_text(json.dumps({"beforePool": {"equal": False}}))
+
+        with (
+            patch.object(sys, "argv", ["bench.py", "cpu"]),
+            patch.object(bench, "verify"),
+            patch("subprocess.run", side_effect=simulate),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "checkpoints differ"):
+                bench.main()
 
     def test_control(self):
         def simulate(cmd, env, **kwargs):

@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -29,42 +30,26 @@ def verify(root, expected):
         raise ValueError(f"Unexpected files or hashes in {root}")
 
 
-def check_pack(manifest):
-    files = json.loads(manifest.read_text(encoding="utf-8-sig"))
-    required = {
-        "voicebridge.node",
-        "asrbridge.node",
-        "encoder-mm.onnx",
-        "masked.onnx",
-        "half-weights.bin",
-        "node_modules/sherpa-onnx-node/package.json",
-    }
-    base = "node_modules/sherpa-onnx-win-x64/"
-    required.update(
-        base + file
-        for file in (
-            "sherpa-onnx.node",
-            "sherpa-onnx-c-api.dll",
-            "onnxruntime.dll",
-            "onnxruntime_providers_cuda.dll",
-            "onnxruntime_providers_shared.dll",
-        )
+def check_pack(node, policy, env):
+    # A política é fornecida pelo operador, fora da árvore do pacote.
+    subprocess.run(
+        [node, HERE / "verify-pack.mjs", policy.resolve()],
+        check=True,
+        env=env,
     )
-    if not required.issubset(files):
-        raise ValueError("Incomplete GPU manifest")
-    verify(Path("pack"), files)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["cpu", "gpu"])
-    parser.add_argument("--trusted-manifest", type=Path)
+    parser.add_argument("--trusted-release", type=Path)
     parser.add_argument("--vocabulario", help="Termos separados por vírgulas. Força CPU.")
     args = parser.parse_args()
     # Decide antes de ler o manifesto, alterar PATH ou iniciar o Electron.
     gpu = args.mode == "gpu" and not args.vocabulario
-    if gpu and not args.trusted_manifest:
-        parser.error("GPU requires --trusted-manifest")
+    if gpu and not args.trusted_release:
+        parser.error("GPU requires --trusted-release")
+    verification_start = time.perf_counter()
     verify(Path("models"), MODELS)
     node = shutil.which("node")
     if not node:
@@ -90,9 +75,11 @@ def main():
     system = Path(env["SYSTEMROOT"])
     paths = [system / "System32", system]
     if gpu:
-        check_pack(args.trusted_manifest)
+        env["PATH"] = os.pathsep.join(map(str, paths))
+        check_pack(node, args.trusted_release, env.copy())
         paths.append(Path("pack/cuda").resolve())
         env.update(LEAD="1", LINTEL_PARALLEL_FEATURES="1", LINTEL_PAD_FRAMES="1000")
+    verification_ms = (time.perf_counter() - verification_start) * 1000
     provider = "cuda" if gpu else "cpu"
     env.update(
         PATH=os.pathsep.join(map(str, paths)),
@@ -144,10 +131,13 @@ def main():
         ):
             raise RuntimeError("GPU trace flagged, discard trial")
         cold = result["beforePool"]
+        if cold["equal"] is not True:
+            raise RuntimeError("Cold and warm checkpoints differ, discard trial")
         print(
             json.dumps(
                 {
-                    "provider": provider,
+                    "requestedProvider": provider,
+                    "verificationMs": verification_ms,
                     "coldMs": cold["totalMs"],
                     "warmMs": result["totalMs"],
                     "equal": cold["equal"],
