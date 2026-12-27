@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { withFixedInputs, withMaskedConvolutions } from './onnx-edit';
+import { splitModel, withFixedInputs, withMaskedConvolutions } from './onnx-edit';
 
 // Mensagens protobuf pequenas, montadas à mão: tamanhos abaixo de 128 cabem em um byte.
 const bytes = (number: number, body: Uint8Array | string) => {
@@ -34,4 +34,21 @@ it('zera o preenchimento antes de cada convolução larga, e só dela', () => {
   expect(out).toContain('lintel_masked_0');
   expect(out).not.toContain('lintel_masked_1');
   expect(() => withMaskedConvolutions(bytes(7, conv('x', 'y', 7)))).toThrow('camadas esperadas');
+});
+
+it('divide o modelo no corte: cada metade só com os seus nós e pesos, e o que é das duas nas duas', () => {
+  const node = (output: string, ...inputs: string[]) => bytes(1, join(...inputs.map((input) => bytes(1, input)), bytes(2, output), bytes(4, 'Op')));
+  const weight = (name: string) => bytes(5, bytes(8, name));
+  const model = bytes(7, join(
+    node('mascara', 'tamanho'), node('meio', 'audio', 'mascara', 'peso_a'), node('saida', 'meio', 'mascara', 'peso_b'),
+    weight('peso_a'), weight('peso_b'), freeInput('audio'), freeInput('tamanho'), bytes(12, bytes(1, 'saida')),
+  ));
+  const [first, second] = splitModel(model, { value: 'meio', shape: [1, 2] }).map((half) => Buffer.from(half).toString('latin1'));
+  expect(first).toContain('peso_a');
+  expect(first).not.toContain('peso_b');
+  expect(first).not.toContain('saida');
+  expect(second).toContain('peso_b');
+  expect(second).not.toContain('peso_a');
+  for (const half of [first, second]) expect(half).toMatch(/mascara[^]*lintel_cut|lintel_cut[^]*mascara/);
+  expect(() => splitModel(model, { value: 'sumiu', shape: [1] })).toThrow('não tem o valor sumiu');
 });

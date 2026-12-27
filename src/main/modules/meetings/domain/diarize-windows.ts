@@ -60,11 +60,14 @@ export function strongestClasses(scores: Float32Array): Uint8Array {
 
 const speakersAt = (s: Segmentation, window: number, frame: number) => CLASS_SPEAKERS[s.classes[window * s.frames + frame]!]!;
 
-/** As vozes que dá para reconhecer em cada janela: só os quadros em que uma pessoa fala sozinha. */
-export function localVoices(segmentation: Segmentation, hop: number): LocalVoice[] {
+/**
+ * As vozes que dá para reconhecer em cada janela: só os quadros em que uma pessoa fala sozinha.
+ * `segmentation` pode ser um pedaço do áudio, que começa na janela `firstWindow`.
+ */
+export function localVoices(segmentation: Segmentation, hop: number, firstWindow = 0): LocalVoice[] {
   const { windows, frames } = segmentation;
   const voices: LocalVoice[] = [];
-  const toSample = (window: number, frame: number) => Math.trunc((frame / frames) * WINDOW_SAMPLES + window * hop);
+  const toSample = (window: number, frame: number) => Math.trunc((frame / frames) * WINDOW_SAMPLES + (firstWindow + window) * hop);
   for (let window = 0; window < windows; window++) {
     for (let speaker = 0; speaker < LOCAL_SPEAKERS; speaker++) {
       const ranges: SampleRange[] = [];
@@ -82,7 +85,7 @@ export function localVoices(segmentation: Segmentation, hop: number): LocalVoice
         }
       }
       if (since >= 0) ranges.push([toSample(window, since), toSample(window, frames - 1)]);
-      if (active >= MIN_ACTIVE_FRAMES) voices.push({ window, speaker, ranges });
+      if (active >= MIN_ACTIVE_FRAMES) voices.push({ window: firstWindow + window, speaker, ranges });
     }
   }
   return voices;

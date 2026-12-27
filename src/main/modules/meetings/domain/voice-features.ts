@@ -81,20 +81,19 @@ export interface Spectrogram {
 }
 
 /**
- * O log-mel do áudio inteiro, uma vez só. As janelas da diarização se sobrepõem, e o mesmo instante
- * entra em várias vozes: calcular por voz repetiria a mesma conta.
+ * O log-mel dos quadros `from` até `to`, sem incluir o último, escrito em `bands`. O áudio inteiro passa
+ * uma vez só: as janelas da diarização se sobrepõem, e o mesmo instante entra em várias vozes.
  *
  * O sinal é real, então uma FFT complexa processa dois quadros: um na parte real, outro na imaginária.
+ * Por isso quem divide o áudio em pedaços corta em quadro par.
  */
-export function voiceSpectrogram(samples: Float32Array): Spectrogram {
-  const frames = voiceFrames(samples.length);
-  const bands = new Float32Array(frames * VOICE_BANDS);
+export function writeSpectrogram(samples: Float32Array, bands: Float32Array, from: number, to: number): void {
   const re = new Float64Array(FFT);
   const im = new Float64Array(FFT);
   const even = new Float64Array(BINS);
   const odd = new Float64Array(BINS);
-  for (let frame = 0; frame < frames; frame += 2) {
-    const paired = frame + 1 < frames;
+  for (let frame = from; frame < to; frame += 2) {
+    const paired = frame + 1 < to;
     loadFrame(samples, frame * HOP, re);
     if (paired) loadFrame(samples, (frame + 1) * HOP, im);
     else im.fill(0);
@@ -111,6 +110,12 @@ export function voiceSpectrogram(samples: Float32Array): Spectrogram {
     writeBands(even, bands, frame);
     if (paired) writeBands(odd, bands, frame + 1);
   }
+}
+
+export function voiceSpectrogram(samples: Float32Array): Spectrogram {
+  const frames = voiceFrames(samples.length);
+  const bands = new Float32Array(frames * VOICE_BANDS);
+  writeSpectrogram(samples, bands, 0, frames);
   return { frames, bands };
 }
 

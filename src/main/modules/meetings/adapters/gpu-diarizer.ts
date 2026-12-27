@@ -41,7 +41,7 @@ export class GpuDiarizer implements Diarizer {
     await this.cpu.prepare(options, onProgress, signal);
     if (!this.usable()) return;
     try {
-      for (const batch of Object.values(VOICE_BATCHES)) {
+      for (const batch of VOICE_BATCHES) {
         const sizes = { audio_signal: [batch.rows, 80, batch.frames], length: [batch.rows] };
         await writeDerived(this.path(EMBEDDING.file), this.path(voicesFile(batch)), (model) => withFixedInputs(withMaskedConvolutions(model), sizes));
       }
@@ -72,8 +72,7 @@ export class GpuDiarizer implements Diarizer {
       (opened ??= worker.run({
         kind: 'abrir',
         segmentation: this.path(SEGMENTATION.file),
-        shortVoices: this.path(voicesFile(VOICE_BATCHES.short)),
-        longVoices: this.path(voicesFile(VOICE_BATCHES.long)),
+        voices: VOICE_BATCHES.map((batch) => this.path(voicesFile(batch))),
         originalVoices: this.path(EMBEDDING.file),
         threads: Math.max(1, Math.min(MAX_SEGMENT_THREADS, Math.floor(availableParallelism() / 2))),
       }));
@@ -95,12 +94,13 @@ export class GpuDiarizer implements Diarizer {
           },
           release: () => {
             worker.stop();
-            void discardDerived(Object.values(VOICE_BATCHES).map((batch) => this.path(voicesFile(batch))));
+            void discardDerived(VOICE_BATCHES.map((batch) => this.path(voicesFile(batch))));
           },
           onCpu,
         });
       },
-      close: worker.close,
+      // Depois dos falantes só falta gravar a ata: nada disputa a memória, e esperar a saída custaria 0,1 s.
+      close: async () => worker.stop(),
     };
   }
 
@@ -113,7 +113,7 @@ export class GpuDiarizer implements Diarizer {
   }
 
   private async installed(): Promise<boolean> {
-    const files = [SEGMENTATION.file, EMBEDDING.file, ...Object.values(VOICE_BATCHES).map(voicesFile)];
+    const files = [SEGMENTATION.file, EMBEDDING.file, ...VOICE_BATCHES.map(voicesFile)];
     return (await Promise.all(files.map((file) => exists(this.path(file))))).every(Boolean);
   }
 }

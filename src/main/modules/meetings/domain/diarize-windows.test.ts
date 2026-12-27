@@ -37,6 +37,13 @@ it('só usa a voz de quem fala sozinho', () => {
   ]);
 });
 
+it('acha as mesmas vozes com a segmentação em blocos', () => {
+  const whole = conversation(30 * SECOND, (s) => (s < 14 ? 1 : 2));
+  const cut = 4;
+  const block = (from: number, to: number): Segmentation => ({ windows: to - from, frames: FRAMES, classes: whole.classes.slice(from * FRAMES, to * FRAMES) });
+  expect([...localVoices(block(0, cut), HOP), ...localVoices(block(cut, whole.windows), HOP, cut)]).toEqual(localVoices(whole, HOP));
+});
+
 describe('completeLinkage', () => {
   const at = (degrees: number) => Float64Array.of(Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180));
 

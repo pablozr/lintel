@@ -1,21 +1,22 @@
 // Processo da separação de falantes na placa de vídeo (utilityProcess, ADR-0039). A segmentação é
 // pequena e abre em 0,1 s na CPU, contra 5 s na placa: fica na CPU, dividida entre threads. O embedding
 // de voz, que é quase todo o tempo, vai para a placa.
-import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { InferenceSession, Tensor } from 'onnxruntime-node';
 import { SAMPLE_RATE } from '../../../../shared/contracts';
-import { assembleTurns, localVoices, strongestClasses, WINDOW_SAMPLES, windowStarts, type SampleRange, type Segmentation } from '../domain/diarize-windows';
+import { assembleTurns, localVoices, strongestClasses, WINDOW_SAMPLES, windowStarts, type LocalVoice, type SampleRange, type Segmentation } from '../domain/diarize-windows';
 import { refineSpeakers, voiceSpan } from '../domain/refine-speakers';
 import { speakerCentroids } from '../domain/speaker-centroids';
 import { unpackTurns, type Diarization, type PackedSpan, type SpeakerTurn } from '../domain/speakers';
-import { framesOf, VOICE_BANDS, voiceSpectrogram, writeVoiceFeatures, type Spectrogram } from '../domain/voice-features';
+import { framesOf, VOICE_BANDS, voiceFrames, writeSpectrogram, writeVoiceFeatures, type Spectrogram } from '../domain/voice-features';
 import { assertSameResult, checkPattern } from './gpu-self-check';
 import { VOICE_BATCHES } from './gpu-batches';
 import { onCpu, onGpu } from './onnx-options';
 import { readPacked } from './read-packed';
+import { answerLane, messageOf, WorkerLane } from './worker-lane';
 
 export type GpuDiarizeJob =
-  | { kind: 'abrir'; segmentation: string; shortVoices: string; longVoices: string; originalVoices: string; threads: number }
+  | { kind: 'abrir'; segmentation: string; voices: string[]; originalVoices: string; threads: number }
   | { kind: 'separar'; wavPath: string; packed: PackedSpan[]; numClusters: number; threshold: number };
 
 /**
@@ -23,65 +24,55 @@ export type GpuDiarizeJob =
  * áudio o DER ficou em 11,79%, contra 13,35% com 1 s (3 s: 13,02%; 5 s: 16,49%).
  */
 const HOP_SAMPLES = 2 * SAMPLE_RATE;
-const WINDOWS_PER_RUN = 4;
 const EMBEDDING_SIZE = 192;
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
 // ---------------------------------------------------------------- segmentação, dividida entre threads
 
 interface SegmentRequest {
   samples: Float32Array<SharedArrayBuffer>;
-  starts: number[];
+  /** Onde a janela começa. */
+  start: number;
 }
-type SegmentReply = { frames: number; classes: Uint8Array } | { error: string };
-
-async function runSegmentThread(port: NonNullable<typeof parentPort>): Promise<void> {
-  const opened = InferenceSession.create(workerData as string, onCpu(1));
-  opened.catch(() => {});
-  port.on('message', (request: SegmentRequest) => {
-    void opened
-      .then((session) => segment(session, request))
-      .then((reply) => port.postMessage(reply satisfies SegmentReply))
-      .catch((error: unknown) => port.postMessage({ error: messageOf(error) } satisfies SegmentReply));
-  });
+interface SpectrogramRequest {
+  samples: Float32Array<SharedArrayBuffer>;
+  bands: Float32Array<SharedArrayBuffer>;
+  from: number;
+  to: number;
 }
+type SegmentedWindow = Omit<Segmentation, 'windows'>;
 
-async function segment(session: InferenceSession, { samples, starts }: SegmentRequest): Promise<SegmentReply> {
-  const parts: Uint8Array[] = [];
-  let frames = 0;
-  for (let i = 0; i < starts.length; i += WINDOWS_PER_RUN) {
-    const group = starts.slice(i, i + WINDOWS_PER_RUN);
-    const input = new Float32Array(group.length * WINDOW_SAMPLES);
-    group.forEach((start, row) => input.set(samples.subarray(start, start + WINDOW_SAMPLES), row * WINDOW_SAMPLES));
-    const output = (await session.run({ x: new Tensor('float32', input, [group.length, 1, WINDOW_SAMPLES]) }))['y']!;
-    frames = output.dims[1]!;
-    parts.push(strongestClasses(output.data as Float32Array));
-  }
-  return { frames, classes: Buffer.concat(parts) };
+async function openSegmentation(path: string) {
+  const session = await InferenceSession.create(path, onCpu(1));
+  return async (request: SegmentRequest | SpectrogramRequest): Promise<SegmentedWindow | undefined> => {
+    if ('bands' in request) {
+      writeSpectrogram(request.samples, request.bands, request.from, request.to);
+      return undefined;
+    }
+    const { samples, start } = request;
+    const input = new Float32Array(WINDOW_SAMPLES);
+    input.set(samples.subarray(start, start + WINDOW_SAMPLES));
+    const output = (await session.run({ x: new Tensor('float32', input, [1, 1, WINDOW_SAMPLES]) }))['y']!;
+    return { frames: output.dims[1]!, classes: strongestClasses(output.data as Float32Array) };
+  };
 }
 
-function ask(worker: Worker, request: SegmentRequest): Promise<Exclude<SegmentReply, { error: string }>> {
-  return new Promise((resolve, reject) => {
-    const onExit = () => reject(new Error('Uma thread da segmentação parou.'));
-    worker.once('exit', onExit);
-    worker.once('error', reject);
-    worker.once('message', (reply: SegmentReply) => {
-      worker.removeListener('exit', onExit);
-      worker.removeListener('error', reject);
-      if ('error' in reply) reject(new Error(reply.error));
-      else resolve(reply);
-    });
-    worker.postMessage(request);
-  });
+/** O espectrograma do áudio inteiro, um pedaço por thread. */
+async function sharedSpectrogram(lanes: readonly WorkerLane[], samples: Float32Array<SharedArrayBuffer>): Promise<Spectrogram> {
+  const frames = voiceFrames(samples.length);
+  const bands = new Float32Array(new SharedArrayBuffer(frames * VOICE_BANDS * Float32Array.BYTES_PER_ELEMENT));
+  const share = 2 * Math.ceil(frames / lanes.length / 2);
+  await Promise.all(lanes.map((lane, i) => lane.ask({ samples, bands, from: Math.min(frames, i * share), to: Math.min(frames, (i + 1) * share) } satisfies SpectrogramRequest)));
+  return { frames, bands };
 }
 
-async function segmentAll(workers: readonly Worker[], samples: Float32Array<SharedArrayBuffer>, starts: number[]): Promise<Segmentation> {
-  const share = Math.ceil(starts.length / workers.length);
-  const shares = workers.map((_, i) => starts.slice(i * share, (i + 1) * share)).filter((list) => list.length);
-  const replies = await Promise.all(shares.map((list, i) => ask(workers[i]!, { samples, starts: list })));
-  return { windows: starts.length, frames: replies[0]!.frames, classes: Buffer.concat(replies.map((reply) => reply.classes)) };
+/**
+ * As janelas na ordem do áudio, cada uma pronta assim que a sua thread termina. Vão de uma em uma para
+ * a placa receber as primeiras vozes logo: em blocos de 4, ela esperava 0,2 s parada.
+ */
+function segmentWindows(lanes: readonly WorkerLane[], samples: Float32Array<SharedArrayBuffer>, starts: readonly number[]): Promise<SegmentedWindow>[] {
+  return starts.map((start, i) => lanes[i % lanes.length]!.ask({ samples, start } satisfies SegmentRequest));
 }
 
 // ---------------------------------------------------------------- vozes, na placa
@@ -93,46 +84,38 @@ interface VoiceModel {
 }
 
 interface Engine {
-  workers: Worker[];
-  short: VoiceModel;
-  /** Só abre se houver uma fala de mais de 10 s. */
-  long: () => Promise<VoiceModel>;
+  segmenters: WorkerLane[];
+  /** Na ordem de `VOICE_BATCHES`. */
+  voiceModels: VoiceModel[];
 }
 
 let engine: Engine | undefined;
 
 async function open(job: Extract<GpuDiarizeJob, { kind: 'abrir' }>): Promise<void> {
-  const workers = Array.from({ length: job.threads }, () => {
-    const worker = new Worker(__filename, { workerData: job.segmentation });
-    // Sem ouvinte, um erro da thread derrubaria o processo antes de alguém pedir a segmentação.
-    worker.on('error', () => {});
-    return worker;
-  });
-  const short: VoiceModel = { ...VOICE_BATCHES.short, session: await InferenceSession.create(job.shortVoices, onGpu) };
-  await checkVoices(short, job.originalVoices);
-  let long: Promise<VoiceModel> | undefined;
-  engine = {
-    workers,
-    short,
-    long: () => (long ??= InferenceSession.create(job.longVoices, onGpu).then((session) => ({ ...VOICE_BATCHES.long, session }))),
-  };
+  const segmenters = Array.from({ length: job.threads }, () => new WorkerLane(__filename, job.segmentation, 'segmentação'));
+  // Todos abrem já, enquanto o VAD roda: quase toda reunião usa os três tamanhos.
+  const voiceModels: VoiceModel[] = [];
+  for (const [i, batch] of VOICE_BATCHES.entries()) voiceModels.push({ ...batch, session: await InferenceSession.create(job.voices[i]!, onGpu) });
+  await checkVoices(voiceModels, job.originalVoices);
+  engine = { segmenters, voiceModels };
 }
 
-/** A mesma voz curta, no lote da placa e sozinha no modelo original da CPU. */
-async function checkVoices(model: VoiceModel, original: string): Promise<void> {
+/** A mesma voz curta, em cada lote da placa e sozinha no modelo original da CPU. */
+async function checkVoices(models: readonly VoiceModel[], original: string): Promise<void> {
   const length = 200;
   const alone = checkPattern(1, VOICE_BANDS, length);
-  const batch = new Float32Array(model.rows * VOICE_BANDS * model.frames);
-  for (let line = 0; line < model.rows * VOICE_BANDS; line++) {
-    const from = (line % VOICE_BANDS) * length;
-    batch.set(alone.subarray(from, from + length), line * model.frames);
-  }
-  const lengths = new BigInt64Array(model.rows).fill(BigInt(length));
-  const onCard = await runVoices(model, batch, lengths);
   const reference = await InferenceSession.create(original, onCpu(1));
   const expected = await runVoices({ rows: 1, frames: length, session: reference }, alone, BigInt64Array.of(BigInt(length)));
   await reference.release();
-  for (let row = 0; row < model.rows; row++) assertSameResult('TitaNet', onCard.subarray(row * EMBEDDING_SIZE, (row + 1) * EMBEDDING_SIZE), expected);
+  for (const model of models) {
+    const batch = new Float32Array(model.rows * VOICE_BANDS * model.frames);
+    for (let line = 0; line < model.rows * VOICE_BANDS; line++) {
+      const from = (line % VOICE_BANDS) * length;
+      batch.set(alone.subarray(from, from + length), line * model.frames);
+    }
+    const onCard = await runVoices(model, batch, new BigInt64Array(model.rows).fill(BigInt(length)));
+    for (let row = 0; row < model.rows; row++) assertSameResult('TitaNet', onCard.subarray(row * EMBEDDING_SIZE, (row + 1) * EMBEDDING_SIZE), expected);
+  }
 }
 
 async function runVoices(model: VoiceModel, features: Float32Array, lengths: BigInt64Array): Promise<Float32Array> {
@@ -143,34 +126,61 @@ async function runVoices(model: VoiceModel, features: Float32Array, lengths: Big
   return output['embs']!.data as Float32Array;
 }
 
-/** O embedding normalizado de cada voz, ou null quando ela é curta demais para o modelo. */
-async function embed({ short, long }: Engine, spectrogram: Spectrogram, voices: readonly SampleRange[][]): Promise<(number[] | null)[]> {
-  // Mais de 30 s da mesma voz não mudam o embedding, e o lote precisa de um tamanho fixo.
-  const frames = voices.map((ranges) => framesOf(spectrogram, ranges).slice(0, VOICE_BATCHES.long.frames));
-  const out: (number[] | null)[] = voices.map(() => null);
-  const heard = frames.flatMap((list, voice) => (list.length ? [voice] : []));
-  const brief = heard.filter((voice) => frames[voice]!.length <= short.frames);
-  const lengthy = heard.filter((voice) => frames[voice]!.length > short.frames);
-  await embedGroup(short, spectrogram, frames, brief, out);
-  if (lengthy.length) await embedGroup(await long(), spectrogram, frames, lengthy, out);
-  return out;
+type Embedding = number[] | null;
+
+/**
+ * Recebe vozes aos poucos e manda para a placa cada lote que enche. O embedding de cada uma sai
+ * normalizado, ou null quando ela é curta demais para o modelo.
+ */
+class VoiceQueue {
+  private readonly frames: number[][] = [];
+  private readonly out: Embedding[] = [];
+  private readonly batches: { model: VoiceModel; waiting: number[] }[];
+
+  constructor(
+    models: readonly VoiceModel[],
+    private readonly spectrogram: Spectrogram,
+  ) {
+    this.batches = models.map((model) => ({ model, waiting: [] }));
+  }
+
+  async add(voices: readonly SampleRange[][]): Promise<void> {
+    for (const ranges of voices) {
+      // Mais de 30 s da mesma voz não mudam o embedding, e o lote precisa de um tamanho fixo.
+      const frames = framesOf(this.spectrogram, ranges).slice(0, this.batches.at(-1)!.model.frames);
+      const voice = this.frames.push(frames) - 1;
+      this.out.push(null);
+      if (frames.length) this.batches.find(({ model }) => frames.length <= model.frames)!.waiting.push(voice);
+    }
+    await this.run('só os cheios');
+  }
+
+  /** Manda também os lotes que não encheram. */
+  async finish(): Promise<Embedding[]> {
+    await this.run('todos');
+    return this.out;
+  }
+
+  private async run(which: 'só os cheios' | 'todos'): Promise<void> {
+    for (const { model, waiting } of this.batches) {
+      const smallest = which === 'todos' ? 1 : model.rows;
+      while (waiting.length >= smallest) await embedBatch(model, this.spectrogram, this.frames, waiting.splice(0, model.rows), this.out);
+    }
+  }
 }
 
-async function embedGroup(model: VoiceModel, spectrogram: Spectrogram, frames: readonly number[][], voices: readonly number[], out: (number[] | null)[]): Promise<void> {
-  for (let i = 0; i < voices.length; i += model.rows) {
-    const group = voices.slice(i, i + model.rows);
-    const features = new Float32Array(model.rows * VOICE_BANDS * model.frames);
-    // Uma linha sem voz leva um pouco de silêncio: comprimento zero daria divisão por zero no modelo.
-    const lengths = new BigInt64Array(model.rows).fill(16n);
-    group.forEach((voice, row) => {
-      lengths[row] = BigInt(frames[voice]!.length);
-      writeVoiceFeatures(spectrogram, frames[voice]!, features, row * VOICE_BANDS * model.frames, model.frames);
-    });
-    const vectors = await runVoices(model, features, lengths);
-    group.forEach((voice, row) => {
-      out[voice] = normalized(vectors.subarray(row * EMBEDDING_SIZE, (row + 1) * EMBEDDING_SIZE));
-    });
-  }
+async function embedBatch(model: VoiceModel, spectrogram: Spectrogram, frames: readonly number[][], voices: readonly number[], out: Embedding[]): Promise<void> {
+  const features = new Float32Array(model.rows * VOICE_BANDS * model.frames);
+  // Uma linha sem voz leva um pouco de silêncio: comprimento zero daria divisão por zero no modelo.
+  const lengths = new BigInt64Array(model.rows).fill(16n);
+  voices.forEach((voice, row) => {
+    lengths[row] = BigInt(frames[voice]!.length);
+    writeVoiceFeatures(spectrogram, frames[voice]!, features, row * VOICE_BANDS * model.frames, model.frames);
+  });
+  const vectors = await runVoices(model, features, lengths);
+  voices.forEach((voice, row) => {
+    out[voice] = normalized(vectors.subarray(row * EMBEDDING_SIZE, (row + 1) * EMBEDDING_SIZE));
+  });
 }
 
 function normalized(vector: Float32Array): number[] | null {
@@ -189,11 +199,23 @@ async function separate(job: Extract<GpuDiarizeJob, { kind: 'separar' }>): Promi
   samples.set(read);
 
   const starts = windowStarts(samples.length, HOP_SAMPLES);
-  const segmenting = segmentAll(engine.workers, samples, starts);
-  const spectrogram = voiceSpectrogram(samples);
-  const segmentation = await segmenting;
-  const voices = localVoices(segmentation, HOP_SAMPLES);
-  const embeddings = await embed(engine, spectrogram, voices.map((voice) => voice.ranges));
+  const { segmenters, voiceModels } = engine;
+  const spectrogramReady = sharedSpectrogram(segmenters, samples);
+  // As vozes de cada janela vão para a placa sem esperar as janelas seguintes.
+  const segmenting = segmentWindows(segmenters, samples, starts);
+  const spectrogram = await spectrogramReady;
+  const windowVoices = new VoiceQueue(voiceModels, spectrogram);
+  const segmented: SegmentedWindow[] = [];
+  const voices: LocalVoice[] = [];
+  for (const [i, pending] of segmenting.entries()) {
+    const window = await pending;
+    const found = localVoices({ ...window, windows: 1 }, HOP_SAMPLES, i);
+    segmented.push(window);
+    voices.push(...found);
+    await windowVoices.add(found.map((voice) => voice.ranges));
+  }
+  const segmentation: Segmentation = { windows: starts.length, frames: segmented[0]!.frames, classes: Buffer.concat(segmented.map((window) => window.classes)) };
+  const embeddings = await windowVoices.finish();
   const clusters = { count: job.numClusters, threshold: job.threshold };
   const packedTurns: SpeakerTurn[] = assembleTurns(segmentation, voices, embeddings, { samples: samples.length, hop: HOP_SAMPLES }, clusters).map((turn) => ({
     speaker: turn.speaker,
@@ -205,7 +227,9 @@ async function separate(job: Extract<GpuDiarizeJob, { kind: 'separar' }>): Promi
     const span = voiceSpan(turn);
     return [[msToSamples(span.startMs), msToSamples(span.endMs)]];
   });
-  const turnVoices = await embed(engine, spectrogram, wholeTurns);
+  const turnQueue = new VoiceQueue(voiceModels, spectrogram);
+  await turnQueue.add(wholeTurns);
+  const turnVoices = await turnQueue.finish();
   const refined = refineSpeakers(packedTurns.map((turn, i) => ({ ...turn, voice: turnVoices[i]! })), job.numClusters > 0);
   const turns = refined.map(({ speaker, startMs, endMs }) => ({ speaker, startMs, endMs }));
   return { turns: unpackTurns(turns, job.packed), centroids: speakerCentroids(refined) };
@@ -224,5 +248,5 @@ if (isMainThread) {
       .catch((error: unknown) => process.parentPort.postMessage({ error: messageOf(error) }));
   });
 } else if (parentPort) {
-  void runSegmentThread(parentPort);
+  answerLane(parentPort, openSegmentation(workerData as string));
 }

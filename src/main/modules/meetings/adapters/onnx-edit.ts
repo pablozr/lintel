@@ -10,6 +10,7 @@ const MODEL_GRAPH = 7;
 const GRAPH_NODE = 1;
 const GRAPH_INITIALIZER = 5;
 const GRAPH_INPUT = 11;
+const GRAPH_OUTPUT = 12;
 const GRAPH_VALUE_INFO = 13;
 const VALUE_NAME = 1;
 const VALUE_TYPE = 2;
@@ -22,11 +23,16 @@ const NODE_NAME = 3;
 const NODE_OPERATION = 4;
 const NODE_ATTRIBUTE = 5;
 const ATTRIBUTE_NAME = 1;
+const ATTRIBUTE_INT = 3;
 const ATTRIBUTE_INTS = 8;
+const ATTRIBUTE_TYPE = 20;
+const INT_ATTRIBUTE = 2;
+const TENSOR_ELEMENT = 1;
 const TENSOR_TYPE = 2;
 const TENSOR_NAME = 8;
 const TENSOR_RAW = 9;
 const FLOAT32 = 1;
+const FLOAT16 = 10;
 
 const VARINT = 0;
 const FIXED64 = 1;
@@ -80,6 +86,7 @@ function* fieldsOf(message: Uint8Array): Generator<Field> {
 
 const textOf = (field: Field | undefined) => (field ? Buffer.from(field.body).toString('utf8') : '');
 const textField = (number: number, text: string) => bytesField(number, Buffer.from(text));
+const numberField = (number: number, value: number) => Uint8Array.from([...varint(number * 8 + VARINT), ...varint(value)]);
 const bytesField = (number: number, body: Uint8Array): Uint8Array[] => [Uint8Array.from([...varint(number * 8 + BYTES), ...varint(body.length)]), body];
 
 /** Copia a mensagem trocando os campos `number` pelo que `change` devolver. `null` tira o campo. */
@@ -117,6 +124,79 @@ export function withFixedInputs(model: Uint8Array, sizes: Readonly<Record<string
   });
   if (missing.size) throw new Error(`O modelo não tem a entrada ${[...missing].join(', ')}.`);
   return fixed;
+}
+
+/** O valor que passa de uma metade para a outra: sai da primeira e entra na segunda. */
+export const CUT_VALUE = 'lintel_cut';
+
+/**
+ * Divide um modelo em FP16 em dois, no valor `cut.value`. A segunda metade recebe esse valor em
+ * `CUT_VALUE` e as mesmas entradas do modelo inteiro. O que as duas usam, como as máscaras, fica nas
+ * duas. O valor viaja em FP32, porque o `onnxruntime-node` não devolve FP16; a conversão não perde nada.
+ */
+export function splitModel(model: Uint8Array, cut: { value: string; shape: readonly number[] }): [first: Uint8Array, second: Uint8Array] {
+  const half = (change: (graph: Uint8Array) => Uint8Array) => rewrite(model, MODEL_GRAPH, change);
+  const cutInfo = valueInfo(CUT_VALUE, cut.shape);
+  const first = half((graph) => {
+    const kept = rewrite(onlyNeeded(graph, [cut.value]), GRAPH_OUTPUT, () => null);
+    const cast = bytesField(GRAPH_NODE, castNode(cut.value, CUT_VALUE, FLOAT32));
+    return Buffer.concat([kept, ...cast, ...bytesField(GRAPH_OUTPUT, cutInfo)]);
+  });
+  const second = half((graph) => {
+    const outputs = [...fieldsOf(graph)].filter((field) => field.number === GRAPH_OUTPUT).map((output) => nameIn(output, VALUE_NAME));
+    // Os nós vêm na ordem em que rodam: a conversão precisa ser o primeiro.
+    const cast = bytesField(GRAPH_NODE, castNode(CUT_VALUE, cut.value, FLOAT16));
+    return Buffer.concat([...cast, onlyNeeded(graph, outputs, cut.value), ...bytesField(GRAPH_INPUT, cutInfo)]);
+  });
+  return [first, second];
+}
+
+const nameIn = (message: Field, number: number) => textOf([...fieldsOf(message.body)].find((field) => field.number === number));
+
+/** Só os nós e os pesos de que `outputs` depende. A busca para em `given`, que já vem pronto de fora. */
+function onlyNeeded(graph: Uint8Array, outputs: readonly string[], given?: string): Uint8Array {
+  const fields = [...fieldsOf(graph)];
+  const nodes = fields
+    .filter((field) => field.number === GRAPH_NODE)
+    .map((field) => {
+      const parts = [...fieldsOf(field.body)];
+      const names = (number: number) => parts.filter((part) => part.number === number).map(textOf);
+      return { field, inputs: names(NODE_INPUT), outputs: names(NODE_OUTPUT) };
+    });
+  const producers = new Map(nodes.flatMap((node) => node.outputs.map((output) => [output, node] as const)));
+  for (const output of outputs) if (!producers.has(output)) throw new Error(`O modelo não tem o valor ${output}.`);
+
+  const values = new Set<string>();
+  const kept = new Set<Field>();
+  for (const waiting = [...outputs]; waiting.length; ) {
+    const value = waiting.pop()!;
+    if (values.has(value)) continue;
+    values.add(value);
+    const producer = value === given ? undefined : producers.get(value);
+    if (!producer) continue;
+    kept.add(producer.field);
+    waiting.push(...producer.inputs);
+  }
+  const needed = (field: Field) => {
+    if (field.number === GRAPH_NODE) return kept.has(field);
+    return field.number !== GRAPH_INITIALIZER || values.has(nameIn(field, TENSOR_NAME));
+  };
+  return Buffer.concat(fields.filter(needed).map((field) => field.raw));
+}
+
+function castNode(input: string, output: string, type: number): Uint8Array {
+  const attribute = [...textField(ATTRIBUTE_NAME, 'to'), numberField(ATTRIBUTE_INT, type), numberField(ATTRIBUTE_TYPE, INT_ATTRIBUTE)];
+  return Buffer.concat([
+    ...textField(NODE_INPUT, input),
+    ...textField(NODE_OUTPUT, output),
+    ...textField(NODE_OPERATION, 'Cast'),
+    ...bytesField(NODE_ATTRIBUTE, Buffer.concat(attribute)),
+  ]);
+}
+
+function valueInfo(name: string, shape: readonly number[]): Uint8Array {
+  const tensor = Buffer.concat([numberField(TENSOR_ELEMENT, FLOAT32), ...bytesField(TENSOR_SHAPE, shapeOf(shape))]);
+  return Buffer.concat([...textField(VALUE_NAME, name), ...bytesField(VALUE_TYPE, Buffer.concat(bytesField(TYPE_TENSOR, tensor)))]);
 }
 
 /** O nó que diz quais quadros são fala e quais são preenchimento, no TitaNet do sherpa-onnx. */

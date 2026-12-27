@@ -2,16 +2,16 @@
 // O DirectML é a camada de GPU do Windows: serve para AMD, Intel e NVIDIA, sem CUDA. O resto do modelo
 // é pequeno e fica na CPU, porque cada ida à placa custaria mais que a conta.
 //
-// O `run` do ONNX Runtime trava a thread que o chama. Por isso são duas classes: o worker põe o encoder
-// numa thread e o texto em outra, e as duas trabalham ao mesmo tempo.
+// O `run` do ONNX Runtime trava a thread que o chama. Por isso são três classes: o worker põe cada
+// metade do encoder numa thread e o texto em outra, e as três trabalham ao mesmo tempo.
 import { readFile } from 'node:fs/promises';
 import { InferenceSession, Tensor } from 'onnxruntime-node';
 import type { TokenResult } from '../domain/chunks';
 import { decodeTdt, type Joint } from '../domain/tdt-decode';
-import { ENCODER_BATCH, ENCODER_FRAMES, ENCODER_INPUTS, MEL_BANDS } from './gpu-batches';
-import { onCpu, onGpuWithoutFusion, type SessionOptions } from './onnx-options';
+import { ENCODER_BATCH, ENCODER_CUT, ENCODER_FRAMES, ENCODER_INPUTS, ENCODER_WIDTH, MEL_BANDS } from './gpu-batches';
+import { CUT_VALUE } from './onnx-edit';
+import { onCpu, onGpuWithoutFusion } from './onnx-options';
 
-const ENCODER_WIDTH = 1_024;
 const STATE_WIDTH = 640;
 const STATE_LAYERS = 2;
 
@@ -28,29 +28,59 @@ export interface EncodedChunk {
   values: Float32Array<ArrayBuffer>;
 }
 
-/** A parte pesada, na placa. */
-export class ParakeetEncoder {
+/** A placa compila na primeira passada: cada metade faz a sua ao abrir, as duas ao mesmo tempo. */
+const SILENT_BATCH: MelBatch = {
+  chunks: ENCODER_BATCH,
+  values: new Float32Array(ENCODER_BATCH * MEL_BANDS * ENCODER_FRAMES),
+  lengths: new BigInt64Array(ENCODER_BATCH).fill(BigInt(ENCODER_FRAMES)),
+};
+
+/** A primeira metade do encoder, na placa. */
+export class EncoderStart {
   private constructor(private readonly session: InferenceSession) {}
 
-  /** `path`: o encoder já com as entradas em tamanho fixo (`withFixedInputs`). */
-  static async open(path: string, options: SessionOptions = onGpuWithoutFusion): Promise<ParakeetEncoder> {
-    return new ParakeetEncoder(await InferenceSession.create(path, options));
+  static async open(path: string): Promise<EncoderStart> {
+    const start = new EncoderStart(await InferenceSession.create(path, onGpuWithoutFusion));
+    await start.run(SILENT_BATCH);
+    return start;
   }
 
-  async encode(batch: MelBatch): Promise<EncodedChunk[]> {
+  async run({ values, lengths }: MelBatch): Promise<Float32Array> {
+    const output = await this.session.run(encoderInputs(values, lengths));
+    return output[CUT_VALUE]!.data as Float32Array;
+  }
+}
+
+/** A segunda metade, na placa. */
+export class EncoderEnd {
+  private constructor(private readonly session: InferenceSession) {}
+
+  static async open(path: string): Promise<EncoderEnd> {
+    const end = new EncoderEnd(await InferenceSession.create(path, onGpuWithoutFusion));
+    await end.run(SILENT_BATCH, new Float32Array(ENCODER_CUT.shape.reduce((size, side) => size * side)));
+    return end;
+  }
+
+  async run({ chunks, lengths }: Omit<MelBatch, 'values'>, half: Float32Array): Promise<EncodedChunk[]> {
     const output = await this.session.run({
-      audio_signal: new Tensor('float32', batch.values, ENCODER_INPUTS.audio_signal),
-      length: new Tensor('int64', batch.lengths, ENCODER_INPUTS.length),
+      // Da faixa mel, esta metade só usa o tamanho, para montar as máscaras.
+      ...encoderInputs(SILENT_BATCH.values, lengths),
+      [CUT_VALUE]: new Tensor('float32', half, ENCODER_CUT.shape),
     });
     const values = output['outputs']!.data as Float32Array;
     const width = output['outputs']!.dims[2]!;
-    const lengths = output['encoded_lengths']!.data as BigInt64Array;
-    return Array.from({ length: batch.chunks }, (_, row) => {
-      const frames = Number(lengths[row]);
+    const encodedLengths = output['encoded_lengths']!.data as BigInt64Array;
+    return Array.from({ length: chunks }, (_, row) => {
+      const frames = Number(encodedLengths[row]);
       return { frames, values: transposed(values, row * ENCODER_WIDTH * width, width, frames) };
     });
   }
 }
+
+const encoderInputs = (mel: Float32Array, lengths: BigInt64Array) => ({
+  audio_signal: new Tensor('float32', mel, ENCODER_INPUTS.audio_signal),
+  length: new Tensor('int64', lengths, ENCODER_INPUTS.length),
+});
 
 /** O começo e o fim: do áudio para a faixa mel, e da saída do encoder para os tokens. */
 export class ParakeetText {

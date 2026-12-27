@@ -49,7 +49,7 @@ let diarizer: GpuDiarizer;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'lintel-placa-'));
   await mkdir(join(dir, 'parakeet-ptbr-gpu'));
-  await writeFile(join(dir, 'parakeet-ptbr-gpu', 'encoder-4x1030.onnx'), 'derivado');
+  for (const half of [1, 2]) await writeFile(join(dir, 'parakeet-ptbr-gpu', `encoder-4x1030-${half}.onnx`), 'derivado');
   enabled = true;
   state = { enabled: () => enabled, broken: false };
   signal = new AbortController().signal;

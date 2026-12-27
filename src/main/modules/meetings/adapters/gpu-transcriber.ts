@@ -3,12 +3,12 @@ import { FINAL_MODEL } from '../domain/benchmark';
 import type { Span, Word } from '../domain/transcript';
 import type { Transcriber, TranscriptionSession, TranscriptionSessionOptions } from '../ports';
 import { discardDerived, exists, writeDerived } from './derived-model';
-import { ENCODER_INPUTS } from './gpu-batches';
+import { ENCODER_CUT, ENCODER_INPUTS } from './gpu-batches';
 import { giveUpOnGpu, gpuRun, type GpuState } from './gpu-run';
 import type { GpuParakeetJob, GpuParakeetResult } from './gpu-parakeet-worker';
 import { createJobWorker } from './job-worker';
 import { ensureModels, missingBytes, type ModelFile } from './model-files';
-import { withFixedInputs } from './onnx-edit';
+import { splitModel, withFixedInputs } from './onnx-edit';
 
 const FP16 = 'https://huggingface.co/dmvieira/parakeet-tdt-0.6b-v3-ptBR-TAGARELA-fp16-onnx/resolve/ee06d8f0fc3bc050bf34ef665f54849c0a7251d8';
 const INT8 = 'https://huggingface.co/alefiury/parakeet-tdt-0.6b-v3-ptBR-TAGARELA-onnx/resolve/6235416f71c11eeaf81c534c9a78b1ebd38ecdb9';
@@ -51,10 +51,10 @@ const MODELS = {
 } satisfies Record<string, ModelFile>;
 const FILES = Object.values(MODELS);
 const FOLDER = 'parakeet-ptbr-gpu';
-/** O encoder com as entradas em tamanho fixo, feito nesta máquina a partir do baixado. */
-const FIXED_ENCODER = 'encoder-4x1030.onnx';
+/** As metades do encoder, com as entradas em tamanho fixo, feitas nesta máquina a partir do baixado. */
+const ENCODER_HALVES = ['encoder-4x1030-1.onnx', 'encoder-4x1030-2.onnx'] as const;
 
-/** Abrir o encoder leva 4 s numa RTX 3060. Uma janela tem no máximo 10 min de áudio. */
+/** Abrir o encoder leva 2 s numa RTX 3060. Uma janela tem no máximo 10 min de áudio. */
 const TIMEOUT_MS = 120_000;
 const TEXT_THREADS = 2;
 
@@ -64,6 +64,7 @@ const TEXT_THREADS = 2;
  */
 export class GpuTranscriber implements Transcriber {
   private readonly dir: string;
+  private readonly halves: readonly [string, string];
 
   constructor(
     private readonly cpu: Transcriber,
@@ -72,6 +73,7 @@ export class GpuTranscriber implements Transcriber {
     private readonly state: GpuState,
   ) {
     this.dir = join(modelsDir, FOLDER);
+    this.halves = [join(this.dir, ENCODER_HALVES[0]), join(this.dir, ENCODER_HALVES[1])];
   }
 
   /** O modelo da CPU conta junto: é para ele que a transcrição volta. */
@@ -88,7 +90,9 @@ export class GpuTranscriber implements Transcriber {
     // Os modelos da CPU já estão prontos: sem rede ou sem disco para os da placa, a reunião segue neles.
     try {
       await ensureModels(this.dir, FILES, (fraction) => onProgress(share + fraction * (1 - share)), signal);
-      await writeDerived(join(this.dir, MODELS.graph.file), join(this.dir, FIXED_ENCODER), (graph) => withFixedInputs(graph, ENCODER_INPUTS));
+      for (const [half, path] of this.halves.entries()) {
+        await writeDerived(join(this.dir, MODELS.graph.file), path, (graph) => splitModel(withFixedInputs(graph, ENCODER_INPUTS), ENCODER_CUT)[half]!);
+      }
     } catch (error) {
       giveUpOnGpu(this.state, signal, error);
     }
@@ -123,7 +127,7 @@ export class GpuTranscriber implements Transcriber {
     const open = () =>
       (opened ??= worker.run({
         kind: 'abrir',
-        encoder: join(this.dir, FIXED_ENCODER),
+        encoder: this.halves,
         mel: join(this.dir, MODELS.mel.file),
         decoderJoint: join(this.dir, MODELS.decoderJoint.file),
         tokens: join(this.dir, MODELS.tokens.file),
@@ -146,7 +150,7 @@ export class GpuTranscriber implements Transcriber {
           },
           release: () => {
             worker.stop();
-            void discardDerived([join(this.dir, FIXED_ENCODER)]);
+            void discardDerived(this.halves);
           },
           onCpu: () => cpu.transcribe(wavPath, window, speech, threads),
         }),
@@ -161,7 +165,7 @@ export class GpuTranscriber implements Transcriber {
   }
 
   private async installed(): Promise<boolean> {
-    const [missing, fixed] = await Promise.all([missingBytes(this.dir, FILES), exists(join(this.dir, FIXED_ENCODER))]);
-    return missing === 0 && fixed;
+    const [missing, ...halves] = await Promise.all([missingBytes(this.dir, FILES), ...this.halves.map(exists)]);
+    return missing === 0 && halves.every(Boolean);
   }
 }

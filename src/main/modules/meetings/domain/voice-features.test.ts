@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { framesOf, VOICE_BANDS, voiceFrames, voiceSpectrogram, writeVoiceFeatures } from './voice-features';
+import { framesOf, VOICE_BANDS, voiceFrames, voiceSpectrogram, writeSpectrogram, writeVoiceFeatures } from './voice-features';
 
 const tone = (hz: number, samples: number) => Float32Array.from({ length: samples }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / 16_000));
 
@@ -33,4 +33,13 @@ it('normaliza cada faixa e deixa o resto do lote em zero', () => {
   expect(voiced.reduce((a, b) => a + b, 0) / 6).toBeCloseTo(0, 4);
   expect(Math.sqrt(voiced.reduce((a, b) => a + b * b, 0) / 6)).toBeCloseTo(1, 3);
   expect([...row.subarray(6)]).toEqual(new Array(24).fill(0));
+});
+
+it('o espectrograma feito em pedaços é igual ao inteiro', () => {
+  const samples = tone(300, 4_000);
+  const whole = voiceSpectrogram(samples);
+  const bands = new Float32Array(whole.bands.length);
+  writeSpectrogram(samples, bands, 10, whole.frames);
+  writeSpectrogram(samples, bands, 0, 10);
+  expect(bands).toEqual(whole.bands);
 });
