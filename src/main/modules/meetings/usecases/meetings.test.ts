@@ -728,12 +728,12 @@ describe('passada final', () => {
     await recordOnline();
     const events: string[] = [];
     deps.transcriber.openSession = (options, signal) => {
-      expect(options.threads).toBe(3);
       events.push('abriu');
       return {
-        transcribe: (path, window, speech) => {
+        transcribe: (path, window, speech, threads) => {
+          expect(threads).toBe(3);
           events.push('janela');
-          return transcriber.transcribe(path, window, { ...options, speech }, signal);
+          return transcriber.transcribe(path, window, { ...options, threads, speech }, signal);
         },
         close: async () => {
           await new Promise((resolve) => setTimeout(resolve, 1));
@@ -921,6 +921,38 @@ describe('falantes', () => {
     await transcribeLatest();
     expect(transcriber.calls.map((c) => c.threads)).toEqual([3, 3]);
     expect(diarizer.calls.map((c) => c.options.threads)).toEqual([3]);
+  });
+
+  it('abre os motores antes do VAD e da leitura da máquina, e fecha os dois no fim', async () => {
+    deps.transcriber = transcriber = twoOnCall(true);
+    await recordOnline();
+    const events: string[] = [];
+    let announceMachine = () => {};
+    deps.machine = () => new Promise((resolve) => (announceMachine = () => resolve(machine)));
+    deps.transcriber.openSession = (options, signal) => {
+      events.push('abriu a transcrição');
+      return {
+        transcribe: (path, window, speech, threads) => transcriber.transcribe(path, window, { ...options, threads, speech }, signal),
+        close: async () => void events.push('fechou a transcrição'),
+      };
+    };
+    deps.diarizer.openSession = (signal) => {
+      events.push('abriu os falantes');
+      return {
+        diarize: (path, options) => diarizer.diarize(path, options, signal),
+        close: async () => void events.push('fechou os falantes'),
+      };
+    };
+    const speech = transcriber.speech.bind(transcriber);
+    transcriber.speech = (path, signal) => {
+      events.push('VAD');
+      announceMachine();
+      return speech(path, signal);
+    };
+    await transcribeLatest();
+    expect(events).toEqual(['abriu a transcrição', 'abriu os falantes', 'VAD', 'VAD', 'fechou a transcrição', 'fechou os falantes']);
+    expect(transcriber.calls.map((c) => c.threads)).toEqual([5, 5]);
+    expect(diarizer.calls.map((c) => c.options.threads)).toEqual([2]);
   });
 
   it('separa a chamada em falantes, guarda os centroides só no vozes.sqlite e sugere o nome da apresentação', async () => {

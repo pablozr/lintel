@@ -21,7 +21,10 @@ import {
   FsMeetingFiles,
   GitMeetingCommits,
   meetingInProgress,
+  GpuDiarizer,
+  GpuTranscriber,
   ParakeetTranscriber,
+  type GpuState,
   prewarmPhysicalCores,
   readMachine,
   recoverRecordings,
@@ -118,6 +121,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     appearance: { theme: 'escuro', materials: true },
     whisper: null,
     denoise: false,
+    gpu: false,
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -204,6 +208,11 @@ export function createServices(options: ServicesOptions = {}): Services {
   });
   // Instalado, o binário vem em resources/whisper; em dev, de `npm run fetch:whisper`.
   const whisperDir = app.isPackaged ? join(process.resourcesPath, 'whisper') : join(app.getAppPath(), 'resources', 'whisper');
+  const modelsDir = join(userData, 'modelos');
+  // Se a placa de vídeo falha uma vez, a transcrição e os falantes seguem na CPU até o app reabrir (ADR-0039).
+  const gpu: GpuState = { enabled: () => settings.get().gpu, broken: false };
+  const cpuTranscriber = new ParakeetTranscriber(new WhisperTranscriber(whisperDir, modelsDir), join(__dirname, 'parakeet-worker.js'), modelsDir);
+  const cpuDiarizer = new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), modelsDir);
   const meetings: MeetingsDeps = {
     files: new FsMeetingFiles(),
     git: new GitMeetingCommits(),
@@ -216,11 +225,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     clock: { now: () => new Date() },
     // A passada final no Parakeet (ADR-0026), num processo que o build põe ao lado do main.js; o
     // VAD e o ao vivo no whisper.cpp.
-    transcriber:
-      options.transcriber ??
-      new ParakeetTranscriber(new WhisperTranscriber(whisperDir, join(userData, 'modelos')), join(__dirname, 'parakeet-worker.js'), join(userData, 'modelos')),
+    transcriber: options.transcriber ?? new GpuTranscriber(cpuTranscriber, join(__dirname, 'gpu-parakeet-worker.js'), modelsDir, gpu),
     // O build põe o processo da separação de falantes ao lado do main.js, como o do eco.
-    diarizer: options.diarizer ?? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), join(userData, 'modelos')),
+    diarizer: options.diarizer ?? new GpuDiarizer(cpuDiarizer, join(__dirname, 'gpu-diarize-worker.js'), modelsDir, gpu),
     voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),
     voiceVault: new ScryptVoiceVault(),
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),

@@ -4,6 +4,7 @@ export const settingsChannels = {
   chooseFolder: 'settings:choose-folder',
   setAppearance: 'settings:set-appearance',
   setDenoise: 'settings:set-denoise',
+  setGpu: 'settings:set-gpu',
 } as const;
 
 /** Tema da janela: o do Windows ou um fixo. */
@@ -21,6 +22,8 @@ export interface Settings {
   appearance: Appearance;
   /** Redução de ruído (GTCRN) antes da separação de falantes. Desligada até o eval mostrar ganho (fase 3b). */
   denoise: boolean;
+  /** A passada final na placa de vídeo (ADR-0039). Desligada: a CPU faz tudo. */
+  gpu: boolean;
 }
 
 export interface SettingsApi {
@@ -30,4 +33,5 @@ export interface SettingsApi {
   chooseFolder(): Promise<string | null>;
   setAppearance(appearance: Appearance): Promise<Settings>;
   setDenoise(on: boolean): Promise<Settings>;
+  setGpu(on: boolean): Promise<Settings>;
 }

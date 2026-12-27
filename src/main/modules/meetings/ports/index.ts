@@ -80,12 +80,12 @@ export interface LiveDraft {
 
 export interface TranscriptionSessionOptions {
   model: string;
-  threads: number;
   vocabulary: readonly string[];
 }
 
 export interface TranscriptionSession {
-  transcribe(wavPath: string, window: Span, speech: Span[]): Promise<Word[]>;
+  /** As threads vêm em cada janela: a sessão abre antes de o plano da máquina ficar pronto. */
+  transcribe(wavPath: string, window: Span, speech: Span[], threads: number): Promise<Word[]>;
   close(): Promise<void>;
 }
 
@@ -146,6 +146,12 @@ export interface DiarizeOptions {
   threads?: number;
 }
 
+/** Um motor de separação já aberto, para as trilhas de uma passada. */
+export interface DiarizationSession {
+  diarize(wavPath: string, options: DiarizeOptions): Promise<Diarization>;
+  close(): Promise<void>;
+}
+
 /**
  * Quem fala quando numa trilha com várias vozes (ADR-0010, ADR-0015). Trocar de técnica é só um
  * adapter novo: o caso de uso só vê os turnos e os centroides.
@@ -157,6 +163,8 @@ export interface Diarizer {
   missing(options: { denoise: boolean }): Promise<number>;
   /** Baixa o que falta dos modelos, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** Abre o motor antes de haver fala para separar. Sem isto, cada trilha abre e fecha o seu. */
+  openSession?(signal: AbortSignal): DiarizationSession | undefined;
   /** Os turnos de cada falante, com o relógio da trilha, e o centroide de cada um. */
   diarize(wavPath: string, options: DiarizeOptions, signal: AbortSignal): Promise<Diarization>;
 }

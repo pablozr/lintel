@@ -26,7 +26,12 @@ export async function runJobWorker<Job, Result>(
 }
 
 /** Uma sequência de pedidos, um por vez. Só repete o pedido em curso se o processo cair. */
-export function createJobWorker<Job, Result>(workerPath: string, { name, service }: { name: string; service: string }, signal: AbortSignal) {
+export function createJobWorker<Job, Result>(
+  workerPath: string,
+  // Quem tem outro caminho para o mesmo resultado, como a placa de vídeo, pede uma tentativa só.
+  { name, service, attempts = MAX_ATTEMPTS }: { name: string; service: string; attempts?: number },
+  signal: AbortSignal,
+) {
   let child: Electron.UtilityProcess | undefined;
   let detach: (() => void) | undefined;
   let closing: Promise<void> | undefined;
@@ -148,8 +153,8 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
       try {
         return await runOnce(job);
       } catch (error) {
-        if (!(error instanceof WorkerCrash) || attempt >= MAX_ATTEMPTS) throw error;
-        console.error(`${name}: o processo caiu (tentativa ${attempt} de ${MAX_ATTEMPTS}). Começando de novo.`);
+        if (!(error instanceof WorkerCrash) || attempt >= attempts) throw error;
+        console.error(`${name}: o processo caiu (tentativa ${attempt} de ${attempts}). Começando de novo.`);
       }
     }
   }

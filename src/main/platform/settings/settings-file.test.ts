@@ -15,6 +15,7 @@ const defaults: AppSettings = {
   appearance: { theme: 'sistema', materials: true },
   whisper: null,
   denoise: false,
+  gpu: false,
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));

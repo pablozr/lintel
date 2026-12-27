@@ -90,6 +90,27 @@ const MODE_LABEL = {
         </button>
       </div>
 
+      <h2 id="cfg-transcricao">Transcrição</h2>
+      <div class="linha">
+        <div class="info">
+          <span class="ui">Usar a placa de vídeo</span>
+          <span class="caption">
+            Transcreve e separa quem falou mais rápido. Precisa de uma placa com 4 GB livres e baixa 1,3 GB na próxima transcrição. Se a
+            placa falhar, o processador termina. Experimental. Modelo de fala: TAGARELA, licença CC-BY-4.0.
+          </span>
+        </div>
+        <button
+          class="interruptor"
+          role="switch"
+          data-testid="gpu-toggle"
+          aria-label="Usar a placa de vídeo"
+          [attr.aria-checked]="gpu()"
+          (click)="toggleGpu()"
+        >
+          <span></span>
+        </button>
+      </div>
+
       <h2 id="cfg-falantes">Falantes</h2>
       <div class="linha">
         <div class="info">
@@ -402,6 +423,7 @@ export class SettingsView {
   protected readonly checking = signal(false);
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
   protected readonly denoise = signal(false);
+  protected readonly gpu = signal(false);
   protected readonly restoring = signal(false);
   protected readonly password = signal('');
   protected readonly voicesBusy = signal(false);
@@ -412,6 +434,7 @@ export class SettingsView {
     void this.api.settings.get().then((s) => {
       this.root.set(s.defaultRoot);
       this.denoise.set(s.denoise);
+      this.gpu.set(s.gpu);
     });
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
@@ -490,6 +513,10 @@ export class SettingsView {
 
   protected async toggleDenoise(): Promise<void> {
     await this.ws.run(async () => this.denoise.set((await this.api.settings.setDenoise(!this.denoise())).denoise));
+  }
+
+  protected async toggleGpu(): Promise<void> {
+    await this.ws.run(async () => this.gpu.set((await this.api.settings.setGpu(!this.gpu())).gpu));
   }
 
   protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {

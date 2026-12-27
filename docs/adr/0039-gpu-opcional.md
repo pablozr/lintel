@@ -1,26 +1,33 @@
-# 0039. Oferecer GPU na passada final sem vocabulário
+# 0039. Placa de vídeo opcional na passada final
 
 Estado: proposta
 Data: 2026-12-27
 
 ## Contexto
 
-A [0027](0027-perfil-da-maquina.md) mantém a passada na CPU. No [experimento 10WH](../../evals/10wh/README.md), uma RTX 3060 com os modelos carregados reduziu o tempo de uma reunião de 78,960 s para 5,957 s. A primeira passada levou 14,698 s na mediana. A busca com vocabulário piorou em uma amostra humana. O pacote nativo ainda é de laboratório.
+A [0026](0026-passada-final-parakeet.md) e a [0027](0027-perfil-da-maquina.md) põem a passada final inteira na CPU. Uma reunião de 6,6 minutos leva mais de um minuto e ocupa o processador. Muitos PCs têm uma placa de vídeo parada nessa hora. As medições estão em [evals/10wh](../../evals/10wh/README.md).
 
 ## Decisão
 
-Se aceita, esta proposta altera a 0027 apenas para quem ativar a GPU explicitamente em uma máquina compatível. Manter o Parakeet da 0026 e o TitaNet da 0028. A CPU continua como padrão. Com qualquer termo no vocabulário, decidir **antes da tokenização** pela cadeia inteira de CPU da 0035, inclusive falantes, mesmo se nenhum termo gerar tokens. Preservar o ao vivo e os checkpoints antigos.
+Uma opção nas configurações, **desligada por padrão**, põe na placa de vídeo o encoder do Parakeet e o modelo de voz (TitaNet). O resto fica na CPU.
 
-Usar processo isolado e pacote opcional versionado. Verificar a origem, a integridade e a compatibilidade do pacote completo antes de carregar código ou modelos. Recusar caminhos fornecidos pelo projeto, variáveis de ambiente, DLLs extras e redirecionamentos. Confirmar que o provedor CUDA de fato assumiu os operadores previstos.
-
-Se faltar pacote, driver ou memória, ou se o processo falhar, encerrar os workers de GPU e tentar uma vez a cadeia original de CPU. Descartar resultados parciais incompatíveis, preservar a última saída válida e registrar o motivo sem conteúdo da reunião. Cancelamento encerra o trabalho. Vincular checkpoints e processos ao modelo, backend e configuração. Só reutilizar um processo ocioso se os testes demonstrarem isolamento entre reuniões.
+- **DirectML, pelo `onnxruntime-node` oficial.** É a camada de GPU do Windows: atende AMD, Intel e NVIDIA, sem instalar CUDA.
+- **Com a opção ligada, o modelo de fala é o Parakeet v3 afinado em português do Brasil** (TAGARELA, CC-BY-4.0), com 1,26 GB baixados à parte. O modelo de voz é o mesmo da [0028](0028-embedding-titanet-e-vozes-por-modelo.md), então as vozes salvas continuam valendo.
+- **Cada motor roda no seu `utilityProcess`.** O processo principal nunca carrega o `onnxruntime-node`.
+- **Ao abrir, a placa prova que acerta.** O app compara a saída dela com uma referência da CPU e mede a velocidade. Um driver com defeito não dá erro: devolve números errados, e o texto sairia inventado.
+- **Qualquer falha volta para a CPU** e a placa fica de fora até o app reabrir: download, memória, queda, travamento, resultado errado ou lentidão. Um cancelamento não é falha.
+- **Com vocabulário no projeto, a fala é transcrita na CPU**, porque a busca da [0035](0035-vocabulario-do-projeto.md) só existe lá. Com redução de ruído, os falantes também ficam na CPU.
 
 ## Alternativas consideradas
 
-- Habilitar CUDA para toda placa detectada expõe notebooks ao custo de memória e a falhas de driver.
-- Usar o mesmo caminho com vocabulário altera a busca e perde acertos em fala humana.
-- Manter a CPU como única opção continua viável enquanto os critérios do laboratório estiverem abertos.
+- **CUDA** foi medido primeiro: só atende NVIDIA e exigiria compilar e distribuir código nativo próprio.
+- **Ligar sozinho quando houver placa** surpreenderia com 1,26 GB de download e uso de memória de vídeo.
+- **Whisper Large ou votação entre modelos** erra menos em alguns áudios, mas custa de duas a três inferências.
+- **Ficar só na CPU** continua sendo o padrão.
 
 ## Consequências
 
-O ganho depende da carga inicial, da versão do runtime e de mudanças nos cortes e na diarização. Há custo de distribuição, VRAM e manutenção de código nativo. A aprovação depende dos [testes de liberação](../../evals/10wh/README.md#antes-de-integrar). Até lá, nenhuma configuração do app habilita este caminho.
+- O instalador cresce com os binários do ONNX Runtime para Windows x64.
+- O modelo afinado escreve números por extenso com mais frequência ("mil e novecentos").
+- Se a placa falhar no meio de uma reunião, as janelas já prontas ficam com o modelo afinado e as seguintes com o original.
+- O DirectML usa a primeira placa do Windows. Em notebook com duas, pode ser a integrada: se for lenta demais, o app volta para a CPU.

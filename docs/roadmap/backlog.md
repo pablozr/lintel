@@ -8,8 +8,8 @@ Os links de cada item são a base dele; os demais achados estão em [mercado.md]
 
 ### Entra
 
-- [x] Isolar o [experimento de GPU](../../evals/10wh/README.md) com patches, receita de compilação, medições e critérios de liberação na [proposta 0039](../adr/0039-gpu-opcional.md). Os dois patches aplicaram nas bases indicadas e os quatro testes do laboratório passaram em 27/12/2026.
-- [ ] Validar o pacote e a recuperação em CPU antes de propor a integração no app. A ADR-0027 continua em vigor.
+- [x] Passada final na placa de vídeo pelo DirectML, opcional e com volta para a CPU ([proposta 0039](../adr/0039-gpu-opcional.md), [medições](../../evals/10wh/README.md)).
+- [ ] Aceitar ou recusar a ADR-0039. Até lá, a 0026 e a 0027 continuam em vigor e a opção fica desligada.
 
 ## Revisão de integridade e confiabilidade de 26 de dezembro de 2026
 

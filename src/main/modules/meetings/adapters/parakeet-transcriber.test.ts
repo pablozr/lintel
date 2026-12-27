@@ -13,7 +13,7 @@ class Child extends EventEmitter {
 }
 
 const adapter = new ParakeetTranscriber(new WhisperTranscriber('bin', 'models'), 'worker', 'models');
-const options = { model: 'parakeet', threads: 2, vocabulary: ['Lintel'] };
+const options = { model: 'parakeet', vocabulary: ['Lintel'] };
 const window = { startMs: 500, endMs: 2000 };
 const children: Child[] = [];
 
@@ -30,12 +30,12 @@ beforeEach(() => {
 it('reaproveita o processo entre trilhas, repete só a janela da queda e fecha ao terminar', async () => {
   const signal = new AbortController().signal;
   const session = adapter.openSession(options, signal)!;
-  const mic = session.transcribe('mic', window, [window]);
+  const mic = session.transcribe('mic', window, [window], 2);
   await Promise.resolve();
   const first = children[0]!;
   first.emit('message', { done: { words: [] } });
   await mic;
-  const system = session.transcribe('sistema', window, []);
+  const system = session.transcribe('sistema', window, [], 2);
   expect(first.postMessage.mock.calls.map(([job]) => job.wavPath)).toEqual(['mic', 'sistema']);
   first.emit('exit', 1);
   await Promise.resolve();
@@ -56,7 +56,7 @@ it('só reutiliza com confirmação do worker e protege as palavras contra ediç
   const words = [{ ...window, text: ' original' }];
   for (let i = 0; i < 3; i++) {
     const session = local.openSession(options, signal)!;
-    const pending = session.transcribe('mic', window, [window]);
+    const pending = session.transcribe('mic', window, [window], 2);
     await Promise.resolve();
     const child = children[i]!;
     expect(child.postMessage.mock.calls[0]![0].previous).toBe(i === 0 ? null : 'hash');
@@ -70,7 +70,7 @@ it('só reutiliza com confirmação do worker e protege as palavras contra ediç
 
 it('para depois de três quedas na mesma janela', async () => {
   const session = adapter.openSession(options, new AbortController().signal)!;
-  const pending = session.transcribe('mic', window, []);
+  const pending = session.transcribe('mic', window, [], 2);
   for (let i = 0; i < 3; i++) {
     await Promise.resolve();
     children[i]!.emit('exit', 1);
@@ -82,7 +82,7 @@ it('para depois de três quedas na mesma janela', async () => {
 
 it('descarta respostas tardias sem perder o pedido em curso no processo substituto', async () => {
   const session = adapter.openSession(options, new AbortController().signal)!;
-  const pending = session.transcribe('mic', window, []);
+  const pending = session.transcribe('mic', window, [], 2);
   await Promise.resolve();
   const first = children[0]!;
   first.emit('exit', 1);
@@ -101,7 +101,7 @@ it('descarta respostas tardias sem perder o pedido em curso no processo substitu
 it('cancelar antes do spawn não envia áudio e mata o processo assim que ele abre', async () => {
   const controller = new AbortController();
   const session = adapter.openSession(options, controller.signal)!;
-  const pending = session.transcribe('mic', window, []);
+  const pending = session.transcribe('mic', window, [], 2);
   const child = children[0]!;
   controller.abort(new Error('pausa'));
   expect(child.kill).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ it('cancelar antes do spawn não envia áudio e mata o processo assim que ele ab
 
 it('libera o pedido se postMessage falha e mantém o erro original', async () => {
   const session = adapter.openSession(options, new AbortController().signal)!;
-  const pending = session.transcribe('mic', window, []);
+  const pending = session.transcribe('mic', window, [], 2);
   const child = children[0]!;
   child.postMessage.mockImplementationOnce(() => { throw new Error('envio falhou'); });
   await expect(pending).rejects.toThrow('envio falhou');
@@ -141,7 +141,7 @@ it.each(['timeout', 'cancelamento', 'saída'])('limpa a espera pelo fim do proce
   try {
     const controller = new AbortController();
     const session = adapter.openSession(options, controller.signal)!;
-    const pending = session.transcribe('mic', window, []);
+    const pending = session.transcribe('mic', window, [], 2);
     await Promise.resolve();
     const child = children[0]!;
     child.kill.mockReturnValue(true);
@@ -173,7 +173,7 @@ it.each(['timeout', 'cancelamento', 'saída'])('limpa a espera pelo fim do proce
 it('cancela durante a janela sem reiniciar o processo', async () => {
   const controller = new AbortController();
   const session = adapter.openSession(options, controller.signal)!;
-  const pending = session.transcribe('mic', window, []);
+  const pending = session.transcribe('mic', window, [], 2);
   await Promise.resolve();
   controller.abort(new Error('pausa'));
   await expect(pending).rejects.toThrow('pausa');
@@ -185,7 +185,7 @@ it('cancela durante a janela sem reiniciar o processo', async () => {
 it('aborta entre janelas e a próxima reunião abre outro processo', async () => {
   const controller = new AbortController();
   const session = adapter.openSession(options, controller.signal)!;
-  const pending = session.transcribe('mic', window, []);
+  const pending = session.transcribe('mic', window, [], 2);
   await Promise.resolve();
   children[0]!.emit('message', { done: { words: [] } });
   await pending;
@@ -194,7 +194,7 @@ it('aborta entre janelas e a próxima reunião abre outro processo', async () =>
   await session.close();
 
   const next = adapter.openSession({ ...options, vocabulary: [] }, new AbortController().signal)!;
-  const other = next.transcribe('mic', window, []);
+  const other = next.transcribe('mic', window, [], 2);
   await Promise.resolve();
   expect(children[1]!.postMessage.mock.calls[0]![0].vocabulary).toEqual([]);
   children[1]!.emit('message', { done: { words: [] } });

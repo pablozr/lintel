@@ -17,7 +17,7 @@ const shared = {
 const builds = [
   // O main pode usar node_modules em runtime (electron-updater e, depois, módulos nativos).
   { ...shared, entryPoints: ['src/main/main.ts'], outfile: 'dist/main/main.js', packages: 'external' },
-  ...['echo', 'diarize', 'parakeet'].map((name) => ({
+  ...['echo', 'diarize', 'parakeet', 'gpu-diarize', 'gpu-parakeet'].map((name) => ({
     ...shared,
     entryPoints: [`src/main/modules/meetings/adapters/${name}-worker.ts`],
     outfile: `dist/main/${name}-worker.js`,

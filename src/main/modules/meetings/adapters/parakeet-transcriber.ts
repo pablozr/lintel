@@ -94,8 +94,8 @@ export class ParakeetTranscriber implements Transcriber {
     if (options.model !== FINAL_MODEL) return undefined;
     const worker = createJobWorker<ParakeetJob, ParakeetResult>(this.workerPath, WORKER_NAMES, signal);
     return {
-      transcribe: async (path, window, speech) => {
-        const job = this.createJob(path, window, { ...options, speech });
+      transcribe: async (path, window, speech, threads) => {
+        const job = this.createJob(path, window, { ...options, threads, speech });
         const key = JSON.stringify([path, window.startMs, window.endMs]);
         const cached = this.recent.get(key);
         const result = await worker.run({ ...job, previous: cached?.digest ?? null });

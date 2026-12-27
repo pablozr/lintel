@@ -7,7 +7,7 @@ import { runJobWorker } from './job-worker';
 import { ensureModels, missingBytes, type ModelFile } from './model-files';
 
 /** A segmentação do pyannote 3.0 em ONNX, sem Python e sem aceitar termos no Hugging Face (ADR-0015). */
-const SEGMENTATION: ModelFile = {
+export const SEGMENTATION: ModelFile = {
   file: 'pyannote-segmentation-3.0.onnx',
   bytes: 5_992_913,
   sha256: '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079',
@@ -19,7 +19,7 @@ const SEGMENTATION: ModelFile = {
  * no AMI (20,6% contra 20,1% com o limiar 0,9), menos erro em pt-BR no Certas Palavras (EER 11,2%
  * contra 13,9%) e um terço do tempo.
  */
-const EMBEDDING: ModelFile = {
+export const EMBEDDING: ModelFile = {
   file: 'nemo_en_titanet_small.onnx',
   bytes: 40_257_283,
   sha256: 'ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e',
@@ -41,7 +41,7 @@ const DENOISER: ModelFile = {
  * número de pessoas. 0,8 e 1,0 já pioram: 36% e 21%. Com o TitaNet (ADR-0028), 0,8, 0,9 e 1,0 dão 21,9%,
  * 20,6% e 21,0%, mas o 0,8 já parte uma reunião de 4 em 7 falantes.
  */
-const CLUSTER_THRESHOLD = 0.9;
+export const CLUSTER_THRESHOLD = 0.9;
 
 /**
  * A diarização do sherpa-onnx num `utilityProcess` de prioridade baixa (ADR-0015): o addon nativo

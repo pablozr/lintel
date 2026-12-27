@@ -11,8 +11,8 @@ export interface SettingsIpcDeps {
 
 export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): void {
   const view = (): Settings => {
-    const { defaultRoot, appearance, denoise } = deps.settings.get();
-    return { defaultRoot, appearance, denoise };
+    const { defaultRoot, appearance, denoise, gpu } = deps.settings.get();
+    return { defaultRoot, appearance, denoise, gpu };
   };
   ipc.handle(settingsChannels.get, view);
   ipc.handle(settingsChannels.setDefaultRoot, (_e, path) => {
@@ -32,6 +32,11 @@ export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): vo
   ipc.handle(settingsChannels.setDenoise, (_e, on) => {
     if (typeof on !== 'boolean') throw new TypeError('Redução de ruído inválida.');
     deps.settings.update({ denoise: on });
+    return view();
+  });
+  ipc.handle(settingsChannels.setGpu, (_e, on) => {
+    if (typeof on !== 'boolean') throw new TypeError('Uso da placa de vídeo inválido.');
+    deps.settings.update({ gpu: on });
     return view();
   });
 }
