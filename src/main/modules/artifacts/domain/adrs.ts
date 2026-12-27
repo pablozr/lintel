@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AdrOrigin, AdrState, Architecture, ProjectAdr, RoadmapMode } from '../../../../shared/contracts';
-import { originRef, quotedSegment, type MeetingSegments, type RequirementItem, type Requirements } from './requirements';
+import { originRef, quoteLookup, type QuoteLookup, type MeetingSegments, type RequirementItem, type Requirements } from './requirements';
 import { fileSlug } from './slug';
 import { ids, readYaml, text } from './yaml-source';
 
@@ -121,17 +121,46 @@ export function adrPath(adr: Pick<Adr, 'number' | 'title'>): string {
   return `${ADR_FOLDER}/${adr.number}-${fileSlug(adr.title) || 'adr'}.md`;
 }
 
-export function citedRequirements(adr: Adr, architecture: Architecture | null): Set<string> {
-  return new Set(architecture?.decisions.filter((d) => adr.decisions.includes(d.id)).flatMap((d) => d.requirements));
+/** Percorre as decisões na ordem da arquitetura, mesmo que a ADR as cite em outra ordem. */
+export function prepareAdrTraces(adrs: readonly Adr[], architecture: Architecture | null, items: ReadonlyMap<string, RequirementItem>) {
+  const byDecision = new Map<string, Set<string>[]>();
+  const entries = adrs.map((adr) => {
+    const cited = new Set<string>();
+    for (const id of new Set(adr.decisions)) {
+      const targets = byDecision.get(id);
+      if (targets) targets.push(cited);
+      else byDecision.set(id, [cited]);
+    }
+    return { adr, cited };
+  });
+  for (const decision of architecture?.decisions ?? []) {
+    for (const cited of byDecision.get(decision.id) ?? []) {
+      for (const id of decision.requirements) cited.add(id);
+    }
+  }
+
+  const names = new Set<string>();
+  for (const { cited } of entries) {
+    for (const id of cited) {
+      const origin = items.get(id)?.origin;
+      if (origin) names.add(origin.meeting);
+    }
+  }
+  return {
+    names,
+    withQuotes(meetings: MeetingSegments): ProjectAdr[] {
+      const lookup = quoteLookup(meetings);
+      return entries.map(({ adr, cited }) => traceAdr(adr, cited, items, lookup));
+    },
+  };
 }
 
-/** De cada ADR à fala: as decisões dela, os requisitos que elas atendem e a origem de cada um (ADR-0016). */
-export function traceAdr(adr: Adr, architecture: Architecture | null, items: ReadonlyMap<string, RequirementItem>, meetings: MeetingSegments): ProjectAdr {
-  const cited = citedRequirements(adr, architecture);
+/** De cada ADR à fala: os requisitos das decisões e a origem de cada um (ADR-0016). */
+function traceAdr(adr: Adr, cited: Set<string>, items: ReadonlyMap<string, RequirementItem>, lookup: QuoteLookup): ProjectAdr {
   const origins = [...cited].flatMap((id): AdrOrigin[] => {
     const item = items.get(id);
     if (!item) return [];
-    const segment = item.origin && quotedSegment(item.origin, meetings);
+    const segment = item.origin && lookup(item.origin);
     return [
       {
         requirement: id,

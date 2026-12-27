@@ -9,6 +9,7 @@ Fechar o ciclo: da arquitetura aprovada sai um roadmap em fases e as ADRs, no **
 
 ## Entra
 Tasks. Marque `[x]` ao terminar cada uma.
+- [x] Calcular o vínculo entre ADRs e falas uma vez por leitura. Em 1.000 ADRs com cinco requisitos cada e 14.400 falas, a mediana passou de 1.803 para 17,59 ms.
 - [x] Resolver os links do roadmap e das ADRs com um índice por lista de documentos. Com 1.000 links válidos, a mediana passou de 161 para 2,33 ms.
 - [x] Skill `adr`: uma ADR por decisão de `decisoes.yaml`, no modelo de `docs/adr/README.md`.
 - [x] Skill `roadmap`: fases no modelo de `docs/roadmap/README.md` (objetivo, entra, fica fora, entregáveis, pronto quando verificável, dependências e ADRs), com o `AGENTS.md` do projeto gerado junto.
