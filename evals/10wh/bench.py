@@ -59,8 +59,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["cpu", "gpu"])
     parser.add_argument("--trusted-manifest", type=Path)
+    parser.add_argument("--vocabulario", help="Termos separados por vírgulas. Força CPU.")
     args = parser.parse_args()
-    gpu = args.mode == "gpu"
+    # Decide antes de ler o manifesto, alterar PATH ou iniciar o Electron.
+    gpu = args.mode == "gpu" and not args.vocabulario
     if gpu and not args.trusted_manifest:
         parser.error("GPU requires --trusted-manifest")
     verify(Path("models"), MODELS)
@@ -121,6 +123,7 @@ def main():
                 "scripts/bench-pipeline.mjs",
                 fixture,
                 meeting,
+                *(["--vocabulario", args.vocabulario] if args.vocabulario else []),
                 "--modelos",
                 Path("models").resolve(),
                 "--threads",
@@ -144,6 +147,7 @@ def main():
         print(
             json.dumps(
                 {
+                    "provider": provider,
                     "coldMs": cold["totalMs"],
                     "warmMs": result["totalMs"],
                     "equal": cold["equal"],

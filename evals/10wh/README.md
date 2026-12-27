@@ -19,7 +19,15 @@ Os controles usam modelos originais no mesmo ensaio de reutilização. Comparand
 - Parakeet com encoder convertido para FP16, 48 convoluções pontuais convertidas em operações matriciais, lotes de quatro, decoder e joiner em CPU. Pausa de 600 ms e prefixo de 10 ms de silêncio com compensação nos tempos.
 - Segmentação em lotes de 64 com avanço de 3 s em vez de 1 s. A primeira passada extraiu 244 amostras em vez de 742. TitaNet com máscara, duas linhas de extração de características e lotes de até oito. A segunda passada agrupou 70 turnos por duração e restaurou a ordem.
 - Em quatro grupos de fala humana sem vocabulário, a CPU errou 8/195, 20/293, 14/265 e 36/501 palavras. A GPU errou 7, 19, 14 e 34. Só o último grupo foi medido depois do ajuste. A maior parte da amostra participou da exploração.
-- Em outro ensaio, com vocabulário e busca de largura oito na GPU, os acertos sintéticos subiram de 48 para 52 em 80 ocorrências, mas os erros humanos subiram de 17 para 19 em 293 palavras. **Todo trabalho com vocabulário permanece na CPU original.** Este laboratório recusa vocabulário.
+- Em outro ensaio, com vocabulário e busca de largura oito na GPU, os acertos sintéticos subiram de 48 para 52 em 80 ocorrências, mas os erros humanos subiram de 17 para 19 em 293 palavras. **Todo trabalho com vocabulário permanece na CPU original.** O comando do laboratório seleciona a CPU antes de consultar o pacote quando recebe termos. O worker CUDA ainda recusa termos como segunda proteção.
+
+## Verificação adicional
+
+O replay com o módulo original de CPU, busca de largura quatro e lote unitário reproduziu as palavras e os tempos do controle nas duas amostras com vocabulário. Foram 17 erros em 293 palavras humanas e 48 acertos em 80 ocorrências sintéticas. O controle de roteamento usa o mesmo caminho de CPU e não inclui aceleração de glossários. Para exercitá-lo, use `python "$lab/bench.py" gpu --vocabulario ERP,Trello`. O relatório indica `provider` igual a `cpu`. O comando usa a cena presencial do laboratório. Os replays de vocabulário foram medidos separadamente.
+
+Em um ensaio posterior, o worker do Parakeet começou a carregar durante o VAD, depois de iniciado o cronômetro. Os pesos passaram para dentro do arquivo ONNX. Quatro processos novos levaram 10,348, 9,287, 11,627 e 12,904 s na primeira passada, com checkpoints idênticos aos da segunda. A mediana de 10,988 s equivale a 8,34× contra o controle original mais rápido de 91,683 s. A carga de fundo variou. O resultado não demonstra 10× a frio. A sobreposição foi medida à parte e não faz parte do patch consolidado.
+
+Na fala humana sem vocabulário, outra busca com largura dois e o prefixo de 10 ms produziu 7, 20, 11 e 33 erros nas quatro amostras. São 71 erros em 1.254 palavras contra 78 na CPU. Esse ensaio de qualidade não integra a medição de velocidade acima. Um dos grupos piorou frente à GPU anterior e o conjunto já participou de ajustes. Uma redução de dez vezes exigiria no máximo sete erros.
 
 ## Reprodução em ambiente isolado
 

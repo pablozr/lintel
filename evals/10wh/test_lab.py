@@ -43,6 +43,26 @@ class LabTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bench.check_pack(file)
 
+    def test_glossary_uses_original_cpu_before_accessing_pack(self):
+        with (
+            patch.object(sys, "argv", ["bench.py", "gpu", "--vocabulario", "ERP,Trello"]),
+            patch.dict("os.environ", {"GPU10WH": "1", "LEAD": "1"}),
+            patch.object(bench, "verify"),
+            patch.object(bench, "check_pack") as check_pack,
+            patch("subprocess.run", side_effect=InterruptedError) as run,
+        ):
+            with self.assertRaises(InterruptedError):
+                bench.main()
+            check_pack.assert_not_called()
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd[cmd.index("--vocabulario") + 1], "ERP,Trello")
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(env["GPU10WH"], "0")
+            self.assertEqual(env["ASR_PROVIDER"], "cpu")
+            self.assertEqual(env["ASR_BATCH"], "1")
+            self.assertEqual(env["LINTEL_EMBED_PROVIDER"], "cpu")
+            self.assertNotIn("LEAD", env)
+
     def test_control(self):
         def simulate(cmd, env, **kwargs):
             self.assertEqual(env["GPU10WH"], "0")

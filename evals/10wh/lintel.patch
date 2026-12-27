@@ -6,7 +6,7 @@
  // No Electron, o módulo principal não pode esperar o `ready` no topo: o `ready` espera o módulo terminar.
 -if (process.versions.electron) void electronMain(runPipeline);
 +if (process.versions.electron) void electronMain(async (...args)=>{
-+   if (args[0].vocabulary?.length) throw Error('10WH exige vocabulario vazio');
++   if (process.env.GPU10WH === '1' && args[0].vocabulary?.length) throw Error('10WH exige vocabulario vazio');
 +   const cold=await runPipeline(...args);
 +   const warm=await runPipeline(...args);
 +   warm.beforePool={totalMs:cold.totalMs,spans:cold.spans,totalCpu:cold.totalCpu,equal:JSON.stringify(cold.checkpoint)===JSON.stringify(warm.checkpoint)};
@@ -63,8 +63,8 @@
    const pcm = await new FsMeetingFiles().readSamples(job.wavPath, msToSamples(window.endMs - window.startMs), msToSamples(window.startMs));
 -  const preferred = job.vocabulary.length ? hotwords(job.vocabulary, readTokens(await readFile(job.tokens, 'utf8'))) : undefined;
 -  const recognizer = new OfflineRecognizer({
-+  if (job.vocabulary.length) throw Error('10WH exige vocabulario vazio');
-+  const preferred = undefined;
++  if (process.env.GPU10WH === '1' && job.vocabulary.length) throw Error('10WH exige vocabulario vazio');
++  const preferred = job.vocabulary.length ? hotwords(job.vocabulary, readTokens(await readFile(job.tokens, 'utf8'))) : undefined;
 +  const loading=performance.now();
 +  const recognizer = loadRecognizer(job,preferred);
 +  const started = performance.now();
@@ -123,7 +123,7 @@
        modelType: 'nemo_transducer',
      },
 -    ...(preferred ? { decodingMethod: 'modified_beam_search', maxActivePaths: 4 } : { decodingMethod: 'greedy_search' }),
-+    decodingMethod: 'greedy_search',
++    ...(preferred ? { decodingMethod: 'modified_beam_search', maxActivePaths: 4 } : { decodingMethod: 'greedy_search' }),
    });
 -  const started = performance.now();
 -  const words: Word[] = [];
