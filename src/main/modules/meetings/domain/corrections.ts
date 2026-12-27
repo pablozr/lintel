@@ -99,18 +99,19 @@ export function reapplyCorrections(
   previous: Transcript | null,
 ): { transcript: Transcript; corrections: Correction[]; lostSpeakers: number } {
   if (corrections.length === 0) return { transcript: fresh, corrections: [], lostSpeakers: 0 };
+  const lookup = new CorrectionLookup(corrections);
   const taken = corrections.map(() => [] as { word: Word; segment: TranscriptSegment }[]);
   const segments: TranscriptSegment[] = [];
   for (const segment of fresh.segments) {
-    const same = corrections.findIndex((c) => correctionOf([c], segment));
-    const owners = segment.words.map((word) => (same !== -1 ? same : ownerOf(corrections, segment.track, word)));
+    const same = lookup.exact(segment);
+    const owners = segment.words.map((word) => (same !== -1 ? same : lookup.owner(segment.track, word)));
     owners.forEach((owner, i) => taken[owner]?.push({ word: segment.words[i]!, segment }));
     if (owners.every((owner) => owner === -1)) segments.push(segment);
     else segments.push(...leftovers(segment, owners));
   }
 
   const present = new Set(fresh.segments.map((s) => s.speaker));
-  const matches = matchSpeakers(previous, corrections, fresh);
+  const matches = matchSpeakers(previous, lookup, fresh);
   const matched = (id: Speaker) => matches.get(id) ?? (present.has(id) && (!previous || !isDiarizedSpeaker(id)) ? id : null);
 
   let lostSpeakers = 0;
@@ -138,9 +139,62 @@ export function reapplyCorrections(
   return { transcript: { ...fresh, segments: segments.sort((a, b) => a.startMs - b.startMs) }, corrections: kept, lostSpeakers };
 }
 
-function ownerOf(corrections: readonly Correction[], track: Track, word: Word): number {
-  const middle = (word.startMs + word.endMs) / 2;
-  return corrections.findIndex((c) => c.track === track && middle >= c.startMs && middle < c.endMs);
+interface Interval {
+  index: number;
+  start: number;
+  latestEnd: number;
+}
+
+/** As posições apontam para a lista original, inclusive quando duas correções coincidem. */
+class CorrectionLookup {
+  private readonly byStart = new Map<number, number[]>();
+  private readonly tracks: Record<Track, Interval[]> = { mic: [], sistema: [] };
+  private ordered = true;
+
+  constructor(private readonly corrections: readonly Correction[]) {
+    corrections.forEach((correction, index) => {
+      const sameStart = this.byStart.get(correction.startMs);
+      if (sameStart) sameStart.push(index);
+      else this.byStart.set(correction.startMs, [index]);
+      const intervals = this.tracks[correction.track];
+      const last = intervals.at(-1);
+      if (last && last.start > correction.startMs) this.ordered = false;
+      const latestEnd = Math.max(last?.latestEnd ?? -Infinity, correction.endMs);
+      intervals.push({ index, start: correction.startMs, latestEnd });
+    });
+  }
+
+  exact(segment: TranscriptSegment): number {
+    const candidates = this.byStart.get(segment.startMs);
+    if (!candidates) return -1;
+    for (const index of candidates) {
+      const correction = this.corrections[index]!;
+      if (correction.track === segment.track && correction.endMs === segment.endMs) return index;
+    }
+    return -1;
+  }
+
+  originalSpeaker(segment: TranscriptSegment): Speaker {
+    return this.corrections[this.exact(segment)]?.original.speaker ?? segment.speaker;
+  }
+
+  owner(track: Track, word: Word): number {
+    const middle = (word.startMs + word.endMs) / 2;
+    // Arquivos editados fora do app podem estar fora de ordem. Vale a primeira ocorrência.
+    if (!this.ordered) return this.corrections.findIndex((c) => c.track === track && middle >= c.startMs && middle < c.endMs);
+    const intervals = this.tracks[track];
+    // O maior fim até cada posição nunca diminui, mesmo com falas sobrepostas.
+    // O primeiro que passa do meio da palavra é a primeira correção possível.
+    let low = 0;
+    let high = intervals.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (intervals[mid]!.latestEnd <= middle) low = mid + 1;
+      else high = mid;
+    }
+    const interval = intervals[low];
+    return interval && interval.start <= middle ? interval.index : -1;
+  }
 }
 
 /** O que sobrou de uma fala nova, antes e depois do trecho corrigido. */
@@ -167,7 +221,7 @@ function longestSpeaker(words: readonly { word: Word; segment: TranscriptSegment
 export function carryNames(fresh: Transcript, corrections: readonly Correction[], previous: Transcript | null): Record<Speaker, string> {
   const named = Object.entries(previous?.names ?? {});
   if (!named.length) return {};
-  const shared = sharedTime(previous, corrections, fresh);
+  const shared = sharedTime(previous, new CorrectionLookup(corrections), fresh);
   const names: Record<Speaker, string> = {};
   for (const [id, name] of named) {
     const votes = shared.get(id);
@@ -181,8 +235,8 @@ export function carryNames(fresh: Transcript, corrections: readonly Correction[]
 }
 
 /** A separação de falantes numera de novo a cada vez. A mesma pessoa é quem fala nos mesmos tempos. */
-function matchSpeakers(previous: Transcript | null, corrections: readonly Correction[], fresh: Transcript): Map<Speaker, Speaker> {
-  return new Map([...sharedTime(previous, corrections, fresh)].map(([id, votes]) => [id, longest(votes)]));
+function matchSpeakers(previous: Transcript | null, lookup: CorrectionLookup, fresh: Transcript): Map<Speaker, Speaker> {
+  return new Map([...sharedTime(previous, lookup, fresh)].map(([id, votes]) => [id, longest(votes)]));
 }
 
 const longest = (time: ReadonlyMap<Speaker, number>): Speaker => [...time].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
@@ -192,7 +246,7 @@ function orderedByStart(segments: readonly TranscriptSegment[]): boolean {
 }
 
 /** Por falante da transcrição anterior, quanto tempo ele divide com cada falante da nova. */
-function sharedTime(previous: Transcript | null, corrections: readonly Correction[], fresh: Transcript): Map<Speaker, Map<Speaker, number>> {
+function sharedTime(previous: Transcript | null, lookup: CorrectionLookup, fresh: Transcript): Map<Speaker, Map<Speaker, number>> {
   const shared = new Map<Speaker, Map<Speaker, number>>();
   if (!previous) return shared;
   // As falas saem em ordem de início. Se um arquivo veio fora de ordem, percorremos
@@ -200,7 +254,7 @@ function sharedTime(previous: Transcript | null, corrections: readonly Correctio
   const ordered = orderedByStart(previous.segments) && orderedByStart(fresh.segments);
   let first = 0;
   for (const old of previous.segments) {
-    const id = correctionOf(corrections, old)?.original.speaker ?? old.speaker;
+    const id = lookup.originalSpeaker(old);
     // Uma fala longa pode cobrir várias curtas. Só descartamos o prefixo que já terminou.
     while (ordered && first < fresh.segments.length && fresh.segments[first]!.endMs <= old.startMs) first++;
     for (let i = first; i < fresh.segments.length; i++) {

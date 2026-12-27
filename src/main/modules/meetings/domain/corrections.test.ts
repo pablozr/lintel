@@ -86,6 +86,16 @@ describe('transcrever de novo', () => {
     return { corrections, previous: transcript(old.segments[0]!, segment) };
   };
 
+  it('em intervalos sobrepostos vale a primeira correção, salvo coincidência exata', () => {
+    const base = fix({ text: 'corrigida' }).corrections[0]!;
+    const long = { ...base, startMs: 0, endMs: 600 };
+    const short = { ...base, startMs: 100, endMs: 200 };
+    const fresh = transcript(fala(0, 'sistema:0', 'um dois três quatro'), fala(100, 'sistema:0', 'outro'));
+    const apply = (list: Correction[]) => reapplyCorrections(fresh, list, null).corrections.map((c) => c.original.text);
+    expect(apply([long, short])).toEqual(['um dois três quatro', 'outro']);
+    expect(apply([short, long])).toEqual(['dois outro', 'um três quatro']);
+  });
+
   it('a mesma transcrição volta com a correção no lugar', () => {
     const { corrections, previous } = fix({ text: 'Vamos usar o SAP' });
     const result = reapplyCorrections(old, corrections, previous);
