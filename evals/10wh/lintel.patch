@@ -1,6 +1,6 @@
 --- a/scripts/bench-pipeline.mjs
 +++ b/scripts/bench-pipeline.mjs
-@@ -506,5 +506,12 @@
+@@ -506,5 +506,13 @@
 
  // No fim do arquivo: as constantes de cima já existem quando um dos lados começa.
  // No Electron, o módulo principal não pode esperar o `ready` no topo: o `ready` espera o módulo terminar.
@@ -8,8 +8,9 @@
 +if (process.versions.electron) void electronMain(async (...args)=>{
 +   if (process.env.GPU10WH === '1' && args[0].vocabulary?.length) throw Error('10WH exige vocabulario vazio');
 +   const cold=await runPipeline(...args);
++   const completedAtMs=Date.now();
 +   const warm=await runPipeline(...args);
-+   warm.beforePool={totalMs:cold.totalMs,spans:cold.spans,totalCpu:cold.totalCpu,equal:JSON.stringify(cold.checkpoint)===JSON.stringify(warm.checkpoint)};
++   warm.beforePool={completedAtMs,totalMs:cold.totalMs,spans:cold.spans,totalCpu:cold.totalCpu,equal:JSON.stringify(cold.checkpoint)===JSON.stringify(warm.checkpoint)};
 +   for(const child of globalThis.pool.values())child.kill();
 +   return warm;
 + });

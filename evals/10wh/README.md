@@ -21,6 +21,28 @@ Os controles usam modelos originais no mesmo ensaio de reutilização. Comparand
 - Em quatro grupos de fala humana sem vocabulário, a CPU errou 8/195, 20/293, 14/265 e 36/501 palavras. A GPU errou 7, 19, 14 e 34. Só o último grupo foi medido depois do ajuste. A maior parte da amostra participou da exploração.
 - Em outro ensaio, com vocabulário e busca de largura oito na GPU, os acertos sintéticos subiram de 48 para 52 em 80 ocorrências, mas os erros humanos subiram de 17 para 19 em 293 palavras. **Todo trabalho com vocabulário permanece na CPU original.** O comando do laboratório seleciona a CPU antes de consultar o pacote quando recebe termos. O worker CUDA ainda recusa termos como segunda proteção.
 
+## Grafo otimizado antes da carga
+
+Experimento separado com [otimização offline do ONNX Runtime](https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html) 1.24.4, pesos embutidos, CUDA, TF32 desativado e otimização de grafo desativada na carga do modelo NeMo. Mesma cena sintética. Os seis pares frio/quente em segundos foram 25,279/5,978, 10,519/6,197, 14,184/8,346, 11,372/6,487, 14,585/6,269 e 20,459/9,780. Medianas de 14,384 e 6,378 s. O encoder levou de 5,239 a 12,356 s para inicializar. Os seis arquivos de transcrição tiveram o mesmo SHA-256 do ensaio GPU anterior, WER 14,01% e DER 2,98%. Nenhuma execução atingiu os 9,168 s frios necessários contra o controle histórico de 91,683 s. A carga do sistema variou e o controle não foi intercalado. Não há evidência para distribuir esse grafo.
+
+## Votação em fala humana
+
+Uma reunião, seis grupos de frases inteiras em 0–94, 94–250, 250–400, 400–650, 650–800 e 800–1000 s. A referência delimitou os trechos e serviu para pontuar. Nenhum modelo recebeu o texto. Os dois sistemas adicionais usaram a trilha de sistema com margem de 150 ms e cortes no quadro de 100 ms de menor energia entre 18 e 28 s. O Parakeet original usou as janelas de fala do ensaio anterior. A comparação mede as configurações completas, sem isolar o efeito dos pesos.
+
+| Palavras | CPU original | GPU ajustada | Whisper Turbo | Parakeet pt-BR | Voto | Ausentes |
+|---:|---:|---:|---:|---:|---:|---:|
+| 195 | 8 | 7 | 6 | 20 | 7 | 0 |
+| 293 | 20 | 19 | 11 | 27 | 10 | 3 |
+| 265 | 14 | 14 | 11 | 21 | 10 | 1 |
+| 501 | 36 | 34 | 28 | 57 | 21 | 9 |
+| 287 | 22 | 21 | 18 | 25 | 18 | 12 |
+| 374 | 33 | 34 | 17 | 27 | 19 | 4 |
+| **1915** | **133** | **129** | **91** | **177** | **85** | **29** |
+
+Whisper Large V3 Turbo via faster-whisper, CUDA FP16, português, busca de largura cinco, temperatura zero, sem contexto anterior. [Parakeet pt-BR de alefiury](https://huggingface.co/alefiury/parakeet-tdt-v3-ptBR-30s-onnx/tree/467eab0884532adfb9d532c074efa1230962ce34) em INT8, onnx-asr 0.13 em CPU com três threads. O voto alinha a GPU ajustada e o pt-BR ao Turbo, que desempata. No sexto trecho o Turbo sozinho venceu o voto e a GPU perdeu por uma palavra para a CPU. A votação custa três inferências, sem validação de tempos ou de falantes. Não foi integrada ao app.
+
+Para repetir a pontuação com dados locais, execute `node evals/10wh/consensus.mjs arquivo.json` no Node 24.19. O arquivo é uma lista de objetos com `ref`, `plainCPU`, `alignGPU`, `turbo` e `pt`, cada campo um vetor de até 2000 palavras normalizadas por `normalizar` de `evals/audio/metricas.ts`. Mantenha os textos fora do Git. A saída só contém contagens. Ausentes conta ocorrências da referência que nenhum dos quatro sistemas produziu no respectivo trecho. Mesmo permitindo reordenação e repetição livres, selecionar palavras dessas saídas deixa pelo menos 29 erros. A meta de 10× exige no máximo 13. Isso não limita um modelo que gere palavras novas.
+
 ## Verificação adicional
 
 O replay com o módulo original de CPU, busca de largura quatro e lote unitário reproduziu as palavras e os tempos do controle nas duas amostras com vocabulário. Foram 17 erros em 293 palavras humanas e 48 acertos em 80 ocorrências sintéticas. O controle de roteamento usa o mesmo caminho de CPU e não inclui aceleração de glossários. Para exercitá-lo, use `python "$lab/bench.py" gpu --vocabulario ERP,Trello`. O relatório indica `requestedProvider` igual a `cpu`. O comando usa a cena presencial do laboratório. Os replays de vocabulário foram medidos separadamente.
@@ -50,7 +72,7 @@ Use uma VM Windows confiável sem dados de usuários, com ferramentas e dependê
 3. Substitua as DLLs do ONNX Runtime no pacote privado `sherpa-onnx-win-x64` pelas do runtime GPU 1.24.4. Disponibilize em `pack/cuda/` as DLLs auditadas de CUDA 12, cuDNN 9, cuBLAS, cuFFT e NVRTC. O laboratório original usava duas cópias privadas da C API. A receita consolidada usa uma compilação para os dois processos e exclui a captura de tensores.
 4. Dentro de `pack/`, execute `python "$lab/convert.py"` com ONNX 1.24.0 e NumPy. Preserve os pesos externos junto aos grafos. Volte à raiz. O verificador requer dois arquivos ao lado de `pack/`. O primeiro é `manifest.json`, UTF-8 compacto sem BOM nem quebra final, serializado por `JSON.stringify` na ordem `{"format":"lintel-gpu-win32-x64-v1","revision":"...","files":{...}}`. Cada entrada de `files` associa o caminho relativo com barras normais ao SHA-256 hexadecimal minúsculo. O segundo é `manifest.sig`, a assinatura Ed25519 binária de 64 bytes sobre a sequência exata do manifesto.
 5. Obtenha por canal independente uma política JSON confiável com `publicKey` (PEM público), `revision` e `files` (lista completa de caminhos esperados, incluindo DLLs CUDA). Guarde-a fora do pacote e passe seu caminho em `$release`. Jamais use a chave ou a política do próprio pacote. A verificação roda antes de incluir CUDA no PATH. Nenhuma chave de produção ou distribuição assinada foi publicada.
-6. Execute `python "$lab/bench.py" gpu --trusted-release $release`. Para repetir a afinidade original no Ryzen de 12 CPUs lógicas, use a máscara 4092 no processo pai dos dois controles e dos três ensaios. Cada chamada gera um par frio/quente e descarta os arquivos temporários. Descarte ensaios com erro de provedor ou checkpoints divergentes. O campo `verificationMs` registra à parte a validação dos modelos e do pacote antes do Electron. O campo `requestedProvider` é a configuração solicitada. A inspeção do log é apenas um alerta e não comprova o uso efetivo de CUDA.
+6. Execute `python "$lab/bench.py" gpu --trusted-release $release`. Para repetir a afinidade original no Ryzen de 12 CPUs lógicas, use a máscara 4092 no processo pai dos dois controles e dos três ensaios. Cada chamada gera um par frio/quente e descarta os arquivos temporários. Descarte ensaios com erro de provedor ou checkpoints divergentes. O campo `verificationMs` registra à parte a validação dos modelos e do pacote antes do Electron. O campo `firstResultMs` mede desde o início da verificação até o retorno da primeira passada no Electron, incluindo o lançamento do processo. O campo `coldMs` preserva o intervalo interno da tabela. As medições históricas não incluem `firstResultMs`. O campo `requestedProvider` é a configuração solicitada. A inspeção do log é apenas um alerta e não comprova o uso efetivo de CUDA.
 
 Para testar sem inferência, rode `python -B -m unittest` neste diretório. Os testes cobrem o controle CPU, a prioridade do vocabulário sobre a GPU, a interrupção antes do Electron se a verificação falhar e a alteração da árvore verificada. A checagem local presume uma VM controlada e arquivos imutáveis durante o ensaio. Não protege contra troca após a leitura nem controla a resolução transitiva de DLLs pelo Windows.
 

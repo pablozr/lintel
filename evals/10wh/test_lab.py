@@ -82,6 +82,21 @@ class LabTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "checkpoints differ"):
                 bench.main()
 
+    def test_rejects_impossible_first_result(self):
+        def simulate(cmd, **kwargs):
+            cold = {"totalMs": 20, "equal": True, "completedAtMs": 1015}
+            Path(cmd[-1]).write_text(json.dumps({"beforePool": cold}))
+
+        with (
+            patch.object(sys, "argv", ["bench.py", "cpu"]),
+            patch.object(bench, "verify"),
+            patch("time.time_ns", side_effect=[1_000_000_000, 1_050_000_000]),
+            patch("time.perf_counter", side_effect=[0, 0.01, 0.05]),
+            patch("subprocess.run", side_effect=simulate),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Inconsistent cold clock"):
+                bench.main()
+
     def test_control(self):
         def simulate(cmd, env, **kwargs):
             self.assertEqual(env["GPU10WH"], "0")
@@ -90,7 +105,7 @@ class LabTest(unittest.TestCase):
             self.assertNotIn("LEAD", env)
             self.assertNotIn("--vocabulario", cmd)
             report = {
-                "beforePool": {"totalMs": 2, "equal": True},
+                "beforePool": {"totalMs": 2, "equal": True, "completedAtMs": 1040},
                 "totalMs": 1,
                 "quality": {m: {"mic": {m: 0}} for m in ("wer", "der")},
             }
@@ -99,7 +114,14 @@ class LabTest(unittest.TestCase):
         with (
             patch.object(sys, "argv", ["bench.py", "cpu"]),
             patch.object(bench, "verify"),
+            patch("time.time_ns", side_effect=[1_000_000_000, 1_050_000_000]),
+            patch("time.perf_counter", side_effect=[0, 0.01, 0.05]),
+            patch("builtins.print") as output,
             patch("subprocess.run", side_effect=simulate) as run,
         ):
             bench.main()
             run.assert_called_once()
+            result = json.loads(output.call_args.args[0])
+            self.assertEqual(result["firstResultMs"], 40)
+            self.assertEqual(result["verificationMs"], 10)
+            self.assertEqual(result["coldMs"], 2)

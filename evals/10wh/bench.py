@@ -49,6 +49,7 @@ def main():
     gpu = args.mode == "gpu" and not args.vocabulario
     if gpu and not args.trusted_release:
         parser.error("GPU requires --trusted-release")
+    started_ms = time.time_ns() // 1_000_000
     verification_start = time.perf_counter()
     verify(Path("models"), MODELS)
     node = shutil.which("node")
@@ -133,11 +134,19 @@ def main():
         cold = result["beforePool"]
         if cold["equal"] is not True:
             raise RuntimeError("Cold and warm checkpoints differ, discard trial")
+        # O Electron registra o fim da primeira passada antes de iniciar a segunda.
+        elapsed_ms = (time.perf_counter() - verification_start) * 1000
+        wall_ms = time.time_ns() // 1_000_000 - started_ms
+        first_result_ms = cold["completedAtMs"] - started_ms
+        if (abs(wall_ms - elapsed_ms) > 100 or first_result_ms > wall_ms
+                or first_result_ms + 2 < verification_ms + cold["totalMs"]):
+            raise RuntimeError("Inconsistent cold clock, discard trial")
         print(
             json.dumps(
                 {
                     "requestedProvider": provider,
                     "verificationMs": verification_ms,
+                    "firstResultMs": first_result_ms,
                     "coldMs": cold["totalMs"],
                     "warmMs": result["totalMs"],
                     "equal": cold["equal"],
