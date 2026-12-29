@@ -24,11 +24,21 @@ export class GitRepo {
   /** `git init` com a branch `main` e identidade local se a global não existir, ou sempre com `anonymous`. */
   async init({ anonymous = false } = {}): Promise<void> {
     await this.git.init(['--initial-branch=main']);
-    const email = await this.git.getConfig('user.email');
-    if (anonymous || !email.value) {
+    if (anonymous) {
       await this.git.addConfig('user.name', fallbackIdentity.name);
       await this.git.addConfig('user.email', fallbackIdentity.email);
-    }
+    } else await this.ensureIdentity();
+  }
+
+  /** Um clone chega sem a identidade local do `init`: sem isto, numa máquina sem a global, nada seria gravado. */
+  private async ensureIdentity(): Promise<void> {
+    if ((await this.git.getConfig('user.email')).value) return;
+    await this.git.addConfig('user.name', fallbackIdentity.name);
+    await this.git.addConfig('user.email', fallbackIdentity.email);
+  }
+
+  async isShallow(): Promise<boolean> {
+    return (await this.git.raw(['rev-parse', '--is-shallow-repository'])).trim() === 'true';
   }
 
   /** Adiciona tudo e faz o commit. Não faz nada se não houver mudança. */
@@ -36,12 +46,14 @@ export class GitRepo {
     await this.git.add(['-A']);
     const status = await this.git.status();
     if (status.isClean()) return null;
+    await this.ensureIdentity();
     const result = await this.git.commit(message);
     return result.commit || null;
   }
 
   /** Tag anotada, usada para marcar uma aprovação (ADR-0008). Sem `ref`, marca o HEAD. */
   async tag(name: string, message: string, ref?: string): Promise<void> {
+    await this.ensureIdentity();
     if (ref) await this.git.raw(['tag', '-a', name, '-m', message, ref]);
     else await this.git.addAnnotatedTag(name, message);
   }
@@ -146,6 +158,7 @@ export class GitRepo {
   async commitStaged(message: string): Promise<string | null> {
     const staged = await this.git.raw(['diff', '--cached', '--name-only']);
     if (!staged.trim()) return null;
+    await this.ensureIdentity();
     const result = await this.git.commit(message);
     return result.commit || null;
   }

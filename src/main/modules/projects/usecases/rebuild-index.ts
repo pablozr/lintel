@@ -11,7 +11,8 @@ export async function rebuildIndex(deps: ProjectsDeps): Promise<number> {
   for (const root of roots) {
     for (const dir of await deps.store.findProjects(root)) {
       const meta = await deps.store.read(dir);
-      if (!meta) continue;
+      // Um clone raso não entra: o estado das etapas dele não seria o do projeto.
+      if (!meta || (await deps.store.isShallow(dir))) continue;
       await refreshStageStatuses(deps, { ...meta, dir });
       found++;
     }
