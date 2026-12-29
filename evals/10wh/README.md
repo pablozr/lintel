@@ -1,6 +1,6 @@
 # 10WH · Passada final na placa de vídeo
 
-Medições da opção descrita na [ADR-0039](../../docs/adr/0039-gpu-opcional.md). Ela vem desligada. Ligada, o encoder do Parakeet e o modelo de voz rodam na placa de vídeo pelo DirectML.
+Medições da opção descrita na [ADR-0039](../../docs/adr/0039-gpu-opcional.md). Ela vem desligada; o app a oferece quando a placa passa num teste. Ligada, o encoder do Parakeet e o modelo de voz rodam na placa de vídeo pelo DirectML.
 
 **A meta de 10× no tempo a frio foi atingida em uma cena, a reunião presencial com a máquina livre. Nas outras cenas o ganho vai de 2,7× a 7,2×. A meta de 10× menos erros não foi atingida.**
 
@@ -38,6 +38,17 @@ Uma execução de cada lado. A mesma cena com fone e sem fone muda só o eco.
 - **Sem fone, o cancelamento de eco é o que segura:** ele roda na CPU e leva cerca de 8 s, com a placa parada.
 - **Na `segunda-reuniao` a placa não ajuda no texto.** Nos três grupos: 15,64, 17,21 e 18,18% na placa, contra 13,07, 17,02 e 18,88% na CPU.
 
+### Reunião de 1 hora
+
+A `presencial-3p` repetida até 3.600 s. Uma execução na CPU e duas na placa:
+
+| | Tempo | WER | DER |
+|---|---:|---:|---:|
+| CPU | 511,0 s (8 min 31 s) | 17,28% | 3,45% |
+| Placa | 40,8 s e 39,3 s | 10,17% | 3,32% |
+
+O ganho é de cerca de 13×. Na placa, a detecção de fala leva 11 s e segura o resto; os falantes levam 28,5 s.
+
 ### Placa ocupada por outro programa
 
 Com o Roblox Studio aberto, a mesma reunião presencial levou de 5,5 a 23,3 s na placa. Em uma das rodadas a placa já estava em 96% antes de começar. A CPU, nas mesmas condições, levou de 53 a 110 s. Nenhuma rodada caiu para a CPU.
@@ -73,6 +84,27 @@ Em outra amostra humana, de 1.915 palavras, o modelo atual errou 133. A meta ser
 | Melhor voto entre três modelos | 84 |
 
 Seis sistemas foram comparados e 28 palavras não apareceram em nenhum deles. Portanto, escolher entre essas saídas não chega a 13. Zero erros também não é uma meta verificável em fala espontânea: parte da diferença é grafia, hesitação ou trecho que a própria referência não resolve.
+
+### Fala espontânea de reunião: Senado Federal
+
+Seis reuniões de comissão, de cerca de 16 minutos cada, com o áudio e as notas taquigráficas publicados pelo [Senado](https://www12.senado.leg.br/institucional/documentos/politica-de-uso-do-portal-do-senado-federal) (códigos 13325, 13455, 13639, 13817, 14018 e 14249). A cadeia completa do app, na placa:
+
+- 2.319 erros em 11.685 palavras (**19,85%**), depois de igualar formas orais ("pra" e "para"). Por reunião, de 13,4% a 24,8%.
+- Falante certo em 86,4% das palavras.
+- 86,3 s de processamento para as seis.
+
+O número absoluto está inflado: a nota taquigráfica é um texto editado, sem hesitações e com a concordância corrigida. Ele serve para comparar versões da cadeia entre si. A CPU ainda não foi medida nesse conjunto. Outras seis reuniões ficam guardadas, sem uso, para a prova final de qualquer mudança que prometa menos erros.
+
+## Teste da placa antes da oferta
+
+Um lote do TitaNet (8 trechos de 1.008 quadros), no mesmo PC:
+
+| | Tempo por lote |
+|---|---:|
+| RTX 3060, pelo DirectML | 34 a 46 ms |
+| Ryzen 5600G, 5 threads | 1.086 ms |
+
+O limite para oferecer é de 200 ms. Com os modelos já preparados, ler as placas do registro leva 49 ms e o teste inteiro, cerca de 1 s.
 
 ## Decisões que saíram das medições
 

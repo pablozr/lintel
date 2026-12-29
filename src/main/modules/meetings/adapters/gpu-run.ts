@@ -7,6 +7,10 @@ export interface GpuState {
    * reunião esperar a mesma falha várias vezes.
    */
   broken: boolean;
+  /** Por que falhou, para as configurações mostrarem. */
+  failure?: string;
+  /** Na bateria a placa descansa: ela a esvazia depressa. Vale para as reuniões que começarem assim. */
+  onBattery(): boolean;
 }
 
 export interface GpuRun<Result> {
@@ -23,7 +27,8 @@ export interface GpuRun<Result> {
 export function giveUpOnGpu(state: GpuState, signal: AbortSignal, error: unknown): void {
   signal.throwIfAborted();
   state.broken = true;
-  console.error(`Placa de vídeo indisponível, seguindo na CPU: ${error instanceof Error ? error.message : String(error)}`);
+  state.failure = error instanceof Error ? error.message : String(error);
+  console.error(`Placa de vídeo indisponível, seguindo na CPU: ${state.failure}`);
 }
 
 /** Tenta na placa e, se ela falhar ou travar, faz na CPU. */

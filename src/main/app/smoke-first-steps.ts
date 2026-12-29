@@ -102,4 +102,17 @@ export async function firstStepsThroughUi(
   await home();
   checks['somemNoFim'] = (await has('[data-testid="home-projects"]')) && !(await js<boolean>(`!!document.querySelector('[data-testid="first-steps"]')`));
   await shot('fim');
+
+  checks['oferecePlaca'] = await has('[data-testid="gpu-offer"][data-state="oferta"]');
+  await shot('placa-oferta');
+  nativeTheme.themeSource = 'light';
+  await shot('placa-oferta-claro');
+  nativeTheme.themeSource = 'dark';
+  await click('[data-testid="gpu-offer-accept"]');
+  checks['baixaAPlaca'] = await has('[data-testid="gpu-offer"][data-state="baixando"]');
+  await shot('placa-baixando');
+  await click('[data-testid="open-settings"]');
+  checks['placaLigada'] = await has('[data-testid="gpu-status"][data-state="ligada"]');
+  await js(`document.querySelector('#cfg-transcricao').scrollIntoView({ block: 'start' })`);
+  await shot('placa-configuracoes');
 }

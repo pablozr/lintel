@@ -17,6 +17,7 @@ import { answerLane, messageOf, WorkerLane } from './worker-lane';
 
 export type GpuDiarizeJob =
   | { kind: 'abrir'; segmentation: string; voices: string[]; originalVoices: string; threads: number }
+  | { kind: 'testar'; voices: string; batch: { rows: number; frames: number }; originalVoices: string }
   | { kind: 'separar'; wavPath: string; packed: PackedSpan[]; numClusters: number; threshold: number };
 
 /**
@@ -25,6 +26,7 @@ export type GpuDiarizeJob =
  */
 const HOP_SAMPLES = 2 * SAMPLE_RATE;
 const EMBEDDING_SIZE = 192;
+const TEST_RUNS = 3;
 
 const msToSamples = (ms: number) => Math.round((ms * SAMPLE_RATE) / 1000);
 
@@ -116,6 +118,23 @@ async function checkVoices(models: readonly VoiceModel[], original: string): Pro
     const onCard = await runVoices(model, batch, new BigInt64Array(model.rows).fill(BigInt(length)));
     for (let row = 0; row < model.rows; row++) assertSameResult('TitaNet', onCard.subarray(row * EMBEDDING_SIZE, (row + 1) * EMBEDDING_SIZE), expected);
   }
+}
+
+/** Mede a placa antes de oferecer a opção: ela precisa acertar a conta e ser rápida. Devolve os ms de um lote. */
+async function testCard({ voices, batch, originalVoices }: Extract<GpuDiarizeJob, { kind: 'testar' }>): Promise<number> {
+  const model: VoiceModel = { ...batch, session: await InferenceSession.create(voices, onGpu) };
+  // A conferência também aquece: a primeira conta prepara a placa e sai mais lenta.
+  await checkVoices([model], originalVoices);
+  const features = checkPattern(batch.rows, VOICE_BANDS, batch.frames);
+  const lengths = new BigInt64Array(batch.rows).fill(BigInt(batch.frames));
+  const times: number[] = [];
+  for (let run = 0; run < TEST_RUNS; run++) {
+    const started = performance.now();
+    await runVoices(model, features, lengths);
+    times.push(performance.now() - started);
+  }
+  // A melhor de três: outro programa usando a placa por um instante não a reprova.
+  return Math.min(...times);
 }
 
 async function runVoices(model: VoiceModel, features: Float32Array, lengths: BigInt64Array): Promise<Float32Array> {
@@ -235,7 +254,8 @@ async function separate(job: Extract<GpuDiarizeJob, { kind: 'separar' }>): Promi
   return { turns: unpackTurns(turns, job.packed), centroids: speakerCentroids(refined) };
 }
 
-async function handle(job: GpuDiarizeJob): Promise<Diarization> {
+async function handle(job: GpuDiarizeJob): Promise<Diarization | number> {
+  if (job.kind === 'testar') return testCard(job);
   if (job.kind === 'separar') return separate(job);
   await open(job);
   return { turns: [], centroids: {} };

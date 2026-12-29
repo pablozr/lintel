@@ -13,7 +13,7 @@ const EXIT_TIMEOUT_MS = 5_000;
  */
 export async function runJobWorker<Job, Result>(
   workerPath: string,
-  names: { name: string; service: string },
+  names: { name: string; service: string; attempts?: number },
   job: Job,
   signal: AbortSignal,
 ): Promise<Result> {

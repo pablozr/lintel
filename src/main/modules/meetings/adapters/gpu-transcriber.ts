@@ -82,6 +82,11 @@ export class GpuTranscriber implements Transcriber {
     return this.serves(model) ? cpu + (await missingBytes(this.dir, FILES)) : cpu;
   }
 
+  /** Quanto falta baixar só para a placa, mesmo com a opção desligada: é o tamanho que a oferta mostra. */
+  missingOnCard(): Promise<number> {
+    return missingBytes(this.dir, FILES);
+  }
+
   async prepare(model: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
     if (!this.serves(model)) return this.cpu.prepare(model, onProgress, signal);
     const [cpu, gpu] = [await this.cpu.missing(model), await missingBytes(this.dir, FILES)];
@@ -117,7 +122,7 @@ export class GpuTranscriber implements Transcriber {
   openSession(options: TranscriptionSessionOptions, signal: AbortSignal): TranscriptionSession | undefined {
     const cpu = this.cpu.openSession?.(options, signal);
     // O vocabulário do projeto só existe na busca da CPU (ADR-0035).
-    if (!cpu || !this.serves(options.model) || options.vocabulary.length) return cpu;
+    if (!cpu || !this.serves(options.model) || options.vocabulary.length || this.state.onBattery()) return cpu;
     const worker = createJobWorker<GpuParakeetJob, GpuParakeetResult>(
       this.workerPath,
       { name: 'A transcrição na placa', service: 'transcrição (placa de vídeo)', attempts: 1 },

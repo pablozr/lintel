@@ -3,7 +3,7 @@ import { gpuRun, type GpuState } from './gpu-run';
 
 let state: GpuState;
 beforeEach(() => {
-  state = { enabled: () => true, broken: false };
+  state = { enabled: () => true, broken: false, onBattery: () => false };
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());

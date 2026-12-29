@@ -41,6 +41,7 @@ const gpuTurns = { turns: [{ ...span, speaker: 1 }], centroids: {} };
 let dir: string;
 let state: GpuState;
 let enabled: boolean;
+let battery: boolean;
 let signal: AbortSignal;
 let cpuSession: { transcribe: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> };
 let transcriber: GpuTranscriber;
@@ -51,7 +52,8 @@ beforeEach(async () => {
   await mkdir(join(dir, 'parakeet-ptbr-gpu'));
   for (const half of [1, 2]) await writeFile(join(dir, 'parakeet-ptbr-gpu', `encoder-4x1030-${half}.onnx`), 'derivado');
   enabled = true;
-  state = { enabled: () => enabled, broken: false };
+  battery = false;
+  state = { enabled: () => enabled, broken: false, onBattery: () => battery };
   signal = new AbortController().signal;
   children = [];
   reply = (job) => ({ done: job.kind === 'transcrever' ? { words: gpuWords } : job.kind === 'separar' ? gpuTurns : {} });
@@ -92,6 +94,7 @@ it('abre o modelo antes da primeira janela e o reaproveita nas seguintes', async
 it.each([
   ['desligada', () => (enabled = false), []],
   ['com vocabulário no projeto', () => {}, ['Lintel']],
+  ['na bateria', () => (battery = true), []],
   ['depois de uma falha', () => (state.broken = true), []],
 ])('não abre a placa %s', (_, arrange, vocabulary) => {
   arrange();

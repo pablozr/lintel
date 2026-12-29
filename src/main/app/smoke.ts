@@ -3,7 +3,7 @@ import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { FakeDiarizer, FakeTranscriber, SherpaDiarizer } from '../modules/meetings';
+import { FakeDiarizer, FakeGraphicsCard, FakeTranscriber, SherpaDiarizer } from '../modules/meetings';
 import { GitRepo } from '../platform/git';
 import { COUNT_JOB } from '../platform/jobs';
 import type { Services, ServicesOptions } from './container';
@@ -36,6 +36,10 @@ export const smokeOptions: ServicesOptions = {
   diarizer: process.env['LINTEL_SMOKE_MODELS']
     ? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), process.env['LINTEL_SMOKE_MODELS'])
     : new FakeDiarizer(),
+  // Só o passo primeiros-passos tem placa: nos outros a oferta mudaria a tela inicial.
+  graphicsCard: new FakeGraphicsCard(
+    process.env['LINTEL_SMOKE_STEP'] === 'primeiros-passos' ? [{ name: 'NVIDIA GeForce RTX 3060', memoryGb: 12 }] : [],
+  ),
   // O "Salvar como" grava em <base>/smoke.<extensão>, que os passos aprovar, arquitetura e roadmap conferem.
   pdfTarget: {
     choose: async (name) => join(dirname(app.getPath('userData')), `smoke${extname(name)}`),

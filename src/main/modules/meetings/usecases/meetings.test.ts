@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
+import { FakeGraphicsCard } from '../adapters/fake-graphics-card';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import { MemoryVoiceStore } from '../adapters/memory-voice-store';
@@ -107,6 +108,7 @@ beforeEach(() => {
     },
     benchmark: { get: () => benchmark, set: (next) => (benchmark = next) },
     modelDownload: { current: null },
+    graphicsCard: new FakeGraphicsCard(),
     denoise: () => denoise,
     notify: (title, body) => void notices.push(`${title}: ${body}`),
   };

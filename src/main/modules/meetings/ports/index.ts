@@ -1,4 +1,5 @@
 import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
+import type { CardInfo } from '../domain/graphics-card';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
 import type { ModelDownload } from '../domain/voice-models';
@@ -230,6 +231,23 @@ export interface TranscribeContext {
   readonly signal: AbortSignal;
 }
 
+/** A placa de vídeo desta máquina e a opção de usá-la (ADR-0039). */
+export interface GraphicsCard {
+  /** As placas que o Windows conhece, com a memória de cada uma. */
+  list(): Promise<CardInfo[]>;
+  /** Uma conta curta na placa, com os modelos já instalados. Devolve os ms; rejeita se ela errar ou não abrir. */
+  test(): Promise<number>;
+  /** A placa aprovada no teste, ou null. Só na memória: um driver novo pode mudar o resultado. */
+  approved: Promise<CardInfo | null> | null;
+  /** Quanto a oferta vai baixar. */
+  missingBytes(): Promise<number>;
+  enabled(): boolean;
+  /** Liga a opção e esquece uma falha anterior. */
+  enable(): void;
+  /** Por que a placa ficou de fora nesta abertura do app, ou null. */
+  failure(): string | null;
+}
+
 export interface MeetingsDeps {
   files: MeetingFiles;
   git: MeetingCommits;
@@ -255,6 +273,7 @@ export interface MeetingsDeps {
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };
   /** O download adiantado dos modelos, ou null se ninguém pediu nesta abertura do app. */
   modelDownload: { current: ModelDownload | null };
+  graphicsCard: GraphicsCard;
   /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
   denoise(): boolean;
   /** Adianta a consulta dos núcleos físicos sem esperar pelo resultado (ADR-0027). */

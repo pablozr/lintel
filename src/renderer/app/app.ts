@@ -9,6 +9,7 @@ import { Workspace } from './core/workspace';
 import { ProjectView } from './project/project-view';
 import { SettingsView } from './settings/settings-view';
 import { FirstStepsView } from './shell/first-steps';
+import { GraphicsCardOffer } from './shell/graphics-card-offer';
 import { Palette } from './shell/palette';
 import { Shader } from './shell/shader';
 import { Sidebar } from './shell/sidebar';
@@ -17,7 +18,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader],
+  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, GraphicsCardOffer, Palette, Shader],
   host: { '(window:focus)': 'checkGitAgain()' },
   template: `
     @if (gitMissing()) {
@@ -66,6 +67,8 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                   <div class="abaixo">
                     @if (steps.visible()) {
                       <app-first-steps [gitMissing]="gitMissing()" />
+                    } @else if (recent().length) {
+                      <app-graphics-card-offer />
                     }
                     @if (recent().length) {
                       <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">

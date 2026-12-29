@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, signal } from '@angular/core';
 import {
   STAGES,
   type ProviderId,
@@ -12,6 +12,7 @@ import { LINTEL_API } from '../core/api';
 import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Appearance } from '../core/appearance';
+import { GraphicsCard } from '../core/graphics-card';
 import { Workspace } from '../core/workspace';
 
 const MODE_LABEL = {
@@ -95,17 +96,20 @@ const MODE_LABEL = {
         <div class="info">
           <span class="ui">Usar a placa de vídeo</span>
           <span class="caption">
-            Transcreve e separa quem falou mais rápido. Precisa de uma placa com 4 GB livres e baixa 1,3 GB na próxima transcrição. Se a
-            placa falhar, o processador termina. Experimental. Modelo de fala: TAGARELA, licença CC-BY-4.0.
+            Transcreve e separa quem falou mais rápido. Baixa 1,3 GB uma vez e usa perto de 4 GB da placa. Se ela falhar, ou com o
+            notebook na bateria, o processador faz tudo. Experimental. Modelo de fala: TAGARELA, licença CC-BY-4.0.
           </span>
+          @if (cardText(); as text) {
+            <span class="caption" role="status" data-testid="gpu-status" [attr.data-state]="card.status()?.state">{{ text }}</span>
+          }
         </div>
         <button
           class="interruptor"
           role="switch"
           data-testid="gpu-toggle"
           aria-label="Usar a placa de vídeo"
-          [attr.aria-checked]="gpu()"
-          (click)="toggleGpu()"
+          [attr.aria-checked]="card.enabled()"
+          (click)="card.enabled() ? card.disable() : card.enable()"
         >
           <span></span>
         </button>
@@ -394,6 +398,7 @@ export class SettingsView {
   protected readonly sections = [
     { id: 'cfg-aparencia', label: 'Aparência' },
     { id: 'cfg-projetos', label: 'Projetos' },
+    { id: 'cfg-transcricao', label: 'Transcrição' },
     { id: 'cfg-falantes', label: 'Falantes' },
     { id: 'cfg-provedores', label: 'Provedores' },
     { id: 'cfg-etapas', label: 'Provedor por etapa' },
@@ -423,7 +428,15 @@ export class SettingsView {
   protected readonly checking = signal(false);
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
   protected readonly denoise = signal(false);
-  protected readonly gpu = signal(false);
+  protected readonly card = inject(GraphicsCard);
+  protected readonly cardText = computed(() => {
+    const status = this.card.status();
+    if (status?.state === 'oferta') return `A ${status.name} passou no teste.`;
+    if (status?.state === 'baixando') return `Baixando: ${this.card.percent()}%.`;
+    if (status?.state === 'ligada') return 'Ligada.';
+    if (status?.state === 'falhou') return `Fora de uso até o app reabrir: ${status.error}`;
+    return '';
+  });
   protected readonly restoring = signal(false);
   protected readonly password = signal('');
   protected readonly voicesBusy = signal(false);
@@ -434,8 +447,8 @@ export class SettingsView {
     void this.api.settings.get().then((s) => {
       this.root.set(s.defaultRoot);
       this.denoise.set(s.denoise);
-      this.gpu.set(s.gpu);
     });
+    void this.card.load();
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
     void this.loadProviders();
@@ -515,9 +528,6 @@ export class SettingsView {
     await this.ws.run(async () => this.denoise.set((await this.api.settings.setDenoise(!this.denoise())).denoise));
   }
 
-  protected async toggleGpu(): Promise<void> {
-    await this.ws.run(async () => this.gpu.set((await this.api.settings.setGpu(!this.gpu())).gpu));
-  }
 
   protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {
     if (!confirm(`Apagar a voz de ${voice.name}? O Lintel deixa de sugerir esse nome pela voz.`)) return;

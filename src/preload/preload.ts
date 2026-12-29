@@ -87,6 +87,8 @@ const api: LintelApi = {
     restoreVoices: (password) => ipcRenderer.invoke(meetingsChannels.restoreVoices, password),
     models: () => ipcRenderer.invoke(meetingsChannels.models),
     downloadModels: () => ipcRenderer.invoke(meetingsChannels.downloadModels),
+    graphicsCard: () => ipcRenderer.invoke(meetingsChannels.graphicsCard),
+    enableGraphicsCard: () => ipcRenderer.invoke(meetingsChannels.enableGraphicsCard),
     addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
   },
   artifacts: {

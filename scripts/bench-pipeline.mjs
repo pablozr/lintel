@@ -235,7 +235,7 @@ async function runPipeline(config, utilityProcess) {
     }
   };
 
-  const gpu = { enabled: () => config.gpu, broken: false };
+  const gpu = { enabled: () => config.gpu, broken: false, onBattery: () => false };
   const cpuTranscriber = new ParakeetTranscriber(
     new WhisperTranscriber(join(root, 'resources', 'whisper'), config.modelsDir),
     join(config.workerDir, 'parakeet-worker.js'),

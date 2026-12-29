@@ -16,6 +16,14 @@ const MAX_SEGMENT_THREADS = 6;
 
 const voicesFile = ({ rows, frames }: { rows: number; frames: number }) => `nemo_en_titanet_small-${rows}x${frames}.onnx`;
 
+/** O modelo de voz com o lote em tamanho fixo, feito nesta máquina a partir do da CPU. Devolve o caminho. */
+export async function prepareVoices(modelsDir: string, batch: (typeof VOICE_BATCHES)[number]): Promise<string> {
+  const path = join(modelsDir, voicesFile(batch));
+  const sizes = { audio_signal: [batch.rows, 80, batch.frames], length: [batch.rows] };
+  await writeDerived(join(modelsDir, EMBEDDING.file), path, (model) => withFixedInputs(withMaskedConvolutions(model), sizes));
+  return path;
+}
+
 /**
  * A separação de falantes com o embedding na placa de vídeo quando a opção está ligada (ADR-0039), sobre
  * a da CPU. O modelo de voz é o mesmo, com o mesmo resultado: as vozes salvas continuam valendo.
@@ -41,10 +49,7 @@ export class GpuDiarizer implements Diarizer {
     await this.cpu.prepare(options, onProgress, signal);
     if (!this.usable()) return;
     try {
-      for (const batch of VOICE_BATCHES) {
-        const sizes = { audio_signal: [batch.rows, 80, batch.frames], length: [batch.rows] };
-        await writeDerived(this.path(EMBEDDING.file), this.path(voicesFile(batch)), (model) => withFixedInputs(withMaskedConvolutions(model), sizes));
-      }
+      for (const batch of VOICE_BATCHES) await prepareVoices(this.modelsDir, batch);
     } catch (error) {
       giveUpOnGpu(this.state, signal, error);
     }
@@ -61,7 +66,7 @@ export class GpuDiarizer implements Diarizer {
   }
 
   openSession(signal: AbortSignal): DiarizationSession | undefined {
-    if (!this.usable()) return undefined;
+    if (!this.usable() || this.state.onBattery()) return undefined;
     const worker = createJobWorker<GpuDiarizeJob, Diarization>(
       this.workerPath,
       { name: 'A separação de falantes na placa', service: 'separação de falantes (placa de vídeo)', attempts: 1 },
