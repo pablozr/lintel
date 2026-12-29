@@ -157,6 +157,17 @@ describe('nomes', () => {
     expect(redactor.unmask(expected)).toBe(text);
   });
 
+  it.each([
+    [['João Pedro', 'Pedro Sá'], 'Presentes: João · Pedro Sá, Rui'],
+    [['João Pedro', 'Pedro Lima'], 'Presentes: joão · pedro lima, Rui'],
+    [['ピーター さとう', 'さとう 々'], 'Presentes: ピーター・さとう 々, Rui'],
+    [['𠮷野 𠮷', '𠮷 明'], 'Presentes: 𠮷野 𠮷 明, Rui'],
+  ])('com %j na lista, o segundo nome que começa dentro do primeiro não sobra em %s', (names, text) => {
+    const redactor = new Redactor(names);
+    expect(redactor.mask(text)).toMatch(/^Presentes: PESSOA_OCULTA_\d[A-Z]*, Rui$/);
+    expect(redactor.unmask(redactor.mask(text))).toBe(text);
+  });
+
   it('com as duas grafias na lista, a parte do nome também é escondida', () => {
     for (const names of [['山田 太郎', '山田太郎'], ['山田太郎', '山田 太郎']]) expect(new Redactor(names).mask('山田さん')).not.toContain('山田');
   });

@@ -268,7 +268,12 @@ class PeopleMatcher {
   find(text: string): { start: number; value: string; entity: string }[] {
     if (!this.pattern) return [];
     const found = [];
-    for (const { 0: match, index, groups } of foldInPlace(text).matchAll(this.pattern)) {
+    const folded = foldInPlace(text);
+    this.pattern.lastIndex = 0;
+    for (let hit = this.pattern.exec(folded); hit; hit = this.pattern.exec(folded)) {
+      const { 0: match, index, groups } = hit;
+      // Um nome pode começar dentro de outro: em "João · Pedro Sá", "Pedro Sá" vem depois de "João Pedro". Anda uma letra inteira, que pode ocupar duas posições.
+      this.pattern.lastIndex = index + (folded.codePointAt(index)! > 0xffff ? 2 : 1);
       const form = this.forms.get(compact(fold(groups?.['name'] ?? match)));
       const value = text.slice(index, index + match.length);
       // Só a parte do nome em maiúscula: "Dias" é sobrenome, "dois dias" não é.
