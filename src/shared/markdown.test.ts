@@ -90,11 +90,11 @@ describe('parseInline', () => {
   });
 
   it('desfaz só os escapes que o app grava', () => {
-    expect(parseInline(String.raw`\<b> \[a](x) **c \< d** \\ C:\pasta \`x\` e ` + '`\\<`')).toEqual([
+    expect(parseInline(String.raw`&lt;b> \[a](x) **c &lt; d** &amp;lt; 1\. \- \\ C:\pasta \`x\` e ` + '`&lt;`')).toEqual([
       { kind: 'text', text: '<b> [a](x) ' },
       { kind: 'strong', text: 'c < d' },
-      { kind: 'text', text: ' \\ C:\\pasta `x` e ' },
-      { kind: 'code', text: '\\<' },
+      { kind: 'text', text: ' &lt; 1. - \\ C:\\pasta `x` e ' },
+      { kind: 'code', text: '&lt;' },
     ]);
   });
 

@@ -133,13 +133,13 @@ function isBlockStart(line: string): boolean {
   return [HEADING, BULLET, NUMBERED, FENCE, RULE, QUOTE].some((re) => re.test(line));
 }
 
-/** O que o app escapa com barra ao gravar uma fala no `transcricao.md`. */
-const ESCAPED = /\\([\\<[#>`~])/g;
-const INLINE = /(\\[\\<[#>`~])|`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
+/** O que o app escapa ao gravar uma fala no `transcricao.md`. */
+const ESCAPED = /\\([\\[`#>~\-+*_=.)])|&(lt|amp);/g;
+const INLINE = /(\\[\\[`#>~\-+*_=.)])|`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
 
 export function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
-  const plain = (raw: string) => raw.replace(ESCAPED, '$1');
+  const plain = (raw: string) => raw.replace(ESCAPED, (_, char?: string, entity?: string) => char ?? (entity === 'lt' ? '<' : '&'));
   const add = (raw: string) => {
     const previous = parts.at(-1);
     if (previous?.kind === 'text') previous.text += plain(raw);

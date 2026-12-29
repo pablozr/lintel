@@ -397,9 +397,15 @@ export function transcriptLine(segment: TranscriptSegment): TranscriptLine {
 /**
  * A fala é texto, inclusive a de um arquivo importado: sem isto, `<img>`, `![](…)` ou `# ` virariam
  * marcação em quem abre o `.md` fora do app. `parseMarkdown` desfaz o escape.
+ * O `<` vira entidade, não barra: colada numa URL, a barra entra no link do GitHub e o `<` volta a valer.
  */
 function escapeMarkdown(text: string): string {
-  return text.replace(/[\\<[]/g, '\\$&').replace(/^(\s*)([#>`~])/gm, '$1\\$2');
+  return text
+    .replace(/&(?=#?\w+;)/g, '&amp;')
+    .replaceAll('<', '&lt;')
+    .replace(/[\\[`]/g, '\\$&')
+    .replace(/^(\s*)([#>~]|[-+*_=](?=[-*_=\s]|$))/gm, '$1\\$2')
+    .replace(/^(\s*\d+)([.)])(?=\s|$)/gm, '$1\\$2');
 }
 
 /** O `transcricao.md`: falas seguidas do mesmo falante viram um parágrafo, com o nome dado a ele. */

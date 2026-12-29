@@ -4,10 +4,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseMarkdown } from '../../../../shared/markdown';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
+import { MemoryVoiceStore } from '../adapters/memory-voice-store';
+import { meetingKey } from '../domain/speakers';
 import type { MeetingsDeps, TranscriptFile } from '../ports';
 import { chooseTranscript } from './choose-transcript';
 import { importTranscript } from './import-transcript';
 import { listMeetings } from './list-meetings';
+import { nameSpeakers } from './name-speakers';
 import { recoverRecordings } from './recover-recordings';
 import { transcribeAgain } from './transcribe-again';
 
@@ -42,6 +45,8 @@ describe('importar transcrição', () => {
       git: { commit: async (_dir: string, paths: string[], message: string) => void commits.push([paths, message]) },
       transcripts: { latest: () => null },
       recordings: new Map(),
+      voices: new MemoryVoiceStore(),
+      clock: { now: () => START },
     } as unknown as MeetingsDeps;
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -126,6 +131,16 @@ describe('importar transcrição', () => {
     expect(meetings[0]!.transcript).toEqual({ state: 'pronta', progress: 1, error: null });
   });
 
+  it('renomear não salva a voz de uma gravação antiga com o mesmo id', async () => {
+    const speaker = 'sistema:0';
+    deps.voices.saveClusters(meetingKey(root, '2026-12-20-1430'), [{ speaker, channel: 'sistema', model: 'm', centroid: [1, 0] }]);
+    await chooseTranscript(deps, 'p');
+    const { meetings: [meeting] } = await importTranscript(deps, 'p', START.toISOString());
+    const { speakers } = await nameSpeakers(deps, { projectId: 'p', meetingId: meeting!.id, names: { [speaker]: 'Ana Souza' } });
+    expect(speakers.map((s) => s.name)).toContain('Ana Souza');
+    expect(deps.voices.voices()).toEqual([]);
+  });
+
   it('nome e fala do arquivo são texto no transcricao.md, e o app os lê como vieram', async () => {
     const said = [
       '# título',
@@ -133,25 +148,32 @@ describe('importar transcrição', () => {
       '\\<img src=x>',
       '```',
       '<script>alert(1)</script>',
+      'https://x.test/<img src=https://y.test/p.png>',
+      'use `a[0]` e `<b>`',
+      '---',
+      '- # item',
+      '1. passo',
+      '&lt;b&gt; R&D',
     ];
     const cues = said.map((text, i) => {
-      const escaped = text.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-      return `00:0${i}:00.000 --> 00:0${i}:01.000\n<v ${i % 2 ? 'Ana &lt;b&gt;' : 'Bruno'}>${escaped}`;
+      const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      return `00:${i}:00.000 --> 00:${i}:01.000\n<v ${i % 2 ? 'Ana www.x.test&lt;b&gt;' : 'Bruno'}>${escaped}`;
     });
-    chosen = ['WEBVTT', ...cues, '00:09:00.000 --> 00:09:01.000\n<v Ana><<b>script>oi'].join('\n\n');
+    chosen = ['WEBVTT', ...cues, '00:59:00.000 --> 00:59:01.000\n<v Carla><<b>script>oi'].join('\n\n');
     await chooseTranscript(deps, 'p');
     const { meetings: [meeting] } = await importTranscript(deps, 'p', START.toISOString());
     const markdown = (await files.readText(join(dirOf(meeting!.id), 'transcricao.md')))!;
 
-    // Nenhum `<` ou `[` sem uma quantidade ímpar de barras antes, e nenhum bloco além do título do documento.
-    expect(markdown.match(/(?<!\\)(?:\\\\)*[<[]/g)).toBeNull();
-    expect(markdown.split('\n').slice(1).filter((line) => /^(#|>|```)/.test(line))).toEqual([]);
+    // Nenhum `<` cru: nem com barra, que uma URL colada antes engole. Nenhum `[` sem barra, e nenhum bloco além do título.
+    expect(markdown).not.toContain('<');
+    expect(markdown.match(/(?<!\\)(?:\\\\)*\[/g)).toBeNull();
+    expect(markdown.split('\n').slice(1).filter((line) => /^(#|>|```|---|- |\d+\. )/.test(line))).toEqual([]);
 
     const blocks = parseMarkdown(markdown).slice(1);
     expect(blocks.every((b) => b.kind === 'paragraph')).toBe(true);
     const shown = blocks.map((b) => (b.kind === 'paragraph' ? b.inline.map((part) => part.text).join('') : ''));
     expect(shown.filter((_, i) => i % 2)).toEqual([...said, '<script>oi']);
-    expect(shown[2]).toBe('Ana <b> 01:00');
+    expect(shown[2]).toBe('Ana www.x.test<b> 01:00');
   });
 
   it('um segundo clique não cria a reunião de novo', async () => {

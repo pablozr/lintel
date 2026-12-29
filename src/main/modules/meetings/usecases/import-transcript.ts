@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { ImportedTranscript } from '../../../../shared/contracts';
 import { commitMessage, meetingFolder, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
+import { meetingKey } from '../domain/speakers';
 import { transcriptFiles, transcriptJson, transcriptMarkdown } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
 import { listMeetings } from './list-meetings';
@@ -40,6 +41,8 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
     deps.pendingImports.set(projectId, transcript);
     throw error;
   }
+  // Vozes com este id são de uma gravação que existiu antes na pasta, não de quem fala aqui.
+  deps.voices.saveClusters(meetingKey(projectDir, id), []);
   let warning: string | null = null;
   try {
     await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${id}`], commitMessage.importTranscript(id));
