@@ -17,8 +17,8 @@ export class PositionSaver {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<void> = Promise.resolve();
 
-  /** `save` trata os próprios erros. */
-  constructor(private readonly save: (projectId: string, positions: DiagramPositions, commit: boolean) => Promise<void>) {}
+  /** `save` trata os próprios erros e diz se gravou. */
+  constructor(private readonly save: (projectId: string, positions: DiagramPositions, commit: boolean) => Promise<boolean>) {}
 
   move(projectId: string, positions: DiagramPositions): void {
     if (this.uncommitted && this.uncommitted.projectId !== projectId) void this.leave();
@@ -43,7 +43,12 @@ export class PositionSaver {
   private send(change: Change | null, commit: boolean): Promise<void> {
     clearTimeout(this.timer);
     this.pending = null;
-    if (change) this.queue = this.queue.then(() => this.save(change.projectId, change.positions, commit)).catch(() => undefined);
+    if (change)
+      this.queue = this.queue.then(async () => {
+        const saved = await this.save(change.projectId, change.positions, commit).catch(() => false);
+        // Recusado: a tela volta ao que está no arquivo, e sair dela não pode gravar isto depois.
+        if (!saved && this.uncommitted === change) this.uncommitted = null;
+      });
     return this.queue;
   }
 }

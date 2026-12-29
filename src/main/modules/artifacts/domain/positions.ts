@@ -6,7 +6,7 @@ export const POSITIONS_FILE = 'diagrama/posicoes.json';
 
 const coordinate = z.number().min(-20_000).max(20_000);
 /** O mesmo formato de id do diagrama. */
-const nodes = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/).max(100), z.strictObject({ x: coordinate, y: coordinate }));
+const nodes = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/), z.strictObject({ x: coordinate, y: coordinate }));
 const positions = z.strictObject({ LR: nodes, TB: nodes });
 const file = positions.extend({ versao: z.literal(1) });
 

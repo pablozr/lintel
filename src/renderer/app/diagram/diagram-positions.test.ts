@@ -110,6 +110,29 @@ describe('posições por cima do layout', () => {
     expect(jumped['loja']!.x).toBeGreaterThan(neighbour.correio.x + node(base, 'correio').width);
   });
 
+  it('muitos movimentos seguidos nunca deixam uma caixa sobre outra nem fora de onde foi posta', async () => {
+    let seed = 7919;
+    const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const boxes = Array.from({ length: 9 }, (_, i) => `n${i}["Caixa ${i}"]:::service`);
+    const source = `flowchart LR\n  subgraph g["Grupo"]\n    ${boxes.slice(0, 4).join('\n    ')}\n  end\n  ${boxes.slice(4).join('\n  ')}\n${boxes.slice(1).map((_, i) => `  n${Math.floor(i / 2)} --> n${i + 1}\n`).join('')}`;
+    const many = await layout(source);
+    let positions = {};
+    let accepted = 0;
+    for (let i = 0; i < 40; i++) {
+      const { id } = many.nodes[Math.floor(random() * many.nodes.length)]!.node;
+      const at = { x: random() * many.width * 1.5 - 100, y: random() * many.height * 1.5 - 100 };
+      const { shift: before } = applyPositions(many, positions);
+      const next = moveNode(many, positions, id, at);
+      if (!next) continue;
+      accepted++;
+      positions = next;
+      const { layout: moved, shift } = applyPositions(many, positions);
+      expect(findOverlaps(moved).filter((o) => !o.includes('rótulo'))).toEqual([]);
+      expect(Math.abs(node(moved, id).x - shift.x - (at.x - before.x))).toBeLessThan(1);
+    }
+    expect(accepted).toBeGreaterThan(10);
+  });
+
   it('clique não é arraste', () => {
     expect(isDrag(2, 2)).toBe(false);
     expect(isDrag(6, 0)).toBe(true);

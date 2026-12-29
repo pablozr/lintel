@@ -56,7 +56,8 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   // Primeiro o resto dos grupos que têm caixa movida, para o grupo ganhar a forma final.
   const loose = base.nodes.filter((n) => !placed.has(n.node.id));
   for (const node of loose.filter((n) => n.node.group !== null && touched.has(n.node.group))) {
-    const at = nearest(node, (box) => fits(box, [...placed.values()], groups(), base));
+    const [others, boxes] = [[...placed.values()], groups()];
+    const at = nearest(node, (box) => fits(box, others, boxes, base));
     if (!at) return { layout: base, shift: { x: 0, y: 0 }, ignored: pinned.map((n) => n.node.id) };
     give(node, at);
   }
@@ -65,9 +66,8 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
     ...loose.filter((n) => n.node.group === null).map((node) => ({ node, box: node as Box })),
   ].sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y);
   for (const unit of units) {
-    const at = nearest(unit.box, (box) =>
-      [...placed.values(), ...groups()].every((other) => !overlap(grow(box), other)),
-    );
+    const others: Box[] = [...placed.values(), ...groups()];
+    const at = nearest(unit.box, (box) => others.every((other) => !overlap(grow(box), other)));
     if (!at) return { layout: base, shift: { x: 0, y: 0 }, ignored: pinned.map((n) => n.node.id) };
     if ('node' in unit) give(unit.node, at);
     else {
@@ -97,8 +97,13 @@ export function isFree(layout: DiagramLayout, id: string, at: Point): boolean {
  * A pessoa soltou a caixa em `at` (coordenadas da tela). Devolve as posições novas, ou null se ali
  * ficaria ilegível: em cima de outra, de um grupo alheio, ou sem lugar para o resto.
  */
-export function moveNode(base: DiagramLayout, positions: NodePositions, id: string, at: Point): NodePositions | null {
-  const before = applyPositions(base, positions);
+export function moveNode(
+  base: DiagramLayout,
+  positions: NodePositions,
+  id: string,
+  at: Point,
+  before = applyPositions(base, positions),
+): NodePositions | null {
   if (!isFree(before.layout, id, at)) return null;
   const next = { ...positions, [id]: { x: Math.round(at.x - before.shift.x), y: Math.round(at.y - before.shift.y) } };
   const after = applyPositions(base, next);
@@ -108,11 +113,12 @@ export function moveNode(base: DiagramLayout, positions: NodePositions, id: stri
 
 /** Pelo teclado: anda em passos na direção pedida e pula o que estiver no caminho. */
 export function nudgeNode(base: DiagramLayout, positions: NodePositions, id: string, direction: Point): NodePositions | null {
-  const node = applyPositions(base, positions).layout.nodes.find((n) => n.node.id === id);
+  const before = applyPositions(base, positions);
+  const node = before.layout.nodes.find((n) => n.node.id === id);
   if (!node) return null;
   for (let step = 1; step <= 40; step++) {
     const at = { x: node.x + direction.x * step * SEARCH_STEP, y: node.y + direction.y * step * SEARCH_STEP };
-    const next = moveNode(base, positions, id, at);
+    const next = moveNode(base, positions, id, at, before);
     if (next) return next;
   }
   return null;

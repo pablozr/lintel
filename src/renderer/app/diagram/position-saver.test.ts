@@ -6,11 +6,16 @@ describe('PositionSaver', () => {
   const at = (x: number) => ({ ...noPositions(), LR: { a: { x, y: 0 } } });
   let saved: [string, number | undefined, boolean][];
   let saver: PositionSaver;
+  let accepts: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
     saved = [];
-    saver = new PositionSaver(async (id, positions, commit) => void saved.push([id, positions.LR['a']?.x, commit]));
+    accepts = true;
+    saver = new PositionSaver(async (id, positions, commit) => {
+      saved.push([id, positions.LR['a']?.x, commit]);
+      return accepts;
+    });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -27,6 +32,15 @@ describe('PositionSaver', () => {
     await saver.leave();
     await vi.advanceTimersByTimeAsync(400);
     expect(saved).toEqual([['p', 3, true]]);
+  });
+
+  it('o que foi recusado não é gravado depois, ao sair', async () => {
+    accepts = false;
+    saver.move('p', at(1));
+    await saver.write();
+    accepts = true;
+    await saver.leave();
+    expect(saved).toEqual([['p', 1, false]]);
   });
 
   it('mexer em outro projeto fecha o anterior antes', async () => {

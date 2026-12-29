@@ -6,7 +6,7 @@ import { stagePaths } from '../../../../shared/stage-paths';
 import { GitRepo } from '../../../platform/git';
 import { FsArtifactFiles } from '../adapters/fs-artifact-files';
 import { GitArtifactCommits } from '../adapters/git-artifact-commits';
-import { POSITIONS_FILE, readPositions } from '../domain/positions';
+import { POSITIONS_FILE, readPositions, toPositions } from '../domain/positions';
 import { loadArchitecture } from './load-architecture';
 import { saveDiagramPositions } from './save-diagram-positions';
 
@@ -72,6 +72,12 @@ describe('saveDiagramPositions com git de verdade', () => {
     expect(view.positionsProblem).toContain(POSITIONS_FILE);
     await expect(saveDiagramPositions(deps, 'p', moved, true)).rejects.toThrow(POSITIONS_FILE);
     expect(await files.read(dir, POSITIONS_FILE)).toBe('{ "versao": 1, "LR":');
+  });
+
+  it('guarda qualquer id que o diagrama aceita', async () => {
+    const LR = { constructor: { x: 1, y: 2 }, [`servico_${'a'.repeat(110)}`]: { x: 3, y: 4 } };
+    await saveDiagramPositions(deps, 'p', toPositions({ LR, TB: {} }), false);
+    expect((await loadArchitecture({ files }, dir)).positions.LR).toEqual(LR);
   });
 
   it('recusa números fora do limite, campos a mais e versão desconhecida', () => {

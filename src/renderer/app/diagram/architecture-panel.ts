@@ -332,8 +332,8 @@ export class ArchitecturePanel {
     this.saver.move(this.projectId(), positions);
   }
 
-  private async save(projectId: string, positions: DiagramPositions, commit: boolean): Promise<void> {
-    await this.ws.run(() => this.api.artifacts.saveDiagramPositions(projectId, positions, commit));
+  private save(projectId: string, positions: DiagramPositions, commit: boolean): Promise<boolean> {
+    return this.ws.run(() => this.api.artifacts.saveDiagramPositions(projectId, positions, commit));
   }
 
   protected textOf(id: string): string {
