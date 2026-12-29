@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
 import { BACKUP_CONTENT, BACKUP_MANIFEST } from '../domain/backup';
@@ -17,6 +18,9 @@ import { FsProjectBackup } from './fs-project-backup';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
 
+// Cada teste abre muitos processos; com a máquina ocupada, os 20 s do padrão já não bastaram.
+vi.setConfig({ testTimeout: 60_000 });
+
 let base: string;
 let disk: string;
 let here: ProjectsDeps;
@@ -29,9 +33,9 @@ beforeEach(() => {
   databases = [];
   here = machine('maquina-a');
 });
-afterEach(() => {
+afterEach(async () => {
   for (const db of databases) db.close();
-  rmSync(base, { recursive: true, force: true });
+  await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 /** Um computador: índice vazio e pasta-raiz própria. */
@@ -84,7 +88,7 @@ describe('cópia e restauração', () => {
     expect(copy.files).toBe(Object.values(original).filter((h) => h !== 'pasta').length);
     expect(hashes(join(copy.dir, BACKUP_CONTENT))).toEqual(original);
 
-    rmSync(project.dir, { recursive: true, force: true });
+    await rm(project.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     const there = machine('maquina-b');
     // O que veio da cópia, no momento de registrar o projeto.
     let arrived: Record<string, string> = {};
@@ -181,7 +185,8 @@ describe('cópia e restauração', () => {
     mkdirSync(from);
     for (let i = 0; i < 40; i++) writeFileSync(join(from, `a${String(i).padStart(2, '0')}.bin`), Buffer.alloc(500_000, i));
     const copying = here.backup.copyTree(from, join(disk, 'copia'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Um arquivo por vez: com o a02 aberto, o a00 e o a01 já foram copiados inteiros.
+    await vi.waitFor(() => expect(existsSync(join(disk, 'copia', 'a02.bin'))).toBe(true), { timeout: 15_000, interval: 1 });
     writeFileSync(join(from, 'a00.bin'), 'novo conteúdo');
     rmSync(join(from, 'a01.bin'));
     writeFileSync(join(from, 'b.bin'), 'entrou depois');
