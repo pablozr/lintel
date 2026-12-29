@@ -5,7 +5,7 @@ import type { MiniState } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { MiniRecording } from './mini-recording';
 
-const state: MiniState = { elapsed: 65, mic: 0, sistema: 0, stopping: false, project: 'P', notes: 0 };
+const state: MiniState = { elapsed: 65, mic: 0, sistema: 0, stopping: false, project: 'P', notes: 0, error: null };
 
 function setup() {
   let send!: (state: MiniState | null) => void;
@@ -58,4 +58,13 @@ it('uma nota que não entrou antes do fim não trava a próxima', () => {
   send(state);
   view['addNote'](field);
   expect(mini.command).toHaveBeenCalledTimes(2);
+});
+
+it('mostra a falha da gravação e não fecha sozinha depois dela', () => {
+  const { view, mini, send } = setup();
+  send({ ...state, error: 'Não deu para gravar no disco: cheio' });
+  expect(view['error']()).toContain('disco');
+  send(null);
+  expect(view['error']()).toContain('disco');
+  expect(mini.close).not.toHaveBeenCalled();
 });

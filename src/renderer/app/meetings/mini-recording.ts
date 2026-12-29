@@ -44,7 +44,7 @@ import { clock, meter } from './recorder';
         {{ state()?.stopping ? 'Parando…' : 'Parar' }}
       </button>
     </div>
-    <p class="caption" role="status" data-testid="mini-status">{{ status() }}</p>
+    <p class="caption" role="status" data-testid="mini-status" [class.falha]="error()" [title]="error() ?? ''">{{ error() ?? status() }}</p>
   `,
   styles: `
     :host {
@@ -102,6 +102,9 @@ import { clock, meter } from './recorder';
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .falha {
+      color: var(--danger);
+    }
   `,
 })
 export class MiniRecording {
@@ -110,6 +113,8 @@ export class MiniRecording {
   protected readonly clock = clock;
   protected readonly state = signal<MiniState | null>(null);
   protected readonly status = signal('');
+  /** Fica na tela mesmo depois do fim: em chamada, a janela principal não está à vista. */
+  protected readonly error = signal<string | null>(null);
   /** O que está no campo e ainda não virou nota. */
   protected readonly draft = signal('');
   private sent: { notes: number; at: number; field: HTMLInputElement; text: string } | null = null;
@@ -165,8 +170,12 @@ export class MiniRecording {
       this.sent = null;
     }
     this.state.set(state);
-    if (state) return;
-    if (!this.draft().trim()) this.close();
-    else this.status.set('Terminou sem esta nota. Copie antes de fechar.');
+    if (state) {
+      this.error.set(state.error);
+      return;
+    }
+    if (!this.draft().trim()) {
+      if (!this.error()) this.close();
+    } else this.status.set('Terminou sem esta nota. Copie antes de fechar.');
   }
 }

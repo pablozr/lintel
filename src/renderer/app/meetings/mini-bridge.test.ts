@@ -23,6 +23,7 @@ function setup() {
     elapsed: signal(12),
     projectId: signal('p1'),
     notes: signal([]),
+    error: signal<string | null>(null),
     onChange: (listener: () => void) => (change = listener),
     addNote: vi.fn(),
     stop: vi.fn(async () => null),
@@ -44,7 +45,7 @@ it('só publica com a mini aberta, e publica o fim como null', () => {
   expect(s.publish).not.toHaveBeenCalled();
   s.visibility(true);
   expect(s.publish).toHaveBeenLastCalledWith({
-    elapsed: 12, mic: 0.5, sistema: 0.1, stopping: false, project: 'Portal', notes: 0,
+    elapsed: 12, mic: 0.5, sistema: 0.1, stopping: false, project: 'Portal', notes: 0, error: null,
   });
   s.rec.state.set('fechado');
   s.change();

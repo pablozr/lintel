@@ -63,6 +63,7 @@ function toState(value: unknown): MiniState | null {
     notes: number('notes'),
     stopping: state['stopping'] === true,
     project: expectString(state['project'], 'projeto'),
+    error: state['error'] == null ? null : expectString(state['error'], 'erro'),
   };
 }
 

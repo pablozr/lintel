@@ -41,6 +41,7 @@ export class MiniBridge {
       stopping: state === 'parando',
       project: this.ws.projects().find((p) => p.id === this.rec.projectId())?.name ?? '',
       notes: this.rec.notes().length,
+      error: this.rec.error(),
     });
   }
 }

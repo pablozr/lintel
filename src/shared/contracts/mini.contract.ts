@@ -18,6 +18,8 @@ export interface MiniState {
   project: string;
   /** Quantas notas a gravação tem: a mini confirma por aqui que a dela entrou. */
   notes: number;
+  /** O que falhou na gravação, como o disco cheio. */
+  error: string | null;
 }
 
 export type MiniCommand = { type: 'nota'; text: string } | { type: 'parar' } | { type: 'mostrar' };

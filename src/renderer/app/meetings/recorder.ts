@@ -206,6 +206,7 @@ export class Recorder {
       return await this.api.meetings.stop({ meetingId: meeting.id, notes });
     } catch (error) {
       this.error.set(errorMessage(error));
+      this.changed();
       return null;
     } finally {
       this.meeting.set(null);
@@ -287,6 +288,7 @@ export class Recorder {
         })
         .catch((error: unknown) => {
           this.error.set(`Não deu para gravar no disco: ${errorMessage(error)}`);
+          this.changed();
         });
     } else if (message.type === 'parou') {
       this.stopped?.(message.samples ?? 0);

@@ -78,3 +78,37 @@ it('avisa quem acompanha e quem espera o fim, mesmo sem o painel na tela', async
   expect(ended).toHaveBeenCalledExactlyOnceWith('p1');
   off();
 });
+
+it('avisa quem acompanha quando o disco falha, antes do fim', async () => {
+  const fail = async () => { throw new Error('disco cheio'); };
+  const injector = Injector.create({
+    providers: [{ provide: LINTEL_API, useValue: { meetings: { chunk: fail, stop: fail } } }],
+  });
+  const rec = runInInjectionContext(injector, () => new Recorder());
+  const seen: [string, string | null][] = [];
+  rec['node'] = { port: { postMessage: () => rec['stopped']?.(0), close: () => {} } } as unknown as AudioWorkletNode;
+  rec.meeting.set({ id: 'm' } as never);
+  rec.projectId.set('p1');
+  rec.state.set('gravando');
+  rec.onChange(() => seen.push([rec.state(), rec.error()]));
+  rec['onWorklet']({ type: 'pedaco' });
+  await vi.waitFor(() => expect(seen).toEqual([['gravando', expect.stringContaining('disco cheio')]]));
+  await rec.stop();
+  expect(seen.at(-2)).toEqual(['parando', 'disco cheio']);
+  expect(seen.at(-1)![0]).toBe('fechado');
+});
+
+it('parar pela mini e pela principal ao mesmo tempo grava uma vez só', async () => {
+  const stop = vi.fn(async () => ({}));
+  const injector = Injector.create({ providers: [{ provide: LINTEL_API, useValue: { meetings: { stop } } }] });
+  const rec = runInInjectionContext(injector, () => new Recorder());
+  const ended = vi.fn();
+  rec.onStopped(ended);
+  rec['node'] = { port: { postMessage: () => queueMicrotask(() => rec['stopped']?.(0)), close: () => {} } } as unknown as AudioWorkletNode;
+  rec.meeting.set({ id: 'm' } as never);
+  rec.projectId.set('p1');
+  rec.state.set('gravando');
+  await Promise.all([rec.stop(), rec.stop()]);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(ended).toHaveBeenCalledOnce();
+});

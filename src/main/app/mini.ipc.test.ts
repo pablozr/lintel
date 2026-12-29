@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { miniChannels, type MiniState } from '../../shared/contracts';
 import { registerMiniIpc } from './mini.ipc';
 
-const state: MiniState = { elapsed: 4, mic: 0.2, sistema: 0, stopping: false, project: 'P', notes: 0 };
+const state: MiniState = { elapsed: 4, mic: 0.2, sistema: 0, stopping: false, project: 'P', notes: 0, error: null };
 
 function setup() {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
