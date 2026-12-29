@@ -28,7 +28,7 @@ describe('mask', () => {
     'reunioes/2026-12-17-1430/transcricao.md', '2026-12-17 14:30', '17/12/2026', '2026-2027', '2000-3000', '20261217', 'v1.2.3', '`12:30`',
     'R$ 12.500,00', '35 entidades e 300 kg', 'angular@22.0.1', '@angular/core', '5d978ad940ff94f4a2c6b089c6f6a6cf842d289f', '1766649600000', '0.91234567890',
     'RF-012, RNF-003', '12.345.678/0001-90', 'reunioes/2026-01-05-2130 2026-01-06',
-    '0,91234567890', '0,33333333, ou um terço', '1.234,33333333', 'R$ 33334444,50, à vista', 'R$ 11987654321,30', '1,2026-12-29,2', '1,20261229', 'fase 9 2019-2020', '11 2019-2020', '98 2019-2020',
+    'taxa 0,91234567890', 'é 0,33333333, ou um terço', 'total: 1.234,33333333', 'R$ 33334444,50, à vista', 'R$ 11987654321,30', '1,2026-12-29,2', '1,20261229', 'fase 9 2019-2020', '11 2019-2020', '98 2019-2020', 'reuniao-25-9-2019-2030', '25.9.2019 2020',
   ])('não mexe em %s', (text) => {
     expect(new Redactor(['Ana Souza']).mask(text)).toBe(text);
   });
@@ -39,6 +39,11 @@ describe('mask', () => {
     ['0,11987654321', '0,TELEFONE_OCULTO_1'],
     ['1,33334444,50', '1,TELEFONE_OCULTO_1,50'],
     ['0,33334444,Ana', '0,TELEFONE_OCULTO_1,Ana'],
+    ['id,fone\n0,1133334444\n1,987654321', 'id,fone\n0,TELEFONE_OCULTO_1\n1,TELEFONE_OCULTO_2'],
+    ['\ufeff0,1133334444', '\ufeff0,TELEFONE_OCULTO_1'],
+    ['1.234,33334444', '1.234,TELEFONE_OCULTO_1'],
+    ['taxa 0,5511987654321', 'taxa 0,TELEFONE_OCULTO_1'],
+    ['taxa 0,011987654321', 'taxa 0,TELEFONE_OCULTO_1'],
     ['11987654321,30', 'TELEFONE_OCULTO_1,30'],
     ['1133334444,30', 'TELEFONE_OCULTO_1,30'],
     ['98765-4321,98765-4322', 'TELEFONE_OCULTO_1,TELEFONE_OCULTO_2'],

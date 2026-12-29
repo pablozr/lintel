@@ -295,8 +295,9 @@ function phoneKey(value: string): string {
 function looksLikePhone(value: string): boolean {
   const digits = onlyDigits(value);
   const [first, second] = [digits.slice(-8, -4), digits.slice(-4)];
-  // O 9 colado ou depois do DDD é de celular: "92019-2020" não é um par de anos, "fase 9 2019-2020" é.
-  if (/^9\d{4}\D?\d{4}$/.test(value) || isMobileWithArea(phoneKey(value))) return true;
+  // O 9 colado ou depois do DDD é de celular: "92019-2020" não é um par de anos; "fase 9 2019-2020" e "25-9-2019 2020" têm um.
+  const date = /^\d\d([-.])9\1/.test(value);
+  if (/^9\d{4}\D?\d{4}$/.test(value) || (!date && isMobileWithArea(phoneKey(value)))) return true;
   if (/^(19|20)\d\d$/.test(first) && /^(19|20)\d\d$/.test(second)) return false;
   if (digits.length > 8) return true;
   if (first.endsWith('00') && second.endsWith('00')) return false;
@@ -306,14 +307,15 @@ function looksLikePhone(value: string): boolean {
 /**
  * A vírgula separa colunas de um CSV e também os centavos e as casas decimais. Na dúvida, esconde (a troca é
  * desfeita na volta). Só ficam `R$ 33334444,50` e as casas depois de `0,` ou `1.234,` que não formam CPF nem celular com DDD.
+ * No começo da linha (ou depois do BOM), `0,` é a primeira coluna.
  */
 function isDecimal(text: string, start: number, value: string): boolean {
   if (/\D/.test(value)) return false;
   const before = text.slice(Math.max(0, start - 32), start);
   const after = text.slice(start + value.length, start + value.length + 5);
   if (/R\$\s?$/.test(before) && /^,\d{1,2}(?!\d|,\d)/.test(after)) return true;
-  if (isMobileWithArea(value) || (value.length === 11 && isCpf(value))) return false;
-  return !/^,(?! )/.test(after) && /(?<![\d.,])(?:0|\d{1,3}(?:\.\d{3})+),$/.test(before);
+  if (isMobileWithArea(phoneKey(value)) || (value.length === 11 && isCpf(value))) return false;
+  return !/^,(?! )/.test(after) && /[^\d.,\r\n\ufeff](?:0|\d{1,3}(?:\.\d{3})+),$/.test(before);
 }
 
 const isMobileWithArea = (digits: string) => /^[1-9][1-9]9\d{8}$/.test(digits);
