@@ -109,6 +109,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
   - `run-agent.test.ts` procura os dados no pedido, nos arquivos e no histórico git da cópia, e não acha nenhum. `npm run smoke -- dados claude` faz o mesmo com o Claude de verdade.
   - Eval da ata, 3 execuções cada: [96% oculto](../../evals/reports/2026-12-25-ata-oculto.md) contra [98% sem ocultar](../../evals/reports/2026-12-25-ata.md), o pior em 93% nos dois e invenção 0. A diferença é um item a menos numa execução, o relatório em PDF, que também falta sem ocultar. São poucas execuções para dizer que é igual, e o juiz foi o próprio Claude.
   - Não medido: Codex e OpenCode.
+- **Corrigido em 2026-12-29:** CPF e telefone entre vírgulas de um CSV, nome que se sobrepõe a um e-mail ditado e celular como `(11) 92019-2020` apareciam no texto enviado (`redaction.test.ts`).
 - **O que ainda passa:** número por extenso, nome fora da lista ou transcrito errado.
 
 ### Decisão em aberto: aviso de gravação
