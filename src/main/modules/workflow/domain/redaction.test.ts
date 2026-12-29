@@ -28,8 +28,47 @@ describe('mask', () => {
     'reunioes/2026-12-17-1430/transcricao.md', '2026-12-17 14:30', '17/12/2026', '2026-2027', '2000-3000', '20261217', 'v1.2.3', '`12:30`',
     'R$ 12.500,00', '35 entidades e 300 kg', 'angular@22.0.1', '@angular/core', '5d978ad940ff94f4a2c6b089c6f6a6cf842d289f', '1766649600000', '0.91234567890',
     'RF-012, RNF-003', '12.345.678/0001-90', 'reunioes/2026-01-05-2130 2026-01-06',
+    '0,91234567890', '0,33333333, ou um terço', '1.234,33333333', 'R$ 33334444,50, à vista', 'R$ 11987654321,30', '1,2026-12-29,2', '1,20261229', 'fase 9 2019-2020', '11 2019-2020', '98 2019-2020',
   ])('não mexe em %s', (text) => {
     expect(new Redactor(['Ana Souza']).mask(text)).toBe(text);
+  });
+
+  it.each([
+    ['1,529.982.247-25', '1,CPF_OCULTO_1'],
+    ['1,11987654321', '1,TELEFONE_OCULTO_1'],
+    ['0,11987654321', '0,TELEFONE_OCULTO_1'],
+    ['1,33334444,50', '1,TELEFONE_OCULTO_1,50'],
+    ['0,33334444,Ana', '0,TELEFONE_OCULTO_1,Ana'],
+    ['11987654321,30', 'TELEFONE_OCULTO_1,30'],
+    ['1133334444,30', 'TELEFONE_OCULTO_1,30'],
+    ['98765-4321,98765-4322', 'TELEFONE_OCULTO_1,TELEFONE_OCULTO_2'],
+    ['7,Bia,52998224725,1133334444,2026-12-29', '7,Bia,CPF_OCULTO_1,TELEFONE_OCULTO_1,2026-12-29'],
+  ])('em CSV, esconde %s', (text, expected) => {
+    const redactor = new Redactor([]);
+    expect(redactor.mask(text)).toBe(expected);
+    expect(redactor.unmask(expected)).toBe(text);
+  });
+
+  it.each(['(11) 92019-2020', '11 9 2019-2020', '+55 11 92019-2020', '01192019-2020', '92019-2020'])('esconde o celular %s, que parece um par de anos', (text) => {
+    const redactor = new Redactor([]);
+    expect(redactor.mask(text)).toBe('TELEFONE_OCULTO_1');
+    expect(redactor.unmask('TELEFONE_OCULTO_1')).toBe(text);
+  });
+
+  it.each([
+    ['Ana Souza arroba empresa ponto com', 'EMAIL_OCULTO_1'],
+    ['Ana Souza@empresa.com', 'EMAIL_OCULTO_1'],
+    ['bia arroba empresa ponto com. Ana Souza falou', 'EMAIL_OCULTO_1 falou'],
+    ['529 982 247 25 arroba empresa ponto com', 'EMAIL_OCULTO_1'],
+    ['(11) 98765-4321 arroba empresa ponto com', 'EMAIL_OCULTO_1'],
+    // Encostados: dois marcadores colados não teriam volta.
+    ['ana arroba empresa ponto com-(11) 98765-4321', 'EMAIL_OCULTO_1'],
+    ['ana@x.com_bia@x.com', 'EMAIL_OCULTO_1'],
+    ['Grupo 11 98765-4321', 'TELEFONE_OCULTO_1'],
+  ])('não deixa sobra quando dois dados se tocam em %s', (text, expected) => {
+    const redactor = new Redactor(['Ana Souza', 'Grupo 11']);
+    expect(redactor.mask(text)).toBe(expected);
+    expect(redactor.unmask(expected)).toBe(text);
   });
 
   it('preserva o identificador longo e encontra e-mails depois de candidatos inválidos', () => {

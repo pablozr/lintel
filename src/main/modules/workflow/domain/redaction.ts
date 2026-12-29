@@ -30,7 +30,7 @@ export const REDACTION_NOTE = [
 ].join(' ');
 
 /** Sobe quando a detecção muda: a sessão antiga do provedor pode ter visto o que agora é escondido. */
-const RULES_VERSION = 1;
+const RULES_VERSION = 2;
 
 /** Identifica a configuração. Uma sessão do provedor só é retomada com a mesma com que começou. */
 export function redactionFingerprint(names: readonly string[]): string {
@@ -39,9 +39,9 @@ export function redactionFingerprint(names: readonly string[]): string {
 }
 
 const SEP = '[ .\\-\\u00a0]';
-/** Não começa nem termina no meio de um número maior, de uma data ou de um código. */
-const BEFORE = '(?<![\\p{L}\\p{N}]|\\d[-.,:])';
-const AFTER = '(?![\\p{L}\\p{N}]|[-.,:]\\d)';
+/** Não começa nem termina no meio de um número maior, de uma data ou de um código. A vírgula é com `isDecimal`. */
+const BEFORE = '(?<![\\p{L}\\p{N}]|\\d[-.:])';
+const AFTER = '(?![\\p{L}\\p{N}]|[-.:]\\d)';
 
 // Sem domínio válido, consuma o candidato inteiro. Testar cada sufixo de um
 // identificador longo repetiria a mesma busca pelo domínio.
@@ -132,7 +132,14 @@ export class Redactor {
     const spans: Span[] = [];
     const add = (start: number, value: string, kind: Kind, entity: string) => {
       const end = start + value.length;
-      if (!spans.some((s) => start < s.end && end > s.start)) spans.push({ start, end, kind, entity });
+      const [first, ...others] = spans.filter((s) => start <= s.end && end >= s.start);
+      if (!first) spans.push({ start, end, kind, entity });
+      else if (kind === 'PESSOA_OCULTA' || first.kind === 'EMAIL_OCULTO') {
+        // O trecho já achado cresce: descartar o novo deixaria à mostra o que sobra dele, e marcadores colados não têm volta.
+        first.start = Math.min(start, first.start, ...others.map((s) => s.start));
+        first.end = Math.max(end, first.end, ...others.map((s) => s.end));
+        for (const other of others) spans.splice(spans.indexOf(other), 1);
+      }
     };
     // Cada forma de e-mail tem seu próprio separador obrigatório.
     if (text.includes('@')) {
@@ -144,14 +151,15 @@ export class Redactor {
       for (const { 0: value, index } of text.matchAll(SPOKEN_EMAIL)) add(index, value, 'EMAIL_OCULTO', emailKey(value));
     }
     for (const { 0: value, index } of text.matchAll(CPF)) {
+      if (isDecimal(text, index, value)) continue;
       const digits = onlyDigits(value);
       // Onze dígitos seguidos podem ser um celular com DDD: o dígito verificador desempata.
-      const mobile = value === digits && /^[1-9][1-9]9/.test(digits) && !isCpf(digits);
+      const mobile = value === digits && isMobileWithArea(digits) && !isCpf(digits);
       if (!mobile) add(index, value, 'CPF_OCULTO', digits);
     }
     for (const pattern of [PHONE_WITH_AREA, PHONE])
       for (const { 0: value, index } of text.matchAll(pattern))
-        if (looksLikePhone(value)) add(index, value, 'TELEFONE_OCULTO', phoneKey(value));
+        if (looksLikePhone(value) && !isDecimal(text, index, value)) add(index, value, 'TELEFONE_OCULTO', phoneKey(value));
     for (const { start, value, entity } of this.people.find(text)) add(start, value, 'PESSOA_OCULTA', entity);
     return spans.sort((a, b) => a.start - b.start);
   }
@@ -287,11 +295,28 @@ function phoneKey(value: string): string {
 function looksLikePhone(value: string): boolean {
   const digits = onlyDigits(value);
   const [first, second] = [digits.slice(-8, -4), digits.slice(-4)];
+  // O 9 colado ou depois do DDD é de celular: "92019-2020" não é um par de anos, "fase 9 2019-2020" é.
+  if (/^9\d{4}\D?\d{4}$/.test(value) || isMobileWithArea(phoneKey(value))) return true;
   if (/^(19|20)\d\d$/.test(first) && /^(19|20)\d\d$/.test(second)) return false;
   if (digits.length > 8) return true;
   if (first.endsWith('00') && second.endsWith('00')) return false;
   return !/^20\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(digits);
 }
+
+/**
+ * A vírgula separa colunas de um CSV e também os centavos e as casas decimais. Na dúvida, esconde (a troca é
+ * desfeita na volta). Só ficam `R$ 33334444,50` e as casas depois de `0,` ou `1.234,` que não formam CPF nem celular com DDD.
+ */
+function isDecimal(text: string, start: number, value: string): boolean {
+  if (/\D/.test(value)) return false;
+  const before = text.slice(Math.max(0, start - 32), start);
+  const after = text.slice(start + value.length, start + value.length + 5);
+  if (/R\$\s?$/.test(before) && /^,\d{1,2}(?!\d|,\d)/.test(after)) return true;
+  if (isMobileWithArea(value) || (value.length === 11 && isCpf(value))) return false;
+  return !/^,(?! )/.test(after) && /(?<![\d.,])(?:0|\d{1,3}(?:\.\d{3})+),$/.test(before);
+}
+
+const isMobileWithArea = (digits: string) => /^[1-9][1-9]9\d{8}$/.test(digits);
 
 function isCpf(digits: string): boolean {
   const check = (length: number) => {
