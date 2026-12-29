@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   type AudioRetention,
   type MeetingMode,
@@ -130,6 +130,9 @@ const POLL_MS = 2_000;
                 <i [style.height.%]="8 + bar * 0.92"></i>
               }
             </span>
+            <button class="btn btn-ghost" data-testid="rec-mini" title="Acompanhar e anotar numa janela pequena, sempre visível" (click)="openMini()">
+              Mini janela
+            </button>
             <button class="btn" data-testid="rec-stop" [disabled]="state() === 'parando'" (click)="stop()">
               <svg viewBox="0 0 24 24"><path [attr.d]="icons.stop" /></svg>
               {{ state() === 'parando' ? 'Parando…' : 'Parar' }}
@@ -499,6 +502,7 @@ export class MeetingsPanel {
   private visit = { pending: Promise.resolve(), nextFull: 0 };
 
   constructor() {
+    inject(DestroyRef).onDestroy(this.rec.onStopped((id) => void this.afterStop(id)));
     effect((cleanup) => {
       const projectId = this.projectId();
       untracked(() => {
@@ -662,11 +666,19 @@ export class MeetingsPanel {
   }
 
   protected async stop(): Promise<void> {
-    const visit = this.visit;
     await this.rec.stop();
-    if (visit !== this.visit) return;
-    await this.refresh(this.projectId());
+  }
+
+  /** Vale para o Parar daqui e o da mini janela. */
+  private async afterStop(projectId: string): Promise<void> {
+    if (projectId !== this.projectId()) return;
+    const visit = this.visit;
+    await this.refresh(projectId);
     if (visit === this.visit) this.stopped.emit();
+  }
+
+  protected openMini(): void {
+    void this.api.mini.open();
   }
 
   protected async transcribe(meeting: MeetingSummary): Promise<void> {

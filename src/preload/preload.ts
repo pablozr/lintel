@@ -4,12 +4,19 @@ import {
   artifactsChannels,
   jobsChannels,
   meetingsChannels,
+  miniChannels,
   projectsChannels,
   settingsChannels,
   workflowChannels,
   type LintelApi,
   type RunEvent,
 } from '../shared/contracts';
+
+function on<T>(channel: string, listener: (payload: T) => void): () => void {
+  const handler = (_event: unknown, payload: T) => listener(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
 
 const api: LintelApi = {
   app: {
@@ -104,6 +111,16 @@ const api: LintelApi = {
     startIssueExport: (projectId) => ipcRenderer.invoke(artifactsChannels.startIssueExport, projectId),
     planIssueExport: (projectId, repository) => ipcRenderer.invoke(artifactsChannels.planIssueExport, projectId, repository),
     exportIssues: (projectId, repository, version) => ipcRenderer.invoke(artifactsChannels.exportIssues, projectId, repository, version),
+  },
+  mini: {
+    open: () => ipcRenderer.invoke(miniChannels.open),
+    publish: (state) => ipcRenderer.invoke(miniChannels.state, state),
+    onCommand: (listener) => on(miniChannels.command, listener),
+    onVisibility: (listener) => on(miniChannels.visibility, listener),
+    current: () => ipcRenderer.invoke(miniChannels.current),
+    onState: (listener) => on(miniChannels.state, listener),
+    command: (command) => ipcRenderer.invoke(miniChannels.command, command),
+    close: () => ipcRenderer.invoke(miniChannels.close),
   },
 };
 

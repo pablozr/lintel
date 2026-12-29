@@ -57,3 +57,24 @@ it('fecha o contexto e as duas trilhas se o worklet não carregar', async () => 
   expect(mic).toHaveBeenCalledOnce();
   expect(stop).toHaveBeenCalledOnce();
 });
+
+it('avisa quem acompanha e quem espera o fim, mesmo sem o painel na tela', async () => {
+  const injector = Injector.create({
+    providers: [{ provide: LINTEL_API, useValue: { meetings: { stop: async () => ({}) } } }],
+  });
+  const rec = runInInjectionContext(injector, () => new Recorder());
+  const change = vi.fn();
+  const ended = vi.fn();
+  rec.onChange(change);
+  const off = rec.onStopped(ended);
+  rec['node'] = { port: { postMessage: () => rec['stopped']?.(0), close: () => {} } } as unknown as AudioWorkletNode;
+  rec.meeting.set({ id: 'm' } as never);
+  rec.projectId.set('p1');
+  rec.state.set('gravando');
+  rec.addNote('nota');
+  expect(change).toHaveBeenCalledTimes(1);
+  await rec.stop();
+  expect(change).toHaveBeenCalledTimes(3);
+  expect(ended).toHaveBeenCalledExactlyOnceWith('p1');
+  off();
+});

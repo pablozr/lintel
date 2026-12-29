@@ -146,6 +146,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** ver que está gravando e anotar sem sair da chamada.
 - **Pronto quando:** uma janela pequena, sempre visível, mostra tempo e níveis, aceita nota e para a gravação. Fechá-la não interrompe nada.
+- **Pronto em 2026-12-29:** botão "Mini janela" na área de gravação. O `npm run smoke -- mini`, com microfone falso, conferiu janela sempre no topo, tempo e níveis, nota, fechar e reabrir sem parar a gravação, e parar pela mini com a principal minimizada e em outra etapa: reunião salva com a nota (12,8 s gravados) e transcrita pelo transcritor falso. Não medido: chamada real (inclusive em tela cheia), mais de um monitor e gravação longa minimizada sem as flags do smoke, que desligam a redução de atividade em segundo plano.
 
 ### "Cheguei atrasado"
 
