@@ -115,6 +115,7 @@ export const migrations: string[] = [
    CREATE VIRTUAL TABLE search_text USING fts5(
      text, content='search_lines', content_rowid='id', tokenize="unicode61 remove_diacritics 2"
    );
+   INSERT INTO search_text (search_text, rank) VALUES ('secure-delete', 1);
    CREATE TRIGGER search_lines_insert AFTER INSERT ON search_lines BEGIN
      INSERT INTO search_text (rowid, text) VALUES (new.id, new.text);
    END;

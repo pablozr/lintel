@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -181,6 +181,27 @@ describe('searchMeetings', () => {
     db = openDatabase(':memory:');
     deps = { ...deps, index: new SqliteSearchIndex(db) };
     expect(await search({ text: 'desconto' })).toEqual(before);
+  });
+
+  it('zera no arquivo do banco o texto da reunião apagada', async () => {
+    const file = join(root, 'lintel.sqlite');
+    db.close();
+    db = openDatabase(file);
+    deps = { ...deps, index: new SqliteSearchIndex(db) };
+    const said = Array.from({ length: 300 }, (_, i) => ['voce', `Segredinho ${i} do cliente.`] as Said);
+    const folder = meeting(projects[0]!.dir, '2026-05-01-1000', '2026-05-01T10:00:00', said);
+    const onDisk = () =>
+      [file, `${file}-wal`].some((path) => existsSync(path) && readFileSync(path, 'latin1').toLowerCase().includes('segredinho'));
+    expect(await texts({ text: 'segredinho' })).toHaveLength(50);
+    expect(onDisk()).toBe(true);
+    rmSync(folder, { recursive: true });
+    expect(await texts({ text: 'segredinho' })).toEqual([]);
+    expect(onDisk()).toBe(false);
+  });
+
+  it('acha acento decomposto e termo com pontuação', async () => {
+    meeting(projects[0]!.dir, '2026-05-01-1000', '2026-05-01T10:00:00', [['voce', `R$ 1.500,00 pela ${'migração'.normalize('NFD')} do e-mail.`]]);
+    for (const text of ['migração', '1.500,00', 'e-mail']) expect(await texts({ text }), text).toHaveLength(1);
   });
 
   it('não duplica falas com buscas ao mesmo tempo', async () => {

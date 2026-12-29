@@ -6,7 +6,10 @@ const match = (terms: readonly string[]) => terms.map((term) => `"${term.replace
 
 /** As tabelas `search_meetings` e `search_lines`, com o FTS5 `search_text` sobre as falas. */
 export class SqliteSearchIndex implements SearchIndex {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database) {
+    // Fala apagada não pode continuar legível nas páginas livres do arquivo.
+    db.exec('PRAGMA secure_delete = ON');
+  }
 
   meetings(): IndexedMeeting[] {
     return this.db
@@ -27,6 +30,7 @@ export class SqliteSearchIndex implements SearchIndex {
 
   remove(meeting: MeetingKey): void {
     this.transaction(() => this.delete(meeting));
+    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   find({ terms, speaker, from, until, limit }: SearchCriteria): FoundLine[] {

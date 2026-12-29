@@ -13,6 +13,7 @@ Para achar quem falou de um assunto é preciso procurar em todas as reuniões de
 - Cada fala entra como a tela mostra, com o nome do falante e o texto corrigido (ADR-0034 e ADR-0010).
 - Antes de cada busca, o app compara data e tamanho de `transcricao.json` e `meta.yaml` de cada reunião e relê só o que mudou. A primeira indexação começa ao abrir o app. Não há vigia de pastas.
 - Cada palavra digitada vai entre aspas e aceita o resto da palavra (`desc` acha "desconto"). Todas precisam estar na mesma fala. Nada do que se digita é sintaxe do FTS5.
+- O banco guarda uma cópia das falas. Ao tirar uma reunião do índice, o texto é zerado no arquivo (`secure_delete`), e não só escondido.
 - O trecho mostrado é recortado pelo app, e não pelo `snippet` do FTS5.
 - Projetos arquivados entram, marcados como arquivados.
 - Vêm as 50 falas das reuniões mais recentes. A ordem é por data, e não por relevância.
@@ -27,4 +28,5 @@ Para achar quem falou de um assunto é preciso procurar em todas as reuniões de
 - Uma pergunta inteira ("quem falou de desconto em março?") não casa: a pessoa busca "desconto" e escolhe o período.
 - O custo da conferência cresce com o número de reuniões.
 - Um arquivo regravado com o mesmo tamanho e a mesma data passa despercebido.
+- Uma reunião apagada da pasta só sai do banco na próxima busca ou na próxima abertura do app.
 - O banco cresce cerca de 30 MB a cada 200 horas.
