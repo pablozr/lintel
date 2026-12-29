@@ -25,7 +25,7 @@ function standalone(svg: SVGSVGElement, font: string): string {
   drop.forEach((n) => n.parentNode?.removeChild(n));
   for (const el of [copy, ...copy.querySelectorAll('*')]) {
     for (const { name } of [...el.attributes])
-      if (/^(_ng|ng-|data-|aria-pressed|tabindex|role)/.test(name)) el.removeAttribute(name);
+      if (/^(_ng|ng-|data-|aria-pressed|aria-keyshortcuts|tabindex|role)/.test(name)) el.removeAttribute(name);
     el.classList.remove('escolhido', 'apagada', 'ligada');
   }
   copy.setAttribute('width', String(width));

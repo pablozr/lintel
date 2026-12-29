@@ -1,5 +1,6 @@
 import { artifactsChannels, type ConstitutionRule, type CoverageDecision, type DiagramFormat } from '../../../shared/contracts';
 import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
+import { toPositions } from './domain/positions';
 import type { ArtifactsDeps } from './ports';
 import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
@@ -14,14 +15,20 @@ import { loadRequirementsChange } from './usecases/load-requirements-change';
 import { loadRoadmap } from './usecases/load-roadmap';
 import { planIssueExport, startIssueExport } from './usecases/plan-issue-export';
 import { saveConstitution } from './usecases/save-constitution';
+import { saveDiagramPositions } from './usecases/save-diagram-positions';
 import { withdrawChange } from './usecases/withdraw-change';
 
 export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): void {
   ipc.handle(artifactsChannels.exportPdf, (_e, id, stage, path) =>
     exportPdf(deps, expectString(id, 'id'), toStage(stage), expectString(path, 'documento')),
   );
-  ipc.handle(artifactsChannels.architecture, async (_e, id) =>
-    loadArchitecture(deps, (await deps.stages.stage(expectString(id, 'id'), 'arquitetura')).dir),
+  ipc.handle(artifactsChannels.architecture, async (_e, id) => {
+    const project = expectString(id, 'id');
+    const view = await loadArchitecture(deps, (await deps.stages.stage(project, 'arquitetura')).dir);
+    return { ...view, agentActive: deps.agentActive(project) };
+  });
+  ipc.handle(artifactsChannels.saveDiagramPositions, (_e, id, positions, commit) =>
+    saveDiagramPositions(deps, expectString(id, 'id'), toPositions(positions), commit === true),
   );
   ipc.handle(artifactsChannels.saveConstitution, (_e, id, rules) => saveConstitution(deps, expectString(id, 'id'), toRules(rules)));
   ipc.handle(artifactsChannels.exportDiagram, (_e, id, format, data) => {

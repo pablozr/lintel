@@ -13,6 +13,7 @@ import { correctionThroughUi } from './smoke-correction';
 import { redactionThroughUi } from './smoke-redaction';
 import { changeThroughUi } from './smoke-change';
 import { coverageThroughUi } from './smoke-coverage';
+import { diagramThroughUi } from './smoke-diagram';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { vocabularyThroughUi } from './smoke-vocabulary';
@@ -52,7 +53,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'diagrama' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -119,6 +120,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'arquitetura') {
         const project = await createProject(js, services);
         await architectureThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'diagrama') {
+        const project = await createProject(js, services);
+        await diagramThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);

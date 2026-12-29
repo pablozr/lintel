@@ -20,6 +20,7 @@ function deps() {
     zip: () => new Uint8Array(),
     commits: { commit: async (_dir, paths, message) => void log.push(`${message}|${paths.join()}`), read: async () => null },
     issues: {} as ArtifactsDeps['issues'],
+    agentActive: () => false,
     clock: { now: () => '' },
   };
   return { value, log, disk };

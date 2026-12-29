@@ -42,6 +42,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0036](0036-falas-sem-requisito.md) | Uma skill acha as falas sem requisito, e a pessoa decide cada uma (complementa a 0016) | aceita |
 | [0037](0037-mudanca-de-requisito-como-delta.md) | A mudança de requisito vai ao cliente sozinha, e a aprovação vale para o pacote (complementa a 0005, a 0011 e a 0016) | aceita |
 | [0038](0038-exportar-fases-para-o-github-issues.md) | O roadmap aprovado vai para o GitHub Issues pelo `gh`, e o marcador na issue evita duplicar (complementa a 0013 e a 0016) | aceita |
+| [0042](0042-posicao-das-caixas-fora-do-diagrama.md) | A posição das caixas mora fora do diagrama, em `diagrama/posicoes.json` (complementa a 0012) | aceita |
 
 ## Modelo
 

@@ -1,4 +1,5 @@
 import type { Diagram } from '../diagram';
+import type { DiagramPositions } from '../diagram-positions';
 import type { StageApproval, StageId } from './projects.contract';
 
 export const artifactsChannels = {
@@ -17,6 +18,7 @@ export const artifactsChannels = {
   startIssueExport: 'artifacts:start-issue-export',
   planIssueExport: 'artifacts:plan-issue-export',
   exportIssues: 'artifacts:export-issues',
+  saveDiagramPositions: 'artifacts:save-diagram-positions',
 } as const;
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
@@ -65,6 +67,12 @@ export interface ArchitectureView {
   problems: string[];
   /** O texto de cada requisito, para mostrar ao lado do ID. */
   requirements: { id: string; text: string }[];
+  /** Onde a pessoa pôs as caixas (ADR-0042). */
+  positions: DiagramPositions;
+  /** Por que as posições guardadas não foram lidas, ou null. */
+  positionsProblem: string | null;
+  /** Há uma execução do agente no projeto: as caixas não se movem. */
+  agentActive: boolean;
 }
 
 export type DiagramFormat = 'svg' | 'png' | 'pdf';
@@ -248,6 +256,8 @@ export interface ArtifactsApi {
   exportPdf(projectId: string, stage: StageId, path: string): Promise<string | null>;
   /** O diagrama, as decisões, a constituição e o que a checagem acha deles. */
   architecture(projectId: string): Promise<ArchitectureView>;
+  /** Grava `diagrama/posicoes.json`; com `commit`, num commit só dele. Recusa com o agente trabalhando. */
+  saveDiagramPositions(projectId: string, positions: DiagramPositions, commit: boolean): Promise<void>;
   /** Grava `projeto/constituicao.md`, com um commit, e devolve as regras numeradas. */
   saveConstitution(projectId: string, rules: ConstitutionRule[]): Promise<ConstitutionRule[]>;
   /**

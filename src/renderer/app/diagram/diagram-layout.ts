@@ -30,6 +30,8 @@ export interface PlacedEdge {
   group: string | null;
 }
 export interface DiagramLayout {
+  /** Para que lado este desenho corre: as posições guardadas valem por direção. */
+  direction: Diagram['direction'];
   width: number;
   height: number;
   groups: PlacedGroup[];
@@ -47,10 +49,10 @@ export const TILE_X = 9;
 export const NODE_TEXT_X = 45;
 export const LABEL_LINE = 15;
 export const GROUP_HEADER = 34;
-const MARGIN = 16;
+export const MARGIN = 16;
 /** Largura média de uma letra na Inter, com folga para maiúsculas: ui 13px e caption 12px. */
 const NODE_CHAR = 7.4;
-const LABEL_CHAR = 6.2;
+export const LABEL_CHAR = 6.2;
 
 const OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
@@ -188,6 +190,7 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
   const groupOf = new Map(diagram.nodes.map((n) => [n.id, n.group]));
   const edges = new Map((done.edges ?? []).map((e) => [e.id, e]));
   return {
+    direction: diagram.direction,
     width: Math.ceil(done.width ?? 0),
     height: Math.ceil(done.height ?? 0),
     groups: diagram.groups.map((g) => ({ ...boxes.get(g.id)!, id: g.id, label: g.label })),
@@ -221,7 +224,7 @@ export function wrap(text: string, max: number): string[] {
 }
 
 /** Linhas retas com os cantos arredondados em até 6px. */
-function roundedPath(points: { x: number; y: number }[]): string {
+export function roundedPath(points: { x: number; y: number }[]): string {
   const [first, ...rest] = points;
   if (!first) return '';
   let d = `M${first.x} ${first.y}`;
@@ -245,7 +248,7 @@ function roundedPath(points: { x: number; y: number }[]): string {
   return d;
 }
 
-function arrowHead(points: { x: number; y: number }[]): string {
+export function arrowHead(points: { x: number; y: number }[]): string {
   const tip = points.at(-1);
   const before = points.at(-2);
   if (!tip || !before) return '';
@@ -274,7 +277,7 @@ export function findOverlaps(layout: DiagramLayout): string[] {
   return out;
 }
 
-function overlap(a: Box, b: Box): boolean {
+export function overlap(a: Box, b: Box): boolean {
   const slack = 0.5;
   return (
     a.x + a.width > b.x + slack && b.x + b.width > a.x + slack && a.y + a.height > b.y + slack && b.y + b.height > a.y + slack

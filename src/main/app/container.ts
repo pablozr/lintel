@@ -161,6 +161,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     zip,
     commits: new GitArtifactCommits(),
     issues: options.issues ?? new GhIssues(),
+    agentActive: (projectId) => projects.agentActive(projectId),
     clock: { now: () => new Date().toISOString() },
   };
   const workflow: WorkflowDeps = {

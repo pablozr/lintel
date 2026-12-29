@@ -2,19 +2,24 @@ import type { ArchitectureView } from '../../../../shared/contracts';
 import { parseDiagram } from '../../../../shared/diagram';
 import { ARCHITECTURE_FILES, checkArchitecture, readArchitecture, requirementTexts } from '../domain/architecture';
 import { CONSTITUTION_FILE, readConstitution } from '../domain/constitution';
+import { POSITIONS_FILE, readPositions } from '../domain/positions';
 import { readRequirements, REQUIREMENTS_FILES } from '../domain/requirements';
 import type { ArtifactsDeps } from '../ports';
 
 /** Lê a arquitetura do projeto e confere tudo. Sem nenhum arquivo ainda, não há problema a apontar. */
 export async function loadArchitecture(deps: Pick<ArtifactsDeps, 'files'>, dir: string): Promise<ArchitectureView> {
-  const [mmd, yaml, document, requisitos, constituicao] = await Promise.all(
-    [ARCHITECTURE_FILES.diagram, ARCHITECTURE_FILES.decisions, ARCHITECTURE_FILES.document, REQUIREMENTS_FILES.source, CONSTITUTION_FILE].map(
+  const [mmd, yaml, document, requisitos, constituicao, posicoes] = await Promise.all(
+    [ARCHITECTURE_FILES.diagram, ARCHITECTURE_FILES.decisions, ARCHITECTURE_FILES.document, REQUIREMENTS_FILES.source, CONSTITUTION_FILE, POSITIONS_FILE].map(
       (path) => deps.files.read(dir, path),
     ),
   );
   const requirements = requisitos == null ? null : readRequirements(requisitos).requirements;
   const constitution = readConstitution(constituicao ?? null);
+  const { positions, problem } = readPositions(posicoes ?? null);
   const view: ArchitectureView = {
+    positions,
+    positionsProblem: problem,
+    agentActive: false,
     diagram: null,
     architecture: null,
     constitution,

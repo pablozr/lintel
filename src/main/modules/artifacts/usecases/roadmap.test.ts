@@ -86,6 +86,7 @@ function project(files: Record<string, string>) {
     zip: (entries) => (zipped.push(...entries), new Uint8Array([1])),
     commits: { commit: async () => undefined, read: async () => null },
     issues: {} as ArtifactsDeps['issues'],
+    agentActive: () => false,
     clock: { now: () => '2026-12-22T10:00:00' },
   };
   return { disk, deps, zipped };

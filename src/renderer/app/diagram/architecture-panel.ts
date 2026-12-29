@@ -1,11 +1,15 @@
-import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { ArchitectureView, DiagramFormat } from '../../../shared/contracts';
+import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { ConstitutionEditor } from './constitution-editor';
 import { exportData } from './diagram-export';
 import { DiagramView } from './diagram-view';
+import { PositionSaver } from './position-saver';
+
+const BUSY = 'O agente está trabalhando neste projeto. Espere ele terminar para mover as caixas.';
 
 const FORMATS: { id: DiagramFormat; label: string }[] = [
   { id: 'png', label: 'PNG' },
@@ -34,8 +38,15 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
       }
       @if (v.diagram; as diagram) {
         <section>
-          <app-diagram-view [diagram]="diagram" [(selected)]="selected">
-            <span class="caption dica">{{ node() ? '' : 'Clique num nó para ver as decisões dele.' }}</span>
+          <app-diagram-view
+            [diagram]="diagram"
+            [(selected)]="selected"
+            [positions]="positions()"
+            [movable]="true"
+            [blocked]="v.positionsProblem ?? (v.agentActive ? busyReason : '')"
+            (moved)="move($event)"
+          >
+            <span class="caption dica">{{ node() ? '' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
             <span class="caption">
               @if (exported(); as file) {
                 <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
@@ -129,7 +140,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
       font-weight: 400;
     }
     app-diagram-view .dica {
-      flex: 1;
+      flex: 1 1 100%;
     }
     header {
       display: flex;
@@ -245,6 +256,7 @@ export class ArchitecturePanel {
   private readonly ws = inject(Workspace);
   protected readonly icons = icons;
   protected readonly formats = FORMATS;
+  protected readonly busyReason = BUSY;
 
   readonly projectId = input.required<string>();
   /** Muda quando os arquivos da etapa podem ter mudado. */
@@ -257,6 +269,9 @@ export class ArchitecturePanel {
   protected readonly busy = signal(false);
   protected readonly exported = signal('');
   private readonly drawing = viewChild(DiagramView);
+  protected readonly positions = signal<DiagramPositions>(noPositions());
+  private moves = 0;
+  private readonly saver = new PositionSaver((projectId, positions, commit) => this.save(projectId, positions, commit));
 
   protected readonly node = computed(() => this.view()?.diagram?.nodes.find((n) => n.id === this.selected()) ?? null);
   protected readonly component = computed(() => this.view()?.architecture?.components.find((c) => c.node === this.node()?.id) ?? null);
@@ -273,6 +288,8 @@ export class ArchitecturePanel {
     effect(() => {
       this.projectId();
       untracked(() => {
+        void this.saver.leave();
+        this.positions.set(noPositions());
         this.view.set(null);
         this.selected.set(null);
         this.exported.set('');
@@ -283,14 +300,40 @@ export class ArchitecturePanel {
       this.revision();
       untracked(() => this.load());
     });
+    // Enquanto o agente trabalha, o diagrama não se mexe.
+    const stop = this.api.workflow.onEvent((e) => {
+      if (e.event.type === 'estado' && e.projectId === this.projectId()) this.load();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      stop();
+      void this.saver.leave();
+    });
   }
 
   protected load(): void {
     const id = this.projectId();
     void this.ws.run(async () => {
+      // Ler antes de a última posição ser gravada traria a caixa de volta.
+      await this.saver.write();
+      const moves = this.moves;
       const view = await this.api.artifacts.architecture(id);
-      if (id === this.projectId()) this.view.set(view);
+      if (id !== this.projectId()) return;
+      // O mesmo diagrama continua o mesmo objeto: não desenha de novo nem recolhe os grupos.
+      const shown = this.view()?.diagram;
+      if (shown && JSON.stringify(shown) === JSON.stringify(view.diagram)) view.diagram = shown;
+      this.view.set(view);
+      if (moves === this.moves) this.positions.set(view.positions);
     });
+  }
+
+  protected move(positions: DiagramPositions): void {
+    this.moves++;
+    this.positions.set(positions);
+    this.saver.move(this.projectId(), positions);
+  }
+
+  private async save(projectId: string, positions: DiagramPositions, commit: boolean): Promise<void> {
+    await this.ws.run(() => this.api.artifacts.saveDiagramPositions(projectId, positions, commit));
   }
 
   protected textOf(id: string): string {

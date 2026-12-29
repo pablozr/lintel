@@ -7,6 +7,7 @@
 // `npm run smoke -- tour` passa pelas telas; com LINTEL_SMOKE_SCREENSHOT=<pasta>, captura cada uma.
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
+// `npm run smoke -- diagrama` arrasta caixas com o mouse, reabre, troca o .mmd e volta ao automático.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
 // `npm run smoke -- prazo` escolhe o prazo do áudio, apaga o vencido pela tela e abre a transcrição que ficou.

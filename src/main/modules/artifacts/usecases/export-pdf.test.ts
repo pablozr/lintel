@@ -33,6 +33,7 @@ function deps(chosen: string | null) {
     zip: () => new Uint8Array(),
     commits: { commit: async () => undefined, read: async (_dir, hash, path) => hash === 'h2' && path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null },
     issues: {} as ArtifactsDeps['issues'],
+    agentActive: () => false,
     clock: { now: () => '2026-12-18T10:00:00' },
   };
   return { value, written, printed };

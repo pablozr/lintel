@@ -1,0 +1,117 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { parseDiagram } from '../../../shared/diagram';
+import { findOverlaps, layoutDiagram, type DiagramLayout } from './diagram-layout';
+import { applyPositions, isDrag, moveNode, nudgeNode } from './diagram-positions';
+
+const MMD = `flowchart LR
+  loja["Loja virtual"]:::client
+  subgraph nuvem["Servidor da empresa"]
+    api["API de pedidos"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  correio["Serviço de e-mail"]:::external
+  loja -->|"cria pedidos"| api
+  api -->|"lê e grava"| banco
+  api -->|"envia"| correio
+`;
+
+const layout = (source: string) => layoutDiagram(parseDiagram(source).diagram);
+const node = (l: DiagramLayout, id: string) => l.nodes.find((n) => n.node.id === id)!;
+const edge = (l: DiagramLayout, from: string, to: string) => l.edges.find((e) => e.from === from && e.to === to)!;
+const inside = (a: DiagramLayout['nodes'][number], g: DiagramLayout['groups'][number]) =>
+  a.x >= g.x && a.y >= g.y && a.x + a.width <= g.x + g.width && a.y + a.height <= g.y + g.height;
+
+describe('posições por cima do layout', () => {
+  let base: DiagramLayout;
+  beforeAll(async () => (base = await layout(MMD)));
+
+  it('sem posições, é o mesmo desenho; ids que sumiram não contam', () => {
+    expect(applyPositions(base, {}).layout).toBe(base);
+    expect(applyPositions(base, { sumiu: { x: 1, y: 1 } }).layout).toBe(base);
+  });
+
+  it('move a caixa, refaz só as setas dela e não mexe nas outras', () => {
+    const { x, y } = node(base, 'loja');
+    const { layout: moved, shift } = applyPositions(base, { loja: { x, y: y + 200 } });
+    expect(shift).toEqual({ x: 0, y: 0 });
+    expect(node(moved, 'loja').y).toBe(y + 200);
+    expect(edge(moved, 'api', 'banco')).toBe(edge(base, 'api', 'banco'));
+    const arrow = edge(moved, 'loja', 'api');
+    expect(arrow.path).not.toBe(edge(base, 'loja', 'api').path);
+    expect(arrow.arrow).toMatch(/^M.+Z$/);
+    expect(moved.height).toBeGreaterThanOrEqual(y + 200 + node(moved, 'loja').height);
+    expect(arrow.label.lines).toEqual(['cria pedidos']);
+    expect(findOverlaps(moved)).toEqual([]);
+  });
+
+  it('o grupo cresce para conter o nó que andou dentro dele', () => {
+    const { x, y } = node(base, 'banco');
+    const { layout: moved } = applyPositions(base, { banco: { x: x + 40, y: y + 150 } });
+    const group = moved.groups[0]!;
+    expect(inside(node(moved, 'banco'), group)).toBe(true);
+    expect(inside(node(moved, 'api'), group)).toBe(true);
+    expect(findOverlaps(moved)).toEqual([]);
+  });
+
+  it('nada fica em coordenada negativa: o desenho inteiro desliza', () => {
+    const { layout: moved, shift } = applyPositions(base, { loja: { x: -300, y: -100 } });
+    expect(shift.x).toBeGreaterThan(0);
+    expect(node(moved, 'loja').x).toBe(shift.x - 300);
+    for (const box of [...moved.nodes, ...moved.groups, ...moved.edges.map((e) => e.label)]) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+    }
+    expect(node(moved, 'api').x).toBe(node(base, 'api').x + shift.x);
+  });
+
+  it('uma caixa nova onde outra foi posta se afasta; a da pessoa fica', async () => {
+    const pinned = { loja: { x: node(base, 'loja').x, y: node(base, 'loja').y + 160 } };
+    const next = await layout(`${MMD}  erp["ERP da matriz"]:::external\n  api --> erp\n`);
+    // A caixa nova nasce exatamente embaixo da que a pessoa colocou.
+    const erp = node(next, 'erp');
+    const under = { erp: undefined, loja: { x: erp.x, y: erp.y } };
+    for (const positions of [pinned, { loja: under.loja }]) {
+      const { layout: moved, shift, ignored } = applyPositions(next, positions);
+      expect(ignored).toEqual([]);
+      expect(node(moved, 'loja').x - shift.x).toBe(positions.loja.x);
+      expect(node(moved, 'loja').y - shift.y).toBe(positions.loja.y);
+      expect(findOverlaps(moved).filter((o) => !o.startsWith('rótulo'))).toEqual([]);
+    }
+  });
+
+  it('posição que conflita com outra guardada é ignorada ao desenhar', () => {
+    const at = { x: 500, y: 500 };
+    const { ignored, layout: moved } = applyPositions(base, { loja: at, correio: at });
+    expect(ignored).toHaveLength(1);
+    expect(findOverlaps(moved).filter((o) => !o.startsWith('rótulo'))).toEqual([]);
+  });
+
+  it('soltar em cima de outra caixa ou dentro de um grupo alheio é recusado', () => {
+    expect(moveNode(base, {}, 'loja', node(base, 'correio'))).toBeNull();
+    const group = base.groups[0]!;
+    expect(moveNode(base, {}, 'loja', { x: group.x + 2, y: group.y + 2 })).toBeNull();
+    const at = { x: node(base, 'loja').x, y: node(base, 'loja').y + 200 };
+    expect(moveNode(base, {}, 'loja', at)).toEqual({ loja: { x: Math.round(at.x), y: Math.round(at.y) } });
+  });
+
+  it('o que a tela mostra depois de um deslize volta para as mesmas coordenadas guardadas', () => {
+    const first = moveNode(base, {}, 'loja', { x: -200, y: node(base, 'loja').y })!;
+    const { layout: moved } = applyPositions(base, first);
+    const again = moveNode(base, first, 'loja', node(moved, 'loja'))!;
+    expect(again).toEqual(first);
+  });
+
+  it('pelo teclado, anda um passo e pula a caixa que está no caminho', () => {
+    const down = nudgeNode(base, {}, 'loja', { x: 0, y: 1 })!;
+    expect(down['loja']!.y).toBe(Math.round(node(base, 'loja').y + 16));
+    const { width } = node(base, 'loja');
+    const neighbour = { loja: { x: 0, y: 500 }, correio: { x: width + 16, y: 500 } };
+    const jumped = nudgeNode(base, neighbour, 'loja', { x: 1, y: 0 })!;
+    expect(jumped['loja']!.x).toBeGreaterThan(neighbour.correio.x + node(base, 'correio').width);
+  });
+
+  it('clique não é arraste', () => {
+    expect(isDrag(2, 2)).toBe(false);
+    expect(isDrag(6, 0)).toBe(true);
+  });
+});

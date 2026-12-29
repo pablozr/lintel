@@ -272,6 +272,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** arrastar caixas e guardar a posição.
 - **Pronto quando:** a posição sobrevive a uma nova versão do arquiteto, para as caixas que continuam existindo, e o `.mmd` segue válido no GitHub.
 - **Toca:** ADR-0012: a posição precisa morar fora do Mermaid.
+- **Pronto em 2026-12-29** ([ADR-0042](../adr/0042-posicao-das-caixas-fora-do-diagrama.md)): arrastar (ou Alt+setas) move a caixa, e a posição fica em `diagrama/posicoes.json`. Evidência: `npm run smoke -- diagrama` arrasta com eventos de mouse, recarrega o app, troca o `.mmd` por um com uma caixa a mais e uma a menos e confere que a caixa movida continua no lugar; um teste com git de verdade confere que mover não cria versão nem mexe na aprovação da Arquitetura e que o `.mmd` fica byte a byte igual. Não medido: a abertura do `.mmd` no GitHub (o arquivo não muda), projetos com dezenas de caixas movidas, tela sensível ao toque e leitor de tela de verdade.
 
 ### Diagramas de sequência e de dados
 

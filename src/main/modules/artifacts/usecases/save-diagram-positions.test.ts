@@ -1,0 +1,86 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { stagePaths } from '../../../../shared/stage-paths';
+import { GitRepo } from '../../../platform/git';
+import { FsArtifactFiles } from '../adapters/fs-artifact-files';
+import { GitArtifactCommits } from '../adapters/git-artifact-commits';
+import { POSITIONS_FILE, readPositions } from '../domain/positions';
+import { loadArchitecture } from './load-architecture';
+import { saveDiagramPositions } from './save-diagram-positions';
+
+const MMD = 'flowchart LR\n  a["A"]:::service\n  b["B"]:::db\n  a --> b\n';
+const moved = { LR: { a: { x: 40, y: 80 } }, TB: {} };
+
+describe('saveDiagramPositions com git de verdade', () => {
+  let dir: string;
+  let git: GitRepo;
+  let active = false;
+  const files = new FsArtifactFiles();
+  const deps = {
+    files,
+    commits: new GitArtifactCommits(),
+    stages: { stage: async () => ({ dir, projectName: 'P', versions: [] }) },
+    agentActive: () => active,
+  };
+
+  beforeEach(async () => {
+    active = false;
+    dir = await mkdtemp(join(tmpdir(), 'lintel-posicoes-'));
+    git = new GitRepo(dir);
+    await git.init();
+    await mkdir(join(dir, 'arquitetura'));
+    await writeFile(join(dir, 'arquitetura', 'diagrama.mmd'), MMD);
+    await git.commitAll('arquitetura: exemplo');
+    await git.tag('arquitetura-aprovado-v1', 'Revisora');
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  it('mover não muda versão nem aprovação da Arquitetura, e o .mmd fica igual', async () => {
+    const paths = stagePaths('arquitetura');
+    const versions = await git.log(...paths);
+    const approved = await git.lastCommit(...paths);
+
+    await saveDiagramPositions(deps, 'p', moved, false);
+    expect(await git.hasChanges(paths)).toBe(false);
+    expect((await git.log()).length).toBe(1);
+
+    await saveDiagramPositions(deps, 'p', moved, true);
+    expect((await git.log()).length).toBe(2);
+    expect(await git.log(...paths)).toEqual(versions);
+    expect(await git.lastCommit(...paths)).toBe(approved);
+    expect(await git.commitsSince(approved!, paths)).toBe(0);
+    expect(await readFile(join(dir, 'arquitetura', 'diagrama.mmd'), 'utf8')).toBe(MMD);
+    expect((await loadArchitecture({ files }, dir)).positions).toEqual(moved);
+
+    // Sair de novo sem mexer não cria commit.
+    await saveDiagramPositions(deps, 'p', moved, true);
+    expect((await git.log()).length).toBe(2);
+  });
+
+  it('com o agente trabalhando, não grava nem faz commit', async () => {
+    active = true;
+    await expect(saveDiagramPositions(deps, 'p', moved, false)).rejects.toThrow('agente');
+    expect(await files.read(dir, POSITIONS_FILE)).toBeNull();
+  });
+
+  it('arquivo estragado vira aviso, desenho automático e não é sobrescrito', async () => {
+    await files.write(dir, POSITIONS_FILE, '{ "versao": 1, "LR":');
+    const view = await loadArchitecture({ files }, dir);
+    expect(view.positions).toEqual({ LR: {}, TB: {} });
+    expect(view.positionsProblem).toContain(POSITIONS_FILE);
+    await expect(saveDiagramPositions(deps, 'p', moved, true)).rejects.toThrow(POSITIONS_FILE);
+    expect(await files.read(dir, POSITIONS_FILE)).toBe('{ "versao": 1, "LR":');
+  });
+
+  it('recusa números fora do limite, campos a mais e versão desconhecida', () => {
+    for (const source of [
+      '{"versao":1,"LR":{"a":{"x":1e9,"y":0}},"TB":{}}',
+      '{"versao":1,"LR":{"a":{"x":1,"y":0,"z":1}},"TB":{}}',
+      '{"versao":2,"LR":{},"TB":{}}',
+    ])
+      expect(readPositions(source).problem).not.toBeNull();
+    expect(readPositions(null)).toEqual({ positions: { LR: {}, TB: {} }, problem: null });
+  });
+});
