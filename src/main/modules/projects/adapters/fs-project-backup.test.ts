@@ -185,7 +185,8 @@ describe('cópia e restauração', () => {
     mkdirSync(from);
     for (let i = 0; i < 40; i++) writeFileSync(join(from, `a${String(i).padStart(2, '0')}.bin`), Buffer.alloc(500_000, i));
     const copying = here.backup.copyTree(from, join(disk, 'copia'));
-    await vi.waitFor(() => expect(existsSync(join(disk, 'copia', 'a00.bin'))).toBe(true), { timeout: 15_000, interval: 1 });
+    // Um arquivo por vez: com o a02 aberto, o a00 e o a01 já foram copiados inteiros.
+    await vi.waitFor(() => expect(existsSync(join(disk, 'copia', 'a02.bin'))).toBe(true), { timeout: 15_000, interval: 1 });
     writeFileSync(join(from, 'a00.bin'), 'novo conteúdo');
     rmSync(join(from, 'a01.bin'));
     writeFileSync(join(from, 'b.bin'), 'entrou depois');
