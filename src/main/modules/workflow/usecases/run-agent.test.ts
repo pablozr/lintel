@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,10 +75,10 @@ beforeEach(async () => {
   };
 });
 
-afterEach(() => {
+afterEach(async () => {
   db.close();
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  rmSync(`${dir}-ocultos`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await rm(`${dir}-ocultos`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 function context(checkpoint: RunCheckpoint | null = null, controller = new AbortController()) {

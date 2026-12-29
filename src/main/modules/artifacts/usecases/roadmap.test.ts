@@ -269,6 +269,6 @@ it('o zip abre num leitor de verdade, com acento no conteúdo e no nome', () => 
     expect(readFileSync(join(dir, 'vazio.md'), 'utf8')).toBe('');
     expect(readFileSync(join(dir, 'adr', 'decisão.md'), 'utf8')).toBe(text);
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    rmSync(dir, { recursive: true, force: true });
   }
 });

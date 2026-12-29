@@ -112,7 +112,7 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const start = (mode: 'online' | 'presencial' = 'online', headphones = true) =>
   startRecording(deps, { projectId: 'p', mode, headphones, micLabel: 'Microfone USB' });

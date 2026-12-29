@@ -6,7 +6,7 @@ import { openDatabase } from './database';
 import { migrations } from './migrations';
 
 const dirs: string[] = [];
-afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })));
+afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 describe('openDatabase', () => {
   it('aplica as migrations uma vez só e guarda a versão no arquivo', () => {

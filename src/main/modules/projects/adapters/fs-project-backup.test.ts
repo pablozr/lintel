@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
@@ -17,6 +18,9 @@ import { FsProjectBackup } from './fs-project-backup';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
 
+// Cada teste abre muitos processos; com a máquina ocupada, os 20 s do padrão já não bastaram.
+vi.setConfig({ testTimeout: 60_000 });
+
 let base: string;
 let disk: string;
 let here: ProjectsDeps;
@@ -29,9 +33,9 @@ beforeEach(() => {
   databases = [];
   here = machine('maquina-a');
 });
-afterEach(() => {
+afterEach(async () => {
   for (const db of databases) db.close();
-  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 /** Um computador: índice vazio e pasta-raiz própria. */
@@ -84,7 +88,7 @@ describe('cópia e restauração', () => {
     expect(copy.files).toBe(Object.values(original).filter((h) => h !== 'pasta').length);
     expect(hashes(join(copy.dir, BACKUP_CONTENT))).toEqual(original);
 
-    rmSync(project.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await rm(project.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     const there = machine('maquina-b');
     // O que veio da cópia, no momento de registrar o projeto.
     let arrived: Record<string, string> = {};

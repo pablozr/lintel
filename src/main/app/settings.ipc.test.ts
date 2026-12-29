@@ -8,7 +8,7 @@ import { SettingsFile } from '../platform/settings';
 import { registerSettingsIpc } from './settings.ipc';
 
 const dir = mkdtempSync(join(tmpdir(), 'lintel-settings-ipc-'));
-afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 afterEach(() => rmSync(join(dir, 'settings.json'), { force: true }));
 
 function setup() {

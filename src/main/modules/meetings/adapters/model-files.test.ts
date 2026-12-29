@@ -17,7 +17,7 @@ let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-modelos-'))));
 afterEach(() => {
   vi.unstubAllGlobals();
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  rmSync(dir, { recursive: true, force: true });
 });
 
 it('dois pedidos do mesmo modelo ao mesmo tempo baixam uma vez só', async () => {

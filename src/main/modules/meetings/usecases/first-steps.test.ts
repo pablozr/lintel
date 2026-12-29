@@ -31,7 +31,7 @@ beforeEach(() => {
     modelDownload: { current: null },
   } as unknown as MeetingsDeps;
 });
-afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('modelos de voz', () => {
   it('baixa os da passada final e os do ao vivo, um download por vez', async () => {

@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
@@ -32,9 +33,9 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-store-'));
   db = openDatabase(':memory:');
 });
-afterEach(() => {
+afterEach(async () => {
   db.close();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 it('detecta os mesmos documentos do painel, inclusive em extras e no limite de tamanho', async () => {

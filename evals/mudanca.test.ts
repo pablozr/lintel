@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -39,7 +40,7 @@ beforeEach(() => {
   const segmentos = [{ inicioMs: 5000, fimMs: 9000, falante: 'sistema:0', trilha: 'sistema', texto: 'Fala.', palavras: [] }];
   writeFileSync(join(dir, 'dataset', 'um', 'transcricao-ref.json'), JSON.stringify({ versao: 2, modelo: 'ref', falantes: { 'sistema:0': 'Ana' }, segmentos }));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 async function run(content: string) {
   const fake = (id: 'claude' | 'codex' | 'opencode') => new FakeAgent(id, () => [{ type: 'escrever', path: 'requisitos/requisitos.yaml', content }, { type: 'fim' }]);
