@@ -107,6 +107,20 @@ describe('importar transcrição', () => {
     await expect(importTranscript(deps, 'p', START.toISOString())).resolves.toMatchObject({ meetings: [{}], warning: null });
   });
 
+  it('não cria a reunião quando o banco de vozes falha, e tentar de novo não duplica', async () => {
+    const saveClusters = deps.voices.saveClusters.bind(deps.voices);
+    deps.voices.saveClusters = () => {
+      throw new Error('database is locked');
+    };
+    await chooseTranscript(deps, 'p');
+    await expect(importTranscript(deps, 'p', START.toISOString())).rejects.toThrow('database is locked');
+    expect(await files.folders(join(root, 'reunioes'))).toEqual([]);
+
+    deps.voices.saveClusters = saveClusters;
+    const { meetings } = await importTranscript(deps, 'p', START.toISOString());
+    expect(meetings).toHaveLength(1);
+  });
+
   it('avisa que a reunião já entrou quando só o commit falha', async () => {
     deps.git.commit = () => Promise.reject(new Error('index.lock'));
     await chooseTranscript(deps, 'p');

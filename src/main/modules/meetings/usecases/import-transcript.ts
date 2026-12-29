@@ -34,6 +34,8 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
   try {
     await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
     await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(id, transcript));
+    // Vozes com este id são de uma gravação que existiu antes na pasta, não de quem fala aqui.
+    deps.voices.saveClusters(meetingKey(projectDir, id), []);
     // A ficha por último: sem ela a pasta não aparece como reunião, nem se o app fechar no meio.
     await deps.files.writeMeta(dir, meta);
   } catch (error) {
@@ -41,8 +43,6 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
     deps.pendingImports.set(projectId, transcript);
     throw error;
   }
-  // Vozes com este id são de uma gravação que existiu antes na pasta, não de quem fala aqui.
-  deps.voices.saveClusters(meetingKey(projectDir, id), []);
   let warning: string | null = null;
   try {
     await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${id}`], commitMessage.importTranscript(id));
