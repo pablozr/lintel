@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, sep } from 'node:path';
@@ -155,6 +155,30 @@ describe('abrir uma pasta clonada', { timeout: 90_000 }, () => {
     b.roots.remember(base);
     await rebuildIndex(b);
     expect(b.index.list().map((p) => p.dir)).not.toContain(dir);
+  });
+
+  it('abre o clone raso depois do comando que o aviso manda rodar', async () => {
+    const { project, remote } = await projectOnA();
+    git(project.dir, 'push', '-q', '--follow-tags', 'origin', 'main');
+    const dir = clone(remote, 'clone', '--depth', '1');
+    git(dir, 'fetch', '-q', '--unshallow', '--tags');
+
+    expect(statuses(await createProject(machine('b'), { dir })).slice(1, 3)).toEqual(['aprovada', 'aprovada']);
+  });
+
+  it('um repositório corrompido não tira os outros projetos da reconstrução', async () => {
+    const { project, remote } = await projectOnA();
+    git(project.dir, 'push', '-q', '--follow-tags', 'origin', 'main');
+    const root = join(base, 'raiz');
+    mkdirSync(root);
+    rmSync(join(clone(remote, join('raiz', 'a-corrompido')), '.git', 'HEAD'));
+    const good = clone(remote, join('raiz', 'b-bom'));
+    const b = machine('b');
+    b.roots.remember(root);
+
+    await rebuildIndex(b);
+
+    expect(b.index.list().map((p) => p.dir)).toEqual([good]);
   });
 
   it('não troca em silêncio a pasta de um projeto que ainda existe aqui', async () => {
