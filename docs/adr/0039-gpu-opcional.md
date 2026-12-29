@@ -1,6 +1,6 @@
 # 0039. Placa de vídeo opcional na passada final
 
-Estado: proposta
+Estado: aceita
 Data: 2026-12-27
 
 ## Contexto

@@ -8,8 +8,8 @@ Os links de cada item são a base dele; os demais achados estão em [mercado.md]
 
 ### Entra
 
-- [x] Passada final na placa de vídeo pelo DirectML, opcional e com volta para a CPU ([proposta 0039](../adr/0039-gpu-opcional.md), [medições](../../evals/10wh/README.md)).
-- [ ] Aceitar ou recusar a ADR-0039. Até lá, a 0026 e a 0027 continuam em vigor e a opção fica desligada.
+- [x] Passada final na placa de vídeo pelo DirectML, opcional e com volta para a CPU ([ADR-0039](../adr/0039-gpu-opcional.md), [medições](../../evals/10wh/README.md)).
+- [x] Aceitar ou recusar a ADR-0039: aceita em 2026-12-29. A opção continua desligada até a pessoa clicar.
 
 ## Revisão de integridade e confiabilidade de 26 de dezembro de 2026
 
