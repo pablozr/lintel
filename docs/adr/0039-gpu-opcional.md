@@ -20,6 +20,8 @@ Uma opção, **desligada até a pessoa aceitar**, põe na placa de vídeo o enco
 - **Cada motor roda no seu `utilityProcess`.** O processo principal nunca carrega o `onnxruntime-node`.
 - **O encoder é dividido em duas metades**, geradas na máquina do usuário a partir do modelo baixado, para abrir e trabalhar em paralelo.
 - **Ao abrir, a placa prova que acerta.** O app compara a saída dela com uma referência da CPU e mede a velocidade. Um driver com defeito não dá erro: devolve números errados, e o texto sairia inventado.
+- **Os números saem em algarismos.** O modelo afinado escreve "dois mil e vinte e cinco"; o app grava "2025". Até dez, e quando a leitura é ambígua, fica como foi dito. A regra (`meetings/domain/spoken-numbers.ts`) só vale para a placa: o modelo da CPU já escreve algarismos.
+- **Um grupo de vozes com mais de uma pessoa é partido** antes de montar os turnos. O limiar frouxo da 0028 pode juntar quatro pessoas num grupo só, e a segunda passada da [0029](0029-segunda-passada-da-diarizacao.md) não desfaz isso. O app reagrupa cada grupo pela semelhança média (0,55) e separa quem tem 15 s de fala ou mais. As regras da 0028 e da 0029 continuam iguais.
 - **Qualquer falha volta para a CPU** e a placa fica de fora até o app reabrir: download, memória, queda, travamento, resultado errado ou lentidão. Um cancelamento não é falha.
 - **Com vocabulário no projeto, a fala é transcrita na CPU**, porque a busca da [0035](0035-vocabulario-do-projeto.md) só existe lá. Com redução de ruído, os falantes também ficam na CPU.
 
@@ -35,7 +37,9 @@ Uma opção, **desligada até a pessoa aceitar**, põe na placa de vídeo o enco
 ## Consequências
 
 - O instalador cresce com os binários do ONNX Runtime para Windows x64.
-- O modelo afinado escreve números por extenso com mais frequência ("mil e novecentos").
+- A regra dos números pode errar numa lista dita sem pausa ou num número que a pessoa queria por extenso.
+- A separação de vozes juntadas só existe na placa. Na CPU quem agrupa é o sherpa-onnx, e a mesma reunião ainda pode sair com pessoas a menos.
+- Partir grupos também pode criar um falante a mais: aconteceu em 3 das 16 reuniões do AMI.
 - Se outro programa ocupar a placa, a passada fica mais lenta: de 4,5 s para até 23 s na reunião medida.
 - Se a placa falhar no meio de uma reunião, as janelas já prontas ficam com o modelo afinado e as seguintes com o original.
 - O DirectML usa a primeira placa do Windows. Em notebook com duas, pode ser a integrada: ela não passa no teste, e a oferta não aparece mesmo havendo uma placa boa.

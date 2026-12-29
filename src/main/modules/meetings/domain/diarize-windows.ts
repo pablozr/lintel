@@ -1,6 +1,6 @@
 // A diarização por janelas do pyannote, como o sherpa-onnx a implementa, sem os modelos: quem fala
 // em cada janela (segmentação) + a voz de cada um (embedding) → turnos do áudio inteiro. Os modelos
-// ficam no adapter; aqui é só conta, igual à do sherpa para a troca de motor não mudar o resultado.
+// ficam no adapter; aqui é só conta. Ela segue a do sherpa, menos em `splitMixedGroups`, que ele não tem.
 
 export const WINDOW_SAMPLES = 160_000;
 const SAMPLE_RATE = 16_000;
@@ -14,6 +14,14 @@ const CLASS_SPEAKERS: readonly (readonly number[])[] = [[], [0], [1], [2], [0, 1
 const MIN_ACTIVE_FRAMES = 10;
 /** Menos fala limpa que isto e a voz não funda um falante: só entra no mais parecido. */
 const MIN_CLUSTER_SAMPLES = 0.2 * WINDOW_SAMPLES;
+/**
+ * Dentro de um grupo, vozes com semelhança média abaixo disto são pessoas diferentes (ADR-0039). Nas
+ * reuniões de ajuste, de 0,52 a 0,57 deu o mesmo resultado; com 0,50 sobram pessoas juntas, e com 0,60
+ * uma pessoa vira duas.
+ */
+const SAME_VOICE_SIMILARITY = 0.55;
+/** Cada pessoa separada precisa desta fala, a mesma da segunda passada (ADR-0029): risada também soa como outra voz. */
+const MIN_SPLIT_S = 15;
 const MIN_TURN_S = 0.3;
 const MERGE_GAP_S = 0.5;
 
@@ -105,12 +113,22 @@ function unit(vector: ArrayLike<number>): Float64Array {
   return Float64Array.from(vector, (v) => v / norm);
 }
 
-/**
- * Agrupamento hierárquico de ligação completa (a distância entre dois grupos é a do par mais
- * distante), por cadeia de vizinhos: O(n²) no tempo e na memória. Devolve o grupo de cada vetor,
- * numerado pela ordem em que aparece.
- */
-export function completeLinkage(vectors: readonly Float64Array[], groups: number, threshold: number): number[] {
+/** Quanto o grupo recém-juntado dista de um terceiro, a partir da distância e do tamanho das duas metades. */
+type Linkage = (a: { distance: number; size: number }, b: { distance: number; size: number }) => number;
+
+/** A distância entre dois grupos é a do par mais distante. */
+const farthestPair: Linkage = (a, b) => Math.max(a.distance, b.distance);
+/** A distância entre dois grupos é a média de todos os pares. */
+const averagePair: Linkage = (a, b) => (a.distance * a.size + b.distance * b.size) / (a.size + b.size);
+
+interface Merge {
+  a: number;
+  b: number;
+  height: number;
+}
+
+/** Agrupamento hierárquico por cadeia de vizinhos: O(n²) no tempo e na memória. As junções saem da mais próxima à mais distante. */
+function mergeTree(vectors: readonly Float64Array[], linkage: Linkage): Merge[] {
   const n = vectors.length;
   const distance = new Float64Array(n * n);
   for (let i = 0; i < n; i++) {
@@ -120,8 +138,9 @@ export function completeLinkage(vectors: readonly Float64Array[], groups: number
       distance[j * n + i] = d;
     }
   }
+  const sizes = new Array<number>(n).fill(1);
   const alive = Array.from({ length: n }, (_, i) => i);
-  const merges: { a: number; b: number; height: number }[] = [];
+  const merges: Merge[] = [];
   const chain: number[] = [];
   while (alive.length > 1) {
     if (!chain.length) chain.push(alive[0]!);
@@ -144,14 +163,28 @@ export function completeLinkage(vectors: readonly Float64Array[], groups: number
     alive.splice(alive.indexOf(nearest), 1);
     for (const other of alive) {
       if (other === current) continue;
-      const farthest = Math.max(distance[current * n + other]!, distance[nearest * n + other]!);
-      distance[current * n + other] = farthest;
-      distance[other * n + current] = farthest;
+      const joined = linkage(
+        { distance: distance[current * n + other]!, size: sizes[current]! },
+        { distance: distance[nearest * n + other]!, size: sizes[nearest]! },
+      );
+      distance[current * n + other] = joined;
+      distance[other * n + current] = joined;
     }
+    sizes[current]! += sizes[nearest]!;
   }
-  merges.sort((x, y) => x.height - y.height);
-  const kept = groups > 0 ? merges.slice(0, Math.max(0, n - groups)) : merges.filter((m) => m.height < threshold);
-  return numberGroups(n, kept);
+  return merges.sort((x, y) => x.height - y.height);
+}
+
+/** O grupo de cada vetor, numerado pela ordem em que aparece. Com `groups` positivo, para nesse número de grupos. */
+export function completeLinkage(vectors: readonly Float64Array[], groups: number, threshold: number): number[] {
+  const merges = mergeTree(vectors, farthestPair);
+  const kept = groups > 0 ? merges.slice(0, Math.max(0, vectors.length - groups)) : merges.filter((m) => m.height < threshold);
+  return numberGroups(vectors.length, kept);
+}
+
+export function averageLinkage(vectors: readonly Float64Array[], threshold: number): number[] {
+  const merges = mergeTree(vectors, averagePair);
+  return numberGroups(vectors.length, merges.filter((m) => m.height < threshold));
 }
 
 function numberGroups(n: number, merges: readonly { a: number; b: number }[]): number[] {
@@ -169,24 +202,68 @@ function numberGroups(n: number, merges: readonly { a: number; b: number }[]): n
   });
 }
 
+interface VoiceVector {
+  unit: Float64Array;
+  /** Quanto essa voz fala sozinha na janela dela. */
+  spoken: number;
+}
+
+const isSolid = (voice: VoiceVector) => voice.spoken >= MIN_CLUSTER_SAMPLES;
+
+/** O grupo cuja voz média mais se parece com esta. */
+function nearestCenter(voice: VoiceVector, centers: readonly Float64Array[]): number {
+  const scores = centers.map((center) => dot(voice.unit, center));
+  return scores.indexOf(Math.max(...scores));
+}
+
+function centerOf(voices: readonly VoiceVector[]): Float64Array {
+  const sum = new Float64Array(voices[0]!.unit.length);
+  for (const { unit: vector } of voices) vector.forEach((value, i) => (sum[i]! += value));
+  return unit(sum);
+}
+
+/** As vozes de cada grupo, na ordem dos números dos grupos. */
+function membersOf(voices: readonly VoiceVector[], groups: readonly number[]): VoiceVector[][] {
+  const members: VoiceVector[][] = Array.from({ length: Math.max(...groups) + 1 }, () => []);
+  groups.forEach((group, i) => members[group]!.push(voices[i]!));
+  return members;
+}
+
 /** Junta as vozes locais em falantes. As de pouca fala limpa só entram no grupo mais parecido. */
-function groupVoices(voices: readonly LocalVoice[], embeddings: readonly ArrayLike<number>[], samples: number, clusters: Clusters): number[] {
-  const units = embeddings.map(unit);
-  const solid = voices.flatMap((voice, i) => (spokenSamples(voice.ranges, samples) >= MIN_CLUSTER_SAMPLES ? [i] : []));
+function groupVoices(voices: readonly VoiceVector[], clusters: Clusters): number[] {
+  const solid = voices.filter(isSolid);
   if (solid.length === voices.length || solid.length <= Math.max(2, clusters.count)) {
-    return completeLinkage(units, clusters.count, clusters.threshold);
+    return completeLinkage(voices.map((voice) => voice.unit), clusters.count, clusters.threshold);
   }
-  const solidGroups = completeLinkage(solid.map((i) => units[i]!), clusters.count, clusters.threshold);
-  const sums = Array.from({ length: Math.max(...solidGroups) + 1 }, () => new Float64Array(units[0]!.length));
-  solidGroups.forEach((group, i) => units[solid[i]!]!.forEach((v, k) => (sums[group]![k]! += v)));
-  const centers = sums.map(unit);
+  const solidGroups = completeLinkage(solid.map((voice) => voice.unit), clusters.count, clusters.threshold);
+  const centers = membersOf(solid, solidGroups).map(centerOf);
   const known = new Map(solid.map((voice, i) => [voice, solidGroups[i]!]));
-  return units.map((vector, i) => {
-    const group = known.get(i);
-    if (group !== undefined) return group;
-    const scores = centers.map((center) => dot(vector, center));
-    return scores.indexOf(Math.max(...scores));
+  return voices.map((voice) => known.get(voice) ?? nearestCenter(voice, centers));
+}
+
+/**
+ * Parte os grupos que juntaram pessoas diferentes. O limiar de `groupVoices` é frouxo de propósito, para
+ * uma pessoa não virar várias, e numa reunião longa ele pode pôr quatro pessoas num grupo só. A segunda
+ * passada (ADR-0029) não desfaz isso: ela parte em dois, e com quatro vozes as duas metades misturadas
+ * ainda se parecem. Aqui a semelhança média entre as janelas mostra cada voz.
+ */
+function splitMixedGroups(voices: readonly VoiceVector[], groups: readonly number[], hop: number): number[] {
+  // As janelas se sobrepõem: cada segundo de fala aparece em várias, e entra na soma uma vez por janela.
+  const minSpoken = MIN_SPLIT_S * SAMPLE_RATE * (WINDOW_SAMPLES / hop);
+  let nextGroup = Math.max(...groups) + 1;
+  const split = new Map<VoiceVector, number>();
+  membersOf(voices, groups).forEach((members, group) => {
+    const solid = members.filter(isSolid);
+    if (!solid.length) return;
+    const people = membersOf(solid, averageLinkage(solid.map((voice) => voice.unit), 1 - SAME_VOICE_SIMILARITY)).filter(
+      (person) => person.reduce((sum, voice) => sum + voice.spoken, 0) >= minSpoken,
+    );
+    if (people.length < 2) return;
+    const centers = people.map(centerOf);
+    const numbers = people.map((_, i) => (i === 0 ? group : nextGroup++));
+    for (const voice of members) split.set(voice, numbers[nearestCenter(voice, centers)]!);
   });
+  return voices.map((voice, i) => split.get(voice) ?? groups[i]!);
 }
 
 export interface Clusters {
@@ -209,7 +286,10 @@ export function assembleTurns(
   if (audio.samples <= WINDOW_SAMPLES) return singleWindowTurns(segmentation, audio.samples);
   const usable = voices.flatMap((voice, i) => (embeddings[i] ? [{ voice, embedding: embeddings[i] }] : []));
   if (!usable.length) return [];
-  const groups = groupVoices(usable.map((u) => u.voice), usable.map((u) => u.embedding), audio.samples, clusters);
+  const vectors = usable.map(({ voice, embedding }): VoiceVector => ({ unit: unit(embedding), spoken: spokenSamples(voice.ranges, audio.samples) }));
+  const found = groupVoices(vectors, clusters);
+  // Com o número de pessoas informado, nenhum grupo novo aparece.
+  const groups = clusters.count > 0 ? found : splitMixedGroups(vectors, found, audio.hop);
   const groupOf = new Map(usable.map(({ voice }, i) => [voice.window * LOCAL_SPEAKERS + voice.speaker, groups[i]!]));
   return turnsOf(voteFrames(segmentation, groupOf, Math.max(...groups) + 1, audio));
 }

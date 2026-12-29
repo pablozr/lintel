@@ -65,7 +65,7 @@ Fala humana, sem vocabulário e sem o detector de fala do app. Número por exten
 | MuPe, espontânea | 4.990 | 926 (18,55%) | 657 (13,16%) |
 | NURC, espontânea | 5.700 | 1.178 (20,68%) | 913 (16,03%) |
 
-Sem igualar os números, o TAGARELA perde na leitura: 607 erros contra 457. Ele escreve números por extenso com mais frequência, e quem lê a ata vê essa diferença.
+Sem igualar os números, o TAGARELA perdia na leitura: 607 erros contra 457, porque escreve números por extenso com mais frequência. O app agora os escreve em algarismos. Em outra contagem do FLEURS (8.453 palavras, algarismo e extenso contam como diferentes), a regra baixou os erros de 650 para 426. MuPe e NURC sobem nessa contagem (664 para 711 e 893 para 916) só porque a referência deles escreve tudo por extenso.
 
 - Não sabemos se MuPe e NURC participaram do treino do TAGARELA. Se participaram, o ganho está inflado.
 - Os autores informam que ele erra mais que o original no MLS (10,8% contra 6,4%).
@@ -89,11 +89,31 @@ Seis sistemas foram comparados e 28 palavras não apareceram em nenhum deles. Po
 
 Seis reuniões de comissão, de cerca de 16 minutos cada, com o áudio e as notas taquigráficas publicados pelo [Senado](https://www12.senado.leg.br/institucional/documentos/politica-de-uso-do-portal-do-senado-federal) (códigos 13325, 13455, 13639, 13817, 14018 e 14249). A cadeia completa do app, na placa:
 
-- 2.319 erros em 11.685 palavras (**19,85%**), depois de igualar formas orais ("pra" e "para"). Por reunião, de 13,4% a 24,8%.
-- Falante certo em 86,4% das palavras.
-- 86,3 s de processamento para as seis.
+| | Palavras erradas | Falante certo |
+|---|---:|---:|
+| Ajuste, antes | 19,85% (2.319 de 11.685) | 86,4% |
+| Ajuste, com algarismos e separação de vozes | 17,77% (2.077) | 96,7% |
+| **Prova, antes** | 18,63% (1.829 de 9.820) | 82,6% |
+| **Prova, com algarismos e separação de vozes** | **16,86%** (1.656) | **86,8%** |
 
-O número absoluto está inflado: a nota taquigráfica é um texto editado, sem hesitações e com a concordância corrigida. Ele serve para comparar versões da cadeia entre si. A CPU ainda não foi medida nesse conjunto. Outras seis reuniões ficam guardadas, sem uso, para a prova final de qualquer mudança que prometa menos erros.
+As palavras são comparadas depois de igualar formas orais ("pra" e "para"). A prova são outras seis reuniões (13427, 13529, 13695, 13887, 14113 e 14285), que ficaram fechadas até as duas mudanças estarem prontas e rodaram uma vez de cada jeito. O tempo não mudou: 68,0 s antes e 68,8 s depois.
+
+O número absoluto está inflado: a nota taquigráfica é um texto editado, sem hesitações e com a concordância corrigida. Ele serve para comparar versões da cadeia entre si. A CPU ainda não foi medida nesse conjunto. As reuniões da prova já foram usadas: a próxima mudança precisa de outras.
+
+### Pessoas juntadas num falante só
+
+Na reunião 13455, cinco pessoas viravam dois falantes. As vozes eram bem diferentes para o modelo (semelhança de até 0,60 entre pessoas e de 0,82 para cima na mesma pessoa); quem errava era o agrupamento. Erro de falante, com o limiar escolhido só nas duas primeiras linhas:
+
+| Conjunto | Antes | Depois |
+|---|---:|---:|
+| Senado, ajuste (6 reuniões), palavras com falante errado* | 10,44% | 0,08% |
+| Cenas sintéticas (13 trilhas), DER | 11,76% | 11,56% |
+| AMI, prova (16 reuniões em inglês), DER | 24,24% | 24,32% |
+| VoxConverse, prova (21 gravações de 5 min ou mais), DER | 6,89% | 6,50% |
+
+\* Sem as palavras de quem a nota taquigráfica não identifica. Por isso difere dos 96,7% acima.
+
+O ganho aparece quando há pessoas juntadas (VoxConverse 29: 14,9% para 4,1%). Nas outras, quase nada muda; as que mais pioraram foram o VoxConverse 15 (10,2% para 12,8%) e o AMI 8 (10,2% para 12,2%). O AMI continua com falantes demais, como antes.
 
 ## Teste da placa antes da oferta
 

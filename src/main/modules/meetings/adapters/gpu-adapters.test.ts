@@ -80,6 +80,12 @@ afterEach(async () => {
 const open = (vocabulary: string[] = []) => transcriber.openSession({ model: 'parakeet', vocabulary }, signal)!;
 const speech = { speech: [span], denoise: false, threads: 1 };
 
+it('escreve em algarismos os números que o modelo da placa dita por extenso', async () => {
+  const spoken = ['trinta', 'e', 'cinco', 'pessoas'].map((text, i) => ({ text, startMs: i * 100, endMs: i * 100 + 90 }));
+  reply = (job) => ({ done: job.kind === 'transcrever' ? { words: spoken } : {} });
+  expect(await open().transcribe('mic', span, [span], 2)).toMatchObject([{ text: '35', startMs: 0, endMs: 290 }, { text: 'pessoas' }]);
+});
+
 it('abre o modelo antes da primeira janela e o reaproveita nas seguintes', async () => {
   const session = open();
   await vi.waitFor(() => expect(children[0]?.jobs).toEqual(['abrir']));

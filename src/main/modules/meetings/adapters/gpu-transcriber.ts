@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { FINAL_MODEL } from '../domain/benchmark';
+import { writeNumbersAsDigits } from '../domain/spoken-numbers';
 import type { Span, Word } from '../domain/transcript';
 import type { Transcriber, TranscriptionSession, TranscriptionSessionOptions } from '../ports';
 import { discardDerived, exists, writeDerived } from './derived-model';
@@ -151,7 +152,8 @@ export class GpuTranscriber implements Transcriber {
           onGpu: async () => {
             await open();
             const { startMs, endMs } = window;
-            return (await worker.run({ kind: 'transcrever', wavPath, window: { startMs, endMs }, speech })).words;
+            const { words } = await worker.run({ kind: 'transcrever', wavPath, window: { startMs, endMs }, speech });
+            return writeNumbersAsDigits(words);
           },
           release: () => {
             worker.stop();

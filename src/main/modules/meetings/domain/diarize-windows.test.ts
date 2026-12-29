@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assembleTurns, completeLinkage, localVoices, strongestClasses, WINDOW_SAMPLES, windowStarts, type Segmentation } from './diarize-windows';
+import { assembleTurns, averageLinkage, completeLinkage, localVoices, strongestClasses, WINDOW_SAMPLES, windowStarts, type Segmentation } from './diarize-windows';
 
 const FRAMES = 589;
 const HOP = 32_000;
@@ -60,6 +60,42 @@ describe('completeLinkage', () => {
 
   it('termina com vetores iguais', () => {
     expect(completeLinkage(Array.from({ length: 20 }, () => at(30)), -1, 0.5)).toEqual(new Array(20).fill(0));
+  });
+});
+
+it('averageLinkage olha a média dos pares, e não só o mais distante', () => {
+  const at = (degrees: number) => Float64Array.of(Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180));
+  // De 0° a 60° a distância é 0,5; a média entre {0°, 30°} e {60°} é 0,32.
+  const line = [at(0), at(30), at(60)];
+  expect(completeLinkage(line, -1, 0.4)).toEqual([0, 0, 1]);
+  expect(averageLinkage(line, 0.4)).toEqual([0, 0, 0]);
+  expect(averageLinkage([...line, at(180)], 0.4)).toEqual([0, 0, 0, 1]);
+});
+
+describe('grupo com mais de uma pessoa', () => {
+  // Quatro pessoas, uma depois da outra. Todas se parecem um pouco (0,4), como vozes reais no TitaNet.
+  const PEOPLE = 4;
+  const voiceOf = (person: number) => [Math.sqrt(0.4), ...Array.from({ length: PEOPLE }, (_, i) => (i === person ? Math.sqrt(0.6) : 0))];
+  const LOOSE = { count: -1, threshold: 0.9 };
+
+  function speakersOf(secondsEach: number, clusters = LOOSE) {
+    const samples = PEOPLE * secondsEach * SECOND;
+    const segmentation = conversation(samples, (second) => 1 + (Math.floor(second / secondsEach) % 3));
+    const voices = localVoices(segmentation, HOP);
+    const embeddings = voices.map(({ ranges }) => voiceOf(Math.min(PEOPLE - 1, Math.floor((ranges[0]![0] + ranges[0]![1]) / 2 / SECOND / secondsEach))));
+    return new Set(assembleTurns(segmentation, voices, embeddings, { samples, hop: HOP }, clusters).map((turn) => turn.speaker)).size;
+  }
+
+  it('separa cada voz que tem fala bastante', () => {
+    expect(speakersOf(40)).toBe(PEOPLE);
+  });
+
+  it('não cria pessoa a partir de pouca fala', () => {
+    expect(speakersOf(10)).toBe(1);
+  });
+
+  it('respeita o número de pessoas informado', () => {
+    expect(speakersOf(40, { count: 2, threshold: 0.9 })).toBe(2);
   });
 });
 
