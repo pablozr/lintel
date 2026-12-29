@@ -7,6 +7,8 @@ import type { MeetingsDeps, TranscriptFile } from '../ports';
 import { chooseTranscript } from './choose-transcript';
 import { importTranscript } from './import-transcript';
 import { listMeetings } from './list-meetings';
+import { recoverRecordings } from './recover-recordings';
+import { transcribeAgain } from './transcribe-again';
 
 const VTT = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500\n<v Ana>Bom dia.\n\n00:01:00.000 --> 00:01:05.200\n<v Bruno>Oi.\n';
 const START = new Date(2026, 11, 20, 14, 30);
@@ -97,6 +99,22 @@ describe('importar transcrição', () => {
 
     files.writeMeta = writeMeta;
     await expect(importTranscript(deps, 'p', START.toISOString())).resolves.toHaveLength(1);
+  });
+
+  it('avisa que a reunião já entrou quando só o commit falha', async () => {
+    deps.git.commit = () => Promise.reject(new Error('index.lock'));
+    await chooseTranscript(deps, 'p');
+    await expect(importTranscript(deps, 'p', START.toISOString())).rejects.toThrow(/já está na lista.*index\.lock/);
+    expect(await listMeetings(deps, 'p')).toHaveLength(1);
+  });
+
+  it('não é tratada como gravação interrompida nem transcrita de novo', async () => {
+    await chooseTranscript(deps, 'p');
+    const [meeting] = await importTranscript(deps, 'p', START.toISOString());
+    deps.projectDirs = () => [root];
+    expect(await recoverRecordings(deps)).toEqual([]);
+    await expect(transcribeAgain(deps, 'p', meeting!.id)).rejects.toThrow(/áudio/);
+    expect(commits).toHaveLength(1);
   });
 
   it('um segundo clique não cria a reunião de novo', async () => {

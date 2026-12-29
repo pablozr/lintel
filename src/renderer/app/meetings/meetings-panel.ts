@@ -63,7 +63,7 @@ const POLL_MS = 2_000;
           [projectId]="projectId()"
           [chosen]="chosen"
           (imported)="imported($event)"
-          (closed)="importing.set(null)"
+          (closed)="closeImport()"
         />
       }
 
@@ -646,6 +646,12 @@ export class MeetingsPanel {
     } catch (error) {
       if (visit === this.visit) this.error.set(errorMessage(error));
     }
+  }
+
+  protected async closeImport(): Promise<void> {
+    this.importing.set(null);
+    // A reunião pode ter entrado mesmo com erro no commit.
+    await this.refresh(this.projectId());
   }
 
   protected async imported(meetings: MeetingSummary[]): Promise<void> {

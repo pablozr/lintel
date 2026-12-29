@@ -40,6 +40,11 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
     deps.pendingImports.set(projectId, transcript);
     throw error;
   }
-  await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${id}`], commitMessage.importTranscript(id));
+  try {
+    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${id}`], commitMessage.importTranscript(id));
+  } catch (error) {
+    // A reunião já existe: sem dizer isso, a pessoa importaria de novo e teria duas.
+    throw new Error(`A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${error instanceof Error ? error.message : ''}`.trim(), { cause: error });
+  }
   return listMeetings(deps, projectId);
 }
