@@ -104,7 +104,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
   - Não medido: Codex e OpenCode.
 - **Corrigido em 2026-12-29:** CPF e telefone entre vírgulas de um CSV, nome que se sobrepõe a um e-mail ditado e celular como `(11) 92019-2020` apareciam no texto enviado (`redaction.test.ts`).
 - **Corrigido depois, na mesma data:** telefone na última coluna de um CSV, depois de um valor sem centavos (`Ana,R$ 1.234,1133334444`); nome em coreano, chinês ou japonês; transcrição ou correções em JSON estragado, que iam com o texto que a cópia deve tirar. Um e-mail colado a um número voltava errado ao documento.
-- **O que ainda passa:** número por extenso, número colado a uma letra (`fone1133334444`), nome fora da lista ou transcrito errado, e telefone fixo ou celular sem DDD com a forma de casas decimais no meio de uma frase (`taxa 0,33334444`).
+- **O que ainda passa:** número por extenso, número colado a uma letra (`fone1133334444`), nome fora da lista ou transcrito errado, e telefone fixo ou celular sem DDD com a forma de casas decimais depois de um texto com espaço (`taxa 0,33334444`, `Ana, Valor 1.234,1133334444`).
 
 ### Decisão em aberto: aviso de gravação
 

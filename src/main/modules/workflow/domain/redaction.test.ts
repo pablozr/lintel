@@ -136,10 +136,20 @@ describe('nomes', () => {
     ['김 민준', '김민준은', 'PESSOA_OCULTA_1B은'],
     ['김민준', '김 민준은', 'PESSOA_OCULTA_1B은'],
     ['山田太郎', '山田\u3000太郎です', 'PESSOA_OCULTA_1Bです'],
+    ['林 明', '林  明 falou', 'PESSOA_OCULTA_1B falou'],
+    ['林 明', '林\t明 falou', 'PESSOA_OCULTA_1B falou'],
+    ['王 小明', '王 - 小明 falou', 'PESSOA_OCULTA_1B falou'],
+    ['ピーター佐藤', 'ピーター 佐藤です', 'PESSOA_OCULTA_1Bです'],
+    ['ピーター 林', 'ピーター林です', 'PESSOA_OCULTA_1Bです'],
+    ['ジョン・スミス', 'ジョン スミスです', 'PESSOA_OCULTA_1Bです'],
   ])('escrita sem espaço entre palavras: com %s na lista, %s', (name, text, expected) => {
     const redactor = new Redactor([name]);
     expect(redactor.mask(text)).toBe(expected);
     expect(redactor.unmask(expected)).toBe(text);
+  });
+
+  it('com as duas grafias na lista, a parte do nome também é escondida', () => {
+    for (const names of [['山田 太郎', '山田太郎'], ['山田太郎', '山田 太郎']]) expect(new Redactor(names).mask('山田さん')).not.toContain('山田');
   });
 
   it('dois nomes coreanos colados voltam iguais', () => {

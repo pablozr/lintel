@@ -63,8 +63,8 @@ const MARKER = /(PESSOA|CPF|TELEFONE|EMAIL)(?:\\?_|-)(OCULT[AO])(?:\\?_|-)(\d+)(
 /** Partes do nome que não identificam ninguém. */
 const PARTICLES = new Set(['das', 'dos', 'von', 'van', 'del']);
 
-/** Escritas sem espaço entre palavras (ou com partícula colada, no coreano) e sem maiúscula. */
-const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** Escritas sem espaço entre palavras (ou com partícula colada, no coreano) e sem maiúscula. O `ー` do japonês não tem escrita própria no Unicode. */
+const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーｰ]/u;
 
 export class Redactor {
   /** entidade + grafia → marcador. */
@@ -233,14 +233,18 @@ class PeopleMatcher {
   private readonly pattern: RegExp | null;
 
   constructor(names: readonly string[]) {
-    for (const name of names) if (fold(name)) this.forms.set(compact(fold(name)), { entity: fold(name), whole: true });
+    for (const name of names) {
+      const form = fold(name);
+      if (form && !this.forms.has(compact(form))) this.forms.set(compact(form), { entity: form, whole: true });
+    }
     // "Ana Souza" também esconde "Ana" e "Souza". Parte de duas pessoas da lista não diz qual delas é.
     const owners = new Map<string, Set<string>>();
-    for (const { entity: form } of [...this.forms.values()]) {
-      const words = form.split(' ');
+    for (const name of names) {
+      const words = fold(name).split(' ');
       if (words.length < 2) continue;
+      const { entity } = this.forms.get(compact(fold(name)))!;
       for (const word of words)
-        if (word.length > (UNSPACED.test(word) ? 1 : 2) && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(form));
+        if (word.length > (UNSPACED.test(word) ? 1 : 2) && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(entity));
     }
     for (const [word, people] of owners)
       if (!this.forms.has(word)) this.forms.set(word, { entity: people.size === 1 ? [...people][0]! : word, whole: false });
@@ -274,7 +278,7 @@ function formPattern(form: string): string {
     .map((c, i, all) => {
       if (c === ' ') return '[^\\S\\r\\n]*[ _\\u00a0\\t-][^\\S\\r\\n]*';
       const pieces = c.normalize('NFD');
-      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? '[ _\\u00a0\\u3000-]?' : '';
+      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? '[^\\S\\r\\n]*(?:[_・-][^\\S\\r\\n]*)?' : '';
       return `${space}${pieces === c ? escape(c) : `(?:${c}|${pieces})`}\\p{M}*`;
     })
     .join('');
@@ -292,7 +296,7 @@ function foldInPlace(text: string): string {
 }
 
 function fold(text: string): string {
-  return withoutMarks(text).toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+  return withoutMarks(text).toLowerCase().replace(/[\s_・-]+/g, ' ').trim();
 }
 
 /** Tira o espaço entre letras das escritas que não o usam. */
