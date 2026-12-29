@@ -18,10 +18,12 @@ import { deleteExpiredAudio } from './usecases/delete-expired-audio';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
 import { deleteVoice } from './usecases/delete-voice';
 import { downloadVoiceModels } from './usecases/download-voice-models';
+import { enableGraphicsCard } from './usecases/enable-graphics-card';
 import { listExpiredAudio } from './usecases/list-expired-audio';
 import { listMeetings } from './usecases/list-meetings';
 import { listVoices } from './usecases/list-voices';
 import { nameSpeakers } from './usecases/name-speakers';
+import { readGraphicsCard } from './usecases/read-graphics-card';
 import { readMeeting } from './usecases/read-meeting';
 import { readMeetingWaveform } from './usecases/read-meeting-waveform';
 import { readTranscript } from './usecases/read-transcript';
@@ -70,6 +72,8 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   ipc.handle(meetingsChannels.restoreVoices, (_e, password) => restoreVoices(deps, expectString(password, 'senha')));
   ipc.handle(meetingsChannels.models, () => readVoiceModels(deps));
   ipc.handle(meetingsChannels.downloadModels, () => downloadVoiceModels(deps));
+  ipc.handle(meetingsChannels.graphicsCard, () => readGraphicsCard(deps));
+  ipc.handle(meetingsChannels.enableGraphicsCard, () => enableGraphicsCard(deps));
   ipc.handle(meetingsChannels.addExample, (_e, projectId) => addExampleMeeting(deps, expectString(projectId, 'projeto')));
   ipc.handle(meetingsChannels.prefs, (_e, next) =>
     next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),

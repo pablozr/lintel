@@ -1,4 +1,5 @@
 import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
+import type { CardInfo } from '../domain/graphics-card';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
 import type { ModelDownload } from '../domain/voice-models';
@@ -80,12 +81,12 @@ export interface LiveDraft {
 
 export interface TranscriptionSessionOptions {
   model: string;
-  threads: number;
   vocabulary: readonly string[];
 }
 
 export interface TranscriptionSession {
-  transcribe(wavPath: string, window: Span, speech: Span[]): Promise<Word[]>;
+  /** As threads vêm em cada janela: a sessão abre antes de o plano da máquina ficar pronto. */
+  transcribe(wavPath: string, window: Span, speech: Span[], threads: number): Promise<Word[]>;
   close(): Promise<void>;
 }
 
@@ -146,6 +147,12 @@ export interface DiarizeOptions {
   threads?: number;
 }
 
+/** Um motor de separação já aberto, para as trilhas de uma passada. */
+export interface DiarizationSession {
+  diarize(wavPath: string, options: DiarizeOptions): Promise<Diarization>;
+  close(): Promise<void>;
+}
+
 /**
  * Quem fala quando numa trilha com várias vozes (ADR-0010, ADR-0015). Trocar de técnica é só um
  * adapter novo: o caso de uso só vê os turnos e os centroides.
@@ -157,6 +164,8 @@ export interface Diarizer {
   missing(options: { denoise: boolean }): Promise<number>;
   /** Baixa o que falta dos modelos, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
   prepare(options: { denoise: boolean }, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** Abre o motor antes de haver fala para separar. Sem isto, cada trilha abre e fecha o seu. */
+  openSession?(signal: AbortSignal): DiarizationSession | undefined;
   /** Os turnos de cada falante, com o relógio da trilha, e o centroide de cada um. */
   diarize(wavPath: string, options: DiarizeOptions, signal: AbortSignal): Promise<Diarization>;
 }
@@ -222,6 +231,23 @@ export interface TranscribeContext {
   readonly signal: AbortSignal;
 }
 
+/** A placa de vídeo desta máquina e a opção de usá-la (ADR-0039). */
+export interface GraphicsCard {
+  /** As placas que o Windows conhece, com a memória de cada uma. */
+  list(): Promise<CardInfo[]>;
+  /** Uma conta curta na placa, com os modelos já instalados. Devolve os ms; rejeita se ela errar ou não abrir. */
+  test(): Promise<number>;
+  /** A placa aprovada no teste, ou null. Só na memória: um driver novo pode mudar o resultado. */
+  approved: Promise<CardInfo | null> | null;
+  /** Quanto a oferta vai baixar. */
+  missingBytes(): Promise<number>;
+  enabled(): boolean;
+  /** Liga a opção e esquece uma falha anterior. */
+  enable(): void;
+  /** Por que a placa ficou de fora nesta abertura do app, ou null. */
+  failure(): string | null;
+}
+
 export interface MeetingsDeps {
   files: MeetingFiles;
   git: MeetingCommits;
@@ -247,6 +273,7 @@ export interface MeetingsDeps {
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };
   /** O download adiantado dos modelos, ou null se ninguém pediu nesta abertura do app. */
   modelDownload: { current: ModelDownload | null };
+  graphicsCard: GraphicsCard;
   /** Se a redução de ruído (GTCRN) entra antes da diarização, nas configurações. */
   denoise(): boolean;
   /** Adianta a consulta dos núcleos físicos sem esperar pelo resultado (ADR-0027). */

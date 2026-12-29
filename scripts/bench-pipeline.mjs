@@ -17,6 +17,7 @@
 //   --embedding <onnx>   outro modelo de falante, já na pasta dos modelos, no lugar do TitaNet
 //   --sem-eco            o microfone segue como veio, sem cancelar o eco, para medir o que o cancelamento tira
 //   --vocabulario a,b    os termos do vocabulário do projeto, que a transcrição prefere (ADR-0035)
+//   --gpu                a passada na placa de vídeo, como a opção das configurações (ADR-0039)
 //   --vozes <sqlite>     guarda os centroides nesse banco, para nomear depois (padrão: só na memória)
 //   --threads <T>/<D>    troca as threads do plano da máquina (transcrição/diarização), para comparar planos
 // O relatório traz também a folga do PC: um processo de prioridade normal (este, o do Node) mede o
@@ -49,6 +50,7 @@ async function nodeMain(work, audio) {
     embedding: flag('--embedding'),
     threads: flag('--threads'),
     voices: flag('--vozes'),
+    gpu: args.includes('--gpu'),
     noEcho: args.includes('--sem-eco'),
     // Os termos do vocabulário, separados por vírgula (ADR-0035).
     vocabulary: flag('--vocabulario')?.split(',') ?? [],
@@ -184,6 +186,8 @@ async function buildBundles(work) {
           `export { WhisperTranscriber, WHISPER_MODELS } from '${meetings}/adapters/whisper-transcriber';`,
           `export { ParakeetTranscriber } from '${meetings}/adapters/parakeet-transcriber';`,
           `export { SherpaDiarizer } from '${meetings}/adapters/sherpa-diarizer';`,
+          `export { GpuTranscriber } from '${meetings}/adapters/gpu-transcriber';`,
+          `export { GpuDiarizer } from '${meetings}/adapters/gpu-diarizer';`,
           `export { WebRtcEchoCanceller } from '${meetings}/adapters/webrtc-echo-canceller';`,
           `export { FsMeetingFiles } from '${meetings}/adapters/fs-meeting-files';`,
           `export { MemoryVoiceStore } from '${meetings}/adapters/memory-voice-store';`,
@@ -200,9 +204,9 @@ async function buildBundles(work) {
       outfile: join(work, 'pipeline.cjs'),
     }),
     build({ ...shared, entryPoints: [join(root, 'evals', 'audio', 'metricas.ts')], outfile: join(work, 'metricas.cjs') }),
-    build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/diarize-worker.ts')], outfile: join(work, 'diarize-worker.js') }),
-    build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/echo-worker.ts')], outfile: join(work, 'echo-worker.js') }),
-    build({ ...shared, entryPoints: [join(root, 'src/main/modules/meetings/adapters/parakeet-worker.ts')], outfile: join(work, 'parakeet-worker.js') }),
+    ...['diarize', 'echo', 'parakeet', 'gpu-diarize', 'gpu-parakeet'].map((name) =>
+      build({ ...shared, entryPoints: [join(root, `src/main/modules/meetings/adapters/${name}-worker.ts`)], outfile: join(work, `${name}-worker.js`) }),
+    ),
   ]);
   // Os processos que só o --detalhe usa: um vazio (custo de abrir) e um que abre a diarização por dentro.
   writeFileSync(join(work, 'empty-worker.js'), `process.parentPort.once('message', () => process.parentPort.postMessage('ok'));\n`);
@@ -213,7 +217,7 @@ async function buildBundles(work) {
 
 async function runPipeline(config, utilityProcess) {
   const p = (await import(pathToFileURL(join(config.workerDir, 'pipeline.cjs')).href)).default;
-  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, SqliteVoiceStore, NoEchoCanceller, readMachine, planWork } = p;
+  const { transcribeMeeting, WhisperTranscriber, ParakeetTranscriber, SherpaDiarizer, GpuTranscriber, GpuDiarizer, WebRtcEchoCanceller, FsMeetingFiles, MemoryVoiceStore, SqliteVoiceStore, NoEchoCanceller, readMachine, planWork } = p;
   const dir = join(config.projectDir, 'reunioes', config.meetingId);
   const mode = config.mode;
 
@@ -231,14 +235,17 @@ async function runPipeline(config, utilityProcess) {
     }
   };
 
-  const whisper = new ParakeetTranscriber(
+  const gpu = { enabled: () => config.gpu, broken: false, onBattery: () => false };
+  const cpuTranscriber = new ParakeetTranscriber(
     new WhisperTranscriber(join(root, 'resources', 'whisper'), config.modelsDir),
     join(config.workerDir, 'parakeet-worker.js'),
     config.modelsDir,
   );
+  const whisper = new GpuTranscriber(cpuTranscriber, join(config.workerDir, 'gpu-parakeet-worker.js'), config.modelsDir, gpu);
   // O modelo de --embedding já está na pasta: o tamanho dele basta para o download não começar.
   const embedding = config.embedding && { file: config.embedding, bytes: statSync(join(config.modelsDir, config.embedding)).size, sha256: '', url: '' };
-  const diarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir, embedding || undefined);
+  const cpuDiarizer = new SherpaDiarizer(join(config.workerDir, 'diarize-worker.js'), config.modelsDir, embedding || undefined);
+  const diarizer = new GpuDiarizer(cpuDiarizer, join(config.workerDir, 'gpu-diarize-worker.js'), config.modelsDir, gpu);
   const echo = config.noEcho ? new NoEchoCanceller() : new WebRtcEchoCanceller(join(config.workerDir, 'echo-worker.js'));
   const files = new FsMeetingFiles();
   // A chave usada depois para nomear as vozes é a do projeto de origem.
@@ -246,6 +253,8 @@ async function runPipeline(config, utilityProcess) {
   const voices = config.voices ? new SqliteVoiceStore(resolve(config.voices)) : new MemoryVoiceStore();
   let plan = null;
   const forced = config.threads ? config.threads.split('/').map(Number) : null;
+  const timedDiarization = (path, options, fn) =>
+    timed('diarizacao', { track: trackOf(path), audioMs: options.speech.reduce((s, w) => s + w.endMs - w.startMs, 0) }, fn);
   // Cada port medido por fora, sem mexer no adapter: o que o caso de uso chama é o que conta.
   const deps = {
     git: { commit: () => timed('montagem', { what: 'commit' }, async () => {}) },
@@ -268,13 +277,13 @@ async function runPipeline(config, utilityProcess) {
       prepare: (...a) => timed('preparo', { what: 'whisper' }, () => whisper.prepare(...a)),
       speech: (path, signal) => timed('vad', { track: trackOf(path) }, () => whisper.speech(path, signal)),
       openSession: (options, signal) => {
-        const session = whisper.openSession(forced ? { ...options, threads: forced[0] } : options, signal);
+        const session = whisper.openSession(options, signal);
         if (!session) return undefined;
         return {
           close: session.close,
-          transcribe: (path, window, speech) =>
+          transcribe: (path, window, speech, threads) =>
             timed('whisper', { track: window.track ?? trackOf(path), audioMs: window.endMs - window.startMs }, () =>
-              session.transcribe(path, window, speech),
+              session.transcribe(path, window, speech, forced ? forced[0] : threads),
             ),
         };
       },
@@ -288,8 +297,13 @@ async function runPipeline(config, utilityProcess) {
       // Os centroides guardados levam o nome do modelo.
       model: diarizer.model,
       prepare: (...a) => timed('preparo', { what: 'diarizacao' }, () => diarizer.prepare(...a)),
+      openSession: (signal) => {
+        const session = diarizer.openSession(signal);
+        if (!session) return undefined;
+        return { close: session.close, diarize: (path, options) => timedDiarization(path, options, () => session.diarize(path, options)) };
+      },
       diarize: (path, options, signal) =>
-        timed('diarizacao', { track: trackOf(path), audioMs: options.speech.reduce((s, w) => s + w.endMs - w.startMs, 0) }, () =>
+        timedDiarization(path, options, () =>
           diarizer.diarize(path, forced ? { ...options, threads: forced[1] } : options, signal),
         ),
     },
@@ -332,6 +346,8 @@ async function runPipeline(config, utilityProcess) {
     meeting: config.meetingId,
     mode,
     model: config.model,
+    // Com --gpu, true diz que a placa falhou e a CPU terminou.
+    ...(config.gpu ? { gpuBroken: gpu.broken } : {}),
     machine: { cpu: cpus()[0]?.model.trim(), threads: cpus().length, plan },
     totalMs,
     totalCpu: cpu.since(before),

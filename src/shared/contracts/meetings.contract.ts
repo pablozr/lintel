@@ -19,6 +19,8 @@ export const meetingsChannels = {
   restoreVoices: 'meetings:restore-voices',
   models: 'meetings:models',
   downloadModels: 'meetings:download-models',
+  graphicsCard: 'meetings:graphics-card',
+  enableGraphicsCard: 'meetings:enable-graphics-card',
   addExample: 'meetings:add-example',
 } as const;
 
@@ -62,6 +64,18 @@ export interface VoiceModels {
   state: 'faltam' | 'baixando' | 'prontos' | 'falhou';
   missingBytes: number;
   /** De 0 a 1, sobre o que faltava quando o download começou. */
+  progress: number;
+  error: string | null;
+}
+
+/** A placa de vídeo na transcrição (ADR-0039). `oferta`: ela passou no teste e a pessoa ainda não ligou a opção. */
+export interface GraphicsCardStatus {
+  state: 'sem-oferta' | 'oferta' | 'baixando' | 'ligada' | 'falhou';
+  /** O nome da placa, só na oferta. */
+  name: string | null;
+  /** Quanto a oferta vai baixar. */
+  downloadBytes: number;
+  /** De 0 a 1, enquanto baixa. */
   progress: number;
   error: string | null;
 }
@@ -289,6 +303,10 @@ export interface MeetingsApi {
   models(): Promise<VoiceModels>;
   /** Começa a baixar o que falta e volta na hora: acompanhe pelo `models`. */
   downloadModels(): Promise<VoiceModels>;
+  /** Na primeira vez testa a placa, o que leva alguns segundos. */
+  graphicsCard(): Promise<GraphicsCardStatus>;
+  /** Liga a placa, começa a baixar e volta na hora: acompanhe pelo `graphicsCard`. */
+  enableGraphicsCard(): Promise<GraphicsCardStatus>;
   /** Põe a reunião de exemplo no projeto. Se ela já está lá, não muda nada. */
   addExample(projectId: string): Promise<MeetingSummary[]>;
 }

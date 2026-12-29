@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor } from 'electron';
 import { STAGES, workflowChannels, type RunEvent } from '../../shared/contracts';
 import { stagePaths } from '../../shared/stage-paths';
 import {
@@ -21,7 +21,11 @@ import {
   FsMeetingFiles,
   GitMeetingCommits,
   meetingInProgress,
+  GpuDiarizer,
+  GpuTranscriber,
   ParakeetTranscriber,
+  type GpuState,
+  type GraphicsCard,
   prewarmPhysicalCores,
   readMachine,
   recoverRecordings,
@@ -33,6 +37,7 @@ import {
   transcribeMeeting,
   WebRtcEchoCanceller,
   WhisperTranscriber,
+  WindowsGraphicsCard,
   type Diarizer,
   type MeetingsDeps,
   type TranscribeCheckpoint,
@@ -96,6 +101,8 @@ export interface ServicesOptions {
   transcriber?: Transcriber;
   /** Troca a separação de falantes por uma falsa, pelo mesmo motivo. */
   diarizer?: Diarizer;
+  /** Troca a placa de vídeo por uma falsa: o smoke não depende da que esta máquina tem. */
+  graphicsCard?: GraphicsCard;
   /** Troca o "Salvar como" do PDF, que o smoke também não clica. */
   pdfTarget?: PdfTarget;
   /** Troca o GitHub por um falso: o smoke não cria issue de verdade. */
@@ -118,6 +125,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     appearance: { theme: 'escuro', materials: true },
     whisper: null,
     denoise: false,
+    gpu: false,
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -204,6 +212,12 @@ export function createServices(options: ServicesOptions = {}): Services {
   });
   // Instalado, o binário vem em resources/whisper; em dev, de `npm run fetch:whisper`.
   const whisperDir = app.isPackaged ? join(process.resourcesPath, 'whisper') : join(app.getAppPath(), 'resources', 'whisper');
+  const modelsDir = join(userData, 'modelos');
+  // Se a placa de vídeo falha uma vez, a transcrição e os falantes seguem na CPU até o app reabrir (ADR-0039).
+  const gpu: GpuState = { enabled: () => settings.get().gpu, broken: false, onBattery: () => powerMonitor.isOnBatteryPower() };
+  const cpuTranscriber = new ParakeetTranscriber(new WhisperTranscriber(whisperDir, modelsDir), join(__dirname, 'parakeet-worker.js'), modelsDir);
+  const cpuDiarizer = new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), modelsDir);
+  const gpuTranscriber = new GpuTranscriber(cpuTranscriber, join(__dirname, 'gpu-parakeet-worker.js'), modelsDir, gpu);
   const meetings: MeetingsDeps = {
     files: new FsMeetingFiles(),
     git: new GitMeetingCommits(),
@@ -216,11 +230,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     clock: { now: () => new Date() },
     // A passada final no Parakeet (ADR-0026), num processo que o build põe ao lado do main.js; o
     // VAD e o ao vivo no whisper.cpp.
-    transcriber:
-      options.transcriber ??
-      new ParakeetTranscriber(new WhisperTranscriber(whisperDir, join(userData, 'modelos')), join(__dirname, 'parakeet-worker.js'), join(userData, 'modelos')),
+    transcriber: options.transcriber ?? gpuTranscriber,
     // O build põe o processo da separação de falantes ao lado do main.js, como o do eco.
-    diarizer: options.diarizer ?? new SherpaDiarizer(join(__dirname, 'diarize-worker.js'), join(userData, 'modelos')),
+    diarizer: options.diarizer ?? new GpuDiarizer(cpuDiarizer, join(__dirname, 'gpu-diarize-worker.js'), modelsDir, gpu),
     voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),
     voiceVault: new ScryptVoiceVault(),
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
@@ -233,6 +245,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     benchmark: { get: () => settings.get().whisper, set: (whisper) => settings.update({ whisper }) },
     modelDownload: { current: null },
+    graphicsCard:
+      options.graphicsCard ??
+      new WindowsGraphicsCard(join(__dirname, 'gpu-diarize-worker.js'), modelsDir, gpu, gpuTranscriber, () => settings.update({ gpu: true })),
     denoise: () => settings.get().denoise,
     machine: readMachine,
     prewarmPhysicalCores,

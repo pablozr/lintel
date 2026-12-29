@@ -17,7 +17,7 @@ import {
   type TranscriptWindow,
 } from '../domain/transcript';
 import type { Track } from '../../../../shared/contracts';
-import type { MeetingsDeps, TranscribeContext, TranscribeInput } from '../ports';
+import type { DiarizationSession, MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptionSession } from '../ports';
 import { benchmarkWhisper } from './benchmark-whisper';
 import { probeEcho } from './probe-echo';
 
@@ -62,7 +62,23 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     failed.abort(error);
     throw error;
   };
+  let session: TranscriptionSession | undefined;
+  let speakersSession: DiarizationSession | undefined;
   try {
+    // Quantas threads cada etapa usa, e se a diarização corre ao lado ou espera (ADR-0027).
+    const readPlan = async () => planWork(await deps.machine(), deps.benchmark.get());
+    const planning = deps.benchmark.get() ? readPlan() : null;
+    planning?.catch(() => {});
+    const vocabulary = await deps.vocabulary(input.projectDir);
+    const openSessions = () => {
+      session = deps.transcriber.openSession?.({ model, vocabulary }, signal);
+      speakersSession = deps.diarizer.openSession?.(signal);
+    };
+    // Os motores abrem já, enquanto o VAD planeja e a máquina é lida: contar os núcleos leva perto de 2 s
+    // na primeira vez, e as threads só importam na primeira janela. Na primeira transcrição da máquina, só depois do
+    // benchmark, que mede sem nada ao lado e decide as threads.
+    if (planning) openSessions();
+
     // O Silero basta para planejar as janelas. Em uma instalação nova, aproveita
     // o download dos modelos maiores sem iniciar a inferência antes de tê-los.
     const needsPlanning = !checkpoint.windows && model === FINAL_MODEL;
@@ -113,9 +129,8 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
         }
       }
       const models = overlapDownload ? prepareModels() : undefined;
-      const planning = Promise.all(ready.map(plan));
-      const [planned] = await Promise.all([planning, models]);
-      windows = planned.flat();
+      const [plans] = await Promise.all([Promise.all(ready.map(plan)), models]);
+      windows = plans.flat();
       checkpoint = { stage: 'trechos', model, echo: Boolean(checkpoint.echo), windows, words: [], micPending: lateMic !== null };
       ctx.save(checkpoint, 0);
     }
@@ -150,8 +165,8 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       ctx.save({ ...checkpoint, stage: 'trechos' }, 0);
     }
 
-    // Quantas threads cada etapa usa, e se a diarização corre ao lado ou espera (ADR-0027).
-    const work = planWork(await deps.machine(), deps.benchmark.get());
+    if (!planning) openSessions();
+    const work = await (planning ?? readPlan());
 
     // O microfone que espera o eco fica por último, para a diarização da outra trilha não esperar.
     const micLate = micJoined !== null;
@@ -161,7 +176,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     const speechOf = (track: Track) => windows.filter((w) => w.track === track).flatMap((w) => w.speech ?? [w]);
     const readyOf = (track: Track) => (track === 'mic' ? micJoined : null);
     const separate = () => {
-      const running = separateSpeakers(deps, input, meta, pending, readyOf, speechOf, pathOf, { denoise, threads: work.diarizeThreads }, signal, (track, turns) => {
+      const running = separateSpeakers(deps, speakersSession, input, meta, pending, readyOf, speechOf, pathOf, { denoise, threads: work.diarizeThreads }, signal, (track, turns) => {
         checkpoint = { ...checkpoint, speakers: { ...checkpoint.speakers, [track]: turns } };
         ctx.save(checkpoint, done / total());
       }).catch(fail);
@@ -169,11 +184,9 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
       return running;
     };
     // Na máquina fraca, a diarização só começa quando a transcrição termina.
-    const vocabulary = await deps.vocabulary(input.projectDir);
     const separating = work.parallel ? separate() : null;
 
     const options = { model, threads: work.transcribeThreads, vocabulary };
-    const session = deps.transcriber.openSession?.(options, signal);
     try {
       for (let i = checkpoint.words.length; ; i++) {
         if (i >= windows.length && micJoined) {
@@ -186,7 +199,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
         const path = trackPath(window);
         const speech = window.speech ?? [];
         const transcription = session
-          ? session.transcribe(path, window, speech)
+          ? session.transcribe(path, window, speech, work.transcribeThreads)
           : deps.transcriber.transcribe(path, window, { ...options, speech }, signal);
         const words = await transcription.catch(fail);
         done += window.endMs - window.startMs;
@@ -199,6 +212,7 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     // A transcrição terminou antes: o que falta é só a separação de falantes.
     if (pending.some((t) => !checkpoint.speakers?.[t])) ctx.save({ ...checkpoint, stage: 'falantes' }, 1);
     await (separating ?? separate());
+    await speakersSession?.close();
 
     const built = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
     const [before, saved] = await Promise.all([
@@ -236,6 +250,7 @@ const tracksOf = (windows: readonly TranscriptWindow[]) => [...new Set(windows.m
 /** Diariza as trilhas pedidas, uma por vez, e entrega os turnos de cada uma ao terminar. */
 async function separateSpeakers(
   deps: MeetingsDeps,
+  session: DiarizationSession | undefined,
   input: TranscribeInput,
   meta: MeetingMeta,
   tracks: readonly Track[],
@@ -254,7 +269,9 @@ async function separateSpeakers(
     // O microfone saiu do eco sem fala: não há quem separar.
     if (speech.length === 0) continue;
     const speakers = meta.speakers?.[track];
-    const result = renumberSpeakers(await deps.diarizer.diarize(pathOf(track), { speech, ...options, ...(speakers ? { speakers } : {}) }, signal));
+    const request = { speech, ...options, ...(speakers ? { speakers } : {}) };
+    const diarization = session ? session.diarize(pathOf(track), request) : deps.diarizer.diarize(pathOf(track), request, signal);
+    const result = renumberSpeakers(await diarization);
     // Os centroides vão direto para o vozes.sqlite: nunca para o checkpoint nem para a pasta (ADR-0018).
     const clusters = Object.entries(result.centroids).map(([n, centroid]) => ({
       speaker: speakerId(track, Number(n)),

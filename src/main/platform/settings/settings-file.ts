@@ -28,6 +28,8 @@ export interface AppSettings {
   whisper: WhisperBenchmark | null;
   /** Redução de ruído antes da separação de falantes (fase 3b). */
   denoise: boolean;
+  /** A passada final na placa de vídeo (ADR-0039). */
+  gpu: boolean;
 }
 
 /**
@@ -61,7 +63,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, gpu } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -74,6 +76,7 @@ export class SettingsFile {
         ...readAppearance(appearance),
         ...readWhisper(whisper),
         ...(typeof denoise === 'boolean' ? { denoise } : {}),
+        ...(typeof gpu === 'boolean' ? { gpu } : {}),
       };
     } catch {
       return {};

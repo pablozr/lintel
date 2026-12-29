@@ -4,6 +4,13 @@ Cada item tem um objetivo e um critério de pronto, para poder virar fase. O que
 
 Os links de cada item são a base dele; os demais achados estão em [mercado.md](../pesquisa/mercado.md). "(3º)" é dado que li só em site de terceiro ou em resumo de busca.
 
+## 10WH na passada final
+
+### Entra
+
+- [x] Passada final na placa de vídeo pelo DirectML, opcional e com volta para a CPU ([ADR-0039](../adr/0039-gpu-opcional.md), [medições](../../evals/10wh/README.md)).
+- [x] Aceitar ou recusar a ADR-0039: aceita em 2026-12-29. A opção continua desligada até a pessoa clicar.
+
 ## Revisão de integridade e confiabilidade de 26 de dezembro de 2026
 
 ### Entra

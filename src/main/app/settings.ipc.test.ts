@@ -24,6 +24,7 @@ function setup() {
     appearance: { theme: 'sistema', materials: true },
     whisper: null,
     denoise: false,
+    gpu: false,
   });
   const applied: ThemeChoice[] = [];
   registerSettingsIpc(ipc, { settings, applyTheme: (t) => applied.push(t), chooseFolder: async () => null });
@@ -38,6 +39,7 @@ describe('registerSettingsIpc', () => {
       defaultRoot: 'C:/Lintel',
       appearance: { theme: 'claro', materials: false },
       denoise: false,
+      gpu: false,
     });
     expect(settings.get().appearance).toEqual({ theme: 'claro', materials: false });
     expect(applied).toEqual(['claro']);
@@ -54,5 +56,12 @@ describe('registerSettingsIpc', () => {
     expect(invoke(settingsChannels.setDenoise, true)).toMatchObject({ denoise: true });
     expect(settings.get().denoise).toBe(true);
     expect(() => invoke(settingsChannels.setDenoise, 'sim')).toThrow('Redução de ruído inválida.');
+  });
+
+  it('liga a placa de vídeo e recusa o que não é booleano', () => {
+    const { settings, invoke } = setup();
+    expect(invoke(settingsChannels.setGpu, true)).toMatchObject({ gpu: true });
+    expect(settings.get().gpu).toBe(true);
+    expect(() => invoke(settingsChannels.setGpu, 1)).toThrow('Uso da placa de vídeo inválido.');
   });
 });
