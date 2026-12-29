@@ -7,7 +7,7 @@ import { WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
 import { cancelEchoFile } from './webrtc-echo';
 
 const dir = mkdtempSync(join(tmpdir(), 'lintel-eco-'));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 function writeWav(name: string, samples: Int16Array): string {
   const path = join(dir, name);

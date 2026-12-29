@@ -79,7 +79,7 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 describe('runArchitectureEval', () => {
   it('mede a primeira versão, pede a troca da fila e guarda as duas', async () => {

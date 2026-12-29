@@ -58,7 +58,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
       expect(progress.at(-1)).toBe(1);
       expect(progress[0]).toBeGreaterThan(0.3);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   }, 60_000);
 
@@ -102,7 +102,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
       expect(markdown.toLowerCase()).toContain('agenda');
       expect(saves.at(-1)).toBe(1);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   }, 120_000);
 
@@ -134,7 +134,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
       expect(lines.map((l) => l.text).join(' ').toLowerCase()).toContain('agenda');
       expect(lines.every((l, i) => i === 0 || l.at > lines[i - 1]!.at)).toBe(true);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   }, 300_000);
 });

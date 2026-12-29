@@ -76,8 +76,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   db.close();
-  rmSync(dir, { recursive: true, force: true });
-  rmSync(`${dir}-ocultos`, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  rmSync(`${dir}-ocultos`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 function context(checkpoint: RunCheckpoint | null = null, controller = new AbortController()) {

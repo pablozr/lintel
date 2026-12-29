@@ -43,7 +43,7 @@ beforeEach(() => {
   writeFileSync(join(dir, 'projeto.yaml'), 'id: p1\nnome: Portal\n');
   mkdirSync(join(dir, 'ata'));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 /** PIDs dos processos dos provedores rodando agora. */
 function providerPids(): Set<string> {

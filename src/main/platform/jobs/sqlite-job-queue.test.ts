@@ -28,7 +28,7 @@ async function until(check: () => boolean) {
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-jobs-'))));
 afterEach(() => {
   open.splice(0).forEach((db) => db.close());
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 describe('SqliteJobQueue', () => {

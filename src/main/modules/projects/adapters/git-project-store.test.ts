@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   db.close();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 it('detecta os mesmos documentos do painel, inclusive em extras e no limite de tamanho', async () => {

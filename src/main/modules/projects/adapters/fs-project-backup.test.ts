@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
 import { BACKUP_CONTENT, BACKUP_MANIFEST } from '../domain/backup';
@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const db of databases) db.close();
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 /** Um computador: índice vazio e pasta-raiz própria. */
@@ -84,7 +84,7 @@ describe('cópia e restauração', () => {
     expect(copy.files).toBe(Object.values(original).filter((h) => h !== 'pasta').length);
     expect(hashes(join(copy.dir, BACKUP_CONTENT))).toEqual(original);
 
-    rmSync(project.dir, { recursive: true, force: true });
+    rmSync(project.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     const there = machine('maquina-b');
     // O que veio da cópia, no momento de registrar o projeto.
     let arrived: Record<string, string> = {};
@@ -181,7 +181,7 @@ describe('cópia e restauração', () => {
     mkdirSync(from);
     for (let i = 0; i < 40; i++) writeFileSync(join(from, `a${String(i).padStart(2, '0')}.bin`), Buffer.alloc(500_000, i));
     const copying = here.backup.copyTree(from, join(disk, 'copia'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(() => expect(existsSync(join(disk, 'copia', 'a00.bin'))).toBe(true), { timeout: 15_000, interval: 1 });
     writeFileSync(join(from, 'a00.bin'), 'novo conteúdo');
     rmSync(join(from, 'a01.bin'));
     writeFileSync(join(from, 'b.bin'), 'entrou depois');

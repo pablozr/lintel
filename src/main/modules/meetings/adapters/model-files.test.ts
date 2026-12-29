@@ -17,7 +17,7 @@ let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-modelos-'))));
 afterEach(() => {
   vi.unstubAllGlobals();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 it('dois pedidos do mesmo modelo ao mesmo tempo baixam uma vez só', async () => {
@@ -60,8 +60,11 @@ it('sem internet, diz o que fazer em português e não trava o próximo pedido',
 
 it('quem está na fila e é cancelado não espera o download da frente', async () => {
   let finish = (_: Response): void => undefined;
-  vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (finish = resolve)));
+  const fetched = vi.fn(() => new Promise<Response>((resolve) => (finish = resolve)));
+  vi.stubGlobal('fetch', fetched);
   const first = ensureModels(dir, [MODEL], () => undefined, never);
+  // Sem esperar, o segundo pode entrar na fila antes do primeiro.
+  await vi.waitFor(() => expect(fetched).toHaveBeenCalled(), 15_000);
   const controller = new AbortController();
   const second = ensureModels(dir, [MODEL], () => undefined, controller.signal);
   setTimeout(() => controller.abort(), 20);

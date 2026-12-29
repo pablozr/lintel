@@ -30,7 +30,7 @@ it('só regenera referências marcadas como roteiro e valida as falas antes de g
     expect(readFileSync(ref, 'utf8')).toContain('Bom dia!');
     expect(readFileSync(checklist, 'utf8')).toContain('00:01');
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
 
@@ -60,6 +60,6 @@ it('ignora o cache do Whisper com versão errada, VAD ausente ou DLL vazia', () 
     writeFileSync(join(dir, 'ggml.dll'), '');
     expect(run().stderr).toContain('offline');
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });

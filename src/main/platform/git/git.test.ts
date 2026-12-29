@@ -6,7 +6,7 @@ import { GitRepo, gitVersion } from './git';
 
 let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-git-'))));
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 describe('GitRepo', () => {
   it('faz commit só quando há mudança e marca a aprovação com tag', async () => {

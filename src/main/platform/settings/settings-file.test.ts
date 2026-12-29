@@ -18,7 +18,7 @@ const defaults: AppSettings = {
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 describe('SettingsFile', () => {
   it('usa os padrões sem arquivo e grava o que mudou', () => {

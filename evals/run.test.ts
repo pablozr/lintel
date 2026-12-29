@@ -94,7 +94,7 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 describe('runEval', () => {
   it('pula só o modelo sem cota e continua com outro agente', async () => {
