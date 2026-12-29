@@ -17,6 +17,7 @@ import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smok
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { vocabularyThroughUi } from './smoke-vocabulary';
 import { retentionThroughUi } from './smoke-retention';
+import { searchThroughUi } from './smoke-search';
 import { roadmapThroughUi } from './smoke-roadmap';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
@@ -52,7 +53,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'busca' | 'diarizacao-queda' | 'deriva';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -151,6 +152,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'corrigir') {
         const project = await createProject(js, services);
         await correctionThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'busca') {
+        const project = await createProject(js, services);
+        await searchThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'copia') {
         const project = await createProject(js, services);
         await backupThroughUi(win, js, waitForInRenderer, services, project.dir, (dir) => (pickedFolder = dir), report, checks);

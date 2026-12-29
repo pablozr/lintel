@@ -94,4 +94,31 @@ export const migrations: string[] = [
     created_at
   ) WHERE type = 'transcricao' AND json_valid(input, 2);
   `,
+  // Busca nas falas (ADR-0039): só um cache das pastas, que pode ser apagado e refeito.
+  `CREATE TABLE search_meetings (
+     id INTEGER PRIMARY KEY,
+     project_id TEXT NOT NULL,
+     meeting_id TEXT NOT NULL,
+     signature TEXT NOT NULL,
+     started_at TEXT NOT NULL,
+     UNIQUE (project_id, meeting_id)
+   );
+   CREATE TABLE search_lines (
+     id INTEGER PRIMARY KEY,
+     meeting INTEGER NOT NULL REFERENCES search_meetings(id),
+     speaker TEXT NOT NULL,
+     start_ms INTEGER NOT NULL,
+     text TEXT NOT NULL
+   );
+   CREATE INDEX search_lines_meeting ON search_lines(meeting);
+   CREATE INDEX search_lines_speaker ON search_lines(speaker);
+   CREATE VIRTUAL TABLE search_text USING fts5(
+     text, content='search_lines', content_rowid='id', tokenize="unicode61 remove_diacritics 2"
+   );
+   CREATE TRIGGER search_lines_insert AFTER INSERT ON search_lines BEGIN
+     INSERT INTO search_text (rowid, text) VALUES (new.id, new.text);
+   END;
+   CREATE TRIGGER search_lines_delete AFTER DELETE ON search_lines BEGIN
+     INSERT INTO search_text (search_text, rowid, text) VALUES ('delete', old.id, old.text);
+   END;`,
 ];

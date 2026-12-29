@@ -17,6 +17,7 @@
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
+// `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
 // provedores lê os estados nas configurações. tour também troca o tema.

@@ -301,6 +301,10 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** com 200 horas de transcrição, a busca por palavra, falante e período responde em menos de 300 ms e abre a fala no ponto certo do áudio.
 - **Caminho:** o índice de texto do SQLite (FTS5), recriável a partir das pastas. Busca por sentido ([híbrida](https://simonwillison.net/2024/Oct/4/hybrid-full-text-search-and-vector-search-with-sqlite/)) só se a por palavra falhar em perguntas reais.
 - **Toca:** ADR-0008 e ADR-0024.
+- **Pronto em 2026-12-29** ([ADR-0039](../adr/0039-busca-nas-falas-com-indice-recriavel.md)): a paleta (Ctrl+K) mostra o grupo "Falas", com filtro de falante e período, e a escolhida abre a transcrição tocando dali. `npm run smoke -- busca` digita, filtra, escolhe pelo teclado e confere a fala citada e o tempo do áudio.
+  - Evidência: 200 h sintéticas (300 reuniões, 150 mil falas, 1,8 milhão de palavras), no Node do Electron 45, mediana de 5 buscas com a conferência das pastas junto: palavra comum 60 ms, palavra com falante e período 41 ms, só período 59 ms, nada achado 21 ms. A primeira indexação levou 8 s em segundo plano, com o processo principal parado no máximo 124 ms; o banco ficou com 30 MB.
+  - Não medido: o tempo até a tela pintar (há 150 ms de espera depois da última tecla), disco lento ou pasta sincronizada na nuvem, e transcrição real.
+  - Fica de fora: busca por sentido (IA) e pergunta em frase inteira.
 
 ### Servidor MCP local
 

@@ -1,6 +1,12 @@
-import { Component, computed, effect, type ElementRef, inject, signal, viewChild, viewChildren } from '@angular/core';
+import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import type { SearchHit } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { LineSearch } from '../meetings/line-search';
+import { MeetingNav } from '../meetings/meeting-nav';
+import { clock } from '../meetings/recorder';
 
 interface Entry {
   group: string;
@@ -8,6 +14,8 @@ interface Entry {
   hint: string;
   icon: keyof typeof icons;
   run: () => void;
+  /** Uma fala achada: ocupa duas linhas. */
+  hit?: SearchHit;
 }
 
 /** Ignora acento e caixa na busca. */
@@ -15,7 +23,7 @@ function fold(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
-/** Paleta Ctrl+K: projetos, etapas do projeto aberto e as ações do app. */
+/** Paleta Ctrl+K: projetos, etapas do projeto aberto, as ações do app e as falas das reuniões. */
 @Component({
   selector: 'app-palette',
   host: { '(document:keydown)': 'onKey($event)' },
@@ -27,13 +35,34 @@ function fold(text: string): string {
           <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
           <input
             #field
-            placeholder="Buscar projeto, etapa ou ação"
+            placeholder="Buscar projeto, etapa, ação ou fala"
             aria-label="Buscar"
             [value]="query()"
             (input)="setQuery($any($event.target).value)"
           />
           <kbd>Esc</kbd>
         </div>
+        @if (search.result().speakers.length) {
+          <div class="filtros" role="group" aria-label="Filtrar falas">
+            <label>
+              Falante
+              <select class="input" data-testid="search-speaker" (change)="setSpeaker($any($event.target).value)">
+                <option value="" [selected]="!speaker()">Todos</option>
+                @for (name of search.result().speakers; track name) {
+                  <option [value]="name" [selected]="speaker() === name">{{ name }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              De
+              <input class="input" type="date" data-testid="search-from" [value]="from()" (change)="setFrom($any($event.target).value)" />
+            </label>
+            <label>
+              Até
+              <input class="input" type="date" data-testid="search-to" [value]="to()" (change)="setTo($any($event.target).value)" />
+            </label>
+          </div>
+        }
         <ul class="resultados" role="listbox">
           @for (entry of results(); track $index; let i = $index) {
             @if (i === 0 || results()[i - 1]?.group !== entry.group) {
@@ -48,11 +77,24 @@ function fold(text: string): string {
               (click)="choose(entry)"
             >
               <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
-              <span class="rotulo">{{ entry.label }}</span>
-              <span class="dica">{{ entry.hint }}</span>
+              @if (entry.hit; as hit) {
+                <span class="fala" data-testid="search-hit">
+                  <span class="quem">
+                    <span class="onde">{{ hit.speaker }} · {{ hit.projectName }}{{ hit.archived ? ' (arquivado)' : '' }} · {{ date(hit.startedAt) }}</span>
+                    <time>{{ clock(hit.start) }}</time>
+                  </span>
+                  <span class="trecho">{{ hit.excerpt }}</span>
+                </span>
+              } @else {
+                <span class="rotulo">{{ entry.label }}</span>
+                <span class="dica">{{ entry.hint }}</span>
+              }
             </li>
           } @empty {
-            <li class="nada caption">Nada encontrado.</li>
+            <li class="nada caption" role="presentation">{{ searching() ? 'Buscando nas falas…' : 'Nada encontrado.' }}</li>
+          }
+          @if (search.result().more) {
+            <li class="nada caption" role="presentation">Só as 50 falas das reuniões mais recentes. Refine a busca.</li>
           }
         </ul>
         <div class="atalhos" aria-hidden="true">
@@ -103,6 +145,25 @@ function fold(text: string): string {
     .campo input::placeholder {
       color: var(--text-subtle);
     }
+    .filtros {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-3);
+      padding: var(--space-2) var(--space-4);
+      border-bottom: 1px solid var(--hair);
+      font: var(--font-caption);
+      color: var(--text-muted);
+    }
+    .filtros label {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .filtros .input {
+      width: auto;
+      max-width: 160px;
+      border-color: var(--border-strong);
+    }
     .resultados {
       margin: 0;
       padding: var(--space-1) var(--space-2) var(--space-2);
@@ -146,6 +207,38 @@ function fold(text: string): string {
       background: var(--hover);
       color: var(--text);
     }
+    [role='option']:has(.fala) {
+      height: auto;
+      align-items: flex-start;
+      padding-block: var(--space-2);
+    }
+    .fala {
+      flex: 1;
+      min-width: 0;
+      display: grid;
+      gap: var(--space-1);
+    }
+    .quem {
+      display: flex;
+      gap: var(--space-2);
+      font: var(--font-caption);
+      color: var(--text-subtle);
+    }
+    .onde {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .quem time {
+      font-family: var(--font-mono);
+    }
+    .trecho {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .rotulo {
       flex: 1;
       min-width: 0;
@@ -167,6 +260,15 @@ export class Palette {
   protected readonly icons = icons;
   protected readonly query = signal('');
   protected readonly index = signal(0);
+  protected readonly speaker = signal('');
+  protected readonly from = signal('');
+  protected readonly to = signal('');
+  private readonly nav = inject(MeetingNav);
+  protected readonly search = new LineSearch(inject(LINTEL_API).search, (error) => this.ws.error.set(errorMessage(error)));
+  protected readonly clock = clock;
+  protected readonly date = formatDate;
+  private readonly filtering = computed(() => !!(this.speaker() || this.from() || this.to()));
+  protected readonly searching = computed(() => this.search.pending() && (this.filtering() || !!this.query().trim()));
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly options = viewChildren<ElementRef<HTMLLIElement>>('opcao');
 
@@ -196,13 +298,50 @@ export class Palette {
     return [...stages, ...projects, ...actions];
   });
 
+  /** Com filtro de fala ligado, a lista é só de falas. */
   protected readonly results = computed(() => {
     const query = fold(this.query().trim());
-    return query ? this.entries().filter((e) => fold(`${e.label} ${e.hint}`).includes(query)) : this.entries();
+    const lines: Entry[] = this.search.result().hits.map((hit) => ({
+      group: 'Falas',
+      label: hit.excerpt,
+      hint: '',
+      icon: 'mic',
+      hit,
+      run: () => this.openLine(hit),
+    }));
+    if (this.filtering()) return lines;
+    const entries = query ? this.entries().filter((e) => fold(`${e.label} ${e.hint}`).includes(query)) : this.entries();
+    return [...entries, ...lines];
   });
 
   constructor() {
     effect(() => this.field()?.nativeElement.focus());
+    // Abrir a paleta já pergunta: traz os falantes do filtro e põe o índice em dia.
+    effect(() => {
+      const open = this.ws.paletteOpen();
+      const input = { text: this.query().trim(), speaker: this.speaker() || null, from: this.from() || null, to: this.to() || null };
+      untracked(() => (open ? this.search.ask(input) : this.search.stop()));
+    });
+  }
+
+  private openLine(hit: SearchHit): void {
+    this.nav.open(hit.projectId, hit.meetingId, hit.start);
+    void this.ws.open(hit.projectId, 'reunioes');
+  }
+
+  protected setSpeaker(value: string): void {
+    this.speaker.set(value);
+    this.index.set(0);
+  }
+
+  protected setFrom(value: string): void {
+    this.from.set(value);
+    this.index.set(0);
+  }
+
+  protected setTo(value: string): void {
+    this.to.set(value);
+    this.index.set(0);
   }
 
   protected setQuery(value: string): void {
@@ -213,6 +352,9 @@ export class Palette {
   protected close(): void {
     this.ws.paletteOpen.set(false);
     this.query.set('');
+    this.speaker.set('');
+    this.from.set('');
+    this.to.set('');
     this.index.set(0);
   }
 
@@ -235,6 +377,8 @@ export class Palette {
       return;
     }
     if (!this.ws.paletteOpen()) return;
+    // Nos filtros as setas e o Enter são do próprio campo.
+    if (event.key !== 'Escape' && (event.target as HTMLElement | null)?.closest?.('.filtros')) return;
     const count = this.results().length;
     if (event.key === 'Escape') this.close();
     else if (event.key === 'ArrowDown' && count) this.move((this.index() + 1) % count);

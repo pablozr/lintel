@@ -3,7 +3,7 @@ import {
   appChannels,
   artifactsChannels,
   jobsChannels,
-  meetingsChannels,
+  meetingsChannels, searchChannels,
   projectsChannels,
   settingsChannels,
   workflowChannels,
@@ -63,6 +63,9 @@ const api: LintelApi = {
       ipcRenderer.on(workflowChannels.event, handler);
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
+  },
+  search: {
+    meetings: (input) => ipcRenderer.invoke(searchChannels.meetings, input),
   },
   meetings: {
     list: (projectId) => ipcRenderer.invoke(meetingsChannels.list, projectId),
