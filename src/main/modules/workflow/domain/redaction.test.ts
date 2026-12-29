@@ -144,6 +144,13 @@ describe('nomes', () => {
     ['ジョン・スミス', 'ジョン スミスです', 'PESSOA_OCULTA_1Bです'],
     ['J・K・ローリング', 'J・K・ローリングです', 'PESSOA_OCULTA_1です'],
     ['Li・明', 'Li・明です', 'PESSOA_OCULTA_1です'],
+    ['Li・Bo Wang', 'Li・Bo disse', 'PESSOA_OCULTA_1B disse'],
+    ['J・K・ローリング Rowling', 'J・K・ローリングです', 'PESSOA_OCULTA_1Bです'],
+    ['Müller Müller', 'Müller disse', 'PESSOA_OCULTA_1B disse'],
+    ['约翰·史密斯', '史密斯说', 'PESSOA_OCULTA_1B说'],
+    ['约翰·史密斯', '约翰 史密斯说', 'PESSOA_OCULTA_1B说'],
+    ['约翰‧史密斯', '约翰·史密斯说', 'PESSOA_OCULTA_1B说'],
+    ['ジョン･スミス', 'スミスです', 'PESSOA_OCULTA_1Bです'],
   ])('escrita sem espaço entre palavras: com %s na lista, %s', (name, text, expected) => {
     const redactor = new Redactor([name]);
     expect(redactor.mask(text)).toBe(expected);

@@ -66,6 +66,10 @@ const PARTICLES = new Set(['das', 'dos', 'von', 'van', 'del']);
 /** Escritas sem espaço entre palavras (ou com partícula colada, no coreano) e sem maiúscula. O `ー` do japonês não tem escrita própria no Unicode. */
 const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーｰ]/u;
 
+/** Separam as partes de um nome: o ponto japonês, o de meia largura e os dois usados em chinês. */
+const MIDDLE_DOTS = '・･·‧';
+const NAME_SEPARATORS = new RegExp(`[\\s_${MIDDLE_DOTS}-]+`, 'g');
+
 export class Redactor {
   /** entidade + grafia → marcador. */
   private readonly markers = new Map<string, string>();
@@ -240,8 +244,10 @@ class PeopleMatcher {
     // "Ana Souza" também esconde "Ana" e "Souza". Parte de duas pessoas da lista não diz qual delas é.
     const owners = new Map<string, Set<string>>();
     for (const name of names) {
-      const words = fold(name).split(' ');
-      if (words.length < 2) continue;
+      const parts = fold(name).split(' ');
+      if (parts.length < 2) continue;
+      // O trecho com ponto também vale inteiro: "Li・Bo Wang" esconde "Li・Bo", porque "Li" e "Bo" sozinhos são curtos demais.
+      const words = new Set([...parts, ...name.split(/[\s_-]+/).map((part) => compact(fold(part)))]);
       const { entity } = this.forms.get(compact(fold(name)))!;
       for (const word of words)
         if (word.length > (UNSPACED.test(word) ? 1 : 2) && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(entity));
@@ -276,9 +282,9 @@ class PeopleMatcher {
 function formPattern(form: string): string {
   return [...form]
     .map((c, i, all) => {
-      if (c === ' ') return '[^\\S\\r\\n]*[ _・\\u00a0\\u3000\\t-][^\\S\\r\\n]*';
+      if (c === ' ') return `[^\\S\\r\\n]*[ _${MIDDLE_DOTS}\\u00a0\\u3000\\t-][^\\S\\r\\n]*`;
       const pieces = c.normalize('NFD');
-      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? '[^\\S\\r\\n]*(?:[_・-][^\\S\\r\\n]*)?' : '';
+      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? `[^\\S\\r\\n]*(?:[_${MIDDLE_DOTS}-][^\\S\\r\\n]*)?` : '';
       return `${space}${pieces === c ? escape(c) : `(?:${c}|${pieces})`}\\p{M}*`;
     })
     .join('');
@@ -296,7 +302,7 @@ function foldInPlace(text: string): string {
 }
 
 function fold(text: string): string {
-  return withoutMarks(text).toLowerCase().replace(/[\s_・-]+/g, ' ').trim();
+  return withoutMarks(text).toLowerCase().replace(NAME_SEPARATORS, ' ').trim();
 }
 
 /** Tira o espaço entre letras das escritas que não o usam. */
