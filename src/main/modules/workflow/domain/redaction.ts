@@ -30,7 +30,7 @@ export const REDACTION_NOTE = [
 ].join(' ');
 
 /** Sobe quando a detecção muda: a sessão antiga do provedor pode ter visto o que agora é escondido. */
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;
 
 /** Identifica a configuração. Uma sessão do provedor só é retomada com a mesma com que começou. */
 export function redactionFingerprint(names: readonly string[]): string {
@@ -45,7 +45,8 @@ const AFTER = '(?![\\p{L}\\p{N}]|[-.:]\\d)';
 
 // Sem domínio válido, consuma o candidato inteiro. Testar cada sufixo de um
 // identificador longo repetiria a mesma busca pelo domínio.
-const EMAIL_CANDIDATE = /[\p{L}\p{N}._%+-]+(@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,})?/gu;
+// O que vem colado no fim vai junto: em "ana@x.com1", o 1 viraria parte do número do marcador.
+const EMAIL_CANDIDATE = /[\p{L}\p{N}._%+-]+((?:@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}[\p{L}\p{N}]*)+)?/gu;
 /** Como a transcrição escreve um e-mail ditado: "ana ponto souza arroba empresa ponto com ponto br". */
 const SPOKEN_EMAIL =
   /(?<![\p{L}\p{N}])(?:[\p{L}\p{N}_-]+(?:\s+ponto\s+|\.))*[\p{L}\p{N}_-]+\s+arroba\s+[\p{L}\p{N}-]+(?:(?:\s+ponto\s+|\s?\.\s?)[\p{L}\p{N}-]+)+/giu;
@@ -56,10 +57,14 @@ const PHONE_WITH_AREA = new RegExp(
 );
 const PHONE = new RegExp(`${BEFORE}(?:9${SEP}?[2-9]\\d{3}|[2-5]\\d{3})${SEP}?\\d{4}${AFTER}`, 'gu');
 
-const MARKER = /(PESSOA|CPF|TELEFONE|EMAIL)(?:\\?_|-)(OCULT[AO])(?:\\?_|-)(\d+)(\p{L}*)/giu;
+// A letra do marcador é latina: em "PESSOA_OCULTA_1B은", a partícula coreana é do texto.
+const MARKER = /(PESSOA|CPF|TELEFONE|EMAIL)(?:\\?_|-)(OCULT[AO])(?:\\?_|-)(\d+)([a-z]*)/giu;
 
 /** Partes do nome que não identificam ninguém. */
 const PARTICLES = new Set(['das', 'dos', 'von', 'van', 'del']);
+
+/** Escritas sem espaço entre palavras (ou com partícula colada, no coreano) e sem maiúscula. */
+const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 export class Redactor {
   /** entidade + grafia → marcador. */
@@ -100,13 +105,14 @@ export class Redactor {
    */
   maskFile(path: string, content: string): string {
     if (!path.toLowerCase().endsWith('.json')) return this.mask(content);
+    const reduced = isReducedInCopy(path);
     let data: unknown;
     try {
       data = JSON.parse(content);
     } catch {
-      return this.mask(content);
+      // Sem abrir o arquivo, não dá para tirar dele o que não pode ir.
+      return reduced ? `${JSON.stringify({ erro: 'Este arquivo está estragado e não entrou na cópia.' })}\n` : this.mask(content);
     }
-    const reduced = isReducedInCopy(path);
     const walk = (value: unknown): unknown => {
       if (typeof value === 'string') return this.mask(value);
       if (Array.isArray(value)) return value.map(walk);
@@ -222,52 +228,76 @@ export function isReducedInCopy(path: string): boolean {
 
 /** Acha os nomes da lista: por palavra inteira, sem diferenciar maiúsculas nem acentos. */
 class PeopleMatcher {
+  /** Pela grafia de `compact`: "山田太郎" e "山田 太郎" são a mesma. */
   private readonly forms = new Map<string, { entity: string; whole: boolean }>();
   private readonly pattern: RegExp | null;
 
   constructor(names: readonly string[]) {
-    for (const name of names) if (fold(name)) this.forms.set(fold(name), { entity: fold(name), whole: true });
+    for (const name of names) if (fold(name)) this.forms.set(compact(fold(name)), { entity: fold(name), whole: true });
     // "Ana Souza" também esconde "Ana" e "Souza". Parte de duas pessoas da lista não diz qual delas é.
     const owners = new Map<string, Set<string>>();
-    for (const [form] of [...this.forms]) {
+    for (const { entity: form } of [...this.forms.values()]) {
       const words = form.split(' ');
       if (words.length < 2) continue;
       for (const word of words)
-        if (word.length > 2 && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(form));
+        if (word.length > (UNSPACED.test(word) ? 1 : 2) && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(form));
     }
     for (const [word, people] of owners)
       if (!this.forms.has(word)) this.forms.set(word, { entity: people.size === 1 ? [...people][0]! : word, whole: false });
-    const alternatives = [...this.forms.keys()]
-      .sort((a, b) => b.length - a.length)
-      .map((form) => [...form].map((c) => (c === ' ' ? '[^\\S\\r\\n]*[ _\\u00a0\\t-][^\\S\\r\\n]*' : `${escape(c)}\\p{M}*`)).join(''));
-    this.pattern = alternatives.length
-      ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`, 'gu')
-      : null;
+    const forms = [...this.forms.keys()].sort((a, b) => b.length - a.length);
+    const anyOf = (list: string[]) => `(?:${list.map(formPattern).join('|')})`;
+    const unspaced = forms.filter((form) => UNSPACED.test(form));
+    const spaced = forms.filter((form) => !UNSPACED.test(form));
+    const patterns: string[] = [];
+    // Primeiro: "Kim 민준" inteiro antes de só "Kim". Letra latina ou número colado vai junto, para não se misturar ao marcador.
+    if (unspaced.length) patterns.push(`(?<name>${anyOf(unspaced)})[\\p{Script=Latin}\\p{N}\\p{M}]*`);
+    if (spaced.length) patterns.push(`(?<![\\p{L}\\p{N}])${anyOf(spaced)}(?![\\p{L}\\p{N}])`);
+    this.pattern = patterns.length ? new RegExp(patterns.join('|'), 'gu') : null;
   }
 
   find(text: string): { start: number; value: string; entity: string }[] {
     if (!this.pattern) return [];
     const found = [];
-    for (const { 0: match, index } of foldInPlace(text).matchAll(this.pattern)) {
-      const form = this.forms.get(fold(match));
+    for (const { 0: match, index, groups } of foldInPlace(text).matchAll(this.pattern)) {
+      const form = this.forms.get(compact(fold(groups?.['name'] ?? match)));
       const value = text.slice(index, index + match.length);
       // Só a parte do nome em maiúscula: "Dias" é sobrenome, "dois dias" não é.
-      if (form && (form.whole || /^\p{Lu}/u.test(value))) found.push({ start: index, value, entity: form.entity });
+      if (form && (form.whole || /^\p{Lu}/u.test(value) || UNSPACED.test(value))) found.push({ start: index, value, entity: form.entity });
     }
     return found;
   }
 }
 
+/** Cada letra aceita acento separado, e a sílaba coreana, também escrita em pedaços. Entre letras de `UNSPACED`, um espaço é opcional. */
+function formPattern(form: string): string {
+  return [...form]
+    .map((c, i, all) => {
+      if (c === ' ') return '[^\\S\\r\\n]*[ _\\u00a0\\t-][^\\S\\r\\n]*';
+      const pieces = c.normalize('NFD');
+      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? '[ _\\u00a0\\u3000-]?' : '';
+      return `${space}${pieces === c ? escape(c) : `(?:${c}|${pieces})`}\\p{M}*`;
+    })
+    .join('');
+}
+
+/** Tira o acento e junta de novo o resto: no coreano, a decomposição parte a sílaba em letras. */
+const withoutMarks = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+
 /** Sem acento e em minúscula, com o mesmo comprimento: a posição vale no texto original. */
 function foldInPlace(text: string): string {
   return text.replace(/[^\0-\x7f]/g, (c) => {
-    const base = c.normalize('NFD')[0]!.toLowerCase();
+    const base = withoutMarks(c).toLowerCase();
     return base.length === 1 ? base : c;
   }).toLowerCase();
 }
 
 function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+  return withoutMarks(text).toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+}
+
+/** Tira o espaço entre letras das escritas que não o usam. */
+function compact(form: string): string {
+  return form.replace(/(.) (?=(.))/gu, (pair, before: string, after: string) => (UNSPACED.test(before) && UNSPACED.test(after) ? before : pair));
 }
 
 const spellingKey = (kind: Kind, entity: string, value: string) => `${kind}\0${entity}\0${value}`;
@@ -306,16 +336,21 @@ function looksLikePhone(value: string): boolean {
 
 /**
  * A vírgula separa colunas de um CSV e também os centavos e as casas decimais. Na dúvida, esconde (a troca é
- * desfeita na volta). Só ficam `R$ 33334444,50` e as casas depois de `0,` ou `1.234,` que não formam CPF nem celular com DDD.
- * No começo da linha (ou depois do BOM), `0,` é a primeira coluna.
+ * desfeita na volta). Só ficam `R$ 33334444,50` e as casas depois de `0,` ou `1.234,` no meio de uma frase,
+ * que não formam CPF nem celular com DDD. Dinheiro não tem oito casas: depois de `R$ 1.234,` é outra coluna.
  */
 function isDecimal(text: string, start: number, value: string): boolean {
   if (/\D/.test(value)) return false;
-  const before = text.slice(Math.max(0, start - 32), start);
+  const line = text.slice(Math.max(0, start - 200), start).replace(/^[^]*[\r\n]/, '');
   const after = text.slice(start + value.length, start + value.length + 5);
-  if (/R\$\s?$/.test(before) && /^,\d{1,2}(?!\d|,\d)/.test(after)) return true;
+  if (/R\$\s?$/.test(line) && /^,\d{1,2}(?!\d|,\d)/.test(after)) return true;
   if (isMobileWithArea(phoneKey(value)) || (value.length === 11 && isCpf(value))) return false;
-  return !/^,(?! )/.test(after) && /[^\d.,\r\n\ufeff](?:0|\d{1,3}(?:\.\d{3})+),$/.test(before);
+  const integer = /(?<![\d.,])(?:0|\d{1,3}(?:\.\d{3})+),$/.exec(line);
+  if (!integer || /^,(?! )/.test(after)) return false;
+  const head = line.slice(0, integer.index);
+  const startsColumn = /(?:^|,|\p{Sc})[\s"'(+-]*$/u.test(head);
+  const isCsv = /,[^\s\d]/.test(head);
+  return !startsColumn && !isCsv;
 }
 
 const isMobileWithArea = (digits: string) => /^[1-9][1-9]9\d{8}$/.test(digits);
