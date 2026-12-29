@@ -276,7 +276,7 @@ class PeopleMatcher {
 function formPattern(form: string): string {
   return [...form]
     .map((c, i, all) => {
-      if (c === ' ') return '[^\\S\\r\\n]*[ _\\u00a0\\t-][^\\S\\r\\n]*';
+      if (c === ' ') return '[^\\S\\r\\n]*[ _・\\u00a0\\u3000\\t-][^\\S\\r\\n]*';
       const pieces = c.normalize('NFD');
       const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? '[^\\S\\r\\n]*(?:[_・-][^\\S\\r\\n]*)?' : '';
       return `${space}${pieces === c ? escape(c) : `(?:${c}|${pieces})`}\\p{M}*`;
