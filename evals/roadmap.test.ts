@@ -1,9 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAgent, type FakeStep } from '../src/main/modules/workflow/adapters/fake-agent';
 import { runRoadmapEval, type RoadmapEvalOptions } from './roadmap';
+
+// Cada teste abre muitos processos; com a máquina ocupada, os 20 s do padrão já não bastaram.
+vi.setConfig({ testTimeout: 60_000 });
 
 const MEETING = '2026-01-05-1000';
 const REQUIREMENTS = `projeto: Eval
@@ -106,7 +110,7 @@ beforeEach(() => {
   };
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 describe('runRoadmapEval', () => {
   it('aprova o roadmap que entrega tudo e guarda os documentos gerados', async () => {

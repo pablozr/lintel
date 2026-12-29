@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -25,7 +26,7 @@ beforeEach(() => {
   const segmentos = clocks.map((_, i) => ({ inicioMs: 5000 + i * 10_000, fimMs: 9000 + i * 10_000, falante: 'outros', trilha: 'sistema', texto: `Fala ${i}.`, palavras: [] }));
   writeFileSync(join(dir, 'dataset', 'um', 'transcricao-ref.json'), JSON.stringify({ versao: 2, modelo: 'ref', falantes: {}, segmentos }));
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 const gap = (time: string) => ({ meeting: M, time, speaker: 'outros', quote: '', request: `Pedido ${time}` });
 
