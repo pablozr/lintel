@@ -27,6 +27,8 @@ export class GitRedactedCopy implements RedactedCopy {
     const kept = new Set<string>();
     const leftOut: string[] = [];
     for (const path of await new GitRepo(projectDir).listFiles(['.'])) {
+      // O modelo do PDF é só apresentação: não vai ao agente (ADR-0041).
+      if (path.startsWith('modelo/')) continue;
       const content = await readText(join(projectDir, path));
       if (content === null) {
         leftOut.push(path);

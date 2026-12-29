@@ -8,6 +8,8 @@ function deps() {
   const disk = new Map<string, string>();
   const value: ArtifactsDeps = {
     files: {
+      readBytes: async () => null,
+      writeBytes: async () => undefined,
       read: async (_dir, path) => disk.get(path) ?? null,
       write: async (_dir, path, text) => void disk.set(path, text),
       list: async () => [],
@@ -20,6 +22,8 @@ function deps() {
     zip: () => new Uint8Array(),
     commits: { commit: async (_dir, paths, message) => void log.push(`${message}|${paths.join()}`), read: async () => null },
     issues: {} as ArtifactsDeps['issues'],
+    images: { choose: async () => null },
+    agentActive: () => false,
     clock: { now: () => '' },
   };
   return { value, log, disk };

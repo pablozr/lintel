@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { MEETINGS_FOLDER, quotableSegments, transcriptFiles } from '../../meetings';
 import type { MeetingSegments, QuotedSegment } from '../domain/requirements';
@@ -30,7 +30,27 @@ export class FsArtifactFiles implements ArtifactFiles {
   }
 
   async remove(dir: string, path: string): Promise<void> {
+    await assertInside(dir, dirname(path));
     await rm(join(dir, path));
+  }
+
+  async readBytes(dir: string, path: string, maxBytes: number): Promise<Uint8Array | null> {
+    const file = join(dir, path);
+    const info = await lstatOrNull(file);
+    if (!info) return null;
+    if (!info.isFile()) throw new Error(`${path} não é um arquivo comum.`);
+    await assertInside(dir, path);
+    if (info.size > maxBytes) throw new Error(`${path} passa de ${Math.round(maxBytes / 1024)} kB.`);
+    return readFile(file);
+  }
+
+  async writeBytes(dir: string, path: string, bytes: Uint8Array): Promise<void> {
+    const file = join(dir, path);
+    await mkdir(dirname(file), { recursive: true });
+    await assertInside(dir, dirname(path));
+    const info = await lstatOrNull(file);
+    if (info && !info.isFile()) throw new Error(`${path} não é um arquivo comum.`);
+    await writeFile(file, bytes);
   }
 
   async meetingSegments(dir: string, names?: ReadonlySet<string>): Promise<MeetingSegments> {
@@ -46,4 +66,18 @@ export class FsArtifactFiles implements ArtifactFiles {
     }
     return meetings;
   }
+}
+
+function lstatOrNull(path: string) {
+  return lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+}
+
+/** Um link ou junção no caminho levaria a leitura ou a gravação para fora do projeto. */
+async function assertInside(dir: string, path: string): Promise<void> {
+  const expected = join(await realpath(dir), path);
+  if ((await realpath(join(dir, path))).toLowerCase() !== expected.toLowerCase())
+    throw new Error(`${path} é um link para outro lugar. Use um arquivo dentro da pasta do projeto.`);
 }

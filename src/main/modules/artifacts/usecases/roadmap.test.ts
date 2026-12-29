@@ -74,6 +74,8 @@ function project(files: Record<string, string>) {
   const zipped: ZipEntry[] = [];
   const deps: ArtifactsDeps = {
     files: {
+      readBytes: async () => null,
+      writeBytes: async () => undefined,
       read: async (_dir, path) => disk.get(path) ?? null,
       write: async (_dir, path, text) => void disk.set(path, text),
       list: async (_dir, folder) => [...disk.keys()].filter((p) => p.startsWith(`${folder}/`)).map((p) => p.slice(folder.length + 1)),
@@ -86,6 +88,8 @@ function project(files: Record<string, string>) {
     zip: (entries) => (zipped.push(...entries), new Uint8Array([1])),
     commits: { commit: async () => undefined, read: async () => null },
     issues: {} as ArtifactsDeps['issues'],
+    images: { choose: async () => null },
+    agentActive: () => false,
     clock: { now: () => '2026-12-22T10:00:00' },
   };
   return { disk, deps, zipped };

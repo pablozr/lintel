@@ -9,6 +9,10 @@ export interface ArtifactFiles {
   /** Os nomes dos arquivos logo abaixo da pasta; vazio se ela não existe. */
   list(dir: string, folder: string): Promise<string[]>;
   remove(dir: string, path: string): Promise<void>;
+  /** Null se não existe. Recusa link e o que sai da pasta do projeto, e arquivo maior que o limite. */
+  readBytes(dir: string, path: string, maxBytes: number): Promise<Uint8Array | null>;
+  /** Recusa gravar através de um link que saia da pasta do projeto. */
+  writeBytes(dir: string, path: string, bytes: Uint8Array): Promise<void>;
   /** Sem filtro, inclui toda reunião com transcrição (a cobertura precisa saber se há alguma). */
   meetingSegments(dir: string, names?: ReadonlySet<string>): Promise<MeetingSegments>;
 }
@@ -65,6 +69,11 @@ export interface IssueTracker {
   update(url: string, change: IssueChange): Promise<void>;
 }
 
+/** O seletor de imagem do sistema; null se a pessoa cancelou. */
+export interface ImagePicker {
+  choose(maxBytes: number): Promise<Uint8Array | null>;
+}
+
 export interface ArtifactsDeps {
   files: ArtifactFiles;
   stages: StageSource;
@@ -74,4 +83,6 @@ export interface ArtifactsDeps {
   commits: ArtifactCommits;
   issues: IssueTracker;
   clock: { now(): string };
+  images: ImagePicker;
+  agentActive(projectId: string): boolean;
 }
