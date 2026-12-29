@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, output, signal, untracked }
 import {
   type AudioRetention,
   type ChosenTranscript,
+  type ImportedTranscript,
   type MeetingMode,
   type MeetingSummary,
   type TranscriptState,
@@ -650,12 +651,12 @@ export class MeetingsPanel {
 
   protected async closeImport(): Promise<void> {
     this.importing.set(null);
-    // A reunião pode ter entrado mesmo com erro no commit.
     await this.refresh(this.projectId());
   }
 
-  protected async imported(meetings: MeetingSummary[]): Promise<void> {
+  protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
     this.importing.set(null);
+    this.error.set(warning);
     this.meetings.set(meetings);
     await this.refresh(this.projectId());
     this.stopped.emit();

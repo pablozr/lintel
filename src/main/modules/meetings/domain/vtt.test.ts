@@ -106,6 +106,10 @@ describe('parseVtt', () => {
     expect(spoken(file)).toEqual([['Ana', 'Oi.'], [null, 'Bruno: oi.']]);
   });
 
+  it('aceita tempos sem zero à esquerda, como na documentação do Teams', () => {
+    expect(parseVtt(vtt(cue('0:0:0.0', '0:1:5.32', '<v Ana>Oi.')))).toMatchObject([{ startMs: 0, endMs: 65_320 }]);
+  });
+
   it('lê UTF-16 com BOM', () => {
     const text = `\ufeffWEBVTT\n\n${cue('00:01.000', '00:02.000', '<v Ana>Olá')}`;
     const little = Buffer.from(text, 'utf16le');

@@ -89,6 +89,15 @@ describe('parseInline', () => {
     ]);
   });
 
+  it('desfaz só os escapes que o app grava', () => {
+    expect(parseInline(String.raw`\<b> \[a](x) **c \< d** \\ C:\pasta \`x\` e ` + '`\\<`')).toEqual([
+      { kind: 'text', text: '<b> [a](x) ' },
+      { kind: 'strong', text: 'c < d' },
+      { kind: 'text', text: ' \\ C:\\pasta `x` e ' },
+      { kind: 'code', text: '\\<' },
+    ]);
+  });
+
   it('separa o link do texto, com o destino como veio', () => {
     expect(parseInline('ADRs: [0001](../adr/0001-usar_o_banco.md), 2')).toEqual([
       { kind: 'text', text: 'ADRs: ' },

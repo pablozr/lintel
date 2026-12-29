@@ -1,5 +1,5 @@
 import { Component, type ElementRef, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
-import type { ChosenTranscript, MeetingSummary } from '../../../shared/contracts';
+import type { ChosenTranscript, ImportedTranscript } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage } from '../core/format';
 
@@ -80,7 +80,7 @@ export function localDateTime(iso: string): string {
 export class ImportTranscriptDialog {
   readonly projectId = input.required<string>();
   readonly chosen = input.required<ChosenTranscript>();
-  readonly imported = output<MeetingSummary[]>();
+  readonly imported = output<ImportedTranscript>();
   readonly closed = output();
 
   private readonly api = inject(LINTEL_API);

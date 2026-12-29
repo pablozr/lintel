@@ -263,6 +263,12 @@ export interface RecordingPrefs {
   headphones: boolean;
 }
 
+export interface ImportedTranscript {
+  meetings: MeetingSummary[];
+  /** A reunião entrou, mas o git não gravou a versão dela. */
+  warning: string | null;
+}
+
 /** O VTT escolhido, esperando a data e a hora da reunião. */
 export interface ChosenTranscript {
   fileName: string;
@@ -305,5 +311,5 @@ export interface MeetingsApi {
   /** Abre o seletor de arquivo no processo principal. Null se a pessoa cancelar. */
   chooseTranscript(projectId: string): Promise<ChosenTranscript | null>;
   /** Cria a reunião do arquivo escolhido, na data (ISO) confirmada. */
-  importTranscript(projectId: string, startedAt: string): Promise<MeetingSummary[]>;
+  importTranscript(projectId: string, startedAt: string): Promise<ImportedTranscript>;
 }

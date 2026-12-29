@@ -37,13 +37,14 @@ function decode(bytes: Uint8Array): string {
   return text;
 }
 
-const TIMESTAMP = /^(?:(\d{1,4}):)?([0-5]\d):([0-5]\d)\.(\d{3})$/;
+/** O Teams também aparece documentado sem os zeros: `0:0:5.32`. */
+const TIMESTAMP = /^(?:(\d{1,4}):)?([0-5]?\d):([0-5]?\d)\.(\d{1,3})$/;
 
 function milliseconds(text: string): number | null {
   const match = TIMESTAMP.exec(text);
   if (!match) return null;
   const [, h, m, s, ms] = match;
-  return (Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s)) * 1000 + Number(ms);
+  return (Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s)) * 1000 + Number(ms!.padEnd(3, '0'));
 }
 
 /** `início --> fim ajustes`. Os ajustes de posição não interessam. */

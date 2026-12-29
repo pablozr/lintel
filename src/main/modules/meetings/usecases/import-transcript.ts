@@ -1,12 +1,12 @@
 import { join } from 'node:path';
-import type { MeetingSummary } from '../../../../shared/contracts';
+import type { ImportedTranscript } from '../../../../shared/contracts';
 import { commitMessage, meetingFolder, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { transcriptFiles, transcriptJson, transcriptMarkdown } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
 import { listMeetings } from './list-meetings';
 
 /** Cria a reunião do VTT escolhido: sem áudio, já transcrita, na data que a pessoa confirmou. */
-export async function importTranscript(deps: MeetingsDeps, projectId: string, startedAt: string): Promise<MeetingSummary[]> {
+export async function importTranscript(deps: MeetingsDeps, projectId: string, startedAt: string): Promise<ImportedTranscript> {
   const start = new Date(startedAt);
   if (!(start.getFullYear() >= 2000 && start.getFullYear() <= 2100)) throw new Error('Confira a data e a hora da reunião.');
   const transcript = deps.pendingImports.get(projectId);
@@ -40,11 +40,12 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
     deps.pendingImports.set(projectId, transcript);
     throw error;
   }
+  let warning: string | null = null;
   try {
     await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${id}`], commitMessage.importTranscript(id));
   } catch (error) {
-    // A reunião já existe: sem dizer isso, a pessoa importaria de novo e teria duas.
-    throw new Error(`A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${error instanceof Error ? error.message : ''}`.trim(), { cause: error });
+    // A reunião já existe: tratar como falha faria a pessoa importar de novo e ter duas.
+    warning = `A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${error instanceof Error ? error.message : ''}`.trim();
   }
-  return listMeetings(deps, projectId);
+  return { meetings: await listMeetings(deps, projectId), warning };
 }
