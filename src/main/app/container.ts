@@ -17,6 +17,7 @@ import {
   zip,
 } from '../modules/artifacts';
 import {
+  DialogTranscriptFile,
   DialogVoiceBackupFile,
   FsMeetingFiles,
   GitMeetingCommits,
@@ -38,6 +39,7 @@ import {
   type TranscribeCheckpoint,
   type TranscribeInput,
   type Transcriber,
+  type TranscriptFile,
   type VoiceBackupFile,
 } from '../modules/meetings';
 import {
@@ -102,6 +104,8 @@ export interface ServicesOptions {
   issues?: IssueTracker;
   /** Troca os seletores de arquivo da cópia das vozes, pelo mesmo motivo. */
   voiceFile?: VoiceBackupFile;
+  /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
+  transcriptFile?: TranscriptFile;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -224,6 +228,8 @@ export function createServices(options: ServicesOptions = {}): Services {
     voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),
     voiceVault: new ScryptVoiceVault(),
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
+    transcriptFile: options.transcriptFile ?? new DialogTranscriptFile(),
+    pendingImports: new Map(),
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {

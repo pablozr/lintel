@@ -10,6 +10,8 @@ import {
 } from '../../../shared/contracts';
 import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { MeetingsDeps } from './ports';
+import { chooseTranscript } from './usecases/choose-transcript';
+import { importTranscript } from './usecases/import-transcript';
 import { addExampleMeeting } from './usecases/add-example-meeting';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { backUpVoices } from './usecases/back-up-voices';
@@ -70,6 +72,10 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   ipc.handle(meetingsChannels.restoreVoices, (_e, password) => restoreVoices(deps, expectString(password, 'senha')));
   ipc.handle(meetingsChannels.models, () => readVoiceModels(deps));
   ipc.handle(meetingsChannels.downloadModels, () => downloadVoiceModels(deps));
+  ipc.handle(meetingsChannels.chooseTranscript, (_e, id) => chooseTranscript(deps, expectString(id, 'projeto')));
+  ipc.handle(meetingsChannels.importTranscript, (_e, id, startedAt) =>
+    importTranscript(deps, expectString(id, 'projeto'), expectString(startedAt, 'data')),
+  );
   ipc.handle(meetingsChannels.addExample, (_e, projectId) => addExampleMeeting(deps, expectString(projectId, 'projeto')));
   ipc.handle(meetingsChannels.prefs, (_e, next) =>
     next === undefined ? deps.prefs.get() : saveRecordingPrefs(deps, toPrefs(next)),

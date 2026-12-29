@@ -18,6 +18,7 @@ import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { vocabularyThroughUi } from './smoke-vocabulary';
 import { retentionThroughUi } from './smoke-retention';
 import { roadmapThroughUi } from './smoke-roadmap';
+import { importThroughUi, smokeTranscriptFile } from './smoke-import';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
@@ -42,6 +43,7 @@ export const smokeOptions: ServicesOptions = {
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
   issues: smokeIssues,
+  transcriptFile: smokeTranscriptFile,
   voiceFile: {
     chooseTarget: async () => smokeVoices(),
     chooseSource: async () => smokeVoices(),
@@ -52,7 +54,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -122,6 +124,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'importar') {
+        const project = await createProject(js, services);
+        await importThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'prazo') {
         const project = await createProject(js, services);
         await retentionThroughUi(win, js, waitForInRenderer, project.dir, report, checks);

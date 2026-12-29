@@ -156,6 +156,8 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** começar de uma reunião que não foi gravada no Lintel: arquivo de áudio ou vídeo, ou o VTT (legenda com tempos) do Teams, Zoom ou Meet.
 - **Pronto quando:** um VTT real de cada serviço vira uma reunião com tempos e, quando o arquivo traz, nomes; e a ata sai dela pelo fluxo normal.
+- **Pronto:** a ação "Importar transcrição…" lê um VTT, pede a data e a hora e cria uma reunião transcrita, sem áudio, com os nomes que o arquivo traz. Testado só com arquivos fictícios montados no formato de cada serviço.
+- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial) e importar áudio ou vídeo.
 
 ### Gravar só o processo da chamada
 
