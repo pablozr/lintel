@@ -32,14 +32,17 @@ export class GitRepo {
 
   /** Um clone chega sem a identidade local do `init`: sem isto, numa máquina sem a global, nada seria gravado. */
   private async ensureIdentity(): Promise<void> {
-    if ((await this.git.getConfig('user.email')).value) return;
-    await this.git.addConfig('user.name', fallbackIdentity.name);
-    await this.git.addConfig('user.email', fallbackIdentity.email);
+    // Campo a campo: quem só configurou o nome continua com ele.
+    for (const [key, value] of [['user.name', fallbackIdentity.name], ['user.email', fallbackIdentity.email]] as const)
+      if (!(await this.git.getConfig(key)).value) await this.git.addConfig(key, value);
   }
 
-  /** Se a pasta está num repositório e ele não é raso (`git clone --depth`). */
+  /** Se a pasta é a raiz de um repositório com commits e ele não é raso (`git clone --depth`). */
   async hasFullHistory(): Promise<boolean> {
     if (!(await this.git.checkIsRepo())) return false;
+    // Dentro do repositório de outra pessoa, o `add -A` do Lintel levaria os arquivos dela no commit.
+    if ((await this.git.raw(['rev-parse', '--show-cdup'])).trim()) return false;
+    if (!(await this.git.raw(['rev-list', '--all', '--max-count=1'])).trim()) return false;
     return (await this.git.raw(['rev-parse', '--is-shallow-repository'])).trim() === 'false';
   }
 

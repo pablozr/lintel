@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { simpleGit } from 'simple-git';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
@@ -48,6 +49,8 @@ beforeEach(() => {
   writeFileSync(config, '[init]\n\tdefaultBranch = main\n');
   vi.stubEnv('GIT_CONFIG_GLOBAL', config);
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+  // O simple-git não repassa GIT_CONFIG_GLOBAL: sem uma pasta de usuário vazia, leria o ~/.gitconfig de quem roda o teste.
+  for (const name of ['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME']) vi.stubEnv(name, base);
 });
 
 afterEach(async () => {
@@ -111,11 +114,27 @@ describe('abrir uma pasta clonada', { timeout: 90_000 }, () => {
     const { project, remote } = await projectOnA();
     git(project.dir, 'push', '-q', '--follow-tags', 'origin', 'main');
     const b = machine('b');
-    const opened = await createProject(b, { dir: clone(remote, 'clone') });
+    const dir = clone(remote, 'clone');
+    const opened = await createProject(b, { dir });
+    expect((await simpleGit(dir).getConfig('user.email')).value).toBeNull();
 
     const approved = await approveStage(b, opened.id, 'arquitetura', 'Bia');
 
     expect(statuses(approved)[3]).toBe('aprovada');
+  });
+
+  it('completa só o que falta na identidade do git, sem trocar o nome que já existe', async () => {
+    const { project, remote } = await projectOnA();
+    git(project.dir, 'push', '-q', '--follow-tags', 'origin', 'main');
+    const b = machine('b');
+    const dir = clone(remote, 'clone');
+    git(dir, 'config', 'user.name', 'Bia');
+    const opened = await createProject(b, { dir });
+
+    await approveStage(b, opened.id, 'arquitetura', 'Bia');
+
+    expect(git(dir, 'config', '--local', 'user.name')).toBe('Bia');
+    expect(git(dir, 'config', '--local', 'user.email')).toBe('lintel@localhost');
   });
 
   it('não inventa aprovação quando as tags não foram para o remoto', async () => {
@@ -155,6 +174,32 @@ describe('abrir uma pasta clonada', { timeout: 90_000 }, () => {
     b.roots.remember(base);
     await rebuildIndex(b);
     expect(b.index.list().map((p) => p.dir)).not.toContain(dir);
+  });
+
+  it('recusa o ZIP extraído dentro de outro repositório, para não versionar arquivos alheios', async () => {
+    const { project } = await projectOnA();
+    const outer = join(base, 'monorepo');
+    mkdirSync(outer);
+    git(outer, 'init', '-q');
+    writeFileSync(join(outer, 'alheio.txt'), 'x');
+    git(outer, 'add', '-A');
+    git(outer, '-c', 'user.name=Ana', '-c', 'user.email=ana@exemplo.com', 'commit', '-qm', 'alheio');
+    const dir = join(outer, 'portal');
+    cpSync(project.dir, dir, { recursive: true, filter: (path) => basename(path) !== '.git' });
+    const b = machine('b');
+
+    await expect(createProject(b, { dir })).rejects.toThrow('ZIP');
+    b.roots.remember(outer);
+    expect(await rebuildIndex(b)).toBe(0);
+  });
+
+  it('recusa um repositório que ainda não tem commit', async () => {
+    const { project } = await projectOnA();
+    const dir = join(base, 'zip');
+    cpSync(project.dir, dir, { recursive: true, filter: (path) => basename(path) !== '.git' });
+    git(dir, 'init', '-q');
+
+    await expect(createProject(machine('b'), { dir })).rejects.toThrow('ZIP');
   });
 
   it('abre o clone raso depois do comando que o aviso manda rodar', async () => {

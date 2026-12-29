@@ -12,7 +12,8 @@ export async function rebuildIndex(deps: ProjectsDeps): Promise<number> {
     for (const dir of await deps.store.findProjects(root)) {
       const meta = await deps.store.read(dir);
       // Sem o histórico inteiro não entra: o estado das etapas não seria o do projeto.
-      if (!meta || !(await deps.store.hasFullHistory(dir))) continue;
+      // Uma pasta que o git se recusa a ler (de outro dono, por exemplo) também não impede o app de abrir.
+      if (!meta || !(await deps.store.hasFullHistory(dir).catch(() => false))) continue;
       await refreshStageStatuses(deps, { ...meta, dir });
       found++;
     }
