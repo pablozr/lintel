@@ -37,8 +37,10 @@ export class GitRepo {
     await this.git.addConfig('user.email', fallbackIdentity.email);
   }
 
-  async isShallow(): Promise<boolean> {
-    return (await this.git.raw(['rev-parse', '--is-shallow-repository'])).trim() === 'true';
+  /** Se a pasta está num repositório e ele não é raso (`git clone --depth`). */
+  async hasFullHistory(): Promise<boolean> {
+    if (!(await this.git.checkIsRepo())) return false;
+    return (await this.git.raw(['rev-parse', '--is-shallow-repository'])).trim() === 'false';
   }
 
   /** Adiciona tudo e faz o commit. Não faz nada se não houver mudança. */

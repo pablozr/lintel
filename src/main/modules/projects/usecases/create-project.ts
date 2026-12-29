@@ -32,8 +32,10 @@ export async function createProject(deps: ProjectsDeps, input: CreateProjectInpu
 
 async function assertCanImport(deps: ProjectsDeps, project: Project): Promise<void> {
   // Sem o histórico, o git atribui à etapa commits que não são dela e não prova as aprovações.
-  if (await deps.store.isShallow(project.dir))
-    throw new Error('Esta pasta é um clone raso do git, sem o histórico das versões. Rode "git fetch --unshallow --tags" nela e abra de novo.');
+  if (!(await deps.store.hasFullHistory(project.dir)))
+    throw new Error(
+      'Esta pasta veio sem o histórico das versões. Se foi baixada como ZIP, use "git clone" no lugar; se é um clone raso, rode "git fetch --unshallow --tags" nela e abra de novo.',
+    );
   const current = deps.index.get(project.id);
   // `relative` vazio é a mesma pasta, ainda que escrita com outra caixa ou barra no Windows.
   if (current && relative(current.dir, project.dir) !== '' && (await deps.store.read(current.dir))?.id === project.id)

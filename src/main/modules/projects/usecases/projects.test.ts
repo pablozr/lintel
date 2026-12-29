@@ -27,8 +27,8 @@ class FakeStore implements ProjectStore {
   async read(dir: string) {
     return this.dirs.get(dir)?.meta ?? null;
   }
-  async isShallow() {
-    return false;
+  async hasFullHistory() {
+    return true;
   }
   async saveMeta(dir: string, meta: ProjectMeta, message: string) {
     this.dirs.get(dir)!.meta = meta;

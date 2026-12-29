@@ -9,8 +9,8 @@ export interface ProjectStore {
   create(dir: string, meta: ProjectMeta): Promise<void>;
   /** Lê o `projeto.yaml`. Devolve null se a pasta não for um projeto. */
   read(dir: string): Promise<ProjectMeta | null>;
-  /** O clone não trouxe o histórico inteiro (`git clone --depth`). */
-  isShallow(dir: string): Promise<boolean>;
+  /** Falso sem repositório git (baixada como ZIP) ou num clone que não trouxe o histórico inteiro (`--depth`). */
+  hasFullHistory(dir: string): Promise<boolean>;
   /** Grava o `projeto.yaml` e faz um commit com a mensagem dada. */
   saveMeta(dir: string, meta: ProjectMeta, message: string): Promise<void>;
   /** Pastas de projeto (com `projeto.yaml`) logo abaixo da pasta-raiz. */

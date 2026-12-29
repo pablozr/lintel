@@ -74,8 +74,8 @@ export class GitProjectStore implements ProjectStore {
     };
   }
 
-  async isShallow(dir: string): Promise<boolean> {
-    return new GitRepo(dir).isShallow();
+  async hasFullHistory(dir: string): Promise<boolean> {
+    return new GitRepo(dir).hasFullHistory();
   }
 
   async saveMeta(dir: string, meta: ProjectMeta, message: string): Promise<void> {

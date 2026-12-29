@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
@@ -143,6 +143,18 @@ describe('abrir uma pasta clonada', { timeout: 90_000 }, () => {
     other.roots.remember(base);
     await rebuildIndex(other);
     expect(other.index.list().map((p) => p.dir)).not.toContain(dir);
+  });
+
+  it('recusa a pasta baixada como ZIP, sem repositório, e ela não impede o app de abrir', async () => {
+    const { project } = await projectOnA();
+    const dir = join(base, 'zip');
+    cpSync(project.dir, dir, { recursive: true, filter: (path) => basename(path) !== '.git' });
+    const b = machine('b');
+
+    await expect(createProject(b, { dir })).rejects.toThrow('ZIP');
+    b.roots.remember(base);
+    await rebuildIndex(b);
+    expect(b.index.list().map((p) => p.dir)).not.toContain(dir);
   });
 
   it('não troca em silêncio a pasta de um projeto que ainda existe aqui', async () => {
