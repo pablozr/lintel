@@ -231,8 +231,17 @@ export async function architectureThroughUi(
     const waitFor = ${waitForInRenderer};
     ${WHOLE};
     await waitFor('[data-node="banco"]');
+    // No CI a letra já saiu com 5 px medida no instante da troca: "medidas" mostra se foi o zoom ou o momento.
+    const size = () => {
+      const svg = document.querySelector('[data-testid="diagram"]');
+      return [document.querySelector('.no text').getBoundingClientRect().height, svg.getAttribute('viewBox'), svg.getAttribute('width'), svg.getBoundingClientRect().width].join(' | ');
+    };
+    const medidas = [size()];
+    await new Promise((r) => setTimeout(r, 200));
+    medidas.push(size());
     const frame = document.querySelector('.quadro');
     const drawing = {
+      medidas,
       nos: document.querySelectorAll('[data-testid="diagram-node"]').length,
       problemas: document.querySelector('[data-testid="architecture-problems"]')?.textContent ?? '',
       letra: document.querySelector('.no text').getBoundingClientRect().height,
