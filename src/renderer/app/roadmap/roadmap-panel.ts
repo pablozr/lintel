@@ -148,6 +148,9 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
               <summary>
                 <span class="mono codigo">{{ a.number }}</span>
                 <span class="nome" [class.velha]="a.state === 'substituida'">{{ a.title }}</span>
+                @if (a.rules.length && a.state !== 'substituida') {
+                  <span class="caption">{{ a.rules.length === 1 ? '1 regra na CI' : a.rules.length + ' regras na CI' }}</span>
+                }
                 @if (a.state !== 'aceita') {
                   <span class="caption">{{ state[a.state] }}{{ a.replacedBy ? ' pela ' + a.replacedBy : '' }}</span>
                 }
@@ -155,6 +158,21 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
               </summary>
               <div class="corpo">
                 <p>{{ a.decision }}</p>
+                @if (a.rules.length) {
+                  <h4>Regras de dependência</h4>
+                  <p class="fraco">
+                    @switch (a.state) {
+                      @case ('aceita') { O pacote dos devs confere na CI (só JavaScript e TypeScript): }
+                      @case ('proposta') { Só será cobrada na CI quando a ADR for aceita (só JavaScript e TypeScript): }
+                      @default { Esta ADR foi substituída: a regra não é mais cobrada. }
+                    }
+                  </p>
+                  <ul data-testid="adr-rules">
+                    @for (r of a.rules; track $index) {
+                      <li>Arquivos em <code>{{ r.from }}</code> não podem importar {{ r.forbidden.endsWith('/') ? 'a pasta' : 'o pacote' }} <code>{{ r.forbidden }}</code>. {{ r.reason }}</li>
+                    }
+                  </ul>
+                }
                 <h4>De onde veio</h4>
                 @for (o of a.origins; track o.requirement) {
                   <div class="origem" data-testid="adr-origin">
@@ -288,6 +306,9 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
     }
     ul {
       padding-left: 18px;
+    }
+    code {
+      font: 400 12px var(--font-mono);
     }
     .tarefas {
       padding: 0;

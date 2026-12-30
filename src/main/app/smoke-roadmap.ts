@@ -48,6 +48,8 @@ adrs:
         porque: A venda ficaria presa à resposta do serviço de e-mail.
     consequencias:
       - O e-mail pode sair alguns segundos depois da venda.
+    regras:
+      - { origem: src/api/, proibido: nodemailer, motivo: 'A API só grava na fila; quem envia é o processo separado.' }
   - numero: "0002"
     titulo: Guardar pedidos e aprovações no mesmo banco
     estado: proposta
@@ -193,6 +195,9 @@ export async function roadmapThroughUi(
     adr.scrollIntoView({ block: 'center' });
   })()`);
   await both('adr');
+  const rules = await js<string>(`document.querySelector('[data-testid="adr"][open] [data-testid="adr-rules"]')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
+  report['regrasDaAdr'] = rules;
+  if (!sample) checks['adrMostraRegra'] = rules === 'Arquivos em src/api/ não podem importar o pacote nodemailer. A API só grava na fila; quem envia é o processo separado.';
   const heard = await js<Record<string, unknown>>(`(async () => {
     const waitFor = ${waitForInRenderer};
     const time = document.querySelector('[data-testid="adr"][open] [data-testid="adr-time"]');
@@ -255,6 +260,7 @@ export async function roadmapThroughUi(
     ['requisitos.pdf', 'arquitetura.png', 'AGENTS.md', 'roadmap/README.md', 'adr/README.md'].every((name) => names.includes(name)) &&
     names.filter((name) => /^roadmap\/fase-/.test(name)).length === shown['fases'] &&
     names.filter((name) => /^adr\/\d{4}-/.test(name)).length === shown['adrs'];
+  if (!sample) checks['pacoteComRegras'] = ['.github/lintel/dependencias.json', '.github/lintel/dependencias-exports.json', '.github/workflows/lintel-dependencias.yml'].every((name) => names.includes(name));
   checks['pacoteSemAudio'] = names.length > 0 && !names.some((name) => /reunioes|\.wav$/.test(name));
 }
 
