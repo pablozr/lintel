@@ -51,6 +51,7 @@ it('destrói a mini cuja tela caiu, e o botão cria outra', () => {
   const open = () => handlers.get(miniChannels.open)!({ sender: main.webContents });
   open();
   const mini = windows[1]!;
+  expect(mini.options.webPreferences?.preload).toMatch(/mini-preload\.js$/);
   mini.webContents.emit('render-process-gone');
   expect(mini.destroyed).toBe(true);
   expect(main.destroyed).toBe(false);

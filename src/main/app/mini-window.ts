@@ -67,7 +67,8 @@ function create(main: BrowserWindow, devServerUrl: string | undefined): BrowserW
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d0e0f' : '#ebe9e2',
     title: 'Lintel: gravando',
     show: false,
-    webPreferences: secureWebPreferences(),
+    // Só os canais que a mini usa.
+    webPreferences: secureWebPreferences('mini-preload.js'),
   });
   // Acima também de chamada em tela cheia.
   win.setAlwaysOnTop(true, 'screen-saver');
