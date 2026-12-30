@@ -20,6 +20,15 @@ describe('lineAt', () => {
     expect(lineAt(lines, 500)).toBe(3);
   });
 
+  it('com duas falas no mesmo segundo, o começo exato escolhe a certa', () => {
+    const both = [
+      { start: 12.1, end: 14 },
+      { start: 12.6, end: 16 },
+    ];
+    expect(lineAt(both, 12.6)).toBe(1);
+    expect(lineAt(both, 12)).toBe(0);
+  });
+
   it('antes de todas é a primeira, e sem falas não há nenhuma', () => {
     expect(lineAt(lines, 2)).toBe(0);
     expect(lineAt([], 2)).toBeNull();

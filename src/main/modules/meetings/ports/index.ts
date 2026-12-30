@@ -3,7 +3,7 @@ import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
 import type { ModelDownload } from '../domain/voice-models';
 import type { MachineInfo } from '../domain/machine';
-import type { Span, TranscribeCheckpoint, Word } from '../domain/transcript';
+import type { Span, TranscribeCheckpoint, Transcript, Word } from '../domain/transcript';
 import type { VoiceBackupFile, VoiceVault } from './voice-backup';
 
 export type * from './voice-backup';
@@ -31,6 +31,8 @@ export interface MeetingFiles {
   audioTracks(dir: string): Promise<Track[]>;
   writeCapture(dir: string, entries: readonly CaptureEntry[]): Promise<void>;
   writeText(path: string, text: string): Promise<void>;
+  /** Desfaz uma reunião criada pela metade. */
+  removeFolder(dir: string): Promise<void>;
   /** O texto do arquivo, ou null se ele não existe. */
   readText(path: string): Promise<string | null>;
   exists(path: string): Promise<boolean>;
@@ -40,6 +42,12 @@ export interface MeetingFiles {
   readSamples(path: string, samples: number, from?: number): Promise<Int16Array>;
   /** Quantas amostras o WAV tem, pelo tamanho do arquivo, ou null se ele não existe. */
   trackSamples(path: string): Promise<number | null>;
+}
+
+/** O VTT que a pessoa escolhe no seletor do sistema. O caminho fica no adaptador. */
+export interface TranscriptFile {
+  /** Null se ela cancelar. `bytes` é null quando o arquivo passa de `maxBytes`. */
+  choose(maxBytes: number): Promise<{ name: string; modifiedAt: string; bytes: Uint8Array | null } | null>;
 }
 
 /** Commit da pasta da reunião no git do projeto. O .gitignore já tira o áudio (ADR-0018). */
@@ -242,6 +250,9 @@ export interface MeetingsDeps {
   voices: VoiceStore;
   voiceVault: VoiceVault;
   voiceFile: VoiceBackupFile;
+  transcriptFile: TranscriptFile;
+  /** A transcrição escolhida em cada projeto, até a pessoa confirmar a data. */
+  pendingImports: Map<string, Transcript>;
   transcripts: TranscriptJobs;
   /** O resultado do benchmark, nas configurações. Null até a primeira transcrição medir a máquina. */
   benchmark: { get(): WhisperBenchmark | null; set(result: WhisperBenchmark): void };

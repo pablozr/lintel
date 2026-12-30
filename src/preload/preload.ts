@@ -4,7 +4,7 @@ import {
   artifactsChannels,
   jobsChannels,
   meetingsChannels,
-  miniChannels,
+  miniChannels, searchChannels,
   projectsChannels,
   settingsChannels,
   workflowChannels,
@@ -71,6 +71,9 @@ const api: LintelApi = {
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
   },
+  search: {
+    meetings: (input) => ipcRenderer.invoke(searchChannels.meetings, input),
+  },
   meetings: {
     list: (projectId) => ipcRenderer.invoke(meetingsChannels.list, projectId),
     start: (input) => ipcRenderer.invoke(meetingsChannels.start, input),
@@ -94,6 +97,8 @@ const api: LintelApi = {
     models: () => ipcRenderer.invoke(meetingsChannels.models),
     downloadModels: () => ipcRenderer.invoke(meetingsChannels.downloadModels),
     addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
+    chooseTranscript: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseTranscript, projectId),
+    importTranscript: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importTranscript, projectId, startedAt),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),

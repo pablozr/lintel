@@ -1,6 +1,8 @@
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   type AudioRetention,
+  type ChosenTranscript,
+  type ImportedTranscript,
   type MeetingMode,
   type MeetingSummary,
   type TranscriptState,
@@ -9,6 +11,7 @@ import { LINTEL_API } from '../core/api';
 import { errorMessage, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { AudioRetentionDialog } from './audio-retention-dialog';
+import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { clock, meter, Recorder } from './recorder';
 import { MeetingNav } from './meeting-nav';
 
@@ -25,7 +28,7 @@ const POLL_MS = 2_000;
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
   selector: 'app-meetings-panel',
-  imports: [AudioRetentionDialog],
+  imports: [AudioRetentionDialog, ImportTranscriptDialog],
   template: `
     <section class="painel">
       @if (state() === 'fechado' && meetings().length) {
@@ -34,6 +37,7 @@ const POLL_MS = 2_000;
           <button class="btn btn-ghost icone" data-testid="open-retention" title="Prazo do áudio" aria-label="Prazo do áudio" (click)="retentionOpen.set(true)">
             <svg viewBox="0 0 24 24"><path [attr.d]="icons.timer" /></svg>
           </button>
+          <button class="btn btn-ghost" data-testid="import-transcript" (click)="chooseTranscript()">Importar transcrição…</button>
           <button class="btn" data-testid="new-recording" (click)="prepare()">
             <svg class="rec" viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
             Nova gravação
@@ -52,6 +56,15 @@ const POLL_MS = 2_000;
           [retention]="retention()"
           (changed)="retentionChanged($event)"
           (closed)="retentionOpen.set(false)"
+        />
+      }
+
+      @if (importing(); as chosen) {
+        <app-import-transcript-dialog
+          [projectId]="projectId()"
+          [chosen]="chosen"
+          (imported)="imported($event)"
+          (closed)="closeImport()"
         />
       }
 
@@ -195,10 +208,12 @@ const POLL_MS = 2_000;
             @if (m.interrupted) {
               <span class="selo aviso" data-testid="meeting-interrupted">interrompida</span>
             }
-            @if (m.example) {
+            @if (m.importedFrom) {
+              <span class="selo" data-testid="meeting-imported">Transcrição importada</span>
+            } @else if (m.example) {
               <span class="selo">exemplo</span>
             } @else if (!m.audio.length) {
-              <span class="selo">áudio apagado</span>
+              <span class="selo">sem áudio</span>
             }
             <span class="espaco"></span>
             @if (m.transcript?.state === 'pronta') {
@@ -239,6 +254,7 @@ const POLL_MS = 2_000;
               <svg viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
               Nova gravação
             </button>
+            <button class="btn btn-ghost" data-testid="import-transcript" (click)="chooseTranscript()">Importar transcrição…</button>
             <div class="modos">
               @for (m of modes; track m.id) {
                 <button (click)="prepare(m.id)"><b>{{ m.label }}</b><span>{{ m.hint }}</span></button>
@@ -491,6 +507,8 @@ export class MeetingsPanel {
   protected readonly micId = signal<string | null>(null);
   protected readonly headphones = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** O VTT escolhido, enquanto a pessoa confirma a data. */
+  protected readonly importing = signal<ChosenTranscript | null>(null);
 
   protected readonly state = this.rec.state;
   protected readonly micLevel = computed(() => meter(this.rec.levels().mic));
@@ -509,6 +527,7 @@ export class MeetingsPanel {
         this.meetings.set([]);
         this.retention.set({ days: null, expired: [] });
         this.retentionOpen.set(false);
+        this.importing.set(null);
         this.error.set(null);
         void this.refresh(projectId);
       });
@@ -621,6 +640,30 @@ export class MeetingsPanel {
   protected async retentionChanged(retention: AudioRetention): Promise<void> {
     this.retention.set(retention);
     await this.refresh(this.projectId());
+  }
+
+  protected async chooseTranscript(): Promise<void> {
+    this.error.set(null);
+    const visit = this.visit;
+    try {
+      const chosen = await this.api.meetings.chooseTranscript(this.projectId());
+      if (visit === this.visit) this.importing.set(chosen);
+    } catch (error) {
+      if (visit === this.visit) this.error.set(errorMessage(error));
+    }
+  }
+
+  protected async closeImport(): Promise<void> {
+    this.importing.set(null);
+    await this.refresh(this.projectId());
+  }
+
+  protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
+    this.importing.set(null);
+    this.error.set(warning);
+    this.meetings.set(meetings);
+    await this.refresh(this.projectId());
+    this.stopped.emit();
   }
 
   /** Do clique em "Nova gravação" (ou num modo do convite): abre as fontes com as preferências da última vez. */

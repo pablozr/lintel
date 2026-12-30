@@ -17,12 +17,18 @@ import {
   zip,
 } from '../modules/artifacts';
 import {
+  DialogTranscriptFile,
   DialogVoiceBackupFile,
   FsMeetingFiles,
   GitMeetingCommits,
   meetingInProgress,
   ParakeetTranscriber,
   prewarmPhysicalCores,
+  fsMeetingSignature,
+  registerSearchIpc,
+  SqliteSearchIndex,
+  syncSearchIndex,
+  type SearchDeps,
   readMachine,
   recoverRecordings,
   registerMeetingsIpc,
@@ -38,6 +44,7 @@ import {
   type TranscribeCheckpoint,
   type TranscribeInput,
   type Transcriber,
+  type TranscriptFile,
   type VoiceBackupFile,
 } from '../modules/meetings';
 import {
@@ -85,6 +92,7 @@ export interface Services {
   transcripts: SqliteJobQueue;
   workflow: WorkflowDeps;
   meetings: MeetingsDeps;
+  search: SearchDeps;
   artifacts: ArtifactsDeps;
 }
 
@@ -103,6 +111,8 @@ export interface ServicesOptions {
   issues?: IssueTracker;
   /** Troca os seletores de arquivo da cópia das vozes, pelo mesmo motivo. */
   voiceFile?: VoiceBackupFile;
+  /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
+  transcriptFile?: TranscriptFile;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -225,6 +235,8 @@ export function createServices(options: ServicesOptions = {}): Services {
     voices: new SqliteVoiceStore(join(userData, 'vozes.sqlite')),
     voiceVault: new ScryptVoiceVault(),
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
+    transcriptFile: options.transcriptFile ?? new DialogTranscriptFile(),
+    pendingImports: new Map(),
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {
@@ -246,7 +258,13 @@ export function createServices(options: ServicesOptions = {}): Services {
       notification.show();
     },
   };
-  return { db, settings, projects, jobs, transcripts, workflow, meetings, artifacts };
+  const search: SearchDeps = {
+    files: meetings.files,
+    signature: fsMeetingSignature,
+    index: new SqliteSearchIndex(db),
+    projects: () => projectIndex.list(),
+  };
+  return { db, settings, projects, jobs, transcripts, workflow, meetings, search, artifacts };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
@@ -254,6 +272,8 @@ export async function startServices(services: Services): Promise<void> {
   if (services.projects.index.count() === 0) await rebuildIndex(services.projects);
   services.jobs.resume();
   services.transcripts.resume();
+  // Indexa em segundo plano, para a primeira busca não esperar a leitura de todas as reuniões.
+  void syncSearchIndex(services.search).catch((error: unknown) => console.error('Indexar a busca:', error));
   // Uma gravação que caiu no meio volta com o cabeçalho do WAV acertado (fase 3a).
   // Falhar aqui não pode impedir o app de abrir.
   await recoverRecordings(services.meetings).catch((error: unknown) => console.error('Recuperar gravações:', error));
@@ -287,6 +307,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   });
   registerWorkflowIpc(ipcMain, services.workflow);
   registerMeetingsIpc(ipcMain, services.meetings);
+  registerSearchIpc(ipcMain, services.search);
   registerArtifactsIpc(ipcMain, services.artifacts);
 }
 
