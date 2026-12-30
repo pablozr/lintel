@@ -2,6 +2,7 @@
  * O que do repositório ligado pode ir para o agente (ADR-0049). Função pura: quem lê o disco é o
  * adaptador, por `read`. Entra só o que o git rastreia; nada é cortado sem aparecer em `excluded`.
  */
+import { hasSecret, isSecretPath } from './code-secrets';
 
 /** Uma linha de `git ls-files -s`. */
 export interface TrackedFile {
@@ -66,61 +67,9 @@ const AGENT_FILES = new Set([
   '.gitattributes',
 ]);
 
-const SECRET_FOLDERS = new Set(['.aws', '.ssh', '.gnupg', '.azure', '.kube']);
-const SECRET_FILES = new Set([
-  '.npmrc',
-  '.netrc',
-  '_netrc',
-  '.pypirc',
-  '.git-credentials',
-  '.htpasswd',
-  '.pgpass',
-  '.dockercfg',
-  '.yarnrc',
-  '.yarnrc.yml',
-  'auth.json',
-  'local.settings.json',
-  'google-services.json',
-  'googleservice-info.plist',
-  'master.key',
-  'terraform.rc',
-  '.terraformrc',
-]);
-const ENV_SAMPLE = /^\.env\.(example|sample|template)$/;
-const SECRET_NAME = [
-  /^\.env(\..*)?$/,
-  /\.env$/,
-  /\.(pem|key|pfx|p12|p8|crt|cer|der|jks|keystore|ppk|kdbx|asc|gpg|ovpn|mobileprovision|secret)$/,
-  /^id_(rsa|dsa|ecdsa|ed25519)/,
-  /\.(tfstate|tfvars)(\..*)?$/,
-  // Sem extensão de código: `CredentialsService.ts` é código; `credentials.json`, não.
-  /^\.?(credentials?|secrets?)([_-][\w-]+)*(\.(local|prod|production|dev|development|staging|test))?(\.(json|ya?ml|ini|xml|txt|properties|toml|conf|cfg))?$/,
-  /service[-_]?account.*\.json$/,
-  /firebase-adminsdk.*\.json$/,
-];
-
 const GENERATED_FOLDERS = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.angular', '.cache', '.gradle', 'obj', 'pods']);
 const GENERATED_FILES = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'cargo.lock', 'go.sum', 'composer.lock', 'gemfile.lock', 'poetry.lock', 'uv.lock']);
 const GENERATED_NAME = /(\.min\.(js|css)|\.map|\.generated\.[a-z]+|\.pb\.go|\.snap)$/;
-
-const SECRET_CONTENT = [
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----/,
-  /\b(AKIA|ASIA)[0-9A-Z]{16}\b/,
-  /\bgh[pousr]_[A-Za-z0-9]{36,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{50,}/,
-  /\bglpat-[A-Za-z0-9_-]{20,}/,
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}/,
-  /\bAIza[0-9A-Za-z_-]{35}/,
-  /\bsk-(ant-|proj-|svcacct-)[A-Za-z0-9_-]{20,}/,
-  /\bsk-[A-Za-z0-9]{32,}/,
-  /\b(sk|rk)_live_[0-9A-Za-z]{20,}/,
-  /\bnpm_[A-Za-z0-9]{36}/,
-  /\bSG\.[\w-]{22}\.[\w-]{43}/,
-  /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/,
-  /AccountKey=[A-Za-z0-9+/]{40,}={0,2}/,
-  // Senha na URL de um servidor que não é o da própria máquina.
-  /\b(postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?|amqps?|https?|ftp):\/\/[^\s/:@'"]+:(?![$<{*])[^\s/@'"]{3,}@(?!(localhost|127\.|0\.0\.0\.0|db[:/]|host[:/]|example\.))/i,
-];
 
 export async function filterCode(tracked: readonly TrackedFile[], read: ReadTracked, limits: CodeLimits = CODE_LIMITS): Promise<FilteredCode> {
   const files: CodeFile[] = [];
@@ -146,7 +95,7 @@ export async function filterCode(tracked: readonly TrackedFile[], read: ReadTrac
     }
     const content = textOf(bytes);
     if (content === null) excluded.push({ path, reason: 'binario' });
-    else if (SECRET_CONTENT.some((pattern) => pattern.test(content))) excluded.push({ path, reason: 'conteudo-secreto' });
+    else if (hasSecret(content, path)) excluded.push({ path, reason: 'conteudo-secreto' });
     else if (total + bytes.length > limits.totalBytes) excluded.push({ path, reason: 'limite' });
     else {
       total += bytes.length;
@@ -165,8 +114,7 @@ function pathExclusion(path: string, mode: string): ExclusionReason | null {
   const name = parts.at(-1)!;
   const folders = parts.slice(0, -1);
   if (folders.some((f) => AGENT_FOLDERS.has(f)) || AGENT_FILES.has(name)) return 'instrucao';
-  const secret = !ENV_SAMPLE.test(name) && (SECRET_FILES.has(name) || SECRET_NAME.some((pattern) => pattern.test(name)));
-  if (secret || folders.some((f) => SECRET_FOLDERS.has(f)) || path.toLowerCase().endsWith('.docker/config.json')) return 'segredo';
+  if (isSecretPath(path)) return 'segredo';
   if (folders.some((f) => GENERATED_FOLDERS.has(f)) || GENERATED_FILES.has(name) || GENERATED_NAME.test(name)) return 'gerado';
   return null;
 }

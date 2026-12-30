@@ -94,6 +94,71 @@ describe('filtro do código', () => {
     expect(result.excluded).toEqual([]);
   });
 
+  it.each([
+    '.envrc', '.env-prod', '.env_production', '.env.d/prod', '.flaskenv', 'env.production', 'config/env-local', '.dev.vars',
+    'secrets/prod.yaml', 'secrets/db_password.txt', 'client_secret.json', 'client-secret-123.apps.json', 'kubeconfig', 'k8s/kubeconfig.yaml',
+    '.vault-token', '.s3cfg', '.boto', 'token.json', 'app-secrets.prod.yml', 'vault_password', '.m2/settings.xml', 'credentials/loja.dat',
+  ])('deixa fora a família de arquivos de segredo: %s', async (path) => {
+    expect(reasons(await run({ [path]: 'x\n' }))).toEqual({ [path]: 'segredo' });
+  });
+
+  it.each([
+    'src/secrets.ts', 'src/secrets/manager.py', 'src/env.ts', 'src/environments/environment.production.ts', 'env.production.ts',
+    'docs/password-policy.md', 'src/reset-password.component.html', 'secrets/README.md', 'design/tokens.json',
+  ])('deixa entrar o código de nome parecido: %s', async (path) => {
+    expect((await run({ [path]: 'x\n' })).excluded).toEqual([]);
+  });
+
+  // Montados em pedaços, como acima.
+  const pw = 's3nh4' + 'F0rte';
+  it.each([
+    ['a.ts', `const url = "redis://:${pw}@cache.interno:6379"`],
+    ['a.ts', `mssql://sa:${pw}@sql.interno/loja`],
+    ['appsettings.json', `"Db": "Server=sql;User Id=sa;Password=${pw};"`],
+    ['web.config', `connectionString="Password=${pw};Server=sql"`],
+    ['setup.md', `aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCY${'Q'.repeat(8)}`],
+    ['docker-compose.yml', `    environment:\n      - DB_PASSWORD=${pw}\n`],
+    ['run.sh', `export DB_PASSWORD=somenteletras\n`],
+    ['application.properties', 'spring.datasource.password=somenteletras\n'],
+    ['config.yaml', 'db:\n  password: somenteletras\n'],
+    ['a.ts', `const db = { password: '${pw}' }`],
+    ['a.py', `API_KEY = "${pw}${pw}"`],
+    ['a.json', `{ "client_secret": "${pw}" }`],
+    ['a.ts', `post('https://hooks.${'slack'}.com/services/T000/B000/${'x'.repeat(24)}')`],
+    ['a.sh', `git clone https://${'0a1b2c3d'.repeat(4)}@github.com/x/y.git`],
+  ])('deixa fora o conteúdo com segredo: %s %s', async (path, content) => {
+    expect(reasons(await run({ [path]: content }))).toEqual({ [path]: 'conteudo-secreto' });
+  });
+
+  it.each([
+    ['a.ts', 'const password = input.value;\n'],
+    ['a.ts', 'interface Login {\n  password: string\n  token?: string;\n}\n'],
+    ['a.ts', 'const db = {\n  password: process.env.DB_PASSWORD,\n  secret: env.SECRET\n};\n'],
+    ['a.py', 'password = os.environ["DB_PASSWORD"]\nself.password = password\ntoken = None\n'],
+    ['a.ts', "const TOKEN_KEY = 'auth_token';\nconst labels = { password: 'Senha', type: 'password' };\nconst tokenUrl = '/oauth/v2/token';\n"],
+    ['a.html', '<input type="password" formControlName="password" autocomplete="current-password">\n'],
+    ['a.cs', 'var cs = "Server=x;Password=" + password + ";";\n'],
+    ['.env.example', 'DB_PASSWORD=\nAPI_KEY=changeme\nTOKEN=<seu token>\n'],
+    ['docker-compose.yml', 'environment:\n  DB_PASSWORD: ${DB_PASSWORD}\n  PASSWORD_FILE: /run/secrets/db\n'],
+    ['a.md', 'Clone com git@github.com:x/y.git ou https://github.com/x/y.git\n'],
+  ])('deixa entrar o código comum: %s %j', async (path, content) => {
+    expect((await run({ [path]: content })).excluded).toEqual([]);
+  });
+
+  it.each([
+    'eyJ-', '-eyJaaaaaaaaaaaa', 'http://a:', 'password', 'password = ', "token: '", ';pwd=', '\n', ' ', '-', 'a.', '-----BEGIN ', 'secret_', 'x.password',
+  ])('não engasga com 200 KB de %j', async (piece) => {
+    const started = Date.now();
+    await run({ 'a.yaml': piece.repeat(Math.ceil(200_000 / piece.length)).slice(0, 200_000) });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it.each(['secrets', 'credentials', 'serviceaccount', '.env', 'id_'])('não engasga com nome hostil de 250 caracteres: %s', async (start) => {
+    const started = Date.now();
+    await run({ [`${start}${'-a_'.repeat(90)}`.slice(0, 249) + '!']: 'x' });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('corta do mesmo jeito em qualquer ordem, primeiro o que está mais fundo, e diz o que cortou', async () => {
     const limits = { fileBytes: 100, totalBytes: 10, files: 2 };
     const files = { 'z/fundo/c.ts': '123', 'b.ts': '12345', 'a.ts': '1234', 'z/d.ts': '1' };
