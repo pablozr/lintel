@@ -17,10 +17,10 @@ import { errorMessage, formatBytes } from '../core/format';
         @if (copy.skipped.length) {
           <p class="atencao">Links ficaram de fora: {{ copy.skipped.join(', ') }}.</p>
         }
-        <p>Para trazer de volta: Configurações › Projetos › Restaurar cópia.</p>
+        <p>Para trazer de volta: Configurações › Projetos › Restaurar uma cópia.</p>
       } @else {
         <p>Leva a pasta inteira: áudio das reuniões, documentos, versões e aprovações. Escolha uma pasta em outro disco.</p>
-        <p>Ficam de fora as conversas com o agente e as vozes salvas, que têm cópia própria em Configurações › Falantes.</p>
+        <p>Ficam de fora as conversas com o agente e as vozes salvas, que têm cópia própria em Configurações › Reuniões.</p>
         <p class="atencao">A cópia não é cifrada: quem abrir a pasta ouve as reuniões.</p>
       }
       @if (error(); as message) {
