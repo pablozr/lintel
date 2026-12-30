@@ -29,6 +29,10 @@ import {
   registerSearchIpc,
   SqliteSearchIndex,
   syncSearchIndex,
+  regMicrophoneReader,
+  watchCalls,
+  type CallWatcher,
+  type MicrophoneUsageReader,
   type SearchDeps,
   readMachine,
   recoverRecordings,
@@ -108,6 +112,8 @@ export interface Services {
   meetings: MeetingsDeps;
   search: SearchDeps;
   artifacts: ArtifactsDeps;
+  /** O aviso de chamada começando (ADR-0045). */
+  calls: CallWatcher;
 }
 
 export interface ServicesOptions {
@@ -128,7 +134,11 @@ export interface ServicesOptions {
   voiceFile?: VoiceBackupFile;
   /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
   transcriptFile?: TranscriptFile;
+  /** Troca o registro do Windows e a notificação por falsos, e encurta o intervalo. */
+  calls?: { microphone: MicrophoneUsageReader; notify(title: string, body: string): void; intervalMs: number };
 }
+
+const shownNotifications: Notification[] = [];
 
 /** Único lugar que instancia os adapters (ADR-0004). */
 export function createServices(options: ServicesOptions = {}): Services {
@@ -144,6 +154,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     appearance: { theme: 'escuro', materials: true },
     whisper: null,
     denoise: false,
+    detectCalls: false,
     agentAccess: { projects: [], acceptedAt: null },
     codeLinks: {},
   });
@@ -293,6 +304,9 @@ export function createServices(options: ServicesOptions = {}): Services {
       notification.on('click', () => {
         showMainWindow();
       });
+      // Sem a referência, a coleta de memória leva o objeto e o clique na central de notificações se perde.
+      shownNotifications.push(notification);
+      if (shownNotifications.length > 20) shownNotifications.shift();
       notification.show();
     },
   };
@@ -302,7 +316,18 @@ export function createServices(options: ServicesOptions = {}): Services {
     index: new SqliteSearchIndex(db),
     projects: () => projectIndex.list(),
   };
-  return { db, settings, projects, jobs, transcripts, workflow, meetings, search, artifacts };
+  // Fora do Windows não há registro para consultar.
+  const microphone = options.calls?.microphone ?? (process.platform === 'win32' ? regMicrophoneReader() : null);
+  const calls: CallWatcher = microphone
+    ? watchCalls({
+        microphone,
+        notify: options.calls?.notify ?? ((title, body) => meetings.notify(title, body)),
+        recording: () => meetings.recordings.size > 0,
+        now: () => Date.now(),
+        intervalMs: options.calls?.intervalMs,
+      })
+    : { set: () => undefined };
+  return { db, settings, projects, jobs, transcripts, workflow, meetings, search, artifacts, calls };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
@@ -314,6 +339,7 @@ export async function startServices(services: Services): Promise<void> {
   await services.workflow.code.workspace.removeAll().catch((error: unknown) => console.error('Apagar cópias de código:', error));
   services.jobs.resume();
   services.transcripts.resume();
+  services.calls.set(services.settings.get().detectCalls);
   // Indexa em segundo plano, para a primeira busca não esperar a leitura de todas as reuniões.
   void syncSearchIndex(services.search).catch((error: unknown) => console.error('Indexar a busca:', error));
   // Uma gravação que caiu no meio volta com o cabeçalho do WAV acertado (fase 3a).
@@ -327,6 +353,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   registerSettingsIpc(ipcMain, {
     settings: services.settings,
     applyTheme,
+    detectCalls: (on) => services.calls.set(on),
     projects: () =>
       Promise.all(
         listProjects(services.projects).map(async ({ id, name }) => ({
