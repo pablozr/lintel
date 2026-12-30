@@ -23,6 +23,8 @@ import {
   FsMeetingFiles,
   GitMeetingCommits,
   meetingInProgress,
+  DialogRecordingFile,
+  type RecordingFile,
   ParakeetTranscriber,
   prewarmPhysicalCores,
   fsMeetingSignature,
@@ -85,6 +87,8 @@ import { dialogParent } from '../platform/dialog-parent';
 import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
+import { appWindows } from '../platform/ipc';
+import { HiddenWindowAudioDecoder } from './audio-decoder-window';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
 import { registerSettingsIpc } from './settings.ipc';
@@ -123,6 +127,8 @@ export interface ServicesOptions {
   voiceFile?: VoiceBackupFile;
   /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
   transcriptFile?: TranscriptFile;
+  /** Qual gravação importar. No smoke, um arquivo gerado na hora. */
+  recordingFile?: RecordingFile;
   /** Troca o registro do Windows e a notificação por falsos, e encurta o intervalo. */
   calls?: { microphone?: MicrophoneUsageReader; notify?(title: string, body: string): void; intervalMs?: number };
 }
@@ -166,6 +172,7 @@ export function createServices(options: ServicesOptions = {}): Services {
         return 'O agente está trabalhando neste projeto. Espere ele terminar para copiar.';
       const meeting = await meetingInProgress(meetings, workflow.projectDir(projectId));
       if (meeting === 'gravando') return 'Há uma reunião gravando neste projeto. Pare a gravação para copiar.';
+      if (meeting === 'importando') return 'Uma gravação está sendo importada neste projeto. Espere terminar para copiar.';
       if (meeting === 'transcrevendo') return 'Uma reunião deste projeto está sendo transcrita. Espere terminar para copiar.';
       return null;
     },
@@ -224,7 +231,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       cancel: (jobId) => jobs.cancelJob(jobId),
     },
     emit: (event: RunEvent) => {
-      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(workflowChannels.event, event);
+      appWindows.send(workflowChannels.event, event);
     },
     clock: { now: () => new Date().toISOString() },
   };
@@ -255,6 +262,10 @@ export function createServices(options: ServicesOptions = {}): Services {
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
     transcriptFile: options.transcriptFile ?? new DialogTranscriptFile(),
     pendingImports: new Map(),
+    recordingFile: options.recordingFile ?? new DialogRecordingFile(),
+    audioDecoding: new HiddenWindowAudioDecoder(),
+    pendingRecordings: new Map(),
+    recordingImport: { current: null },
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {
@@ -315,9 +326,11 @@ export async function startServices(services: Services): Promise<void> {
 }
 
 export function registerIpc(services: Services, options: ServicesOptions = {}): void {
-  registerAppIpc(ipcMain, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
-  registerProjectsIpc(ipcMain, services.projects);
-  registerSettingsIpc(ipcMain, {
+  // Todo canal passa por aqui: só as janelas do app são atendidas.
+  const ipc = appWindows.guard(ipcMain);
+  registerAppIpc(ipc, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
+  registerProjectsIpc(ipc, services.projects);
+  registerSettingsIpc(ipc, {
     settings: services.settings,
     applyTheme,
     detectCalls: (on) => services.calls.set(on),
@@ -346,7 +359,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
         return result.canceled ? null : (result.filePaths[0] ?? null);
       }),
   });
-  registerJobsIpc(ipcMain, {
+  registerJobsIpc(ipc, {
     list: () => services.jobs.list(),
     // Cada fila só aceita os tipos dela: a que não conhece o job ignora.
     retry: (id) => {
@@ -354,10 +367,10 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
       services.transcripts.retry(id);
     },
   });
-  registerWorkflowIpc(ipcMain, services.workflow);
-  registerMeetingsIpc(ipcMain, services.meetings);
-  registerSearchIpc(ipcMain, services.search);
-  registerArtifactsIpc(ipcMain, services.artifacts);
+  registerWorkflowIpc(ipc, services.workflow);
+  registerMeetingsIpc(ipc, services.meetings);
+  registerSearchIpc(ipc, services.search);
+  registerArtifactsIpc(ipc, services.artifacts);
 }
 
 /**

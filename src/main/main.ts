@@ -7,6 +7,7 @@ import { setupMiniWindow } from './app/mini-window';
 import { registerSchemes, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
+import { cancelRecordingImport } from './modules/meetings';
 import { applyTheme, createMainWindow, showMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
@@ -21,8 +22,9 @@ if (userData) app.setPath('userData', userData);
 registerSchemes();
 
 if (smoke) {
-  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
-  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware. No passo
+  // importar-audio não: a permissão sem diálogo passa por cima da recusa que ele confere na janela que decodifica.
+  if (process.env['LINTEL_SMOKE_STEP'] !== 'importar-audio') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
   // O passo deriva mede a gravação como ela é: microfone de verdade e janela em segundo plano sem proteção.
   if (process.env['LINTEL_SMOKE_STEP'] !== 'deriva') {
     app.commandLine.appendSwitch('use-fake-device-for-media-stream');
@@ -65,10 +67,21 @@ if (!app.requestSingleInstanceLock()) {
     const win = createMainWindow(devServerUrl);
     setupMiniWindow(win, devServerUrl);
     confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
+    // Sem a tela que pediu (fechada, recarregada ou caída), a importação para; a janela oculta dela
+    // também não deixa o app vivo depois do X.
+    const stopImport = () => void cancelRecordingImport(services.meetings);
+    stopImporting = () => cancelRecordingImport(services.meetings);
+    win.on('closed', stopImport);
+    win.webContents.on('render-process-gone', stopImport);
+    win.webContents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) stopImport();
+    });
     if (bench) benchUso(services);
     else if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();
   });
 
-  app.on('window-all-closed', () => app.quit());
+  // Fechado no meio de uma importação, o app só sai depois que ela apagou o que tinha gravado.
+  let stopImporting = (): Promise<void> => Promise.resolve();
+  app.on('window-all-closed', () => void stopImporting().finally(() => app.quit()));
 }

@@ -28,6 +28,7 @@ import { searchThroughUi } from './smoke-search';
 import { mcpThroughUi } from './smoke-mcp';
 import { roadmapThroughUi } from './smoke-roadmap';
 import { importThroughUi, smokeTranscriptFile } from './smoke-import';
+import { importAudioThroughUi, smokeRecordingFile } from './smoke-import-audio';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
@@ -56,6 +57,7 @@ export const smokeOptions: ServicesOptions = {
   // O "seletor de imagem" do passo modelo.
   images: { choose: async () => smokeLogo() },
   transcriptFile: smokeTranscriptFile,
+  recordingFile: smokeRecordingFile,
   voiceFile: {
     chooseTarget: async () => smokeVoices(),
     chooseSource: async () => smokeVoices(),
@@ -66,7 +68,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -148,6 +150,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'importar-audio') {
+        const project = await createProject(js, services);
+        await importAudioThroughUi(win, js, waitForInRenderer, services.workflow.projectDir(project.id), report, checks);
       } else if (step === 'importar') {
         const project = await createProject(js, services);
         await importThroughUi(win, js, waitForInRenderer, project.dir, report, checks);

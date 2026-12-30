@@ -1,6 +1,7 @@
 import { BrowserWindow, desktopCapturer, nativeTheme, shell } from 'electron';
 import { join } from 'node:path';
 import type { ThemeChoice } from '../../shared/contracts';
+import { appWindows } from '../platform/ipc';
 import { rendererOrigin } from './renderer-protocol';
 
 /** Altura da barra de título do DESIGN.md. Os controles do Windows ficam nela, à direita. */
@@ -67,6 +68,7 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     webPreferences: secureWebPreferences(),
   });
   mainWindow = win;
+  appWindows.add(win.webContents);
   lockNavigation(win, devServerUrl);
 
   // O áudio do sistema da gravação (fase 3a): `getDisplayMedia` no renderer vira o loopback do

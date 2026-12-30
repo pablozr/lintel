@@ -166,7 +166,8 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** começar de uma reunião que não foi gravada no Lintel: arquivo de áudio ou vídeo, ou o VTT (legenda com tempos) do Teams, Zoom ou Meet.
 - **Pronto quando:** um VTT real de cada serviço vira uma reunião com tempos e, quando o arquivo traz, nomes; e a ata sai dela pelo fluxo normal.
 - **Pronto:** a ação "Importar transcrição…" lê um VTT, pede a data e a hora e cria uma reunião transcrita, sem áudio, com os nomes que o arquivo traz. Testado só com arquivos fictícios montados no formato de cada serviço.
-- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial) e importar áudio ou vídeo.
+- **Pronto (áudio e vídeo):** "Importar… → Áudio ou vídeo…" aceita mp3, wav, m4a, mp4, webm, ogg e flac, vira uma reunião presencial com `mic.wav` e entra na fila de transcrição (ADR-0046). Evidência: `npm run smoke -- importar-audio` (WAV gerado na hora, m4a e mp4 gravados pelo Chromium, decodificação de verdade, transcritor falso) e pico de 570 MB nas medidas da ADR.
+- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial). No áudio: gravações reais de celular e de chamada, um notebook de 16 GB, mais de 2 h e a transcrição de verdade de um arquivo importado.
 
 ### Gravar só o processo da chamada
 
