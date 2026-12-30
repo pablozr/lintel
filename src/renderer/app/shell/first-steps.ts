@@ -115,13 +115,15 @@ const COPIED_MS = 1500;
   styles: `
     :host {
       display: block;
-      padding-bottom: 28px;
     }
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 0 var(--space-1) 12px;
+      padding-bottom: var(--space-2);
+    }
+    header .btn {
+      margin-right: -8px;
     }
     h2 {
       margin: 0;
@@ -130,16 +132,22 @@ const COPIED_MS = 1500;
     ol {
       margin: 0;
       padding: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
       list-style: none;
     }
     li {
       display: grid;
       grid-template-columns: 20px minmax(0, 1fr) auto;
       gap: var(--space-3);
-      padding: 14px 12px;
+      padding: 14px var(--space-4);
       border-top: 1px solid var(--hair);
       font: var(--font-ui);
       color: var(--text-muted);
+    }
+    li:first-child {
+      border-top: 0;
     }
     li > .btn {
       align-self: start;

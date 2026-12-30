@@ -65,9 +65,6 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                     </div>
                   </section>
                   <div class="abaixo">
-                    @if (steps.visible()) {
-                      <app-first-steps [gitMissing]="gitMissing()" />
-                    }
                     @if (recent().length) {
                       <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">
                         <header>
@@ -76,19 +73,29 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                             <span>{{ n === 1 ? '1 projeto espera você' : n + ' projetos esperam você' }}</span>
                           }
                         </header>
-                        @for (project of recent(); track project.id) {
-                          <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
-                            <b>{{ project.name }}</b>
-                            <span class="passos" aria-hidden="true">
-                              @for (stage of project.stages; track stage.id) {
-                                <i [class]="dot(stage, project.stages)"></i>
-                              }
-                            </span>
-                            <span class="etapa">{{ stageName(project) }}</span>
-                            <span class="estado" [class.espera]="waits(project)">{{ stageState(project) }}</span>
+                        <div class="painel">
+                          @for (project of recent(); track project.id) {
+                            <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
+                              <b>{{ project.name }}</b>
+                              <span class="passos" aria-hidden="true">
+                                @for (stage of project.stages; track stage.id) {
+                                  <i [class]="dot(stage, project.stages)"></i>
+                                }
+                              </span>
+                              <span class="etapa">{{ stageName(project) }}</span>
+                              <span class="estado" [class.espera]="waits(project)">{{ stageState(project) }}</span>
+                            </button>
+                          }
+                        </div>
+                        @if (ws.active().length - recent().length; as others) {
+                          <button class="btn btn-ghost outros" data-testid="home-others" (click)="ws.paletteOpen.set(true)">
+                            {{ others === 1 ? 'Ver o outro projeto' : 'Ver os outros ' + others }}
                           </button>
                         }
                       </section>
+                    }
+                    @if (steps.visible()) {
+                      <app-first-steps [gitMissing]="gitMissing()" />
                     }
                   </div>
                 </div>
@@ -157,18 +164,19 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     .inicio {
       flex: 1;
       min-height: 0;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
     }
     .abertura {
       position: relative;
       isolation: isolate;
-      flex: 1;
+      flex: 1 0 auto;
       min-height: 280px;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      padding: 0 56px 56px;
+      padding: 32px 56px 48px;
       overflow: hidden;
     }
     .abertura app-shader {
@@ -231,18 +239,17 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     }
     .abaixo {
       flex: none;
-      max-height: 60%;
-      overflow-y: auto;
-      padding: 0 44px;
-    }
-    .projetos {
-      padding-bottom: 36px;
+      display: grid;
+      gap: var(--space-8);
+      width: 100%;
+      max-width: 1016px;
+      padding: 0 56px 40px;
     }
     .projetos header {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      padding: 0 12px var(--space-2);
+      padding-bottom: var(--space-3);
       font: var(--font-caption);
       color: var(--text-muted);
     }
@@ -251,14 +258,23 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       font: 600 13px/18px var(--font-sans);
       color: var(--text);
     }
+    .painel {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+    }
+    .outros {
+      margin: var(--space-2) 0 0 -8px;
+    }
     .linha {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 148px 108px 118px;
       align-items: center;
       gap: var(--space-4);
       width: 100%;
-      height: 48px;
-      padding: 0 12px;
+      height: 50px;
+      padding: 0 var(--space-4);
       border: 0;
       border-top: 1px solid var(--hair);
       background: transparent;
@@ -267,6 +283,13 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       text-align: left;
       cursor: pointer;
       transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .linha:first-child {
+      border-top: 0;
+    }
+    .linha:focus-visible {
+      outline-offset: -2px;
+      border-radius: 9px;
     }
     .linha:hover {
       --text-subtle: var(--text-muted);
