@@ -20,6 +20,7 @@ import { existingCodeThroughUi } from './smoke-code';
 import { coverageThroughUi } from './smoke-coverage';
 import { diagramThroughUi } from './smoke-diagram';
 import { focusThroughUi } from './smoke-focus';
+import { viewsThroughUi } from './smoke-views';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { smokeLogo, templateThroughUi } from './smoke-template';
@@ -69,7 +70,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente' | 'vistas';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -153,6 +154,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'foco') {
         const project = await createProject(js, services);
         await focusThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'vistas') {
+        const project = await createProject(js, services);
+        await viewsThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);

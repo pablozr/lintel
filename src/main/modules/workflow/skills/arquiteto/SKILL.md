@@ -58,7 +58,7 @@ flowchart LR
 - Seta: `a -->|"rótulo"| b`, sempre com rótulo de até quatro palavras.
 - Chokepoint (gargalo ou ponto único de falha): `class id1,id2 chokepoint`.
 - Nada além disso: sem `classDef`, `style`, outras formas de nó ou outros tipos de seta.
-- De 4 a 14 nós bastam para quase todo projeto. Passe disso só quando os requisitos pedirem mais peças, e então ponha cada parte do sistema no seu grupo, com 3 a 8 nós: o app abre os grupos recolhidos. Texto do nó curto, até 30 letras: o papel vai em `componentes`.
+- De 4 a 14 nós bastam para quase todo projeto. Passe disso só quando os requisitos pedirem mais peças, e então ponha cada parte do sistema no seu grupo, com 3 a 8 nós: acima de 12 nós o app abre por vistas, uma Geral com uma caixa por grupo e, ao clicar nela, o detalhe do grupo. Texto do nó curto, até 30 letras: o papel vai em `componentes`.
 
 ### `arquitetura/decisoes.yaml`
 

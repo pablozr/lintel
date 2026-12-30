@@ -331,9 +331,10 @@ export interface ArtifactsApi {
   saveConstitution(projectId: string, rules: ConstitutionRule[]): Promise<ConstitutionRule[]>;
   /**
    * Grava o diagrama que a tela desenhou (ADR-0012) no arquivo que o usuário escolher: o texto do
-   * SVG, para `svg` e `pdf`, ou os bytes da imagem, para `png`. Null se ele cancelou.
+   * SVG, para `svg` e `pdf`, ou os bytes da imagem, para `png`. `view` é o nome da vista que está na
+   * tela (ADR-0048), vazio no diagrama inteiro. Null se ele cancelou.
    */
-  exportDiagram(projectId: string, format: DiagramFormat, data: string | Uint8Array): Promise<string | null>;
+  exportDiagram(projectId: string, format: DiagramFormat, data: string | Uint8Array, view?: string): Promise<string | null>;
   /** As fases, as ADRs e o que a checagem acha delas. */
   roadmap(projectId: string): Promise<RoadmapView>;
   /**

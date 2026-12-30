@@ -40,14 +40,16 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
       @if (v.diagram; as diagram) {
         <section>
           <app-diagram-view
+            #drawn
             [diagram]="diagram"
+            [views]="true"
             [(selected)]="selected"
             [positions]="positions()"
             [movable]="true"
             [blocked]="v.positionsProblem ?? (v.agentActive ? busyReason : '')"
             (moved)="move($event)"
           >
-            <span class="caption dica">{{ node() ? '' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
+            <span class="caption dica">{{ node() ? '' : drawn.viewName() ? 'Clique num grupo para abrir, ou num nó para ver as decisões dele.' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
             <span class="caption">
               @if (exported(); as file) {
                 <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
@@ -346,10 +348,11 @@ export class ArchitecturePanel {
   protected async export(format: DiagramFormat): Promise<void> {
     const svg = this.drawing()?.slide();
     if (!svg) return;
+    const viewName = this.drawing()!.viewName();
     this.busy.set(true);
     this.exported.set('');
     await this.ws.run(async () => {
-      const file = await this.api.artifacts.exportDiagram(this.projectId(), format, await exportData(svg, format));
+      const file = await this.api.artifacts.exportDiagram(this.projectId(), format, await exportData(svg, format), viewName);
       if (file) this.exported.set(file);
     });
     this.busy.set(false);

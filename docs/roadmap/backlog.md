@@ -315,6 +315,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** um exemplo com 40 serviços abre com no máximo 12 caixas por vista, e renomear um serviço muda todas.
 - **Base:** [LikeC4](https://github.com/likec4/likec4) (MIT) e [Structurizr](https://github.com/structurizr/structurizr) (Apache-2.0) partem de um modelo só e geram as vistas.
 - **Toca:** ADR-0012.
+- **Pronto em 2026-12-30** ([ADR-0048](../adr/0048-vistas-derivadas-do-diagrama.md)): a Geral e o detalhe
+  de cada grupo saem do próprio `.mmd`. Evidência: `npm run smoke -- vistas`, com 40 serviços em 5 grupos
+  (um deles com dois dentro), mostra 7 vistas de 4 a 12 caixas, todos os 40 serviços, e um nome trocado no
+  `.mmd` muda nas 5 vistas em que aparecia; `system-views.test.ts` cobre 40 e 200 nós sem grupo e um grupo
+  de 40. Não medido: tempo de abertura, leitura por uma pessoa de fora e o arquiteto de verdade escrevendo
+  dois níveis de subgraph.
 
 ### Experimento em paralelo
 
