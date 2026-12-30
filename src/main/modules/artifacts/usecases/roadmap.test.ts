@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { zip } from '../adapters/zip';
@@ -276,4 +276,133 @@ it('o zip abre num leitor de verdade, com acento no conteúdo e no nome', () => 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Cada conferência abre dois processos do dependency-cruiser.
+describe('pacote com regras de dependência, com o dependency-cruiser de verdade', { timeout: 120_000 }, () => {
+  const TOOL = join(process.cwd(), 'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs');
+  const RULES = [
+    { origem: 'src/domain/', proibido: 'src/db/', motivo: 'O domínio não conhece o banco.' },
+    { origem: 'src/domain/', proibido: 'pg', motivo: 'O domínio não fala SQL.' },
+  ];
+  const RULED = {
+    ...ADRS,
+    adrs: [
+      adr('0001', ['D-01'], { regras: RULES }),
+      adr('0002', ['D-02']),
+    ],
+  };
+
+  /** Exporta, grava o zip de verdade num repositório mínimo e o extrai na raiz, como o dev faz. */
+  async function unpacked(adrs: object, files: Record<string, string>) {
+    const dir = mkdtempSync(join(tmpdir(), 'lintel-regras-'));
+    const p = full(adrs);
+    p.disk.set('requisitos/requisitos.md', '# Requisitos');
+    p.deps.zip = zip;
+    p.deps.pdf.write = async (_target, bytes) => void writeFileSync(join(dir, 'pacote.zip'), bytes);
+    await exportPackage(p.deps, 'p', new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]));
+    const tar = spawnSync(process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'bsdtar', ['-xf', 'pacote.zip'], { cwd: dir });
+    expect(tar.status, String(tar.stderr)).toBe(0);
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    const check = () => {
+      const run = spawnSync(process.execPath, ['.github/lintel/conferir-dependencias.mjs', TOOL], { cwd: dir, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
+      return { status: run.status, output: run.stdout + run.stderr };
+    };
+    return { dir, check, remove: () => rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  const CLEAN = {
+    'src/domain/order.ts': "import { money } from './money';\nexport const total = money;\n",
+    'src/domain/money.ts': 'export const money = 1;\n',
+    'src/db/client.ts': "import { total } from '../domain/order';\nimport 'pg';\nexport const saved = total;\n",
+  };
+
+  it('passa limpo e reprova a violação plantada, citando a ADR', async () => {
+    const repo = await unpacked(RULED, CLEAN);
+    try {
+      const clean = repo.check();
+      expect(clean.status, clean.output).toBe(0);
+      expect(clean.output).not.toContain('AVISO');
+
+      // Import de tipo também é dependência.
+      writeFileSync(join(repo.dir, 'src/domain/money.ts'), "import type { saved } from '../db/client';\nexport const money: typeof saved = 1;\n");
+      const folder = repo.check();
+      expect(folder.status, folder.output).not.toBe(0);
+      expect(folder.output).toContain('adr-0001-usar-a-opcao-0001-1');
+      expect(folder.output).toContain('ADR 0001, "Usar a opção 0001": O domínio não conhece o banco.');
+
+      writeFileSync(join(repo.dir, 'src/domain/money.ts'), "import 'pg';\nexport const money = 1;\n");
+      const missing = repo.check();
+      expect(missing.status, missing.output).not.toBe(0);
+      expect(missing.output).toContain('O domínio não fala SQL.');
+
+      mkdirSync(join(repo.dir, 'node_modules/pg'), { recursive: true });
+      writeFileSync(join(repo.dir, 'node_modules/pg/package.json'), '{"name":"pg","main":"index.js"}');
+      writeFileSync(join(repo.dir, 'node_modules/pg/index.js'), '');
+      const installed = repo.check();
+      expect(installed.status, installed.output).not.toBe(0);
+      expect(installed.output).toContain('O domínio não fala SQL.');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('reprova com 256 violações, que como código de saída virariam 0 no Linux', async () => {
+    const many = Object.fromEntries(Array.from({ length: 256 }, (_, i) => [`src/domain/f${i}.ts`, "import '../db/client';\n"]));
+    const repo = await unpacked(RULED, { ...CLEAN, ...many });
+    try {
+      const { status, output } = repo.check();
+      expect(status, output.slice(-300)).toBe(1);
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('avisa quando a pasta da regra não tem nenhum arquivo', async () => {
+    const repo = await unpacked(RULED, { 'src/index.ts': 'export {};\n' });
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).toBe(0);
+      expect(output).toContain('AVISO: adr-0001-usar-a-opcao-0001-1: nenhum arquivo JS/TS na pasta de origem');
+      expect(output).toContain('nenhum arquivo JS/TS na pasta de destino');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('falha quando a ferramenta não roda', async () => {
+    const repo = await unpacked(RULED, CLEAN);
+    try {
+      writeFileSync(join(repo.dir, 'tsconfig.json'), '{ isto não é json');
+      const { status, output } = repo.check();
+      expect(status, output).not.toBe(0);
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('pasta com caracteres especiais do Windows continua sendo só uma pasta', async () => {
+    const origem = "src/(área) [id] $0 %x% & ^'/";
+    const repo = await unpacked(
+      { ...RULED, adrs: [adr('0001', ['D-01'], { regras: [{ origem, proibido: 'src/db/', motivo: 'Isolada.' }] }), adr('0002', ['D-02'])] },
+      { 'src/db/client.ts': 'export const db = 1;\n', [`${origem}a.ts`]: "import '../db/client';\n" },
+    );
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).not.toBe(0);
+      expect(output).toContain('Isolada.');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('sem regra em vigor, o pacote não ganha arquivo', async () => {
+    const p = full({ ...ADRS, adrs: [adr('0001', ['D-01'], { estado: 'proposta', regras: RULES }), adr('0002', ['D-02'])] });
+    p.disk.set('requisitos/requisitos.md', '# Requisitos');
+    await exportPackage(p.deps, 'p', new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]));
+    expect(p.zipped.some((e) => e.path.startsWith('.github/'))).toBe(false);
+  });
 });

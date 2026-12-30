@@ -1,3 +1,4 @@
+import { dependencyCheckFiles } from '../domain/dependency-rules';
 import { REQUIREMENTS_FILES } from '../domain/requirements';
 import { ROADMAP_FILES } from '../domain/roadmap';
 import type { ArtifactsDeps } from '../ports';
@@ -8,7 +9,8 @@ import { readPdfTemplate } from './read-pdf-template';
 
 /**
  * O pacote para os devs: requisitos em PDF, diagrama, roadmap, ADRs e AGENTS.md num zip que se
- * descompacta na raiz do repositório. Só entra o que está aqui, nunca áudio (ADR-0018). Os problemas
+ * descompacta na raiz do repositório. Com regra de dependência numa ADR aceita, vai também o que a
+ * cobra na CI (ADR-0047). Só entra o que está aqui, nunca áudio (ADR-0018). Os problemas
  * da checagem não impedem: a tela já os mostra. Um arquivo que falta, sim.
  */
 export async function exportPackage(deps: ArtifactsDeps, projectId: string, png: Uint8Array): Promise<string | null> {
@@ -29,6 +31,7 @@ export async function exportPackage(deps: ArtifactsDeps, projectId: string, png:
   if (!target) return null;
   const documents = roadmapDocuments(found);
   if (found.ownAgents) documents.set(ROADMAP_FILES.agents, found.ownAgents);
+  for (const [path, content] of dependencyCheckFiles(found.adrs?.adrs ?? [])) documents.set(path, content);
   const pdf = await printDocument(deps, projectId, 'requisitos', 'requisitos.md');
   const text = new TextEncoder();
   await deps.pdf.write(
