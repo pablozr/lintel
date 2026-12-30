@@ -117,7 +117,9 @@ export async function existingCodeThroughUi(
       }
     },
   };
+  let holding = false;
   const fake = new FakeAgent('claude', (input) => {
+    if (holding) return [{ type: 'esperar-cancelar' }];
     if (!inspect(input))
       return [
         ...['diagrama.mmd', 'decisoes.yaml', 'arquitetura.md'].map((file) => ({
@@ -225,6 +227,37 @@ export async function existingCodeThroughUi(
     for (let left = 20; left && copies.some(isThere); left--) await new Promise((resolve) => setTimeout(resolve, 500));
     report['copias'] = copies.map((dir) => ({ dir, ficou: isThere(dir) }));
     checks['copiasApagadas'] = copies.length === 2 && copies.every((dir) => !isThere(dir));
+  }
+
+  if (!real) {
+    // Com o agente trabalhando, voltar a uma versão gravaria o texto dele pela metade: a tela e o processo principal recusam.
+    holding = true;
+    writeFileSync(join(project.dir, 'arquitetura/arquitetura.md'), '# Arquitetura\n\nEditada fora do app.\n');
+    await new GitRepo(project.dir).commitAll('arquitetura: muda');
+    const blocked = await js<{ off: boolean; reason: string; refused: string; back: boolean }>(`(async () => {
+      const waitFor = ${waitForInRenderer};
+      const input = await waitFor('[data-testid="chat-input"]');
+      input.value = 'Revise a arquitetura';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      (await waitFor('[data-testid="chat-send"]:not(:disabled)')).click();
+      await waitFor('[data-testid="chat-cancel"]');
+      document.querySelectorAll('.trilho .passo')[3].click();
+      document.querySelector('#aba-historico').click();
+      (await waitFor('[data-testid="stage-version"]:nth-of-type(2) [data-testid="version-diff"]:not(:disabled)')).click();
+      const off = (await waitFor('[data-testid="version-restore"]')).disabled;
+      const reason = (await waitFor('[data-testid="restore-blocked"]')).textContent.trim();
+      const [version] = await window.api.projects.history('${project.id}', 'requisitos');
+      const refused = await window.api.projects.restore('${project.id}', 'requisitos', version.hash).then(() => '', (e) => e.message);
+      return { off, reason, refused };
+    })()`);
+    await shot('codigo-historico-travado');
+    blocked.back = await js<boolean>(`(async () => {
+      document.querySelector('[data-testid="chat-cancel"]').click();
+      await (${waitForInRenderer})('[data-testid="version-restore"]:not(:disabled)');
+      return !document.querySelector('[data-testid="restore-blocked"]');
+    })()`);
+    report['voltarComOAgente'] = blocked;
+    checks['voltarEsperaOAgente'] = blocked.off && blocked.back && [blocked.reason, blocked.refused].every((said) => said.includes('O agente está trabalhando neste projeto.'));
   }
 
   checks['repositorioByteAByte'] = JSON.stringify(snapshot(repo)) === JSON.stringify(before);

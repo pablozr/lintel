@@ -45,12 +45,16 @@ import { VersionDiff } from './version-diff';
                   <button
                     class="btn"
                     data-testid="version-restore"
-                    [disabled]="busy()"
+                    [disabled]="busy() || agentBusy()"
+                    [attr.aria-describedby]="agentBusy() ? 'historico-agente' : null"
                     title="Volta o documento a esta versão; a atual continua no histórico"
                     (click)="askRestore(version)"
                   >
                     Voltar para esta versão
                   </button>
+                  @if (agentBusy()) {
+                    <p class="caption espera" id="historico-agente" data-testid="restore-blocked">O agente está trabalhando neste projeto. Espere ele terminar para voltar a uma versão.</p>
+                  }
                 }
               </div>
             }
@@ -139,6 +143,10 @@ import { VersionDiff } from './version-diff';
       margin: 2px 0 var(--space-3);
       padding: var(--space-1) 10px;
     }
+    .espera {
+      margin: var(--space-2) 0 0;
+      color: var(--text-muted);
+    }
     .vazio {
       margin: var(--space-6) 0;
       color: var(--text-muted);
@@ -160,6 +168,8 @@ export class HistoryTab {
   /** Antes da primeira leitura, "Nenhuma versão" seria um palpite. */
   readonly loaded = input(false);
   readonly busy = input(false);
+  /** Um agente escreve na etapa aberta. Se for noutra, quem recusa a volta é o processo principal. */
+  readonly agentBusy = input(false);
   readonly restore = output<StageVersion>();
 
   private readonly key = computed(() => `${this.projectId()}/${this.stage()}`);
