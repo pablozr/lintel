@@ -67,9 +67,10 @@ const AGENDA = z.object(
     data: text('data'),
     ultima_reuniao: z.string().nullable().default(null),
     itens: z.array(ITEM, 'falta a lista itens'),
-    de_fora: z.array(ITEM).default([]),
-    falas_atendidas: z.array(ITEM).default([]),
-    resolvidos: z.array(z.string()).default([]),
+    // O app sempre grava as três: sem uma delas o arquivo foi cortado, e gravar por cima perderia itens.
+    de_fora: z.array(ITEM, 'falta a lista de_fora'),
+    falas_atendidas: z.array(ITEM, 'falta a lista falas_atendidas'),
+    resolvidos: z.array(z.string(), 'falta a lista resolvidos'),
   },
   'o arquivo precisa ser um mapa com data e itens',
 );
@@ -248,7 +249,12 @@ export function buildAgenda(previous: Agenda | null, found: readonly AgendaItem[
     all.push(item);
   }
   all.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
-  return { date, lastMeeting, items: all.slice(0, AGENDA_LIMIT), left: all.slice(AGENDA_LIMIT), settled, resolved: [...resolved] };
+  // A origem gravada pode ter ficado velha ou vazia. Se o item foi lido agora apontando uma fala, vale
+  // a de agora; sem fala, a gravada fica.
+  const heard = new Map(found.flatMap((i) => (i.origin?.time ? [[i.key, i.origin] as const] : [])));
+  const refresh = (item: AgendaItem) => ({ ...item, origin: heard.get(item.key) ?? item.origin });
+  const items = all.map(refresh);
+  return { date, lastMeeting, items: items.slice(0, AGENDA_LIMIT), left: items.slice(AGENDA_LIMIT), settled: settled.map(refresh), resolved: [...resolved] };
 }
 
 /** A marca da pessoa num item. Null se ele não está na pauta. */

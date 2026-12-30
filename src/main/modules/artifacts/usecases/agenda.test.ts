@@ -65,6 +65,7 @@ beforeEach(async () => {
     files,
     commits: new GitArtifactCommits(),
     clock: { now: () => `2026-12-11T12:00:0${tick++}.000Z` },
+    agentActive: () => false,
   } as unknown as ArtifactsDeps;
   await transcript(M1);
   await write('requisitos/requisitos.yaml', requirements(QUESTIONS));
@@ -263,4 +264,89 @@ it('a pauta para em 15, diz quantos ficaram de fora e não os perde', async () =
     'Ver o contrato com o contador.',
     'Mandar a lista do mês.',
   ]);
+});
+
+const originOf = (view: { items: { text: string; origin: unknown }[] }, text: string) => view.items.find((i) => i.text.startsWith(text))!.origin;
+const spoken = (time: string, meeting = M1) => ({ meeting, time, speaker: 'Helena' });
+
+it('ao remontar, a origem velha dá lugar à que os arquivos apontam agora', async () => {
+  await build();
+  await write('requisitos/requisitos.yaml', requirements(question('PA-01', 'O gerente aprova pelo celular?', '00:40') + question('PA-02', 'Qual o prazo de entrega?')));
+  await write(`ata/${M1}.md`, ATA.replace('`01:05`', '`00:10`'));
+  const view = await build();
+  expect(originOf(view, 'O gerente')).toEqual(spoken('00:40'));
+  expect(originOf(view, 'Levantar')).toEqual(spoken('00:10'));
+});
+
+it('ao remontar, o item sem fala ganha a origem, e uma origem boa nunca vira vazia', async () => {
+  await build();
+  await write('requisitos/requisitos.yaml', requirements(question('PA-01', 'O gerente aprova pelo celular?') + question('PA-02', 'Qual o prazo de entrega?', '00:40')));
+  await write(`ata/${M1}.md`, ATA.replace('contador.==', 'contador.==\n- **P3.** Sem tempo agora.').replace(' `01:05`', ''));
+  await markAgendaItem(deps, 'p', await keyOf('Qual o prazo'), false);
+  const view = await build();
+  expect(originOf(view, 'Qual o prazo')).toEqual(spoken('00:40'));
+  expect(view.items.find((i) => i.text.startsWith('Qual o prazo'))).toMatchObject({ manual: true });
+  expect(originOf(view, 'O gerente')).toEqual(spoken('00:10'));
+});
+
+it('reescrever o pedido na mesma fala não traz de volta o que a pessoa resolveu', async () => {
+  await build();
+  await markAgendaItem(deps, 'p', await keyOf('Mandar'), true);
+  await write('requisitos/cobertura.yaml', COVERAGE.replace('Mandar a lista do mês.', 'Enviar a lista mensal.'));
+  expect(speeches(await build())).toEqual([]);
+});
+
+it.each(['de_fora', 'falas_atendidas', 'resolvidos'])('pauta.yaml cortado antes de %s é erro e não é sobrescrito', async (key) => {
+  await build();
+  const saved = (await files.read(dir, AGENDA))!;
+  const cut = saved.slice(0, saved.indexOf(`\n${key}:`) + 1);
+  await write(AGENDA, cut);
+  const view = await load();
+  expect(view).toMatchObject({ broken: true, built: null });
+  expect(view.problems[0]).toContain(key);
+  await expect(build()).rejects.toThrow('não grava por cima');
+  expect(await files.read(dir, AGENDA)).toBe(cut);
+});
+
+it('com o agente trabalhando, montar e marcar são recusados sem gravar nada', async () => {
+  await build();
+  const key = await keyOf('Ver o contrato');
+  const saved = await files.read(dir, AGENDA);
+  const head = git('rev-parse', 'HEAD');
+  deps.agentActive = () => true;
+  await expect(markAgendaItem(deps, 'p', key, true)).rejects.toThrow('agente está trabalhando');
+  await write(`ata/${M1}.md`, `${ATA}\n## Pendências extra\n`.replace('## Próximos passos', '- Outra cobrança.\n\n## Próximos passos'));
+  await expect(build()).rejects.toThrow('agente está trabalhando');
+  expect(await files.read(dir, AGENDA)).toBe(saved);
+  expect(git('rev-parse', 'HEAD')).toBe(head);
+});
+
+it('duas marcas ao mesmo tempo ficam as duas', async () => {
+  await build();
+  const keys = [await keyOf('Ver o contrato'), await keyOf('Levantar')];
+  await Promise.all(keys.map((key) => markAgendaItem(deps, 'p', key, true)));
+  expect((await load()).items.filter((i) => i.status === 'resolvido').map((i) => i.key).sort()).toEqual([...keys].sort());
+  expect(git('status', '--porcelain', '--', AGENDA)).toBe('');
+});
+
+it('uma marca que falha não trava a fila nem passa o erro adiante', async () => {
+  await build();
+  const key = await keyOf('Ver o contrato');
+  const [failed, next] = await Promise.allSettled([markAgendaItem(deps, 'p', 'não existe', true), markAgendaItem(deps, 'p', key, true)]);
+  expect([failed.status, next.status]).toEqual(['rejected', 'fulfilled']);
+});
+
+it('o sufixo -10 é mais novo que o -2', async () => {
+  const second = `${M1}-2`;
+  const tenth = `${M1}-10`;
+  await transcript(second);
+  await write(`ata/${second}.md`, '## Pendências\n\n- **P1.** Da segunda.\n');
+  await build();
+  await transcript(tenth);
+  expect((await load()).newMeeting).toBe(tenth);
+  await write(`ata/${tenth}.md`, '## Pendências\n\n- **P1.** Da décima.\n');
+  const view = await build();
+  expect(view.built?.lastMeeting).toBe(tenth);
+  expect(view.newMeeting).toBeNull();
+  expect(view.items.map((i) => i.text)).toContain('Da décima.');
 });
