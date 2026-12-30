@@ -399,6 +399,11 @@ fazer.
   verbo no passado ("Leu", "Criou") e o alvo em mono; a que falhou fica com
   ponto e "falhou" em `danger`. Enquanto escreve, um cursor `accent` pisca no
   fim do texto.
+- **Erro na conversa:** um bloco só, em `hover` com raio 10px, no ponto da
+  conversa em que falhou: o que não deu certo em destaque, o detalhe em
+  `text-muted` e "Tentar de novo". Só o erro mais recente tem o botão, nunca
+  com uma execução em curso. Quando repetir envia um pedido, a legenda diz
+  de onde sai o texto. Nada é reenviado sozinho.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita (`button-primary`, Ctrl+Enter).
