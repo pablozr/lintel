@@ -7,6 +7,7 @@ import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
+import { Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 
 // Os efeitos rodam de verdade, na ordem em que o painel os cria, mas quando o teste manda (`settle`).
@@ -34,7 +35,7 @@ it('a transcrição lida antes não cobre a etapa em que o projeto abre na volta
     { provide: LINTEL_API, useValue: { projects: { documents: async () => [], history: async () => [] } } },
     { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action() } },
     { provide: MeetingNav, useValue: nav },
-    ...[Appearance, ElementRef].map((provide) => ({ provide, useValue: {} })),
+    ...[Appearance, ElementRef, Recorder].map((provide) => ({ provide, useValue: {} })),
   ] });
   const panel = runInInjectionContext(injector, () => new ArtifactPanel());
   const projectId = signal('A');
