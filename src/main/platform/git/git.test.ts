@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { simpleGit } from 'simple-git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GitRepo, gitVersion } from './git';
 
@@ -20,6 +21,17 @@ describe('GitRepo', () => {
     await git.tag('aprovado/ata/v1', 'Ata aprovada');
     expect(await git.tags()).toEqual(['aprovado/ata/v1']);
     expect((await git.log()).map((c) => c.message)).toEqual(['ata: primeira versão']);
+  });
+
+  it('não tem histórico inteiro quando só as tags têm commit', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'ata.md'), '# ata');
+    await git.commitAll('ata');
+    await git.tag('aprovado/ata/v1', 'Ata aprovada');
+    expect(await git.hasFullHistory()).toBe(true);
+    await simpleGit(dir).raw(['checkout', '--orphan', 'vazia']);
+    expect(await git.hasFullHistory()).toBe(false);
   });
 
   it('lê o arquivo como estava num commit', async () => {

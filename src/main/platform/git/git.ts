@@ -42,7 +42,8 @@ export class GitRepo {
     if (!(await this.git.checkIsRepo())) return false;
     // Dentro do repositório de outra pessoa, o `add -A` do Lintel levaria os arquivos dela no commit.
     if ((await this.git.raw(['rev-parse', '--show-cdup'])).trim()) return false;
-    if (!(await this.git.raw(['rev-list', '--all', '--max-count=1'])).trim()) return false;
+    // Tags ou outras branches não bastam: o HEAD precisa ter commit. Sem ele, o git sai com erro e calado.
+    if (!(await this.git.raw(['rev-parse', '--verify', '-q', 'HEAD']).catch(() => '')).trim()) return false;
     return (await this.git.raw(['rev-parse', '--is-shallow-repository'])).trim() === 'false';
   }
 

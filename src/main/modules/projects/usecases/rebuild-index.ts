@@ -14,8 +14,13 @@ export async function rebuildIndex(deps: ProjectsDeps): Promise<number> {
       // Sem o histórico inteiro não entra: o estado das etapas não seria o do projeto.
       // Uma pasta que o git se recusa a ler (de outro dono, por exemplo) também não impede o app de abrir.
       if (!meta || !(await deps.store.hasFullHistory(dir).catch(() => false))) continue;
-      await refreshStageStatuses(deps, { ...meta, dir });
-      found++;
+      try {
+        await refreshStageStatuses(deps, { ...meta, dir });
+        found++;
+      } catch (error) {
+        // Um projeto estragado fica de fora; os outros voltam para a lista.
+        console.error(`Reconstruir o índice: ${dir}`, error);
+      }
     }
   }
   return found;

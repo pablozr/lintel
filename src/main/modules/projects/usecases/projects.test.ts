@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StageVersion } from '../../../../shared/contracts';
 import { initialStageStatuses, InvalidProjectName, ProjectNotFound, type ProjectMeta, type StageStatuses } from '../domain/project';
 import type { IndexedProject, ProjectIndex, ProjectsDeps, ProjectStore } from '../ports';
@@ -27,7 +27,7 @@ class FakeStore implements ProjectStore {
   async read(dir: string) {
     return this.dirs.get(dir)?.meta ?? null;
   }
-  async hasFullHistory() {
+  async hasFullHistory(_dir: string): Promise<boolean> {
     return true;
   }
   async saveMeta(dir: string, meta: ProjectMeta, message: string) {
@@ -52,7 +52,7 @@ class FakeStore implements ProjectStore {
   async diff() {
     return '';
   }
-  async approvals() {
+  async approvals(_dir: string) {
     return [];
   }
   async approve() {}
@@ -183,6 +183,26 @@ describe('rebuildIndex', () => {
     deps.index = new FakeIndex();
     expect(await rebuildIndex(deps)).toBe(2);
     expect(listProjects(deps)).toEqual(before);
+  });
+
+  it('a pasta que o git recusa e o projeto que falha não impedem os outros', async () => {
+    const refused = await createProject(deps, { name: 'A' });
+    const broken = await createProject(deps, { name: 'B' });
+    await createProject(deps, { name: 'C' });
+    const { store } = deps;
+    store.hasFullHistory = async (dir) => {
+      if (dir === refused.dir) throw new Error('dubious ownership');
+      return true;
+    };
+    store.approvals = async (dir) => {
+      if (dir === broken.dir) throw new Error('objeto corrompido');
+      return [];
+    };
+    deps.index = new FakeIndex();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await rebuildIndex(deps)).toBe(1);
+    expect(listProjects(deps).map((p) => p.name)).toEqual(['C']);
+    log.mockRestore();
   });
 });
 
