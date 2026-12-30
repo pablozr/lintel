@@ -8,6 +8,7 @@ import {
   Injector,
   input,
   linkedSignal,
+  type OnInit,
   output,
   signal,
   untracked,
@@ -347,7 +348,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     }
   `,
 })
-export class ArtifactPanel {
+export class ArtifactPanel implements OnInit {
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
   private readonly nav = inject(MeetingNav);
@@ -482,8 +483,9 @@ export class ArtifactPanel {
     return null;
   });
 
-  /** Onde a aba Pendências existe. */
-  readonly requirements = linkedSignal<Parameters<typeof requirementsShown>[0], RequirementsShown | null>({
+  /** A tela em volta pergunta pelos requisitos antes de este painel receber `projectId` e `viewed`. */
+  private readonly ready = signal(false);
+  private readonly requirementsNow = linkedSignal<Parameters<typeof requirementsShown>[0], RequirementsShown | null>({
     source: () => ({
       key: `${this.projectId()}/${this.viewed()}`,
       viewed: this.viewed(),
@@ -493,6 +495,8 @@ export class ArtifactPanel {
     }),
     computation: (state, previous) => requirementsShown(state, previous?.value ?? null),
   });
+  /** Onde a aba Pendências existe. */
+  readonly requirements = computed(() => (this.ready() ? this.requirementsNow() : null));
 
   constructor() {
     effect(() => {
@@ -513,6 +517,10 @@ export class ArtifactPanel {
       this.revision();
       untracked(() => this.reload());
     });
+  }
+
+  ngOnInit(): void {
+    this.ready.set(true);
   }
 
   /** Um tempo do documento: o da reunião citada antes dele (origem de requisito) ou o da reunião do documento. */

@@ -1139,6 +1139,8 @@ interface RecordResult {
 const openFirstProject = `async () => {
   const waitFor = ${waitForInRenderer};
   (await waitFor('app-sidebar .projeto')).click();
+  // O projeto reabre na etapa que espera a pessoa, que pode não ser a Reunião.
+  (await waitFor('.trilho .passo')).click();
   await waitFor('[data-testid="new-recording"]');
 }`;
 
