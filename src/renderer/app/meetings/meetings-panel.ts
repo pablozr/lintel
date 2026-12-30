@@ -210,7 +210,7 @@ const POLL_MS = 2_000;
             } @else if (m.example) {
               <span class="selo">exemplo</span>
             } @else if (!m.audio.length) {
-              <span class="selo">áudio apagado</span>
+              <span class="selo">sem áudio</span>
             }
             <span class="espaco"></span>
             @if (m.transcript?.state === 'pronta') {
