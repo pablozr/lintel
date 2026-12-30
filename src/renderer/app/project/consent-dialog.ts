@@ -1,13 +1,12 @@
 import { Component, computed, type ElementRef, effect, input, output, viewChild } from '@angular/core';
 import { PROVIDERS, type ProviderStatus } from '../../../shared/contracts';
-import { icons } from '../core/icons';
 
 /** Aviso de dados da ADR-0017, mostrado antes do primeiro uso de cada provedor. */
 @Component({
   selector: 'app-consent-dialog',
   template: `
-    <dialog #dialog class="dialogo" data-testid="consent-dialog" (cancel)="$event.preventDefault(); cancelled.emit()">
-      <h2 class="titulo">Usar o {{ provider().label }} neste app</h2>
+    <dialog #dialog class="dialogo" data-testid="consent-dialog" aria-labelledby="aviso-titulo" (cancel)="$event.preventDefault(); cancelled.emit()">
+      <h2 class="titulo" id="aviso-titulo">Usar o {{ provider().label }} neste app</h2>
       <ul class="itens">
         <li>
           O texto das reuniões (transcrição, ata, requisitos) vai para o {{ provider().label }}. O áudio não sai do
@@ -34,33 +33,12 @@ import { icons } from '../core/icons';
       <div class="acoes">
         <button class="btn" (click)="cancelled.emit()">Agora não</button>
         <button class="btn btn-primary" data-testid="consent-accept" (click)="accepted.emit()">
-          <svg viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
           Aceitar e continuar
         </button>
       </div>
     </dialog>
   `,
   styles: `
-    .dialogo {
-      width: 520px;
-      max-width: calc(100vw - 64px);
-      padding: var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background: var(--raised);
-      color: var(--text);
-      box-shadow: var(--shadow-float);
-    }
-    .dialogo::backdrop {
-      background: var(--scrim);
-    }
-    .titulo {
-      margin: var(--space-2) 0 var(--space-4);
-      font-size: 17px;
-      line-height: 24px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
     .itens {
       margin: 0;
       padding-left: var(--space-4);
@@ -74,12 +52,6 @@ import { icons } from '../core/icons';
     .cobranca {
       color: var(--warning);
     }
-    .acoes {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
-    }
   `,
 })
 export class ConsentDialog {
@@ -87,7 +59,6 @@ export class ConsentDialog {
   readonly accepted = output();
   readonly cancelled = output();
 
-  protected readonly icons = icons;
   protected readonly info = computed(() => PROVIDERS.find((p) => p.id === this.provider().id));
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 

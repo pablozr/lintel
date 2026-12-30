@@ -25,7 +25,9 @@ import type {
   ToolCall,
   WorkflowSettings,
 } from '../../../shared/contracts';
+import { CURRENT_STATE_SKILL } from '../../../shared/current-state';
 import { LINTEL_API } from '../core/api';
+import { coalescer } from '../core/coalesce';
 import { Appearance } from '../core/appearance';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
@@ -53,11 +55,18 @@ interface Draft {
   thoughtUntil: number | null;
 }
 
-function newDraft(runId: string): Draft {
-  return { runId, text: '', thinking: '', tools: [], files: [], last: null, startedAt: Date.now(), thoughtUntil: null };
+function newDraft(runId: string, startedAt = Date.now()): Draft {
+  return { runId, text: '', thinking: '', tools: [], files: [], last: null, startedAt, thoughtUntil: null };
 }
 
 const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
+
+/**
+ * O texto e o raciocínio chegam fragmento a fragmento, e cada atualização refaz layout e pintura da
+ * conversa inteira: juntos, a no máximo 20 por segundo, a leitura é a mesma e a tecla não espera.
+ */
+const STREAM_FRAME_MS = 50;
+type Delta = { runId: string; at: number; event: Extract<RunEvent['event'], { type: 'texto' | 'pensamento' }> };
 
 /** O que pedir em cada etapa, para a conversa vazia não começar em branco. */
 const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = {
@@ -207,7 +216,7 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
         ></textarea>
         <div class="controles">
           <app-model-picker [provider]="provider()" [providers]="providers()" (picked)="chosen.set($event.provider)" />
-          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="skill.set($event)" />
+          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="pickSkill($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
             <button class="btn" data-testid="chat-cancel" (click)="cancel(run.id)">
@@ -443,6 +452,8 @@ export class StageChat {
   /** A etapa já tem documento: a conversa vazia convida a revisar, não a criar. */
   readonly hasDocument = input(false);
   readonly approved = input(false);
+  /** O projeto tem um repositório ligado nesta máquina: a skill que lê o código aparece (ADR-0049). */
+  readonly codeLinked = input(false);
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
 
@@ -455,14 +466,23 @@ export class StageChat {
   /** As skills desta etapa, na ordem do catálogo. */
   protected readonly stageSkills = computed(() => {
     const stage = this.stage();
-    return this.skills().filter((s) => !s.stages || s.stages.includes(stage));
-  });
-  /** A skill do composer: ao trocar de etapa, volta à da etapa, senão `eco`. */
-  protected readonly skill = linkedSignal<string>(() => {
-    const main = MAIN_SKILL[this.stage()] ?? this.stage();
-    return this.stageSkills().some((s) => s.name === main) ? main : 'eco';
+    const linked = this.codeLinked();
+    return this.skills().filter((s) => (!s.stages || s.stages.includes(stage)) && (linked || s.name !== CURRENT_STATE_SKILL));
   });
   private readonly destination = computed(() => ({ projectId: this.projectId(), stage: this.stage() }));
+  /** O que a pessoa escolheu no seletor, até trocar de etapa ou de projeto. */
+  private readonly pickedSkill = linkedSignal<object, string | null>({ source: this.destination, computation: () => null });
+  /** A skill do composer: a escolhida, se ainda existe na lista; senão a da etapa, senão `eco`. */
+  protected readonly skill = computed(() => {
+    const names = this.stageSkills().map((s) => s.name);
+    const picked = this.pickedSkill();
+    if (picked && names.includes(picked)) return picked;
+    const main = MAIN_SKILL[this.stage()] ?? this.stage();
+    return names.includes(main) ? main : 'eco';
+  });
+  protected pickSkill(name: string): void {
+    this.pickedSkill.set(name);
+  }
   private readonly destroyRef = inject(DestroyRef);
   protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
   protected readonly draft = signal<Draft | null>(null);
@@ -473,6 +493,7 @@ export class StageChat {
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
   private readonly rodape = viewChild.required<ElementRef<HTMLElement>>('rodape');
   private providersLoad: Promise<void> | null = null;
+  private readonly deltas = coalescer<Delta>((items) => this.applyDeltas(items), STREAM_FRAME_MS);
   /** Gravando a reunião deste projeto: a onda aparece em cima do composer, em qualquer etapa. */
   protected readonly recordingHere = computed(
     () => (this.rec.state() === 'gravando' || this.rec.state() === 'parando') && this.rec.projectId() === this.projectId(),
@@ -532,6 +553,7 @@ export class StageChat {
       const projectId = this.projectId();
       const stage = this.stage();
       untracked(() => {
+        this.deltas.drop();
         this.thread.set(null);
         this.draft.set(null);
         this.chosen.set(null);
@@ -556,7 +578,10 @@ export class StageChat {
     });
 
     const stop = this.api.workflow.onEvent((event) => this.onEvent(event));
-    this.destroyRef.onDestroy(stop);
+    this.destroyRef.onDestroy(() => {
+      stop();
+      this.deltas.drop();
+    });
   }
 
   /** Instalado, falta só logar: o comando de instalar sai da lista. */
@@ -658,6 +683,9 @@ export class StageChat {
 
   private onEvent({ runId, projectId, stage, event }: RunEvent): void {
     if (projectId !== this.projectId() || stage !== this.stage()) return;
+    if (event.type === 'texto' || event.type === 'pensamento') return this.deltas.push({ runId, event, at: Date.now() });
+    // O que não é fragmento só entra depois do que já chegou, para a ordem valer.
+    this.deltas.flush();
     if (event.type === 'estado') {
       if (FINAL_STATES.has(event.state)) {
         void this.reload(projectId, stage).then(() => this.finished.emit());
@@ -670,18 +698,32 @@ export class StageChat {
       if (!this.thread()?.activeRun) void this.reload(projectId, stage);
       return;
     }
-    const draft = this.draft()?.runId === runId ? this.draft()! : newDraft(runId);
-    if (event.type === 'pensamento')
-      this.draft.set({ ...draft, thinking: draft.thinking + event.text, last: 'pensamento', thoughtUntil: null });
-    else if (event.type === 'texto') this.draft.set({ ...this.stopThinking(draft), text: draft.text + event.text, last: 'texto' });
-    else if (event.type === 'ferramenta')
+    const draft = this.draftOf(runId);
+    if (event.type === 'ferramenta')
       this.draft.set({ ...this.stopThinking(draft), tools: [...draft.tools, event.tool], last: 'ferramenta' });
     else if (event.type === 'arquivo-alterado') this.draft.set({ ...draft, files: [...draft.files, event.path] });
   }
 
+  private draftOf(runId: string): Draft {
+    return this.draft()?.runId === runId ? this.draft()! : newDraft(runId);
+  }
+
+  private applyDeltas(items: Delta[]): void {
+    let draft = this.draft();
+    // A hora é a da chegada: minimizado, o Chromium atrasa o timer e o raciocínio pareceria maior.
+    for (const { runId, event, at } of items) {
+      if (draft?.runId !== runId) draft = newDraft(runId, at);
+      draft =
+        event.type === 'pensamento'
+          ? { ...draft, thinking: draft.thinking + event.text, last: 'pensamento', thoughtUntil: null }
+          : { ...this.stopThinking(draft, at), text: draft.text + event.text, last: 'texto' };
+    }
+    this.draft.set(draft);
+  }
+
   /** O raciocínio para quando chega outra coisa: o cronômetro fica no último instante dele. */
-  private stopThinking(draft: Draft): Draft {
-    return draft.last === 'pensamento' ? { ...draft, thoughtUntil: Date.now() } : draft;
+  private stopThinking(draft: Draft, at = Date.now()): Draft {
+    return draft.last === 'pensamento' ? { ...draft, thoughtUntil: at } : draft;
   }
 
   private async reload(projectId: string, stage: StageId): Promise<void> {

@@ -150,6 +150,54 @@ it('tirar da mudança devolve o item ao que era, com as perguntas dele, e não t
   await expect(withdrawChange(deps, 'p', 'RF-02')).rejects.toThrow('não está mais na mudança');
 });
 
+it.each(['requisitos/requisitos.md', 'requisitos/revisao.md'])('com %s preso, tirar da mudança falha, desfaz o yaml e dá para tentar de novo', async (locked) => {
+  const read = deps.files.read;
+  deps.files.read = async (dir, path) => {
+    if (path === locked) throw new Error(`Não deu para ler ${path}.`);
+    return read(dir, path);
+  };
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow(locked);
+  expect([disk.get(SOURCE), disk.get('requisitos/requisitos.md'), commits]).toEqual([CURRENT, undefined, []]);
+
+  deps.files.read = read;
+  expect((await withdrawChange(deps, 'p', 'RF-01')).items.map((i) => i.id)).toEqual(['RF-03', 'RF-04']);
+});
+
+it('se outro programa mudou o yaml, a falha não o sobrescreve e mantém o erro original', async () => {
+  const other = `${CURRENT}# editado por fora\n`;
+  deps.files.read = async (_, path) => {
+    if (path !== 'requisitos/requisitos.md') return disk.get(path) ?? null;
+    disk.set(SOURCE, other);
+    throw new Error('Não deu para ler o documento.');
+  };
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow(
+    'Não deu para ler o documento. requisitos/requisitos.yaml ficou alterado, sem commit.',
+  );
+  expect([disk.get(SOURCE), commits]).toEqual([other, []]);
+});
+
+it.each(['read', 'write'] as const)('se a reversão falha no %s, mantém o erro original e avisa do yaml', async (broken) => {
+  const { read, write } = deps.files;
+  let failed = false;
+  deps.files.read = async (dir, path) => {
+    if (path === 'requisitos/requisitos.md') {
+      failed = true;
+      throw new Error('Não deu para ler o documento.');
+    }
+    if (failed && broken === 'read') throw new Error('yaml preso');
+    return read(dir, path);
+  };
+  deps.files.write = async (dir, path, text) => {
+    if (failed && broken === 'write') throw new Error('yaml preso');
+    return write(dir, path, text);
+  };
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow(
+    'Não deu para ler o documento. requisitos/requisitos.yaml ficou alterado, sem commit.',
+  );
+  expect(disk.get(SOURCE)).not.toBe(CURRENT);
+  expect(commits).toEqual([]);
+});
+
 it('tirar da mudança recria uma seção que ficou vazia', async () => {
   disk.set(SOURCE, `projeto: Loja\nfuncionais: []\nremovidos:\n  - { id: RF-01, motivo: Não precisa. }\n`);
   await withdrawChange(deps, 'p', 'RF-01');
@@ -184,4 +232,26 @@ it('usa a primeira fala por segundo e a primeira retirada por ID em mudanças gr
   ];
   const result = compareRequirements(before, after, new Map([[M1, lines]]));
   expect(result.items.at(-1)).toMatchObject({ reason: 'Primeira', before: { speech: { quote: 'Primeira fala' } } });
+});
+
+it('duas retiradas ao mesmo tempo ficam as duas, cada uma com o seu commit', async () => {
+  await Promise.all([withdrawChange(deps, 'p', 'RF-01'), withdrawChange(deps, 'p', 'RF-04')]);
+  expect((await load()).items.map((i) => i.id)).toEqual(['RF-03']);
+  expect(commits).toHaveLength(2);
+});
+
+it('commit que falha ao tirar um item desfaz o yaml e o documento', async () => {
+  deps.commits.commit = async () => Promise.reject(new Error('index.lock'));
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow('index.lock');
+  expect(disk.get(SOURCE)).toBe(CURRENT);
+  expect(disk.get('requisitos/requisitos.md')).toContain('listar os pedidos do mês');
+});
+
+it('commit que falha ao tirar um item deixa tentar de novo', async () => {
+  const { commit } = deps.commits;
+  deps.commits.commit = async () => Promise.reject(new Error('index.lock'));
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow('index.lock');
+  deps.commits.commit = commit;
+  await withdrawChange(deps, 'p', 'RF-01');
+  expect(commits).toHaveLength(1);
 });

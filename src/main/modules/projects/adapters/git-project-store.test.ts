@@ -91,26 +91,30 @@ describe('GitProjectStore', () => {
     await store.create(dir, meta);
     writeFileSync(join(dir, 'reunioes', 'fala.wav'), 'RIFF');
     writeFileSync(join(dir, 'reunioes', 'mic-sem-eco.wav.part'), 'RIFF');
+    writeFileSync(join(dir, 'reunioes', 'pauta.yaml.1.lintel-tmp'), 'sobra');
     writeFileSync(join(dir, 'reunioes', 'transcricao.md'), '# fala');
     await store.saveMeta(dir, { ...meta, name: 'Outro' }, 'projeto: teste');
     const files = (await simpleGit(dir).raw(['ls-files'])).split('\n');
     expect(files).toContain('reunioes/transcricao.md');
     expect(files).not.toContain('reunioes/fala.wav');
     expect(files).not.toContain('reunioes/mic-sem-eco.wav.part');
+    expect(files).not.toContain('reunioes/pauta.yaml.1.lintel-tmp');
   });
 
-  it('ao abrir projeto antigo, exclui o áudio parcial sem mudar as regras da pessoa', async () => {
+  it('ao abrir projeto antigo, exclui o áudio parcial e o temporário do app sem mudar as regras da pessoa', async () => {
     const deps = projectDeps();
     const { dir, id } = await createProject(deps, { name: 'Antigo' });
     writeFileSync(join(dir, '.gitignore'), '*.wav\n*.meu');
     const git = simpleGit(dir);
     await git.add('-A').commit('regras antigas');
     writeFileSync(join(dir, 'reunioes', 'mic-sem-eco.wav.part'), 'RIFF');
+    writeFileSync(join(dir, 'reunioes', 'pauta.yaml.1.lintel-tmp'), 'sobra');
     await openProject(deps, id);
     await openProject(deps, id);
     await git.add('-A');
     expect((await git.status()).isClean()).toBe(true);
     expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8').match(/\*\.wav\.part/g)).toHaveLength(1);
+    expect(readFileSync(join(dir, '.git', 'info', 'exclude'), 'utf8').match(/\*\.lintel-tmp/g)).toHaveLength(1);
   });
 
   it('guarda a edição que ainda não era versão antes de voltar', async () => {

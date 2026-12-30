@@ -1,5 +1,5 @@
 // Empacota o main e o preload com esbuild. `--watch` recompila ao salvar.
-import { cpSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { context } from 'esbuild';
 import { mcpBuild } from './mcp-build.mjs';
 
@@ -27,11 +27,23 @@ const builds = [
   { ...shared, ...mcpBuild },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
   ...['preload', 'mini-preload'].map((name) => ({ ...shared, entryPoints: [`src/preload/${name}.ts`], outfile: `dist/preload/${name}.js` })),
+  // A janela que decodifica arquivos importados (ADR-0046). `browser`: a mediabunny não pode vir com a parte de Node.
+  { ...shared, platform: 'browser', target: 'chrome146', minify: true, legalComments: 'eof', entryPoints: ['src/preload/decode-preload.ts'], outfile: 'dist/preload/decode-preload.js' },
 ];
 
 // As skills são markdown lido em runtime (ADR-0007): vão ao lado do main.js. No watch, rode o build de novo ao editar uma.
 rmSync('dist/main/skills', { recursive: true, force: true });
 cpSync('src/main/modules/workflow/skills', 'dist/main/skills', { recursive: true });
+
+// A mediabunny é MPL-2.0: o aviso e o texto da licença vão junto com o app.
+const mediabunny = JSON.parse(readFileSync('node_modules/mediabunny/package.json', 'utf8'));
+mkdirSync('dist/licencas', { recursive: true });
+copyFileSync('node_modules/mediabunny/LICENSE', 'dist/licencas/mediabunny-LICENSE.txt');
+writeFileSync(
+  'dist/licencas/LEIA-ME.txt',
+  `O Lintel usa a mediabunny ${mediabunny.version}, sem alterações, sob a Mozilla Public License 2.0 (mediabunny-LICENSE.txt).\n`
+    + `Código-fonte: https://github.com/Vanilagy/mediabunny/tree/v${mediabunny.version}\n`,
+);
 
 // O dev só abre o Electron depois da primeira compilação de cada entrada.
 if (watch && process.send) {

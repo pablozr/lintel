@@ -21,3 +21,6 @@ O processo é conhecido e linear: reunião, ata, requisitos, arquitetura, roadma
 ## Consequências
 - Cada etapa pode ser avaliada (ADR-0014) e trocada em separado.
 - Menos "mágica": o usuário conduz o processo.
+
+## Nota (2026-12-30)
+A ADR-0049 acrescenta um portão fora das etapas: o estado atual de um repositório ligado.

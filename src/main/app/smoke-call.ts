@@ -47,6 +47,7 @@ export async function callThroughUi(
   checks['desligadoNaoConsulta'] = reads === 0;
   await click(toggle);
   await checked(true);
+  await click('[data-secao="reunioes"]');
   await shot('chamada-ligado', toggle);
   await polls(3);
   checks['semChamadaSemAviso'] = notices.length === 0;

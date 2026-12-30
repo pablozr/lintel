@@ -25,7 +25,7 @@ function setup() {
     whisper: null,
     denoise: false,
     detectCalls: false,
-    agentAccess: { projects: [], acceptedAt: null },
+    agentAccess: { projects: [], acceptedAt: null }, codeLinks: {},
   });
   const applied: ThemeChoice[] = [];
   const detected: boolean[] = [];
