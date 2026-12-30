@@ -5,6 +5,8 @@
 
 /** Menor atraso que se repõe. Abaixo disso é arredondamento do contêiner. */
 const MIN_GAP = 0.1;
+/** Uma posição de ogg que volta mais que isto, em segundos, é outra contagem, e não tremido. */
+const RESTART = 1;
 
 export interface PacketTime {
   timestamp: number;
@@ -110,8 +112,9 @@ export async function* oggPacketTimes(
     else {
       // A primeira página de áudio diz onde o fluxo começa, e a última pode cortar o fim.
       if (previous !== null) {
-        // Uma posição que volta atrás não pode esconder os saltos seguintes.
-        pending = Math.max(-MIN_GAP, pending + (page.granule - previous) / rate - unplaced - length);
+        const step = (page.granule - previous) / rate - unplaced - length;
+        // O recuo pequeno desconta do avanço seguinte; o de uma contagem nova não pode esconder os saltos dela.
+        pending = step < -RESTART ? 0 : pending + step;
         if (pending > MIN_GAP) {
           shift += pending;
           pending = 0;
