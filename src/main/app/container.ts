@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { STAGES, workflowChannels, type RunEvent } from '../../shared/contracts';
 import { stagePaths } from '../../shared/stage-paths';
 import {
+  DialogImagePicker,
   DialogPdfTarget,
   ElectronPdfPrinter,
   FsArtifactFiles,
@@ -47,9 +48,11 @@ import {
   type TranscriptFile,
   type VoiceBackupFile,
 } from '../modules/meetings';
+import { claudeCommand } from '../modules/mcp';
 import {
   FsProjectBackup,
   getRedaction,
+  listProjects,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -107,6 +110,7 @@ export interface ServicesOptions {
   diarizer?: Diarizer;
   /** Troca o "Salvar como" do PDF, que o smoke também não clica. */
   pdfTarget?: PdfTarget;
+  images?: ArtifactsDeps['images'];
   /** Troca o GitHub por um falso: o smoke não cria issue de verdade. */
   issues?: IssueTracker;
   /** Troca os seletores de arquivo da cópia das vozes, pelo mesmo motivo. */
@@ -129,6 +133,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     appearance: { theme: 'escuro', materials: true },
     whisper: null,
     denoise: false,
+    agentAccess: { projects: [], acceptedAt: null },
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -172,7 +177,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     zip,
     commits: new GitArtifactCommits(),
     issues: options.issues ?? new GhIssues(),
+    agentActive: (projectId) => projects.agentActive(projectId),
     clock: { now: () => new Date().toISOString() },
+    images: options.images ?? new DialogImagePicker(),
   };
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
@@ -287,6 +294,19 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   registerSettingsIpc(ipcMain, {
     settings: services.settings,
     applyTheme,
+    projects: () =>
+      Promise.all(
+        listProjects(services.projects).map(async ({ id, name }) => ({
+          id,
+          name,
+          redacting: await getRedaction(services.projects, id).then(
+            (names) => names !== null,
+            () => null,
+          ),
+        })),
+      ),
+    agentCommand: () =>
+      claudeCommand({ executable: process.execPath, script: join(__dirname, 'mcp-server.js'), userData: app.getPath('userData') }),
     chooseFolder:
       options.chooseFolder ??
       (async () => {

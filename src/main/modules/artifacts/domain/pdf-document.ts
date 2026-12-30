@@ -1,3 +1,4 @@
+import type { PdfTemplate } from '../../../../shared/contracts';
 import { documentTitle, parseMarkdown, type Block, type Inline } from '../../../../shared/markdown';
 
 /** O que vai na capa e no rodapé do PDF formal (ADR-0011). */
@@ -15,6 +16,8 @@ export interface PdfDocumentInput {
   /** Data da exportação, ISO. */
   exportedAt: string;
   approval: { version: number; by: string; date: string } | null;
+  /** O modelo da empresa, só no PDF de requisitos; `logo` já é o data URI conferido. */
+  template?: PdfTemplate;
 }
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -73,12 +76,72 @@ function block(b: Block): string {
   }
 }
 
+function headingText(b: Block): string | null {
+  return b.kind === 'heading' && b.level <= 2 ? b.inline.map((p) => p.text).join('').trim() : null;
+}
+
+/**
+ * Ordena, renomeia e oculta as seções de nível 2. O que o modelo não cita vem depois do citado, na
+ * ordem original; o que ele oculta volta em `omitted`, para o PDF avisar.
+ */
+function arrange(blocks: Block[], sections: PdfTemplate['sections']): { html: string[]; omitted: string[] } {
+  if (!sections.length) return { html: blocks.map(block), omitted: [] };
+  const intro: Block[] = [];
+  const parts: { title: string | null; blocks: Block[] }[] = [];
+  for (const b of blocks) {
+    const text = headingText(b);
+    // Um `#` no meio do documento não é seção configurável, mas fecha a anterior: não some junto com ela.
+    if (text !== null) parts.push({ title: b.kind === 'heading' && b.level === 2 ? text : null, blocks: [b] });
+    else (parts.at(-1)?.blocks ?? intro).push(b);
+  }
+  const cited = sections.flatMap((section) => parts.filter((p) => p.title === section.title).map((part) => ({ part, section })));
+  const rest = parts.filter((p) => !sections.some((s) => s.title === p.title));
+  const html = intro.map(block);
+  const omitted: string[] = [];
+  for (const { part, section } of cited) {
+    if (section.hidden) omitted.push(section.title);
+    else if (section.name) html.push(`<h3>${escapeHtml(section.name)}</h3>`, ...part.blocks.slice(1).map(block));
+    else html.push(...part.blocks.map(block));
+  }
+  html.push(...rest.flatMap((part) => part.blocks.map(block)));
+  return { html, omitted: [...new Set(omitted)] };
+}
+
+/** Só o que o modelo pede: sem modelo, nada entra no HTML. */
+function templateCss(template: PdfTemplate): string {
+  const rules: string[] = [];
+  if (template.logo) rules.push('.logo { display: block; max-width: 70mm; max-height: 22mm; margin: 0 0 6mm; }');
+  if (template.company) rules.push('.empresa { font-size: 12pt; font-weight: 600; margin: 0 0 8mm; }');
+  if (!template.cover)
+    rules.push(
+      '.topo { border-bottom: 1px solid #ccc; padding-bottom: 4mm; margin-bottom: 6mm; }',
+      '.topo h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 2mm; }',
+      '.topo .projeto { color: #444; margin: 0 0 4mm; }',
+      '.topo dl { display: grid; grid-template-columns: 30mm 1fr; gap: .5mm 4mm; margin: 0; font-size: 8.5pt; }',
+      '.topo dt { color: #666; }',
+      '.topo dd { margin: 0; }',
+    );
+  if (template.color)
+    rules.push(
+      `h2, h3, h4, .capa h1, .topo h1, .empresa { color: ${template.color}; }`,
+      `h2, .capa dl, .topo { border-color: ${template.color}; }`,
+    );
+  return rules.map((rule) => `  ${rule}\n`).join('');
+}
+
+function brand(template: PdfTemplate | undefined): string {
+  if (!template) return '';
+  const logo = template.logo ? `    <img class="logo" src="${escapeHtml(template.logo)}" alt="">\n` : '';
+  return logo + (template.company ? `    <p class="empresa">${escapeHtml(template.company)}</p>\n` : '');
+}
+
 /** Rodapé de cada página, no formato do `footerTemplate` do Chromium. */
-export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLabel' | 'version' | 'hash'>): string {
+export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLabel' | 'version' | 'hash' | 'template'>): string {
   const left = escapeHtml(`${input.projectName} · ${input.stageLabel} · ${input.hash ? 'v' + input.version : 'Rascunho'}`);
   const hash = input.hash ? ` · commit ${escapeHtml(input.hash.slice(0, 12))}` : '';
+  const extra = input.template?.footer ? `${escapeHtml(input.template.footer)}<br>` : '';
   return `<div style="width:100%;padding:0 18mm;font:8px 'Segoe UI',Arial,sans-serif;color:#666;display:flex;justify-content:space-between">
-<span>${left}${hash}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
+<span>${extra}${left}${hash}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
 }
 
 /**
@@ -88,10 +151,35 @@ export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLa
 export function pdfHtml(input: PdfDocumentInput): string {
   const blocks = parseMarkdown(input.markdown);
   const title = documentTitle(blocks);
-  const body = (title ? blocks.slice(1) : blocks).map(block).join('\n');
+  const { template } = input;
+  const { html, omitted } = arrange(title ? blocks.slice(1) : blocks, template?.sections ?? []);
+  const body = html.join('\n');
   const approval = input.approval
     ? `Aprovado por ${escapeHtml(input.approval.by)} em ${formalDate(input.approval.date)} (aprovação v${input.approval.version})`
     : 'Versão para aprovação';
+  const heading = escapeHtml(formalMeetingIds(title ?? input.fallbackTitle));
+  const left = omitted.length ? `\n    <dt>Seções omitidas</dt><dd>${omitted.map(escapeHtml).join(', ')}</dd>` : '';
+  const facts = `  <dl>
+    <dt>Versão</dt><dd>${input.hash ? 'v' + input.version : 'Rascunho'}</dd>
+    <dt>Data</dt><dd>${formalDate(input.exportedAt)}</dd>
+    <dt>Situação</dt><dd>${approval}</dd>
+    <dt>Commit</dt><dd>${input.hash ? escapeHtml(input.hash) : 'sem commit'}</dd>${left}
+  </dl>`;
+  // Sem capa, versão, data, aprovação e commit vão para o topo da primeira página (ADR-0011).
+  const front = template && !template.cover
+    ? `<header class="topo">
+${brand(template)}  <h1>${heading}</h1>
+  <p class="projeto">${escapeHtml(input.stageLabel)} · ${escapeHtml(input.projectName)}</p>
+${facts}
+</header>`
+    : `<section class="capa">
+  <div>
+${brand(template)}    <p class="etapa">${escapeHtml(input.stageLabel)}</p>
+    <h1>${heading}</h1>
+    <p class="projeto">${escapeHtml(input.projectName)}</p>
+  </div>
+${facts}
+</section>`;
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -121,22 +209,10 @@ export function pdfHtml(input: PdfDocumentInput): string {
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }
   hr { border: 0; border-top: 1px solid #ddd; margin: 5mm 0; }
-</style>
+${template ? templateCss(template) : ''}</style>
 </head>
 <body>
-<section class="capa">
-  <div>
-    <p class="etapa">${escapeHtml(input.stageLabel)}</p>
-    <h1>${escapeHtml(formalMeetingIds(title ?? input.fallbackTitle))}</h1>
-    <p class="projeto">${escapeHtml(input.projectName)}</p>
-  </div>
-  <dl>
-    <dt>Versão</dt><dd>${input.hash ? 'v' + input.version : 'Rascunho'}</dd>
-    <dt>Data</dt><dd>${formalDate(input.exportedAt)}</dd>
-    <dt>Situação</dt><dd>${approval}</dd>
-    <dt>Commit</dt><dd>${input.hash ? escapeHtml(input.hash) : 'sem commit'}</dd>
-  </dl>
-</section>
+${front}
 <main>
 ${body}
 </main>

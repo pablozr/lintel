@@ -1,8 +1,10 @@
 import type { StageId } from '../../../../shared/contracts';
 import { documentFile, stageInfo } from '../../../../shared/stage-paths';
 import { pdfFooter, pdfHtml, type PdfDocumentInput } from '../domain/pdf-document';
+import { REQUIREMENTS_FILES } from '../domain/requirements';
 import { slug } from '../domain/slug';
 import type { ArtifactsDeps } from '../ports';
+import { readPdfTemplate } from './read-pdf-template';
 
 /**
  * Exporta um documento da etapa como PDF formal (ADR-0011): capa com versão, data e aprovação, e
@@ -37,7 +39,10 @@ async function readDocument(deps: ArtifactsDeps, projectId: string, stage: Stage
   const committed = latest && await deps.commits.read(dir, latest.hash, file);
   // O checkout no Windows pode trocar LF por CRLF sem mudar o texto.
   const matches = latest && committed?.replaceAll('\r\n', '\n') === markdown.replaceAll('\r\n', '\n');
+  const template = stage === 'requisitos' ? await readPdfTemplate(deps, dir) : undefined;
   return {
+    // As seções do modelo são as do requisitos.md; outro documento da etapa só leva a marca.
+    ...(template && { template: file === REQUIREMENTS_FILES.document ? template : { ...template, sections: [] } }),
     projectName,
     stageLabel: label,
     markdown,

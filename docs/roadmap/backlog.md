@@ -104,7 +104,8 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
   - Eval da ata, 3 execuções cada: [96% oculto](../../evals/reports/2026-12-25-ata-oculto.md) contra [98% sem ocultar](../../evals/reports/2026-12-25-ata.md), o pior em 93% nos dois e invenção 0. A diferença é um item a menos numa execução, o relatório em PDF, que também falta sem ocultar. São poucas execuções para dizer que é igual, e o juiz foi o próprio Claude.
   - Não medido: Codex e OpenCode.
 - **Corrigido em 2026-12-29:** CPF e telefone entre vírgulas de um CSV, nome que se sobrepõe a um e-mail ditado e celular como `(11) 92019-2020` apareciam no texto enviado (`redaction.test.ts`).
-- **O que ainda passa:** número por extenso, nome fora da lista ou transcrito errado.
+- **Corrigido depois, na mesma data:** telefone na última coluna de um CSV, depois de um valor sem centavos (`Ana,R$ 1.234,1133334444`); nome em coreano, chinês ou japonês, com qualquer dos pontos usados entre as partes (`・`, `･`, `·`, `‧`); transcrição ou correções em JSON estragado, que iam com o texto que a cópia deve tirar. Um e-mail colado a um número voltava errado ao documento.
+- **O que ainda passa:** número por extenso, número colado a uma letra (`fone1133334444`), nome fora da lista ou transcrito errado, sobrenome de um caractere sozinho (`王先生`, com `王 小明` na lista), parte de um nome escrito sem separador na lista (`小明`, com `王小明`), nome latino com partícula colada (`Souza는`), e telefone fixo ou celular sem DDD com a forma de casas decimais depois de um texto com espaço (`taxa 0,33334444`, `Ana, Valor 1.234,1133334444`).
 
 ### Decisão em aberto: aviso de gravação
 
@@ -233,12 +234,21 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** montar a pauta a partir das perguntas abertas, das pendências e das falas sem requisito.
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
+- **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
+  - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Fica de fora: a pauta em PDF.
 
 ### Modelo de documento configurável
 
 - **Objetivo:** usar o formato da empresa (seções, capa, logotipo) no PDF de requisitos.
 - **Pronto quando:** um modelo guardado na pasta do projeto muda o PDF, e o eval de requisitos passa sem alteração, porque só a apresentação muda.
 - **Toca:** ADR-0016.
+- **Pronto em 2026-12-29** ([ADR-0041](../adr/0041-modelo-do-pdf-na-pasta-do-projeto.md)): em "Mais ações › Modelo do PDF". Evidência:
+  - `npm run smoke -- modelo` exporta sem modelo, aprova, configura pela tela, exporta de novo, tira a capa e volta ao padrão.
+  - `pdf-template.test.ts`, com git de verdade: salvar o modelo não muda a versão nem a aprovação de Requisitos, e `requisitos.yaml` e `requisitos.md` ficam iguais. O commit não leva o que já estava no `git add`, e o que o git ignora não é apagado nem sobrescrito.
+  - Sem modelo, o HTML do PDF é o de antes, byte a byte (`document-template.test.ts`).
+  - Não medido: o eval de requisitos não foi rodado, porque nada do que vai ao agente mudou. O smoke troca o seletor de arquivos do sistema por um de mentira.
 
 ### Ata sem internet
 
@@ -276,6 +286,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** arrastar caixas e guardar a posição.
 - **Pronto quando:** a posição sobrevive a uma nova versão do arquiteto, para as caixas que continuam existindo, e o `.mmd` segue válido no GitHub.
 - **Toca:** ADR-0012: a posição precisa morar fora do Mermaid.
+- **Pronto em 2026-12-29** ([ADR-0042](../adr/0042-posicao-das-caixas-fora-do-diagrama.md)): arrastar (ou Alt+setas) move a caixa, e a posição fica em `diagrama/posicoes.json`. Evidência: `npm run smoke -- diagrama` arrasta com eventos de mouse, recarrega o app, troca o `.mmd` por um com uma caixa a mais e uma a menos e confere que a caixa movida continua no lugar; um teste com git de verdade confere que mover não cria versão nem mexe na aprovação da Arquitetura e que o `.mmd` fica byte a byte igual. Não medido: a abertura do `.mmd` no GitHub (o arquivo não muda), projetos com dezenas de caixas movidas, tela sensível ao toque e leitor de tela de verdade.
 
 ### Diagramas de sequência e de dados
 
@@ -315,6 +326,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** o agente que escreve o código consultar requisitos, decisões e falas. MCP é o protocolo que os agentes usam para acessar ferramentas.
 - **Pronto quando:** o Claude Code responde "por que escolhemos X?" citando a ADR e a fala. O servidor é só leitura, vem desligado e só expõe os projetos que a pessoa marcar.
 - **Atenção:** o conteúdo pode sair para o provedor do agente; vale o aviso da ADR-0017.
+- **Pronto em 2026-12-29** ([ADR-0044](../adr/0044-servidor-mcp-local-so-de-leitura.md)): em "Configurações › Acesso de outros agentes". Evidência:
+  - `npm run smoke -- mcp` libera o projeto pela tela, roda no Electron o comando copiado, recebe a ADR com a reunião e o mm:ss da fala, desmarca e confere o bloqueio.
+  - `test/mcp-stdio.test.ts` fala com o processo empacotado por um cliente MCP; `mcp.test.ts` cobre liberação, ocultação, limites, links para fora e a prova de que a pasta e o banco não mudam.
+  - Com `electron-builder --win dir`, o `Lintel.exe` respondeu com o script dentro do asar.
+  - Não testado: o Claude Code respondendo à pergunta (o teste usa um cliente MCP, sem modelo), o app instalado pelo instalador e a atualização com o servidor aberto.
 
 ### Agentes pelo protocolo ACP
 

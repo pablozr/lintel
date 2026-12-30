@@ -10,3 +10,4 @@ export { getRedaction } from './usecases/get-redaction';
 export { loadProject } from './usecases/open-project';
 export { stageHistory } from './usecases/list-stage-history';
 export { rebuildIndex } from './usecases/rebuild-index';
+export { parseProjectMeta, type ProjectMeta } from './domain/project';
