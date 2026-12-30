@@ -297,7 +297,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
 - **Barra de título de 44px**, dividida pelas mesmas colunas da janela:
   1. sobre a sidebar: símbolo e o botão de recolher;
   2. sobre o documento: título do projeto e o trilho das etapas com os cinco
-     nomes; abaixo de 600px de barra, só o da etapa na tela;
+     nomes; abaixo de 540px de barra, só o da etapa na tela
+     (a última etapa aparece como "Roadmap");
   3. sobre a conversa: quando gravando, a forma de onda ao vivo e o timer em
      mono `danger`; o menu do projeto, o botão de painel e os controles de
      janela do Windows.
@@ -383,9 +384,10 @@ fazer.
 - **Confirmação:** diálogo de 420px no lugar do aviso do Windows. Diz o que
   acontece e o que se perde, o botão repete o verbo ("Apagar", "Arquivar") e o
   foco começa em Cancelar. Botão que apaga de vez usa o texto em `danger`.
-- **Trilho de etapas:** cinco nomes ligados por um filete na barra de título,
-  cada um com o seu sinal. Aprovada: visto; na tela: ponto `accent` com o nome
-  em `selected`; esperando você: ponto `warning`; por fazer: ponto vazado.
+- **Trilho de etapas:** cinco nomes em `ui` na barra de título, cada um com o
+  seu sinal, sem filete entre eles. Aprovada: visto; na tela: ponto `accent`
+  com o nome em `selected`; esperando você: ponto `warning`; por fazer: ponto
+  vazado.
 - **Conversa vazia:** o título e as sugestões seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
   Requisitos?"); aprovada, avisa que uma mudança pede nova aprovação.
@@ -416,10 +418,17 @@ fazer.
   não manda nada e vale o que está configurado nele.
 - **Cartão de artefato:** nome do arquivo, versão, quem revisou e estado
   (rascunho, em revisão, aprovado com hash).
-- **Painel do documento:** `doc-title`, metadados numa linha só em `caption`
-  ("Versão 3 · atualizada hoje, 23:23"), itens com ID em mono. Fala citada em
-  `mark`. O portão de aprovação fica sempre no mesmo lugar, antes do texto; com
-  comentários por enviar ele perde o destaque, e o primário é "Enviar revisão".
+- **Barra da etapa:** 56px no alto do documento, com filete embaixo; não rola
+  com o texto. À esquerda, a situação e o próximo passo numa frase ("**Leia e
+  aprove** para seguir para a Arquitetura."); à direita, "Versão N" (abre o
+  histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
+  nome na própria barra. Aprovada: visto em `success`, quem aprovou e quando.
+  Desatualizada: alerta em `warning`. Conferindo as aprovações, "Aprovar" fica
+  desligado. Com comentários por enviar ele perde o destaque, e o primário é
+  "Enviar revisão". Sem documento, ou na Reunião durante uma gravação, não há
+  barra. Sem largura, os botões descem para uma segunda linha.
+- **Painel do documento:** `doc-title` e itens com ID em mono. Fala citada em
+  `mark`.
 - **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "Mudanças" e
   "Restaurar".
 - **Transcrição:** uma linha por fala: timestamp mono, falante em

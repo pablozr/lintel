@@ -343,7 +343,7 @@ async function agentThroughUi(
   checks['foraErro'] = outside.errors.at(-1)?.includes('fora.md') ?? false;
 }
 
-/** Requisitos com documento: "Marcar como aprovado", a tag no git e a etapa desatualizada quando a ata muda. */
+/** Requisitos com documento: "Aprovar", a tag no git e a etapa desatualizada quando a ata muda. */
 async function approveThroughUi(
   js: <T>(code: string) => Promise<T>,
   services: Services,
@@ -908,7 +908,7 @@ const approveInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   document.querySelectorAll('.trilho .passo')[2].click();
-  (await waitFor('[data-testid="approve"]')).click();
+  (await waitFor('[data-testid="approve"]:not(:disabled)')).click();
   const input = await waitFor('[data-testid="approver-input"]');
   input.value = 'Marina (Financeiro)';
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));

@@ -7,7 +7,7 @@ import { refreshStageStatuses } from './refresh-stage-statuses';
 import { toSummary } from './to-summary';
 
 /**
- * "Marcar como aprovado" (ADR-0011): a tag `<etapa>-aprovado-vN` no último commit da etapa, com
+ * "Aprovar" (ADR-0011): a tag `<etapa>-aprovado-vN` no último commit da etapa, com
  * quem aprovou na mensagem. A data é a da tag.
  */
 export async function approveStage(deps: ProjectsDeps, id: string, stage: StageId, by: string): Promise<ProjectSummary> {

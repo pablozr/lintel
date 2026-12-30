@@ -71,10 +71,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
           <h1 class="titulo" [title]="p.dir" (dblclick)="startRename()">{{ p.name }}</h1>
         }
         <nav class="trilho" aria-label="Etapas">
-          @for (stage of p.stages; track stage.id; let first = $first; let i = $index) {
-            @if (!first) {
-              <span class="liga" [class.feita]="p.stages[i - 1]?.status === 'aprovada'"></span>
-            }
+          @for (stage of p.stages; track stage.id) {
             <button
               class="passo"
               [attr.aria-label]="stage.label"
@@ -83,7 +80,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
               (click)="openStage(p.id, stage.id)"
             >
               <span class="n" [class]="railClass(stage)"></span>
-              <span class="rotulo">{{ stage.label }}</span>
+              <span class="rotulo">{{ stage.id === 'roadmap' ? 'Roadmap' : stage.label }}</span>
             </button>
           }
         </nav>
@@ -352,24 +349,25 @@ type Focus = 'ambos' | 'documento' | 'conversa';
     .trilho {
       display: flex;
       align-items: center;
+      gap: 2px;
       flex: none;
     }
     .passo {
       display: flex;
       align-items: center;
-      gap: 6px;
-      height: 26px;
+      gap: 7px;
+      height: 28px;
       padding: 0 var(--space-2);
       border: 0;
       border-radius: var(--radius-md);
       background: transparent;
-      color: var(--text-subtle);
-      font: var(--font-caption);
+      color: var(--text-muted);
+      font: var(--font-ui);
+      white-space: nowrap;
       cursor: pointer;
       transition: background var(--motion-fast) var(--motion-easing);
     }
     .passo:hover {
-      --text-subtle: var(--text-muted);
       background: var(--hover);
       color: var(--text);
     }
@@ -403,17 +401,8 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       box-shadow: none;
       transform: rotate(-45deg);
     }
-    .liga {
-      width: 6px;
-      height: 1px;
-      background: var(--border-strong);
-      opacity: 0.45;
-    }
-    .liga.feita {
-      opacity: 1;
-    }
     /* Sem largura para os cinco nomes, fica só o da etapa na tela. */
-    @container (max-width: 600px) {
+    @container (max-width: 540px) {
       .passo:not([aria-current]) .rotulo {
         display: none;
       }
