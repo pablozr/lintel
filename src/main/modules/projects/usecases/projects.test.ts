@@ -309,6 +309,25 @@ describe('histórico da etapa', () => {
     expect(after[0]?.message).toBe(`ata: volta para a versão ${first!.hash.slice(0, 7)}`);
   });
 
+  it('com o agente trabalhando no projeto, recusa sem gravar nada', async () => {
+    const { id } = await createProject(deps, { name: 'Portal' });
+    const [first] = await listStageHistory(deps, id, 'ata');
+    const restore = vi.spyOn(deps.store, 'restore');
+    // O agente pode começar enquanto o histórico é lido: a conferência vale na hora de gravar.
+    let active = false;
+    deps.agentActive = () => active;
+    const history = deps.store.history.bind(deps.store);
+    vi.spyOn(deps.store, 'history').mockImplementationOnce(async (...args) => {
+      active = true;
+      return history(...args);
+    });
+    await expect(restoreStageVersion(deps, id, 'ata', first!.hash)).rejects.toThrow('O agente está trabalhando neste projeto.');
+    expect(restore).not.toHaveBeenCalled();
+    active = false;
+    await restoreStageVersion(deps, id, 'ata', first!.hash);
+    expect(restore).toHaveBeenCalledTimes(1);
+  });
+
   it('recusa um hash que não é da etapa', async () => {
     const { id } = await createProject(deps, { name: 'Portal' });
     await expect(restoreStageVersion(deps, id, 'ata', 'naoexiste')).rejects.toThrow();

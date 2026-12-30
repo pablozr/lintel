@@ -290,7 +290,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   mais antiga, com um ponto (cheio na atual); consultando outra etapa, a lista é
   a dela e diz de quem é. Clicar numa abre ali o que ela mudou (o que entrou em
   `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores, "Voltar para
-  esta versão", que grava uma versão nova. Sem versão, "Nenhuma versão ainda.".
+  esta versão", que grava uma versão nova; com o agente trabalhando no projeto,
+  o botão fica desligado e o motivo vem embaixo. Sem versão, "Nenhuma versão ainda.".
 - **Pendências.** Três seções em lista, separadas por filete: mudança para
   aprovar, falas sem requisito e pauta da próxima reunião. A aba leva a soma do
   que espera uma decisão; sem nada, fica sem número e a lista diz "Nada

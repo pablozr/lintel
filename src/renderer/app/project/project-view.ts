@@ -264,6 +264,7 @@ const ASK: Record<StageId, string> = {
               [versions]="doc.versions()"
               [loaded]="doc.loaded()"
               [busy]="doc.busy()"
+              [agentBusy]="!!activity()?.run"
               (restore)="doc.restore($event)"
             />
           }
