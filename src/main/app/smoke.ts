@@ -15,6 +15,7 @@ import { redactionThroughUi } from './smoke-redaction';
 import { changeThroughUi } from './smoke-change';
 import { cloneThroughUi } from './smoke-clone';
 import { agendaThroughUi } from './smoke-agenda';
+import { existingCodeThroughUi } from './smoke-code';
 import { coverageThroughUi } from './smoke-coverage';
 import { diagramThroughUi } from './smoke-diagram';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
@@ -63,7 +64,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'mcp' | 'pauta' | 'diagrama' | 'modelo';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'mcp' | 'pauta' | 'diagrama' | 'modelo' | 'codigo-existente';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -134,6 +135,11 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'arquitetura') {
         const project = await createProject(js, services);
         await architectureThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'codigo-existente') {
+        const project = await createProject(js, services);
+        const ask = (skill: string, text: string) =>
+          js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider: 'claude', skill, text, timeout: 60_000 })})`);
+        await existingCodeThroughUi(win, js, waitForInRenderer, project, services.workflow.agents, (dir) => (pickedFolder = dir), ask, report, checks);
       } else if (step === 'diagrama') {
         const project = await createProject(js, services);
         await diagramThroughUi(win, js, waitForInRenderer, project, report, checks);
