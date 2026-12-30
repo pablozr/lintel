@@ -115,7 +115,7 @@ const SETTER_HEAD = /(?:\.|(?:^|[^a-z])(?:set|with)_?)\w{0,40}$/i;
 const ITEM = after(`=([^\\s"'\`]{3,200})["']`);
 const ITEM_HEAD = /(?:^[ \t]{0,40}(?:-[ \t]{1,4})?|[[,][ \t]{0,8})["'][\w.]{0,60}$/;
 /** Senha escrita num comando SQL: `IDENTIFIED BY '…'`, `WITH PASSWORD '…'`. */
-const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password|(?:create|alter)\s{1,8}(?:user|role)\s{1,8}(?:[^\s;]{1,60}\s{1,8}){1,14}password)\s{1,8}'([^'\n]{3,200})'/gi;
+const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password|(?:create|alter)\s{1,40}(?:user|role)\s{1,40}(?:[^\s;]{1,60}\s{1,40}){1,14}password)\s{0,40}e?'([^'\n]{3,200})'/gi;
 /** No GitHub Actions, `id-token: write` é uma permissão. */
 const PERMISSION = /[ \t]{0,8}:[ \t]{0,8}(?:read|write|none)(?=[ \t]{0,40}(?:\r?\n|$)|[ \t]{1,40}#)/iy;
 /** O que pode vir antes do nome numa linha de configuração. */

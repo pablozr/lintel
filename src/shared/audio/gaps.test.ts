@@ -150,4 +150,9 @@ describe('saltos de tempo', () => {
   it('posição de ogg que recomeça não esconde o salto seguinte', async () => {
     expect(await silence(Array.from({ length: 20 }, (_, i) => (i < 5 ? 0 : i < 10 ? -5 : -4.85)))).toBeCloseTo(0.15, 2);
   });
+
+  it('ogg que atrasa um pouco a cada página não esconde um silêncio de verdade', async () => {
+    const drift = Array.from({ length: 3000 }, (_, i) => -0.001 * i + (i < 2990 ? 0 : 3));
+    expect(await silence(drift)).toBeGreaterThan(1.9);
+  });
 });

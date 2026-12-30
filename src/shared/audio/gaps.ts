@@ -114,7 +114,7 @@ export async function* oggPacketTimes(
       if (previous !== null) {
         const step = (page.granule - previous) / rate - unplaced - length;
         // O recuo pequeno desconta do avanço seguinte; o de uma contagem nova não pode esconder os saltos dela.
-        pending = step < -RESTART ? 0 : pending + step;
+        pending = step < -RESTART ? 0 : Math.max(-RESTART, pending + step);
         if (pending > MIN_GAP) {
           shift += pending;
           pending = 0;

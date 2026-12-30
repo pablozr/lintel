@@ -170,6 +170,8 @@ describe('filtro do código', () => {
     ['a.sql', "CREATE ROLE app LOGIN ENCRYPTED PASSWORD 'somenteletras';\n"],
     ['a.sql', "CREATE ROLE IF NOT EXISTS app WITH SUPERUSER LOGIN PASSWORD 'somenteletras';\n"],
     ['a.sql', "CREATE ROLE app\n  LOGIN\n  PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app\n            LOGIN\n            PASSWORD E'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app LOGIN PASSWORD'somenteletras';\n"],
     ['a.sql', "ALTER USER app WITH PASSWORD 'somenteletras';\n"],
     ['a.sql', "ALTER USER app PASSWORD 'somenteletras';\n"],
     ['entrada.sh', 'export PW="${DB_PASSWORD=s3nh4forte}"\n'],
