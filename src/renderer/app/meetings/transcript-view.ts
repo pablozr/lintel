@@ -82,7 +82,7 @@ interface NameRow {
     <header class="topo">
       <button class="btn btn-ghost voltar" data-testid="transcript-back" (click)="nav.close()">
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.arrowLeft" /></svg>
-        Reuniões
+        Voltar
       </button>
       @if (data(); as d) {
         <h2 class="titulo">{{ title(d.meeting) }}</h2>
@@ -369,9 +369,7 @@ interface NameRow {
       flex: 1;
       min-width: 160px;
     }
-    /* A tela que põe a lista ao lado define --voltar: none. */
     .voltar {
-      display: var(--voltar, inline-flex);
       grid-column: 1 / -1;
       justify-self: start;
       margin: 0 0 var(--space-3) calc(var(--space-2) * -1);
@@ -1050,9 +1048,7 @@ export class TranscriptView {
     const reading = this.nav.reading();
     if (!reading) return;
     // O botão some ao ser clicado: sem isto o foco sai do painel e o Esc não o fecha.
-    const back = this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]');
-    // Com a lista ao lado o "Voltar" está escondido e não recebe foco.
-    (back && back.offsetParent !== null ? back : this.host.nativeElement).focus();
+    this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]')?.focus();
     this.retried.emit();
     void this.read(reading);
   }

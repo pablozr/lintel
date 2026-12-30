@@ -86,6 +86,7 @@ export async function correctionThroughUi(
   await set('[data-testid="line-text"]', RIGHT, 'input');
   await shot('corrigir-editor');
   // Sair da reunião com a correção aberta pergunta antes, e cancelar a mantém como estava.
+  checks['voltarAVista'] = await js<boolean>(`document.querySelector('[data-testid="transcript-back"]').checkVisibility()`);
   await click('[data-testid="transcript-back"]');
   const asked = await until(`!!document.querySelector('[data-testid="confirm-dialog"][open]')`);
   await shot('corrigir-descartar');

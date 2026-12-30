@@ -254,7 +254,7 @@ export class SourcesTab {
         untracked(() => void this.load());
       }
     });
-    // Fechada a transcrição, o botão "Reuniões" some: o foco fica na fonte escolhida.
+    // Fechada a transcrição, o botão "Voltar" some: o foco fica na fonte escolhida.
     let wasReading = false;
     effect(() => {
       const reading = !!this.reading();

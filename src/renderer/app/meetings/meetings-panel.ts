@@ -354,7 +354,6 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
         grid-template-columns: 272px minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr);
         overflow: hidden;
-        --voltar: none;
       }
       .reu.sem-lista {
         grid-template-columns: minmax(0, 1fr);
