@@ -682,9 +682,18 @@ const SCENARIOS = [
   [9, recording],
 ];
 
-function reset() {
-  // Esvazia sem apagar a própria pasta: um processo do app anterior pode segurá-la por um instante no Windows.
-  for (const entry of readdirSync(work)) rmSync(join(work, entry), { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+/** Os processos auxiliares do app anterior seguram os arquivos por um instante no Windows. */
+async function reset() {
+  for (let tries = 0; ; tries++) {
+    try {
+      // Esvazia sem apagar a própria pasta, que também pode estar presa.
+      for (const entry of readdirSync(work)) rmSync(join(work, entry), { recursive: true, force: true });
+      break;
+    } catch (error) {
+      if (tries > 120) throw error;
+      await sleep(1000);
+    }
+  }
   cpSync(template, work, { recursive: true });
 }
 
@@ -692,7 +701,7 @@ function reset() {
 async function run(dir) {
   const out = {};
   if (wanted(1)) {
-    reset();
+    await reset();
     for (const cache of ['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache']) rmSync(join(data, cache), { recursive: true, force: true });
     for (const kind of ['frio', 'quente']) {
       const app = await launch(dir);
@@ -706,7 +715,7 @@ async function run(dir) {
   }
   for (const [n, scenario] of SCENARIOS) {
     if (!wanted(n)) continue;
-    reset();
+    await reset();
     const app = await launch(dir);
     try {
       await sleep(3000);
