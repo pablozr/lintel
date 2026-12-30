@@ -391,7 +391,7 @@ export class Palette {
     this.from.set('');
     this.to.set('');
     this.index.set(0);
-    if (this.returnTo?.isConnected) this.returnTo.focus();
+    if (this.returnTo?.isConnected) this.returnTo.focus({ preventScroll: true });
     this.returnTo = null;
   }
 

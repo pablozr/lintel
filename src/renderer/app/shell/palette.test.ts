@@ -13,6 +13,13 @@ describe('trecho em destaque', () => {
     expect(found('Em marc\u0327o sai.', 'março')).toEqual(['marc\u0327o']);
   });
 
+  it('termo com pontuação no meio vale como sequência, igual à busca', () => {
+    expect(found('Ele enviou o e-mail em março', 'e-mail')).toEqual(['e-mail']);
+    expect(found('Em 10 de março vence R$ 1.500 às 15h', '1.500')).toEqual(['1.500']);
+    expect(found('O preço do pré-venda e a preparação da venda', 'pré-ven')).toEqual(['pré-ven']);
+    expect(found('Tudo certo...', '...')).toEqual([]);
+  });
+
   it('devolve o texto inteiro, em pedaços, sem tratar nada como HTML', () => {
     const excerpt = 'Põe <img src=x onerror=alert(1)> no desconto.';
     const parts = pieces(excerpt, 'img desc');
@@ -84,10 +91,12 @@ it('as setas percorrem a lista na ordem, dando a volta, e Enter abre o marcado',
 
 it('Esc fecha e devolve o foco a quem abriu', () => {
   const { state, press } = palette();
-  const opener = { isConnected: true, focus: vi.fn() };
-  state.returnTo = opener as unknown as HTMLElement;
+  const opener = { isConnected: true, focus: vi.fn(), closest: () => null };
+  Palette.prototype['remember'].call(state as never, { relatedTarget: opener } as unknown as FocusEvent);
   press('Escape');
   expect(state.ws.paletteOpen()).toBe(false);
   expect(opener.focus).toHaveBeenCalledTimes(1);
+  // Sem isto, devolver o foco rolaria a página até quem abriu.
+  expect(opener.focus).toHaveBeenCalledWith({ preventScroll: true });
   expect(state.returnTo).toBeNull();
 });
