@@ -1,22 +1,19 @@
 import type { ProviderId, RunEvent, SkillInfo, StageId, WorkflowSettings } from '../../../../shared/contracts';
 import type { AgentPort, Skill } from './agent-port';
 import type { ChatStore } from './chat-store';
+import type { ConsentRecord, LinkedCode } from './code';
 import type { ProjectWorkspace } from './project-workspace';
 import type { RedactedCopy, RedactionStore } from './redaction';
 
 export type * from './agent-port';
 export type * from './chat-store';
+export type * from './code';
 export type * from './project-workspace';
 export type * from './redaction';
 
 export interface SkillCatalog {
   list(): SkillInfo[];
   get(name: string): Skill | null;
-}
-
-export interface ConsentRecord {
-  acceptedAt: string;
-  version: number;
 }
 
 /** Preferências de provedor e aceites do aviso de dados, nas configurações do app. */
@@ -78,6 +75,8 @@ export interface WorkflowDeps {
   checks: StageChecks;
   redaction: RedactionStore;
   redactedCopy: RedactedCopy;
+  /** O repositório ligado a um projeto que já tem código (ADR-0049). */
+  code: LinkedCode;
   /** Manda um evento de execução para a tela. */
   emit(event: RunEvent): void;
   clock: { now(): string };

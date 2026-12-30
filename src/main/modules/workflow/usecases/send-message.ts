@@ -1,6 +1,8 @@
+import { CURRENT_STATE_SKILL } from '../../../../shared/current-state';
 import { CONSENT_VERSION, PROVIDERS, type SendMessageInput, type ThreadView } from '../../../../shared/contracts';
 import { ConsentRequired, message, RunInProgress, UnknownSkill } from '../domain/run';
 import type { WorkflowDeps } from '../ports';
+import { codeRefusal } from './code-run';
 import { getThread } from './get-thread';
 
 /**
@@ -16,6 +18,8 @@ export function sendMessage(deps: WorkflowDeps, input: SendMessageInput): Thread
     throw new ConsentRequired('Aceite o aviso de dados deste provedor antes de usá-lo.');
   if (deps.chat.activeRun(projectId, stage)) throw new RunInProgress('Espere a execução terminar ou cancele.');
   deps.projectDir(projectId);
+  const refusal = input.skill === CURRENT_STATE_SKILL ? codeRefusal(deps, projectId, provider) : null;
+  if (refusal) throw new Error(refusal);
 
   const latest = deps.chat.latestSession(projectId, stage);
   const session = latest?.provider === provider ? latest : deps.chat.createSession(projectId, stage, provider);

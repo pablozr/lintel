@@ -38,6 +38,7 @@ export const FIX_LOOPS: Partial<Record<StageId, readonly FixLoop[]>> = {
   // Ao lado da volta de revisão do autor: esta skill só aponta falas, e o revisor não a lê.
   requisitos: [{ author: 'cobertura', rounds: 1, sources: ['requisitos/cobertura.yaml'] }],
   arquitetura: [
+    { author: 'estado-atual', rounds: 2, sources: ['atual/diagrama.mmd', 'atual/resumo.md'] },
     {
       author: 'arquiteto',
       rounds: 2,

@@ -7,11 +7,13 @@ import { CONSENT_VERSION, type ProviderId, type RunEvent, type WorkflowSettings 
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
 import { FakeAgent, type FakeStep } from '../adapters/fake-agent';
+import { GitCodeSource } from '../adapters/git-code-source';
 import { GitWorkspace } from '../adapters/git-workspace';
 import { GitRedactedCopy } from '../adapters/git-redacted-copy';
 import { SkillFiles } from '../adapters/skill-files';
 import { SqliteChatStore } from '../adapters/sqlite-chat-store';
 import { SqliteRedactionStore } from '../adapters/sqlite-redaction-store';
+import { TempCodeWorkspace } from '../adapters/temp-code-workspace';
 import { ConsentRequired, manualEditsCommitMessage, RESUME_PROMPT, RunInProgress } from '../domain/run';
 import type { AgentRunInput, ConsentRecord, RunCheckpoint, RunContext, StageCheckResult, WorkflowDeps } from '../ports';
 import { cancelRun } from './cancel-run';
@@ -70,6 +72,14 @@ beforeEach(async () => {
     checks: { afterRun: async () => checks },
     redaction: new SqliteRedactionStore(db, async () => hiddenNames),
     redactedCopy: new GitRedactedCopy(`${dir}-ocultos`),
+    code: {
+      links: { get: () => null, set: () => undefined },
+      source: new GitCodeSource(),
+      workspace: new TempCodeWorkspace(`${dir}-codigo`),
+      approvals: { get: async () => null, approve: async () => undefined },
+      chooseFolder: async () => null,
+      privateDirs: () => [],
+    },
     emit: (event) => events.push(event),
     clock: { now: () => '2026-12-17T10:00:00.000Z' },
   };
@@ -232,6 +242,24 @@ describe('runAgent', () => {
     expect(deps.chat.getRun(queued[0]!)?.state).toBe('cancelado');
     expect(existsSync(join(dir, 'ata', 'meio.md'))).toBe(false);
     expect(messages().at(-1)?.text).toContain('cancelada');
+  });
+
+  it('avisa quando cancelar não conseguiu desfazer o que o agente mudou', async () => {
+    mkdirSync(join(dir, 'ata'), { recursive: true });
+    writeFileSync(join(dir, 'ata', 'meio.md'), 'da pessoa\n');
+    await new GitRepo(dir).commitAll('ata');
+    scripts.claude = () => [write('ata/meio.md', 'do agente\n'), { type: 'esperar-cancelar' }];
+    sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'faça', provider: 'claude', skill: 'eco' });
+    const { ctx, controller } = context();
+    const running = runAgent(deps, queued[0]!, ctx);
+    await untilWritten();
+    // Sobra de um git interrompido: o `restore` falha.
+    writeFileSync(join(dir, '.git', 'index.lock'), '');
+    controller.abort('cancelar');
+    await running;
+
+    expect(readFileSync(join(dir, 'ata', 'meio.md'), 'utf8')).toBe('do agente\n');
+    expect(messages().at(-1)?.text).toMatch(/index\.lock|desfazer/);
   });
 
   it('pausar deixa tudo como está e o job retoma na sessão do provedor', async () => {

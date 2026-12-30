@@ -42,13 +42,16 @@ export class GitRedactedCopy implements RedactedCopy {
     return leftOut;
   }
 
-  async bringBack(from: string, to: string, unmask: (text: string) => string): Promise<void> {
-    const info = await lstat(from).catch(() => null);
-    if (!info) return rm(to, { force: true });
-    if (!info.isFile()) throw new Error(`O agente criou algo que não é um arquivo comum: ${to}`);
-    const content = await readText(from);
-    if (content === null) throw new Error(`O agente criou um arquivo que não é texto: ${to}`);
-    await writeText(to, unmask(content));
+  async bringBack(files: readonly { from: string; to: string }[], unmask: (text: string) => string): Promise<void> {
+    const changes: { to: string; content: string | null }[] = [];
+    for (const { from, to } of files) {
+      const info = await lstat(from).catch(() => null);
+      if (info && !info.isFile()) throw new Error(`O agente criou algo que não é um arquivo comum: ${to}`);
+      const content = info ? await readText(from) : null;
+      if (info && content === null) throw new Error(`O agente criou um arquivo que não é texto: ${to}`);
+      changes.push({ to, content: content === null ? null : unmask(content) });
+    }
+    await writeAll(changes);
   }
 
   /** O histórico de uma cópia feita com outra lista ainda teria os nomes que entraram agora. */
@@ -69,6 +72,43 @@ async function readText(file: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Ou tudo é gravado, ou o que já foi volta ao que era. */
+async function writeAll(changes: readonly { to: string; content: string | null }[]): Promise<void> {
+  const before: { to: string; content: Buffer | null }[] = [];
+  try {
+    for (const { to, content } of changes) {
+      before.push({ to, content: await readFile(to).catch(missing) });
+      await (content === null ? rm(to, { force: true }) : writeText(to, content));
+    }
+  } catch (error) {
+    const stuck: string[] = [];
+    for (const { to, content } of before.reverse()) {
+      await (content === null ? rm(to, { force: true }) : writeFile(to, content)).catch(async () => {
+        // Um arquivo que não aceita gravação pode nem ter mudado.
+        if (!(await holds(to, content))) stuck.push(to);
+      });
+    }
+    if (!stuck.length) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`${reason}. Não voltaram ao que eram: ${stuck.join(', ')}`, { cause: error });
+  }
+}
+
+/** O arquivo está como era? `null`: não existia. */
+async function holds(file: string, content: Buffer | null): Promise<boolean> {
+  try {
+    const now = await readFile(file);
+    return content !== null && now.equals(content);
+  } catch (error) {
+    return content === null && (error as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
+function missing(error: NodeJS.ErrnoException): null {
+  if (error.code === 'ENOENT') return null;
+  throw error;
 }
 
 async function writeText(file: string, content: string): Promise<void> {

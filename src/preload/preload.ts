@@ -8,6 +8,7 @@ import {
   projectsChannels,
   settingsChannels,
   workflowChannels,
+  codeChannels,
   type LintelApi,
   type RunEvent,
 } from '../shared/contracts';
@@ -74,6 +75,14 @@ const api: LintelApi = {
       ipcRenderer.on(workflowChannels.event, handler);
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
+  },
+  code: {
+    get: (projectId) => ipcRenderer.invoke(codeChannels.get, projectId),
+    link: (projectId) => ipcRenderer.invoke(codeChannels.link, projectId),
+    unlink: (projectId) => ipcRenderer.invoke(codeChannels.unlink, projectId),
+    acceptConsent: (projectId, provider) => ipcRenderer.invoke(codeChannels.acceptConsent, projectId, provider),
+    state: (projectId) => ipcRenderer.invoke(codeChannels.state, projectId),
+    approve: (projectId, by) => ipcRenderer.invoke(codeChannels.approve, projectId, by),
   },
   search: {
     meetings: (input) => ipcRenderer.invoke(searchChannels.meetings, input),

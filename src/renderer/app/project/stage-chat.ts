@@ -25,6 +25,7 @@ import type {
   ToolCall,
   WorkflowSettings,
 } from '../../../shared/contracts';
+import { CURRENT_STATE_SKILL } from '../../../shared/current-state';
 import { LINTEL_API } from '../core/api';
 import { coalescer } from '../core/coalesce';
 import { Appearance } from '../core/appearance';
@@ -215,7 +216,7 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
         ></textarea>
         <div class="controles">
           <app-model-picker [provider]="provider()" [providers]="providers()" (picked)="chosen.set($event.provider)" />
-          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="skill.set($event)" />
+          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="pickSkill($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
             <button class="btn" data-testid="chat-cancel" (click)="cancel(run.id)">
@@ -451,6 +452,8 @@ export class StageChat {
   /** A etapa já tem documento: a conversa vazia convida a revisar, não a criar. */
   readonly hasDocument = input(false);
   readonly approved = input(false);
+  /** O projeto tem um repositório ligado nesta máquina: a skill que lê o código aparece (ADR-0049). */
+  readonly codeLinked = input(false);
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
 
@@ -463,14 +466,23 @@ export class StageChat {
   /** As skills desta etapa, na ordem do catálogo. */
   protected readonly stageSkills = computed(() => {
     const stage = this.stage();
-    return this.skills().filter((s) => !s.stages || s.stages.includes(stage));
-  });
-  /** A skill do composer: ao trocar de etapa, volta à da etapa, senão `eco`. */
-  protected readonly skill = linkedSignal<string>(() => {
-    const main = MAIN_SKILL[this.stage()] ?? this.stage();
-    return this.stageSkills().some((s) => s.name === main) ? main : 'eco';
+    const linked = this.codeLinked();
+    return this.skills().filter((s) => (!s.stages || s.stages.includes(stage)) && (linked || s.name !== CURRENT_STATE_SKILL));
   });
   private readonly destination = computed(() => ({ projectId: this.projectId(), stage: this.stage() }));
+  /** O que a pessoa escolheu no seletor, até trocar de etapa ou de projeto. */
+  private readonly pickedSkill = linkedSignal<object, string | null>({ source: this.destination, computation: () => null });
+  /** A skill do composer: a escolhida, se ainda existe na lista; senão a da etapa, senão `eco`. */
+  protected readonly skill = computed(() => {
+    const names = this.stageSkills().map((s) => s.name);
+    const picked = this.pickedSkill();
+    if (picked && names.includes(picked)) return picked;
+    const main = MAIN_SKILL[this.stage()] ?? this.stage();
+    return names.includes(main) ? main : 'eco';
+  });
+  protected pickSkill(name: string): void {
+    this.pickedSkill.set(name);
+  }
   private readonly destroyRef = inject(DestroyRef);
   protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
   protected readonly draft = signal<Draft | null>(null);

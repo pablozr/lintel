@@ -56,6 +56,13 @@ class FakeStore implements ProjectStore {
     return [];
   }
   async approve() {}
+  async stateApprovals() {
+    return [];
+  }
+  async hasPending() {
+    return false;
+  }
+  async commitPending() {}
   async changedSince() {
     return false;
   }

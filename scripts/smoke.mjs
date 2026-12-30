@@ -7,6 +7,8 @@
 // `npm run smoke -- tour` passa pelas telas; com LINTEL_SMOKE_SCREENSHOT=<pasta>, captura cada uma.
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
+// `npm run smoke -- codigo-existente` liga um repositório com um .env plantado, gera e aprova o estado atual com
+// o agente falso, roda o arquiteto, vê o que muda e confere que o repositório ficou igual.
 // `npm run smoke -- diagrama` arrasta caixas com o mouse, reabre, troca o .mmd e volta ao automático.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
@@ -47,7 +49,7 @@ writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: pro
 const [only, provider = ['dados', 'primeiros-passos'].includes(only) ? '' : 'claude'] = process.argv.slice(2);
 // O padrão passa dos 60 s que a página espera por um elemento: assim o erro diz qual faltou.
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
-const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000 };
+const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000, 'codigo-existente': 300_000 };
 let checkpoint;
 const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : 90_000);
 
