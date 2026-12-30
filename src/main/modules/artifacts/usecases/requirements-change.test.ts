@@ -150,6 +150,19 @@ it('tirar da mudança devolve o item ao que era, com as perguntas dele, e não t
   await expect(withdrawChange(deps, 'p', 'RF-02')).rejects.toThrow('não está mais na mudança');
 });
 
+it.each(['requisitos/requisitos.md', 'requisitos/revisao.md'])('com %s preso, tirar da mudança falha, desfaz o yaml e dá para tentar de novo', async (locked) => {
+  const read = deps.files.read;
+  deps.files.read = async (dir, path) => {
+    if (path === locked) throw new Error(`Não deu para ler ${path}.`);
+    return read(dir, path);
+  };
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow(locked);
+  expect([disk.get(SOURCE), disk.get('requisitos/requisitos.md'), commits]).toEqual([CURRENT, undefined, []]);
+
+  deps.files.read = read;
+  expect((await withdrawChange(deps, 'p', 'RF-01')).items.map((i) => i.id)).toEqual(['RF-03', 'RF-04']);
+});
+
 it('tirar da mudança recria uma seção que ficou vazia', async () => {
   disk.set(SOURCE, `projeto: Loja\nfuncionais: []\nremovidos:\n  - { id: RF-01, motivo: Não precisa. }\n`);
   await withdrawChange(deps, 'p', 'RF-01');

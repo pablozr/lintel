@@ -24,7 +24,13 @@ export async function withdrawChange(deps: ArtifactsDeps, projectId: string, ite
   const { error } = readRequirements(next);
   if (error) throw new Error(error);
   await deps.files.write(dir, REQUIREMENTS_FILES.source, next);
-  await refreshRequirements(deps, dir);
+  try {
+    await refreshRequirements(deps, dir);
+  } catch (error) {
+    // Sem o documento em dia, o item continua na mudança: a pessoa tenta de novo.
+    await deps.files.write(dir, REQUIREMENTS_FILES.source, current);
+    throw error;
+  }
   await deps.commits.commit(dir, [REQUIREMENTS_FILES.source, REQUIREMENTS_FILES.document], `requisitos: tira ${itemId} da mudança`);
   return loadRequirementsChange(deps, projectId);
 }
