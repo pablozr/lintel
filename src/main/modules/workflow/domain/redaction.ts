@@ -68,6 +68,7 @@ const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=K
 
 /** Separam as partes de um nome: o ponto japonês, o de meia largura, os dois usados em chinês e o de lista, digitado no lugar deles. */
 const MIDDLE_DOTS = '・･·‧•';
+const DOT_AT_END = new RegExp(`[${MIDDLE_DOTS}]$`);
 const NAME_SEPARATORS = new RegExp(`[\\s_${MIDDLE_DOTS}-]+`, 'g');
 /** Um separador na mesma linha. Quem usa aceita vários seguidos, porque `fold` também junta todos. */
 const SEPARATOR = `(?:[^\\S\\r\\n]|[_${MIDDLE_DOTS}-])`;
@@ -250,10 +251,16 @@ class PeopleMatcher {
       const parts = fold(name).split(' ');
       if (parts.length < 2) continue;
       // O trecho com ponto também vale inteiro: "Li・Bo Wang" esconde "Li・Bo", porque "Li" e "Bo" sozinhos são curtos demais.
-      const words = new Set([...parts, ...name.split(/[\s_-]+/).map((part) => compact(fold(part)))]);
+      const written = name.split(/[\s_-]+/);
+      const words = new Set([...parts, ...written.map((part) => compact(fold(part)))]);
       const { entity } = this.forms.get(compact(fold(name)))!;
       for (const word of words)
         if (word.length > (UNSPACED.test(word) ? 1 : 2) && !PARTICLES.has(word)) owners.set(word, (owners.get(word) ?? new Set()).add(entity));
+      // "Li" sozinho é curto demais, mas "Li·", com o ponto como está na lista, só pode ser o nome.
+      for (const part of written) {
+        const word = foldLetters(part);
+        if (DOT_AT_END.test(word) && word.length > 2 && !owners.has(compact(fold(part)))) owners.set(word, (owners.get(word) ?? new Set()).add(entity));
+      }
     }
     for (const [word, people] of owners)
       if (!this.forms.has(word)) this.forms.set(word, { entity: people.size === 1 ? [...people][0]! : word, whole: false });
@@ -276,7 +283,7 @@ class PeopleMatcher {
       const { 0: match, index, groups } = hit;
       // Um nome pode começar dentro de outro: em "João · Pedro Sá", "Pedro Sá" vem depois de "João Pedro". Anda uma letra inteira, que pode ocupar duas posições.
       pattern.lastIndex = index + (folded.codePointAt(index)! > 0xffff ? 2 : 1);
-      const form = this.forms.get(compact(fold(groups?.['name'] ?? match)));
+      const form = this.forms.get(compact(fold(groups?.['name'] ?? match))) ?? this.forms.get(foldLetters(match));
       const value = text.slice(index, index + match.length);
       // Só a parte do nome em maiúscula: "Dias" é sobrenome, "dois dias" não é.
       if (form && (form.whole || /^\p{Lu}/u.test(value) || UNSPACED.test(value))) found.push({ start: index, value, entity: form.entity });
@@ -321,8 +328,10 @@ function foldInPlace(text: string): string {
   }).toLowerCase();
 }
 
+const foldLetters = (text: string) => withoutMarks(text).toLowerCase();
+
 function fold(text: string): string {
-  return withoutMarks(text).toLowerCase().replace(NAME_SEPARATORS, ' ').trim();
+  return foldLetters(text).replace(NAME_SEPARATORS, ' ').trim();
 }
 
 /** Tira o espaço entre letras das escritas que não o usam. */

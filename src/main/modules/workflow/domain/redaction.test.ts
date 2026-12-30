@@ -178,6 +178,11 @@ describe('nomes', () => {
     [['Li··Bo'], 'Li··Bo foi', 'PESSOA_OCULTA_1 foi'],
     [['王··明'], '王··明 foi', 'PESSOA_OCULTA_1 foi'],
     [['Ana•• Bia'], 'ana - • bia foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li· Bo'], 'Li· foi', 'PESSOA_OCULTA_1B foi'],
+    [['Ana Li·'], 'Li· foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li·· Bo'], 'Li··\nBo', 'PESSOA_OCULTA_1B\nBo'],
+    [['Ana das· Neves'], 'Das· foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li· Bo'], 'Li o texto', 'Li o texto'],
   ])('com %j na lista, o ponto no meio do nome não deixa passar %s', (names, text, expected) => {
     const redactor = new Redactor(names);
     expect(redactor.mask(text)).toBe(expected);
