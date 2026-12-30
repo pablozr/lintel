@@ -116,6 +116,10 @@ const api: LintelApi = {
     startIssueExport: (projectId) => ipcRenderer.invoke(artifactsChannels.startIssueExport, projectId),
     planIssueExport: (projectId, repository) => ipcRenderer.invoke(artifactsChannels.planIssueExport, projectId, repository),
     exportIssues: (projectId, repository, version) => ipcRenderer.invoke(artifactsChannels.exportIssues, projectId, repository, version),
+    pdfTemplate: (projectId) => ipcRenderer.invoke(artifactsChannels.pdfTemplate, projectId),
+    chooseLogo: () => ipcRenderer.invoke(artifactsChannels.chooseLogo),
+    savePdfTemplate: (projectId, template, newLogo) => ipcRenderer.invoke(artifactsChannels.savePdfTemplate, projectId, template, newLogo),
+    resetPdfTemplate: (projectId) => ipcRenderer.invoke(artifactsChannels.resetPdfTemplate, projectId),
   },
   mini: {
     open: () => ipcRenderer.invoke(miniChannels.open),

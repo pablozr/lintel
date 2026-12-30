@@ -39,7 +39,7 @@ export function smokeUi(win: BrowserWindow, js: Js, waitFor: string) {
       const panel = await waitFor(${JSON.stringify(selector)}, 20000);
       if (${expand}) panel.open = true;
     })()`);
-  const dialog = (name: 'redaction' | 'vocabulary', field: string, ready = field) => ({
+  const dialog = (name: 'redaction' | 'vocabulary' | 'template', field: string, ready = field) => ({
     open: async () => {
       await click('[aria-label="Mais ações"]');
       await click(`[data-testid="open-${name}"]`);

@@ -240,6 +240,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** usar o formato da empresa (seções, capa, logotipo) no PDF de requisitos.
 - **Pronto quando:** um modelo guardado na pasta do projeto muda o PDF, e o eval de requisitos passa sem alteração, porque só a apresentação muda.
 - **Toca:** ADR-0016.
+- **Pronto em 2026-12-29** ([ADR-0041](../adr/0041-modelo-do-pdf-na-pasta-do-projeto.md)): em "Mais ações › Modelo do PDF". Evidência:
+  - `npm run smoke -- modelo` exporta sem modelo, aprova, configura pela tela, exporta de novo, tira a capa e volta ao padrão.
+  - `pdf-template.test.ts`, com git de verdade: salvar o modelo não muda a versão nem a aprovação de Requisitos, e `requisitos.yaml` e `requisitos.md` ficam iguais. O commit não leva o que já estava no `git add`, e o que o git ignora não é apagado nem sobrescrito.
+  - Sem modelo, o HTML do PDF é o de antes, byte a byte (`document-template.test.ts`).
+  - Não medido: o eval de requisitos não foi rodado, porque nada do que vai ao agente mudou. O smoke troca o seletor de arquivos do sistema por um de mentira.
 
 ### Ata sem internet
 
