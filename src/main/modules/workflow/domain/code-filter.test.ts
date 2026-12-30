@@ -55,6 +55,13 @@ describe('filtro do código', () => {
     },
   );
 
+  it.each(['GEMINI.md', 'docs/gemini.md', '.windsurfrules', '.github/copilot-instructions.md', 'app/.GitHub/copilot-instructions.md'])(
+    'deixa fora a instrução de agente: %s',
+    async (path) => {
+      expect(reasons(await run({ [path]: 'x\n' }))).toEqual({ [path]: 'instrucao' });
+    },
+  );
+
   it('aceita acento e espaço no meio do nome', async () => {
     expect((await run({ 'src/ação e reação.ts': 'x\n' })).files.map((f) => f.path)).toEqual(['src/ação e reação.ts']);
   });
@@ -126,6 +133,29 @@ describe('filtro do código', () => {
     ['a.json', `{ "client_secret": "${pw}" }`],
     ['a.ts', `post('https://hooks.${'slack'}.com/services/T000/B000/${'x'.repeat(24)}')`],
     ['a.sh', `git clone https://${'0a1b2c3d'.repeat(4)}@github.com/x/y.git`],
+    // Prefixos próprios, sem nome de variável em volta.
+    ...[
+      `GOCSPX-${'a1B2'.repeat(7)}`,
+      `hf_${'aB3d'.repeat(9)}`,
+      `shpat_${'0a1b'.repeat(8)}`,
+      `whsec_${'aB3d'.repeat(8)}`,
+      `sbp_${'0a1b'.repeat(10)}`,
+      `dop_v1_${'0a1b'.repeat(16)}`,
+      `123456789:AA${'x'.repeat(33)}`,
+    ].map((token) => ['a.ts', `send('${token}')`]),
+    ['a.http', `Authorization: Bearer ${'aB3d'.repeat(8)}`],
+    ['a.ts', `const dbPass = "${pw}";`],
+    ['a.ts', `const senhaBanco: string | undefined = '${pw}';`],
+    ['a.py', `senha: str = "${pw}"`],
+    ['a.go', `senha := "${pw}"`],
+    ['a.java', `map.put("senha", "${pw}");`],
+    ['a.ts', `config['password'] = '${pw}';`],
+    ['Dockerfile', `ENV DB_PASSWORD ${pw}\n`],
+    ['a.ini', `senha=${pw} ; produção\n`],
+    ['a.yaml', `token: ${pw} # ci\r\nx: 1\r\n`],
+    ['a.cs', `"Server=sql;Senha=${pw};"`],
+    ['a.xml', `<db.senha>${pw}</db.senha>`],
+    ['a.sh', `PASS=somenteletras\n`],
   ])('deixa fora o conteúdo com segredo: %s %s', async (path, content) => {
     expect(reasons(await run({ [path]: content }))).toEqual({ [path]: 'conteudo-secreto' });
   });
@@ -141,12 +171,25 @@ describe('filtro do código', () => {
     ['.env.example', 'DB_PASSWORD=\nAPI_KEY=changeme\nTOKEN=<seu token>\n'],
     ['docker-compose.yml', 'environment:\n  DB_PASSWORD: ${DB_PASSWORD}\n  PASSWORD_FILE: /run/secrets/db\n'],
     ['a.md', 'Clone com git@github.com:x/y.git ou https://github.com/x/y.git\n'],
+    ['a.ts', 'export function login(user: string, password: string, senha?: string) {}\nconst pass = process.env.PASS;\n'],
+    ['a.ts', 'const senha = process.env["DB_SENHA"] ?? fallback;\nconnect({ pass: config.pass, password });\n'],
+    ['a.ts', "it('should pass', () => expect(result.pass).toBe(true));\nreturn { pass: false, message: () => 'x' };\n"],
+    ['a.py', 'try:\n    run()\nexcept Exception:\n    pass\n'],
+    ['a.ts', 'const compass = "N45-E12";\nconst bypass: string = "cache-v2";\nconst passport = "BR123456";\n'],
+    ['a.yaml', 'compass: norte-45\nbypass: rota2\n'],
+    ['a.ts', "const labels = { senha: 'Senha:', novaSenha: 'confirmar-senha', passwordHint: 'Mínimo de 8 letras' };\n"],
+    ['a.ts', "const columns = ['password', 'passwordConfirmation'];\nconst t = { token: 'Token', senha: 'sua-senha-aqui' };\n"],
+    ['a.xml', '<password></password>\n<password>${DB_PASSWORD}</password>\n<add key="Password" value="changeme"/>\n'],
+    ['.env.example', 'DB_SENHA=\nDB_PASS=troque-me\nDB_PASSWORD=sua_senha\n'],
+    ['Dockerfile', 'ARG DB_PASSWORD\nENV DB_PASSWORD=$DB_PASSWORD\n'],
+    ['api.ts', 'const headers = { Authorization: `Bearer ${token}` };\n// Use Bearer <token>\n'],
   ])('deixa entrar o código comum: %s %j', async (path, content) => {
     expect((await run({ [path]: content })).excluded).toEqual([]);
   });
 
   it.each([
     'eyJ-', '-eyJaaaaaaaaaaaa', 'http://a:', 'password', 'password = ', "token: '", ';pwd=', '\n', ' ', '-', 'a.', '-----BEGIN ', 'secret_', 'x.password',
+    'senha: ', 'pass', 'password"', 'password>', 'password: a', 'ENV pass ', '--------password', 'Bearer ', 'token ="',
   ])('não engasga com 200 KB de %j', async (piece) => {
     const started = Date.now();
     await run({ 'a.yaml': piece.repeat(Math.ceil(200_000 / piece.length)).slice(0, 200_000) });

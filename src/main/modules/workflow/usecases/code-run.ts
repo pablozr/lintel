@@ -1,5 +1,5 @@
 import { CURRENT_STATE_FILES } from '../../../../shared/current-state';
-import { CONSENT_VERSION, PROVIDERS, type ProviderId } from '../../../../shared/contracts';
+import { CODE_CONSENT_VERSION, PROVIDERS, type ProviderId } from '../../../../shared/contracts';
 import { summarizeCode } from '../domain/code-summary';
 import { checkCurrentState, codeBlockReason, nameResidue } from '../domain/current-state';
 import { manualEditsCommitMessage, type RunRecord } from '../domain/run';
@@ -7,13 +7,18 @@ import { isInScope, PROVIDER_FOLDERS } from '../domain/write-scope';
 import type { CodeLink, StageCheckResult, WorkflowDeps } from '../ports';
 import type { RedactedRun } from './redacted-run';
 
+/** O Windows não diferencia maiúsculas em nome de pasta. */
+export function samePath(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 /** Por que o código não pode ir a este provedor agora, ou null se pode. */
 export function codeRefusal(deps: Pick<WorkflowDeps, 'code'>, projectId: string, provider: ProviderId): string | null {
   const link = deps.code.links.get(projectId);
   if (!link) return 'Ligue o projeto a um repositório antes de gerar o estado atual.';
   const blocked = codeBlockReason(provider);
   if (blocked) return blocked;
-  if (link.consents[provider]?.version !== CONSENT_VERSION) {
+  if (link.consents[provider]?.version !== CODE_CONSENT_VERSION) {
     const label = PROVIDERS.find((p) => p.id === provider)?.label ?? provider;
     return `Aceite o envio do código deste repositório a ${label} no quadro "Repositório ligado" antes de gerar o estado atual.`;
   }
@@ -70,8 +75,11 @@ export class CodeRun {
     const path = await this.deps.code.source.root(this.link.path);
     const refusal = codeRefusal(this.deps, this.run.projectId, this.run.provider);
     if (refusal) throw new Error(refusal);
-    if (path !== this.link.path || this.deps.code.links.get(this.run.projectId)?.path !== path)
+    if (!samePath(this.deps.code.links.get(this.run.projectId)!.path, this.link.path))
       throw new Error('O repositório ligado mudou enquanto a cópia era preparada. Nada foi enviado; tente de novo.');
+    // Movida com um atalho (junção) no lugar: tentar de novo não resolve.
+    if (!samePath(path, this.link.path))
+      throw new Error('A pasta ligada foi movida ou virou um atalho para outro lugar. Nada foi enviado: use "Trocar pasta…" para ligá-la de novo.');
   }
 
   prompt(request: string): string {

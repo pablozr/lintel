@@ -1,6 +1,12 @@
 import type { Diagram } from '../diagram';
 import type { ProviderId } from './workflow.contract';
 
+/**
+ * Versão do aviso de envio do código. É separada da `CONSENT_VERSION`: mudar este texto não pede de
+ * novo o aviso geral dos provedores (ADR-0017).
+ */
+export const CODE_CONSENT_VERSION = 2;
+
 /** Arquivos que ficaram fora da cópia, por motivo. */
 export interface CodeExclusionGroup {
   reason: string;

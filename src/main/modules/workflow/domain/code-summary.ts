@@ -12,6 +12,7 @@ const LABELS: Record<ExclusionReason, string> = {
   gerado: 'dependência ou gerado',
   grande: 'grande demais',
   ausente: 'não está na pasta',
+  preso: 'preso por outro programa ou sem permissão de leitura',
   limite: 'passou do teto',
 };
 

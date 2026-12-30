@@ -99,6 +99,17 @@ describe('troca no meio da leitura do repositório ligado', () => {
     expect(files.map((file) => file.content).join('')).not.toContain('de fora');
   });
 
+  it.each(['EBUSY', 'EPERM', 'EACCES'])('arquivo preso (%s) fica de fora sozinho, na lista', async (code) => {
+    once('open', 'z.ts', () => {
+      throw Object.assign(new Error('preso'), { code });
+    });
+
+    const { files, excluded } = await source.read(repo);
+
+    expect(files.map((file) => file.path)).toEqual(['dir/a.ts']);
+    expect(excluded).toContainEqual({ path: 'z.ts', reason: 'preso' });
+  });
+
   it('arquivo que some não derruba a leitura: vira "ausente"', async () => {
     once('realpath', 'a.ts', () => rmSync(join(repo, 'dir', 'a.ts')));
     once('open', 'z.ts', () => rmSync(join(repo, 'z.ts')));

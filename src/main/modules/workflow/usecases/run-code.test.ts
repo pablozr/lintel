@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CONSENT_VERSION, type ProviderId, type StageId, type WorkflowSettings } from '../../../../shared/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CODE_CONSENT_VERSION, CONSENT_VERSION, type ProviderId, type StageId, type WorkflowSettings } from '../../../../shared/contracts';
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
 import { FakeAgent, type FakeStep } from '../adapters/fake-agent';
@@ -16,6 +16,7 @@ import { SqliteChatStore } from '../adapters/sqlite-chat-store';
 import { SqliteRedactionStore } from '../adapters/sqlite-redaction-store';
 import { TempCodeWorkspace } from '../adapters/temp-code-workspace';
 import type { AgentRunInput, CodeLink, RunContext, WorkflowDeps } from '../ports';
+import { acceptCodeConsent, getCodeLink, linkCode, unlinkCode } from './code-link';
 import { runAgent } from './run-agent';
 import { sendMessage } from './send-message';
 
@@ -32,7 +33,9 @@ let hidden: string[] | null;
 let script: (input: AgentRunInput) => FakeStep[];
 let agents: Record<ProviderId, FakeAgent>;
 
-const accepted = { acceptedAt: '2026-12-30T10:00:00.000Z', version: CONSENT_VERSION };
+const accepted = { acceptedAt: '2026-12-30T10:00:00.000Z', version: CODE_CONSENT_VERSION };
+/** O aviso geral do provedor, que tem versão própria. */
+const general = { ...accepted, version: CONSENT_VERSION };
 const done: FakeStep = { type: 'fim' };
 const write = (path: string, content: string): FakeStep => ({ type: 'escrever', path, content });
 const diagram = 'flowchart LR\n  api["API"]:::service\n';
@@ -87,7 +90,7 @@ beforeEach(async () => {
     prefs: {
       get: () => settings,
       set: (next) => (settings = next),
-      consents: () => ({ claude: accepted, codex: accepted, opencode: accepted }),
+      consents: () => ({ claude: general, codex: general, opencode: general }),
       acceptConsent: () => undefined,
     },
     queue: { enqueue: (runId) => (queued.push(runId), `job-${runId}`), cancel: async () => undefined },
@@ -232,6 +235,111 @@ describe('estado atual', () => {
     expect(existsSync(join(project, 'atual'))).toBe(false);
   });
 
+  it.each([
+    ['desliga', () => unlinkCode(deps, 'p1')],
+    ['troca a pasta', () => linkCode(deps, 'p1')],
+  ])('interrompe o agente e apaga a cópia se a pessoa %s com ele já lendo', async (_, change) => {
+    const other = join(base, 'outra');
+    put(other, 'b.ts', 'export {}\n');
+    execFileSync('git', ['-C', other, 'init', '-q']);
+    const controller = new AbortController();
+    deps.code.links.set = (_id, next) => void (link = next);
+    deps.code.chooseFolder = async () => other;
+    // Como a fila real: cancelar o job aborta o sinal da execução.
+    deps.queue.cancel = async () => controller.abort('cancelar');
+    let started: () => void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    script = () => (started(), [{ type: 'esperar-cancelar' }]);
+    const sent = send('estado-atual', 'claude', controller);
+    await running;
+    await change();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const interrupted = controller.signal.aborted;
+    const copyThere = existsSync(join(copies, queued.at(-1)!));
+    controller.abort('cancelar');
+    await sent;
+    expect({ interrupted, copyThere }).toEqual({ interrupted: true, copyThere: false });
+  });
+
+  it('desligar com a execução na fila cancela antes de começar e diz por quê', async () => {
+    deps.code.links.set = (_id, next) => void (link = next);
+    sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'faça', provider: 'claude', skill: 'estado-atual' });
+    const runId = queued.at(-1)!;
+    await unlinkCode(deps, 'p1');
+    await runAgent(deps, runId, { checkpoint: null, save: () => undefined, signal: new AbortController().signal });
+    expect(deps.chat.getRun(runId)!.state).toBe('cancelado');
+    expect(texts()).toContain('Você desligou o repositório');
+    expect(agents.claude.runs).toEqual([]);
+  });
+
+  it('desligar enquanto a cópia é montada não envia nada e termina cancelada, não com erro', async () => {
+    const controller = new AbortController();
+    deps.code.links.set = (_id, next) => void (link = next);
+    deps.queue.cancel = async () => controller.abort('cancelar');
+    const create = deps.code.workspace.create.bind(deps.code.workspace);
+    deps.code.workspace.create = async (runId, files) => (await unlinkCode(deps, 'p1'), create(runId, files));
+    const { record, runId } = await send('estado-atual', 'claude', controller);
+    expect(record.state).toBe('cancelado');
+    expect(record.error).toBeNull();
+    expect(texts()).toContain('Nada foi enviado');
+    expect(agents.claude.runs).toEqual([]);
+    expect(existsSync(join(copies, runId))).toBe(false);
+  });
+
+  it('escolher de novo a mesma pasta não interrompe nem perde o aceite', async () => {
+    deps.code.links.set = (_id, next) => void (link = next);
+    deps.code.chooseFolder = async () => repo;
+    const cancel = vi.fn(async () => undefined);
+    deps.queue.cancel = cancel;
+    sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'faça', provider: 'claude', skill: 'estado-atual' });
+    await linkCode(deps, 'p1');
+    expect(cancel).not.toHaveBeenCalled();
+    expect(link!.consents.claude).toEqual(accepted);
+  });
+
+  it('o aceite do código dado com o texto anterior é pedido de novo', async () => {
+    link = { path: repo, consents: { claude: general } };
+    expect(() => sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'x', provider: 'claude', skill: 'estado-atual' })).toThrow('Aceite o envio');
+  });
+
+  it.runIf(process.platform === 'win32')('pasta movida, com uma junção no lugar: manda ligar de novo', async () => {
+    renameSync(repo, join(base, 'nova'));
+    symlinkSync(join(base, 'nova'), repo, 'junction');
+    expect((await send()).record.error).toContain('Trocar pasta');
+    expect(agents.claude.runs).toEqual([]);
+  });
+
+  it.each([false, true])('falha ao gravar o segundo arquivo não deixa atual/ pela metade (dados ocultos: %s)', async (redact) => {
+    await send();
+    const target = join(project, 'atual/resumo.md');
+    if (redact) hidden = ['Ana Souza'];
+    script = () => [write('atual/diagrama.mmd', diagram.replace('API', 'Outra')), write('atual/resumo.md', `${summary}\nmais\n`), done];
+    chmodSync(target, 0o444);
+    const { record } = await send();
+    chmodSync(target, 0o666);
+    expect(record.state).toBe('erro');
+    expect(readFileSync(target, 'utf8')).toBe(summary);
+    expect(readFileSync(join(project, 'atual/diagrama.mmd'), 'utf8')).toBe(diagram);
+  });
+
+  it('não registra o aceite quando a tela não pôde mostrar a lista de arquivos', async () => {
+    deps.code.links.set = (_id, next) => void (link = next);
+    link = { path: join(base, 'sumiu'), consents: {} };
+    expect((await getCodeLink(deps, 'p1')).problem).not.toBeNull();
+    await acceptCodeConsent(deps, 'p1', 'claude').catch(() => undefined);
+    expect(link!.consents.claude).toBeUndefined();
+  });
+
+  it.runIf(process.platform === 'win32').each([
+    ['renomeada só em maiúsculas', () => renameSync(repo, join(base, 'LOJA'))],
+    ['movida, com uma junção no lugar antigo', () => (renameSync(repo, join(base, 'nova')), symlinkSync(join(base, 'nova'), repo, 'junction'))],
+  ])('a pasta %s depois de ligar não prende a pessoa em "tente de novo"', async (_, move) => {
+    move();
+    expect((await getCodeLink(deps, 'p1')).problem).toBeNull();
+    const { record } = await send();
+    expect(record.error ?? '').not.toContain('mudou enquanto a cópia');
+  });
+
   it('diz que o repositório sumiu', async () => {
     await rm(repo, { recursive: true, force: true, maxRetries: 5 });
     expect((await send()).record.error).toContain('não existe mais');
@@ -277,5 +385,29 @@ describe('estado atual', () => {
     link = null;
     deps.code.approvals.get = async () => null;
     expect((await send('arquiteto')).record.state).toBe('pronto');
+  });
+
+  it('cancelar enquanto a cópia é montada não envia nada e apaga a cópia', async () => {
+    const controller = new AbortController();
+    const create = deps.code.workspace.create.bind(deps.code.workspace);
+    deps.code.workspace.create = async (runId, files) => (controller.abort('cancelar'), create(runId, files));
+    const { record, runId } = await send('estado-atual', 'claude', controller);
+    expect(record.state).toBe('cancelado');
+    expect(agents.claude.runs).toEqual([]);
+    expect(existsSync(join(copies, runId))).toBe(false);
+  });
+
+  it('a sobra de uma queda do app não se mistura com a cópia nova', async () => {
+    sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'faça', provider: 'claude', skill: 'estado-atual' });
+    const runId = queued.at(-1)!;
+    deps.chat.updateRun(runId, { state: 'rodando' });
+    put(join(copies, runId), 'codigo/velho.ts', 'x');
+    let old = true;
+    script = (input) => ((old = existsSync(join(input.cwd, 'codigo/velho.ts'))), good);
+    await runAgent(deps, runId, { checkpoint: { providerSession: 'antiga' }, save: () => undefined, signal: new AbortController().signal });
+    expect(old).toBe(false);
+    expect(agents.claude.runs[0]!.resume).toBeNull();
+    expect(deps.chat.getRun(runId)!.state).toBe('pronto');
+    expect(existsSync(join(copies, runId))).toBe(false);
   });
 });

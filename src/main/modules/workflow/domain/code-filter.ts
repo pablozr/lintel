@@ -21,6 +21,7 @@ export type ExclusionReason =
   | 'gerado'
   | 'grande'
   | 'ausente'
+  | 'preso'
   | 'limite';
 
 export interface Exclusion {
@@ -47,8 +48,8 @@ export interface CodeLimits {
 
 export const CODE_LIMITS: CodeLimits = { fileBytes: 200 * 1024, totalBytes: 4 * 1024 * 1024, files: 1500 };
 
-/** `link`: link simbólico ou junção no caminho. `grande`: passou de `maxBytes` e não foi lido. */
-export type ReadTracked = (path: string, maxBytes: number) => Promise<Buffer | 'link' | 'ausente' | 'grande'>;
+/** `link`: link simbólico ou junção no caminho. `grande`: passou de `maxBytes`. `preso`: não deu para abrir. */
+export type ReadTracked = (path: string, maxBytes: number) => Promise<Buffer | 'link' | 'ausente' | 'grande' | 'preso'>;
 
 /** Instruções e configurações que um provedor carregaria como ordem (ADR-0030). */
 const AGENT_FOLDERS = new Set(['.claude', '.codex', '.opencode', '.cursor', '.agents']);
@@ -59,6 +60,8 @@ const AGENT_FILES = new Set([
   'agents.override.md',
   // O OpenCode também lê este como instrução.
   'context.md',
+  'gemini.md',
+  '.windsurfrules',
   '.cursorrules',
   '.mcp.json',
   'mcp.json',
@@ -66,6 +69,9 @@ const AGENT_FILES = new Set([
   'opencode.jsonc',
   '.gitattributes',
 ]);
+
+/** Instrução reconhecida pelo caminho, na raiz ou numa subpasta. */
+const AGENT_PATH = /(^|\/)\.github\/copilot-instructions\.md$/;
 
 const GENERATED_FOLDERS = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.angular', '.cache', '.gradle', 'obj', 'pods']);
 const GENERATED_FILES = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'cargo.lock', 'go.sum', 'composer.lock', 'gemfile.lock', 'poetry.lock', 'uv.lock']);
@@ -113,7 +119,7 @@ function pathExclusion(path: string, mode: string): ExclusionReason | null {
   const parts = path.toLowerCase().split('/');
   const name = parts.at(-1)!;
   const folders = parts.slice(0, -1);
-  if (folders.some((f) => AGENT_FOLDERS.has(f)) || AGENT_FILES.has(name)) return 'instrucao';
+  if (folders.some((f) => AGENT_FOLDERS.has(f)) || AGENT_FILES.has(name) || AGENT_PATH.test(path.toLowerCase())) return 'instrucao';
   if (isSecretPath(path)) return 'segredo';
   if (folders.some((f) => GENERATED_FOLDERS.has(f)) || GENERATED_FILES.has(name) || GENERATED_NAME.test(name)) return 'gerado';
   return null;

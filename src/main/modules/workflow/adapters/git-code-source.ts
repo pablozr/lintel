@@ -80,7 +80,10 @@ function readInside(root: string): ReadTracked {
         await handle.close();
       }
     } catch (error) {
-      if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return 'ausente';
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (['ENOENT', 'ENOTDIR'].includes(code)) return 'ausente';
+      // Um arquivo travado fica de fora sozinho, na lista, e não derruba a leitura.
+      if (['EBUSY', 'EPERM', 'EACCES'].includes(code)) return 'preso';
       throw error;
     }
   };

@@ -54,6 +54,10 @@ import { icons } from '../core/icons';
             Trechos do código deste repositório vão para o provedor escolhido, que os trata nos termos da sua conta. O filtro tira os segredos que
             reconhece, mas não garante que não sobre nenhum. O aceite vale para este repositório e este provedor.
           </p>
+          <p data-testid="code-warning">
+            O resumo aprovado em atual/ pode ir a qualquer provedor nas etapas seguintes, inclusive o Codex, que consegue ler outras pastas do seu
+            disco, como este repositório.
+          </p>
           <ul class="provedores">
             @for (provider of v.providers; track provider.id) {
               <li [attr.data-testid]="'code-provider-' + provider.id">
@@ -63,7 +67,7 @@ import { icons } from '../core/icons';
                 } @else if (provider.accepted) {
                   <span class="motivo"><svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg> Aviso aceito</span>
                 } @else {
-                  <button class="btn" [attr.data-testid]="'code-accept-' + provider.id" [disabled]="busy()" (click)="accept(provider.id)">
+                  <button class="btn" [attr.data-testid]="'code-accept-' + provider.id" [disabled]="busy() || !!v.problem" (click)="accept(provider.id)">
                     Aceitar o envio ao {{ provider.label }}
                   </button>
                 }

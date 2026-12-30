@@ -61,43 +61,100 @@ const KNOWN = [
   /\b(postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?|amqps?|https?|ftps?|smtps?|mssql|sqlserver):\/\/[^\s/:@'"]{0,128}:(?![$<{*])[^\s/@'"]{3,256}@(?!(localhost|127\.|0\.0\.0\.0|db[:/]|host[:/]|example\.))/i,
   // Token sozinho no lugar do usuário.
   /\bhttps?:\/\/(?!git@)[\w-]{16,256}@/i,
+  /\bGOCSPX-[\w-]{20}/,
+  /\bhf_[A-Za-z0-9]{30}/,
+  /\bshp(at|ss|ca|pa)_[a-fA-F0-9]{32}/,
+  /\bwhsec_[A-Za-z0-9+/]{24}/,
+  /\bsbp_[a-f0-9]{40}/,
+  /\bdop_v1_[a-f0-9]{64}/,
+  // Token de bot do Telegram.
+  /\b\d{8,10}:[\w-]{35}(?![\w-])/,
+  // Token fixo num cabeçalho; `Bearer ${token}` e `Bearer <token>` não casam.
+  /\bBearer[ \t]{1,4}(?=[\w.~+/-]{0,64}\d)[\w.~+/=-]{20}/,
 ];
 
-const WORD = '(?:password|passwd|pwd|secret[_-]?access[_-]?key|secret[_-]?key|client[_-]?secret|secret|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|token|private[_-]?key)';
+/**
+ * A regra geral: um nome sensível, em português ou inglês, seguido de uma atribuição. O nome é achado
+ * uma vez e cada sintaxe é conferida a partir do fim dele, com alcance limitado.
+ */
+const NAME =
+  /pass(?:word|wd|phrase)?|pwd|senha|client[_-]?secret|secret(?:[_-]?access)?(?:[_-]?key)?|api[_-]?key|access[_-]?(?:key|token)|auth[_-]?token|token|private[_-]?key/gi;
 
-/** `senha: "…"` em código ou JSON: o valor é um literal entre aspas. */
-const QUOTED = new RegExp(`${WORD}["']?[ \\t]{0,8}(?::=|=>|:|=)[ \\t]{0,8}["'\`]([^"'\`\\s]{4,200})["'\`]`, 'gi');
-/** `SENHA=valor` e `senha: valor`, a linha inteira, sem aspas. */
-const LINE = new RegExp(`^[ \\t-]{0,40}(?:export[ \\t]{1,4})?[\\w.-]{0,60}?${WORD}[ \\t]{0,8}[:=][ \\t]{0,8}([^\\s"'\`;,()\\[\\]{}]{3,200})[ \\t\\r]{0,8}$`, 'gim');
-/** Variável de ambiente em maiúsculas, como em `.env`, `run.sh` e compose. */
-const ASSIGNED = /^[ \t-]{0,40}(?:export[ \t]{1,4})?[A-Z0-9_]{0,60}(?:PASSWORD|PASSWD|SECRET|SECRET_KEY|ACCESS_KEY|API_KEY|APIKEY|TOKEN)=([^\s"'`;,()[\]{}]{3,200})[ \t\r]{0,8}$/gm;
+/** O resto do nome: `senhaBanco`, `SECRET_KEY_BASE`, `password2`. */
+const REST = '(?:[_-]?(?:banco|db|admin|root|prod|base|key)){0,2}\\d{0,2}';
+const after = (source: string) => new RegExp(REST + source, 'iy');
+
+const VALUE = `["'\`]([^"'\`\\s]{4,200})["'\`]`;
+/** `senha = "…"`, `"senha": "…"`, `config['senha'] = "…"`, `const senha: string = "…"`. */
+const QUOTED = after(
+  `["']?\\]?(?:\\??[ \\t]{0,8}:[ \\t]{0,8}[a-z_][\\w.<>|\\[\\] ]{0,40}?(?==)|[ \\t]{1,4}string)?[ \\t]{0,8}(?::=|=>|:|=)[ \\t]{0,8}${VALUE}`,
+);
+/** `define('DB_PASSWORD', '…')`; fora de uma chamada, são listas de nomes. */
+const PAIR = after(`["'][ \\t]{0,8},\\s{0,8}${VALUE}`);
+/** `<add key="Password" value="…"/>`. */
+const ATTRIBUTE = after(`["']\\s{1,8}value[ \\t]{0,8}=[ \\t]{0,8}${VALUE}`);
+/** `<password>…</password>`. */
+const ELEMENT = after(`>[ \\t]{0,8}([^<\\s"']{3,200})[ \\t]{0,8}</`);
+/** `SENHA=valor` e `senha: valor` sem aspas, até o fim da linha ou um comentário. */
+const BARE = after(
+  `[ \\t]{0,8}[:=][ \\t]{0,8}([^\\s"'\`;,()\\[\\]{}]{3,200})(?=[ \\t]{0,8}(?:\\r?\\n|$)|[ \\t]{1,8}(?:#|//|;))`,
+);
+/** `ENV DB_PASSWORD valor`, a forma sem `=` do Dockerfile. */
+const DOCKER = after(`[ \\t]{1,8}([^\\s"'=]{3,200})[ \\t]{0,8}(?=\\r?\\n|$)`);
+/** O que pode vir antes do nome numa linha de configuração. */
+const LINE_HEAD = /^[ \t-]{0,40}(?:(?:export|env|arg|set)[ \t]{1,4})?[\w.-]{0,60}$/i;
+const CALL_HEAD = /\([ \t]{0,8}["'`][\w.-]{0,60}$/;
+const HEAD = 128;
+
 /** `Password=…;` de string de conexão (.NET, ODBC). */
-const CONNECTION = /[;"'][ \t]{0,8}(?:password|pwd)[ \t]{0,8}=[ \t]{0,8}([^;"'\s][^;"'\n]{0,200})[;"']/gi;
+const CONNECTION = /(?:[;"'][ \t]{0,8}(?:password|pwd)|;[ \t]{0,8}senha)[ \t]{0,8}=[ \t]{0,8}([^;"'\s][^;"'\n]{0,200})[;"']/gi;
 
 /** Nestes arquivos o valor sem aspas é o próprio dado, não nome de variável. */
 const SETTINGS = /(\.(ya?ml|properties|ini|conf|cfg|toml|env)|(^|\/)[^./]+)$/i;
 
-const PLACEHOLDER = /^([$<{%*/#]|(change[-_]?me|example|placeholder|dummy|todo|x{3,}|none|null|nil|true|false|undefined|string|text|password|required|optional)$|your[-_])/i;
+const PLACEHOLDER =
+  /^([$<{%*/#]|(change[-_]?me|troque[-_]?me|example|exemplo|placeholder|dummy|todo|x{3,}|none|null|nil|true|false|undefined|string|str|number|boolean|text|password|senha|required|optional)$|(your|sua|seu)[-_])/i;
 /** Rótulo ou nome de campo: `'Senha'`, `'current-password'`, `'auth_token'`. */
-const LABEL = /^([a-z]{1,20}[-_])?(password|senha|token|secret|key)$/i;
+const LABEL = /^([a-z]{1,20}[-_])?(password|senha|pass|token|secret|key):?$/i;
 const MEMBER = /^[A-Za-z_$][\w$]{0,60}\./;
 
+const SYMBOL = /[0-9!@#$%^&*+=~]/;
 /** Tem cara de valor gerado ou de senha, e não de palavra. */
-const looksSecret = (value: string) => /[0-9!@#$%^&*+=~]/.test(value) || value.length >= 16;
+const looksSecret = (value: string) => SYMBOL.test(value) || value.length >= 16;
 
 const literal = (value: string) => !PLACEHOLDER.test(value) && !LABEL.test(value);
 
 export function hasSecret(content: string, path: string): boolean {
   if (KNOWN.some((pattern) => pattern.test(content))) return true;
+  for (const match of content.matchAll(CONNECTION)) if (literal(match[1]!)) return true;
   const settings = SETTINGS.test(path);
-  const some = (pattern: RegExp, accept: (value: string) => boolean) => {
-    for (const match of content.matchAll(pattern)) if (literal(match[1]!) && accept(match[1]!)) return true;
+  for (const match of content.matchAll(NAME)) if (assigned(content, match.index, match[0], settings)) return true;
+  return false;
+}
+
+/** O nome em `at` recebe um valor escrito ali mesmo? */
+function assigned(content: string, at: number, name: string, settings: boolean): boolean {
+  // `pass` sozinho só conta como palavra inteira (`DB_PASS`, `dbPass`), não em `compass` ou `bypass`.
+  if (name.toLowerCase() === 'pass' && /[a-z]/i.test(content[at - 1] ?? '') && !(name[0] === 'P' && /[a-z]/.test(content[at - 1]!)))
     return false;
+  const end = at + name.length;
+  const found = (pattern: RegExp) => {
+    pattern.lastIndex = end;
+    return pattern.exec(content);
   };
-  return (
-    some(QUOTED, looksSecret) ||
-    some(LINE, (value) => settings || (looksSecret(value) && !MEMBER.test(value))) ||
-    some(ASSIGNED, (value) => !MEMBER.test(value)) ||
-    some(CONNECTION, () => true)
-  );
+  const accepts = (pattern: RegExp, accept: (value: string) => boolean) => {
+    const value = found(pattern)?.[1];
+    return value !== undefined && literal(value) && accept(value);
+  };
+  if (accepts(QUOTED, looksSecret) || accepts(ATTRIBUTE, looksSecret) || accepts(ELEMENT, looksSecret)) return true;
+
+  const before = content.slice(Math.max(0, at - HEAD), at);
+  // Entre vírgulas também há nomes de campo (`get('password', 'email')`): só o comprimento não basta.
+  if (CALL_HEAD.test(before) && accepts(PAIR, (value) => SYMBOL.test(value))) return true;
+  const line = before.slice(before.lastIndexOf('\n') + 1);
+  if (line.length === HEAD || !LINE_HEAD.test(line)) return false;
+  if (/^[ \t]{0,8}env[ \t]/i.test(line) && accepts(DOCKER, () => true)) return true;
+  // `DB_PASS=valor`, em maiúsculas e sem espaço, é variável de ambiente em qualquer arquivo.
+  const variable = /^[A-Z0-9_]*=/.test(found(BARE)?.[0] ?? '') && name === name.toUpperCase();
+  return accepts(BARE, (value) => settings || (!MEMBER.test(value) && (variable || looksSecret(value))));
 }

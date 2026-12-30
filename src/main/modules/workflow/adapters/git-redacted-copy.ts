@@ -51,7 +51,7 @@ export class GitRedactedCopy implements RedactedCopy {
       if (info && content === null) throw new Error(`O agente criou um arquivo que não é texto: ${to}`);
       changes.push({ to, content: content === null ? null : unmask(content) });
     }
-    for (const { to, content } of changes) await (content === null ? rm(to, { force: true }) : writeText(to, content));
+    await writeAll(changes);
   }
 
   /** O histórico de uma cópia feita com outra lista ainda teria os nomes que entraram agora. */
@@ -72,6 +72,28 @@ async function readText(file: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Ou tudo é gravado, ou o que já foi volta ao que era. */
+async function writeAll(changes: readonly { to: string; content: string | null }[]): Promise<void> {
+  const before: { to: string; content: Buffer | null }[] = [];
+  try {
+    for (const { to, content } of changes) {
+      before.push({ to, content: await readFile(to).catch(missing) });
+      await (content === null ? rm(to, { force: true }) : writeText(to, content));
+    }
+  } catch (error) {
+    for (const { to, content } of before.reverse()) {
+      // Um arquivo que não aceita gravação também não mudou; os outros precisam voltar.
+      await (content === null ? rm(to, { force: true }) : writeFile(to, content)).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+function missing(error: NodeJS.ErrnoException): null {
+  if (error.code === 'ENOENT') return null;
+  throw error;
 }
 
 async function writeText(file: string, content: string): Promise<void> {

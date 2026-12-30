@@ -89,7 +89,14 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 
     if (redacted) prompt = redacted.prompt(prompt, loadSkill);
 
-    await code?.confirm();
+    await code?.confirm().catch((error: unknown) => {
+      if (!ctx.signal.aborted) throw error;
+    });
+    // Parada enquanto a cópia era montada (pela pessoa, ou porque desligou ou trocou a pasta): nada é enviado.
+    if (code && ctx.signal.aborted) {
+      if (ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada. Nada foi enviado.');
+      return;
+    }
     let finished = false;
     let providerError: string | null = null;
     const blocked = new Set<string>();
@@ -166,7 +173,9 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));
   } catch (error) {
-    thread.finish('erro', errorText(error));
+    // Cancelar também derruba o que estava sendo preparado: isso não é erro.
+    if (ctx.signal.aborted && ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada.');
+    else thread.finish('erro', errorText(error));
   } finally {
     // Também em erro, cancelamento e pausa: a cópia do código não sobrevive à execução.
     await code?.dispose();
