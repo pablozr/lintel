@@ -90,6 +90,7 @@ const api: LintelApi = {
     waveform: (projectId, meetingId) => ipcRenderer.invoke(meetingsChannels.waveform, projectId, meetingId),
     nameSpeakers: (input) => ipcRenderer.invoke(meetingsChannels.nameSpeakers, input),
     correctLine: (input) => ipcRenderer.invoke(meetingsChannels.correctLine, input),
+    correctEverywhere: (input) => ipcRenderer.invoke(meetingsChannels.correctEverywhere, input),
     voices: () => ipcRenderer.invoke(meetingsChannels.voices),
     deleteVoice: (voiceId) => ipcRenderer.invoke(meetingsChannels.deleteVoice, voiceId),
     backUpVoices: (password) => ipcRenderer.invoke(meetingsChannels.backUpVoices, password),
