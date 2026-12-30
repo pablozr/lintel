@@ -326,6 +326,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** o agente que escreve o código consultar requisitos, decisões e falas. MCP é o protocolo que os agentes usam para acessar ferramentas.
 - **Pronto quando:** o Claude Code responde "por que escolhemos X?" citando a ADR e a fala. O servidor é só leitura, vem desligado e só expõe os projetos que a pessoa marcar.
 - **Atenção:** o conteúdo pode sair para o provedor do agente; vale o aviso da ADR-0017.
+- **Pronto em 2026-12-29** ([ADR-0044](../adr/0044-servidor-mcp-local-so-de-leitura.md)): em "Configurações › Acesso de outros agentes". Evidência:
+  - `npm run smoke -- mcp` libera o projeto pela tela, roda no Electron o comando copiado, recebe a ADR com a reunião e o mm:ss da fala, desmarca e confere o bloqueio.
+  - `test/mcp-stdio.test.ts` fala com o processo empacotado por um cliente MCP; `mcp.test.ts` cobre liberação, ocultação, limites, links para fora e a prova de que a pasta e o banco não mudam.
+  - Com `electron-builder --win dir`, o `Lintel.exe` respondeu com o script dentro do asar.
+  - Não testado: o Claude Code respondendo à pergunta (o teste usa um cliente MCP, sem modelo), o app instalado pelo instalador e a atualização com o servidor aberto.
 
 ### Agentes pelo protocolo ACP
 

@@ -48,9 +48,11 @@ import {
   type TranscriptFile,
   type VoiceBackupFile,
 } from '../modules/meetings';
+import { claudeCommand } from '../modules/mcp';
 import {
   FsProjectBackup,
   getRedaction,
+  listProjects,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -131,6 +133,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     appearance: { theme: 'escuro', materials: true },
     whisper: null,
     denoise: false,
+    agentAccess: { projects: [], acceptedAt: null },
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -289,6 +292,19 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   registerSettingsIpc(ipcMain, {
     settings: services.settings,
     applyTheme,
+    projects: () =>
+      Promise.all(
+        listProjects(services.projects).map(async ({ id, name }) => ({
+          id,
+          name,
+          redacting: await getRedaction(services.projects, id).then(
+            (names) => names !== null,
+            () => null,
+          ),
+        })),
+      ),
+    agentCommand: () =>
+      claudeCommand({ executable: process.execPath, script: join(__dirname, 'mcp-server.js'), userData: app.getPath('userData') }),
     chooseFolder:
       options.chooseFolder ??
       (async () => {

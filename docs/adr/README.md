@@ -46,6 +46,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0041](0041-modelo-do-pdf-na-pasta-do-projeto.md) | O modelo do PDF mora na pasta do projeto e só muda a apresentação (complementa a 0008, a 0011, a 0016, a 0020 e a 0037) | aceita |
 | [0042](0042-posicao-das-caixas-fora-do-diagrama.md) | A posição das caixas mora fora do diagrama, em `diagrama/posicoes.json` (complementa a 0012) | aceita |
 | [0043](0043-pauta-da-proxima-reuniao-sem-ia.md) | A pauta da próxima reunião sai dos arquivos, sem agente, e fica fora das etapas | aceita |
+| [0044](0044-servidor-mcp-local-so-de-leitura.md) | Outros agentes leem os projetos liberados por um servidor MCP local, só de leitura | aceita |
 
 ## Modelo
 
