@@ -22,6 +22,8 @@ export interface MeetingReading {
 export class MeetingNav {
   readonly reading = signal<MeetingReading | null>(null);
   private seq = 0;
+  /** Pergunta antes de perder o que a transcrição na tela tem por salvar; `true` quando não há nada. */
+  guard: (() => true | Promise<boolean>) | null = null;
   /** O último pedido que tocou: outra transcrição que monte depois não o toca de novo. */
   played = 0;
   /** Avisos de importação ainda não firmes na tela do projeto deles. */
@@ -40,7 +42,16 @@ export class MeetingNav {
   }
 
   open(projectId: string, meetingId: string, at: number | null = null, text: string | null = null): void {
-    this.reading.set({ projectId, meetingId, at, text, seq: ++this.seq });
+    this.leaving(projectId, meetingId, () => this.reading.set({ projectId, meetingId, at, text, seq: ++this.seq }));
+  }
+
+  /** Chama `go` ao sair da reunião aberta para esta; se há algo por salvar, só depois de a pessoa aceitar perder. */
+  leaving(projectId: string | null, meetingId: string | null, go: () => void): void {
+    const reading = this.reading();
+    const same = reading?.projectId === projectId && reading?.meetingId === meetingId;
+    const answer = same || !this.guard || this.guard();
+    if (answer === true) go();
+    else void answer.then((yes) => yes && go());
   }
 
   /** Uma leitura atrasada não pode substituir a seleção atual nem mostrar um erro dela. */
@@ -59,6 +70,6 @@ export class MeetingNav {
   }
 
   close(): void {
-    this.reading.set(null);
+    this.leaving(null, null, () => this.reading.set(null));
   }
 }

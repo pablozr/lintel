@@ -4,6 +4,7 @@ import type { Watch } from '@angular/core/primitives/signals';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
+import { Confirm } from '../core/confirm';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from './meeting-nav';
 import { TranscriptView } from './transcript-view';
@@ -56,10 +57,12 @@ function setup({ nav = new MeetingNav(), real = false, host = {} as object, play
     workspace.view.set({ kind: 'projeto', id: 'A', stage: 'requisitos' });
     ws = workspace;
   }
+  const confirm = new Confirm();
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: withProject },
     { provide: Workspace, useValue: ws },
     { provide: MeetingNav, useValue: nav },
+    { provide: Confirm, useValue: confirm },
     { provide: Appearance, useValue: { reducedMotion: signal(false) } },
     { provide: ElementRef, useValue: { nativeElement: host } },
   ] });
@@ -67,7 +70,7 @@ function setup({ nav = new MeetingNav(), real = false, host = {} as object, play
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, nav, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { view, nav, confirm, injector, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -126,7 +129,7 @@ it('a falha de leitura fica na própria transcrição, mesmo com o projeto relid
 });
 
 it('corrigindo uma fala, a falha ao abrir outra reunião deixa tentar de novo', async () => {
-  const { view, nav, arrive, fail } = setup({ real: true });
+  const { view, nav, confirm, arrive, fail } = setup({ real: true });
   nav.open('A', 'm');
   await settle();
   arrive();
@@ -134,6 +137,7 @@ it('corrigindo uma fala, a falha ao abrir outra reunião deixa tentar de novo', 
   view['editing'].set({ index: 0 } as never);
   expect(view['retryBlocked']()).toBe(true);
   nav.open('A', 'n');
+  confirm.answer(true);
   await settle();
   fail('EBUSY');
   await settle();
@@ -195,4 +199,54 @@ it.each([
   const second = setup({ nav });
   await hear(second);
   expect(second.play).toHaveBeenCalledTimes(1);
+});
+
+const edits: [string, (view: TranscriptView) => void][] = [
+  ['uma fala em correção', (view) => view['editing'].set({ index: 0, text: 'corrigida', speaker: 'me' } as never)],
+  ['a troca de palavra aberta', (view) => view['replacing'].set({ key: 'A/m' } as never)],
+  ['um nome digitado', (view) => view['setDraft']('me' as never, 'Ana')],
+];
+
+it.each(edits)('com %s, abrir outra reunião ou voltar pergunta antes, e cancelar não perde nada', async (_, edit) => {
+  const mounted = setup();
+  const { view, nav, confirm } = mounted;
+  nav.open('A', 'm');
+  await hear(mounted);
+  edit(view);
+  const reading = nav.reading();
+  for (const leave of [() => nav.open('A', 'n'), () => nav.open('B', 'm'), () => nav.close()]) {
+    leave();
+    expect(confirm.question()?.action).toBe('Descartar');
+    confirm.answer(false);
+    await settle();
+    expect([nav.reading() === reading, view['unsaved']()]).toEqual([true, true]);
+  }
+  nav.open('A', 'n');
+  confirm.answer(true);
+  await hear(mounted);
+  expect([nav.reading()?.meetingId, view['unsaved'](), confirm.question()]).toEqual(['n', false, null]);
+});
+
+it('outro trecho da mesma reunião, ou nada digitado, abre sem perguntar', async () => {
+  const mounted = setup();
+  const { view, nav, confirm } = mounted;
+  nav.open('A', 'm');
+  await hear(mounted);
+  view['editing'].set({ index: 0, text: 'x', speaker: 'me' } as never);
+  nav.open('A', 'm', 5);
+  expect([confirm.question(), nav.reading()?.at]).toEqual([null, 5]);
+  view['editing'].set(null);
+  nav.open('A', 'n');
+  expect([confirm.question(), nav.reading()?.meetingId]).toEqual([null, 'n']);
+});
+
+it('com a transcrição fora da tela, ninguém mais pergunta por ela', async () => {
+  const mounted = setup();
+  const { view, nav, confirm, injector } = mounted;
+  nav.open('A', 'm');
+  await hear(mounted);
+  view['editing'].set({ index: 0, text: 'x', speaker: 'me' } as never);
+  injector.destroy();
+  nav.close();
+  expect([confirm.question(), nav.reading()]).toEqual([null, null]);
 });
