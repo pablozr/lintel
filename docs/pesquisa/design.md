@@ -81,3 +81,16 @@ Não copiar: vidro e desfoque, grão, brilho no botão principal, gradiente no c
 | [Actual Budget](https://github.com/actualbudget/actual/blob/master/packages/component-library/src/FormError.tsx) | MIT, código | Erro em 13px, um só componente | Formulários | |
 
 Nada foi copiado para o Lintel: os padrões foram reescritos com os tokens do `DESIGN.md`.
+
+## O que faz um app parecer bem acabado
+
+Segunda rodada, sobre a sensação de uso. Só ideias: nenhuma marca, ícone ou tela foi copiada.
+
+| Referência | O que causa a sensação | O que o Lintel aproveitou |
+|---|---|---|
+| [Linear](https://linear.app/now/behind-the-latest-design-refresh.md) | A navegação recua para o trabalho aparecer: menos ícones, sem fundo colorido, divisórias poucas e suaves, cinza mais quente | Barra de projetos: o nome vem primeiro e a etapa fica em texto fraco |
+| [Raycast](https://www.raycast.com/blog/a-fresh-look-and-feel.md) | Campo de busca maior, ícone no começo da linha para achar com os olhos, ações sempre no mesmo lugar | Paleta: campo de 52px, linhas de 40px e o anel do projeto na coluna dos ícones |
+| [Things 3](https://www.macstories.net/reviews/things-3-beauty-and-delight-in-a-task-manager/) (resenha) | Muito espaço, títulos fortes, cor só onde importa, listas divididas por cabeçalhos | Grupos da barra e do início; cor só em "Esperando você" |
+| [Zed](https://zed.dev/blog/settings-ui) | Categorias à esquerda e controles à direita, com tudo descobrível | Configurações: um assunto por vez |
+
+O anel de etapas é próprio. O progresso em pizza do Things 3 apareceu só num resultado de busca, não numa página lida.
