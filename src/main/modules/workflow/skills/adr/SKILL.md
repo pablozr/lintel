@@ -47,6 +47,10 @@ adrs:
     consequencias:
       - O e-mail pode sair alguns segundos depois da venda.
       - O processo de envio precisa ser monitorado à parte.
+    regras:
+      - origem: src/api/
+        proibido: nodemailer
+        motivo: A API só grava na fila; quem envia é o processo separado.
 ```
 
 - **numero:** quatro dígitos, entre aspas, em sequência. Nunca muda nem é reaproveitado.
@@ -58,7 +62,26 @@ adrs:
 - **decisao:** o que fazer, concreto o bastante para alguém implementar sem perguntar.
 - **alternativas:** as da arquitetura, com o motivo do descarte.
 - **consequencias:** o que melhora, o que piora e o que passa a ser obrigatório.
+- **regras** (opcional): o que a CI do projeto reprova. Ver abaixo.
 - Texto com `:` ou `#` vai entre aspas ou num bloco `>`.
+
+## Regras de dependência
+
+Quando a decisão diz que uma parte do código não pode importar outra, escreva `regras`. O app gera delas uma conferência para a CI dos devs, com o dependency-cruiser. Só vale para JavaScript e TypeScript.
+
+- **origem:** uma pasta, a partir da raiz do repositório, com `/` e terminada em `/` (`src/domain/`).
+- **proibido:** outra pasta, no mesmo formato, ou o nome de um pacote npm (`pg`, `@prisma/client`). Pacote interno de monorepo: use a pasta dele.
+- **motivo:** uma frase curta, até 200 caracteres. Ela aparece quando a CI reprova.
+
+Sem curinga e sem expressão regular. Uma regra por par de origem e destino.
+
+Proponha regra só quando as três coisas valem:
+
+- a decisão é de dependência, e quem importa o quê já mostra a violação;
+- o projeto é em JavaScript ou TypeScript;
+- a arquitetura, a constituição ou a própria ADR já dizem em que pasta cada parte mora.
+
+Não proponha regra para desempenho, segurança, formato de dado, chamada de rede, ordem de execução ou estilo, nem para outra linguagem. Não invente pasta: se a estrutura do código ainda não foi decidida, fique sem regra e diga no chat. Na dúvida, não proponha. Uma regra só é cobrada com a ADR `aceita`.
 
 ## Quando uma decisão muda
 
@@ -78,4 +101,4 @@ Corrigir um erro de escrita, ou o que a checagem automática apontar, não pede 
 - Não escreva em `roadmap/` nem no `AGENTS.md`: a skill `roadmap` roda depois de você.
 - Português do Brasil, frases curtas, sem adjetivo vago ("robusto", "escalável").
 
-Responda no chat em poucas frases: quantas ADRs, o modo e o que ficou como `proposta`.
+Responda no chat em poucas frases: quantas ADRs, o modo, o que ficou como `proposta` e, se escreveu `regras`, o que cada uma proíbe e por quê.
