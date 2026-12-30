@@ -336,6 +336,8 @@ interface NameRow {
     .topo {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
+      /* Denso: "Trocar palavra" sobe para a linha do título. */
+      grid-auto-flow: dense;
       align-items: center;
       column-gap: var(--space-3);
       padding-bottom: var(--space-4);
@@ -346,6 +348,7 @@ interface NameRow {
     }
     .trocar {
       grid-column: 2;
+      grid-row: span 2;
     }
     .oferta {
       position: sticky;
