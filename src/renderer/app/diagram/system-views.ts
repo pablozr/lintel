@@ -8,6 +8,8 @@ import { mergeEdges, type FoldedDiagram } from './diagram-layout';
 
 /** Caixas por vista, contando os vizinhos. */
 export const VIEW_LIMIT = 12;
+/** Até aqui, um diagrama sem grupos abre inteiro. */
+const UNGROUPED_LIMIT = 16;
 /** Tamanho de cada parte quando faltam grupos: sobra lugar para três vizinhos. */
 const PART = 9;
 /** Os ids do arquivo começam com letra: com `$` não há como colidir. */
@@ -32,12 +34,16 @@ export interface SystemView {
   name: string;
   /** O que a tela precisa dizer sobre o que juntou ou dividiu. */
   notes: string[];
+  /** Os nomes juntos em "mais N": a única nota que o arquivo exportado precisa levar. */
+  footnote: string;
   /** As caixas que abrem outro nível, e o caminho dele. */
   targets: Map<string, string[]>;
 }
 
 export function isLarge(diagram: Diagram): boolean {
-  return diagram.nodes.length > VIEW_LIMIT;
+  const { length } = diagram.nodes;
+  // Sem nenhum grupo, as partes "Itens 1–9" leem pior que o diagrama inteiro.
+  return length > VIEW_LIMIT && (diagram.groups.length > 0 || length > UNGROUPED_LIMIT);
 }
 
 /** Grupo dentro de grupo vira o de fora: é o que a vista completa (e `posicoes.json`) conhece. */
@@ -144,7 +150,8 @@ export function systemView(diagram: Diagram, wanted: readonly string[]): SystemV
   const notes: string[] = [];
   if (level.split) notes.push(`${level.split} itens sem grupos bastantes para ${VIEW_LIMIT} caixas: divididos em partes, na ordem do arquivo.`);
   if (context.size) notes.push('As caixas apagadas são vizinhos de fora.');
-  if (more.length) notes.push(`Em “mais ${more.length}”: ${more.map((n) => n.label).join(', ')}.`);
+  const footnote = more.length ? `Em “mais ${more.length}”: ${more.map((n) => n.label).join(', ')}.` : '';
+  if (footnote) notes.push(footnote);
 
   const crumbs = ['Geral', ...chain.slice(1).map((l) => l.label)];
   return {
@@ -165,6 +172,7 @@ export function systemView(diagram: Diagram, wanted: readonly string[]): SystemV
     crumbs,
     name: crumbs.at(-1)!,
     notes,
+    footnote,
     targets,
   };
 }

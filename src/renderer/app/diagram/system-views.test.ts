@@ -65,8 +65,15 @@ describe('flattenGroups', () => {
 
 describe('systemView', () => {
   it('só é usada acima de 12 nós', () => {
-    expect(isLarge(read(many('a', 12)))).toBe(false);
-    expect(isLarge(read(many('a', 13)))).toBe(true);
+    expect(isLarge(read(group('a', many('a', 12))))).toBe(false);
+    expect(isLarge(read(group('a', many('a', 13))))).toBe(true);
+  });
+
+  it('exceção ao limite de 12: sem nenhum grupo, até 16 nós abrem inteiros', () => {
+    for (const n of [13, 16]) expect(isLarge(read(many('a', n)))).toBe(false);
+    expect(isLarge(read(many('a', 17)))).toBe(true);
+    // Basta um grupo para o limite voltar a valer.
+    expect(isLarge(read(group('g', many('g', 2)), many('a', 11)))).toBe(true);
   });
 
   it('a Geral mostra cada grupo como uma caixa, os soltos, e soma as setas', () => {
@@ -105,6 +112,9 @@ describe('systemView', () => {
     expect(view.diagram.nodes).toHaveLength(VIEW_LIMIT);
     expect(labels(view)).toContain('mais 7');
     expect(view.notes.join(' ')).toContain('Serviço s8');
+    expect(view.footnote).toContain('Serviço s8');
+    expect(view.footnote).toContain('mais 7');
+    expect(systemView(diagram, []).footnote).toBe('');
     expect(view.diagram.edges.reduce((sum, e) => sum + (e.label === 'chama' ? 1 : Number(e.label.split(' ')[0])), 0)).toBe(8);
   });
 

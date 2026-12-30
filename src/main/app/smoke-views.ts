@@ -205,4 +205,58 @@ export async function viewsThroughUi(
     JSON.stringify(where(after, 'Faturamento')) === JSON.stringify(where(before, 'Cobrança')) &&
     where(after, 'Cobrança').length === 0;
   checks['posicoesIntactas'] = readFileSync(join(dir, POSITIONS), 'utf8') === positions;
+
+  /** O arquivo muda com a vista na tela, como quando o arquiteto grava: a tela recarrega sem trocar de etapa. */
+  const rewrite = async (text: string, waitFor: string) => {
+    write(MMD, text);
+    win.webContents.send('workflow:event', { runId: 'smoke', projectId: project.id, stage: 'arquitetura', event: { type: 'estado', state: 'pronto' } });
+    await js(`(${waitForInRenderer})(${JSON.stringify(waitFor)})`);
+    await pause(500);
+  };
+  const announced = () => js<string>(`document.querySelector('[data-testid="diagram-announce"]').textContent.trim()`);
+  /** Um clique no que não recebe foco: o foco fica no <body>. */
+  const pressNothing = (selector: string) =>
+    js(`document.activeElement?.blur(); document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+  const renamed = source().replace('["Cobrança"]', '["Faturamento"]');
+
+  await open('pagamentos');
+  await pressNothing('[data-testid="view-name"]');
+  await key('Escape');
+  await focused('[data-node="pagamentos"]');
+  checks['escSemFoco'] = (await seen()).name === 'Geral';
+
+  await open('pagamentos');
+  await js(`document.querySelector('app-stage-chat textarea').focus()`);
+  await key('Escape');
+  const typing = (await seen()).name;
+  await pressNothing('.trilho');
+  await key('Escape');
+  checks['escSoNoDiagrama'] = typing === 'Geral › Pagamentos' && (await seen()).name === 'Geral › Pagamentos';
+
+  // O grupo aberto some com o foco no diagrama.
+  await js(`document.querySelector('[data-testid="view-back"]').focus()`);
+  await rewrite(renamed.replace('subgraph pagamentos[', 'subgraph financeiro['), '[data-node="financeiro"]');
+  await focused('app-diagram-view .quadro');
+  report['anuncio'] = await announced();
+  checks['grupoSumiu'] = report['anuncio'] === 'Vista Geral.';
+
+  // E com o foco no chat: anuncia, mas não tira a pessoa de onde está.
+  await open('financeiro');
+  await js(`document.querySelector('app-stage-chat textarea').focus()`);
+  await rewrite(renamed, '[data-node="pagamentos"]');
+  checks['focoFicaNoChat'] = (await announced()) === 'Vista Geral.' && (await js<boolean>(`document.activeElement.matches('app-stage-chat textarea')`));
+
+  // Parceiros soltos demais viram "mais N": o arquivo exportado leva os nomes.
+  const partners = Array.from({ length: 6 }, (_, i) => `parceiro${i + 1}["Parceiro ${i + 1}"]:::external\napi -->|"avisa"| parceiro${i + 1}`);
+  await rewrite([renamed, ...partners].join('\n'), '[data-node="parceiro1"]');
+  await open('pagamentos');
+  const more = await js<string>(`document.querySelector('[data-testid="view-notes"]').textContent.match(/Em “mais.*$/)[0].trim()`);
+  await shot('mais');
+  await js(`document.querySelector('[data-testid="diagram-export-svg"]').click()`);
+  const exported = await js<string>(`(${waitForInRenderer})('[data-testid="diagram-saved"]').then((e) => e.title)`);
+  await pause(500);
+  const note = [...readFileSync(exported, 'utf8').matchAll(/<text[^>]*class="nota"[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).join(' ');
+  if (shots) writeFileSync(join(shots, 'vistas-mais.svg'), readFileSync(exported));
+  report['nota'] = note;
+  checks['notaExportada'] = note === more;
 }

@@ -16,6 +16,7 @@ import {
   type PlacedNode,
   type FoldedDiagram,
 } from './diagram-layout';
+import { FOOTNOTE_LINE, footnoteBox } from './diagram-footnote';
 import { applyPositions, isDrag, isFree, moveNode, nudgeNode } from './diagram-positions';
 import { DIAGRAM_CSS } from './diagram-style';
 import { flattenGroups, isLarge, systemView } from './system-views';
@@ -58,7 +59,13 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
 /** O diagrama desenhado: escolher e mover nós, aproximar (botões ou Ctrl+roda) e arrastar o fundo. */
 @Component({
   selector: 'app-diagram-view',
-  host: { '[class.ampliado]': 'expanded()', '(document:keydown.escape)': 'escape()', '(keydown.escape)': 'escapeView($event)' },
+  host: {
+    '[class.ampliado]': 'expanded()',
+    '(document:keydown.escape)': 'escape($event)',
+    '(keydown.escape)': 'escapeView($event)',
+    '(document:focusin)': 'track($event)',
+    '(document:pointerdown)': 'track($event)',
+  },
   template: `
     <div class="barra">
       <ng-content />
@@ -105,6 +112,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     <div
       class="quadro"
       #frame
+      tabindex="-1"
       [class.arrastando]="panning() || drag()?.moving"
       (wheel)="wheel($event)"
       (pointerdown)="startPan($event)"
@@ -390,6 +398,12 @@ export class DiagramView {
   protected readonly why = computed(() => (this.view() && this.movable() ? FIXED_IN_VIEWS : this.blocked()));
   /** Quem recebe o foco quando a vista nova ficar pronta: a que estava focada deixou de existir. */
   private refocus = '';
+  /** O último foco ou clique foi no diagrama ou nos controles dele, mesmo que o alvo já tenha sumido. */
+  private within = false;
+  /** O nível na tela, para saber quando o arquivo o trocou. */
+  private shown: string | null = null;
+  /** O arquivo trocou o nível: o foco pode ter caído junto com a vista antiga. */
+  private lost = false;
 
   protected readonly icons = icons;
   protected readonly step = STEP;
@@ -443,6 +457,10 @@ export class DiagramView {
 
   constructor() {
     effect(() => {
+      this.diagram();
+      untracked(() => this.follow());
+    });
+    effect(() => {
       const { nodes, groups } = this.drawing();
       this.closed.set(new Set(!this.whole() && nodes.length > MANY_NODES && groups.length > 1 ? groups.map((g) => g.id) : []));
     });
@@ -463,6 +481,12 @@ export class DiagramView {
           this.layouts = layouts;
           untracked(() => this.fit());
           this.drawn.emit('');
+          if (this.lost) {
+            this.lost = false;
+            this.cdr.detectChanges();
+            // Só quem ficou sem foco: quem está digitando em outro lugar não sai de lá.
+            if (this.within && document.activeElement === document.body) this.frame().nativeElement.focus();
+          }
           if (this.refocus) {
             this.cdr.detectChanges();
             this.host.nativeElement.querySelector<HTMLElement | SVGElement>(this.refocus)?.focus();
@@ -490,7 +514,33 @@ export class DiagramView {
     const copy = this.svg()?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
     this.base.set(shown);
     this.cdr.detectChanges();
+    const note = this.view()?.footnote;
+    if (copy && note) addFootnote(copy, note);
     return copy ?? null;
+  }
+
+  protected track(event: Event): void {
+    this.within = this.host.nativeElement.contains(event.target as Node);
+  }
+
+  private level(): string {
+    const view = this.view();
+    return view ? `v:${view.path.join('/')}` : 'all';
+  }
+
+  /** O grupo aberto pode sumir do arquivo, ou o sistema encolher, com a vista na tela. */
+  private follow(): void {
+    const level = this.level();
+    if (this.shown !== null && level !== this.shown) {
+      this.path.set(this.view()?.path ?? []);
+      this.lost = true;
+      this.announceLevel();
+    }
+    this.shown = level;
+  }
+
+  private announceLevel(): void {
+    this.announce.set(this.view() ? `Vista ${this.viewName()}.` : 'Diagrama inteiro.');
   }
 
   protected fold(id: string, close: boolean): void {
@@ -517,7 +567,8 @@ export class DiagramView {
   private entered(): void {
     this.zoomed = false;
     if (!this.drawing().nodes.some((n) => n.id === this.selected())) this.selected.set(null);
-    this.announce.set(this.view() ? `Vista ${this.viewName()}.` : 'Diagrama inteiro.');
+    this.shown = this.level();
+    this.announceLevel();
   }
 
   protected escapeView(event: Event): void {
@@ -687,9 +738,11 @@ export class DiagramView {
     this.drag.set(null);
   }
 
-  protected escape(): void {
+  protected escape(event: Event): void {
     if (this.drag()) this.cancelDrag();
     else if (this.expanded()) this.expand(false);
+    // O foco caiu no <body> (clique no que não recebe foco, botão que sumiu): o Esc ainda é daqui.
+    else if (event.target === document.body && this.within && !event.defaultPrevented) this.escapeView(event);
   }
 
   protected arrows(event: KeyboardEvent, node: PlacedNode): void {
@@ -752,6 +805,20 @@ export class DiagramView {
     const start = this.panning();
     if (start) this.frame().nativeElement.scrollTo(start.left - event.clientX + start.x, start.top - event.clientY + start.y);
   }
+}
+
+function addFootnote(svg: SVGSVGElement, note: string): void {
+  const [, , width = 0, height = 0] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+  const box = footnoteBox(note, { width, height });
+  svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+  box.lines.forEach((line, i) => {
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('class', 'nota');
+    text.setAttribute('x', String(box.x));
+    text.setAttribute('y', String(box.top + 12 + i * FOOTNOTE_LINE));
+    text.textContent = line;
+    svg.append(text);
+  });
 }
 
 function clamp(zoom: number): number {

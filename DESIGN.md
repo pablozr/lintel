@@ -394,8 +394,8 @@ fazer.
   `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor
   (`kind-*`) só no quadrado do ícone: num diagrama de 30 nós, é o que separa
   banco, fila e serviço de longe. A direção (deitado ou em pé) é a que couber
-  melhor no espaço. Acima de 12 nós o diagrama abre por vistas (ADR-0048): a
-  Geral e o detalhe de cada grupo, com "Voltar" e o caminho em `caption` acima
+  melhor no espaço. Acima de 12 nós (16, se não há grupos) o diagrama abre por
+  vistas (ADR-0048): a Geral e o detalhe de cada grupo, com "Voltar" e o caminho em `caption` acima
   do quadro; vizinho de fora do grupo tem fundo `canvas`, borda `border` e texto
   `text-muted`. Em "Tudo de uma vez", acima de 16 nós, os grupos abrem
   recolhidos.

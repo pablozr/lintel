@@ -11,10 +11,13 @@ um grupo devolve o desenho grande, e um arquivo sem grupos não tem o que recolh
 - O `diagrama.mmd` continua sendo o único modelo. As vistas saem dele por código puro
   (`system-views.ts`), sem arquivo novo, sem IA e sem copiar nome: renomear no `.mmd` muda todas.
 - Valem acima de **12 nós**. Até lá a tela é a de antes. "Tudo de uma vez" continua à mão.
+  Exceção: **sem nenhum grupo, até 16 nós** o diagrama abre inteiro, porque as partes "Itens 1–9"
+  leem pior que o desenho completo.
 - **Geral:** cada grupo numa caixa, os nós soltos e as setas somadas. **Detalhe de um grupo:** os nós
   dele e os vizinhos diretos de fora, mais apagados. Seta entre dois vizinhos não entra.
 - **Nenhuma vista passa de 12 caixas.** Vizinhos demais se juntam pelo grupo (os maiores primeiro);
-  se ainda passar, os de menos ligações vão para uma caixa "mais N", com os nomes escritos na tela.
+  se ainda passar, os de menos ligações vão para uma caixa "mais N", com os nomes escritos na tela
+  e, na exportação, debaixo do desenho.
 - O parser aceita **um nível a mais**: subgraph dentro de subgraph, e não três. Nível com itens demais é
   dividido em partes de 9, na ordem do arquivo, e a tela diz isso. Arquivo de um nível é lido como antes.
 - **Posições (0042):** `posicoes.json` vale só para a vista completa, que junta o subgrupo no grupo de
@@ -31,7 +34,7 @@ um grupo devolve o desenho grande, e um arquivo sem grupos não tem o que recolh
 - Recolher mais grupos no mesmo desenho: não limita o tamanho quando se abre um deles.
 
 ## Consequências
-- Diagramas de 13 a 16 nós, que abriam inteiros, passam a abrir pela Geral.
-- Sem grupos no arquivo, as partes ("Itens 1–9") não dizem nada sobre o sistema.
+- Diagramas de 13 a 16 nós com grupos, que abriam inteiros, passam a abrir pela Geral.
+- Sem grupos no arquivo e acima de 16 nós, as partes ("Itens 1–9") não dizem nada sobre o sistema.
 - A skill do arquiteto ainda não ensina o segundo nível de subgraph.
 - Outro programa que leia o `.mmd` aceita subgraphs aninhados; versões antigas do Lintel os acusam como erro.
