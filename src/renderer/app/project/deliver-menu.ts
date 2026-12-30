@@ -112,7 +112,7 @@ export class DeliverMenu {
     }
     const items = this.items().map((item) => item.nativeElement);
     const at = items.indexOf(event.target as HTMLButtonElement);
-    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+    const to = { ArrowDown: at + 1, ArrowUp: Math.max(at, 0) - 1, Home: 0, End: items.length - 1 }[event.key];
     if (to === undefined) return;
     event.preventDefault();
     items.at(to % (items.length || 1))?.focus();

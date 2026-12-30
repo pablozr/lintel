@@ -2,9 +2,10 @@ import '@angular/compiler';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import type { Watch } from '@angular/core/primitives/signals';
 import { expect, it, vi } from 'vitest';
-import type { RoadmapView } from '../../../shared/contracts';
+import type { IssueExportStart, RoadmapView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Workspace } from '../core/workspace';
+import { IssuesPanel } from './issues-panel';
 import { RoadmapPanel } from './roadmap-panel';
 
 const pending = vi.hoisted(() => new Set<{ run(): void }>());
@@ -63,4 +64,40 @@ it('as issues só aparecem quando pedidas, e o pedido vence ao abrir um document
   projectId.set('B');
   await settle();
   expect(component['issuesAsked']()).toBe(0);
+});
+
+it('pedir as issues depois de uma leitura que falhou tenta de novo ou avisa: o clique não fica mudo', async () => {
+  const ready: IssueExportStart = { approved: null, repository: null };
+  const startIssueExport = vi.fn(async () => ready).mockRejectedValueOnce(new Error('EBUSY'));
+  const error = signal<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    error.set(null);
+    await action().catch((e: Error) => error.set(e.message));
+  };
+  const injector = Injector.create({ providers: [
+    { provide: LINTEL_API, useValue: { artifacts: { startIssueExport } } },
+    { provide: Workspace, useValue: { run, error } },
+  ] });
+  const component = runInInjectionContext(injector, () => new IssuesPanel());
+  const asked = signal(0);
+  Object.assign(component, { projectId: signal('A'), revision: signal(0), asked, box: () => undefined });
+  await settle();
+  // A pessoa fecha o aviso da leitura e só depois abre o menu "Entregar".
+  error.set(null);
+  asked.set(1);
+  await settle();
+  expect(component['start']() ?? error()).not.toBeNull();
+});
+
+it('uma versão nova durante a montagem do pacote não a interrompe', async () => {
+  const { component } = await panel(2, 0);
+  const diagram = {};
+  Object.assign(component, { api: { artifacts: {
+    architecture: async () => ({ diagram, positions: {} }),
+    roadmap: async () => ({ phases: [{ number: 1 }], adrs: [] }),
+  } } });
+  await component.pack();
+  (component.revision as unknown as { set(n: number): void }).set(1);
+  await settle();
+  expect([component['view']()?.phases.length, component['packing'](), component.busy()]).toEqual([1, diagram, true]);
 });

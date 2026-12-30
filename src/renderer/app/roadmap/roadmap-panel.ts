@@ -217,6 +217,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
+      overflow-wrap: anywhere;
       container-type: inline-size;
     }
     .titulo {
@@ -387,7 +388,6 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
     .nome {
       flex: 1;
       min-width: 0;
-      overflow-wrap: anywhere;
     }
     .nome.velha {
       color: var(--text-muted);

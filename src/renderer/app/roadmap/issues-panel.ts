@@ -202,13 +202,21 @@ export class IssuesPanel {
       untracked(() => {
         // A lista era de outra versão.
         this.plan.set(null);
-        void this.ws.run(async () => {
-          const start = await this.api.artifacts.startIssueExport(id);
-          if (id !== this.projectId()) return;
-          this.start.set(start);
-          if (!this.repository()) this.repository.set(start.repository ?? '');
-        });
+        this.load(id);
       });
+    });
+    effect(() => {
+      // A leitura pode ter falhado antes do pedido: sem isto, o clique no menu não mostraria nada.
+      if (this.asked() && !untracked(this.start)) untracked(() => this.load(this.projectId()));
+    });
+  }
+
+  private load(id: string): void {
+    void this.ws.run(async () => {
+      const start = await this.api.artifacts.startIssueExport(id);
+      if (id !== this.projectId()) return;
+      this.start.set(start);
+      if (!this.repository()) this.repository.set(start.repository ?? '');
     });
   }
 

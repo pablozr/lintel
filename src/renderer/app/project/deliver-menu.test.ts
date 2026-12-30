@@ -58,3 +58,16 @@ it('enquanto o pacote é montado, o botão continua focável e não abre', () =>
   component['toggle']();
   expect(component['open']()).toBe(false);
 });
+
+it('as setas dão a volta no menu; Home e End vão às pontas', () => {
+  const { component } = menu();
+  const items = ['pdf', 'pacote', 'issues'].map((name) => ({ name, focus: vi.fn() }));
+  Object.assign(component, { items: () => items.map((nativeElement) => ({ nativeElement })) });
+  component['toggle']();
+  const press = (name: string, target: unknown) => {
+    items.forEach((item) => item.focus.mockClear());
+    component['keys']({ ...key(name), target } as KeyboardEvent);
+    return items.find((item) => item.focus.mock.calls.length)?.name;
+  };
+  expect([press('ArrowDown', items[2]), press('ArrowUp', items[0]), press('ArrowUp', 'botão'), press('End', items[0]), press('Home', items[2])]).toEqual(['pdf', 'issues', 'issues', 'issues', 'pdf']);
+});

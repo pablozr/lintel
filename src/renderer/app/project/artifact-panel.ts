@@ -649,10 +649,9 @@ export class ArtifactPanel {
   private readonly roadmap = viewChild(RoadmapPanel);
   protected readonly delivery = computed(() => (this.viewed() === 'roadmap' && this.doc() ? this.roadmap() : undefined));
 
-  /** A visão geral não é um arquivo: o PDF dela é o índice. */
+  /** A visão geral não é um arquivo: o PDF dela é o índice, e se ele faltar é melhor o erro que outro documento. */
   protected pdfPath(): string {
-    const index = this.overview() ? this.docs().find((d) => d.path === 'README.md') : undefined;
-    return (index ?? this.doc()!).path;
+    return this.overview() ? 'README.md' : this.doc()!.path;
   }
 
   protected showIssues(): void {

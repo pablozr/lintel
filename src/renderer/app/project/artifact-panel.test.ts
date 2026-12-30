@@ -8,6 +8,7 @@ import { Appearance } from '../core/appearance';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { Recorder } from '../meetings/recorder';
+import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { ArtifactPanel } from './artifact-panel';
 
 // Os efeitos rodam de verdade, na ordem em que o painel os cria, mas quando o teste manda (`settle`).
@@ -134,4 +135,41 @@ it('a Arquitetura abre no Diagrama, e volta a ele ao trocar de etapa ou de proje
   panel['archView'].set('decisoes');
   projectId.set('B');
   expect(panel['archView']()).toBe('diagrama');
+});
+
+async function roadmapStage(paths: string[]) {
+  const exportPdf = vi.fn(async () => null);
+  const { panel, projects } = restoring();
+  projects.documents.mockResolvedValue(paths.map((path) => ({ path, content: `# ${path}` })));
+  const injector = Injector.create({ providers: [
+    { provide: LINTEL_API, useValue: { artifacts: { roadmap: async () => ({ phases: [{ number: 1 }], adrs: [] }) } } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action() } },
+  ] });
+  const roadmap = runInInjectionContext(injector, () => new RoadmapPanel());
+  // As mesmas ligações do template: o Roadmap fica montado e só a visão geral o mostra.
+  Object.assign(panel, { viewed: signal<StageId>('roadmap'), roadmap: () => roadmap, api: { projects, artifacts: { exportPdf } } });
+  Object.assign(roadmap, { projectId: signal('A'), revision: panel.versions, shown: panel['overview'] });
+  await settle();
+  return { panel, roadmap, exportPdf };
+}
+
+it('pedir as issues com uma fase aberta volta à visão geral e não perde o pedido', async () => {
+  const { panel, roadmap } = await roadmapStage(['README.md', 'fase-1-x.md']);
+  panel['selected'].set('fase-1-x.md');
+  await settle();
+  expect(panel['overview']()).toBe(false);
+  panel['showIssues']();
+  await settle();
+  expect([panel['overview'](), roadmap['issuesAsked']()]).toEqual([true, 1]);
+});
+
+it('o PDF da visão geral é o índice; sem ele, não sai outro documento no lugar', async () => {
+  const whole = await roadmapStage(['fase-1-x.md', 'README.md']);
+  await whole.panel['exportPdf'](whole.panel['pdfPath']());
+  expect(whole.exportPdf).toHaveBeenCalledWith('A', 'roadmap', 'README.md');
+
+  const { panel, exportPdf } = await roadmapStage(['fase-1-x.md', 'adr/0001-y.md']);
+  expect(panel['overview']()).toBe(true);
+  await panel['exportPdf'](panel['pdfPath']());
+  expect(exportPdf).not.toHaveBeenCalledWith('A', 'roadmap', 'fase-1-x.md');
 });
