@@ -56,17 +56,19 @@ export class MeetingNav {
     else void answer.then((yes) => yes && go());
   }
 
-  /** Uma leitura atrasada não pode substituir a seleção atual nem mostrar um erro dela. */
+  /** Uma leitura atrasada não pode substituir outra reunião nem mostrar um erro nela. */
   async load(reading: MeetingReading, api: Pick<MeetingsApi, 'summary' | 'transcript'>) {
     const { projectId, meetingId } = reading;
+    // Clicar de novo na mesma reunião troca o pedido, mas a leitura em curso continua valendo.
+    const wanted = () => this.reading()?.projectId === projectId && this.reading()?.meetingId === meetingId;
     try {
       const [meeting, transcript] = await Promise.all([
         api.summary(projectId, meetingId),
         api.transcript(projectId, meetingId),
       ]);
-      return this.reading() === reading ? { meeting, ...transcript } : null;
+      return wanted() ? { meeting, ...transcript } : null;
     } catch (error) {
-      if (this.reading() !== reading) return null;
+      if (!wanted()) return null;
       throw error;
     }
   }

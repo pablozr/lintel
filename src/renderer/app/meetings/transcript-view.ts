@@ -873,6 +873,10 @@ export class TranscriptView {
   private dragging = false;
   private resume = false;
   private handledSeq = 0;
+  /** A leitura mais nova: a resposta de uma anterior não vale mais. */
+  private turn = 0;
+  /** A reunião que mudou no disco enquanto se editava: é relida quando a pessoa salva ou cancela. */
+  private readonly owed = signal<string | null>(null);
   /** Falso quando ela está montada fora da vista (painel fechado, outra aba): o áudio não segue tocando. */
   readonly active = input(true);
   /** Na aba Fontes: lê e ouve, sem nada que grave. */
@@ -901,6 +905,16 @@ export class TranscriptView {
       untracked(() => {
         this.cited.set(null);
         void this.read(reading);
+      });
+    });
+
+    effect(() => {
+      const key = this.owed();
+      if (!key || this.unsaved()) return;
+      untracked(() => {
+        this.owed.set(null);
+        const reading = this.nav.reading();
+        if (reading && keyOf(reading.projectId, reading.meetingId) === key) void this.read(reading);
       });
     });
 
@@ -1011,15 +1025,23 @@ export class TranscriptView {
 
   private async read(reading: MeetingReading): Promise<void> {
     const key = keyOf(reading.projectId, reading.meetingId);
+    const turn = ++this.turn;
+    const open = this.data();
     this.ws.error.set(null);
     this.failed.set(null);
     try {
       const data = await this.nav.load(reading, this.api.meetings);
-      // A pessoa pode ter começado a editar durante a leitura: o efeito cuida quando ela terminar.
-      if (!data || (this.data()?.key === key && this.unsaved())) return;
+      if (!data || turn !== this.turn) return;
+      if (this.data()?.key === key) {
+        // A pessoa pode ter começado a editar durante a leitura: o efeito relê quando ela terminar.
+        if (this.unsaved()) return this.owed.set(key);
+        // Ou salvado: o que foi lido pode ser de antes disso.
+        if (this.data() !== open) return await this.read(reading);
+      }
       this.clearEdits();
       this.loaded.set({ key, seq: reading.seq, ...data });
     } catch (error) {
+      if (turn !== this.turn) return;
       this.failed.set({ seq: reading.seq, message: errorMessage(error) });
     }
   }

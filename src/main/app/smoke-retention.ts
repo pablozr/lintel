@@ -66,6 +66,45 @@ export async function retentionThroughUi(
   report['semAudio'] = await text('.sem-audio');
   checks['transcricaoAbre'] = await js<boolean>(`document.body.innerText.includes('Texto da ${OLD}')`);
   await shot('prazo-transcricao');
+
+  // Com uma transcrição longa rolada até o fim, preparar a gravação tem de pôr o cartão à vista.
+  const file = join(dir, 'reunioes', recent, 'transcricao.json');
+  const transcript = JSON.parse(readFileSync(file, 'utf8'));
+  const [first] = transcript.segmentos;
+  transcript.segmentos = Array.from({ length: 80 }, (_, i) => ({ ...first, inicioMs: i * 700, fimMs: i * 700 + 600, falante: `sistema:${i % 2}`, texto: `Fala ${i}` }));
+  writeFileSync(file, JSON.stringify(transcript));
+  await click(`[data-meeting="${recent}"]`);
+  report['cartao'] = await js(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const side = (await waitFor('app-transcript-view')).closest('.lado');
+    for (let i = 0; i < 100 && !side.innerText.includes('Fala 79'); i++) await new Promise((r) => setTimeout(r, 100));
+    side.scrollTop = side.scrollHeight;
+    const scrolled = side.scrollTop;
+    document.querySelector('[data-testid="new-recording"]').click();
+    // Sem microfone (CI), o que entra no lugar é o cartão do erro.
+    const card = await waitFor('[data-testid="rec-setup"], [data-testid="rec-error"]');
+    await new Promise((r) => setTimeout(r, 800));
+    const box = card.getBoundingClientRect();
+    const view = side.getBoundingClientRect();
+    return { scrolled, visible: box.bottom > view.top && box.top < view.bottom, top: Math.round(box.top) };
+  })()`);
+  const card = report['cartao'] as { scrolled: number; visible: boolean };
+  checks['cartaoAVista'] = card.scrolled > 0 && card.visible;
+
+  // DESIGN.md: fechar o diálogo devolve o foco a quem abriu.
+  report['focoAoCancelar'] = await js(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const press = (el) => { el.focus(); el.click(); };
+    const item = document.querySelector('[data-meeting="${recent}"]').closest('.item');
+    press(item.querySelector('[data-testid="meeting-menu"]'));
+    await wait(100);
+    press(item.querySelector('[data-testid="delete-audio"]'));
+    await wait(300);
+    press([...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.includes('Cancelar')));
+    await wait(300);
+    return document.activeElement.dataset.testid ?? document.activeElement.tagName;
+  })()`);
+  checks['focoVoltaAoMenu'] = report['focoAoCancelar'] === 'meeting-menu';
 }
 
 function meeting(dir: string, id: string, transcribed: boolean): void {

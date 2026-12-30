@@ -307,3 +307,116 @@ it('quando a lista muda a reunião aberta, ela é lida de novo sem perder o que 
   await settle();
   expect([view['data'](), view['editing']() !== null]).toEqual([editing, true]);
 });
+
+const me = (name: string | null = null) => ({ id: 'me', label: name ?? 'Eu', name, suggestion: null, nameable: true });
+const said = (text: string) => ({ start: 0, end: 5, speaker: 'me', text, words: [] });
+
+/** Disco falso: cada leitura fotografa o disco no pedido e só chega quando o teste solta. */
+function disk() {
+  const mounted = setup();
+  const { view, nav, ws, injector } = mounted;
+  const now = { audio: ['mic'], lines: [said('velha')], speakers: [me()] };
+  const reads: { arrive: () => void; fail: (message: string) => void }[] = [];
+  const saved = async () => structuredClone({ lines: now.lines, notes: [], speakers: now.speakers });
+  Object.assign(injector.get(LINTEL_API).meetings, {
+    summary: (_: string, id: string) => {
+      const audio = [...now.audio];
+      return new Promise((resolve, reject) =>
+        reads.push({ arrive: () => resolve({ id, audio, durationSec: 60 }), fail: (message) => reject(new Error(message)) }));
+    },
+    transcript: saved,
+    correctLine: saved,
+    nameSpeakers: saved,
+  });
+  Object.assign(ws, { refresh: async () => {} });
+  vi.stubGlobal('requestAnimationFrame', vi.fn());
+  const last = async () => {
+    reads.at(-1)!.arrive();
+    await settle();
+  };
+  const open = async (id: string, project = 'A') => {
+    nav.open(project, id);
+    await settle();
+    await last();
+  };
+  const correct = () => {
+    view['openEditor'](0);
+    view['editing'].update((e) => ({ ...e!, text: 'nova' }));
+  };
+  return { view, nav, now, reads, last, open, correct };
+}
+
+it.each(['cancelar', 'salvar'])('áudio apagado durante a correção de uma fala: ao %s, o player some', async (end) => {
+  const { view, nav, now, last, open, correct } = disk();
+  await open('m');
+  correct();
+  now.audio = [];
+  nav.touched('A', 'm');
+  await last();
+  expect(view['editing']()?.text).toBe('nova');
+  if (end === 'salvar') {
+    now.lines = [said('nova')];
+    view['saveLine']();
+  } else view['closeEditor']();
+  await settle();
+  await last();
+  expect([view['editing'](), view['hasAudio']()]).toEqual([null, false]);
+});
+
+it('a releitura pedida antes de salvar, e que chega depois, não volta o texto nem o nome antigo', async () => {
+  const { view, nav, now, last, open, correct } = disk();
+  await open('m');
+  correct();
+  nav.touched('A', 'm');
+  await settle();
+  now.lines = [said('nova')];
+  view['saveLine']();
+  await settle();
+  await last();
+  expect.soft(view['data']()?.lines[0]?.text).toBe('nova');
+
+  view['setDraft']('me' as never, 'Ana');
+  nav.touched('A', 'm');
+  await settle();
+  now.speakers = [me('Ana')];
+  view['saveNames']();
+  await settle();
+  await last();
+  expect(view['data']()?.speakers[0]?.name).toBe('Ana');
+});
+
+it('clicar de novo na reunião aberta durante a releitura não a perde', async () => {
+  const { view, nav, now, reads, open } = disk();
+  await open('m');
+  now.audio = [];
+  nav.touched('A', 'm');
+  nav.open('A', 'm');
+  await settle();
+  reads.forEach((read) => read.arrive());
+  await settle();
+  expect(view['hasAudio']()).toBe(false);
+});
+
+it('a releitura que falha mantém o texto e mostra a falha', async () => {
+  const { view, nav, reads, open } = disk();
+  await open('m');
+  nav.touched('A', 'm');
+  reads.at(-1)!.fail('EBUSY');
+  await settle();
+  expect([view['data']()?.lines[0]?.text, view['failure']()]).toEqual(['velha', 'EBUSY']);
+});
+
+it('a releitura atrasada não aparece na reunião de mesmo id de outro projeto', async () => {
+  const { view, nav, reads, open } = disk();
+  await open('m');
+  nav.touched('A', 'm');
+  const late = reads.at(-1)!;
+  await open('m', 'B');
+  const shown = view['data']();
+  late.arrive();
+  await settle();
+  expect(shown?.key).toContain('B');
+  expect(view['data']()).toBe(shown);
+  nav.touched('A', 'm');
+  expect(reads).toHaveLength(3);
+});

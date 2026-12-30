@@ -41,7 +41,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
   host: { '(document:click)': 'dismissMenu($event)', '(keydown.escape)': 'closeMenu($event)' },
   template: `
     <div class="conteiner">
-      <div class="reu rolagem" [class.lendo]="reading()" [class.sem-lista]="!meetings().length" [class.frente]="state() !== 'fechado' || rec.error() || error()">
+      <div class="reu rolagem" [class.lendo]="reading()" [class.sem-lista]="!meetings().length" [class.frente]="front()">
         @if (meetings().length) {
           <aside class="lista rolagem" aria-label="Reuniões">
             <div class="topo">
@@ -111,9 +111,9 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                     </button>
                     <div class="menu" role="menu" [hidden]="menu() !== m.id">
                       @if (!m.transcript) {
-                        <button role="menuitem" data-testid="transcribe" (click)="menu.set(null); transcribe(m)">Transcrever</button>
+                        <button role="menuitem" data-testid="transcribe" (click)="leaveMenu($event); transcribe(m)">Transcrever</button>
                       }
-                      <button role="menuitem" data-testid="delete-audio" (click)="menu.set(null); deleteAudio(m)">
+                      <button role="menuitem" data-testid="delete-audio" (click)="leaveMenu($event); deleteAudio(m)">
                         <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
                         Apagar áudio
                       </button>
@@ -706,6 +706,8 @@ export class MeetingsPanel {
     return reading?.projectId === this.projectId() ? reading : null;
   });
   protected readonly groups = computed(() => byMonth(this.meetings()));
+  /** Preparando, gravando ou com erro: isso fica no alto da coluna da direita. */
+  protected readonly front = computed(() => this.state() !== 'fechado' || !!this.rec.error() || !!this.error());
   /** A reunião com o menu de ações aberto. */
   protected readonly menu = signal<string | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -723,6 +725,10 @@ export class MeetingsPanel {
     effect(() => {
       const id = this.reading()?.meetingId ?? null;
       untracked(() => this.followFocus(id));
+    });
+    // Com a transcrição rolada, o que entra no alto ficaria fora da vista.
+    effect(() => {
+      if (this.front()) this.host.nativeElement.querySelectorAll('.rolagem:not(.lista)').forEach((el) => el.scrollTo({ top: 0 }));
     });
     effect((cleanup) => {
       const projectId = this.projectId();
@@ -763,6 +769,11 @@ export class MeetingsPanel {
     if (!this.menu()) return;
     // O Esc só fecha o menu, não o painel em volta; e o foco volta ao botão dele.
     event.stopPropagation();
+    this.leaveMenu(event);
+  }
+
+  /** O item clicado some com o menu: o foco volta ao "…", e é para lá que o diálogo o devolve. */
+  protected leaveMenu(event: Event): void {
     this.menu.set(null);
     (event.target as Element).closest('.item')?.querySelector<HTMLElement>('.mais')?.focus();
   }
