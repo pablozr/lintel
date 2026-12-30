@@ -144,7 +144,7 @@ describe('arquivos da conferência', () => {
     const attacked = dependencyCheckFiles(set(hostile).adrs);
     for (const path of [DEPENDENCY_CHECK_FILES.script, DEPENDENCY_CHECK_FILES.workflow]) expect(attacked.get(path)).toBe(plain.get(path));
     const comment = (JSON.parse(attacked.get(DEPENDENCY_CHECK_FILES.config)!) as { forbidden: { comment: string }[] }).forbidden[0]!.comment;
-    expect(comment).not.toMatch(/::|[\u0000-\u001f]/);
+    expect(comment).not.toMatch(/::|\p{Cc}/u);
     expect(plain.get(DEPENDENCY_CHECK_FILES.workflow)).toMatch(/permissions:\n {2}contents: read\n/);
     expect(plain.get(DEPENDENCY_CHECK_FILES.workflow)).toContain('dependency-cruiser@18.9.1 typescript@6.0.2');
   });
