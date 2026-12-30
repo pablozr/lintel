@@ -32,15 +32,14 @@ beforeEach(() => pending.clear());
 const STAGES = (['reunioes', 'ata', 'requisitos', 'arquitetura', 'roadmap'] as const).map((id) => ({ id, label: id, status: 'aprovada' }) as StageSummary);
 const MEETING = '2026-12-20-1400';
 
-function setup(start: StageId = 'requisitos') {
-  const nav = new MeetingNav();
+function setup(start: StageId = 'requisitos', nav = new MeetingNav(), querySelector: (selector: string) => unknown = () => null) {
   const documents = vi.fn(async (project: string, stage: StageId) => [{ path: stage === 'ata' ? `${MEETING}.md` : `${project}-${stage}.md`, content: `# ${stage}\n\nTexto` }]);
   const api = { projects: { documents, history: async () => [] }, meetings: { list: async () => [{ id: MEETING }] } };
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: api },
     { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), verification: () => null } },
     { provide: MeetingNav, useValue: nav },
-    { provide: ElementRef, useValue: { nativeElement: { querySelector: () => null, querySelectorAll: () => [], contains: () => false } } },
+    { provide: ElementRef, useValue: { nativeElement: { querySelector, querySelectorAll: () => [], contains: () => false } } },
   ] });
   const tab = runInInjectionContext(injector, () => new SourcesTab());
   const projectId = signal('A');
@@ -144,4 +143,28 @@ it('a falha de leitura fica na aba, em português, mesmo com o projeto relido, e
   tab['retry']();
   await settle();
   expect([tab['failure'](), tab['doc']()?.title]).toEqual([null, 'ata']);
+});
+
+it('a leitura que já estava aberta quando a aba é montada não toma as Fontes', async () => {
+  const nav = new MeetingNav();
+  nav.open('A', MEETING, 5);
+  const { tab } = setup('requisitos', nav);
+  await settle();
+  expect([tab['reading'](), tab['source']()]).toEqual([null, 'ata']);
+});
+
+it('o tempo citado com o painel fechado abre em Fontes, mesmo no mesmo instante da montagem', async () => {
+  const { tab, nav, active } = setup();
+  active.set(false);
+  nav.open('A', MEETING, 5);
+  await settle();
+  expect([tab['reading']()?.at, tab['source']()]).toEqual([5, 'reunioes']);
+});
+
+it('"Tentar de novo" some ao ser clicado: o foco vai para a fonte escolhida', async () => {
+  const focus = vi.fn();
+  const { tab } = setup('requisitos', new MeetingNav(), (selector) => (selector === '.seg [aria-pressed="true"]' ? { focus } : null));
+  await settle();
+  tab['retry']();
+  expect(focus).toHaveBeenCalled();
 });

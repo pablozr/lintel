@@ -29,8 +29,7 @@ async function settle(): Promise<void> {
 
 afterEach(() => void vi.unstubAllGlobals());
 
-function setup() {
-  const play = vi.fn(async () => {});
+function setup({ nav = new MeetingNav(), real = false, host = {} as object, play = vi.fn(async () => {}) } = {}) {
   const pause = vi.fn();
   vi.stubGlobal('Audio', class {
     paused = true;
@@ -41,25 +40,34 @@ function setup() {
     addEventListener = vi.fn();
   });
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  const nav = new MeetingNav();
-  let arrive!: () => void;
+  const requests: { arrive: () => void; fail: (message: string) => void }[] = [];
   const api = { meetings: {
-    summary: () => new Promise((resolve) => (arrive = () => resolve({ audio: ['a'], durationSec: 60 }))),
+    summary: () => new Promise((resolve, reject) =>
+      requests.push({ arrive: () => resolve({ audio: ['a'], durationSec: 60 }), fail: (message) => reject(new Error(message)) })),
     transcript: async () => ({ lines: [], notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
     waveform: async () => [],
   } };
+  const project = { id: 'A', stages: [] };
+  const withProject = { ...api, projects: { open: async () => project } };
+  let ws: unknown = { run: (action: () => Promise<void>) => action(), error: signal(null) };
+  if (real) {
+    const workspace = runInInjectionContext(Injector.create({ providers: [{ provide: LINTEL_API, useValue: withProject }] }), () => new Workspace());
+    workspace.projects.set([project] as never);
+    workspace.view.set({ kind: 'projeto', id: 'A', stage: 'requisitos' });
+    ws = workspace;
+  }
   const injector = Injector.create({ providers: [
-    { provide: LINTEL_API, useValue: api },
-    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), error: signal(null) } },
+    { provide: LINTEL_API, useValue: withProject },
+    { provide: Workspace, useValue: ws },
     { provide: MeetingNav, useValue: nav },
     { provide: Appearance, useValue: { reducedMotion: signal(false) } },
-    { provide: ElementRef, useValue: {} },
+    { provide: ElementRef, useValue: { nativeElement: host } },
   ] });
   const view = runInInjectionContext(injector, () => new TranscriptView());
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, nav, active, play, pause, nameRows, arrive: () => arrive() };
+  return { view, nav, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -98,4 +106,78 @@ it('só para ler, a transcrição não pede o nome de quem falou', async () => {
   arrive();
   await settle();
   expect(nameRows()).toBeNull();
+});
+
+it('a falha de leitura fica na própria transcrição, mesmo com o projeto relido, e tenta de novo', async () => {
+  const focus = vi.fn();
+  const { view, nav, ws, arrive, fail } = setup({ real: true, host: { querySelector: () => ({ focus }) } });
+  nav.open('A', 'm');
+  await settle();
+  fail('sem permissão');
+  await settle();
+  await ws.refresh('A');
+  expect([view['failure'](), ws.error(), view['data']()]).toEqual(['sem permissão', null, null]);
+  view['retry']();
+  expect(focus).toHaveBeenCalled();
+  await settle();
+  arrive();
+  await settle();
+  expect([view['failure'](), view['data']()?.key !== undefined]).toEqual([null, true]);
+});
+
+it('resposta atrasada de um pedido não mostra nem apaga a falha de outro', async () => {
+  const { view, nav, requests } = setup({ real: true });
+  nav.open('A', 'm');
+  await settle();
+  nav.open('A', 'n');
+  await settle();
+  requests[0]!.fail('velha');
+  await settle();
+  expect(view['failure']()).toBeNull();
+  requests[1]!.fail('nova');
+  await settle();
+  nav.open('A', 'o');
+  expect(view['failure']()).toBeNull();
+  await settle();
+  requests[2]!.fail('da terceira');
+  await settle();
+  requests[1]!.arrive();
+  await settle();
+  expect(view['failure']()).toBe('da terceira');
+});
+
+async function hear(mounted: ReturnType<typeof setup>): Promise<void> {
+  await settle();
+  mounted.arrive();
+  await settle();
+}
+
+it('o trecho já ouvido não toca de novo quando outra transcrição monta; clicar de novo toca', async () => {
+  const nav = new MeetingNav();
+  const first = setup({ nav });
+  nav.open('A', 'm', 5);
+  await hear(first);
+  first.active.set(false);
+  const second = setup({ nav });
+  await hear(second);
+  expect([first.play.mock.calls.length, second.play.mock.calls.length, second.view['cited']()]).toEqual([1, 0, null]);
+  nav.open('A', 'm', 5);
+  await settle();
+  expect(second.play).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['fora da vista', false, async () => {}],
+  ['com o play recusado', true, async () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' }))],
+])('o trecho que não tocou (%s) ainda toca na próxima transcrição', async (_, visible, refused) => {
+  const nav = new MeetingNav();
+  const first = setup({ nav, play: vi.fn(refused) });
+  nav.open('A', 'm', 5);
+  await settle();
+  first.active.set(visible);
+  await hear(first);
+  first.active.set(false);
+  const second = setup({ nav });
+  await hear(second);
+  expect(second.play).toHaveBeenCalledTimes(1);
 });

@@ -39,7 +39,7 @@ interface Content {
         </div>
       }
       @if (reading()) {
-        <app-transcript-view [active]="active()" [readOnly]="true" />
+        <app-transcript-view [active]="active()" [readOnly]="true" (retried)="focusSource()" />
       } @else if (content(); as c) {
         @if (source() === 'reunioes') {
           @for (m of c.meetings; track m.id) {
@@ -85,7 +85,7 @@ interface Content {
       margin-bottom: var(--space-4);
       padding: 2px;
       border-radius: var(--radius-lg);
-      background: var(--hover);
+      background: var(--selected);
     }
     .seg button {
       flex: 1;
@@ -188,9 +188,10 @@ export class SourcesTab {
     return reading?.projectId === this.projectId() && this.viewed() !== 'reunioes' && reading.seq !== stale ? reading : null;
   });
   /** O trecho que já estava aberto ao chegar nesta etapa: não toma a fonte nem toca sozinho. */
+  private readonly opened = this.nav.reading()?.seq;
   private readonly stale = linkedSignal<{ key: string; seq: number | undefined }, number | undefined>({
     source: () => ({ key: `${this.projectId()}/${this.viewed()}`, seq: this.nav.reading()?.seq }),
-    computation: (now, before) => (!before ? undefined : before.source.key !== now.key ? now.seq : before.value),
+    computation: (now, before) => (!before ? this.opened : before.source.key !== now.key ? now.seq : before.value),
   });
   /** A escolhida; um trecho pedido leva à Reunião, e fechá-lo deixa nela. */
   private readonly chosen = linkedSignal<{ key: string; reading: boolean }, StageId | null>({
@@ -223,7 +224,7 @@ export class SourcesTab {
     if (this.ws.verification()) return null;
     const status = this.stages().find((s) => s.id === this.source())?.status;
     const approval = this.content()?.versions[0]?.approval;
-    if (approval && status === 'aprovada') return `Aprovada por ${approval.by} em ${formatDate(approval.date)}`;
+    if (approval && status === 'aprovada') return `Aprovada por ${approval.by}, ${formatDate(approval.date)}`;
     return status === 'desatualizada' ? 'Desatualizada: uma etapa anterior mudou depois da aprovação' : 'Ainda sem aprovação';
   });
   /** A ata é de uma reunião, e os tempos dela levam ao áudio. */
@@ -260,7 +261,7 @@ export class SourcesTab {
       const closed = wasReading && !reading;
       wasReading = reading;
       if (closed && this.host.nativeElement.contains(globalThis.document?.activeElement))
-        this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('.seg [aria-pressed="true"]')?.focus());
+        this.whenDrawn(() => this.focusSource());
     });
   }
 
@@ -308,7 +309,13 @@ export class SourcesTab {
   }
 
   protected retry(): void {
+    // O botão some ao ser clicado: sem isto o foco sai do painel e o Esc não o fecha.
+    this.focusSource();
     void this.load();
+  }
+
+  protected focusSource(): void {
+    this.host.nativeElement.querySelector<HTMLElement>('.seg [aria-pressed="true"]')?.focus();
   }
 
   private revealWanted(): void {

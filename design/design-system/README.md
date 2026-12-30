@@ -22,7 +22,7 @@ Português direto. Botões no infinitivo: "Gerar ata", "Enviar para aprovação"
   - Capa em WebGL só na tela inicial: aurora, serras e reflexo no lago; para com reduced-motion.
 - **Espaço:** grade de 4px.
 - **Forma:** `radius-md` em botões, `radius-lg` em cartões, `radius-xl` na janela.
-- **Layout:** sidebar 244px, documento e conversa (44%, mínimo 400px). Sidebar e barra de título formam a moldura; o conteúdo se encaixa nela. Barra de 44px: projeto e trilho com os nomes das cinco etapas. "Consultar" abre as etapas anteriores.
+- **Layout:** sidebar 244px, documento e conversa (44%, mínimo 400px). Sidebar e barra de título formam a moldura; o conteúdo se encaixa nela. Barra de 44px: projeto e trilho com os nomes das cinco etapas. No painel, a aba "Fontes" mostra, só para ler, a Reunião e as etapas anteriores.
 - **Movimento:** 120ms hover, 180ms painéis, `cubic-bezier(0.2, 0, 0, 1)`, sem bounce.
 
 ## Iconografia
