@@ -455,3 +455,20 @@ it('avisa a transcrição aberta quando ela fica pronta ou o áudio é apagado, 
   expect(await touched(meeting('a'), { ...meeting('a'), audio: [] })).toBe(1);
   expect(await touched(meeting('a', 'na-fila'), meeting('a', 'transcrevendo'))).toBe(0);
 });
+
+it('clicar em outra reunião na lista pergunta antes de perder o que a aberta tem por salvar', async () => {
+  const nav = new MeetingNav();
+  const open = (id: string) => MeetingsPanel.prototype['open'].call({ nav, projectId: () => 'projeto' }, meeting(id));
+  open('a');
+  let answer!: (discard: boolean) => void;
+  nav.guard = () => new Promise<boolean>((resolve) => (answer = resolve));
+  open('b');
+  expect(nav.reading()?.meetingId).toBe('a');
+  answer(false);
+  await Promise.resolve();
+  expect(nav.reading()?.meetingId).toBe('a');
+  open('b');
+  answer(true);
+  await Promise.resolve();
+  expect(nav.reading()?.meetingId).toBe('b');
+});
