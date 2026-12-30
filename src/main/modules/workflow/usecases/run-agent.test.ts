@@ -196,6 +196,22 @@ describe('runAgent', () => {
     expect(record.error).not.toContain('isso foi desfeito');
   });
 
+  it('desfazer que falha seguido de leitura que falha não diz que desfez', async () => {
+    deps.workspace.discard = async () => {
+      const changedFiles = deps.workspace.changedFiles.bind(deps.workspace);
+      deps.workspace.changedFiles = async () => {
+        deps.workspace.changedFiles = changedFiles;
+        throw new Error('a leitura travou');
+      };
+      throw new Error('o git travou');
+    };
+    scripts.claude = () => [write('fora.md'), done];
+    const { record } = await send('faça');
+    for (const part of ['não terminou', 'Confira: fora.md', 'a leitura travou']) expect(record.error).toContain(part);
+    expect(record.error).not.toContain('isso foi desfeito');
+    expect(existsSync(join(dir, 'fora.md'))).toBe(true);
+  });
+
   it('checagem que falha sem mudança na etapa não diz que ficou algo na pasta', async () => {
     deps.checks.afterRun = async () => {
       throw new Error('a checagem quebrou');

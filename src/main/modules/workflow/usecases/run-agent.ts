@@ -145,7 +145,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     };
 
     // Antes da checagem: se ela falhar, o que saiu do escopo já não está no disco.
-    const { changed: changedByAgent } = await discardStrayed();
+    const { changed: changedByAgent, stuck: firstStuck } = await discardStrayed();
     let checks: StageCheckResult | null = null;
     let checkError = '';
     try {
@@ -158,7 +158,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     // O que a primeira passada não desfez é tentado outra vez.
     const { inside, stuck } = await discardStrayed().catch((error: unknown) => ({
       inside: [] as string[],
-      stuck: { paths: [] as string[], reason: errorText(error) },
+      // Sem saber como a pasta ficou, o que a primeira passada não desfez segue por conferir.
+      stuck: { paths: firstStuck?.paths ?? [], reason: errorText(error) },
     }));
     const outside = [...refused, ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
     const violations: string[] = [];

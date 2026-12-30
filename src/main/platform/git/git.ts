@@ -160,6 +160,11 @@ export class GitRepo {
     return this.git.raw(['diff', '--cached', '--no-color', '--', ...paths]);
   }
 
+  /** Tira os caminhos do que está preparado para o commit, sem mexer nos arquivos. */
+  async unstage(paths: readonly string[]): Promise<void> {
+    if (paths.length) await this.git.raw(['reset', '-q', '--', ...paths]);
+  }
+
   /**
    * Commit só do que foi separado. Com `paths`, só o que está preparado neles: o resto do stage
    * continua lá. Devolve null se não havia nada.

@@ -494,6 +494,17 @@ it('marcar um item e decidir uma fala ao mesmo tempo não fazem dois commits jun
   expect(most).toBe(1);
 });
 
+it('commit que falha não deixa nada preparado para o commit de outra ação', async () => {
+  await build();
+  const key = await keyOf('Ver o contrato');
+  const lock = `.git/${git('symbolic-ref', 'HEAD')}.lock`;
+  await write(lock, '');
+  await expect(markAgendaItem(deps, 'p', key, true)).rejects.toThrow();
+  await rm(join(dir, lock));
+  expect(git('diff', '--cached', '--name-only')).toBe('');
+  expect(git('status', '--porcelain', '--', AGENDA)).not.toBe('');
+});
+
 it('repetir a marca depois de um commit que falhou grava no git', async () => {
   await build();
   const key = await keyOf('Ver o contrato');
