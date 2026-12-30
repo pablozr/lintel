@@ -25,6 +25,7 @@ import type {
   ToolCall,
   WorkflowSettings,
 } from '../../../shared/contracts';
+import { CURRENT_STATE_SKILL } from '../../../shared/current-state';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { errorMessage } from '../core/format';
@@ -443,6 +444,8 @@ export class StageChat {
   /** A etapa já tem documento: a conversa vazia convida a revisar, não a criar. */
   readonly hasDocument = input(false);
   readonly approved = input(false);
+  /** O projeto tem um repositório ligado nesta máquina: a skill que lê o código aparece (ADR-0049). */
+  readonly codeLinked = input(false);
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
 
@@ -455,7 +458,8 @@ export class StageChat {
   /** As skills desta etapa, na ordem do catálogo. */
   protected readonly stageSkills = computed(() => {
     const stage = this.stage();
-    return this.skills().filter((s) => !s.stages || s.stages.includes(stage));
+    const linked = this.codeLinked();
+    return this.skills().filter((s) => (!s.stages || s.stages.includes(stage)) && (linked || s.name !== CURRENT_STATE_SKILL));
   });
   /** A skill do composer: ao trocar de etapa, volta à da etapa, senão `eco`. */
   protected readonly skill = linkedSignal<string>(() => {

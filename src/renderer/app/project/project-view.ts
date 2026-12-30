@@ -21,6 +21,7 @@ import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import { BackupDialog } from './backup-dialog';
 import { RedactionDialog } from './redaction-dialog';
+import { CodeDialog } from './code-dialog';
 import { PdfTemplateDialog } from './pdf-template-dialog';
 import { VocabularyDialog } from './vocabulary-dialog';
 import { StageChat } from './stage-chat';
@@ -46,7 +47,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, BackupDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, NgTemplateOutlet],
+  imports: [StageChat, ArtifactPanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, NgTemplateOutlet],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -119,6 +120,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
                 <button role="menuitem" data-testid="open-redaction" (click)="openRedaction()">Ocultar dados pessoais…</button>
                 <button role="menuitem" data-testid="open-vocabulary" (click)="openVocabulary()">Vocabulário da transcrição…</button>
                 <button role="menuitem" data-testid="open-template" (click)="openTemplate()">Modelo do PDF…</button>
+                <button role="menuitem" data-testid="open-code" (click)="openCode()">Ligar a código existente…</button>
                 <button role="menuitem" (click)="archive()">Arquivar</button>
               </div>
             }
@@ -207,9 +209,12 @@ type Focus = 'ambos' | 'documento' | 'conversa';
           <ng-container [ngTemplateOutlet]="acoes" />
         </header>
         @if (viewed(); as s) {
-          <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" (finished)="changed(p.id)" />
+          <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" />
         }
       </section>
+      @if (linkingCode()) {
+        <app-code-dialog [project]="p" (closed)="codeClosed(p.id)" />
+      }
       @if (backingUp()) {
         <app-backup-dialog [project]="p" (closed)="backingUp.set(false)" />
       }
@@ -464,6 +469,9 @@ export class ProjectView {
   protected readonly menuOpen = signal(false);
   protected readonly backingUp = signal(false);
   protected readonly redacting = signal(false);
+  protected readonly linkingCode = signal(false);
+  /** Se este projeto tem repositório ligado nesta máquina. */
+  protected readonly codeLinked = signal(false);
   protected readonly editingVocabulary = signal(false);
   protected readonly editingTemplate = signal(false);
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
@@ -527,6 +535,13 @@ export class ProjectView {
     // Pediram um trecho de reunião: o documento escondido volta para mostrar a transcrição.
     effect(() => {
       if (this.nav.reading() && untracked(this.focus) === 'conversa') this.focus.set('ambos');
+    });
+    effect(() => {
+      const projectId = this.project()?.id;
+      untracked(() => {
+        this.codeLinked.set(false);
+        if (projectId) void this.checkCode(projectId);
+      });
     });
     // A etapa tem documento? Relê ao trocar de etapa e quando uma execução termina, nunca no meio dela.
     effect(() => {
@@ -660,6 +675,24 @@ export class ProjectView {
   protected openVocabulary(): void {
     this.menuOpen.set(false);
     this.editingVocabulary.set(true);
+  }
+
+  protected openCode(): void {
+    this.menuOpen.set(false);
+    this.linkingCode.set(true);
+  }
+
+  protected codeClosed(projectId: string): void {
+    this.linkingCode.set(false);
+    void this.checkCode(projectId);
+    this.changed(projectId);
+  }
+
+  private async checkCode(projectId: string): Promise<void> {
+    await this.ws.run(async () => {
+      const { linked } = await this.api.code.state(projectId);
+      if (this.project()?.id === projectId) this.codeLinked.set(linked);
+    });
   }
 
   protected openTemplate(): void {

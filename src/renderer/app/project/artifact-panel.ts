@@ -21,6 +21,7 @@ import { documentTitle, parseMarkdown } from '../../../shared/markdown';
 import { documentPathsByFile, linkedDocument } from '../../../shared/stage-paths';
 import { Workspace } from '../core/workspace';
 import { ArchitecturePanel } from '../diagram/architecture-panel';
+import { CurrentStatePanel } from '../diagram/current-state-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
@@ -37,7 +38,7 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [AgendaPanel, ArchitecturePanel, ChangePanel, CoveragePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
+  imports: [AgendaPanel, ArchitecturePanel, ChangePanel, CoveragePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
   template: `
     <div class="rolagem">
       <div class="folha">
@@ -61,6 +62,10 @@ const SOURCES = 2;
       } @else {
       @if (shown() === 'reunioes') {
         <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
+      }
+
+      @if (shown() === 'arquitetura') {
+        <app-current-state [projectId]="projectId()" [revision]="versions()" [primary]="!doc()" />
       }
 
       @if (doc(); as d) {
