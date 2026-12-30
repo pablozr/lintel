@@ -142,6 +142,47 @@ describe('runAgent', () => {
     expect(record.error).toContain('fora.md');
   });
 
+  it('checagem que falha não deixa no disco o que saiu do escopo, e a mensagem cita tudo', async () => {
+    mkdirSync(join(dir, 'ata'));
+    writeFileSync(join(dir, 'ata', 'r1.md'), 'original\n');
+    deps.checks.afterRun = async () => {
+      writeFileSync(join(dir, 'atrasado.md'), 'x');
+      throw new Error('Não deu para ler requisitos/requisitos.yaml.');
+    };
+    scripts.claude = () => [write('requisitos/requisitos.yaml'), write('ata/r1.md', 'mexida\n'), { type: 'bloqueado', path: 'barrado.md' }, done];
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'faça', provider: 'claude', skill: 'eco' });
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+
+    const { state, error } = deps.chat.getRun(queued.at(-1)!)!;
+    expect(state).toBe('erro');
+    for (const part of ['Não deu para ler', 'ficaram na pasta, sem commit', 'ata/r1.md', 'atrasado.md', 'barrado.md'])
+      expect(error).toContain(part);
+    // Com autocrlf, o git devolve o arquivo com CRLF.
+    expect(readFileSync(join(dir, 'ata', 'r1.md'), 'utf8').trim()).toBe('original');
+    expect(existsSync(join(dir, 'atrasado.md'))).toBe(false);
+    expect(existsSync(join(dir, 'requisitos', 'requisitos.yaml'))).toBe(true);
+
+    const before = (await new GitRepo(dir).log())[0]!.hash;
+    scripts.claude = () => [done];
+    deps.checks.afterRun = async () => checks;
+    await send('de novo');
+    expect(await new GitRepo(dir).diff(before, 'HEAD', ['ata', 'atrasado.md'])).toBe('');
+  });
+
+  it('checagem que falha sem nada fora do escopo avisa que as mudanças ficaram sem commit', async () => {
+    deps.checks.afterRun = async () => {
+      throw new Error('a checagem quebrou');
+    };
+    scripts.claude = () => [write('ata/x.md'), done];
+    const { record } = await send('faça');
+
+    expect(record.error).toContain('a checagem quebrou');
+    expect(record.error).toContain('ficaram na pasta, sem commit');
+    expect(record.error).not.toContain('fora da pasta');
+    expect(existsSync(join(dir, 'ata', 'x.md'))).toBe(true);
+    expect((await log()).some((message) => message.startsWith('ata:'))).toBe(false);
+  });
+
   it('cancelar para o provedor e desfaz o que a execução tinha mudado', async () => {
     scripts.claude = () => [write('ata/meio.md'), { type: 'esperar-cancelar' }];
     sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'faça', provider: 'claude', skill: 'eco' });

@@ -9,7 +9,7 @@ import {
   type RunRecord,
 } from '../domain/run';
 import { normalizePath, PROVIDER_FOLDERS, splitByScope, WRITE_SCOPES } from '../domain/write-scope';
-import type { NewMessage, RunContext, WorkflowDeps } from '../ports';
+import type { NewMessage, RunContext, StageCheckResult, WorkflowDeps } from '../ports';
 import { continueReview } from './continue-review';
 import { RedactedRun } from './redacted-run';
 
@@ -124,27 +124,43 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
     const refused = (await redacted?.bringBack(dir, scope)) ?? [];
 
-    // O que o agente mudou; depois a checagem da etapa gera os arquivos derivados (o requisitos.md).
-    const changedByAgent = await deps.workspace.changedFiles(dir);
-    const checks = await deps.checks.afterRun(run.stage, dir, run.skill);
-
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
-    const { inside, outside: strayed } = splitByScope(await deps.workspace.changedFiles(dir), scope);
-    if (strayed.length) await deps.workspace.discard(dir, strayed);
-    const outside = [...refused, ...strayed];
+    const undone = new Set<string>(refused);
+    const discardStrayed = async () => {
+      const changed = await deps.workspace.changedFiles(dir);
+      const { inside, outside } = splitByScope(changed, scope);
+      if (outside.length) await deps.workspace.discard(dir, outside);
+      for (const path of outside) undone.add(path);
+      return { changed, inside };
+    };
+
+    // Antes da checagem: se ela falhar, o que saiu do escopo já não está no disco.
+    const { changed: changedByAgent } = await discardStrayed();
+    let checks: StageCheckResult | null = null;
+    let checkError = '';
+    try {
+      checks = await deps.checks.afterRun(run.stage, dir, run.skill);
+    } catch (error) {
+      checkError = errorText(error);
+    }
+
+    // De novo: a checagem gera arquivos derivados, e um processo atrasado pode ter escrito mais.
+    const { inside } = await discardStrayed();
+    const outside = [...undone];
+    const violations: string[] = [];
+    if (outside.length) violations.push(`A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`);
+    if (blocked.size) violations.push(`A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
+    if (!checks) {
+      const failure = `A checagem da etapa falhou, e as mudanças da etapa ficaram na pasta, sem commit: ${checkError}`;
+      return thread.finish('erro', [failure, ...violations].join('\n'));
+    }
     if (inside.length) {
       const diff = await deps.workspace.stage(dir, inside);
       const folder = scope[0]?.replace(/\/$/, '') ?? run.stage;
       const commit = await deps.workspace.commitStaged(dir, runCommitMessage(folder, run.skill, run.provider));
       thread.changes(inside, diff, commit);
     }
-    if (outside.length)
-      return thread.finish(
-        'erro',
-        `A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`,
-      );
-    if (blocked.size)
-      return thread.finish('erro', `A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
+    if (violations.length) return thread.finish('erro', violations[0]!);
     thread.finish('pronto');
     const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));
