@@ -15,6 +15,7 @@
 // `npm run smoke -- dados` liga e desliga a ocultação de dados pessoais; `-- dados claude` também pergunta ao agente (gasta assinatura).
 // `npm run smoke -- vocabulario` escreve os termos da transcrição, traz os do glossário e tira todos.
 // `npm run smoke -- cobertura` descarta uma fala sem requisito, volta atrás, pede outra ao agente e abre o áudio dela.
+// `npm run smoke -- pauta` monta a pauta da próxima reunião, vê uma pergunta respondida, marca uma pendência e copia.
 // `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
 // `npm run smoke -- modelo` configura o modelo do PDF pela tela e confere o PDF com ele e sem ele.
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
