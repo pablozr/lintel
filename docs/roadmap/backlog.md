@@ -236,7 +236,9 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
 - **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
   - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
-  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Correções de 2026-12-30, achadas por um teste de chaos: a origem velha ou vazia é trocada ao remontar; `pauta.yaml` cortado é erro, e a gravação passa por um temporário; montar e marcar são recusados com o agente trabalhando e entram numa fila por projeto; o sufixo `-10` das reuniões vale como número. Um teste para cada uma em `usecases/agenda.test.ts` e `adapters/fs-artifact-files.test.ts`.
+  - Não corrigido de propósito: pedido novo numa fala já atendida não vira item (ver a ADR-0043).
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, a leitura de pendências em atas escritas por um agente de verdade, e queda de energia no meio da gravação (os testes simulam a falha da escrita e da troca).
   - Fica de fora: a pauta em PDF.
 
 ### Modelo de documento configurável

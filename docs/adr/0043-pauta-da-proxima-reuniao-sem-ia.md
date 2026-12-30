@@ -16,7 +16,12 @@ Antes de voltar ao cliente, a pessoa junta o que ficou em aberto. Tudo já está
 - Sem `requisitos.yaml` legível, a situação é desconhecida, nunca respondida. O mesmo vale para a pergunta que falta quando `perguntas` está ausente ou nulo, ou tem entrada sem ID ou texto. Só uma lista legível, mesmo vazia, responde por ela.
 - A fala que o cálculo deu por resolvida fica guardada no yaml e volta à pauta se o descarte for desfeito ou o item sair dos requisitos. O que a pessoa marcou como resolvido não volta pela mesma fonte. A pendência repetida na ata nova também não volta na primeira montagem depois da marca. Mais tarde, a mesma linha numa ata nova é uma cobrança nova e entra: esconder para sempre poderia perder um item em aberto.
 - Pendência não se confere por código: a pessoa marca. A marca à mão vale para qualquer item e vence o cálculo.
-- Montar de novo leva o que está em aberto e tira o resolvido, mesmo sem reunião nova. O que passa de 15 itens fica guardado no yaml. Com `pauta.yaml` quebrado, o app não grava por cima.
+- Montar de novo leva o que está em aberto e tira o resolvido, mesmo sem reunião nova. O que passa de 15 itens fica guardado no yaml. Se o item levado adiante foi lido agora apontando uma fala, vale a origem de agora; sem fala, a gravada fica.
+- "Mais nova" compara o sufixo das reuniões do mesmo minuto como número: `-10` vem depois de `-2`.
+- Com `pauta.yaml` quebrado, o app não grava por cima. Sem `itens`, `de_fora`, `falas_atendidas` ou `resolvidos`, o arquivo conta como quebrado: o app sempre grava as quatro, então ele foi cortado.
+- O app grava o arquivo num temporário `.lintel-tmp` ao lado e troca pelo nome, para uma queda no meio não deixar metade. O git do projeto ignora esse sufixo. Arquivo que é link, ou destino que outro programa segura no Windows, é gravado direto, como antes.
+- Com o agente trabalhando no projeto, montar e marcar são recusados: a mudança seria dada como dele (ADR-0020). Os dois entram numa fila por projeto, que cobre ler, gravar e fazer o commit.
+- A fala é identificada por reunião e tempo, sem o texto do pedido. Um pedido novo numa fala já atendida ou resolvida não vira item: o texto é escrito pelo agente, e uma simples reescrita faria voltar o que a pessoa resolveu.
 
 ## Alternativas consideradas
 - Pedir a pauta a um agente: gasta assinatura e pode criar item que ninguém disse.
@@ -27,3 +32,5 @@ Antes de voltar ao cliente, a pessoa junta o que ficou em aberto. Tudo já está
 - Uma pergunta só reescrita pelo agente conta como respondida, e a nova redação entra ao montar de novo.
 - "Respondida" quer dizer que saiu dos requisitos, não que alguém conferiu a resposta na fala.
 - Pendência fica na pauta, ata após ata, até a pessoa marcar.
+- Um segundo pedido na mesma fala só aparece na lista de falas sem requisito, e não na pauta.
+- Um `pauta.yaml` cortado dentro da última lista, `resolvidos`, ainda é lido: o esquema não tem como saber que faltam linhas.
