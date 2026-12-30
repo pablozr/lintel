@@ -25,6 +25,9 @@ export const DIAGRAM_CSS = `
 .no.client .simbolo { stroke: var(--kind-client-ink); }
 .no.db .simbolo { stroke: var(--kind-db-ink); }
 .no.queue .simbolo { stroke: var(--kind-queue-ink); }
+.no.contexto .caixa, .no.contexto .pilha { fill: var(--canvas); stroke: var(--border); }
+.no.contexto text { fill: var(--text-muted); }
+.no.contexto .ladrilho, .no.contexto .simbolo { opacity: 0.6; }
 .no.chokepoint .caixa { stroke: var(--warning); stroke-width: 1.5; }
 .no.chokepoint .aviso { fill: none; stroke: var(--warning); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 `;

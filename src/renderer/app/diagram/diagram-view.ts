@@ -14,9 +14,11 @@ import {
   TILE_X,
   type DiagramLayout,
   type PlacedNode,
+  type FoldedDiagram,
 } from './diagram-layout';
 import { applyPositions, isDrag, isFree, moveNode, nudgeNode } from './diagram-positions';
 import { DIAGRAM_CSS } from './diagram-style';
+import { flattenGroups, isLarge, systemView } from './system-views';
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
@@ -27,6 +29,7 @@ const STEP = 1.2;
 const MANY_NODES = 16;
 /** A folha da exportação: a mesma proporção de um slide. */
 const SLIDE = { width: 1920, height: 1080 };
+const FIXED_IN_VIEWS = 'Nas vistas por grupo não dá para mover as caixas. Em “Tudo de uma vez” dá.';
 
 const ARROWS: Record<string, { x: number; y: number; to: string }> = {
   ArrowLeft: { x: -1, y: 0, to: 'para a esquerda' },
@@ -55,14 +58,17 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
 /** O diagrama desenhado: escolher e mover nós, aproximar (botões ou Ctrl+roda) e arrastar o fundo. */
 @Component({
   selector: 'app-diagram-view',
-  host: { '[class.ampliado]': 'expanded()', '(document:keydown.escape)': 'escape()' },
+  host: { '[class.ampliado]': 'expanded()', '(document:keydown.escape)': 'escape()', '(keydown.escape)': 'escapeView($event)' },
   template: `
     <div class="barra">
       <ng-content />
-      @if (diagram().groups.length > 1) {
+      @if (grouped()) {
+        <button class="btn btn-ghost" data-testid="view-all" [attr.aria-pressed]="all()" (click)="showAll(!all())">{{ all() ? 'Ver por grupos' : 'Tudo de uma vez' }}</button>
+      }
+      @if (!view() && drawing().groups.length > 1) {
         <button class="btn btn-ghost" data-testid="diagram-fold" (click)="foldAll(!closed().size)">{{ closed().size ? 'Abrir grupos' : 'Recolher grupos' }}</button>
       }
-      @if (movable() && !blocked() && arranged()) {
+      @if (movable() && !why() && arranged()) {
         <button class="btn btn-ghost" data-testid="diagram-arrange" (click)="arrange()">Arrumar automaticamente</button>
       }
       <button class="btn btn-ghost icone" title="Afastar (Ctrl+roda)" aria-label="Afastar" (click)="scale(1 / step)">
@@ -81,8 +87,19 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
         <svg viewBox="0 0 24 24"><path [attr.d]="expanded() ? icons.x : icons.fit" /></svg>
       </button>
     </div>
-    @if (blocked()) {
-      <p class="caption motivo" role="status" data-testid="diagram-blocked">{{ blocked() }}</p>
+    @if (view(); as v) {
+      <nav class="trilha caption" aria-label="Vistas do sistema">
+        @if (v.path.length) {
+          <button class="btn btn-ghost" data-testid="view-back" title="Voltar um nível (Esc)" (click)="up()">← Voltar</button>
+        }
+        <span data-testid="view-name">{{ v.crumbs.join(' › ') }}</span>
+      </nav>
+      @if (v.notes.length) {
+        <p class="caption notas" data-testid="view-notes">{{ v.notes.join(' ') }}</p>
+      }
+    }
+    @if (why()) {
+      <p class="caption motivo" [class.fixo]="view()" role="status" data-testid="diagram-blocked">{{ why() }}</p>
     }
     <p class="so-leitor" role="status" data-testid="diagram-announce">{{ announce() }}</p>
     <div
@@ -110,19 +127,21 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
             <g class="grupo">
               <rect [attr.x]="g.x" [attr.y]="g.y" [attr.width]="g.width" [attr.height]="g.height" rx="10" />
               <text [attr.x]="g.x + 16" [attr.y]="g.y + groupText">{{ g.label }}</text>
-              <g
-                class="recolher so-tela"
-                role="button"
-                tabindex="0"
-                [attr.aria-label]="'Recolher ' + g.label"
-                (click)="fold(g.id, true)"
-                (keydown.enter)="fold(g.id, true)"
-                (keydown.space)="fold(g.id, true); $event.preventDefault()"
-              >
-                <title>Recolher</title>
-                <rect class="alvo" [attr.x]="g.x + g.width - 32" [attr.y]="g.y + 7" width="24" height="24" rx="6" />
-                <path [attr.d]="icons.minus" [attr.transform]="iconAt(g.x + g.width - 27, g.y + 12, 14)" />
-              </g>
+              @if (!view()) {
+                <g
+                  class="recolher so-tela"
+                  role="button"
+                  tabindex="0"
+                  [attr.aria-label]="'Recolher ' + g.label"
+                  (click)="fold(g.id, true)"
+                  (keydown.enter)="fold(g.id, true)"
+                  (keydown.space)="fold(g.id, true); $event.preventDefault()"
+                >
+                  <title>Recolher</title>
+                  <rect class="alvo" [attr.x]="g.x + g.width - 32" [attr.y]="g.y + 7" width="24" height="24" rx="6" />
+                  <path [attr.d]="icons.minus" [attr.transform]="iconAt(g.x + g.width - 27, g.y + 12, 14)" />
+                </g>
+              }
             </g>
           }
           @for (e of l.edges; track $index) {
@@ -148,6 +167,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
               [class.apagada]="far(n.node.id)"
               [class.escolhido]="selected() === n.node.id"
               [class.movel]="draggable(n)"
+              [class.contexto]="n.context"
               [attr.transform]="dragged(n.node.id)"
               [attr.aria-keyshortcuts]="draggable(n) ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' : null"
               (pointerdown)="startDrag($event, n)"
@@ -166,7 +186,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
                 <text [attr.x]="n.x + textX" [attr.y]="n.y + pad + 13.5 + i * nodeLine">{{ line }}</text>
               }
               @if (n.inside) {
-                <text class="detalhe" [attr.x]="n.x + textX" [attr.y]="n.y + pad + 13.5 + n.lines.length * nodeLine">{{ n.inside === 1 ? '1 item' : n.inside + ' itens' }}</text>
+                <text class="detalhe" [attr.x]="n.x + textX" [attr.y]="n.y + pad + 13.5 + n.lines.length * nodeLine">{{ n.detail ?? (n.inside === 1 ? '1 item' : n.inside + ' itens') }}</text>
               }
               @if (n.node.chokepoint) {
                 <path class="aviso" [attr.d]="icons.alert" [attr.transform]="iconAt(n.x + n.width - 23, n.y + n.height / 2 - 7, 14)" />
@@ -245,9 +265,21 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       stroke: var(--warning);
       stroke-dasharray: 5 4;
     }
-    .motivo {
+    .motivo,
+    .notas {
       margin: 0 0 var(--space-1);
       color: var(--warning);
+    }
+    .motivo.fixo,
+    .notas {
+      color: var(--text-muted);
+    }
+    .trilha {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 28px;
+      margin-bottom: var(--space-1);
     }
     .so-leitor {
       position: absolute;
@@ -343,6 +375,21 @@ export class DiagramView {
   readonly blocked = input('');
   /** A pessoa moveu uma caixa (ou voltou ao automático). */
   readonly moved = output<DiagramPositions>();
+  /** Um sistema grande abre por vistas: a Geral e o detalhe de cada grupo (ADR-0048). */
+  readonly views = input(false);
+
+  private readonly path = signal<readonly string[]>([]);
+  protected readonly all = signal(false);
+  protected readonly grouped = computed(() => this.views() && isLarge(this.diagram()));
+  private readonly view = computed(() => (this.grouped() && !this.all() ? systemView(this.diagram(), this.path()) : null));
+  /** O nome da vista na tela; vazio quando é o diagrama inteiro. */
+  readonly viewName = computed(() => this.view()?.name ?? '');
+  /** O que se desenha: a vista, ou o diagrama com um nível de grupo. */
+  private readonly drawing = computed<FoldedDiagram>(() => this.view()?.diagram ?? flattenGroups(this.diagram()));
+  private readonly placed = computed(() => (this.view() ? noPositions() : this.positions()));
+  protected readonly why = computed(() => (this.view() && this.movable() ? FIXED_IN_VIEWS : this.blocked()));
+  /** Quem recebe o foco quando a vista nova ficar pronta: a que estava focada deixou de existir. */
+  private refocus = '';
 
   protected readonly icons = icons;
   protected readonly step = STEP;
@@ -365,10 +412,10 @@ export class DiagramView {
   private readonly base = signal<DiagramLayout | null>(null);
   private readonly placement = computed(() => {
     const base = this.base();
-    return base ? applyPositions(base, this.positions()[base.direction]) : null;
+    return base ? applyPositions(base, this.placed()[base.direction]) : null;
   });
   protected readonly layout = computed(() => this.placement()?.layout ?? null);
-  protected readonly arranged = computed(() => Object.values(this.positions()).some((p) => Object.keys(p).length > 0));
+  protected readonly arranged = computed(() => Object.values(this.placed()).some((p) => Object.keys(p).length > 0));
   protected readonly drag = signal<Drag | null>(null);
   protected readonly announce = signal('');
   /** O clique que o navegador manda depois de um arraste não escolhe o nó. */
@@ -387,6 +434,7 @@ export class DiagramView {
   protected readonly expanded = signal(false);
   protected readonly panning = signal<{ x: number; y: number; left: number; top: number } | null>(null);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
   protected readonly linked = computed(() => {
     const id = this.selected();
@@ -395,7 +443,7 @@ export class DiagramView {
 
   constructor() {
     effect(() => {
-      const { nodes, groups } = this.diagram();
+      const { nodes, groups } = this.drawing();
       this.closed.set(new Set(!this.whole() && nodes.length > MANY_NODES && groups.length > 1 ? groups.map((g) => g.id) : []));
     });
     effect((onCleanup) => {
@@ -405,7 +453,7 @@ export class DiagramView {
       onCleanup(() => observer.disconnect());
     });
     effect((onCleanup) => {
-      const pending = this.getLayouts(this.diagram(), this.closed());
+      const pending = this.getLayouts(this.drawing(), this.closed());
       let stale = false;
       onCleanup(() => (stale = true));
       pending.then(
@@ -415,6 +463,11 @@ export class DiagramView {
           this.layouts = layouts;
           untracked(() => this.fit());
           this.drawn.emit('');
+          if (this.refocus) {
+            this.cdr.detectChanges();
+            this.host.nativeElement.querySelector<HTMLElement | SVGElement>(this.refocus)?.focus();
+            this.refocus = '';
+          }
         },
         (error: unknown) => {
           if (stale) return;
@@ -447,12 +500,39 @@ export class DiagramView {
     this.setClosed(closed);
   }
 
+  protected showAll(all: boolean): void {
+    this.all.set(all);
+    this.entered();
+  }
+
+  protected up(): void {
+    const path = this.view()?.path;
+    if (!path?.length) return;
+    this.refocus = `[data-node="${path.at(-1)}"]`;
+    this.path.set(path.slice(0, -1));
+    this.entered();
+  }
+
+  /** O escolhido continua se a caixa dele está na vista nova. */
+  private entered(): void {
+    this.zoomed = false;
+    if (!this.drawing().nodes.some((n) => n.id === this.selected())) this.selected.set(null);
+    this.announce.set(this.view() ? `Vista ${this.viewName()}.` : 'Diagrama inteiro.');
+  }
+
+  protected escapeView(event: Event): void {
+    // Arraste e tela ampliada saem primeiro, pelo Esc do documento.
+    if (this.drag() || this.expanded() || !this.view()?.path.length) return;
+    event.stopPropagation();
+    this.up();
+  }
+
   protected foldAll(close: boolean): void {
-    this.setClosed(new Set(close ? this.diagram().groups.map((g) => g.id) : []));
+    this.setClosed(new Set(close ? this.drawing().groups.map((g) => g.id) : []));
   }
 
   private setClosed(closed: ReadonlySet<string>): void {
-    const chosen = this.diagram().nodes.find((n) => n.id === this.selected());
+    const chosen = this.drawing().nodes.find((n) => n.id === this.selected());
     if (chosen?.group && closed.has(chosen.group)) this.selected.set(null);
     this.zoomed = false;
     this.closed.set(closed);
@@ -460,7 +540,15 @@ export class DiagramView {
 
   protected choose(placed: PlacedNode): void {
     const id = placed.node.id;
-    if (placed.inside) return this.fold(id, false);
+    const view = this.view();
+    const target = view?.targets.get(id);
+    if (target) {
+      this.refocus = '[data-testid="view-back"]';
+      this.path.set(target);
+      return this.entered();
+    }
+    // "mais N" não abre nada: os nomes já estão escritos acima do quadro.
+    if (placed.inside) return view ? undefined : this.fold(id, false);
     // Ampliado, os detalhes do nó ficam embaixo do quadro: escolher um volta ao documento.
     if (this.expanded()) this.expand(false);
     this.selected.set(this.selected() === id ? null : id);
@@ -478,9 +566,11 @@ export class DiagramView {
     return !this.layout()?.edges.some((e) => (e.from === chosen && e.to === id) || (e.to === chosen && e.from === id));
   }
 
-  protected describe({ node, inside }: PlacedNode): string {
+  protected describe({ node, inside, detail, context }: PlacedNode): string {
+    const around = context ? ', vizinho de fora' : '';
+    if (inside && this.view()) return `${node.label}, ${detail ?? `${inside} itens`}${around}${this.view()!.targets.has(node.id) ? ', abre o grupo' : ''}`;
     if (inside) return `${node.label}, grupo recolhido, ${inside} itens${node.chokepoint ? ', com chokepoint' : ''}`;
-    return `${node.label}, ${KIND_LABEL[node.kind]}${node.chokepoint ? ', chokepoint' : ''}`;
+    return `${node.label}, ${KIND_LABEL[node.kind]}${node.chokepoint ? ', chokepoint' : ''}${around}`;
   }
 
   protected iconAt(x: number, y: number, size: number): string {
@@ -502,7 +592,7 @@ export class DiagramView {
     // No documento, a altura vai até o limite do CSS; ampliado, é a do quadro.
     const height = this.expanded() ? frame.offsetHeight - 2 : Math.min(innerHeight * 0.62, 640);
     const base = pickLayout(this.arrangedLayouts(), { width, height });
-    const { layout } = applyPositions(base, this.positions()[base.direction]);
+    const { layout } = applyPositions(base, this.placed()[base.direction]);
     const fits = Math.min(width / layout.width, height / layout.height, this.expanded() ? 1.5 : 1);
     this.base.set(base);
     this.zoom.set(Math.max(READABLE_ZOOM, fits));
@@ -513,7 +603,7 @@ export class DiagramView {
    * quadro ou o diagrama mudou faria o arranjo dela sumir da tela.
    */
   private arrangedLayouts(): DiagramLayout[] {
-    const positions = this.positions();
+    const positions = this.placed();
     const arranged = this.layouts.filter((l) => l.nodes.some((n) => Object.hasOwn(positions[l.direction], n.node.id)));
     return arranged.length ? arranged : this.layouts;
   }
@@ -541,7 +631,7 @@ export class DiagramView {
   }
 
   protected draggable(node: PlacedNode): boolean {
-    return this.movable() && !this.blocked() && !node.inside;
+    return this.movable() && !this.why() && !node.inside;
   }
 
   protected click(node: PlacedNode): void {
@@ -586,7 +676,7 @@ export class DiagramView {
     this.swallowClick = true;
     const base = this.base();
     const node = this.layout()?.nodes.find((n) => n.node.id === drag.id);
-    if (!base || !node || this.blocked()) return;
+    if (!base || !node || this.why()) return;
     const next = moveNode(base, this.positions()[base.direction], drag.id, this.dropPoint(node, drag));
     if (next) this.keep(base, next, `${node.node.label} mudou de lugar.`, node.node.id);
     else this.announce.set('Não cabe ali: a caixa voltou.');
@@ -608,7 +698,7 @@ export class DiagramView {
     event.preventDefault();
     const base = this.base();
     if (!base) return;
-    if (this.blocked()) return this.announce.set(this.blocked());
+    if (this.why()) return this.announce.set(this.why());
     if (node.inside) return this.announce.set('Abra o grupo para mover as caixas dele.');
     const next = nudgeNode(base, this.positions()[base.direction], node.node.id, direction);
     if (next) this.keep(base, next, `${node.node.label} movida ${direction.to}.`, node.node.id);
