@@ -4,6 +4,7 @@ import { noPositions, type DiagramPositions } from '../../../shared/diagram-posi
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { type ArchitectureItem, DecisionList } from './architecture-details';
 import { CodeChanges } from './code-changes';
 import { ConstitutionEditor } from './constitution-editor';
 import { exportData } from './diagram-export';
@@ -21,11 +22,16 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
 /** O diagrama e o que está por trás dele: as decisões, os chokepoints e a constituição. */
 @Component({
   selector: 'app-architecture-panel',
-  imports: [CodeChanges, ConstitutionEditor, DiagramView],
+  imports: [CodeChanges, ConstitutionEditor, DecisionList, DiagramView],
+  host: {
+    '[class.fora]': "shown() === 'texto'",
+    '[class.desenho]': "shown() === 'diagrama'",
+  },
   template: `
     @if (view(); as v) {
+      @let tab = shown();
       @if (v.problems.length) {
-        <details class="problemas" data-testid="architecture-problems">
+        <details class="problemas" data-testid="architecture-problems" [open]="tab === 'diagrama' && !v.diagram">
           <summary>
             <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
             {{ v.problems.length === 1 ? '1 ponto a corrigir' : v.problems.length + ' pontos a corrigir' }} na arquitetura
@@ -37,119 +43,116 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
           </ul>
         </details>
       }
+      <!-- Escondido, não destruído: o zoom, os grupos abertos e o arraste continuam como estavam. -->
       @if (v.diagram; as diagram) {
-        <section>
+        <section class="quadro-diagrama" [class.fora]="tab !== null && tab !== 'diagrama'">
           <app-diagram-view
             #drawn
             [diagram]="diagram"
             [views]="true"
+            [full]="tab === 'diagrama'"
             [(selected)]="selected"
             [positions]="positions()"
             [movable]="true"
             [blocked]="v.positionsProblem ?? (v.agentActive ? busyReason : '')"
             (moved)="move($event)"
           >
-            <span class="caption dica">{{ node() ? '' : drawn.viewName() ? 'Clique num grupo para abrir, ou num nó para ver as decisões dele.' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
-            <span class="caption">
-              @if (exported(); as file) {
-                <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
-              } @else {
-                Salvar diagrama
+            <span rodape class="caption dica">{{ node() ? '' : drawn.viewName() ? 'Clique num grupo para abrir, ou num nó para ver as decisões dele.' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
+            <span rodape class="exportar">
+              <span class="caption">
+                @if (exported(); as file) {
+                  <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
+                } @else {
+                  Salvar diagrama
+                }
+              </span>
+              @for (format of formats; track format.id) {
+                <button class="btn btn-ghost" [attr.data-testid]="'diagram-export-' + format.id" [disabled]="busy()" (click)="export(format.id)">{{ format.label }}</button>
               }
             </span>
-            @for (format of formats; track format.id) {
-              <button class="btn btn-ghost" [attr.data-testid]="'diagram-export-' + format.id" [disabled]="busy()" (click)="export(format.id)">{{ format.label }}</button>
-            }
           </app-diagram-view>
         </section>
+      } @else if (tab === 'diagrama') {
+        <p class="sem-diagrama" role="status">Não há um diagrama válido para desenhar. O texto da arquitetura está na vista Texto.</p>
       }
-      <app-code-changes [projectId]="projectId()" [revision]="v" />
-      @if (v.architecture) {
-        <section data-testid="architecture-details">
-          @if (node(); as n) {
-            <header>
-              <h3 class="titulo">{{ n.label }}</h3>
-              <button class="btn btn-ghost" (click)="selected.set(null)">Ver todas as decisões</button>
-            </header>
-            @if (component(); as c) {
-              <p class="papel">{{ c.role }}</p>
-              <p class="ids">
-                @for (id of c.requirements; track id) {
-                  <button class="id" [title]="textOf(id)" (click)="requirement.emit(id)">{{ id }}</button>
-                }
-              </p>
-            }
-            @for (point of chokepoints(); track $index) {
-              <div class="choke" data-testid="chokepoint">
-                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
-                <p>{{ point.risk }}<span>{{ point.mitigation }}</span></p>
-              </div>
-            }
-          } @else {
-            <h3 class="titulo">Decisões</h3>
+      <div class="abaixo" [class.fora]="tab === 'diagrama'">
+        @if (tab === 'decisoes') {
+          <header>
+            <h2 class="doc-title">Decisões técnicas</h2>
+            <p class="papel">O que foi escolhido e por quê. Cada decisão aceita vira regra para os devs.</p>
+          </header>
+        }
+        <app-code-changes [projectId]="projectId()" [revision]="v" />
+        @if (v.architecture; as a) {
+          @if (tab === null) {
+            <section data-testid="architecture-details">
+              <h3 class="titulo">Decisões</h3>
+              <app-decision-list [decisions]="a.decisions" [textOf]="textOf" (requirement)="requirement.emit($event)" />
+            </section>
+          } @else if (tab === 'decisoes') {
+            <app-decision-list [decisions]="a.decisions" [textOf]="textOf" (requirement)="requirement.emit($event)" />
           }
-          @for (d of decisions(); track d.id) {
-            <details class="decisao" data-testid="decision" [open]="decisions().length === 1">
-              <summary>
-                <span class="mono codigo">{{ d.id }}</span>
-                <span class="nome">{{ d.title }}</span>
-                <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
-              </summary>
-              <div class="corpo">
-                <p>{{ d.decision }}</p>
-                <p class="motivo">{{ d.reason }}</p>
-                <p class="ids">
-                  @for (id of d.requirements; track id) {
-                    <button class="id" [title]="textOf(id)" (click)="requirement.emit(id)">{{ id }}</button>
-                  }
-                </p>
-                <h4>Descartado</h4>
-                <ul>
-                  @for (a of d.alternatives; track a.option) {
-                    <li><strong>{{ a.option }}.</strong> {{ a.rejected }}</li>
-                  }
-                </ul>
-                @if (d.tradeoffs.length) {
-                  <h4>O que custa</h4>
-                  <ul>
-                    @for (t of d.tradeoffs; track t) {
-                      <li>{{ t }}</li>
-                    }
-                  </ul>
-                }
-                <h4>Fontes</h4>
-                <ul>
-                  @for (s of d.sources; track s.url) {
-                    <li><a [href]="s.url" target="_blank" rel="noreferrer" [title]="s.url">{{ s.title }}</a></li>
-                  }
-                </ul>
-              </div>
-            </details>
-          } @empty {
-            <p class="papel">Nenhuma decisão cita este nó.</p>
-          }
-        </section>
-      }
-      <app-constitution-editor [projectId]="projectId()" [rules]="v.constitution" [suggestions]="v.suggestions" (saved)="load()" />
+        }
+        <app-constitution-editor [projectId]="projectId()" [rules]="v.constitution" [suggestions]="v.suggestions" (saved)="load()" />
+      </div>
     }
   `,
   styles: `
-    :host {
+    :host,
+    .abaixo {
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
+    }
+    :host(.desenho) {
+      gap: 0;
+    }
+    :host(.fora),
+    .fora {
+      display: none;
+    }
+    :host(.desenho) .quadro-diagrama {
+      flex: 1;
+      min-height: 280px;
+    }
+    :host(.desenho) .problemas {
+      flex: none;
+      max-height: 40%;
+      overflow-y: auto;
+      padding: var(--space-2) var(--space-4);
+      border-bottom: 1px solid var(--hair);
+    }
+    .sem-diagrama {
+      margin: var(--space-6) var(--space-4);
+      color: var(--text-muted);
+      text-align: center;
     }
     app-diagram-view .caption {
       margin-right: var(--space-2);
       font-weight: 400;
     }
     app-diagram-view .dica {
-      flex: 1 1 100%;
+      flex: 0 1 auto;
+      padding-inline: var(--space-2);
     }
-    header {
+    /* Sem poder mover, o motivo toma o lugar da dica. */
+    app-diagram-view.travado .dica {
+      display: none;
+    }
+    app-diagram-view .dica:empty {
+      visibility: hidden;
+    }
+    .exportar {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 2px;
+      margin-left: auto;
+    }
+    app-diagram-view .exportar .caption {
+      margin-inline: var(--space-2);
+    }
+    .doc-title {
+      margin: 0 0 var(--space-1);
     }
     .titulo {
       margin: 0;
@@ -162,87 +165,12 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
     }
     .papel {
       color: var(--text-muted);
-      margin-bottom: var(--space-2);
-    }
-    .ids {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-1);
-      margin: var(--space-2) 0;
-    }
-    .id {
-      padding: 1px 6px;
-      border: 0;
-      border-radius: var(--radius-sm);
-      background: var(--hover);
-      color: var(--text-muted);
-      font: 400 12px/18px var(--font-mono);
-      cursor: pointer;
-    }
-    .id:hover {
-      background: var(--selected);
-      color: var(--text);
-    }
-    .choke {
-      display: flex;
-      gap: var(--space-2);
-      padding: var(--space-2) 0;
-    }
-    .choke .icon {
-      margin-top: 3px;
-      color: var(--warning);
-    }
-    .choke span {
-      display: block;
-      color: var(--text-muted);
-    }
-    .decisao {
-      border-top: 1px solid var(--hair);
     }
     summary {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
       list-style: none;
       cursor: pointer;
-    }
-    .decisao summary {
-      min-height: 40px;
-      font: 500 14px/20px var(--font-sans);
-    }
-    .codigo {
-      flex: none;
-      color: var(--text-subtle);
-    }
-    .nome {
-      flex: 1;
-      padding: var(--space-2) 0;
-    }
-    .seta {
-      color: var(--text-subtle);
-      transition: transform var(--motion-fast) var(--motion-easing);
-    }
-    [open] > summary .seta {
-      transform: rotate(180deg);
-    }
-    .corpo {
-      padding: 0 28px var(--space-4) 0;
-    }
-    .motivo {
-      margin-top: var(--space-2);
-      color: var(--text-muted);
-    }
-    h4 {
-      margin: var(--space-3) 0 2px;
-      font: var(--font-caption);
-      color: var(--text-subtle);
-    }
-    .corpo ul,
-    .problemas ul {
-      padding-left: 18px;
-    }
-    a {
-      color: var(--accent-ink);
     }
     .problemas summary {
       gap: var(--space-2);
@@ -251,6 +179,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
     }
     .problemas ul {
       margin-top: var(--space-2);
+      padding-left: 18px;
       color: var(--text-muted);
     }
   `,
@@ -263,6 +192,8 @@ export class ArchitecturePanel {
   protected readonly busyReason = BUSY;
 
   readonly projectId = input.required<string>();
+  /** A vista escolhida na barra da etapa; `null` é a página corrida da etapa ainda sem documento. */
+  readonly shown = input<'diagrama' | 'decisoes' | 'texto' | null>(null);
   /** Muda quando os arquivos da etapa podem ter mudado. */
   readonly revision = input<unknown>(0);
   /** Pediram para ver um requisito. */
@@ -278,15 +209,8 @@ export class ArchitecturePanel {
   private readonly saver = new PositionSaver((projectId, positions, commit) => this.save(projectId, positions, commit));
 
   protected readonly node = computed(() => this.view()?.diagram?.nodes.find((n) => n.id === this.selected()) ?? null);
-  protected readonly component = computed(() => this.view()?.architecture?.components.find((c) => c.node === this.node()?.id) ?? null);
-  protected readonly chokepoints = computed(() => this.view()?.architecture?.chokepoints.filter((c) => c.node === this.node()?.id) ?? []);
-  protected readonly decisions = computed(() => {
-    const all = this.view()?.architecture?.decisions ?? [];
-    const node = this.node();
-    if (!node) return all;
-    const cited = new Set(this.chokepoints().flatMap((c) => c.decisions));
-    return all.filter((d) => d.nodes.includes(node.id) || cited.has(d.id));
-  });
+  /** O que o painel da direita mostra da caixa escolhida. */
+  readonly item = computed(() => this.describeItem());
 
   constructor() {
     effect(() => {
@@ -327,6 +251,8 @@ export class ArchitecturePanel {
       const shown = this.view()?.diagram;
       if (shown && JSON.stringify(shown) === JSON.stringify(view.diagram)) view.diagram = shown;
       this.view.set(view);
+      // Item que sumiu sai da escolha: voltando depois, não abre os detalhes sozinho.
+      if (!view.architecture || !view.diagram?.nodes.some((n) => n.id === this.selected())) this.selected.set(null);
       if (moves === this.moves) this.positions.set(view.positions);
     });
   }
@@ -341,8 +267,27 @@ export class ArchitecturePanel {
     return this.ws.run(() => this.api.artifacts.saveDiagramPositions(projectId, positions, commit));
   }
 
-  protected textOf(id: string): string {
-    return this.view()?.requirements.find((r) => r.id === id)?.text ?? 'Requisito não encontrado';
+  readonly textOf = (id: string): string => this.view()?.requirements.find((r) => r.id === id)?.text ?? 'Requisito não encontrado';
+
+  private describeItem(): ArchitectureItem | null {
+    const view = this.view();
+    const node = view?.diagram?.nodes.find((n) => n.id === this.selected());
+    if (!view?.architecture || !node) return null;
+    const chokepoints = view.architecture.chokepoints.filter((c) => c.node === node.id);
+    const cited = new Set(chokepoints.flatMap((c) => c.decisions));
+    return {
+      node,
+      component: view.architecture.components.find((c) => c.node === node.id) ?? null,
+      chokepoints,
+      decisions: view.architecture.decisions.filter((d) => d.nodes.includes(node.id) || cited.has(d.id)),
+    };
+  }
+
+  /** Desmarca a caixa; com `refocus`, o foco volta para ela. */
+  closeItem(refocus = false): void {
+    const id = this.selected();
+    this.selected.set(null);
+    if (refocus && id !== null) this.drawing()?.focusNode(id);
   }
 
   protected async export(format: DiagramFormat): Promise<void> {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
 import { Confirm } from '../core/confirm';
 import { Workspace } from '../core/workspace';
+import { ArchitecturePanel } from '../diagram/architecture-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { Recorder } from '../meetings/recorder';
 import { ProjectView } from './project-view';
@@ -42,7 +43,7 @@ function setup() {
     { provide: Confirm, useValue: { question } },
     { provide: MeetingNav, useValue: { reading: signal(null) } },
     { provide: Recorder, useValue: { state: () => 'parado', projectId: () => null } },
-    { provide: ElementRef, useValue: { nativeElement: {} } },
+    { provide: ElementRef, useValue: { nativeElement: { querySelector: () => null } } },
   ] });
   const view = runInInjectionContext(injector, () => new ProjectView());
   const chat = { focusComposer: vi.fn(), sendReview: vi.fn(async () => {}), reveal: vi.fn() };
@@ -168,7 +169,7 @@ function withPending(counts = [0, 2, 1]) {
   const world = setup();
   const [change, coverage, agenda] = counts.map((n) => ({ pending: () => n, clear: () => !n, refresh: vi.fn(async () => {}) }));
   Object.assign(world.view, {
-    panel: signal({ requirements: () => ({ versions: [] }) }),
+    panel: signal({ item: () => null, requirements: () => ({ versions: [] }), closeItem: () => {} }),
     change: signal(change),
     coverage: signal(coverage),
     agenda: signal(agenda),
@@ -269,4 +270,88 @@ it('"Versão N" abre o Histórico, e Ctrl+J dali volta à Conversa', () => {
   expect([view['open'](), view['tab']()]).toEqual([true, 'historico']);
   press(view, 'j');
   expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
+});
+
+function choosing() {
+  const setupResult = setup();
+  const item = signal<{ node: { id: string } } | null>(null);
+  const panel = { item, requirements: () => null, closeItem: vi.fn(() => item.set(null)) };
+  Object.assign(setupResult.view, { panel: signal(panel) });
+  const choose = (id: string) => {
+    item.set({ node: { id } });
+    setupResult.view['showItem'](id);
+  };
+  return { ...setupResult, panel, choose };
+}
+
+it('escolher um item abre o painel nos detalhes dele', () => {
+  const { view, choose } = choosing();
+  choose('api');
+  expect([view['open'](), view['tab'](), view['tabs']()[0]]).toEqual([true, 'item', 'item']);
+});
+
+it('sem item, a aba de detalhes some e o painel fica na conversa', () => {
+  const { view, choose, panel } = choosing();
+  choose('api');
+  panel.closeItem();
+  view['showItem'](null);
+  expect([view['open'](), view['tab'](), view['tabs']().includes('item')]).toEqual([true, 'conversa', false]);
+});
+
+it('Esc no painel sai primeiro dos detalhes e só depois fecha; fechar o painel desmarca o item', () => {
+  const { view, choose, panel } = choosing();
+  const event = { defaultPrevented: false, target: { closest: () => null } } as unknown as Event;
+  choose('api');
+  // Com a tela ampliada, o Esc é dela: nem os detalhes nem o painel saem.
+  const shown = view['host'];
+  Object.assign(view, { host: { nativeElement: { querySelector: () => ({}) } } });
+  view['escape'](event);
+  expect([panel.item() === null, view['open']()]).toEqual([false, true]);
+  Object.assign(view, { host: shown });
+  view['escape'](event);
+  expect([panel.item(), view['open']()]).toEqual([null, true]);
+  view['escape'](event);
+  expect(view['open']()).toBe(false);
+  choose('api');
+  view['closePanel']();
+  expect(panel.item()).toBeNull();
+});
+
+it('o item que some do arquivo e volta não tira a pessoa da Conversa', async () => {
+  const { view } = setup();
+  const drawn = { problems: [], requirements: [], diagram: { nodes: [{ id: 'api' }] }, architecture: { components: [], chokepoints: [], decisions: [] } };
+  let file: object = drawn;
+  const state = {
+    api: { artifacts: { architecture: async () => structuredClone(file) } },
+    ws: { run: (action: () => Promise<void>) => action() },
+    projectId: () => 'p',
+    view: signal<unknown>(null),
+    selected: signal<string | null>(null),
+    positions: signal(null),
+    moves: 0,
+    saver: { write: async () => undefined },
+  };
+  Object.assign(view, { panel: signal({ item: () => ArchitecturePanel.prototype['describeItem'].call(state as never), requirements: () => null }) });
+  // Faz o papel do efeito, que aqui não roda.
+  let shown: string | null = null;
+  const follow = () => {
+    const id = view['itemId']();
+    if (id !== shown) view['showItem']((shown = id));
+  };
+  const reload = async () => {
+    ArchitecturePanel.prototype['load'].call(state as never);
+    await new Promise((resolve) => setTimeout(resolve));
+    follow();
+  };
+  await reload();
+  state.selected.set('api');
+  follow();
+  expect(view['tab']()).toBe('item');
+  view['chosenTab'].set('conversa');
+
+  file = { ...drawn, architecture: null };
+  await reload();
+  file = drawn;
+  await reload();
+  expect(view['tab']()).toBe('conversa');
 });

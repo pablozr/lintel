@@ -215,9 +215,8 @@ export async function architectureThroughUi(
     document.querySelectorAll('.trilho .passo')[3].click();
     await waitFor('[data-node="banco"]');
     const frame = document.querySelector('.quadro');
-    return {
+    const drawing = {
       nos: document.querySelectorAll('[data-testid="diagram-node"]').length,
-      decisoes: document.querySelectorAll('[data-testid="decision"]').length,
       problemas: document.querySelector('[data-testid="architecture-problems"]')?.textContent ?? '',
       letra: document.querySelector('.no text').getBoundingClientRect().height,
       altura: frame.clientHeight,
@@ -227,6 +226,13 @@ export async function architectureThroughUi(
         return [...no.querySelectorAll('text')].every((t) => t.getBoundingClientRect().right <= box.right);
       }),
     };
+    // As decisões do sistema ficam na vista delas.
+    document.querySelector('[data-testid="arch-view-decisoes"]').click();
+    await waitFor('[data-testid="decision"]');
+    const decisoes = document.querySelectorAll('[data-testid="decision"]').length;
+    document.querySelector('[data-testid="arch-view-diagrama"]').click();
+    await new Promise((r) => setTimeout(r, 200));
+    return { ...drawing, decisoes };
   })()`);
   report['desenho'] = drawn;
   // A regra C-01 ainda não tem a linha "como é respeitada": é o único ponto a corrigir.
@@ -272,6 +278,74 @@ export async function architectureThroughUi(
   })()`);
   report['no'] = node;
   checks['noMostraDecisoes'] = String(node['risco']).includes('se parar, a venda para') && JSON.stringify(node['decisoes']) === '["D-02"]';
+  const beside = await js<Record<string, unknown>>(`(async () => {
+    document.querySelector('[data-testid="diagram-expand"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    const details = document.querySelector('[data-testid="architecture-details"]').getBoundingClientRect();
+    return { desenho: document.querySelector('.quadro').getBoundingClientRect().right, detalhes: details.left, largura: details.width };
+  })()`);
+  report['ampliadoComItem'] = beside;
+  checks['ampliadoMostraDetalhes'] = Number(beside['largura']) > 300 && Number(beside['desenho']) <= Number(beside['detalhes']);
+  await shot('ampliado-com-item');
+  const levels = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const pause = () => new Promise((r) => setTimeout(r, 400));
+    const state = () => ({
+      ampliado: !!document.querySelector('app-diagram-view.ampliado'),
+      item: !!document.querySelector('[data-testid="architecture-details"]'),
+      cobre: document.querySelector('.quadro').getBoundingClientRect().right > document.querySelector('#aba-fontes').closest('[role="tablist"]').getBoundingClientRect().left,
+    });
+    const id = () => document.querySelector('[data-testid="architecture-details"] .id');
+    id().focus();
+    id().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await pause();
+    const esc = state();
+    document.querySelector('[data-testid="diagram-expand"]').click();
+    await pause();
+    id().click();
+    await pause();
+    const fontes = { ...state(), foco: document.activeElement.id };
+    document.querySelector('#aba-item').click();
+    document.querySelector('[data-testid="all-decisions"]').click();
+    await pause();
+    (await waitFor('[data-testid="arch-view-diagrama"]')).click();
+    await pause();
+    const volta = !!document.querySelector('app-diagram-view.ampliado');
+    document.querySelector('[data-node="banco"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await waitFor('[data-testid="chokepoint"]');
+    return { esc, fontes, volta };
+  })()`);
+  report['ampliadoPorNivel'] = levels;
+  checks['ampliadoPorNivel'] = JSON.stringify(levels) === JSON.stringify({
+    esc: { ampliado: false, item: true, cobre: false },
+    fontes: { ampliado: true, item: true, cobre: false, foco: 'aba-fontes' },
+    volta: false,
+  });
+  win.setContentSize(1100, 700);
+  const hidden = await js<string[]>(`(async () => {
+    const hidden = [];
+    const pause = () => new Promise((r) => setTimeout(r, 400));
+    await pause();
+    for (const id of [...document.querySelectorAll('[data-node]')].map((el) => el.getAttribute('data-node'))) {
+      document.querySelector('[data-testid="panel-close"]')?.click();
+      await pause();
+      document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await pause();
+      const box = document.querySelector('[data-node="' + id + '"]').getBoundingClientRect();
+      const frame = document.querySelector('.quadro').getBoundingClientRect();
+      if (box.top < frame.top - 1 || box.bottom > frame.bottom + 1 || box.left < frame.left - 1 || box.right > frame.right + 1) hidden.push(id);
+    }
+    return hidden;
+  })()`);
+  report['foraDaVista'] = hidden;
+  checks['escolhidoAVista'] = hidden.length === 0;
+  await shot('escolhido-1100');
+  win.setContentSize(1440, 900);
+  await js(`(async () => {
+    await new Promise((r) => setTimeout(r, 400));
+    document.querySelector('[data-node="banco"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 400));
+  })()`);
   const theme = nativeTheme.themeSource;
   for (const source of ['light', 'dark'] as const) {
     nativeTheme.themeSource = source;
@@ -342,4 +416,18 @@ export async function architectureThroughUi(
   await shot('grande-escolhido');
   report['grande'] = large;
   checks['grande'] = JSON.stringify(large) === JSON.stringify({ recolhido: 12, umGrupoAberto: 14, aberto: 28 });
+
+  writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), 'isto não é um diagrama');
+  await git.commitAll('arquitetura: diagrama inválido');
+  const broken = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelectorAll('.trilho .passo')[2].click();
+    await new Promise((r) => setTimeout(r, 500));
+    document.querySelectorAll('.trilho .passo')[3].click();
+    await waitFor('.sem-diagrama');
+    return { problemas: (await waitFor('[data-testid="architecture-problems"]')).open, desenho: !!document.querySelector('app-diagram-view') };
+  })()`);
+  report['invalido'] = broken;
+  checks['invalidoMostraProblemas'] = broken['problemas'] === true && broken['desenho'] === false;
+  await shot('invalido');
 }
