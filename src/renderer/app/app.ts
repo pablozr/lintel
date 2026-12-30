@@ -73,12 +73,12 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                           <div class="painel">
                             @for (project of group.projects; track project.id) {
                               @let at = standing(project.stages);
-                              <button class="linha" [title]="project.dir" (click)="ws.open(project.id, at.stage?.id)">
+                              <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
                                 <app-stage-ring [project]="project" />
                                 <b>{{ project.name }}</b>
                                 <span class="frase">{{ at.phrase }}</span>
                                 @if (at.action) {
-                                  <span class="btn">{{ at.action }}</span>
+                                  <span class="btn" aria-hidden="true">{{ at.action }}</span>
                                 }
                               </button>
                             }
@@ -339,12 +339,17 @@ export class App {
     return kind === 'configuracoes' ? 'Configurações' : '';
   });
   /** Os projetos do início: quem espera você vem antes; dentro de cada grupo, a ordem da sidebar. */
-  protected readonly recent = computed(() =>
-    groupProjects(this.ws.active())
-      .flatMap((group) => group.projects)
-      .slice(0, 6),
-  );
-  protected readonly recentGroups = computed(() => groupProjects(this.recent()));
+  protected readonly recentGroups = computed(() => {
+    let room = 6;
+    return groupProjects(this.ws.active())
+      .map((group) => {
+        const projects = group.projects.slice(0, room);
+        room -= projects.length;
+        return { ...group, projects };
+      })
+      .filter((group) => group.projects.length);
+  });
+  protected readonly recent = computed(() => this.recentGroups().flatMap((group) => group.projects));
   protected readonly standing = standing;
 
   constructor() {

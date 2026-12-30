@@ -67,7 +67,7 @@ const WITH_ARTICLE: Record<StageId, string> = {
 
 /**
  * A Reunião não tem aprovação, então não conta para o que falta. Um documento gerado e nunca
- * aprovado não aparece no estado da etapa: por isso "falta aprovar", e não "gerar".
+ * aprovado não aparece no estado da etapa: "falta" serve a ele e ao que ainda não foi gerado.
  */
 export function standing(stages: StageSummary[]): Standing {
   const waiting = stages.find((s) => needsYou(s.status));
@@ -78,8 +78,14 @@ export function standing(stages: StageSummary[]): Standing {
   }
   const next = stages.find((s) => s.id !== 'reunioes' && s.status !== 'aprovada');
   if (!next) return { group: 'concluido', stage: null, phrase: 'Concluído', action: null };
-  const phrase = next.status === 'rodando' ? `${next.label} em andamento` : `Falta aprovar ${WITH_ARTICLE[next.id]}`;
+  const phrase = next.status === 'rodando' ? `${next.label} em andamento` : `${next.id === 'requisitos' ? 'Faltam' : 'Falta'} ${WITH_ARTICLE[next.id]}`;
   return { group: 'andamento', stage: next, phrase, action: null };
+}
+
+/** Onde o projeto abre: na etapa que a frase cita. Sem a ata, na Reunião, que é de onde ela sai. */
+export function landingStage(stages: StageSummary[]): StageId {
+  const { group, stage } = standing(stages);
+  return stage && !(stage.id === 'ata' && group === 'andamento') ? stage.id : 'reunioes';
 }
 
 const GROUP_LABELS: Record<StandingGroup, string> = { espera: 'Esperando você', andamento: 'Em andamento', concluido: 'Concluídos' };
@@ -100,13 +106,6 @@ export function groupProjects(projects: readonly ProjectSummary[]): ProjectGroup
 
 export function progressLabel(project: ProjectSummary): string {
   return standing(project.stages).phrase;
-}
-
-/** Classe do ponto da etapa no trilho e na sidebar. */
-export function dotClass(stage: StageSummary, stages: StageSummary[]): string {
-  if (stage.status === 'aprovada') return 'feito';
-  if (needsYou(stage.status)) return 'esperando';
-  return currentStage(stages)?.id === stage.id ? 'atual' : '';
 }
 
 /** Tira o prefixo que o Electron põe nos erros do IPC e deixa só a mensagem. */

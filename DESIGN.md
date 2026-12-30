@@ -348,7 +348,7 @@ fazer.
   ("Esperando você", "Em andamento", "Concluídos" e, fechado no fim,
   "Arquivados"). Cada projeto tem duas linhas em 52px: o nome em 13,5px/550 e,
   embaixo, o que fazer em `caption` `text-muted` ("Revisar requisitos",
-  "Atualizar o roadmap", "Falta aprovar a ata", "Concluído"). A Reunião não tem
+  "Atualizar o roadmap", "Falta a ata", "Concluído"). A Reunião não tem
   aprovação e não conta. Recolhida, a linha tem 44px. Item ativo em `selected`.
 - **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
   Aprovada em `text-subtle`, esperando você em `warning`, atual do projeto

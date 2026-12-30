@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES, type StageStatus, type StageSummary } from '../../../shared/contracts';
 import { parseMarkdown } from '../../../shared/markdown';
-import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, meetingBefore, meetingName, meetingStart, standing } from './format';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, landingStage, meetingBefore, meetingName, meetingStart, standing } from './format';
 
 describe('initial', () => {
   it('não corta emoji nem acento', () => {
@@ -112,9 +112,9 @@ describe('standing', () => {
     expect(found.stage?.id).toBe('roadmap');
   });
 
-  it('nenhuma esperando: diz o que falta aprovar, pulando a Reunião, que não tem aprovação', () => {
+  it('nenhuma esperando: diz o que falta, pulando a Reunião, que não tem aprovação', () => {
     const found = standing(stages({ ata: 'aprovada' }));
-    expect(found).toMatchObject({ group: 'andamento', phrase: 'Falta aprovar os requisitos', action: null });
+    expect(found).toMatchObject({ group: 'andamento', phrase: 'Faltam os requisitos', action: null });
     expect(found.stage?.id).toBe('requisitos');
   });
 
@@ -127,9 +127,18 @@ describe('standing', () => {
     expect(standing(all)).toEqual({ group: 'concluido', stage: null, phrase: 'Concluído', action: null });
   });
 
+  it('o projeto abre na etapa que a frase cita; sem a ata, na Reunião', () => {
+    const approved = { ata: 'aprovada', requisitos: 'aprovada', arquitetura: 'aprovada', roadmap: 'aprovada' } as const;
+    expect(landingStage(stages({ ata: 'aprovada', requisitos: 'esperando-voce' }))).toBe('requisitos');
+    expect(landingStage(stages({ ...approved, ata: 'desatualizada' }))).toBe('ata');
+    expect(landingStage(stages({ ata: 'aprovada', requisitos: 'aprovada' }))).toBe('arquitetura');
+    expect(landingStage(stages())).toBe('reunioes');
+    expect(landingStage(stages(approved))).toBe('reunioes');
+  });
+
   it('projeto novo: falta a ata', () => {
     const found = standing(stages());
-    expect(found.phrase).toBe('Falta aprovar a ata');
+    expect(found.phrase).toBe('Falta a ata');
     expect(found.stage?.id).toBe('ata');
   });
 });
