@@ -18,7 +18,7 @@ export interface PdfDocumentInput {
   approval: { version: number; by: string; date: string } | null;
   /** O modelo da empresa; `logo` já é o data URI conferido. */
   template?: PdfTemplate;
-  /** Documento sem versão nem aprovação (a pauta): só título, projeto e corpo, para caber numa página. */
+  /** Documento sem versão nem aprovação (a pauta): só título, projeto e corpo, para caber numa página, com o texto como veio. */
   unversioned?: boolean;
 }
 
@@ -40,10 +40,11 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-function inline(parts: Inline[]): string {
+/** `formal` troca o id de reunião pela data; sem ele, o texto sai como veio. */
+function inline(parts: Inline[], formal: boolean): string {
   return parts
     .map((part) => {
-      const text = escapeHtml(formalMeetingIds(part.text)).replace(/\n/g, '<br>');
+      const text = escapeHtml(formal ? formalMeetingIds(part.text) : part.text).replace(/\n/g, '<br>');
       if (part.kind === 'code') return `<code>${text}</code>`;
       if (part.kind === 'strong') return `<strong>${text}</strong>`;
       if (part.kind === 'em') return `<em>${text}</em>`;
@@ -59,20 +60,20 @@ function listItem(html: string, checked: boolean | null): string {
   return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
 }
 
-function block(b: Block): string {
+function block(b: Block, formal: boolean): string {
   switch (b.kind) {
     case 'heading':
-      return `<h${Math.min(b.level + 1, 6)}>${inline(b.inline)}</h${Math.min(b.level + 1, 6)}>`;
+      return `<h${Math.min(b.level + 1, 6)}>${inline(b.inline, formal)}</h${Math.min(b.level + 1, 6)}>`;
     case 'paragraph':
-      return `<p>${inline(b.inline)}</p>`;
+      return `<p>${inline(b.inline, formal)}</p>`;
     case 'list': {
       const tag = b.ordered ? 'ol' : 'ul';
-      return `<${tag}>${b.items.map((item, i) => listItem(inline(item), b.checked?.[i] ?? null)).join('')}</${tag}>`;
+      return `<${tag}>${b.items.map((item, i) => listItem(inline(item, formal), b.checked?.[i] ?? null)).join('')}</${tag}>`;
     }
     case 'code':
       return `<pre>${escapeHtml(b.text)}</pre>`;
     case 'quote':
-      return `<blockquote>${inline(b.inline)}</blockquote>`;
+      return `<blockquote>${inline(b.inline, formal)}</blockquote>`;
     case 'rule':
       return '<hr>';
   }
@@ -86,8 +87,8 @@ function headingText(b: Block): string | null {
  * Ordena, renomeia e oculta as seções de nível 2. O que o modelo não cita vem depois do citado, na
  * ordem original; o que ele oculta volta em `omitted`, para o PDF avisar.
  */
-function arrange(blocks: Block[], sections: PdfTemplate['sections']): { html: string[]; omitted: string[] } {
-  if (!sections.length) return { html: blocks.map(block), omitted: [] };
+function arrange(blocks: Block[], sections: PdfTemplate['sections'], render: (b: Block) => string): { html: string[]; omitted: string[] } {
+  if (!sections.length) return { html: blocks.map(render), omitted: [] };
   const intro: Block[] = [];
   const parts: { title: string | null; blocks: Block[] }[] = [];
   for (const b of blocks) {
@@ -98,14 +99,14 @@ function arrange(blocks: Block[], sections: PdfTemplate['sections']): { html: st
   }
   const cited = sections.flatMap((section) => parts.filter((p) => p.title === section.title).map((part) => ({ part, section })));
   const rest = parts.filter((p) => !sections.some((s) => s.title === p.title));
-  const html = intro.map(block);
+  const html = intro.map(render);
   const omitted: string[] = [];
   for (const { part, section } of cited) {
     if (section.hidden) omitted.push(section.title);
-    else if (section.name) html.push(`<h3>${escapeHtml(section.name)}</h3>`, ...part.blocks.slice(1).map(block));
-    else html.push(...part.blocks.map(block));
+    else if (section.name) html.push(`<h3>${escapeHtml(section.name)}</h3>`, ...part.blocks.slice(1).map(render));
+    else html.push(...part.blocks.map(render));
   }
-  html.push(...rest.flatMap((part) => part.blocks.map(block)));
+  html.push(...rest.flatMap((part) => part.blocks.map(render)));
   return { html, omitted: [...new Set(omitted)] };
 }
 
@@ -173,7 +174,7 @@ export function pdfHtml(input: PdfDocumentInput): string {
   const blocks = parseMarkdown(input.markdown);
   const title = documentTitle(blocks);
   const { template } = input;
-  const { html, omitted } = arrange(title ? blocks.slice(1) : blocks, template?.sections ?? []);
+  const { html, omitted } = arrange(title ? blocks.slice(1) : blocks, template?.sections ?? [], (b) => block(b, !input.unversioned));
   const body = html.join('\n');
   const approval = input.approval
     ? `Aprovado por ${escapeHtml(input.approval.by)} em ${formalDate(input.approval.date)} (aprovação v${input.approval.version})`

@@ -84,6 +84,14 @@ it('o texto do item sai como veio, sem HTML, link nem imagem', async () => {
   expect(html()).toContain('<li>uma linha ## [t](https://mal.example) (sem fala de origem)</li>');
 });
 
+it('código com cara de id de reunião e entidade HTML saem como no texto copiado', async () => {
+  await agenda(item('pergunta', 'Pedido 1234-56-78-9012 sumiu?') + item('pergunta', 'Ver 2026-12-10-1400') + item('pergunta', 'Mostra &lt;b&gt; e &amp; ou &?', 'aberto', '{ reuniao: "a&lt;b" }'));
+  await run();
+  expect(html()).toContain('<li>Pedido 1234-56-78-9012 sumiu? (');
+  expect(html()).toContain('<li>Ver 2026-12-10-1400 (');
+  expect(html()).toContain('<li>Mostra &#38;lt;b&#38;gt; e &#38;amp; ou &#38;? (reunião de a&#38;lt;b,');
+});
+
 it('a reunião de origem editada à mão também não vira link', async () => {
   await agenda(item('pergunta', 'Qual?', 'aberto', '{ reuniao: "[y](https://mal.example)" }'));
   await run();

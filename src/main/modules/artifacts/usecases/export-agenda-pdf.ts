@@ -41,7 +41,7 @@ export async function exportAgendaPdf(deps: ArtifactsDeps, projectId: string): P
 }
 
 function literal(text: string): string {
-  return text.replace(/\s+/g, ' ').replace(/[\\[`*_=]/g, '\\$&');
+  return text.replace(/\s+/g, ' ').replace(/&/g, '&amp;').replace(/[\\[`*_=]/g, '\\$&');
 }
 
 /** `portal-do-cliente-pauta-2026-12-11.pdf`, com o dia em que a pauta foi montada. */
