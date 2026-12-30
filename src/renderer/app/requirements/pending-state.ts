@@ -1,0 +1,69 @@
+import { afterNextRender, type Injector, signal } from '@angular/core';
+import { errorMessage } from '../core/format';
+
+export interface Failure {
+  readonly text: string;
+  readonly retry: () => unknown;
+}
+
+/** O que as seções de Pendências têm em comum: uma gravação por vez, erro no lugar e leitura sem atraso. */
+export class PendingState {
+  readonly busy = signal(false);
+  readonly failed = signal<Failure | null>(null);
+  private turn = 0;
+  private project = 0;
+
+  /** Troca de projeto: o que estava a caminho não vale mais. */
+  reset(): void {
+    this.turn++;
+    this.project++;
+    this.failed.set(null);
+  }
+
+  /** Só a última leitura vale, e nenhuma que tenha saído antes de uma gravação terminar. */
+  async load<T>(read: () => Promise<T>, apply: (value: T) => void): Promise<void> {
+    const turn = ++this.turn;
+    const value = await read();
+    if (turn === this.turn) apply(value);
+  }
+
+  /** Grava. Devolve se deu certo; se não deu, o item fica na tela com o erro e o "Tentar de novo". */
+  async save<T>(what: string, write: () => Promise<T>, apply: (value: T) => void, retry: () => unknown): Promise<boolean> {
+    if (this.busy()) return false;
+    this.busy.set(true);
+    this.failed.set(null);
+    const project = this.project;
+    try {
+      const value = await write();
+      if (project !== this.project) return false;
+      this.turn++;
+      apply(value);
+      return true;
+    } catch (error) {
+      if (project === this.project) this.failed.set({ text: `Não deu para ${what}. ${errorMessage(error)}`, retry });
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
+
+/**
+ * O botão acionado some da lista ou fica desligado, e o foco cairia no `body`. Chame antes de gravar;
+ * a função devolvida leva o foco, depois de desenhar, ao item seguinte, ao `fallback` ou à aba.
+ */
+export function holdFocus(host: HTMLElement, injector: Injector, selector: string, fallback: string): () => void {
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || !host.contains(active)) return () => {};
+  const index = Math.max(0, [...host.querySelectorAll<HTMLElement>(selector)].indexOf(active));
+  return () =>
+    afterNextRender(
+      () => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const items = host.querySelectorAll<HTMLElement>(selector);
+        const next = items[Math.min(index, items.length - 1)] ?? host.querySelector<HTMLElement>(fallback);
+        (next ?? document.getElementById('aba-pendencias'))?.focus();
+      },
+      { injector },
+    );
+}

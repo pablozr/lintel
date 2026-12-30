@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import '@angular/compiler';
-import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
 import { Confirm } from '../core/confirm';
@@ -161,4 +161,71 @@ it('fechar com o foco dentro do painel devolve o foco: ao campo embaixo, ou ao b
   Object.assign(view, { doca: signal({ nativeElement: { querySelector: () => button('doca') } }) });
   view['closePanel']();
   expect(focused).toEqual(['barra', 'doca']);
+});
+
+/** Requisitos com documento: o painel do documento diz que há pendências, e as três seções contam. */
+function withPending(counts = [0, 2, 1]) {
+  const world = setup();
+  const [change, coverage, agenda] = counts.map((n) => ({ pending: () => n, ready: () => true, refresh: vi.fn(async () => {}) }));
+  Object.assign(world.view, {
+    panel: signal({ requirements: () => ({ versions: [] }) }),
+    change: signal(change),
+    coverage: signal(coverage),
+    agenda: signal(agenda),
+  });
+  return { ...world, agenda: agenda! };
+}
+
+it('o aviso do documento soma as pendências e abre a aba delas, relendo a pauta', () => {
+  const { view, agenda } = withPending();
+  expect(view['count']()).toBe(3);
+  expect(view['notice']()).toBe('2 falas sem requisito e 1 pergunta ou pendência em aberto');
+  view['openPending']();
+  expect([view['open'](), view['tab'](), view['notice']()]).toEqual([true, 'pendencias', null]);
+  expect(agenda.refresh).toHaveBeenCalled();
+});
+
+it('nada pendente: sem número e sem aviso', () => {
+  const { view } = withPending([0, 0, 0]);
+  expect([view['count'](), view['notice']()]).toEqual([0, null]);
+});
+
+it('Ctrl+J, o campo embaixo, a revisão e o "Gerar" levam à Conversa', () => {
+  const { view, chat } = withPending();
+  Object.assign(chat, { startStage: vi.fn() });
+  for (const go of [() => press(view, 'j'), () => view['openPanel'](), () => view['sendReview']('x'), () => view['startStage']()]) {
+    view['openPending']();
+    go();
+    expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
+  }
+  press(view, 'j');
+  expect(view['open']()).toBe(false);
+});
+
+it('etapa sem pendências não tem a aba: o painel mostra a Conversa', () => {
+  const { view } = setup();
+  view['chosenTab'].set('pendencias');
+  expect([view['tab'](), view['count'](), view['notice']()]).toEqual(['conversa', 0, null]);
+});
+
+it('setas trocam de aba e o foco vai junto', () => {
+  const { view } = withPending();
+  const focused: string[] = [];
+  Object.assign(view, { painel: signal({ nativeElement: { querySelector: (s: string) => ({ focus: () => focused.push(s) }) } }) });
+  const arrow = (key: string) => view['switchTab']({ key, preventDefault: vi.fn() } as unknown as KeyboardEvent);
+  arrow('ArrowRight');
+  expect(view['tab']()).toBe('pendencias');
+  arrow('ArrowLeft');
+  expect(view['tab']()).toBe('conversa');
+  expect(focused).toEqual(['#aba-pendencias', '#aba-conversa']);
+});
+
+it('o aviso de consentimento surgindo com Pendências à frente traz a Conversa', () => {
+  vi.mocked(effect).mockClear();
+  const { view } = withPending();
+  view['openPending']();
+  Object.assign(view, { activity: signal({ consent: true }) });
+  const consent = vi.mocked(effect).mock.calls.map(([run]) => run).find((run) => String(run).includes('consent'))!;
+  consent(() => {});
+  expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
 });

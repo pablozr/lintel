@@ -281,9 +281,17 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   por Esc com o foco dentro dele ou pelo mesmo atalho. Os atalhos não agem com
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
   montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
-  de abas de 56px no alto, por ora só "Conversa". O aviso de envio ao provedor
-  abre o painel sozinho, com o foco no aviso. Por Esc, um seletor aberto dentro
-  do painel fecha antes dele.
+  de abas de 56px no alto: "Conversa" e, nos Requisitos com documento,
+  "Pendências". Botão, atalho e campo embaixo do documento abrem na Conversa. O
+  aviso de envio ao provedor abre o painel sozinho (ou traz a Conversa para a
+  frente), com o foco no aviso. Por Esc, um seletor aberto dentro do painel
+  fecha antes dele.
+- **Pendências.** Três seções em lista, separadas por filete: mudança para
+  aprovar, falas sem requisito e pauta da próxima reunião. A aba leva a soma do
+  que espera uma decisão; sem nada, fica sem número e a lista diz "Nada
+  pendente". Com o painel fechado ou na Conversa, um aviso de uma linha sob o
+  título do documento diz quantas são, com "Resolver". Erro de gravação fica na
+  própria seção, em `danger`, com "Tentar de novo"; o item não sai da lista.
 - **Divisor** de 1px entre os dois, com área de pegar de 8px. Arrastar muda a
   largura do painel (o documento fica com no mínimo 360px) e ela fica gravada
   (fração da área); duplo clique volta aos 400px; setas com o divisor em foco
@@ -371,8 +379,7 @@ fazer.
   Sem resultado, a frase diz o que tentar. O rodapé mostra ↑↓, ↵ e Esc, e
   fechar devolve o foco a quem abriu.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
-  (cobertura, pauta, mudança, issues) fica num painel `raised` com borda e raio
-  10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
+  (issues) fica num painel `raised` com borda e raio 10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
 - **Confirmação:** diálogo de 420px no lugar do aviso do Windows. Diz o que
   acontece e o que se perde, o botão repete o verbo ("Apagar", "Arquivar") e o
   foco começa em Cancelar. Botão que apaga de vez usa o texto em `danger`.
