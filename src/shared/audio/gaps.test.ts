@@ -57,6 +57,19 @@ describe('saltos de tempo', () => {
     expect(await corrected(packets([0, 0.02, 0.02, 0.08, 0.06, 0.1]))).toEqual([0, 0.02, 0.04, 0.06, 0.08, 0.1]);
   });
 
+  it('saltos curtos de um ogg, um por página, também se somam', async () => {
+    const head = new Uint8Array(19);
+    head.set([...'OpusHead'].map((c) => c.charCodeAt(0)));
+    const second = Array.from({ length: 50 }, () => 5);
+    // 60 páginas de 1 s, cada uma com 80 ms perdidos: a última começa 4,72 s depois do que a soma diz.
+    const pages = Array.from({ length: 60 }, (_, i) => page((i + 1) * 48_000 + i * 3_840, second));
+    const file = Uint8Array.from([page(0, [19], head), page(0, [10]), ...pages].flatMap((p) => [...p]));
+    const times = Array.from({ length: 3000 }, (_, i) => ({ timestamp: i * 0.02, duration: 0.02 }));
+    let last = 0;
+    for await (const { timestamp } of oggPacketTimes(list(times), async (a, b) => file.slice(a, b), file.length, 'opus', 48_000)) last = timestamp;
+    expect(Math.abs(last - (59.98 + 59 * 0.08))).toBeLessThanOrEqual(0.2);
+  });
+
   it('acompanha um arquivo que começa antes do zero', async () => {
     expect(await corrected(packets([-0.02, 0, 0.02, 3]))).toEqual([-0.02, 0, 0.02, 3]);
   });

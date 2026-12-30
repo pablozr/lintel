@@ -91,6 +91,8 @@ export async function* oggPacketTimes(
   let headers = codec === 'vorbis' ? 3 : 2;
   let previous: number | null = null;
   let shift = 0;
+  // Saltos ainda menores que `MIN_GAP`: somam-se de uma página para a outra.
+  let pending = 0;
   // O que saiu em páginas sem posição: a próxima posição também o conta.
   let unplaced = 0;
   for await (const page of oggPages(read, size)) {
@@ -108,8 +110,12 @@ export async function* oggPacketTimes(
     else {
       // A primeira página de áudio diz onde o fluxo começa, e a última pode cortar o fim.
       if (previous !== null) {
-        const gap = (page.granule - previous) / rate - unplaced - length;
-        if (gap > MIN_GAP) shift += gap;
+        // Uma posição que volta atrás não pode esconder os saltos seguintes.
+        pending = Math.max(-MIN_GAP, pending + (page.granule - previous) / rate - unplaced - length);
+        if (pending > MIN_GAP) {
+          shift += pending;
+          pending = 0;
+        }
       }
       previous = page.granule;
       unplaced = 0;
