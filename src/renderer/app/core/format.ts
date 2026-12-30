@@ -15,6 +15,14 @@ export function meetingBefore(parts: readonly Inline[], index: number): string |
   return null;
 }
 
+const graphemes = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
+
+/** A primeira letra do nome, ou o emoji inteiro; um ponto se o nome está vazio. */
+export function initial(name: string): string {
+  const [first] = graphemes.segment(name.trim());
+  return first?.segment ?? '·';
+}
+
 /** `12:34` ou `1:02:03` em segundos. */
 export function clockSeconds(text: string): number {
   return text.split(':').reduce((total, part) => total * 60 + Number(part), 0);

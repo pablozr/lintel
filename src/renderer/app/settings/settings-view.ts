@@ -11,7 +11,7 @@ import {
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Confirm } from '../core/confirm';
-import { formatDate } from '../core/format';
+import { formatDate, initial } from '../core/format';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
 import { Appearance } from '../core/appearance';
@@ -143,7 +143,7 @@ const MODE_LABEL = {
         <div class="grupo">
           @for (v of voices(); track v.id) {
             <div class="linha" data-testid="saved-voice">
-              <span class="rosto" aria-hidden="true">{{ v.name.charAt(0) }}</span>
+              <span class="rosto" aria-hidden="true">{{ initial(v.name) }}</span>
               <div class="info">
                 <span class="ui">{{ v.name }}</span>
                 <span class="caption">
@@ -572,6 +572,7 @@ export class SettingsView {
   protected readonly icons = icons;
   protected readonly providerIcons = providerIcons;
   protected readonly formatDate = formatDate;
+  protected readonly initial = initial;
   protected readonly modeLabel = MODE_LABEL;
   protected readonly stages = STAGES;
   protected readonly providerIds = [

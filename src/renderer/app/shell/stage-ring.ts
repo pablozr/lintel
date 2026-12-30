@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { currentStage, needsYou } from '../core/format';
+import { currentStage, initial, needsYou } from '../core/format';
 
 /** Vão entre as etapas, em % da volta. */
 const GAP = 5;
@@ -54,7 +54,7 @@ export class StageRing {
   /** Só o projeto aberto pinta a etapa atual com o accent. */
   readonly open = input(false);
 
-  protected readonly initial = computed(() => this.project().name.trim().charAt(0).toUpperCase() || '·');
+  protected readonly initial = computed(() => initial(this.project().name).toUpperCase());
   protected readonly arcs = computed(() => {
     const { stages } = this.project();
     const current = currentStage(stages);
