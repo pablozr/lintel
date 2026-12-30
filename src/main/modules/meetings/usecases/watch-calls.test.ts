@@ -123,4 +123,22 @@ describe('watchCalls', () => {
     await answer(busy());
     expect(pending).toHaveLength(3);
   });
+
+  it('falhas no meio de soltar e retomar em 20 s não avisam de novo', async () => {
+    const { notify, answer, turn } = setup();
+    const t0 = Date.now();
+    const filetime = (ms: number) => ((BigInt(ms) + 11_644_473_600_000n) * 10_000n).toString(16);
+    const teams = (start: number, stop?: number) =>
+      `${idle}\r\n${ROOT}\\MSTeams_8wekyb3d8bbwe\r\n    LastUsedTimeStart    REG_QWORD    0x${filetime(t0 + start)}\r\n` +
+      `    LastUsedTimeStop    REG_QWORD    0x${stop ? filetime(t0 + stop) : '0'}\r\n`;
+    await turn(true);
+    await answer(idle);
+    await answer(teams(9_000));
+    await answer(new Error('tempo esgotado'));
+    await answer(teams(9_000, 25_000));
+    await answer(new Error('tempo esgotado'));
+    await answer(new Error('tempo esgotado'));
+    await answer(teams(45_000));
+    expect(notify).toHaveBeenCalledOnce();
+  });
 });

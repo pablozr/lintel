@@ -206,3 +206,88 @@ describe('observeCalls', () => {
     expect(run([[], ['NonPackaged\\C:#x#Lintel.exe', 'Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe'], [TEAMS]])).toEqual([2]);
   });
 });
+
+describe('observeCalls: horas do registro', () => {
+  const every10s = (to: number) => Array.from({ length: to / 10 + 1 }, (_, i) => i * 10);
+
+  it('uma piscada que começa e termina entre duas leituras renova a carência', () => {
+    // Solta em 61, pisca de 72 a 78 sem ninguém ler, volta em 95: 17 s livre.
+    expect(
+      watch(
+        [
+          [TEAMS, 5, 61],
+          [TEAMS, 72, 78],
+          [TEAMS, 95],
+        ],
+        every10s(120),
+      ),
+    ).toEqual([10]);
+  });
+
+  it('um uso de mais de 12 horas que pisca por 5 s não avisa de novo', () => {
+    const H = 3_600_000;
+    const steps: [at: number, start: number, stop: number][] = [
+      [10_000, 5_000, 0],
+      [12 * H + 10_000, 5_000, 0],
+      [13 * H + 4_000, 5_000, 13 * H + 1_000],
+      [13 * H + 14_000, 13 * H + 6_000, 0],
+    ];
+    let { state } = observeCalls(null, [], NOW);
+    const notified = steps.filter(([at, start, stop]) => {
+      const now = NOW + at;
+      const uses = parseMicrophoneUse(output({ key: TEAMS, start: NOW + start, stop: stop && NOW + stop }), now)!;
+      const next = observeCalls(state, uses, now);
+      state = next.state;
+      return next.started;
+    });
+    expect(notified.map(([at]) => at)).toEqual([10_000]);
+  });
+
+  it('a diferença entre dois programas conta pelo início de cada um, não pela hora da leitura', () => {
+    const two = (first: number, second: number, readings: number[]) =>
+      watch(
+        [
+          [TEAMS, first],
+          [CHROME, second],
+        ],
+        readings,
+      ).length;
+    const drifting = Array.from({ length: 6 }, (_, i) => i * 10.163);
+    expect.soft(two(9, 14, [0, 10, 45]), '5 s, com consultas que falharam no meio').toBe(1);
+    expect.soft(two(10.1, 40, drifting), '29,9 s').toBe(1);
+    expect.soft(two(0.1, 30.2, drifting), '30,1 s').toBe(2);
+  });
+
+  it('a carência vira outra chamada exatamente em 30 s', () => {
+    const calls = (free: number) =>
+      watch(
+        [
+          [TEAMS, 5, 61],
+          [TEAMS, 61 + free],
+        ],
+        every10s(120),
+      ).length;
+    expect(calls(29.999)).toBe(1);
+    expect(calls(30)).toBe(2);
+  });
+
+  it('um programa que some do registro e volta com o mesmo início não avisa', () => {
+    const use = { app: TEAMS, startedAt: 5_000, stoppedAt: null };
+    let state: CallState | null = null;
+    const notified = [[], [use], [], [], [], [], [use]].map((uses, i) => {
+      const next = observeCalls(state, uses, i * 10_000);
+      state = next.state;
+      return next.started;
+    });
+    expect(notified.flatMap((started, i) => (started ? [i] : []))).toEqual([1]);
+  });
+
+  it('com o relógio atrasado, a carência não anda junto com as leituras', () => {
+    const stopped = { app: TEAMS, startedAt: 3_605_000, stoppedAt: 3_615_000 };
+    let { state } = observeCalls(null, [], 3_600_000);
+    ({ state } = observeCalls(state, [{ ...stopped, stoppedAt: null }], 3_610_000));
+    ({ state } = observeCalls(state, [stopped], 3_620_000));
+    for (const now of [20_000, 30_000, 40_000, 50_000]) ({ state } = observeCalls(state, [stopped], now));
+    expect(observeCalls(state, [{ app: TEAMS, startedAt: 55_000, stoppedAt: null }], 60_000).started).toBe(true);
+  });
+});

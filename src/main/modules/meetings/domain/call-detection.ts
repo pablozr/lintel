@@ -116,8 +116,14 @@ export function observeCalls(state: CallState | null, uses: readonly MicrophoneU
   for (const app of state.busy) {
     if (!busy.includes(app)) freedAt.set(app, Math.min(known.find((u) => u.app === app)?.stoppedAt ?? now, now));
   }
-  const fresh = current.some((u) => !state.busy.includes(u.app) && u.startedAt - (freedAt.get(u.app) ?? -Infinity) >= CALL_GRACE_MS);
+  // Uma piscada que coube entre duas leituras também renova a carência. Hora no futuro é relógio atrasado.
+  for (const { app, stoppedAt } of known) {
+    const at = freedAt.get(app);
+    if (at !== undefined && stoppedAt !== null && stoppedAt <= now && stoppedAt > at) freedAt.set(app, stoppedAt);
+  }
+  const fresh = current.filter((u) => !state.busy.includes(u.app) && u.startedAt - (freedAt.get(u.app) ?? -Infinity) >= CALL_GRACE_MS);
   // Um programa pode abrir o microfone por mais de um processo, em leituras seguidas.
-  const started = fresh && now - lastStart >= CALL_GRACE_MS;
-  return { state: { busy, freedAt, startedAt: started ? now : lastStart }, started };
+  const starts = fresh.map((u) => Math.min(u.startedAt, now)).filter((at) => at - lastStart >= CALL_GRACE_MS);
+  const started = starts.length > 0;
+  return { state: { busy, freedAt, startedAt: started ? Math.min(...starts) : lastStart }, started };
 }
