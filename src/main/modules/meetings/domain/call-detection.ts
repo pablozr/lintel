@@ -116,10 +116,12 @@ export function observeCalls(state: CallState | null, uses: readonly MicrophoneU
   for (const app of state.busy) {
     if (!busy.includes(app)) freedAt.set(app, Math.min(known.find((u) => u.app === app)?.stoppedAt ?? now, now));
   }
-  // Uma piscada que coube entre duas leituras também renova a carência. Hora no futuro é relógio atrasado.
-  for (const { app, stoppedAt } of known) {
+  // Uma piscada que coube entre duas leituras também renova a carência, se continua a chamada anterior. Um uso
+  // novo que ninguém viu não avisou, então não pode calar o próximo. Hora no futuro é relógio atrasado.
+  for (const { app, startedAt, stoppedAt } of known) {
     const at = freedAt.get(app);
-    if (at !== undefined && stoppedAt !== null && stoppedAt <= now && stoppedAt > at) freedAt.set(app, stoppedAt);
+    if (at === undefined || stoppedAt === null || stoppedAt > now || startedAt - at >= CALL_GRACE_MS) continue;
+    freedAt.set(app, Math.max(at, stoppedAt));
   }
   const fresh = current.filter((u) => !state.busy.includes(u.app) && u.startedAt - (freedAt.get(u.app) ?? -Infinity) >= CALL_GRACE_MS);
   // Um programa pode abrir o microfone por mais de um processo, em leituras seguidas.

@@ -224,6 +224,20 @@ describe('observeCalls: horas do registro', () => {
     ).toEqual([10]);
   });
 
+  it('um uso curto que nenhuma leitura viu não cala a chamada que vem logo depois', () => {
+    // Bem depois da primeira chamada, abre por 5 s sem ninguém ler e entra na reunião 8 s mais tarde.
+    expect(
+      watch(
+        [
+          [TEAMS, 5, 61],
+          [TEAMS, 1002, 1007],
+          [TEAMS, 1015],
+        ],
+        every10s(1100),
+      ),
+    ).toEqual([10, 1020]);
+  });
+
   it('um uso de mais de 12 horas que pisca por 5 s não avisa de novo', () => {
     const H = 3_600_000;
     const steps: [at: number, start: number, stop: number][] = [
