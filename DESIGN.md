@@ -354,12 +354,14 @@ fazer.
   aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
   lado. Aberta e recolhida usam o mesmo anel na mesma coluna: ao
   recolher, só o texto some.
-- **Configurações:** índice de 236px em `canvas` e uma seção por vez em
-  `surface`, com 640px no máximo. Cada seção abre com título de 22px e uma
-  frase; os ajustes do mesmo assunto ficam num painel `raised` de 10px, com
-  filete entre as linhas: o nome e a explicação à esquerda, o controle à
-  direita. O painel agrupa o que se decide junto; numa coluna de linhas iguais,
-  a pessoa lia tudo para achar uma opção. O tema se escolhe pela amostra.
+- **Configurações:** índice de 188px e uma coluna de até 640px, centrados juntos
+  em `surface`; o índice não rola. Cada seção abre com título de 28px e uma
+  frase de 15px; blocos do mesmo assunto têm subtítulo de 15px e um painel
+  `raised` de 12px, com filete entre as linhas: nome (14px, 550) e explicação
+  curta (13px) à esquerda, controle à direita. O que vale para o painel todo vai
+  numa frase embaixo dele. Comandos de instalação e login ficam fechados atrás de
+  "Como instalar" ou "Como conectar". O tema se escolhe pela amostra, de 150px,
+  com anel `accent` e o nome em 600 no escolhido.
 - **Início:** a lista "Continue de onde parou" vem antes dos primeiros passos:
   quem já tem projeto abre o app para voltar a ele. As duas ficam em painéis
   `surface` de raio 10px, com 1016px no máximo, e quem rola é a página inteira.

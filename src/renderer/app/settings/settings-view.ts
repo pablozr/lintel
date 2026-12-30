@@ -18,328 +18,352 @@ import { Appearance } from '../core/appearance';
 import { Workspace } from '../core/workspace';
 import { ThemePicker } from './theme-picker';
 
-const MODE_LABEL = {
-  assinatura: 'assinatura',
-  'chave-api': 'chave de API',
-  'configurado-no-opencode': 'provedor configurado no OpenCode',
-} as const;
-
 @Component({
   selector: 'app-settings-view',
   imports: [ThemePicker],
   template: `
-    <nav class="indice" aria-label="Seções das configurações">
-      @for (s of sections; track s.id) {
-        <button [attr.data-secao]="s.id" [attr.aria-current]="section() === s.id ? 'page' : null" (click)="goTo(s.id)">
-          <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="s.icon" /></svg>
-          {{ s.label }}
-        </button>
-      }
-    </nav>
-    <div class="pagina" #pagina>
-      <!-- Todas as seções ficam no DOM: trocar de seção não perde o que está digitado nem o andamento. -->
-      <section [hidden]="section() !== 'aparencia'">
-        <h2>Aparência</h2>
-        <p class="resumo">Como o Lintel fica na tela deste computador.</p>
-        <h3 id="cfg-tema">Tema</h3>
-        <app-theme-picker aria-labelledby="cfg-tema" />
-        <div class="grupo">
-          <div class="linha">
-            <div class="info">
-              <span class="ui">Materiais</span>
-              <span class="caption">Grão, luz e o fundo animado. O fundo para sozinho com a janela sem foco ou com movimento reduzido.</span>
-            </div>
-            <button
-              class="interruptor"
-              role="switch"
-              data-testid="materials-toggle"
-              aria-label="Materiais"
-              [attr.aria-checked]="look.settings().materials"
-              (click)="look.set({ theme: look.settings().theme, materials: !look.settings().materials })"
-            >
-              <span></span>
+    <div class="rolagem" #pagina>
+      <div class="colunas">
+        <nav class="indice" aria-label="Seções das configurações">
+          @for (s of sections; track s.id) {
+            <button [attr.data-secao]="s.id" [attr.aria-current]="section() === s.id ? 'page' : null" (click)="goTo(s.id)">
+              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="s.icon" /></svg>
+              {{ s.label }}
             </button>
-          </div>
-        </div>
-        @if (look.error(); as error) {
-          <p class="erro">{{ error }}</p>
-        }
-      </section>
-
-      <section [hidden]="section() !== 'projetos'">
-        <h2>Projetos</h2>
-        <p class="resumo">Cada projeto é uma pasta sua, com o histórico guardado no git.</p>
-        <div class="grupo">
-          <div class="linha">
-            <div class="info">
-              <span class="ui">Pasta-raiz padrão</span>
-              <span class="caption">Onde os projetos novos são criados.</span>
-              <span class="mono caminho" data-testid="default-root" [title]="root()">{{ root() }}</span>
-            </div>
-            <button class="btn" (click)="choose()">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.folder" /></svg>
-              Escolher pasta
-            </button>
-          </div>
-          <div class="linha">
-            <div class="info">
-              <span class="ui">Restaurar cópia</span>
-              <span class="caption">Traz de volta um projeto copiado em Mais ações › Fazer cópia.</span>
-            </div>
-            <button class="btn" data-testid="restore-backup" [disabled]="restoring()" (click)="restoreBackup()">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.history" /></svg>
-              {{ restoring() ? 'Restaurando…' : 'Escolher cópia' }}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section [hidden]="section() !== 'reunioes'">
-        <h2>Reuniões</h2>
-        <p class="resumo">O que acontece em volta da gravação e como o Lintel reconhece quem falou.</p>
-        <div class="grupo">
-          <div class="linha">
-            <div class="info">
-              <span class="ui">Avisar quando uma chamada começar</span>
-              <span class="caption">
-                O Lintel olha só qual programa está usando o microfone. Nada sai deste computador, e nada é gravado sem você pedir. O
-                navegador conta por causa do Meet, então um ditado nele também avisa.
-              </span>
-            </div>
-            <button
-              class="interruptor"
-              role="switch"
-              data-testid="detect-calls-toggle"
-              aria-label="Avisar quando uma chamada começar"
-              [attr.aria-checked]="detectCalls()"
-              (click)="toggleDetectCalls()"
-            >
-              <span></span>
-            </button>
-          </div>
-          <div class="linha">
-            <div class="info">
-              <span class="ui">Reduzir ruído</span>
-              <span class="caption">Limpa o áudio antes de separar quem falou. Experimental: fica desligado até o teste mostrar ganho.</span>
-            </div>
-            <button
-              class="interruptor"
-              role="switch"
-              data-testid="denoise-toggle"
-              aria-label="Reduzir ruído"
-              [attr.aria-checked]="denoise()"
-              (click)="toggleDenoise()"
-            >
-              <span></span>
-            </button>
-          </div>
-        </div>
-
-        <h3>Vozes salvas</h3>
-        <p class="caption">
-          Quando você dá nome a um falante, a voz dele fica salva só neste computador, para sugerir o nome na próxima reunião. Apagar a voz
-          não muda as transcrições.
-        </p>
-        <div class="grupo">
-          @for (v of voices(); track v.id) {
-            <div class="linha" data-testid="saved-voice">
-              <span class="rosto" aria-hidden="true">{{ initial(v.name) }}</span>
-              <div class="info">
-                <span class="ui">{{ v.name }}</span>
-                <span class="caption">
-                  {{ channelLabel[v.channel] }} · {{ v.meetings === 1 ? '1 reunião' : v.meetings + ' reuniões' }} · atualizada em
-                  {{ formatDate(v.updatedAt) }}
-                </span>
-                @if (v.outdated) {
-                  <span class="caption atencao">Modelo de voz antigo: dê o nome de novo numa reunião.</span>
-                }
-              </div>
-              <button
-                class="btn btn-ghost icone"
-                data-testid="delete-voice"
-                [title]="'Apagar a voz de ' + v.name"
-                [attr.aria-label]="'Apagar a voz de ' + v.name"
-                (click)="deleteVoice(v)"
-              >
-                <svg viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
-              </button>
-            </div>
-          } @empty {
-            <p class="caption vazio" data-testid="no-voices">Nenhuma voz salva. Dê nome a quem falou numa transcrição e ela aparece aqui.</p>
           }
-        </div>
-
-        <h3><label for="senha-vozes">Cópia das vozes</label></h3>
-        <p class="caption">Um arquivo cifrado com a sua senha, de 10 caracteres ou mais. Sem ela, ninguém recupera as vozes.</p>
-        <div class="grupo">
-          <div class="linha">
-            <input
-              class="input"
-              id="senha-vozes"
-              type="password"
-              autocomplete="off"
-              placeholder="Senha da cópia"
-              data-testid="voices-password"
-              [value]="password()"
-              (input)="password.set($any($event.target).value)"
-            />
-            <button class="btn" data-testid="save-voices" [disabled]="voicesBusy() || !voices().length || password().length < 10" (click)="backUpVoices()">Salvar cópia</button>
-            <button class="btn" data-testid="restore-voices" [disabled]="voicesBusy() || password().length < 10" (click)="restoreVoices()">Restaurar</button>
-          </div>
-          @if (voicesNote(); as note) {
-            <p class="caption vazio" role="status" data-testid="voices-note">{{ note }}</p>
-          }
-        </div>
-      </section>
-
-      <section [hidden]="section() !== 'provedores'">
-        <h2>Provedores de IA</h2>
-        <p class="resumo">O Lintel usa o login que você já tem no terminal. Ele não guarda senha nem chave.</p>
-        <div class="cabeca">
-          <h3>Neste computador</h3>
-          <button class="btn btn-ghost" [disabled]="checking()" (click)="loadProviders()">
-            {{ checking() ? 'Conferindo…' : 'Conferir de novo' }}
-          </button>
-        </div>
-        <div class="grupo">
-          @for (p of providers(); track p.id) {
-            <div class="linha alta" data-testid="provider-status">
-              <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
-                <path [attr.d]="providerIcons[p.id].path" [attr.fill]="providerIcons[p.id].color" [attr.fill-rule]="providerIcons[p.id].rule" />
-              </svg>
-              <div class="info">
-                <span class="ui">
-                  {{ p.label }}
-                  @if (p.loggedIn && p.mode) {
-                    <span class="modo" data-testid="provider-mode">{{ modeLabel[p.mode] }}</span>
-                  }
-                </span>
-                <span class="caption" data-testid="provider-detail">{{ p.detail }}</span>
-                <span class="caption">
-                  {{ p.consentAcceptedAt ? 'Aviso de dados aceito em ' + formatDate(p.consentAcceptedAt) + '.' : 'O aviso de dados aparece no primeiro uso.' }}
-                </span>
-                @if (!p.installed || !p.loggedIn) {
-                  <dl class="comandos">
-                    @for (c of p.commands; track c.command) {
-                      <dt class="caption">{{ c.label }}</dt>
-                      <dd class="mono comando">{{ c.command }}</dd>
-                    }
-                  </dl>
-                }
-              </div>
-              <span class="estado" [class.ok]="p.installed && p.loggedIn">{{ p.installed && p.loggedIn ? 'Conectado' : 'Desconectado' }}</span>
-            </div>
-          } @empty {
-            @if (checking()) {
-              @for (p of providerIds; track p.id) {
-                <div class="linha alta">
-                  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
-                    <path [attr.d]="providerIcons[p.id].path" [attr.fill]="providerIcons[p.id].color" [attr.fill-rule]="providerIcons[p.id].rule" />
-                  </svg>
-                  <div class="info">
-                    <span class="ui">{{ p.label }}</span>
-                    <span class="caption">Conferindo o login…</span>
-                  </div>
-                </div>
-              }
-            } @else {
-              <p class="caption vazio">Nenhum provedor respondeu. Confira de novo.</p>
-            }
-          }
-        </div>
-
-        @if (settings(); as s) {
-          <h3>Quem faz cada etapa</h3>
-          <p class="caption">O provedor padrão vale nas etapas sem provedor próprio.</p>
-          <div class="grupo">
-            <div class="linha">
-              <label class="info ui" for="cfg-padrao">Provedor padrão</label>
-              <select class="input seletor" id="cfg-padrao" data-testid="default-provider" (change)="setDefault($any($event.target).value)">
-                @for (p of providerIds; track p.id) {
-                  <option [value]="p.id" [selected]="p.id === s.defaultProvider">{{ p.label }}</option>
-                }
-              </select>
-            </div>
-            @for (stage of stages; track stage.id) {
-              <div class="linha">
-                <label class="info ui etapa" [attr.for]="'cfg-etapa-' + stage.id">{{ stage.label }}</label>
-                <select
-                  class="input seletor"
-                  [class.herda]="!s.stageProviders[stage.id]"
-                  [id]="'cfg-etapa-' + stage.id"
-                  [attr.data-testid]="'stage-provider-' + stage.id"
-                  (change)="setStage(stage.id, $any($event.target).value)"
-                >
-                  <option value="" [selected]="!s.stageProviders[stage.id]">Padrão ({{ labelOf(s.defaultProvider) }})</option>
-                  @for (p of providerIds; track p.id) {
-                    <option [value]="p.id" [selected]="p.id === s.stageProviders[stage.id]">{{ p.label }}</option>
-                  }
-                </select>
-              </div>
-            }
-          </div>
-        }
-      </section>
-
-      <section [hidden]="section() !== 'agentes'">
-        <h2>Acesso de outros agentes</h2>
-        <p class="resumo">
-          Um agente de fora do app, como o Claude Code em outro repositório, consulta requisitos, decisões e falas dos projetos ligados aqui. Ele só
-          lê. O texto das reuniões vai para o provedor de IA desse agente; o áudio não.
-        </p>
-        @if (access(); as a) {
-          @if (!a.noticeAccepted) {
+        </nav>
+        <!-- Todas as seções ficam no DOM: trocar de seção não perde o que está digitado nem o andamento. -->
+        <div class="pagina">
+          <section [hidden]="section() !== 'aparencia'">
+            <h2>Aparência</h2>
+            <p class="resumo">Como o Lintel fica neste computador.</p>
+            <h3 id="cfg-tema">Tema</h3>
+            <app-theme-picker aria-labelledby="cfg-tema" />
+            <h3>Fundo</h3>
             <div class="grupo">
               <div class="linha">
-                <p class="info">Para liberar o primeiro projeto, aceite este aviso. Confira nas configurações da conta do provedor se ele usa as conversas para treino.</p>
-                <button class="btn" data-testid="agent-notice-accept" (click)="acceptAgentNotice()">Aceitar aviso</button>
-              </div>
-            </div>
-          }
-          <h3>Projetos</h3>
-          <div class="grupo">
-            @for (p of a.projects; track p.id) {
-              <div class="linha" data-testid="agent-project">
+                <svg class="paisagem" viewBox="0 0 92 56" aria-hidden="true">
+                  <rect class="ceu" width="92" height="56" />
+                  <path class="aurora" d="M0 30C16 6 32 4 44 14s28 12 48 2v10C72 38 52 30 40 24S14 24 0 42Z" />
+                  <path class="serra" d="M0 44l18-10 14 8 20-14 22 14 18-6v20H0Z" />
+                  <rect class="lago" y="47" width="92" height="9" />
+                </svg>
                 <div class="info">
-                  <span class="ui">{{ p.name }}</span>
-                  @if (p.redacting === false) {
-                    <span class="caption atencao" data-testid="agent-not-redacting">Não oculta dados pessoais: nomes, CPF e telefone saem como estão.</span>
-                  } @else if (p.redacting === null) {
-                    <span class="caption atencao">A pasta não pôde ser lida: nada sai deste projeto.</span>
-                  } @else {
-                    <span class="caption">Dados pessoais saem como marcadores.</span>
-                  }
+                  <span class="ui">Paisagem animada</span>
+                  <span class="nota">Aparece no início e pausa quando você troca de janela. Desligar também tira o grão da tela.</span>
                 </div>
                 <button
                   class="interruptor"
                   role="switch"
-                  data-testid="agent-share-toggle"
-                  [attr.data-project]="p.id"
-                  [attr.aria-label]="'Liberar ' + p.name"
-                  [attr.aria-checked]="p.shared"
-                  [disabled]="!a.noticeAccepted"
-                  (click)="setAgentAccess(p.id, !p.shared)"
+                  data-testid="materials-toggle"
+                  aria-label="Paisagem animada"
+                  [attr.aria-checked]="look.settings().materials"
+                  (click)="look.set({ theme: look.settings().theme, materials: !look.settings().materials })"
                 >
                   <span></span>
                 </button>
               </div>
-            } @empty {
-              <p class="caption vazio">Nenhum projeto ainda.</p>
+            </div>
+            @if (look.error(); as error) {
+              <p class="erro" role="alert">{{ error }}</p>
             }
-          </div>
-          <h3>Conectar o Claude Code</h3>
-          <p class="caption">Cole no PowerShell uma vez. Vale com o Lintel aberto ou fechado.</p>
-          <div class="grupo">
-            <div class="linha alta">
-              <span class="info mono comando" data-testid="agent-command">{{ a.command }}</span>
-              <button class="btn" data-testid="agent-copy-command" (click)="copyAgentCommand(a.command)">
-                <svg viewBox="0 0 24 24"><path [attr.d]="copied() ? icons.check : icons.copy" /></svg>
-                {{ copied() ? 'Copiado' : 'Copiar comando' }}
+          </section>
+
+          <section [hidden]="section() !== 'projetos'">
+            <h2>Projetos</h2>
+            <p class="resumo">Cada projeto é uma pasta sua, com todo o histórico dentro.</p>
+            <div class="grupo">
+              <div class="linha">
+                <div class="info">
+                  <span class="ui">Pasta dos projetos novos</span>
+                  <span class="mono caminho" data-testid="default-root" [title]="root()">{{ root() }}</span>
+                </div>
+                <button class="btn" (click)="choose()">
+                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.folder" /></svg>
+                  Trocar pasta
+                </button>
+              </div>
+              <div class="linha">
+                <div class="info">
+                  <span class="ui">Restaurar uma cópia</span>
+                  <span class="nota">Traz de volta um projeto copiado em Mais ações › Fazer cópia.</span>
+                </div>
+                <button class="btn" data-testid="restore-backup" [disabled]="restoring()" (click)="restoreBackup()">
+                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.history" /></svg>
+                  {{ restoring() ? 'Restaurando…' : 'Escolher cópia' }}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section [hidden]="section() !== 'reunioes'">
+            <h2>Reuniões</h2>
+            <p class="resumo">O que acontece em volta da gravação.</p>
+            <div class="grupo">
+              <div class="linha">
+                <div class="info">
+                  <span class="ui">Avisar quando uma chamada começar</span>
+                  <span class="nota">
+                    O Lintel só olha qual programa usa o microfone, e nada é gravado sem você pedir. Um ditado no navegador também avisa.
+                  </span>
+                </div>
+                <button
+                  class="interruptor"
+                  role="switch"
+                  data-testid="detect-calls-toggle"
+                  aria-label="Avisar quando uma chamada começar"
+                  [attr.aria-checked]="detectCalls()"
+                  (click)="toggleDetectCalls()"
+                >
+                  <span></span>
+                </button>
+              </div>
+              <div class="linha">
+                <div class="info">
+                  <span class="ui">Reduzir ruído <span class="selo">experimental</span></span>
+                  <span class="nota">Limpa o áudio antes de separar quem falou.</span>
+                </div>
+                <button
+                  class="interruptor"
+                  role="switch"
+                  data-testid="denoise-toggle"
+                  aria-label="Reduzir ruído"
+                  [attr.aria-checked]="denoise()"
+                  (click)="toggleDenoise()"
+                >
+                  <span></span>
+                </button>
+              </div>
+            </div>
+
+            <h3>Vozes salvas</h3>
+            <p class="sub">Servem para sugerir o nome na próxima reunião. Ficam só neste computador, e apagar não muda as transcrições.</p>
+            <div class="grupo">
+              @for (v of voices(); track v.id) {
+                <div class="linha" data-testid="saved-voice">
+                  <span class="rosto" aria-hidden="true">{{ initial(v.name) }}</span>
+                  <div class="info">
+                    <span class="ui">{{ v.name }}</span>
+                    <span class="nota" [title]="'Atualizada em ' + formatDate(v.updatedAt)">
+                      {{ v.meetings === 1 ? '1 reunião' : v.meetings + ' reuniões' }}, {{ channelLabel[v.channel] }}
+                    </span>
+                    @if (v.outdated) {
+                      <span class="nota atencao">Modelo de voz antigo: dê o nome de novo numa reunião.</span>
+                    }
+                  </div>
+                  <button
+                    class="btn btn-ghost icone"
+                    data-testid="delete-voice"
+                    [title]="'Apagar a voz de ' + v.name"
+                    [attr.aria-label]="'Apagar a voz de ' + v.name"
+                    (click)="deleteVoice(v)"
+                  >
+                    <svg viewBox="0 0 24 24"><path [attr.d]="icons.trash" /></svg>
+                  </button>
+                </div>
+              } @empty {
+                <p class="nota vazio" data-testid="no-voices">Nenhuma voz salva. Dê nome a quem falou numa transcrição e ela aparece aqui.</p>
+              }
+              <div class="linha copia">
+                <div class="info">
+                  <label class="ui" for="senha-vozes">Cópia das vozes</label>
+                  <span class="nota" id="senha-vozes-ajuda">
+                    Um arquivo protegido por senha, de 10 caracteres ou mais, para levar a outro computador. Sem ela, ninguém recupera as vozes.
+                  </span>
+                </div>
+                <div class="campos">
+                  <input
+                    class="input"
+                    id="senha-vozes"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="Senha da cópia"
+                    aria-describedby="senha-vozes-ajuda"
+                    data-testid="voices-password"
+                    [value]="password()"
+                    (input)="password.set($any($event.target).value)"
+                  />
+                  <button class="btn" data-testid="save-voices" [disabled]="voicesBusy() || !voices().length || password().length < 10" (click)="backUpVoices()">Fazer cópia</button>
+                  <button class="btn" data-testid="restore-voices" [disabled]="voicesBusy() || password().length < 10" (click)="restoreVoices()">Restaurar</button>
+                </div>
+                @if (voicesNote(); as note) {
+                  <p class="nota" role="status" data-testid="voices-note">{{ note }}</p>
+                }
+              </div>
+            </div>
+          </section>
+
+          <section [hidden]="section() !== 'provedores'">
+            <h2>Provedores de IA</h2>
+            <p class="resumo">O Lintel usa o login que você já tem no terminal. Ele não guarda senha nem chave.</p>
+            <div class="cabeca">
+              <h3>Neste computador</h3>
+              <button class="btn btn-ghost" [disabled]="checking()" (click)="loadProviders()">
+                {{ checking() ? 'Conferindo…' : 'Conferir de novo' }}
               </button>
             </div>
-          </div>
-        }
-      </section>
+            <div class="grupo">
+              @for (p of providers(); track p.id) {
+                <div class="linha provedor" data-testid="provider-status">
+                  <span class="marca" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path [attr.d]="providerIcons[p.id].path" [attr.fill]="providerIcons[p.id].color" [attr.fill-rule]="providerIcons[p.id].rule" />
+                    </svg>
+                  </span>
+                  <div class="info">
+                    <span class="ui">{{ p.label }}&ngsp;</span>
+                    <span class="nota" data-testid="provider-detail">{{ p.detail }}</span>
+                    @if (p.consentAcceptedAt) {
+                      <span class="nota">Aviso de dados aceito em {{ formatDate(p.consentAcceptedAt) }}.</span>
+                    }
+                  </div>
+                  @if (p.installed && p.loggedIn) {
+                    <span class="estado ok">Conectado</span>
+                  } @else {
+                    <button class="btn" [attr.aria-expanded]="help().has(p.id)" [attr.aria-controls]="'cfg-ajuda-' + p.id" (click)="toggleHelp(p.id)">
+                      {{ p.installed ? 'Como conectar' : 'Como instalar' }}
+                    </button>
+                    <dl class="comandos" [id]="'cfg-ajuda-' + p.id" [hidden]="!help().has(p.id)">
+                      @for (c of p.commands; track c.command) {
+                        <dt class="nota">{{ c.label }}</dt>
+                        <dd class="mono comando">{{ c.command }}</dd>
+                      }
+                    </dl>
+                  }
+                </div>
+              } @empty {
+                @if (checking()) {
+                  @for (p of providerIds; track p.id) {
+                    <div class="linha provedor">
+                      <span class="marca" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <path [attr.d]="providerIcons[p.id].path" [attr.fill]="providerIcons[p.id].color" [attr.fill-rule]="providerIcons[p.id].rule" />
+                        </svg>
+                      </span>
+                      <div class="info">
+                        <span class="ui">{{ p.label }}</span>
+                        <span class="nota">Conferindo o login…</span>
+                      </div>
+                    </div>
+                  }
+                } @else {
+                  <p class="nota vazio">Nenhum provedor respondeu. Confira de novo.</p>
+                }
+              }
+            </div>
+            <p class="rodape">No primeiro uso de cada provedor aparece o aviso de dados.</p>
+
+            @if (settings(); as s) {
+              <h3>Quem faz cada etapa</h3>
+              <p class="sub">O padrão vale nas etapas sem provedor próprio.</p>
+              <div class="grupo">
+                <div class="linha etapa">
+                  <label class="info ui" for="cfg-padrao">Padrão</label>
+                  <span class="escolha">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path [attr.d]="providerIcons[s.defaultProvider].path" [attr.fill]="providerIcons[s.defaultProvider].color" [attr.fill-rule]="providerIcons[s.defaultProvider].rule" />
+                    </svg>
+                    <select class="input" id="cfg-padrao" data-testid="default-provider" (change)="setDefault($any($event.target).value)">
+                      @for (p of providerIds; track p.id) {
+                        <option [value]="p.id" [selected]="p.id === s.defaultProvider">{{ p.label }}</option>
+                      }
+                    </select>
+                  </span>
+                </div>
+                @for (stage of stages; track stage.id) {
+                  @let chosen = s.stageProviders[stage.id] ?? s.defaultProvider;
+                  <div class="linha etapa">
+                    <label class="info ui" [attr.for]="'cfg-etapa-' + stage.id">{{ stage.label }}</label>
+                    <span class="escolha">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path [attr.d]="providerIcons[chosen].path" [attr.fill]="providerIcons[chosen].color" [attr.fill-rule]="providerIcons[chosen].rule" />
+                      </svg>
+                      <select
+                        class="input"
+                        [class.herda]="!s.stageProviders[stage.id]"
+                        [id]="'cfg-etapa-' + stage.id"
+                        [attr.data-testid]="'stage-provider-' + stage.id"
+                        (change)="setStage(stage.id, $any($event.target).value)"
+                      >
+                        <option value="" [selected]="!s.stageProviders[stage.id]">{{ labelOf(s.defaultProvider) }}, o padrão</option>
+                        @for (p of providerIds; track p.id) {
+                          <option [value]="p.id" [selected]="p.id === s.stageProviders[stage.id]">{{ p.label }}</option>
+                        }
+                      </select>
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+
+          <section [hidden]="section() !== 'agentes'">
+            <h2>Outros agentes</h2>
+            <p class="resumo">Deixe um agente de fora, como o Claude Code em outro repositório, consultar seus projetos. Ele só lê.</p>
+            @if (access(); as a) {
+              @if (!a.noticeAccepted) {
+                <div class="grupo aviso">
+                  <div class="linha">
+                    <div class="info">
+                      <span class="ui">Antes de liberar o primeiro projeto</span>
+                      <span class="nota">Confira nas configurações da conta do provedor se ele usa as conversas para treino.</span>
+                    </div>
+                    <button class="btn" data-testid="agent-notice-accept" (click)="acceptAgentNotice()">Aceitar aviso</button>
+                  </div>
+                </div>
+              }
+              <h3>Projetos liberados</h3>
+              <div class="grupo">
+                @for (p of a.projects; track p.id) {
+                  <div class="linha" data-testid="agent-project">
+                    <div class="info">
+                      <span class="ui">{{ p.name }}</span>
+                      @if (p.redacting === false) {
+                        <span class="nota atencao" data-testid="agent-not-redacting">Não oculta dados pessoais: nomes, CPF e telefone saem como estão.</span>
+                      } @else if (p.redacting === null) {
+                        <span class="nota atencao">A pasta não pôde ser lida: nada sai deste projeto.</span>
+                      } @else {
+                        <span class="nota">Dados pessoais saem escondidos.</span>
+                      }
+                    </div>
+                    <button
+                      class="interruptor"
+                      role="switch"
+                      data-testid="agent-share-toggle"
+                      [attr.data-project]="p.id"
+                      [attr.aria-label]="'Liberar ' + p.name"
+                      [attr.aria-checked]="p.shared"
+                      [disabled]="!a.noticeAccepted"
+                      (click)="setAgentAccess(p.id, !p.shared)"
+                    >
+                      <span></span>
+                    </button>
+                  </div>
+                } @empty {
+                  <p class="nota vazio">Nenhum projeto ainda.</p>
+                }
+              </div>
+              <p class="rodape">O texto dos projetos liberados vai para o provedor de IA desse agente. O áudio não.</p>
+              <h3>Conectar</h3>
+              <div class="grupo">
+                <div class="linha">
+                  <div class="info">
+                    <span class="ui">Claude Code</span>
+                    <span class="nota">Cole o comando no PowerShell, uma vez só. Vale com o Lintel aberto ou fechado.</span>
+                  </div>
+                  <button class="btn" data-testid="agent-copy-command" (click)="copyAgentCommand(a.command)">
+                    <svg viewBox="0 0 24 24"><path [attr.d]="copied() ? icons.check : icons.copy" /></svg>
+                    {{ copied() ? 'Copiado' : 'Copiar comando' }}
+                  </button>
+                </div>
+                <div class="linha">
+                  <span class="info mono comando" data-testid="agent-command">{{ a.command }}</span>
+                </div>
+              </div>
+            }
+          </section>
+        </div>
+      </div>
     </div>
   `,
   styles: `
@@ -349,22 +373,33 @@ const MODE_LABEL = {
       display: flex;
       background: var(--surface);
     }
+    .rolagem {
+      flex: 1;
+      min-width: 0;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+    }
+    .colunas {
+      display: grid;
+      grid-template-columns: 188px minmax(0, 640px);
+      justify-content: center;
+      align-items: start;
+      gap: 56px;
+      padding: 52px var(--space-8) 72px;
+    }
     .indice {
-      flex: none;
+      position: sticky;
+      top: 52px;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      width: 236px;
-      padding: 36px var(--space-3) var(--space-3);
-      border-right: 1px solid var(--hair);
-      background: var(--canvas);
     }
     .indice button {
       display: flex;
       align-items: center;
-      gap: 10px;
-      height: 34px;
-      padding: 0 10px;
+      gap: var(--space-3);
+      height: 36px;
+      padding: 0 var(--space-3);
       border: 0;
       border-radius: var(--radius-md);
       background: transparent;
@@ -382,16 +417,7 @@ const MODE_LABEL = {
       background: var(--selected);
       color: var(--text);
     }
-    .pagina {
-      flex: 1;
-      min-width: 0;
-      overflow-y: auto;
-      scrollbar-gutter: stable;
-      padding: 40px var(--space-8) 72px;
-    }
     section {
-      max-width: 640px;
-      margin: 0 auto;
       animation: entrar var(--motion-base) var(--motion-easing);
     }
     @keyframes entrar {
@@ -407,66 +433,104 @@ const MODE_LABEL = {
       margin: 0;
     }
     h2 {
-      font: 600 22px/28px var(--font-sans);
-      letter-spacing: -0.025em;
+      font: 600 28px/34px var(--font-sans);
+      letter-spacing: -0.03em;
     }
     .resumo {
-      margin: 6px 0 var(--space-6);
+      margin: 6px 0 var(--space-8);
+      font: 400 15px/23px var(--font-sans);
       color: var(--text-muted);
       text-wrap: pretty;
     }
     h3 {
-      margin: var(--space-8) 0 var(--space-1);
-      font: 600 14px/20px var(--font-sans);
-      letter-spacing: -0.01em;
+      margin: 36px 0 10px;
+      font: 600 15px/22px var(--font-sans);
     }
-    .resumo + h3 {
+    .resumo + h3,
+    .resumo + .cabeca h3 {
       margin-top: 0;
-    }
-    .cabeca h3 {
-      margin: 0;
     }
     .cabeca {
       display: flex;
-      align-items: center;
+      align-items: flex-end;
       justify-content: space-between;
-      margin-bottom: -4px;
+      margin-bottom: 10px;
+    }
+    .cabeca h3 {
+      margin-bottom: 0;
+    }
+    .sub,
+    .rodape,
+    .nota {
+      font: 400 13px/19px var(--font-sans);
+      color: var(--text-muted);
+      text-wrap: pretty;
+    }
+    .sub {
+      margin: -6px 0 14px;
+    }
+    .rodape {
+      margin-top: var(--space-3);
     }
     /* Um painel só por assunto; dentro dele, filete, nunca outro cartão. */
     .grupo {
-      margin-top: 10px;
       border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
+      border-radius: var(--radius-xl);
       background: var(--raised);
     }
     .linha {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
-      padding: 14px var(--space-4);
+      gap: 20px;
+      padding: var(--space-4) 18px;
     }
     .grupo > * + * {
       border-top: 1px solid var(--hair);
-    }
-    .linha.alta {
-      align-items: flex-start;
     }
     .info {
       flex: 1;
       min-width: 0;
       display: grid;
       gap: 2px;
-      margin-right: var(--space-3);
-      text-wrap: pretty;
     }
     .ui {
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      font: var(--font-ui);
+      font: 550 14px/20px var(--font-sans);
+    }
+    .selo {
+      font: 400 12px/18px var(--font-sans);
+      color: var(--text-subtle);
     }
     .vazio {
-      padding: var(--space-4);
+      padding: var(--space-4) 18px;
+    }
+    .atencao {
+      color: var(--warning);
+    }
+    .erro {
+      margin-top: var(--space-3);
+    }
+    /* A paisagem do início em miniatura, nas cores do tema. */
+    .paisagem {
+      flex: none;
+      width: 92px;
+      height: 56px;
+      border-radius: var(--radius-md);
+    }
+    .ceu {
+      fill: var(--accent-subtle);
+    }
+    .aurora {
+      fill: var(--accent);
+      opacity: 0.55;
+    }
+    .serra {
+      fill: var(--border-strong);
+    }
+    .lago {
+      fill: var(--border);
     }
     .rosto {
       flex: none;
@@ -475,46 +539,55 @@ const MODE_LABEL = {
       width: 32px;
       height: 32px;
       border-radius: 50%;
-      background: var(--selected);
-      color: var(--text-muted);
+      background: var(--hover);
       font: 600 13px/1 var(--font-sans);
     }
-    .logo {
-      flex: none;
+    .copia {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-3);
+    }
+    .campos {
+      display: flex;
+      gap: var(--space-2);
+    }
+    .campos .input {
+      flex: 1;
+      min-width: 0;
+    }
+    .provedor {
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      gap: 0 14px;
+    }
+    .marca {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-lg);
+      background: var(--hover);
+    }
+    .marca svg {
       width: 20px;
       height: 20px;
     }
     .estado {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font: var(--font-caption);
-      line-height: 18px;
-      color: var(--text-subtle);
+      gap: 7px;
+      font: var(--font-ui);
     }
-    .estado::before {
+    .estado.ok::before {
       content: '';
       width: 7px;
       height: 7px;
-      border: 1.5px solid currentColor;
       border-radius: 50%;
-    }
-    .estado.ok {
-      color: var(--text-muted);
-    }
-    .estado.ok::before {
-      border-color: var(--success);
       background: var(--success);
     }
-    .modo {
-      padding: 0 6px;
-      border-radius: var(--radius-sm);
-      background: var(--hover);
-      font: var(--font-caption);
-      color: var(--text-muted);
-    }
     .comandos {
-      margin-top: var(--space-2);
+      grid-column: 2 / -1;
+      margin-top: var(--space-3);
     }
     .comandos dt:not(:first-child) {
       margin-top: var(--space-2);
@@ -531,24 +604,40 @@ const MODE_LABEL = {
       overflow-wrap: anywhere;
       user-select: all;
     }
+    .info.comando {
+      color: var(--text-muted);
+    }
     .caminho {
-      margin-top: 2px;
       overflow: hidden;
       color: var(--text-muted);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .seletor {
+    .etapa {
+      padding-block: 10px;
+      padding-right: var(--space-3);
+    }
+    .etapa .ui {
+      font-weight: 500;
+    }
+    .escolha {
+      position: relative;
+      flex: none;
       width: 220px;
+    }
+    .escolha svg {
+      position: absolute;
+      top: 9px;
+      left: 10px;
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+    }
+    .escolha select {
+      padding-left: 32px;
     }
     .herda:not(:focus) {
       color: var(--text-muted);
-    }
-    .etapa {
-      color: var(--text-muted);
-    }
-    .linha > .input:not(.seletor) {
-      flex: 1;
     }
     [hidden] {
       display: none;
@@ -561,7 +650,7 @@ export class SettingsView {
     { id: 'projetos', label: 'Projetos', icon: icons.folder },
     { id: 'reunioes', label: 'Reuniões', icon: icons.mic },
     { id: 'provedores', label: 'Provedores de IA', icon: icons.comment },
-    { id: 'agentes', label: 'Acesso de outros agentes', icon: icons.external },
+    { id: 'agentes', label: 'Outros agentes', icon: icons.external },
   ] as const;
   protected readonly section = signal<string>('aparencia');
   private readonly page = viewChild.required<ElementRef<HTMLElement>>('pagina');
@@ -573,7 +662,6 @@ export class SettingsView {
   protected readonly providerIcons = providerIcons;
   protected readonly formatDate = formatDate;
   protected readonly initial = initial;
-  protected readonly modeLabel = MODE_LABEL;
   protected readonly stages = STAGES;
   protected readonly providerIds = [
     { id: 'claude', label: 'Claude Code' },
@@ -584,6 +672,8 @@ export class SettingsView {
   protected readonly providers = signal<ProviderStatus[]>([]);
   protected readonly settings = signal<WorkflowSettings | null>(null);
   protected readonly checking = signal(false);
+  /** Provedores com os comandos de instalação ou login à vista. */
+  protected readonly help = signal<ReadonlySet<ProviderId>>(new Set());
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
   protected readonly denoise = signal(false);
   protected readonly detectCalls = signal(false);
@@ -593,7 +683,7 @@ export class SettingsView {
   protected readonly voicesNote = signal('');
   protected readonly access = signal<AgentAccessView | null>(null);
   protected readonly copied = signal(false);
-  protected readonly channelLabel: Record<VoiceChannel, string> = { microfone: 'Pelo microfone', sistema: 'Pela chamada' };
+  protected readonly channelLabel: Record<VoiceChannel, string> = { microfone: 'pelo microfone', sistema: 'pela chamada' };
 
   constructor() {
     void this.api.settings.get().then((s) => {
@@ -610,6 +700,14 @@ export class SettingsView {
   protected goTo(id: string): void {
     this.section.set(id);
     this.page().nativeElement.scrollTop = 0;
+  }
+
+  protected toggleHelp(provider: ProviderId): void {
+    this.help.update((open) => {
+      const next = new Set(open);
+      if (!next.delete(provider)) next.add(provider);
+      return next;
+    });
   }
 
   protected labelOf(provider: ProviderId): string {
