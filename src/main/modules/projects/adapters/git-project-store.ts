@@ -141,6 +141,24 @@ export class GitProjectStore implements ProjectStore {
     });
   }
 
+  async stateApprovals(dir: string): Promise<Omit<ApprovalTag, 'stage'>[]> {
+    const tags = await new GitRepo(dir).annotatedTags('atual-aprovado-v*');
+    return tags.flatMap((tag) => {
+      const version = Number(/^atual-aprovado-v(\d+)$/.exec(tag.name)?.[1]);
+      return version ? [{ version, commit: tag.commit, by: approverOf(tag.message), date: tag.date }] : [];
+    });
+  }
+
+  hasPending(dir: string, paths: readonly string[]): Promise<boolean> {
+    return new GitRepo(dir).hasChanges(paths);
+  }
+
+  async commitPending(dir: string, paths: readonly string[], message: string): Promise<void> {
+    const git = new GitRepo(dir);
+    await git.stage(paths);
+    await git.commitStaged(message, paths);
+  }
+
   async approve(dir: string, paths: readonly string[], tag: string, message: string): Promise<void> {
     const git = new GitRepo(dir);
     const commit = await git.lastCommit(...paths);
