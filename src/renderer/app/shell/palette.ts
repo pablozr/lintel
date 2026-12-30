@@ -356,7 +356,10 @@ export class Palette {
 
   private openLine(hit: SearchHit): void {
     // A etapa antes do trecho: pedido com outra na tela, ele abriria as Fontes dela por um instante.
-    void this.ws.open(hit.projectId, 'reunioes').then(() => this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text));
+    // Outro projeto já tira a transcrição da tela: a pergunta vem antes de sair dela.
+    this.nav.leaving(hit.projectId, hit.meetingId, () => {
+      void this.ws.open(hit.projectId, 'reunioes').then(() => this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text));
+    });
   }
 
   protected setSpeaker(value: string): void {

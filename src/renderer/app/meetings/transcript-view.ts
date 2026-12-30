@@ -24,6 +24,7 @@ import {
 import { changedTerm, linesToReplace } from '../../../shared/replace-words';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
+import { Confirm } from '../core/confirm';
 import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
@@ -727,6 +728,7 @@ export class TranscriptView {
   private readonly appearance = inject(Appearance);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly nav = inject(MeetingNav);
+  private readonly confirm = inject(Confirm);
   protected readonly icons = icons;
   protected readonly clock = clock;
   protected readonly modeLabel = MODE_LABEL;
@@ -944,7 +946,31 @@ export class TranscriptView {
         ?.nativeElement.scrollIntoView({ block: 'nearest', behavior: untracked(this.appearance.reducedMotion) ? 'auto' : 'smooth' });
     });
 
-    inject(DestroyRef).onDestroy(() => this.stopTicking());
+    const guard = () => this.discard();
+    this.nav.guard = guard;
+    inject(DestroyRef).onDestroy(() => {
+      this.stopTicking();
+      if (this.nav.guard === guard) this.nav.guard = null;
+    });
+  }
+
+  /** Antes de sair desta reunião: `true` se não há nada por salvar, ou a resposta de quem está editando. */
+  private discard(): true | Promise<boolean> {
+    if (!this.data() || !this.unsaved()) return true;
+    return this.confirm
+      .ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true })
+      .then((yes) => {
+        if (yes) this.clearEdits();
+        return yes;
+      });
+  }
+
+  private clearEdits(): void {
+    this.editingNames.set(false);
+    this.editing.set(null);
+    this.replacing.set(null);
+    this.offered.set(null);
+    this.drafts.set(this.savedNames());
   }
 
   private async read(reading: MeetingReading): Promise<void> {
@@ -955,10 +981,7 @@ export class TranscriptView {
       const data = await this.nav.load(reading, this.api.meetings);
       // A pessoa pode ter começado a editar durante a leitura: o efeito cuida quando ela terminar.
       if (!data || (this.data()?.key === key && this.unsaved())) return;
-      this.editingNames.set(false);
-      this.editing.set(null);
-      this.replacing.set(null);
-      this.offered.set(null);
+      this.clearEdits();
       this.loaded.set({ key, seq: reading.seq, ...data });
     } catch (error) {
       this.failed.set({ seq: reading.seq, message: errorMessage(error) });

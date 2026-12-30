@@ -57,6 +57,12 @@ export async function correctionThroughUi(
   await edit(1);
   await set('[data-testid="line-text"]', RIGHT, 'input');
   await shot('corrigir-editor');
+  // Sair da reunião com a correção aberta pergunta antes, e cancelar a mantém como estava.
+  await click('[data-testid="transcript-back"]');
+  const asked = await until(`!!document.querySelector('[data-testid="confirm-dialog"][open]')`);
+  await shot('corrigir-descartar');
+  await click('[data-testid="confirm-no"]');
+  checks['avisaAntesDePerder'] = asked && (await until(`document.querySelector('[data-testid="line-text"]')?.value === ${JSON.stringify(RIGHT)} && !document.querySelector('[data-testid="confirm-dialog"][open]')`));
   await click('[data-testid="line-save"]');
   checks['textoNaTela'] = await until(`document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('SAP')`);
   await until(`!document.querySelector('[data-testid="line-editor"]')`);
