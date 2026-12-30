@@ -2,7 +2,7 @@
 import '@angular/compiler';
 import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { expect, it, vi } from 'vitest';
-import type { StageId, StageVersion } from '../../../shared/contracts';
+import type { RunEvent, StageId, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { Models } from '../core/models';
@@ -21,6 +21,8 @@ function delayed<T>() {
   return { promise, resolve };
 }
 
+let emit: (event: RunEvent) => void;
+
 function setup() {
   const projectId = signal('A');
   const stage = signal<StageId>('ata');
@@ -30,7 +32,8 @@ function setup() {
   const result = delayed<unknown>();
   const send = vi.fn(() => result.promise);
   const workflow = {
-    skills: async () => [], getSettings: async () => null, onEvent: () => () => {},
+    skills: async () => [], getSettings: async () => null,
+    onEvent: (listener: (event: RunEvent) => void) => ((emit = listener), () => {}),
     providers: () => providers.promise, acceptConsent: () => accepted.promise, send,
   };
   const projects = { restore: () => result.promise, documents: async () => [{ path: 'ata.md' }] };
@@ -124,4 +127,18 @@ it('resolve links com os documentos da etapa atual, inclusive depois de recarreg
   panel['shown'].set('ata');
   expect(resolve('../adr/0001-x.md')).toBeNull();
   expect(resolve('adr/0001-x.md')).toBe(adr.path);
+});
+
+it('junta os fragmentos da resposta sem perder a ordem nem o último pedaço antes da ferramenta', () => {
+  vi.useFakeTimers();
+  const { chat } = setup();
+  const send = (event: RunEvent['event']) => emit({ runId: 'r', projectId: 'A', stage: 'ata', event });
+  send({ type: 'pensamento', text: 'penso' });
+  send({ type: 'texto', text: 'um ' });
+  send({ type: 'texto', text: 'dois' });
+  expect(chat['draft']()).toMatchObject({ thinking: 'penso', text: '' });
+  send({ type: 'arquivo-alterado', path: 'ata.md' });
+  expect(chat['draft']()).toMatchObject({ text: 'um dois', files: ['ata.md'], last: 'texto' });
+  expect(chat['draft']()?.thoughtUntil).not.toBeNull();
+  vi.useRealTimers();
 });
