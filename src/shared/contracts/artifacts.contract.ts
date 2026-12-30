@@ -129,6 +129,8 @@ export interface ProjectAdr {
   decision: string;
   alternatives: { option: string; rejected: string }[];
   consequences: string[];
+  /** O que a CI do projeto reprova quando a ADR está aceita (ADR-0047). `forbidden` é pasta (termina em `/`) ou pacote. */
+  rules: { from: string; forbidden: string; reason: string }[];
   /** O documento gerado, como nos documentos da etapa: `adr/0001-usar-postgresql.md`. */
   path: string;
   origins: AdrOrigin[];

@@ -184,6 +184,7 @@ function traceAdr(adr: Adr, cited: Set<string>, items: ReadonlyMap<string, Requi
     decision: adr.decision,
     alternatives: adr.alternatives,
     consequences: adr.consequences,
+    rules: adr.rules,
     path: adrPath(adr),
     origins,
   };

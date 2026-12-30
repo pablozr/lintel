@@ -17,6 +17,8 @@ export interface DependencyRule {
 /** Nomes próprios do Lintel, para não sobrescrever o que o repositório já tem. */
 export const DEPENDENCY_CHECK_FILES = {
   config: '.github/lintel/dependencias.json',
+  /** A mesma conferência, resolvendo os pacotes pelo `exports` do package.json. */
+  exportsConfig: '.github/lintel/dependencias-exports.json',
   script: '.github/lintel/conferir-dependencias.mjs',
   workflow: '.github/workflows/lintel-dependencias.yml',
 } as const;
@@ -24,6 +26,7 @@ export const DEPENDENCY_CHECK_FILES = {
 const DEPENDENCY_CRUISER = '18.9.1';
 /** Sem o TypeScript ao lado, o dependency-cruiser ignora os `.ts` e a regra passaria sem conferir nada. */
 const TYPESCRIPT = '6.0.2';
+const UNRESOLVED = 'lintel-import-nao-resolvido';
 
 const PACKAGE = /^(?:node:)?(?:@[A-Za-z0-9~-][A-Za-z0-9._~-]*\/)?[A-Za-z0-9~-][A-Za-z0-9._~-]*$/;
 
@@ -129,15 +132,22 @@ export function dependencyCheckFiles(adrs: readonly RuledAdr[]): Map<string, str
     );
   if (!forbidden.length) return new Map();
   const unresolved = {
-    name: 'lintel-import-nao-resolvido',
+    name: UNRESOLVED,
     comment: 'Este import não foi resolvido. Se for um apelido de caminho, a regra de pasta não o enxerga.',
     severity: 'warn',
     from: { path: [...new Set(forbidden.map((r) => r.from.path))] },
     to: { couldNotResolve: true },
   };
-  const config = { forbidden: [...forbidden, unresolved], options: { doNotFollow: { path: 'node_modules' }, tsPreCompilationDeps: true } };
+  const config = { forbidden: [...forbidden, unresolved], options: { doNotFollow: { path: 'node_modules' }, tsPreCompilationDeps: true, detectJSDocImports: true } };
+  // Ler o `exports` acha o pacote que o `main` não acha, mas perde o que só o `main` acha (um `exports`
+  // que aponta para um `dist/` não compilado, um subcaminho fora dele): a conferência roda dos dois jeitos.
+  const exportsConfig = {
+    extends: `./${DEPENDENCY_CHECK_FILES.config.split('/').at(-1)}`,
+    options: { enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'require', 'node', 'types', 'default'] } },
+  };
   return new Map([
     [DEPENDENCY_CHECK_FILES.config, `${JSON.stringify(config, null, 2)}\n`],
+    [DEPENDENCY_CHECK_FILES.exportsConfig, `${JSON.stringify(exportsConfig, null, 2)}\n`],
     [DEPENDENCY_CHECK_FILES.script, SCRIPT],
     [DEPENDENCY_CHECK_FILES.workflow, WORKFLOW],
   ]);
@@ -147,12 +157,14 @@ function isFolder(value: string): boolean {
   return value.endsWith('/');
 }
 
-/** Uma linha só, sem caractere invisível e sem `::`, que o GitHub Actions lê como comando no log. */
+/** Uma linha só, sem caractere invisível e sem `::` nem `##[`, que o GitHub Actions lê como comando no log. */
 function clean(value: string): string {
   return value
     .replace(/\s+/g, ' ')
     .replace(/\p{C}/gu, '')
     .replace(/:{2,}/g, ':')
+    // O espaço separa sem poder formar outro comando.
+    .replace(/##\[/g, '## [')
     .trim();
 }
 
@@ -165,10 +177,13 @@ function folderPattern(path: string): string {
   return `^${escapeRegex(path)}`;
 }
 
-/** Instalado (com npm ou pnpm), só os tipos, ou não instalado (o caminho resolvido é o próprio nome). */
+/**
+ * Instalado (com npm ou pnpm), só os tipos, ou não instalado (o caminho resolvido é o próprio nome).
+ * `node:sqlite`, `node:test` e `node:sea` só existem com o prefixo, e a ferramenta o mantém.
+ */
 function packagePatterns(name: string): string[] {
   const types = name.startsWith('@') ? name.slice(1).replace('/', '__') : name;
-  return [`(^|/)node_modules/${escapeRegex(name)}/`, `(^|/)node_modules/@types/${escapeRegex(types)}/`, `^${escapeRegex(name)}(/|$)`];
+  return [`(^|/)node_modules/${escapeRegex(name)}/`, `(^|/)node_modules/@types/${escapeRegex(types)}/`, `^(node:)?${escapeRegex(name)}(/|$)`];
 }
 
 // O script e o workflow são constantes: nada que o agente escreveu entra neles.
@@ -179,34 +194,76 @@ const SCRIPT = [
   "import { spawnSync } from 'node:child_process';",
   "import { existsSync, readFileSync } from 'node:fs';",
   '',
-  `const CONFIG = '${DEPENDENCY_CHECK_FILES.config}';`,
+  `const CONFIGS = ['${DEPENDENCY_CHECK_FILES.config}', '${DEPENDENCY_CHECK_FILES.exportsConfig}'];`,
   "const tool = process.argv[2] ?? 'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs';",
-  "const tsconfig = existsSync('tsconfig.json') ? ['--ts-config', 'tsconfig.json'] : [];",
-  'const cruise = (type) =>',
-  "  spawnSync(process.execPath, [tool, '--config', CONFIG, ...tsconfig, '--output-type', type, '.'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });",
+  "let tsconfig = existsSync('tsconfig.json') ? ['--ts-config', 'tsconfig.json'] : [];",
+  'const cruise = (config, type) =>',
+  "  spawnSync(process.execPath, [tool, '--config', config, ...tsconfig, '--output-type', type, '.'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });",
   '',
-  "const check = cruise('err-long');",
-  "process.stdout.write(check.stdout ?? '');",
-  "process.stderr.write(check.stderr ?? '');",
-  '// O código de saída da ferramenta é o número de erros, e no Linux 256 erros viram 0: sai sempre com 1.',
-  'process.exitCode = check.status === 0 ? 0 : 1;',
+  '// Nome de arquivo e de import vêm do código do projeto: nada deles pode virar comando no log do GitHub.',
+  "const safe = (text) => String(text ?? '').replace(/(?!\\n)\\p{C}/gu, '').replace(/:{2,}/g, ':').replace(/##\\[/g, '## [');",
+  "const annotation = process.env.GITHUB_ACTIONS ? '::warning::' : 'AVISO: ';",
+  "const warn = (message) => console.log(annotation + safe(message).replace(/\\s+/g, ' ').replaceAll('%', '%25'));",
+  'const print = (config) => {',
+  "  const run = cruise(config, 'err-long');",
+  '  process.stdout.write(safe(run.stdout));',
+  '  process.stderr.write(safe(run.stderr));',
+  '};',
   '',
-  '// Uma regra sobre uma pasta sem nenhum arquivo passa em silêncio: avisa, para ninguém confiar nela à toa.',
-  'try {',
-  "  const report = JSON.parse(cruise('json').stdout);",
-  '  if (report.summary.error > 0) process.exitCode = 1;',
-  '  const sources = report.modules.map((m) => m.source);',
-  "  const annotation = process.env.GITHUB_ACTIONS ? '::warning::' : 'AVISO: ';",
-  "  for (const rule of JSON.parse(readFileSync(CONFIG, 'utf8')).forbidden) {",
+  '// Achar violação ainda dá um relatório: sem relatório, a ferramenta não rodou.',
+  'const read = (config) => {',
+  '  try {',
+  "    const report = JSON.parse(cruise(config, 'json').stdout);",
+  '    return report.summary ? report : null;',
+  '  } catch {',
+  '    return null;',
+  '  }',
+  '};',
+  'let reports = CONFIGS.map(read);',
+  'if (tsconfig.length && reports.every((r) => !r)) {',
+  '  tsconfig = [];',
+  '  reports = CONFIGS.map(read);',
+  "  if (reports.every(Boolean)) warn('O tsconfig.json da raiz não pôde ser lido: a conferência rodou sem ele, e os apelidos de caminho dele não foram conferidos.');",
+  '}',
+  '',
+  'const failed = reports.indexOf(null);',
+  'if (failed >= 0) {',
+  '  print(CONFIGS[failed]);',
+  "  console.error('O dependency-cruiser não rodou: as regras não foram conferidas.');",
+  '  process.exitCode = 1;',
+  '} else {',
+  '  // O código de saída da ferramenta é o número de erros, e no Linux 256 erros viram 0: sai sempre com 1.',
+  '  process.exitCode = reports.some((r) => r.summary.error > 0) ? 1 : 0;',
+  '',
+  '  const shown = new Set();',
+  '  reports.forEach((report, i) => {',
+  "    const errors = report.summary.violations.filter((v) => v.rule.severity === 'error').map((v) => JSON.stringify([v.rule.name, v.from, v.to]));",
+  '    if (errors.every((e) => shown.has(e))) return;',
+  '    print(CONFIGS[i]);',
+  '    for (const e of errors) shown.add(e);',
+  '  });',
+  '  if (!shown.size) print(CONFIGS[0]);',
+  '',
+  '  // Só o que nenhuma das duas resoluções achou ficou sem conferir.',
+  '  const [missing, ...others] = reports.map(',
+  `    (r) => new Set(r.summary.violations.filter((v) => v.rule.name === '${UNRESOLVED}').map((v) => JSON.stringify([v.from, v.to]))),`,
+  '  );',
+  '  const unresolved = [...missing].filter((m) => others.every((o) => o.has(m)));',
+  '  for (const item of unresolved.slice(0, 10)) {',
+  '    const [from, to] = JSON.parse(item);',
+  '    warn(`o import "${to}" em "${from}" não foi resolvido e a regra não o conferiu.`);',
+  '  }',
+  '  if (unresolved.length > 10) warn(`${unresolved.length} imports não resolvidos em pastas com regra; só os 10 primeiros aparecem acima.`);',
+  '',
+  '  // Uma regra sobre uma pasta sem nenhum arquivo passa em silêncio: avisa, para ninguém confiar nela à toa.',
+  '  const sources = reports[0].modules.map((m) => m.source);',
+  "  for (const rule of JSON.parse(readFileSync(CONFIGS[0], 'utf8')).forbidden) {",
   "    if (rule.severity !== 'error') continue;",
   "    for (const [side, path] of [['origem', rule.from.path], ['destino', rule.to.path]]) {",
   "      if (typeof path !== 'string' || sources.some((s) => new RegExp(path).test(s))) continue;",
-  '      console.log(`${annotation}${rule.name}: nenhum arquivo JS/TS na pasta de ${side}; a regra não conferiu nada. ${rule.comment}`.replaceAll(\'%\', \'%25\'));',
+  '      warn(`${rule.name}: nenhum arquivo JS/TS na pasta de ${side}; a regra não conferiu nada. ${rule.comment}`);',
   '    }',
   '  }',
-  '} catch (error) {',
-  "  console.error(`Não foi possível ler o relatório do dependency-cruiser: ${error.message}`);",
-  '  process.exitCode ||= 1;',
   '}',
   '',
 ].join('\n');

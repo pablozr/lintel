@@ -135,6 +135,18 @@ describe('arquivos da conferência', () => {
     expect(hit('pg', 'pgx')).toBe(false);
   });
 
+  it.each(['##[error]a', '###[w]', '#\u0000#[x]', ':##[:', ':\u200b:x', '##:\u0000:['])('não deixa %j virar comando do GitHub Actions', (hostile) => {
+    const [one] = config(adr({ titulo: `T ${hostile}`, regras: [rule({ motivo: `M ${hostile}` })] })).forbidden;
+    expect(one!.comment).not.toMatch(/::|##\[/);
+    expect(markdown(adr({ regras: [rule({ motivo: `M ${hostile}` })] })).split('## Regras de dependência')[1]).not.toMatch(/::|##\[/);
+  });
+
+  it('a ADR da tela leva as regras', () => {
+    const [parsed] = set(adr({ regras: [rule()] })).adrs;
+    const [trace] = prepareAdrTraces([parsed!], null, new Map()).withQuotes(new Map());
+    expect(trace!.rules).toEqual([{ from: 'src/domain/', forbidden: 'src/db/', reason: 'O domínio não conhece o banco.' }]);
+  });
+
   it('o texto do agente não entra no workflow nem no script', () => {
     const hostile = adr({
       titulo: '${{ secrets.X }} `$(id)` ::add-mask::a\u001b[31m',

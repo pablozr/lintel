@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -294,7 +294,7 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
   };
 
   /** Exporta, grava o zip de verdade num repositório mínimo e o extrai na raiz, como o dev faz. */
-  async function unpacked(adrs: object, files: Record<string, string>) {
+  async function unpacked(adrs: object, files: Record<string, string>, links: Record<string, string> = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'lintel-regras-'));
     const p = full(adrs);
     p.disk.set('requisitos/requisitos.md', '# Requisitos');
@@ -306,6 +306,11 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
       writeFileSync(join(dir, path), text);
+    }
+    // O que o npm, o pnpm e o yarn fazem com um pacote do workspace.
+    for (const [name, target] of Object.entries(links)) {
+      mkdirSync(dirname(join(dir, 'node_modules', name)), { recursive: true });
+      symlinkSync(join(dir, target), join(dir, 'node_modules', name), 'junction');
     }
     const check = () => {
       const run = spawnSync(process.execPath, ['.github/lintel/conferir-dependencias.mjs', TOOL], { cwd: dir, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
@@ -374,9 +379,9 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
   });
 
   it('falha quando a ferramenta não roda', async () => {
-    const repo = await unpacked(RULED, CLEAN);
+    const repo = await unpacked(RULED, { ...CLEAN, 'tsconfig.json': '{}' });
     try {
-      writeFileSync(join(repo.dir, 'tsconfig.json'), '{ isto não é json');
+      writeFileSync(join(repo.dir, '.github/lintel/dependencias.json'), '{ isto não é json');
       const { status, output } = repo.check();
       expect(status, output).not.toBe(0);
     } finally {
@@ -394,6 +399,147 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
       const { status, output } = repo.check();
       expect(status, output).not.toBe(0);
       expect(output).toContain('Isolada.');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  const ruled = (...regras: [origem: string, proibido: string][]) => ({
+    ...RULED,
+    adrs: [adr('0001', ['D-01'], { regras: regras.map(([origem, proibido]) => ({ origem, proibido, motivo: 'Isolada.' })) }), adr('0002', ['D-02'])],
+  });
+
+  it.each([
+    ['node:sqlite', 'node:sqlite'],
+    ['sqlite', 'node:sqlite'],
+    ['node:test', 'node:test/reporters'],
+    ['node:sea', 'node:sea'],
+    ['node:fs', 'fs'],
+    ['fs', 'node:fs'],
+    ['node:fs', 'node:fs/promises'],
+  ])('proibido %s reprova o import de %s', async (proibido, spec) => {
+    const repo = await unpacked(ruled(['src/domain/', proibido]), { 'src/domain/a.ts': `import '${spec}';\n` });
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).toBe(1);
+    } finally {
+      repo.remove();
+    }
+  });
+
+  const DOMAIN = 'packages/api/src/domain/';
+  /** Um monorepo em que o domínio importa o pacote interno `@acme/db`, ligado em node_modules. */
+  const workspace = (manifest: object, spec = '@acme/db', regras: [string, string][] = [[DOMAIN, 'packages/db/']]) =>
+    unpacked(
+      ruled(...regras),
+      {
+        [`${DOMAIN}a.ts`]: `import '${spec}';\n`,
+        'packages/db/package.json': JSON.stringify({ name: '@acme/db', ...manifest }),
+        'packages/db/src/index.ts': 'export const db = 1;\n',
+      },
+      { '@acme/db': 'packages/db' },
+    );
+
+  it.each<[string, object, string?]>([
+    ['main no src', { main: 'src/index.ts' }],
+    ['exports no src', { exports: { '.': './src/index.ts' } }],
+    ['exports sem o ponto', { exports: './src/index.ts' }],
+    ['exports só de um subcaminho', { exports: { './x': './src/index.ts' } }, '@acme/db/x'],
+    ['main no src e exports no dist', { main: 'src/index.ts', exports: { '.': './dist/index.js' } }],
+    ['types no dist e default no src', { main: 'src/index.ts', exports: { '.': { types: './dist/index.d.ts', default: './src/index.ts' } } }],
+    ['subcaminho fora do exports', { exports: { '.': './src/index.ts' } }, '@acme/db/src/index'],
+  ])('monorepo com %s: a regra de pasta reprova', async (_case, manifest, spec) => {
+    const repo = await workspace(manifest, spec);
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).toBe(1);
+      expect(output).toContain('adr-0001-usar-a-opcao-0001-1');
+      expect(output).not.toContain('não foi resolvido e a regra não o conferiu');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('com o dist não compilado, avisa qual import não conferiu; a regra pelo nome do pacote reprova', async () => {
+    const manifest = { exports: { '.': './dist/index.js' } };
+    const folder = await workspace(manifest);
+    const both = await workspace(manifest, '@acme/db', [[DOMAIN, 'packages/db/'], [DOMAIN, '@acme/db']]);
+    try {
+      const warned = folder.check();
+      expect(warned.status, warned.output).toBe(0);
+      expect(warned.output).toContain(`AVISO: o import "@acme/db" em "${DOMAIN}a.ts" não foi resolvido e a regra não o conferiu.`);
+      const named = both.check();
+      expect(named.status, named.output).toBe(1);
+    } finally {
+      folder.remove();
+      both.remove();
+    }
+  });
+
+  it('não deixa o código do projeto mandar comando no log, e limita os avisos', async () => {
+    const imports = Array.from({ length: 12 }, (_, i) => `import './nao-existe-${String(i).padStart(2, '0')}';`);
+    const repo = await unpacked(ruled(['src/domain/', 'src/db/']), {
+      'src/db/client.ts': 'export const db = 1;\n',
+      'src/domain/##[add-mask]a.ts': "import '../db/client';\n",
+      'src/domain/b.ts': `import './x##[error]y\\n::error::z###[w]';\n${imports.join('\n')}\n`,
+    });
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).toBe(1);
+      expect(output).not.toContain('##[');
+      expect(output).not.toContain('::');
+      expect(output.match(/AVISO: o import /g)).toHaveLength(10);
+      expect(output).toContain('AVISO: 13 imports não resolvidos em pastas com regra; só os 10 primeiros aparecem acima.');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  const ALIAS = 'os apelidos de caminho dele não foram conferidos';
+  it.each([
+    ['sem nenhum .ts ainda', '{}'],
+    ['herdando um pacote não instalado', '{"extends":"@acme/tsconfig/base"}'],
+    ['herdando um arquivo gerado', '{"extends":"./.gerado/tsconfig.json"}'],
+    ['com target desconhecido', '{"compilerOptions":{"target":"es2099"}}'],
+    ['quebrado', '{ isto não é json'],
+  ])('com o tsconfig %s, confere sem ele, avisa e continua reprovando violação', async (_case, tsconfig) => {
+    const repo = await unpacked(ruled(['src/domain/', 'src/db/']), { 'tsconfig.json': tsconfig, 'src/db/client.js': '', 'src/domain/a.js': '' });
+    try {
+      const clean = repo.check();
+      expect(clean.status, clean.output).toBe(0);
+      expect(clean.output).toContain(ALIAS);
+      writeFileSync(join(repo.dir, 'src/domain/a.js'), "import '../db/client';\n");
+      const broken = repo.check();
+      expect(broken.status, broken.output).toBe(1);
+      expect(broken.output).toContain('Isolada.');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('com o tsconfig bom, o apelido de caminho é conferido e a violação não é repetida sem ele', async () => {
+    const repo = await unpacked(ruled(['src/domain/', 'src/db/']), {
+      'tsconfig.json': '{"compilerOptions":{"paths":{"@db/*":["./src/db/*"]}}}',
+      'src/db/client.ts': 'export const db = 1;\n',
+      'src/domain/a.ts': "import '@db/client';\n",
+    });
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).toBe(1);
+      expect(output).not.toContain(ALIAS);
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('import em JSDoc num .js também é dependência', async () => {
+    const repo = await unpacked(ruled(['src/domain/', 'src/db/']), {
+      'src/db/client.js': 'export const db = 1;\n',
+      'src/domain/a.js': "/** @type {typeof import('../db/client').db} */\nexport let x;\n",
+    });
+    try {
+      const { status, output } = repo.check();
+      expect(status, output).toBe(1);
     } finally {
       repo.remove();
     }
