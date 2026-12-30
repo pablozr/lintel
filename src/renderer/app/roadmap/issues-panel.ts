@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { IssueAction, IssueExportPlan, IssueExportResult, IssueExportStart } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { formatDate } from '../core/format';
@@ -11,8 +11,8 @@ const ACTION: Record<IssueAction, string> = { criar: 'nova', atualizar: 'muda', 
 @Component({
   selector: 'app-issues-panel',
   template: `
-    @if (start(); as s) {
-      <details class="dobra" data-testid="issues">
+    @if (asked() && start(); as s) {
+      <details #box class="dobra" data-testid="issues">
         <summary>
           <span class="titulo">Enviar para o GitHub Issues</span>
           <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
@@ -84,7 +84,9 @@ const ACTION: Record<IssueAction, string> = { criar: 'nova', atualizar: 'muda', 
   styles: `
     :host {
       display: block;
-      margin-top: var(--space-3);
+    }
+    :host:empty {
+      display: none;
     }
     .dobra > .fraco {
       padding-bottom: var(--space-2);
@@ -158,6 +160,9 @@ export class IssuesPanel {
   readonly projectId = input.required<string>();
   /** Muda quando os arquivos ou a aprovação da etapa podem ter mudado. */
   readonly revision = input<unknown>(0);
+  /** Pedidos do menu "Entregar": sem nenhum, o painel não aparece. */
+  readonly asked = input(0);
+  private readonly box = viewChild<ElementRef<HTMLDetailsElement>>('box');
 
   protected readonly start = signal<IssueExportStart | null>(null);
   protected readonly repository = signal('');
@@ -178,6 +183,12 @@ export class IssuesPanel {
 
   constructor() {
     effect(() => {
+      const box = this.box()?.nativeElement;
+      if (!box || !this.asked()) return;
+      box.open = true;
+      box.querySelector('summary')?.focus();
+    });
+    effect(() => {
       this.projectId();
       untracked(() => {
         this.start.set(null);
@@ -191,13 +202,21 @@ export class IssuesPanel {
       untracked(() => {
         // A lista era de outra versão.
         this.plan.set(null);
-        void this.ws.run(async () => {
-          const start = await this.api.artifacts.startIssueExport(id);
-          if (id !== this.projectId()) return;
-          this.start.set(start);
-          if (!this.repository()) this.repository.set(start.repository ?? '');
-        });
+        this.load(id);
       });
+    });
+    effect(() => {
+      // A leitura pode ter falhado antes do pedido: sem isto, o clique no menu não mostraria nada.
+      if (this.asked() && !untracked(this.start)) untracked(() => this.load(this.projectId()));
+    });
+  }
+
+  private load(id: string): void {
+    void this.ws.run(async () => {
+      const start = await this.api.artifacts.startIssueExport(id);
+      if (id !== this.projectId()) return;
+      this.start.set(start);
+      if (!this.repository()) this.repository.set(start.repository ?? '');
     });
   }
 

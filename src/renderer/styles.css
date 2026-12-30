@@ -391,6 +391,16 @@ input[type='checkbox'] {
   text-wrap: balance;
 }
 
+/* Só para o leitor de tela. */
+.leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .espaco {
   flex: 1;
 }
