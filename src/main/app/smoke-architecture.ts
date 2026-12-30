@@ -162,6 +162,9 @@ const LARGE = `flowchart LR
   class gateway,eventos chokepoint
 `;
 
+/** Com grupos, a etapa abre pela Geral (ADR-0048): espera por ela e passa ao desenho inteiro. Roda na tela, com `waitFor`. */
+export const WHOLE = `(await waitFor('[data-testid="view-name"]'), document.querySelector('[data-testid="view-all"]').click())`;
+
 /** A etapa Arquitetura pela tela: a constituição, o diagrama, um nó, os três formatos e a volta ao requisito. */
 export async function architectureThroughUi(
   win: BrowserWindow,
@@ -208,11 +211,25 @@ export async function architectureThroughUi(
     writeFileSync(join(dir, path), text);
   }
   await commitExample(js, project, 'arquitetura', 'arquitetura: exemplo');
-  const drawn = await js<Record<string, unknown>>(`(async () => {
+  const card = await js<string[]>(`(async () => {
     const waitFor = ${waitForInRenderer};
     document.querySelectorAll('.trilho .passo')[2].click();
     await waitFor('app-markdown-view');
     document.querySelectorAll('.trilho .passo')[3].click();
+    await waitFor('[data-testid="view-name"]');
+    await waitFor('[data-node="nuvem"]');
+    return [...document.querySelectorAll('[data-node="nuvem"] text')].map((t) => t.textContent.trim());
+  })()`);
+  report['cartao'] = card;
+  checks['cartaoDoGrupo'] = ['API de pedidos', 'Envio de e-mails', 'Fila de e-mails'].every((name) => card.includes(name)) && !card.includes('PostgreSQL');
+  for (const source of ['light', 'dark'] as const) {
+    nativeTheme.themeSource = source;
+    await shot(source === 'light' ? 'geral-claro' : 'geral-escuro');
+  }
+  nativeTheme.themeSource = 'system';
+  const drawn = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    ${WHOLE};
     await waitFor('[data-node="banco"]');
     const frame = document.querySelector('.quadro');
     const drawing = {
@@ -373,6 +390,7 @@ export async function architectureThroughUi(
     document.querySelectorAll('.trilho .passo')[2].click();
     await new Promise((r) => setTimeout(r, 500));
     document.querySelectorAll('.trilho .passo')[3].click();
+    ${WHOLE};
     await waitFor('[data-node="banco"]');
     document.querySelector('[data-testid="toggle-conversation"]').click();
     (await waitFor('#aba-historico')).click();

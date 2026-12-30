@@ -77,6 +77,7 @@ function fitting({ width, height, top = 34, bottom = 34 }: { width: number; heig
     base: signal<unknown>(null),
     zoom: signal(0.9),
     reserve: () => call('reserve', state),
+    keepInView: vi.fn(),
     style,
   };
   call('fit', state);

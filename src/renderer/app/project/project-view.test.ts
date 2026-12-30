@@ -133,13 +133,16 @@ it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um sele
   // O botão do raciocínio também tem aria-expanded, mas sem popup: aberto, não segura o Esc.
   const querySelector = (selector: string) => (selector.includes('[aria-haspopup]') ? picker : {});
   Object.assign(view, { painel: signal({ nativeElement: { querySelector, contains: () => false } }) });
+  const preventDefault = vi.fn();
   const escape = (inDialog: boolean) =>
-    view['escape']({ defaultPrevented: false, target: { closest: () => (inDialog ? {} : null) } } as unknown as Event);
+    view['escape']({ defaultPrevented: false, preventDefault, target: { closest: () => (inDialog ? {} : null) } } as unknown as Event);
   view['open'].set(true);
   escape(true);
+  expect(preventDefault).not.toHaveBeenCalled();
   picker = {};
   escape(false);
   expect(view['open']()).toBe(true);
+  expect(preventDefault).toHaveBeenCalledOnce(); // Assim a tela ampliada também não sai por este Esc.
   picker = null;
   escape(false);
   expect(view['open']()).toBe(false);

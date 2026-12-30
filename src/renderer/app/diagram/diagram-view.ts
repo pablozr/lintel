@@ -3,15 +3,17 @@ import type { Diagram } from '../../../shared/diagram';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { icons } from '../core/icons';
 import {
-  GROUP_HEADER,
+  CARD_HEAD,
+  CARD_PAD,
+  CARD_ROW,
   LABEL_LINE,
   createLayoutCache,
   pickLayout,
   NODE_LINE,
-  NODE_PAD,
   NODE_TEXT_X,
   TILE,
   TILE_X,
+  titleBox,
   type DiagramLayout,
   type PlacedNode,
   type FoldedDiagram,
@@ -19,7 +21,7 @@ import {
 import { FOOTNOTE_LINE, footnoteBox } from './diagram-footnote';
 import { applyPositions, isDrag, isFree, moveNode, nudgeNode } from './diagram-positions';
 import { DIAGRAM_CSS } from './diagram-style';
-import { flattenGroups, isLarge, systemView } from './system-views';
+import { flattenGroups, opensByViews, systemView } from './system-views';
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
@@ -153,8 +155,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
         >
           @for (g of l.groups; track g.id) {
             <g class="grupo">
-              <rect [attr.x]="g.x" [attr.y]="g.y" [attr.width]="g.width" [attr.height]="g.height" rx="10" />
-              <text [attr.x]="g.x + 16" [attr.y]="g.y + groupText">{{ g.label }}</text>
+              <rect [attr.x]="g.x" [attr.y]="g.y" [attr.width]="g.width" [attr.height]="g.height" rx="14" />
               @if (!view()) {
                 <g
                   class="recolher so-tela"
@@ -166,20 +167,34 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
                   (keydown.space)="fold(g.id, true); $event.preventDefault()"
                 >
                   <title>Recolher</title>
-                  <rect class="alvo" [attr.x]="g.x + g.width - 32" [attr.y]="g.y + 7" width="24" height="24" rx="6" />
-                  <path [attr.d]="icons.minus" [attr.transform]="iconAt(g.x + g.width - 27, g.y + 12, 14)" />
+                  <rect class="alvo" [attr.x]="g.x + g.width - 34" [attr.y]="g.y + 9" width="24" height="24" rx="6" />
+                  <path [attr.d]="icons.minus" [attr.transform]="iconAt(g.x + g.width - 29, g.y + 14, 14)" />
                 </g>
               }
             </g>
           }
           @for (e of l.edges; track $index) {
-            <g class="seta" [class.dentro]="e.group !== null" [class.ligada]="linked() === e.from || linked() === e.to" [class.apagada]="dimmed(e.from, e.to)">
+            <g class="seta" [class.ligada]="linked() === e.from || linked() === e.to" [class.apagada]="dimmed(e.from, e.to)">
               <path [attr.d]="e.path" />
               <path class="ponta" [attr.d]="e.arrow" />
-              <rect [attr.x]="e.label.x" [attr.y]="e.label.y" [attr.width]="e.label.width" [attr.height]="e.label.height" rx="3" />
-              @for (line of e.label.lines; track $index; let i = $index) {
-                <text [attr.x]="e.label.x + e.label.width / 2" [attr.y]="e.label.y + 13 + i * labelLine">{{ line }}</text>
-              }
+            </g>
+          }
+          <!-- Depois de todas as setas: nenhuma passa por cima de um rótulo ou de um título. -->
+          @for (e of l.edges; track $index) {
+            @if (e.label.lines.length) {
+              <g class="rotulo" [class.apagada]="dimmed(e.from, e.to)">
+                <rect [attr.x]="e.label.x" [attr.y]="e.label.y" [attr.width]="e.label.width" [attr.height]="e.label.height" rx="9" />
+                @for (line of e.label.lines; track $index; let i = $index) {
+                  <text [attr.x]="e.label.x + e.label.width / 2" [attr.y]="e.label.y + 13 + i * labelLine">{{ line }}</text>
+                }
+              </g>
+            }
+          }
+          @for (g of l.groups; track g.id) {
+            @let t = titleBox(g);
+            <g class="titulo">
+              <rect [attr.x]="t.x" [attr.y]="t.y" [attr.width]="t.width" [attr.height]="t.height" />
+              <text [attr.x]="t.x + 5" [attr.y]="t.y + 14">{{ g.label }}</text>
             </g>
           }
           @for (n of l.nodes; track n.node.id) {
@@ -191,7 +206,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
               [attr.data-node]="n.node.id"
               [attr.aria-label]="describe(n)"
               [attr.aria-pressed]="selected() === n.node.id"
-              [class.chokepoint]="n.node.chokepoint"
+              [class.cartao]="n.card"
+              [class.chokepoint]="n.node.chokepoint && !n.card"
               [class.apagada]="far(n.node.id)"
               [class.escolhido]="selected() === n.node.id"
               [class.movel]="draggable(n)"
@@ -204,26 +220,55 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
               (keydown.enter)="choose(n)"
               (keydown.space)="choose(n); $event.preventDefault()"
             >
-              @if (n.inside) {
-                <rect class="pilha" [attr.x]="n.x + 4" [attr.y]="n.y + 4" [attr.width]="n.width" [attr.height]="n.height" rx="8" />
-              }
-              <rect class="caixa" [attr.x]="n.x" [attr.y]="n.y" [attr.width]="n.width" [attr.height]="n.height" rx="8" />
-              <rect class="ladrilho" [attr.x]="n.x + tileX" [attr.y]="n.y + (n.height - tile) / 2" [attr.width]="tile" [attr.height]="tile" rx="6" />
-              <path class="simbolo" [attr.d]="n.inside ? icons.folder : icons[n.node.kind]" [attr.transform]="iconAt(n.x + tileX + 5, n.y + n.height / 2 - 8, 16)" />
-              @for (line of n.lines; track $index; let i = $index) {
-                <text [attr.x]="n.x + textX" [attr.y]="n.y + pad + 13.5 + i * nodeLine">{{ line }}</text>
-              }
-              @if (n.inside) {
-                <text class="detalhe" [attr.x]="n.x + textX" [attr.y]="n.y + pad + 13.5 + n.lines.length * nodeLine">{{ n.detail ?? (n.inside === 1 ? '1 item' : n.inside + ' itens') }}</text>
-              }
-              @if (n.node.chokepoint) {
-                <path class="aviso" [attr.d]="icons.alert" [attr.transform]="iconAt(n.x + n.width - 23, n.y + n.height / 2 - 7, 14)" />
+              <rect class="caixa" [attr.x]="n.x" [attr.y]="n.y" [attr.width]="n.width" [attr.height]="n.height" [attr.rx]="n.card ? 12 : 10" />
+              @if (n.card; as card) {
+                @let head = n.y + cardHead + (n.lines.length - 1) * nodeLine;
+                @let right = n.x + n.width - cardPad;
+                @for (line of n.lines; track $index; let i = $index) {
+                  <text class="nome" [attr.x]="n.x + cardPad" [attr.y]="n.y + 27 + i * nodeLine">{{ line }}</text>
+                }
+                <text class="conta" [attr.x]="right" [attr.y]="n.y + 27">{{ n.inside }}</text>
+                <path class="risca" [attr.d]="'M' + n.x + ' ' + head + 'h' + n.width" />
+                @for (item of card.items; track $index; let i = $index) {
+                  @let y = head + 12 + i * cardRow;
+                  <g [class]="'item ' + item.kind">
+                    <path class="simbolo" [attr.d]="icons[item.kind]" [attr.transform]="iconAt(n.x + cardPad, y, 14)" />
+                    <text [attr.x]="n.x + 38" [attr.y]="y + 11.5">{{ item.label }}</text>
+                    @if (item.count) {
+                      <text class="conta" [attr.x]="right" [attr.y]="y + 11.5">{{ item.count }}</text>
+                    }
+                    @if (item.chokepoint) {
+                      <path class="aviso" [attr.d]="icons.alert" [attr.transform]="iconAt(right - 13 - (item.count ? 22 : 0), y, 13)" />
+                    }
+                  </g>
+                }
+                @if (card.more) {
+                  @let y = head + 12 + card.items.length * cardRow;
+                  <text class="mais" [attr.x]="n.x + 38" [attr.y]="y + 11.5">e mais {{ card.more }}</text>
+                  @if (card.alert) {
+                    <path class="aviso" [attr.d]="icons.alert" [attr.transform]="iconAt(right - 13, y, 13)" />
+                  }
+                }
+              } @else {
+                @let middle = n.y + n.height / 2;
+                @let top = middle + 4.5 - ((n.lines.length + (n.detail ? 1 : 0) - 1) / 2) * nodeLine;
+                <rect class="ladrilho" [attr.x]="n.x + tileX" [attr.y]="middle - tile / 2" [attr.width]="tile" [attr.height]="tile" rx="7" />
+                <path class="simbolo" [attr.d]="n.inside ? icons.folder : icons[n.node.kind]" [attr.transform]="iconAt(n.x + tileX + 6, middle - 8, 16)" />
+                @for (line of n.lines; track $index; let i = $index) {
+                  <text class="nome" [attr.x]="n.x + textX" [attr.y]="top + i * nodeLine">{{ line }}</text>
+                }
+                @if (n.detail) {
+                  <text class="detalhe" [attr.x]="n.x + textX" [attr.y]="top + n.lines.length * nodeLine">{{ n.detail }}</text>
+                }
+                @if (n.node.chokepoint) {
+                  <path class="aviso" [attr.d]="icons.alert" [attr.transform]="iconAt(n.x + n.width - 24, middle - 7, 14)" />
+                }
               }
             </g>
           }
           @if (ghost(); as g) {
             <!-- Por cima de tudo: a caixa arrastada passaria por baixo das desenhadas depois dela. -->
-            <rect class="sombra" [class.sem-lugar]="g.invalid" [attr.x]="g.x" [attr.y]="g.y" [attr.width]="g.width" [attr.height]="g.height" rx="8" />
+            <rect class="sombra" [class.sem-lugar]="g.invalid" [attr.x]="g.x" [attr.y]="g.y" [attr.width]="g.width" [attr.height]="g.height" rx="10" />
           }
         </svg>
       } @else if (failed()) {
@@ -333,10 +378,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     :host(.cheio) .rodape ::ng-deep > * {
       padding-inline: var(--space-2);
     }
-    /* A área toda é --canvas: o fundo do rótulo da seta também. A exportação é --surface nos dois. */
-    :host(.cheio) .seta:not(.dentro) rect {
-      fill: var(--canvas);
-    }
     .quadro {
       display: flex;
       min-height: 240px;
@@ -362,10 +403,12 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       outline: 0;
     }
     .no .caixa {
+      /* A de um serviço externo não tem preenchimento, e o clique no vão dela também vale. */
+      pointer-events: all;
       transition: stroke var(--motion-fast) var(--motion-easing);
     }
     .no:hover .caixa {
-      stroke: var(--text-muted);
+      stroke: var(--text-subtle);
     }
     .no.chokepoint:hover .caixa {
       stroke: var(--warning);
@@ -449,13 +492,15 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       fill: var(--text-muted);
     }
     .no,
-    .seta {
+    .seta,
+    .rotulo {
       transition: opacity var(--motion-fast) var(--motion-easing);
     }
     .no.apagada {
       opacity: 0.4;
     }
-    .seta.apagada {
+    .seta.apagada,
+    .rotulo.apagada {
       opacity: 0.25;
     }
     .falhou {
@@ -514,7 +559,7 @@ export class DiagramView {
 
   private readonly path = signal<readonly string[]>([]);
   protected readonly all = signal(false);
-  protected readonly grouped = computed(() => this.views() && isLarge(this.diagram()));
+  protected readonly grouped = computed(() => this.views() && opensByViews(this.diagram()));
   private readonly view = computed(() => (this.grouped() && !this.all() ? systemView(this.diagram(), this.path()) : null));
   /** O nome da vista na tela; vazio quando é o diagrama inteiro. */
   readonly viewName = computed(() => this.view()?.name ?? '');
@@ -536,10 +581,12 @@ export class DiagramView {
   protected readonly tile = TILE;
   protected readonly tileX = TILE_X;
   protected readonly textX = NODE_TEXT_X;
-  protected readonly pad = NODE_PAD;
   protected readonly nodeLine = NODE_LINE;
   protected readonly labelLine = LABEL_LINE;
-  protected readonly groupText = GROUP_HEADER - 12;
+  protected readonly cardHead = CARD_HEAD;
+  protected readonly cardPad = CARD_PAD;
+  protected readonly cardRow = CARD_ROW;
+  protected readonly titleBox = titleBox;
 
   /** Os grupos recolhidos. */
   protected readonly closed = signal<ReadonlySet<string>>(new Set());
@@ -603,6 +650,7 @@ export class DiagramView {
         this.reserve();
         // Um desenho que chegou com o quadro escondido ainda não foi posto na tela, com zoom à mão ou sem.
         if (!this.zoomed || !this.layouts.includes(this.base()!)) this.fit();
+        else this.keepInView();
       });
       // Os controles mudam de altura sem o quadro mudar: uma linha a mais, um aviso que aparece.
       for (const element of [frame, this.above().nativeElement, this.below().nativeElement]) observer.observe(element);
@@ -797,8 +845,12 @@ export class DiagramView {
     const fits = Math.min(width / layout.width, height / layout.height, this.expanded() ? 1.5 : 1);
     this.base.set(base);
     this.zoom.set(Math.max(READABLE_ZOOM, fits));
-    // Os detalhes estreitam o quadro: o item escolhido não pode sair da vista.
-    if (full) requestAnimationFrame(() => this.host.nativeElement.querySelector(`[data-node="${this.selected()}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    this.keepInView();
+  }
+
+  /** Os detalhes estreitam o quadro: o item escolhido não pode sair da vista. */
+  private keepInView(): void {
+    if (this.full()) requestAnimationFrame(() => this.host.nativeElement.querySelector(`[data-node="${this.selected()}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
 
   /**
@@ -907,7 +959,7 @@ export class DiagramView {
 
   protected escape(event: Event): void {
     if (this.drag()) this.cancelDrag();
-    else if (this.expanded()) this.expand(false);
+    else if (this.expanded() && !event.defaultPrevented) this.expand(false);
     // O foco caiu no <body> (clique no que não recebe foco, botão que sumiu): o Esc ainda é daqui.
     else if (event.target === document.body && this.within && !event.defaultPrevented && this.frame().nativeElement.offsetWidth) this.escapeView(event);
   }

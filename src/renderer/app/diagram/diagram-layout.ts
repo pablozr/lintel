@@ -9,11 +9,26 @@ export interface Box {
   width: number;
   height: number;
 }
+/** Uma linha do cartão: um nó de dentro do grupo, ou um subgrupo com a contagem dele. */
+export interface CardItem {
+  label: string;
+  kind: DiagramNode['kind'] | 'folder';
+  chokepoint: boolean;
+  count?: number;
+}
+/** O grupo fechado, com o que há dentro dele. */
+export interface Card {
+  items: CardItem[];
+  /** Quantos itens não couberam na lista, e se algum deles é ponto crítico. */
+  more: number;
+  alert: boolean;
+}
 export interface PlacedNode extends Box {
   node: DiagramNode;
   lines: string[];
   /** Quantos nós um grupo recolhido guarda; 0 num nó comum. */
   inside: number;
+  card?: Card;
   /** A segunda linha de uma caixa que junta nós, no lugar de "N itens". */
   detail?: string;
   /** Vizinho de fora do grupo que a vista detalha: desenhado mais discreto. */
@@ -30,8 +45,6 @@ export interface PlacedEdge {
   /** O triângulo na ponta da seta: desenhado, porque `marker` se perde em outros programas. */
   arrow: string;
   label: Box & { lines: string[] };
-  /** O grupo que contém as duas pontas, ou null: diz a cor do fundo atrás do rótulo. */
-  group: string | null;
 }
 export interface DiagramLayout {
   /** Para que lado este desenho corre: as posições guardadas valem por direção. */
@@ -44,19 +57,24 @@ export interface DiagramLayout {
 }
 
 /** Medidas que o desenho e o layout precisam ter iguais. */
-export const NODE_LINE = 18;
-export const NODE_PAD = 13;
+export const NODE_W = 176;
+const NODE_MIN_H = 48;
+export const NODE_LINE = 16;
 /** O quadrado do ícone, à esquerda do texto. */
-export const TILE = 26;
-export const TILE_X = 9;
+export const TILE = 28;
+export const TILE_X = 10;
 /** Do começo do nó até o texto: margem, ícone e respiro. */
-export const NODE_TEXT_X = 45;
-export const LABEL_LINE = 15;
-export const GROUP_HEADER = 34;
+export const NODE_TEXT_X = 48;
+export const CARD_W = 212;
+export const CARD_HEAD = 42;
+export const CARD_ROW = 22;
+export const CARD_PAD = 16;
+const CARD_ITEMS = 3;
+export const LABEL_LINE = 14;
+const LABEL_W = 124;
+/** Do contorno do grupo até as caixas dele. */
+export const GROUP_PAD = { top: 42, side: 18 };
 export const MARGIN = 16;
-/** Largura média de uma letra na Inter, com folga para maiúsculas: ui 13px e caption 12px. */
-const NODE_CHAR = 7.4;
-export const LABEL_CHAR = 6.2;
 
 const OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
@@ -64,20 +82,25 @@ const OPTIONS: LayoutOptions = {
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.json.shapeCoords': 'ROOT',
   'elk.json.edgeCoords': 'ROOT',
-  'elk.spacing.nodeNode': '32',
-  'elk.spacing.edgeNode': '24',
-  'elk.spacing.edgeEdge': '16',
-  'elk.spacing.edgeLabel': '6',
-  'elk.spacing.labelNode': '12',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '40',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '20',
+  'elk.spacing.nodeNode': '28',
+  'elk.spacing.edgeNode': '20',
+  'elk.spacing.edgeEdge': '14',
+  'elk.spacing.edgeLabel': '4',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '36',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '18',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
   'elk.padding': `[top=${MARGIN},left=${MARGIN},bottom=${MARGIN},right=${MARGIN}]`,
 };
 
 /** Um diagrama com grupos recolhidos: cada um vira um nó só, com o id do grupo. */
-export type FoldedDiagram = Diagram & { inside?: Map<string, number>; detail?: Map<string, string>; context?: Set<string> };
+export type FoldedDiagram = Diagram & {
+  inside?: Map<string, number>;
+  /** O que cada cartão lista. Sem isso, a caixa que junta nós é uma caixa comum. */
+  items?: Map<string, CardItem[]>;
+  detail?: Map<string, string>;
+  context?: Set<string>;
+};
 
 /** Troca cada ponta pela caixa que a representa e junta as setas que passam a ligar as mesmas duas. */
 export function mergeEdges(edges: Diagram['edges'], home: ReadonlyMap<string, string>): Diagram['edges'] {
@@ -106,6 +129,7 @@ export function foldGroups(diagram: Diagram, closed: ReadonlySet<string>): Folde
     ],
     edges: mergeEdges(diagram.edges, home),
     inside: new Map(shut.map((g) => [g.id, members(g.id).length])),
+    items: new Map(shut.map((g) => [g.id, members(g.id)])),
   };
 }
 
@@ -155,37 +179,49 @@ export function pickLayout(layouts: DiagramLayout[], area: { width: number; heig
 export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayout> {
   // Mais de 1 MB: só entra quando há um diagrama para mostrar.
   const { default: Elk } = await import('elkjs/lib/elk.bundled.js');
-  const lines = new Map(diagram.nodes.map((n) => [n.id, wrap(n.label, 20)]));
   const inside = (id: string) => diagram.inside?.get(id) ?? 0;
+  const lines = new Map(
+    diagram.nodes.map((n) => {
+      const card = diagram.items?.has(n.id);
+      const room = card ? CARD_W - 2 * CARD_PAD - 8 - textWidth(String(inside(n.id)), 12) : NODE_W - NODE_TEXT_X - (n.chokepoint ? 28 : 8);
+      return [n.id, wrapWidth(n.label, room, 13, true)];
+    }),
+  );
+  const cards = new Map([...(diagram.items ?? [])].map(([id, items]) => [id, cardOf(items)]));
   const leaf = (n: DiagramNode): ElkNode => {
-    const text = lines.get(n.id)!;
-    const width = Math.max(...text.map((l) => l.length), diagram.detail?.get(n.id)?.length ?? 0) * NODE_CHAR + NODE_TEXT_X + NODE_PAD + (n.chokepoint ? 20 : 0);
-    return { id: n.id, width: Math.max(120, Math.ceil(width)), height: (text.length + (inside(n.id) ? 1 : 0)) * NODE_LINE + NODE_PAD * 2 };
+    const text = lines.get(n.id)!.length + (diagram.detail?.has(n.id) ? 1 : 0);
+    const card = cards.get(n.id);
+    if (card) {
+      const list = card.items.length * CARD_ROW + (card.more ? 20 : 0);
+      return { id: n.id, width: CARD_W, height: CARD_HEAD + (text - 1) * NODE_LINE + CARD_PAD + list + 6 };
+    }
+    return { id: n.id, width: NODE_W, height: Math.max(NODE_MIN_H, text * NODE_LINE + 16) };
   };
   const root: ElkNode = {
     id: '$raiz',
-    layoutOptions: { ...OPTIONS, 'elk.direction': diagram.direction === 'LR' ? 'RIGHT' : 'DOWN' },
+    layoutOptions: {
+      ...OPTIONS,
+      'elk.direction': diagram.direction === 'LR' ? 'RIGHT' : 'DOWN',
+      // Inteiro, as setas do mesmo nó saem juntas para não virar um emaranhado; numa vista, cada uma se segue sozinha.
+      'elk.layered.mergeEdges': diagram.context ? 'false' : 'true',
+    },
     children: [
       ...diagram.groups.map((g) => ({
         id: g.id,
         layoutOptions: {
-          'elk.padding': `[top=${GROUP_HEADER + 6},left=18,bottom=18,right=18]`,
+          'elk.padding': `[top=${GROUP_PAD.top},left=${GROUP_PAD.side},bottom=${GROUP_PAD.side},right=${GROUP_PAD.side}]`,
           'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          'elk.nodeSize.minimum': `(${Math.ceil(g.label.length * LABEL_CHAR + 32)}, 60)`,
+          'elk.nodeSize.minimum': `(${groupMinWidth(g.label)}, 60)`,
         },
         children: diagram.nodes.filter((n) => n.group === g.id).map(leaf),
       })),
       ...diagram.nodes.filter((n) => n.group === null).map(leaf),
     ],
     edges: diagram.edges.map((e, i): ElkExtendedEdge => {
-      const text = wrap(e.label, 18);
-      const width = Math.ceil(Math.max(...text.map((l) => l.length)) * LABEL_CHAR + 8);
-      return {
-        id: `$seta${i}`,
-        sources: [e.from],
-        targets: [e.to],
-        labels: [{ id: `$rotulo${i}`, text: e.label, width, height: text.length * LABEL_LINE + 4, layoutOptions: { 'elk.edgeLabels.inline': 'true' } }],
-      };
+      const text = wrapWidth(e.label, LABEL_W, 11);
+      const width = Math.ceil(Math.max(...text.map((l) => textWidth(l, 11))) + 12);
+      const label = { id: `$rotulo${i}`, text: e.label, width, height: text.length * LABEL_LINE + 4, layoutOptions: { 'elk.edgeLabels.inline': 'true' } };
+      return { id: `$seta${i}`, sources: [e.from], targets: [e.to], labels: e.label ? [label] : [] };
     }),
   };
 
@@ -196,7 +232,6 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
     n.children?.forEach(visit);
   };
   done.children?.forEach(visit);
-  const groupOf = new Map(diagram.nodes.map((n) => [n.id, n.group]));
   const edges = new Map((done.edges ?? []).map((e) => [e.id, e]));
   return {
     direction: diagram.direction,
@@ -208,6 +243,7 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
       node,
       lines: lines.get(node.id)!,
       inside: inside(node.id),
+      card: cards.get(node.id),
       detail: diagram.detail?.get(node.id),
       context: diagram.context?.has(node.id) ?? false,
     })),
@@ -221,11 +257,84 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
         to: e.to,
         path: roundedPath(points),
         arrow: arrowHead(points),
-        group: groupOf.get(e.from) === groupOf.get(e.to) ? (groupOf.get(e.from) ?? null) : null,
-        label: { x: label?.x ?? 0, y: label?.y ?? 0, width: label?.width ?? 0, height: label?.height ?? 0, lines: wrap(e.label, 18) },
+        label: {
+          x: label?.x ?? points[0]?.x ?? 0,
+          y: label?.y ?? points[0]?.y ?? 0,
+          width: label?.width ?? 0,
+          height: label?.height ?? 0,
+          lines: e.label ? wrapWidth(e.label, LABEL_W, 11) : [],
+        },
       };
     }),
   };
+}
+
+function cardOf(items: CardItem[]): Card {
+  const shown = items.slice(0, CARD_ITEMS).map(({ label, kind, chokepoint, count }) => {
+    const taken = (count ? textWidth(String(count), 12) + 8 : 0) + (chokepoint ? 22 : 0);
+    return { label: clip(label, CARD_W - 38 - CARD_PAD - taken, 12), kind, chokepoint, count };
+  });
+  const rest = items.slice(CARD_ITEMS);
+  return { items: shown, more: rest.length, alert: rest.some((i) => i.chokepoint) };
+}
+
+/** O fundo do título de um grupo: passa por cima das setas, e nenhum rótulo pode cair ali. */
+export function titleBox(group: PlacedGroup): Box {
+  return { x: group.x + GROUP_PAD.side - 5, y: group.y + 12, width: textWidth(group.label, 12, true) + 10, height: 19 };
+}
+
+/** Título e botão de recolher, lado a lado. */
+export function groupMinWidth(label: string): number {
+  return Math.ceil(textWidth(label, 12, true) + 2 * GROUP_PAD.side + 32);
+}
+
+/**
+ * Largura do texto na Inter, por classe de letra e arredondada para cima. É conta, e não medida na
+ * tela, para o desenho sair igual em qualquer máquina e as posições guardadas continuarem valendo.
+ */
+export function textWidth(text: string, size: number, bold = false): number {
+  let em = 0;
+  for (const char of text) {
+    if (/[ijlI1.,:;'|!()[\]]/.test(char)) em += 0.34;
+    else if (/[ftr\s/-]/.test(char)) em += 0.42;
+    else if (/[mwMW@%]/.test(char)) em += 0.94;
+    else if (/\p{Lu}/u.test(char)) em += 0.74;
+    else em += char.codePointAt(0)! < 0x1100 ? 0.62 : 1.05;
+  }
+  return em * size * (bold ? 1.04 : 1);
+}
+
+/** Quebra pela largura; a palavra que sozinha não cabe é partida, porque a caixa não cresce para o lado. */
+export function wrapWidth(text: string, width: number, size: number, bold = false): string[] {
+  const fits = (line: string) => textWidth(line, size, bold) <= width;
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && fits(`${line} ${word}`)) {
+      line += ` ${word}`;
+      continue;
+    }
+    if (line) out.push(line);
+    line = '';
+    for (const char of word) {
+      if (line && !fits(line + char)) {
+        out.push(line);
+        line = '';
+      }
+      line += char;
+    }
+  }
+  return [...out, line];
+}
+
+function clip(text: string, width: number, size: number): string {
+  if (textWidth(text, size) <= width) return text;
+  let cut = '';
+  for (const char of text) {
+    if (textWidth(`${cut}${char}…`, size) > width) break;
+    cut += char;
+  }
+  return `${cut.trimEnd()}…`;
 }
 
 /** Quebra em linhas de até `max` letras, sem cortar palavra. */

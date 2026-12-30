@@ -10,10 +10,11 @@ um grupo devolve o desenho grande, e um arquivo sem grupos não tem o que recolh
 ## Decisão
 - O `diagrama.mmd` continua sendo o único modelo. As vistas saem dele por código puro
   (`system-views.ts`), sem arquivo novo, sem IA e sem copiar nome: renomear no `.mmd` muda todas.
-- Valem acima de **12 nós**. Até lá a tela é a de antes. "Tudo de uma vez" continua à mão.
+- Valem **sempre que há grupos para separar**; com um grupo só que guarda tudo, acima de 12 nós. "Tudo de uma vez" continua à mão.
+  (Revisto em 2026-12-30: antes, só acima de 12 nós. O dono do projeto pediu a Geral por grupos como entrada, em qualquer tamanho.)
   Exceção: **sem nenhum grupo, até 16 nós** o diagrama abre inteiro, porque as partes "Itens 1–9"
   leem pior que o desenho completo.
-- **Geral:** cada grupo numa caixa, os nós soltos e as setas somadas. **Detalhe de um grupo:** os nós
+- **Geral:** cada grupo num cartão com os três primeiros itens e a contagem, os nós soltos e as setas somadas. **Detalhe de um grupo:** os nós
   dele e os vizinhos diretos de fora, mais apagados. Seta entre dois vizinhos não entra.
 - **Nenhuma vista passa de 12 caixas.** Vizinhos demais se juntam pelo grupo (os maiores primeiro);
   se ainda passar, os de menos ligações vão para uma caixa "mais N", com os nomes escritos na tela
@@ -34,7 +35,7 @@ um grupo devolve o desenho grande, e um arquivo sem grupos não tem o que recolh
 - Recolher mais grupos no mesmo desenho: não limita o tamanho quando se abre um deles.
 
 ## Consequências
-- Diagramas de 13 a 16 nós com grupos, que abriam inteiros, passam a abrir pela Geral.
+- Todo diagrama com grupos abre pela Geral; caixas arrumadas à mão só aparecem em "Tudo de uma vez".
 - Sem grupos no arquivo e acima de 16 nós, as partes ("Itens 1–9") não dizem nada sobre o sistema.
 - A skill do arquiteto ainda não ensina o segundo nível de subgraph.
 - Outro programa que leia o `.mmd` aceita subgraphs aninhados; versões antigas do Lintel os acusam como erro.
