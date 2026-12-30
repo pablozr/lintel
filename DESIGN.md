@@ -467,6 +467,17 @@ fazer.
   fala em `caption`. Um nome certo pela voz já vem no campo; um nome em dúvida
   vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o primário).
   Depois de fechar, o nome no turno reabre o cartão.
+- **Etapa Arquitetura:** abre no diagrama, que ocupa a área toda abaixo da
+  barra da etapa, sobre `canvas`. Um controle segmentado na barra troca entre
+  "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
+  e "Texto"; sem documento, não há seletor. Zoom (com a porcentagem), dica e
+  "Salvar diagrama" flutuam nos cantos, em `raised` com `shadow-low`. Os pontos
+  a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
+  diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
+  um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
+  sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
+  as decisões dele e "Ver todas as decisões". Esc sai do arraste, da tela
+  ampliada, da vista do grupo ou do item, e só depois fecha o painel.
 - **Diagrama:** nós `surface` com borda `border-strong`; chokepoint com borda
   e ícone `warning`; serviço externo com borda tracejada; arestas em
   `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor
