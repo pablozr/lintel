@@ -19,6 +19,7 @@ import { needsYou, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
 import { Workspace } from '../core/workspace';
+import { ItemDetails } from '../diagram/architecture-details';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { AgendaPanel } from '../requirements/agenda-panel';
 import { ChangePanel } from '../requirements/change-panel';
@@ -44,8 +45,8 @@ const COLLAPSE_AT = 200;
 /** Passo das setas no divisor focado. */
 const KEY_STEP = 32;
 
-type Tab = 'conversa' | 'pendencias' | 'fontes' | 'historico';
-const TAB_LABEL: Record<Tab, string> = { conversa: 'Conversa', pendencias: 'Pendências', fontes: 'Fontes', historico: 'Histórico' };
+type Tab = 'item' | 'conversa' | 'pendencias' | 'fontes' | 'historico';
+const TAB_LABEL: Record<Tab, string> = { item: 'Detalhes', conversa: 'Conversa', pendencias: 'Pendências', fontes: 'Fontes', historico: 'Histórico' };
 
 /** O convite do campo embaixo do documento. */
 const ASK: Record<StageId, string> = {
@@ -62,7 +63,7 @@ const ASK: Record<StageId, string> = {
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab],
+  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab, ItemDetails],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -251,6 +252,9 @@ const ASK: Record<StageId, string> = {
               <svg viewBox="0 0 24 24"><path [attr.d]="icons.x" /></svg>
             </button>
           </div>
+          @if (item(); as it) {
+            <app-item-details role="tabpanel" id="painel-item" aria-labelledby="aba-item" [class.fora]="tab() !== 'item'" [item]="it" [textOf]="textOf" (requirement)="openSource($event)" (all)="showDecisions()" (closed)="closeItem()" />
+          }
           @if (viewed(); as s) {
             <app-sources-tab role="tabpanel" id="painel-fontes" aria-labelledby="aba-fontes" [class.fora]="tab() !== 'fontes'" [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" [active]="open() && tab() === 'fontes'" />
             <app-history-tab role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" [class.fora]="tab() !== 'historico'" [projectId]="p.id" [stage]="s.id" [versions]="panel()?.versions() ?? []" [loaded]="panel()?.loaded() ?? false" [busy]="panel()?.busy() ?? false" [agentBusy]="!!activity()?.run" (restore)="restore($event)" />
@@ -316,6 +320,7 @@ const ASK: Record<StageId, string> = {
     }
     app-artifact-panel,
     app-stage-chat,
+    app-item-details,
     .pendencias {
       flex: 1;
       min-height: 0;
@@ -653,10 +658,14 @@ export class ProjectView {
     return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
   });
   protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
+  /** A caixa escolhida no diagrama da Arquitetura. */
+  protected readonly item = computed(() => this.panel()?.item() ?? null);
+  private readonly itemId = computed(() => this.item()?.node.id ?? null);
+  protected readonly textOf = (id: string): string => this.panel()?.textOf(id) ?? '';
   /** Como o `open`, volta à Conversa a cada etapa aberta. */
   private readonly chosenTab = linkedSignal({ source: this.key, computation: (): Tab => 'conversa' });
   /** Pendências só existe onde há documento de requisitos. */
-  protected readonly tabs = computed((): Tab[] => ['conversa', ...(this.requirements() ? ['pendencias' as const] : []), 'fontes', 'historico']);
+  protected readonly tabs = computed((): Tab[] => [...(this.item() ? ['item' as const] : []), 'conversa', ...(this.requirements() ? ['pendencias' as const] : []), 'fontes', 'historico']);
   /** Se a aba escolhida deixa de existir, quem está na frente é a Conversa. */
   protected readonly tab = computed((): Tab => (this.tabs().includes(this.chosenTab()) ? this.chosenTab() : 'conversa'));
   /** O agente está mexendo nos requisitos. */
@@ -701,6 +710,10 @@ export class ProjectView {
 
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
+    effect(() => {
+      const id = this.itemId();
+      untracked(() => this.showItem(id));
+    });
     // Um trecho pedido (uma nota, a origem de um requisito, a busca) abre as Fontes.
     let seen = this.nav.reading()?.seq;
     effect(() => {
@@ -847,8 +860,33 @@ export class ProjectView {
     this.panel()?.openTime(ref);
   }
 
+  /** Escolher um item mostra os detalhes dele, sem tirar o foco do diagrama. */
+  private showItem(id: string | null): void {
+    if (id === null) return;
+    this.chosenTab.set('item');
+    this.open.set(true);
+  }
+
+  /** Sai dos detalhes e deixa o painel aberto. */
+  protected closeItem(): void {
+    const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
+    this.panel()?.closeItem(true);
+    if (!inside) return;
+    // Sem a caixa à vista (outra vista da etapa), o foco fica na aba.
+    this.whenDrawn(() => {
+      if (document.activeElement === document.body) this.focusTab(this.tab());
+    });
+  }
+
+  protected showDecisions(): void {
+    this.panel()?.closeItem();
+    this.panel()?.archView.set('decisoes');
+    this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="arch-view-decisoes"]')?.focus());
+  }
+
   protected closePanel(): void {
     const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
+    this.panel()?.closeItem();
     this.open.set(false);
     // O foco não pode sumir junto com o painel.
     if (!inside) return;
@@ -866,7 +904,8 @@ export class ProjectView {
   protected escape(event: Event): void {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
     if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
-    this.closePanel();
+    if (this.item()) this.closeItem();
+    else this.closePanel();
   }
 
   private whenDrawn(run: () => void): void {

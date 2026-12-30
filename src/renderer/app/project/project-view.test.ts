@@ -168,7 +168,7 @@ function withPending(counts = [0, 2, 1]) {
   const world = setup();
   const [change, coverage, agenda] = counts.map((n) => ({ pending: () => n, clear: () => !n, refresh: vi.fn(async () => {}) }));
   Object.assign(world.view, {
-    panel: signal({ requirements: () => ({ versions: [] }) }),
+    panel: signal({ item: () => null, requirements: () => ({ versions: [] }), closeItem: () => {} }),
     change: signal(change),
     coverage: signal(coverage),
     agenda: signal(agenda),
@@ -269,4 +269,43 @@ it('"Versão N" abre o Histórico, e Ctrl+J dali volta à Conversa', () => {
   expect([view['open'](), view['tab']()]).toEqual([true, 'historico']);
   press(view, 'j');
   expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
+});
+
+function choosing() {
+  const setupResult = setup();
+  const item = signal<{ node: { id: string } } | null>(null);
+  const panel = { item, requirements: () => null, closeItem: vi.fn(() => item.set(null)) };
+  Object.assign(setupResult.view, { panel: signal(panel) });
+  const choose = (id: string) => {
+    item.set({ node: { id } });
+    setupResult.view['showItem'](id);
+  };
+  return { ...setupResult, panel, choose };
+}
+
+it('escolher um item abre o painel nos detalhes dele', () => {
+  const { view, choose } = choosing();
+  choose('api');
+  expect([view['open'](), view['tab'](), view['tabs']()[0]]).toEqual([true, 'item', 'item']);
+});
+
+it('sem item, a aba de detalhes some e o painel fica na conversa', () => {
+  const { view, choose, panel } = choosing();
+  choose('api');
+  panel.closeItem();
+  view['showItem'](null);
+  expect([view['open'](), view['tab'](), view['tabs']().includes('item')]).toEqual([true, 'conversa', false]);
+});
+
+it('Esc no painel sai primeiro dos detalhes e só depois fecha; fechar o painel desmarca o item', () => {
+  const { view, choose, panel } = choosing();
+  const event = { defaultPrevented: false, target: { closest: () => null } } as unknown as Event;
+  choose('api');
+  view['escape'](event);
+  expect([panel.item(), view['open']()]).toEqual([null, true]);
+  view['escape'](event);
+  expect(view['open']()).toBe(false);
+  choose('api');
+  view['closePanel']();
+  expect(panel.item()).toBeNull();
 });
