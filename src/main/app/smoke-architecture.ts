@@ -300,14 +300,15 @@ export async function architectureThroughUi(
     await new Promise((r) => setTimeout(r, 500));
     document.querySelectorAll('.trilho .passo')[3].click();
     await waitFor('[data-node="banco"]');
-    document.querySelector('.versoes').open = true;
-    (await waitFor('[data-testid="version-diff"]')).click();
+    document.querySelector('[data-testid="toggle-conversation"]').click();
+    (await waitFor('#aba-historico')).click();
+    (await waitFor('[data-testid="version-diff"]:not(:disabled)')).click();
     return { entrou: (await waitFor('[data-testid="diff-added"]')).textContent, saiu: (await waitFor('[data-testid="diff-removed"]')).textContent };
   })()`);
   report['diff'] = diff;
   checks['diffDaVersao'] = String(diff['entrou']).includes('tarefa agendada') && String(diff['saiu']).includes('enfileira o e-mail');
   await shot('diff');
-  await js(`document.querySelector('[data-testid="diff-close"]').click()`);
+  await js(`document.querySelector('[data-testid="version-diff"][aria-expanded="true"]').click(); document.querySelector('[data-testid="panel-close"]').click()`);
 
   writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), LARGE);
   await git.commitAll('arquitetura: diagrama grande');

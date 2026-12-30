@@ -964,7 +964,8 @@ const diffInRenderer = `async () => {
     await sleep(50);
   }
   if (!button) throw new Error('A nova versão de requisitos não apareceu.');
-  document.querySelector('details.versoes').open = true;
+  document.querySelector('[data-testid="toggle-conversation"]').click();
+  document.querySelector('#aba-historico').click();
   button.click();
   await waitFor('[data-testid="diff-added"]');
   const texts = (id) => [...document.querySelectorAll('[data-testid="' + id + '"]')].map((el) => el.textContent.trim());
@@ -973,8 +974,9 @@ const diffInRenderer = `async () => {
 }`;
 
 const closeDiffInRenderer = `async () => {
-  document.querySelector('[data-testid="diff-close"]').click();
+  document.querySelector('[data-testid="version-diff"][aria-expanded="true"]').click();
   await new Promise((r) => setTimeout(r, 200));
+  document.querySelector('[data-testid="panel-close"]').click();
   return !document.querySelector('app-version-diff') && !!document.querySelector('app-markdown-view');
 }`;
 

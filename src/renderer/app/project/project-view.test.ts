@@ -237,3 +237,24 @@ it('o aviso de consentimento surgindo com Pendências à frente traz a Conversa'
   consent(() => {});
   expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
 });
+
+it('o painel tem três abas com pendências, duas sem; as setas dão a volta', () => {
+  expect(setup().view['tabs']()).toEqual(['conversa', 'historico']);
+  const { view } = withPending();
+  expect(view['tabs']()).toEqual(['conversa', 'pendencias', 'historico']);
+  const arrow = (key: string) => view['switchTab']({ key, preventDefault: vi.fn() } as unknown as KeyboardEvent);
+  arrow('ArrowLeft');
+  expect(view['tab']()).toBe('historico');
+  arrow('Home');
+  arrow('End');
+  arrow('ArrowRight');
+  expect(view['tab']()).toBe('conversa');
+});
+
+it('"Versão N" abre o Histórico, e Ctrl+J dali volta à Conversa', () => {
+  const { view } = setup();
+  view['openTab']('historico');
+  expect([view['open'](), view['tab']()]).toEqual([true, 'historico']);
+  press(view, 'j');
+  expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
+});

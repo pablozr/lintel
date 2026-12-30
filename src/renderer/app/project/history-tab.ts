@@ -1,0 +1,220 @@
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, linkedSignal, output, untracked } from '@angular/core';
+import type { DiffFile, StageId, StageVersion } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { formatDate, humanizeMeetingIds } from '../core/format';
+import { Workspace } from '../core/workspace';
+import { VersionDiff } from './version-diff';
+
+/** As versões da etapa do documento na tela, na aba Histórico: o que cada uma mudou e a volta a uma delas. */
+@Component({
+  selector: 'app-history-tab',
+  imports: [VersionDiff],
+  template: `
+    @if (consulting(); as label) {
+      <p class="caption consulta" data-testid="history-consulting">Versões de {{ label }}, a etapa em consulta.</p>
+    }
+    <ol>
+      @for (version of versions(); track version.hash; let first = $first; let i = $index) {
+        <li data-testid="stage-version">
+          <span class="ponto" [class.atual]="first" aria-hidden="true"></span>
+          <div class="versao">
+            <button
+              class="linha"
+              data-testid="version-diff"
+              [attr.aria-expanded]="open() === version.hash"
+              [disabled]="busy()"
+              [title]="formatDate(version.date) + ' · commit ' + version.hash.slice(0, 7)"
+              (click)="toggle(version)"
+            >
+              <span class="topo">
+                <b>Versão {{ versions().length - i }}</b>
+                @if (first) {
+                  <span class="selo">atual</span>
+                }
+                @if (version.approval; as a) {
+                  <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada</span>
+                }
+              </span>
+              <span class="msg">{{ humanize(version.message) }}, {{ formatDate(version.date) }}</span>
+            </button>
+            @if (open() === version.hash) {
+              <div class="aberta">
+                @if (files(); as changed) {
+                  <app-version-diff [files]="changed" />
+                } @else {
+                  <p class="caption">Lendo as mudanças…</p>
+                }
+                @if (!first) {
+                  <button
+                    class="btn"
+                    data-testid="version-restore"
+                    [disabled]="busy()"
+                    title="Volta o documento a esta versão; a atual continua no histórico"
+                    (click)="askRestore(version)"
+                  >
+                    Voltar para esta versão
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+    @if (loaded() && !versions().length) {
+      <p class="vazio">Nenhuma versão ainda.</p>
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 22px 20px;
+    }
+    .consulta {
+      margin: 0 0 var(--space-3);
+      color: var(--text-muted);
+    }
+    ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      display: grid;
+      grid-template-columns: 12px 1fr;
+      gap: var(--space-2);
+    }
+    .ponto {
+      width: 9px;
+      height: 9px;
+      margin-top: 14px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1.5px var(--border-strong);
+    }
+    .ponto.atual {
+      background: var(--accent);
+      box-shadow: none;
+    }
+    .versao {
+      min-width: 0;
+    }
+    .linha {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: transparent;
+      color: var(--text);
+      font: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+    }
+    .linha:hover:not(:disabled),
+    .linha[aria-expanded='true'] {
+      background: var(--hover);
+      --text-subtle: var(--text-muted);
+    }
+    .linha:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+    .topo {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .selo {
+      padding: 0 6px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-subtle);
+      color: var(--accent-ink);
+      font: var(--font-caption);
+    }
+    .msg {
+      color: var(--text-muted);
+      font: var(--font-caption);
+      overflow-wrap: anywhere;
+    }
+    .aberta {
+      margin: 2px 0 var(--space-3);
+      padding: var(--space-1) 10px;
+    }
+    .vazio {
+      margin: var(--space-6) 0;
+      color: var(--text-muted);
+      text-align: center;
+    }
+  `,
+})
+export class HistoryTab {
+  private readonly api = inject(LINTEL_API);
+  private readonly ws = inject(Workspace);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly formatDate = formatDate;
+  protected readonly humanize = humanizeMeetingIds;
+
+  readonly projectId = input.required<string>();
+  readonly stage = input.required<StageId>();
+  /** O nome da etapa, quando ela só está em consulta. */
+  readonly consulting = input<string | null>(null);
+  readonly versions = input.required<StageVersion[]>();
+  /** Antes da primeira leitura, "Nenhuma versão" seria um palpite. */
+  readonly loaded = input(false);
+  readonly busy = input(false);
+  readonly restore = output<StageVersion>();
+
+  private readonly key = computed(() => `${this.projectId()}/${this.stage()}`);
+  /** A versão expandida e o que ela mudou; outra etapa começa fechada. */
+  protected readonly open = linkedSignal({ source: this.key, computation: (): string | null => null });
+  protected readonly files = linkedSignal({ source: this.key, computation: (): DiffFile[] | null => null });
+  /** A versão que era a atual quando a volta foi pedida, para saber se ela aconteceu. */
+  private asked: string | null = null;
+
+  constructor() {
+    // O botão clicado some ou fica travado durante a volta: o foco de teclado não pode sumir com ele.
+    effect(() => {
+      if (this.busy() || this.asked === null) return;
+      const before = this.asked;
+      this.asked = null;
+      untracked(() => {
+        const done = this.versions()[0]?.hash !== before;
+        if (done) this.open.set(null);
+        afterNextRender(
+          () => {
+            const host = this.host.nativeElement;
+            if (document.activeElement !== document.body && !host.contains(document.activeElement)) return;
+            host.querySelector<HTMLElement>(done ? '.linha' : '[data-testid="version-restore"]')?.focus();
+          },
+          { injector: this.injector },
+        );
+      });
+    });
+  }
+
+  protected async toggle(version: StageVersion): Promise<void> {
+    const opening = this.open() !== version.hash;
+    this.open.set(opening ? version.hash : null);
+    this.files.set(null);
+    if (!opening) return;
+    const key = this.key();
+    const wanted = () => key === this.key() && this.open() === version.hash;
+    const read = await this.ws.run(async () => {
+      const files = await this.api.projects.diff(this.projectId(), this.stage(), version.hash);
+      if (wanted()) this.files.set(files);
+    });
+    if (read === false && wanted()) this.open.set(null);
+  }
+
+  protected askRestore(version: StageVersion): void {
+    this.asked = this.versions()[0]?.hash ?? '';
+    this.restore.emit(version);
+  }
+}

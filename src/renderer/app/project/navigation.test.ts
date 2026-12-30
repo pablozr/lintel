@@ -288,12 +288,6 @@ it('a gravação deste projeto tira a barra da Reunião; a de outro projeto, nã
   expect(withDocument({ projectId: 'B', state: 'gravando' }).panel['bar']()).not.toBeNull();
 });
 
-it('lendo as mudanças de uma versão, não há barra para aprovar sem ver o documento', () => {
-  const { panel } = withDocument({ projectId: 'A', state: 'fechado' });
-  panel['comparing'].set({ version: {} as StageVersion, files: [] });
-  expect(panel['bar']()).toBeNull();
-});
-
 it('aprovar sem nome não envia', async () => {
   const { panel, ws } = withDocument({ projectId: 'A', state: 'fechado' });
   await panel['approve']('');
