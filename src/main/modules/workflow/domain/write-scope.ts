@@ -1,4 +1,5 @@
 import type { StageId } from '../../../../shared/contracts';
+import { CURRENT_STATE_FOLDER, CURRENT_STATE_SKILL } from '../../../../shared/current-state';
 
 /**
  * Onde cada etapa pode escrever, relativo à pasta do projeto (ADR-0020).
@@ -11,6 +12,11 @@ export const WRITE_SCOPES: Record<StageId, readonly string[]> = {
   arquitetura: ['arquitetura/'],
   roadmap: ['roadmap/', 'adr/', 'AGENTS.md'],
 };
+
+/** A skill do estado atual roda na Arquitetura, mas só escreve na pasta dele (ADR-0049). */
+export function runScope(stage: StageId, skill: string): readonly string[] {
+  return skill === CURRENT_STATE_SKILL ? [`${CURRENT_STATE_FOLDER}/`] : WRITE_SCOPES[stage];
+}
 
 /** Pastas que os provedores criam para si no projeto. Ficam fora do git só nesta máquina. */
 export const PROVIDER_FOLDERS = ['.claude/', '.codex/', '.opencode/', '.agents/'] as const;
