@@ -127,4 +127,41 @@ describe('bordas', () => {
   it('o mesmo acento escrito de outro jeito não vira oferta de troca', () => {
     expect(changedTerm('um café'.normalize('NFD'), 'um café'.normalize('NFC'))).toBeNull();
   });
+
+  it('oferece a palavra quando a mesma troca foi feita em palavras vizinhas', () => {
+    expect(changedTerm('o çape, çape caiu', 'o SAP, SAP caiu')).toEqual({ term: 'çape', replacement: 'SAP' });
+    expect(changedTerm('çape çape', 'SAP SAP')).toEqual({ term: 'çape', replacement: 'SAP' });
+  });
+
+  it('palavras vizinhas diferentes continuam sendo uma expressão', () => {
+    expect(changedTerm('a nota física saiu', 'a guia digital saiu')).toEqual({ term: 'nota física', replacement: 'guia digital' });
+  });
+
+  it('tira reticências, hífen e travessão colados na palavra', () => {
+    expect(changedTerm('...çape caiu', '...SAP caiu')).toEqual({ term: 'çape', replacement: 'SAP' });
+    expect(changedTerm('-çape caiu', '-SAP caiu')).toEqual({ term: 'çape', replacement: 'SAP' });
+    expect(changedTerm('o çape— caiu', 'o SAP— caiu')).toEqual({ term: 'çape', replacement: 'SAP' });
+  });
+
+  it('oferece quando só o símbolo da palavra mudou', () => {
+    expect(changedTerm('usa C# hoje', 'usa C++ hoje')).toEqual({ term: 'C#', replacement: 'C++' });
+    // Nas outras falas, um "C#" já certo viraria "C##".
+    expect(changedTerm('usa C hoje', 'usa C# hoje')).toBeNull();
+    expect(changedTerm('usa C#', 'usa C#.')).toBeNull();
+  });
+
+  it('não oferece quando a mesma palavra foi trocada de dois jeitos', () => {
+    expect(changedTerm('o sap e o sap', 'o SAP e o ERP')).toBeNull();
+    expect(changedTerm('João e Maria', 'Maria e João')).toBeNull();
+  });
+
+  it('a oferta com símbolo troca a palavra colada em pontuação, e só ela', () => {
+    const swapLike = (before: string, after: string, line: string) => {
+      const { term, replacement } = changedTerm(before, after)!;
+      return linesToReplace([line], term, replacement, false)[0]?.after;
+    };
+    expect(swapLike('é c#.', 'é C#.', '(c#), "c#"? ac# c#a')).toBe('(C#), "C#"? ac# c#a');
+    expect(swapLike('é (c++)!', 'é (C++)!', 'c++, c++. c+ xc++')).toBe('C++, C++. c+ xc++');
+    expect(swapLike('é ".net".', 'é ".NET".', '(.net), .net. asp.net')).toBe('(.NET), .NET. asp.net');
+  });
 });

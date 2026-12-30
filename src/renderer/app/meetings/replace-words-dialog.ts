@@ -1,6 +1,6 @@
 import { Component, computed, DestroyRef, type ElementRef, effect, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import type { CorrectEverywhereInput, TranscriptLine } from '../../../shared/contracts';
-import { findTerm, linesToReplace, MAX_LINE_LENGTH } from '../../../shared/replace-words';
+import { findTerm, linesToReplace, MAX_LINE_LENGTH, tidyLine } from '../../../shared/replace-words';
 import { clock } from './recorder';
 
 /** Como a caixa abre: vazia, ou com a troca que a pessoa acabou de fazer numa fala. */
@@ -47,7 +47,7 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
                 <span class="falas">
                   <span class="caption"><span class="mono">{{ clock(item.start) }}</span> · {{ item.speaker }}</span>
                   <span class="antes">@for (p of item.parts; track $index) {@if (p.hit) {<del>{{ p.text }}</del>} @else {<span>{{ p.text }}</span>}}</span>
-                  <span class="depois">@for (p of item.parts; track $index) {@if (p.hit) {<ins>{{ replacement() }}</ins>} @else {<span>{{ p.text }}</span>}}</span>
+                  <span class="depois">@for (p of item.parts; track $index) {@if (p.hit) {<ins>{{ tidyLine(replacement()) }}</ins>} @else {<span>{{ p.text }}</span>}}</span>
                   @if (item.problem && !skipped().has(item.line)) {
                     <span class="erro">{{ item.problem }} Desmarque essa fala ou mude a troca.</span>
                   }
@@ -160,6 +160,7 @@ export class ReplaceWordsDialog {
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly clock = clock;
+  protected readonly tidyLine = tidyLine;
   protected readonly term = linkedSignal(() => this.start().term);
   protected readonly replacement = linkedSignal(() => this.start().replacement);
   protected readonly caseSensitive = signal(false);

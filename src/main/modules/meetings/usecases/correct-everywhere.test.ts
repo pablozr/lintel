@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CorrectEverywhereInput } from '../../../../shared/contracts';
+import { linesToReplace } from '../../../../shared/replace-words';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import { MemoryVoiceStore } from '../adapters/memory-voice-store';
 import { readCorrections, reapplyCorrections } from '../domain/corrections';
@@ -177,5 +178,24 @@ describe('trocar em todas as falas', () => {
     await correctEverywhere(deps, input());
     expect(saved().map((c) => c.original.text)).toEqual([TEXTS[0], TEXTS[2]]);
     expect(commits).toHaveLength(1);
+  });
+
+  it('grava o texto da prévia, com espaço sobrando no substituto, e repetir o lote é recusado', async () => {
+    const preview = linesToReplace(texts(), 'çape', ' $& SAP ', false);
+    const batch = input({ replacement: ' $& SAP ' }, preview.map((c) => c.line));
+    await correctEverywhere(deps, batch);
+    expect(preview.map((c) => texts()[c.line])).toEqual(preview.map((c) => c.after));
+    expect(texts()[0]).toBe('O $& SAP caiu.');
+    await expect(correctEverywhere(deps, { ...batch, lines: preview.map((c) => ({ line: c.line, current: c.after })) })).rejects.toThrow('A transcrição mudou');
+    expect(commits).toHaveLength(1);
+  });
+
+  it('depois de duas trocas seguidas, o original ainda é o do modelo e dá para voltar a ele', async () => {
+    await correctEverywhere(deps, input());
+    await correctEverywhere(deps, input({ term: 'sap', replacement: 'ERP' }));
+    expect(saved().map((c) => c.original.text)).toEqual([TEXTS[0], TEXTS[2]]);
+    for (const line of [0, 2]) await correctLine(deps, { projectId: 'p', meetingId: ID, line, current: texts()[line]!, text: TEXTS[line]!, speaker: 'voce' });
+    expect(texts()).toEqual(TEXTS);
+    expect(saved()).toEqual([]);
   });
 });

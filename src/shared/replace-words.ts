@@ -107,8 +107,8 @@ export function linesToReplace(lines: readonly string[], term: string, replaceme
 }
 
 /** A pontuação de frase que cerca uma palavra. `#`, `+` e o ponto de ".NET" são parte dela. */
-const OPENING = /^["'“‘«([{¿¡…]/;
-const CLOSING = /["'”’»)\]}.,;:!?…]$/;
+const OPENING = /^(?:\.{2,}|["'“‘«([{¿¡…–—-])/;
+const CLOSING = /["'”’»)\]}.,;:!?…–—-]$/;
 
 /** A troca de um trecho por outro, sem a pontuação que ficou igual nas pontas. Null se não é troca de palavra. */
 function termChange(removed: readonly string[], added: readonly string[]): { term: string; replacement: string } | null {
@@ -117,9 +117,9 @@ function termChange(removed: readonly string[], added: readonly string[]): { ter
   if (removed.some((word) => added.includes(word))) return null;
   let term = removed.join(' ');
   let replacement = added.join(' ');
-  while (term[0] === replacement[0] && OPENING.test(term)) {
-    term = term.slice(1);
-    replacement = replacement.slice(1);
+  for (let mark = OPENING.exec(term)?.[0]; mark && replacement.startsWith(mark); mark = OPENING.exec(term)?.[0]) {
+    term = term.slice(mark.length);
+    replacement = replacement.slice(mark.length);
   }
   while (term.at(-1) === replacement.at(-1) && CLOSING.test(term)) {
     term = term.slice(0, -1);
@@ -127,9 +127,24 @@ function termChange(removed: readonly string[], added: readonly string[]): { ter
   }
   // Só pontuação a mais ou a menos não é troca de palavra.
   const bare = (text: string) => text.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  if (!bare(term) || !bare(replacement)) return null;
   // O mesmo acento escrito de outro jeito também não é troca.
-  if (!bare(term) || !bare(replacement) || bare(term).normalize('NFC') === bare(replacement).normalize('NFC')) return null;
+  if (bare(term).normalize('NFC') === bare(replacement).normalize('NFC')) {
+    // "C#" por "C++" é. "C" por "C#" não se oferece: nas outras falas, um "C#" já certo viraria "C##".
+    const symbol = (text: string) => /[#+]+$/.exec(text)?.[0];
+    if (!symbol(term) || !symbol(replacement) || symbol(term) === symbol(replacement)) return null;
+  }
   return { term, replacement };
+}
+
+/** Em palavras vizinhas, a mesma troca repetida ("çape çape") é uma palavra só, e não uma expressão. */
+function repeatedChange(removed: readonly string[], added: readonly string[]): { term: string; replacement: string } | null {
+  const [first, ...rest] = removed.map((word, i) => termChange([word], added.slice(i, i + 1)));
+  return first && rest.length && rest.every((change) => change && sameChange(change, first)) ? first : null;
+}
+
+function sameChange(a: { term: string; replacement: string }, b: { term: string; replacement: string }): boolean {
+  return a.term.toLowerCase() === b.term.toLowerCase() && a.replacement === b.replacement;
 }
 
 /**
@@ -152,9 +167,10 @@ export function changedTerm(before: string, after: string): { term: string; repl
     if (old[i] === next[i]) continue;
     const start = i;
     while (i < old.length && old[i] !== next[i]) i++;
-    const change = termChange(old.slice(start, i), next.slice(start, i));
-    if (!change) return null;
-    if (found && (found.term.toLowerCase() !== change.term.toLowerCase() || found.replacement !== change.replacement)) return null;
+    const removed = old.slice(start, i);
+    const added = next.slice(start, i);
+    const change = repeatedChange(removed, added) ?? termChange(removed, added);
+    if (!change || (found && !sameChange(found, change))) return null;
     found ??= change;
   }
   return found;
