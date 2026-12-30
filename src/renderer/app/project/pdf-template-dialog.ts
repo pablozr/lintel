@@ -1,6 +1,7 @@
 import { Component, type ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { PdfTemplate, ProjectSummary } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
+import { Confirm } from '../core/confirm';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
 import { sectionRows, sectionsToSave, type SectionRow } from './pdf-template-sections';
@@ -104,6 +105,7 @@ export class PdfTemplateDialog {
 
   protected readonly icons = icons;
   private readonly api = inject(LINTEL_API);
+  private readonly confirm = inject(Confirm);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   /** Ocupado também até ler o modelo: salvar antes disso apagaria o que há nele. */
   protected readonly busy = signal(true);
@@ -172,7 +174,7 @@ export class PdfTemplateDialog {
   }
 
   protected async reset(): Promise<void> {
-    if (!window.confirm('Voltar ao padrão apaga o modelo deste projeto. O que havia fica no histórico do git.')) return;
+    if (!(await this.confirm.ask({ title: 'Voltar ao padrão?', text: 'Apaga o modelo deste projeto. O que havia fica no histórico do git.', action: 'Voltar ao padrão', danger: true }))) return;
     await this.run(() => this.api.artifacts.resetPdfTemplate(this.project().id));
   }
 

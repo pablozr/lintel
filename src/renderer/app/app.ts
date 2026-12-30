@@ -8,6 +8,7 @@ import { FirstSteps } from './core/first-steps';
 import { Workspace } from './core/workspace';
 import { ProjectView } from './project/project-view';
 import { SettingsView } from './settings/settings-view';
+import { ConfirmDialog } from './shell/confirm-dialog';
 import { FirstStepsView } from './shell/first-steps';
 import { Palette } from './shell/palette';
 import { Shader } from './shell/shader';
@@ -18,7 +19,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader],
+  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader, ConfirmDialog],
   host: { '(window:focus)': 'checkGitAgain()' },
   template: `
     @if (gitMissing()) {
@@ -115,6 +116,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       </div>
     }
     <app-palette />
+    <app-confirm-dialog />
   `,
   styles: `
     :host {

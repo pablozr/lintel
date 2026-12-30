@@ -41,7 +41,7 @@ const OPTIONS = [30, 90, 180, 365];
       <div class="acoes">
         <button class="btn" data-testid="retention-close" [disabled]="busy()" (click)="close()">Fechar</button>
         @if (retention().expired.length; as n) {
-          <button class="btn" data-testid="retention-delete" [disabled]="busy()" (click)="deleteExpired()">
+          <button class="btn perigo" data-testid="retention-delete" [disabled]="busy()" (click)="deleteExpired()">
             {{ n === 1 ? 'Apagar 1 áudio' : 'Apagar ' + n + ' áudios' }}
           </button>
         }

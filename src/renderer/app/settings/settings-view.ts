@@ -10,6 +10,7 @@ import {
   type WorkflowSettings,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
+import { Confirm } from '../core/confirm';
 import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
@@ -565,6 +566,7 @@ export class SettingsView {
   protected readonly section = signal<string>('aparencia');
   private readonly page = viewChild.required<ElementRef<HTMLElement>>('pagina');
   private readonly api = inject(LINTEL_API);
+  private readonly confirm = inject(Confirm);
   protected readonly ws = inject(Workspace);
   protected readonly look = inject(Appearance);
   protected readonly icons = icons;
@@ -687,7 +689,7 @@ export class SettingsView {
   }
 
   protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {
-    if (!confirm(`Apagar a voz de ${voice.name}? O Lintel deixa de sugerir esse nome pela voz.`)) return;
+    if (!(await this.confirm.ask({ title: `Apagar a voz de ${voice.name}?`, text: 'O Lintel deixa de sugerir esse nome pela voz.', action: 'Apagar voz', danger: true }))) return;
     await this.ws.run(async () => this.voices.set(await this.api.meetings.deleteVoice(voice.id)));
   }
 

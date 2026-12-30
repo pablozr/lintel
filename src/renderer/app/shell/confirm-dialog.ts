@@ -1,0 +1,36 @@
+import { Component, type ElementRef, effect, inject, viewChild } from '@angular/core';
+import { Confirm } from '../core/confirm';
+
+/** A pergunta do `Confirm`. O foco cai em Cancelar: um Enter sem querer não apaga nada. */
+@Component({
+  selector: 'app-confirm-dialog',
+  template: `
+    <dialog #dialog class="dialogo" role="alertdialog" data-testid="confirm-dialog" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto" (cancel)="$event.preventDefault(); confirm.answer(false)">
+      @if (confirm.question(); as q) {
+        <h2 class="titulo" id="confirmar-titulo">{{ q.title }}</h2>
+        <p id="confirmar-texto">{{ q.text }}</p>
+      }
+      <div class="acoes">
+        <button class="btn" data-testid="confirm-no" (click)="confirm.answer(false)">Cancelar</button>
+        <button class="btn" [class.perigo]="confirm.question()?.danger" data-testid="confirm-yes" (click)="confirm.answer(true)">{{ confirm.question()?.action }}</button>
+      </div>
+    </dialog>
+  `,
+  styles: `
+    .dialogo {
+      width: 420px;
+    }
+  `,
+})
+export class ConfirmDialog {
+  protected readonly confirm = inject(Confirm);
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+
+  constructor() {
+    effect(() => {
+      const dialog = this.dialog().nativeElement;
+      if (!this.confirm.question()) dialog.close();
+      else if (!dialog.open) dialog.showModal();
+    });
+  }
+}
