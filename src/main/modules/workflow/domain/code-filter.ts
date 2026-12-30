@@ -52,7 +52,7 @@ export const CODE_LIMITS: CodeLimits = { fileBytes: 200 * 1024, totalBytes: 4 * 
 export type ReadTracked = (path: string, maxBytes: number) => Promise<Buffer | 'link' | 'ausente' | 'grande' | 'preso'>;
 
 /** Instruções e configurações que um provedor carregaria como ordem (ADR-0030). */
-const AGENT_FOLDERS = new Set(['.claude', '.codex', '.opencode', '.cursor', '.agents']);
+const AGENT_FOLDERS = new Set(['.claude', '.codex', '.opencode', '.cursor', '.agents', '.gemini', '.windsurf']);
 const AGENT_FILES = new Set([
   'claude.md',
   'claude.local.md',
@@ -71,7 +71,7 @@ const AGENT_FILES = new Set([
 ]);
 
 /** Instrução reconhecida pelo caminho, na raiz ou numa subpasta. */
-const AGENT_PATH = /(^|\/)\.github\/copilot-instructions\.md$/;
+const AGENT_PATH = /(^|\/)\.github\/(copilot-instructions\.md$|instructions\/)/;
 
 const GENERATED_FOLDERS = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', 'coverage', '__pycache__', '.venv', 'venv', '.next', '.nuxt', '.angular', '.cache', '.gradle', 'obj', 'pods']);
 const GENERATED_FILES = new Set(['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'cargo.lock', 'go.sum', 'composer.lock', 'gemfile.lock', 'poetry.lock', 'uv.lock']);

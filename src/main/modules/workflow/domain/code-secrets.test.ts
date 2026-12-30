@@ -15,6 +15,20 @@ it.each([
   ['web.config', 'web.config', '<add key="Password" value="Pq7xR2mZ9"/>\n'],
   ['XML', 'conf/server.xml', '<password>Pq7xR2mZ9</password>\n'],
   ['Bearer fixo', 'src/api.ts', `const headers = { Authorization: "Bearer aB3dE5fG7hJ9kL1mN3pQ5rS7tU9v" };\n`],
+  ['valor reserva da variável de ambiente (||)', 'src/auth.ts', `const secret = process.env.JWT_SECRET || "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9v";\n`],
+  ['valor reserva da variável de ambiente (??)', 'src/auth.ts', `sign(user, process.env.JWT_SECRET ?? "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9v");\n`],
+  ['env do Kubernetes', 'k8s/api.yml', 'env:\n  - name: DB_PASSWORD\n    value: Pq7xR2mZ9\n'],
+  ['definição de tarefa em JSON', 'deploy/task.json', `{"name": "DB_PASSWORD", "value": "Pq7xR2mZ9"}\n`],
+  ['item entre aspas do compose', 'docker-compose.yml', 'environment:\n  - "POSTGRES_PASSWORD=Pq7xR2mZ9"\n'],
+  ['chave de API em português', 'src/api.ts', `const CHAVE_API = "Pq7!xR2mZ9";\n`],
+  ['senha passada a um setter', 'src/db.java', `config.setPassword("Pq7!xR2mZ9");\n`],
+  ['IDENTIFIED BY do MySQL', 'db/init.sql', `CREATE USER 'app'@'%' IDENTIFIED BY 'minhafrase';\n`],
+  ['WITH PASSWORD do Postgres', 'db/init.sql', `CREATE ROLE app WITH LOGIN PASSWORD 'Pq7xR2mZ9';\n`],
+  ['ALTER ROLE ... WITH PASSWORD em código', 'src/migrate.ts', `await db.query("ALTER ROLE app WITH PASSWORD 'Pq7xR2mZ9'");\n`],
+  ['valor reserva de os.environ no Python', 'app.py', `key = os.environ.get("SECRET_KEY") or "Pq7!xR2mZ9"\n`],
+  ['valor reserva com índice', 'src/auth.ts', `const k = process.env['API_KEY'] || 'Pq7!xR2mZ9';\n`],
+  ['Kubernetes com valor entre aspas e letras', 'k8s/api.yaml', '- name: DB_SENHA\n  value: "segredoforte"\n'],
+  ['JSON em várias linhas', 'task.json', '{\n  "name": "API_TOKEN",\n  "value": "Pq7xR2mZ9"\n}\n'],
 ])('segredo no conteúdo fica fora: %s', async (_, path, content) => {
   const { files } = await filterCode([{ mode: '100644', path }], async () => Buffer.from(content));
   expect(files).toEqual([]);

@@ -83,11 +83,26 @@ async function writeAll(changes: readonly { to: string; content: string | null }
       await (content === null ? rm(to, { force: true }) : writeText(to, content));
     }
   } catch (error) {
+    const stuck: string[] = [];
     for (const { to, content } of before.reverse()) {
-      // Um arquivo que não aceita gravação também não mudou; os outros precisam voltar.
-      await (content === null ? rm(to, { force: true }) : writeFile(to, content)).catch(() => undefined);
+      await (content === null ? rm(to, { force: true }) : writeFile(to, content)).catch(async () => {
+        // Um arquivo que não aceita gravação pode nem ter mudado.
+        if (!(await holds(to, content))) stuck.push(to);
+      });
     }
-    throw error;
+    if (!stuck.length) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`${reason}. Não voltaram ao que eram: ${stuck.join(', ')}`, { cause: error });
+  }
+}
+
+/** O arquivo está como era? `null`: não existia. */
+async function holds(file: string, content: Buffer | null): Promise<boolean> {
+  try {
+    const now = await readFile(file);
+    return content !== null && now.equals(content);
+  } catch (error) {
+    return content === null && (error as NodeJS.ErrnoException).code === 'ENOENT';
   }
 }
 

@@ -55,7 +55,10 @@ describe('filtro do código', () => {
     },
   );
 
-  it.each(['GEMINI.md', 'docs/gemini.md', '.windsurfrules', '.github/copilot-instructions.md', 'app/.GitHub/copilot-instructions.md'])(
+  it.each([
+    'GEMINI.md', 'docs/gemini.md', '.windsurfrules', '.github/copilot-instructions.md', 'app/.GitHub/copilot-instructions.md',
+    '.gemini/settings.json', 'a/.Gemini/GEMINI.md', '.windsurf/rules/a.md', 'x/.WindSurf/mcp.md', '.github/instructions/ts.instructions.md', 'app/.GitHub/Instructions/a.md',
+  ])(
     'deixa fora a instrução de agente: %s',
     async (path) => {
       expect(reasons(await run({ [path]: 'x\n' }))).toEqual({ [path]: 'instrucao' });
@@ -183,6 +186,17 @@ describe('filtro do código', () => {
     ['.env.example', 'DB_SENHA=\nDB_PASS=troque-me\nDB_PASSWORD=sua_senha\n'],
     ['Dockerfile', 'ARG DB_PASSWORD\nENV DB_PASSWORD=$DB_PASSWORD\n'],
     ['api.ts', 'const headers = { Authorization: `Bearer ${token}` };\n// Use Bearer <token>\n'],
+    ['.github/workflows/deploy.yml', 'permissions:\n  id-token: write\n  contents: read\n'],
+    ['ci.yaml', 'permissions:\n  id-token: none\n'],
+    ['ci.yaml', '  id-token: read # OIDC\n'],
+    ['k8s.yml', '- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n      name: db\n      key: password\n'],
+    ['k8s.yml', '- name: DB_PASSWORD\n  value: $(SENHA_DO_BANCO)\n'],
+    ['form.json', '{"name": "password", "value": ""}\n{"name": "password", "value": "Password"}\n'],
+    ['a.ts', "const port = process.env.TOKEN_HOST || 'localhost';\nconst s = process.env.SECRET ?? 'changeme';\n"],
+    ['a.ts', 'const a = getPassword("campo-1");\nresetPassword("usuario-2");\nform.setPassword(senha);\n'],
+    ['a.md', 'O usuário é identified by "id" no token. Grant with password "opcional".\n'],
+    ['docker-compose.yml', 'environment:\n  - "POSTGRES_PASSWORD=${DB_PASSWORD}"\n  - "POSTGRES_PASSWORD_FILE=/run/secrets/db"\n'],
+    ['a.ts', "put('.env', 'SENHA=1\\n');\n"],
   ])('deixa entrar o código comum: %s %j', async (path, content) => {
     expect((await run({ [path]: content })).excluded).toEqual([]);
   });
@@ -190,6 +204,7 @@ describe('filtro do código', () => {
   it.each([
     'eyJ-', '-eyJaaaaaaaaaaaa', 'http://a:', 'password', 'password = ', "token: '", ';pwd=', '\n', ' ', '-', 'a.', '-----BEGIN ', 'secret_', 'x.password',
     'senha: ', 'pass', 'password"', 'password>', 'password: a', 'ENV pass ', '--------password', 'Bearer ', 'token ="',
+    'token || ', 'name: password\n', '"password", "value"', '- "password=', 'setPassword(', 'identified by ', 'with password ', 'id-token: ', 'password" ]', 'chave_api',
   ])('não engasga com 200 KB de %j', async (piece) => {
     const started = Date.now();
     await run({ 'a.yaml': piece.repeat(Math.ceil(200_000 / piece.length)).slice(0, 200_000) });

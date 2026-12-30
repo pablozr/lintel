@@ -4,6 +4,7 @@ import {
   type CodeLinkView,
   type CurrentStateView,
   type ProviderId,
+  type RunState,
 } from '../../../../shared/contracts';
 import { CURRENT_STATE_FILES, CURRENT_STATE_SKILL } from '../../../../shared/current-state';
 import { parseDiagram } from '../../../../shared/diagram';
@@ -58,9 +59,17 @@ export async function unlinkCode(deps: WorkflowDeps, projectId: string): Promise
 async function stopReading(deps: WorkflowDeps, projectId: string, why: string): Promise<void> {
   const run = deps.chat.activeRun(projectId, 'arquitetura');
   if (run?.skill !== CURRENT_STATE_SKILL) return;
-  const notice = `${why}: a execução do estado atual foi interrompida, e a cópia do repositório não fica guardada.`;
-  deps.chat.addMessage(projectId, run.stage, chatMessage('sistema', run.provider, notice, run.id, run.model));
   await cancelRun(deps, run.id);
+  // O cancelamento pode chegar tarde: o aviso diz o que aconteceu, não o que se pediu.
+  const notice = `${why}${stopOutcome(deps.chat.getRun(run.id)?.state)}`;
+  deps.chat.addMessage(projectId, run.stage, chatMessage('sistema', run.provider, notice, run.id, run.model));
+}
+
+function stopOutcome(state: RunState | undefined): string {
+  if (state === 'cancelado') return ': a execução do estado atual foi interrompida, e a cópia do repositório não fica guardada.';
+  if (state === 'pronto') return ', mas a execução do estado atual já tinha terminado e gravado o resultado em atual/.';
+  if (state === 'erro') return ': a execução do estado atual parou com erro. Veja a mensagem dela.';
+  return ', mas não deu para interromper a execução do estado atual.';
 }
 
 export async function acceptCodeConsent(deps: WorkflowDeps, projectId: string, provider: ProviderId): Promise<CodeLinkView> {

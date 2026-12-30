@@ -166,6 +166,24 @@ describe('runAgent', () => {
     expect(messages().at(-1)?.text).toContain('cancelada');
   });
 
+  it('avisa quando cancelar não conseguiu desfazer o que o agente mudou', async () => {
+    mkdirSync(join(dir, 'ata'), { recursive: true });
+    writeFileSync(join(dir, 'ata', 'meio.md'), 'da pessoa\n');
+    await new GitRepo(dir).commitAll('ata');
+    scripts.claude = () => [write('ata/meio.md', 'do agente\n'), { type: 'esperar-cancelar' }];
+    sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'faça', provider: 'claude', skill: 'eco' });
+    const { ctx, controller } = context();
+    const running = runAgent(deps, queued[0]!, ctx);
+    await untilWritten();
+    // Sobra de um git interrompido: o `restore` falha.
+    writeFileSync(join(dir, '.git', 'index.lock'), '');
+    controller.abort('cancelar');
+    await running;
+
+    expect(readFileSync(join(dir, 'ata', 'meio.md'), 'utf8')).toBe('do agente\n');
+    expect(messages().at(-1)?.text).toMatch(/index\.lock|desfazer/);
+  });
+
   it('pausar deixa tudo como está e o job retoma na sessão do provedor', async () => {
     scripts.claude = () => [write('ata/meio.md'), { type: 'esperar-cancelar' }];
     sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'faça', provider: 'claude', skill: 'eco' });

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODE_CONSENT_VERSION, CONSENT_VERSION, type ProviderId, type StageId, type WorkflowSettings } from '../../../../shared/contracts';
 import { openDatabase, type Database } from '../../../platform/db';
 import { GitRepo } from '../../../platform/git';
+import { SqliteJobQueue } from '../../../platform/jobs/sqlite-job-queue';
 import { FakeAgent, type FakeStep } from '../adapters/fake-agent';
 import { GitCodeSource } from '../adapters/git-code-source';
 import { GitRedactedCopy } from '../adapters/git-redacted-copy';
@@ -286,6 +287,37 @@ describe('estado atual', () => {
     expect(existsSync(join(copies, runId))).toBe(false);
   });
 
+  it('cancelar enquanto a cópia é montada, com a montagem falhando, termina cancelada sem erro', async () => {
+    const controller = new AbortController();
+    deps.code.workspace.create = async () => {
+      controller.abort('cancelar');
+      throw new Error('cópia interrompida');
+    };
+    const { record } = await send('estado-atual', 'claude', controller);
+    expect([record.state, record.error]).toEqual(['cancelado', null]);
+  });
+
+  it('desligar com a execução já terminando diz que o resultado foi gravado', async () => {
+    deps.code.links.set = (_id, next) => void (link = next);
+    sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'faça', provider: 'claude', skill: 'estado-atual' });
+    const runId = queued.at(-1)!;
+    deps.chat.updateRun(runId, { state: 'rodando' });
+    // O cancelamento chegou tarde: a execução terminou antes de atender.
+    deps.queue.cancel = async () => deps.chat.updateRun(runId, { state: 'pronto' });
+    await unlinkCode(deps, 'p1');
+    expect(texts()).toContain('já tinha terminado');
+    expect(texts()).not.toContain('foi interrompida');
+  });
+
+  it('desligar sem conseguir parar a execução diz isso', async () => {
+    deps.code.links.set = (_id, next) => void (link = next);
+    sendMessage(deps, { projectId: 'p1', stage: 'arquitetura', text: 'faça', provider: 'claude', skill: 'estado-atual' });
+    deps.chat.updateRun(queued.at(-1)!, { state: 'rodando' });
+    await unlinkCode(deps, 'p1');
+    expect(texts()).toContain('não deu para interromper');
+    expect(texts()).not.toContain('foi interrompida');
+  });
+
   it('escolher de novo a mesma pasta não interrompe nem perde o aceite', async () => {
     deps.code.links.set = (_id, next) => void (link = next);
     deps.code.chooseFolder = async () => repo;
@@ -409,5 +441,79 @@ describe('estado atual', () => {
     expect(agents.claude.runs[0]!.resume).toBeNull();
     expect(deps.chat.getRun(runId)!.state).toBe('pronto');
     expect(existsSync(join(copies, runId))).toBe(false);
+  });
+
+  describe('com a fila real', () => {
+    let links: Record<string, CodeLink | null>;
+    let reading: Promise<void>;
+
+    const queue = () => {
+      const jobs = new SqliteJobQueue(db, { agente: (input: { runId: string }, ctx: RunContext) => runAgent(deps, input.runId, ctx) } as never);
+      deps.queue = { enqueue: (runId) => (queued.push(runId), jobs.enqueue('agente', { runId })), cancel: (id) => jobs.cancelJob(id) };
+      return jobs;
+    };
+    const start = (projectId: string) => {
+      sendMessage(deps, { projectId, stage: 'arquitetura', text: 'faça', provider: 'claude', skill: 'estado-atual' });
+      return queued.at(-1)!;
+    };
+    const state = (runId: string) => deps.chat.getRun(runId)!.state;
+
+    beforeEach(() => {
+      links = { p1: { path: repo, consents: { claude: accepted } }, p2: { path: repo, consents: { claude: accepted } } };
+      deps.code.links = { get: (id) => links[id] ?? null, set: (id, next) => void (links[id] = next) };
+      deps.code.chooseFolder = async () => repo;
+      reading = new Promise((resolve) => (script = () => (resolve(), [{ type: 'esperar-cancelar' }])));
+    });
+
+    it('desligar um projeto não interrompe a leitura de outro', async () => {
+      db.prepare("INSERT INTO projects (id, name, dir, created_at) VALUES ('p2', 'Outro', ?, '2026-12-30')").run(join(base, 'outro'));
+      const jobs = queue();
+      const first = start('p1');
+      await reading;
+      const second = start('p2');
+      await unlinkCode(deps, 'p2');
+      expect([state(first), state(second)]).toEqual(['rodando', 'cancelado']);
+      await unlinkCode(deps, 'p1');
+      await jobs.idle();
+      expect(state(first)).toBe('cancelado');
+      expect(existsSync(join(copies, first))).toBe(false);
+      expect(agents.claude.runs).toHaveLength(1);
+    });
+
+    it('desligar, religar e aceitar de novo durante a montagem não deixa a execução antiga enviar', async () => {
+      const jobs = queue();
+      let reached!: () => void;
+      let release!: () => void;
+      const preparing = new Promise<void>((resolve) => (reached = resolve));
+      const hold = new Promise<void>((resolve) => (release = resolve));
+      const create = deps.code.workspace.create.bind(deps.code.workspace);
+      deps.code.workspace.create = async (runId, files) => (reached(), await hold, create(runId, files));
+      const runId = start('p1');
+      await preparing;
+      const unlinking = unlinkCode(deps, 'p1');
+      const linking = linkCode(deps, 'p1');
+      await vi.waitFor(() => expect(links['p1']).not.toBeNull(), 60_000);
+      await acceptCodeConsent(deps, 'p1', 'claude');
+      release();
+      await Promise.all([unlinking, linking]);
+      await jobs.idle();
+      expect(state(runId)).toBe('cancelado');
+      expect(agents.claude.runs).toEqual([]);
+      expect(existsSync(join(copies, runId))).toBe(false);
+    });
+
+    it('fechar o app no meio e desligar antes de retomar não envia de novo', async () => {
+      const jobs = queue();
+      const runId = start('p1');
+      await reading;
+      await jobs.pause();
+      expect(existsSync(join(copies, runId))).toBe(false);
+      links['p1'] = null;
+      const reopened = queue();
+      reopened.resume();
+      await reopened.idle();
+      expect(deps.chat.getRun(runId)!.error).toContain('Ligue o projeto');
+      expect(agents.claude.runs).toHaveLength(1);
+    });
   });
 });

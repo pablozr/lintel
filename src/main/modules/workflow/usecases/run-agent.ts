@@ -27,6 +27,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
   if (!run || !ACTIVE_RUN_STATES.includes(run.state)) return;
   const thread = new RunThread(deps, run);
   let code: CodeRun | null = null;
+  /** A cópia do código está sendo montada: cancelar pode derrubar a montagem. */
+  let mounting = false;
 
   try {
     const session = deps.chat.getSession(run.sessionId);
@@ -56,6 +58,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const reopened = (!readsCode && sameSession && ctx.checkpoint?.providerSession) || null;
     await deps.workspace.ignoreLocally(dir, PROVIDER_FOLDERS);
     if (!reopened) await deps.workspace.commitAll(dir, manualEditsCommitMessage);
+    mounting = readsCode;
     if (readsCode) code = await CodeRun.open(deps, run, redacted);
     const work = code ? await code.prepare(dir) : (redacted?.dir ?? dir);
     const leftOut = code ? [] : ((await redacted?.prepare(dir, !!reopened)) ?? []);
@@ -97,6 +100,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       if (ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada. Nada foi enviado.');
       return;
     }
+    mounting = false;
     let finished = false;
     let providerError: string | null = null;
     const blocked = new Set<string>();
@@ -136,7 +140,11 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     if (ctx.signal.aborted) {
       // Pausar (fechar o app com "continuar depois") deixa tudo como está para o job retomar.
       if (ctx.signal.reason !== 'cancelar') return;
-      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+      try {
+        await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+      } catch (error) {
+        throw new Error(`Não deu para desfazer o que a execução mudou nos arquivos: ${errorText(error)}`, { cause: error });
+      }
       return thread.finish('cancelado', null, 'Execução cancelada. O que ela tinha mudado nos arquivos foi desfeito.');
     }
     if (!finished) providerError ??= 'O provedor interrompeu a resposta antes de terminar. Tente de novo.';
@@ -173,8 +181,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));
   } catch (error) {
-    // Cancelar também derruba o que estava sendo preparado: isso não é erro.
-    if (ctx.signal.aborted && ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada.');
+    // Cancelar também derruba a montagem da cópia do código: isso não é erro.
+    if (mounting && ctx.signal.aborted && ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada.');
     else thread.finish('erro', errorText(error));
   } finally {
     // Também em erro, cancelamento e pausa: a cópia do código não sobrevive à execução.

@@ -78,7 +78,7 @@ const KNOWN = [
  * uma vez e cada sintaxe é conferida a partir do fim dele, com alcance limitado.
  */
 const NAME =
-  /pass(?:word|wd|phrase)?|pwd|senha|client[_-]?secret|secret(?:[_-]?access)?(?:[_-]?key)?|api[_-]?key|access[_-]?(?:key|token)|auth[_-]?token|token|private[_-]?key/gi;
+  /pass(?:word|wd|phrase)?|pwd|senha|client[_-]?secret|secret(?:[_-]?access)?(?:[_-]?key)?|api[_-]?key|access[_-]?(?:key|token)|auth[_-]?token|token|private[_-]?key|chave[_-]?(?:de[_-]?)?(?:api|secreta|privada)/gi;
 
 /** O resto do nome: `senhaBanco`, `SECRET_KEY_BASE`, `password2`. */
 const REST = '(?:[_-]?(?:banco|db|admin|root|prod|base|key)){0,2}\\d{0,2}';
@@ -101,6 +101,21 @@ const BARE = after(
 );
 /** `ENV DB_PASSWORD valor`, a forma sem `=` do Dockerfile. */
 const DOCKER = after(`[ \\t]{1,8}([^\\s"'=]{3,200})[ \\t]{0,8}(?=\\r?\\n|$)`);
+/** O valor reserva: `process.env.JWT_SECRET || "…"`, `?? "…"`, `or "…"`. */
+const FALLBACK = after(`["'\`]?[\\])]?[ \\t]{0,8}(?:\\|\\||\\?\\?|or[ \\t])[ \\t]{0,8}${VALUE}`);
+/** `name: DB_PASSWORD` seguido de `value: …`, como no Kubernetes e em definições de tarefa. */
+const SIBLING = after(`["']?[ \\t]{0,8},?\\s{0,40}["']?value["']?[ \\t]{0,8}:[ \\t]{0,8}["']?([^\\s"',}#]{3,200})`);
+const NAMED = /name["']?[ \t]{0,8}:[ \t]{0,8}["']?[\w.-]{0,60}$/i;
+/** `setPassword("…")`, `.password("…")`. */
+const SETTER = after(`[ \\t]{0,8}\\([ \\t]{0,8}${VALUE}`);
+const SETTER_HEAD = /(?:\.|(?:^|[^a-z])(?:set|with)_?)\w{0,40}$/i;
+/** `- "POSTGRES_PASSWORD=…"`: o item inteiro de uma lista entre aspas. */
+const ITEM = after(`=([^\\s"'\`]{3,200})["']`);
+const ITEM_HEAD = /(?:^[ \t]{0,40}(?:-[ \t]{1,4})?|[[,][ \t]{0,8})["'][\w.]{0,60}$/;
+/** Senha escrita num comando SQL: `IDENTIFIED BY '…'`, `WITH PASSWORD '…'`. */
+const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password)[ \t]{1,8}'([^'\n]{3,200})'/gi;
+/** No GitHub Actions, `id-token: write` é uma permissão. */
+const PERMISSION = /[ \t]{0,8}:[ \t]{0,8}(?:read|write|none)\b/iy;
 /** O que pode vir antes do nome numa linha de configuração. */
 const LINE_HEAD = /^[ \t-]{0,40}(?:(?:export|env|arg|set)[ \t]{1,4})?[\w.-]{0,60}$/i;
 const CALL_HEAD = /\([ \t]{0,8}["'`][\w.-]{0,60}$/;
@@ -122,11 +137,18 @@ const SYMBOL = /[0-9!@#$%^&*+=~]/;
 /** Tem cara de valor gerado ou de senha, e não de palavra. */
 const looksSecret = (value: string) => SYMBOL.test(value) || value.length >= 16;
 
+/** O `\n` escrito no fim de um texto não faz parte do valor. */
+const withoutBreak = (value: string) => value.replace(/(\\[rn]){1,4}$/, '');
+
+const isItemValue = (value: string, settings: boolean) => value.length >= 3 && (settings || looksSecret(value));
+
 const literal = (value: string) => !PLACEHOLDER.test(value) && !LABEL.test(value);
 
 export function hasSecret(content: string, path: string): boolean {
   if (KNOWN.some((pattern) => pattern.test(content))) return true;
   for (const match of content.matchAll(CONNECTION)) if (literal(match[1]!)) return true;
+  // Num `.sql` o comando é para valer; fora dele, um texto em inglês pode ter a mesma cara.
+  for (const match of content.matchAll(SQL)) if (literal(match[1]!) && (/\.sql$/i.test(path) || looksSecret(match[1]!))) return true;
   const settings = SETTINGS.test(path);
   for (const match of content.matchAll(NAME)) if (assigned(content, match.index, match[0], settings)) return true;
   return false;
@@ -146,9 +168,14 @@ function assigned(content: string, at: number, name: string, settings: boolean):
     const value = found(pattern)?.[1];
     return value !== undefined && literal(value) && accept(value);
   };
-  if (accepts(QUOTED, looksSecret) || accepts(ATTRIBUTE, looksSecret) || accepts(ELEMENT, looksSecret)) return true;
+  if ([QUOTED, ATTRIBUTE, ELEMENT, FALLBACK].some((pattern) => accepts(pattern, looksSecret))) return true;
 
   const before = content.slice(Math.max(0, at - HEAD), at);
+  PERMISSION.lastIndex = end;
+  if (before.toLowerCase().endsWith('id-') && PERMISSION.test(content)) return false;
+  if (NAMED.test(before) && accepts(SIBLING, (value) => settings || looksSecret(value))) return true;
+  if (SETTER_HEAD.test(before) && accepts(SETTER, looksSecret)) return true;
+  if (ITEM_HEAD.test(before.slice(before.lastIndexOf('\n') + 1)) && accepts(ITEM, (value) => isItemValue(withoutBreak(value), settings))) return true;
   // Entre vírgulas também há nomes de campo (`get('password', 'email')`): só o comprimento não basta.
   if (CALL_HEAD.test(before) && accepts(PAIR, (value) => SYMBOL.test(value))) return true;
   const line = before.slice(before.lastIndexOf('\n') + 1);
