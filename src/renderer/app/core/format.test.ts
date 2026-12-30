@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { STAGES, type StageStatus, type StageSummary } from '../../../shared/contracts';
 import { parseMarkdown } from '../../../shared/markdown';
-import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, meetingBefore, meetingName, meetingStart } from './format';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, meetingBefore, meetingName, meetingStart, standing } from './format';
 
 describe('initial', () => {
   it('não corta emoji nem acento', () => {
@@ -84,5 +85,51 @@ describe('documentLabel', () => {
     expect(documentLabel('adr/README.md', NOW)).toBe('Índice das ADRs');
     expect(documentLabel('fase-2-avisos-por-e-mail.md', NOW)).toBe('Fase 2: avisos por e mail');
     expect(documentLabel('AGENTS.md', NOW)).toBe('AGENTS.md');
+  });
+});
+
+/** As cinco etapas, na ordem do fluxo; o que não for dado fica "nao-iniciada". */
+function stages(statuses: Partial<Record<StageSummary['id'], StageStatus>> = {}): StageSummary[] {
+  return STAGES.map(({ id, label }) => ({ id, label, status: statuses[id] ?? 'nao-iniciada' }));
+}
+
+describe('standing', () => {
+  it('uma etapa esperando: manda revisar essa etapa, e é ela que abre', () => {
+    const found = standing(stages({ ata: 'aprovada', requisitos: 'esperando-voce' }));
+    expect(found).toMatchObject({ group: 'espera', phrase: 'Revisar requisitos', action: 'Revisar' });
+    expect(found.stage?.id).toBe('requisitos');
+  });
+
+  it('várias esperando: a primeira do fluxo', () => {
+    const found = standing(stages({ ata: 'aprovada', requisitos: 'esperando-voce', arquitetura: 'desatualizada' }));
+    expect(found.phrase).toBe('Revisar requisitos');
+    expect(found.stage?.id).toBe('requisitos');
+  });
+
+  it('desatualizada pede atualização', () => {
+    const found = standing(stages({ ata: 'aprovada', requisitos: 'aprovada', roadmap: 'desatualizada' }));
+    expect(found).toMatchObject({ group: 'espera', phrase: 'Atualizar o roadmap', action: 'Atualizar' });
+    expect(found.stage?.id).toBe('roadmap');
+  });
+
+  it('nenhuma esperando: diz o que falta aprovar, pulando a Reunião, que não tem aprovação', () => {
+    const found = standing(stages({ ata: 'aprovada' }));
+    expect(found).toMatchObject({ group: 'andamento', phrase: 'Falta aprovar os requisitos', action: null });
+    expect(found.stage?.id).toBe('requisitos');
+  });
+
+  it('etapa rodando fica em andamento', () => {
+    expect(standing(stages({ ata: 'rodando' })).phrase).toBe('Ata em andamento');
+  });
+
+  it('tudo aprovado: concluído, mesmo com a Reunião sem aprovação', () => {
+    const all = stages({ ata: 'aprovada', requisitos: 'aprovada', arquitetura: 'aprovada', roadmap: 'aprovada' });
+    expect(standing(all)).toEqual({ group: 'concluido', stage: null, phrase: 'Concluído', action: null });
+  });
+
+  it('projeto novo: falta a ata', () => {
+    const found = standing(stages());
+    expect(found.phrase).toBe('Falta aprovar a ata');
+    expect(found.stage?.id).toBe('ata');
   });
 });

@@ -1,7 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import type { ProjectSummary } from '../../shared/contracts';
 import { LINTEL_API } from './core/api';
-import { currentStage, dotClass, needsYou, statusLabel } from './core/format';
+import { groupProjects, standing } from './core/format';
 import { icons, lintelMark } from './core/icons';
 import { Appearance } from './core/appearance';
 import { FirstSteps } from './core/first-steps';
@@ -13,13 +12,14 @@ import { FirstStepsView } from './shell/first-steps';
 import { Palette } from './shell/palette';
 import { Shader } from './shell/shader';
 import { Sidebar } from './shell/sidebar';
+import { StageRing } from './shell/stage-ring';
 import { MiniBridge } from './meetings/mini-bridge';
 
 const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader, ConfirmDialog],
+  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader, ConfirmDialog, StageRing],
   host: { '(window:focus)': 'checkGitAgain()' },
   template: `
     @if (gitMissing()) {
@@ -57,9 +57,9 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                     <div class="acoes">
                       <button class="btn btn-primary" data-testid="home-new-project" (click)="ws.createFromFolder()">
                         <svg viewBox="0 0 24 24"><path [attr.d]="icons.plus" /></svg>
-                        Criar projeto
+                        Novo projeto
                       </button>
-                      <button class="btn btn-ghost" (click)="ws.paletteOpen.set(true)">
+                      <button class="btn" (click)="ws.paletteOpen.set(true)">
                         <svg viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
                         Buscar<kbd>Ctrl K</kbd>
                       </button>
@@ -68,26 +68,22 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                   <div class="abaixo">
                     @if (recent().length) {
                       <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">
-                        <header>
-                          <h2>Continue de onde parou</h2>
-                          @if (waiting(); as n) {
-                            <span>{{ n === 1 ? '1 projeto espera você' : n + ' projetos esperam você' }}</span>
-                          }
-                        </header>
-                        <div class="painel">
-                          @for (project of recent(); track project.id) {
-                            <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
-                              <b>{{ project.name }}</b>
-                              <span class="passos" aria-hidden="true">
-                                @for (stage of project.stages; track stage.id) {
-                                  <i [class]="dot(stage, project.stages)"></i>
+                        @for (group of recentGroups(); track group.id) {
+                          <h2>{{ group.label }}</h2>
+                          <div class="painel">
+                            @for (project of group.projects; track project.id) {
+                              @let at = standing(project.stages);
+                              <button class="linha" [title]="project.dir" (click)="ws.open(project.id, at.stage?.id)">
+                                <app-stage-ring [project]="project" />
+                                <b>{{ project.name }}</b>
+                                <span class="frase">{{ at.phrase }}</span>
+                                @if (at.action) {
+                                  <span class="btn">{{ at.action }}</span>
                                 }
-                              </span>
-                              <span class="etapa">{{ stageName(project) }}</span>
-                              <span class="estado" [class.espera]="waits(project)">{{ stageState(project) }}</span>
-                            </button>
-                          }
-                        </div>
+                              </button>
+                            }
+                          </div>
+                        }
                         @if (ws.active().length - recent().length; as others) {
                           <button class="btn btn-ghost outros" data-testid="home-others" (click)="ws.paletteOpen.set(true)">
                             {{ others === 1 ? 'Ver o outro projeto' : 'Ver os outros ' + others }}
@@ -170,6 +166,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       display: flex;
       flex-direction: column;
     }
+    /* Abertura e listas na mesma coluna, no meio da janela. */
     .abertura {
       position: relative;
       isolation: isolate;
@@ -178,7 +175,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
-      padding: 32px 56px 48px;
+      padding: 32px max(40px, calc((100% - 960px) / 2)) 48px;
       overflow: hidden;
     }
     .abertura app-shader {
@@ -208,15 +205,15 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     .acoes {
       display: flex;
       align-items: center;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
+      gap: 10px;
+      margin-top: 26px;
     }
     .acoes kbd {
       margin-left: var(--space-1);
     }
     /* Com projetos, a marca cede o lugar ao trabalho. */
     .com-projetos .abertura {
-      min-height: 220px;
+      min-height: 240px;
       padding-bottom: var(--space-8);
     }
     /* A água se dissolve antes da lista, em vez de acabar num corte reto. */
@@ -224,41 +221,32 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       mask-image: linear-gradient(#000 60%, transparent);
     }
     .com-projetos h1 {
-      gap: 12px;
-      font-size: 56px;
+      gap: 14px;
+      font-size: 52px;
     }
     .com-projetos h1 svg {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
       margin-left: -3px;
     }
     .com-projetos .abertura p {
-      margin-top: var(--space-2);
-      font: var(--font-body);
-    }
-    .com-projetos .acoes {
-      margin-top: 20px;
+      margin-top: 14px;
     }
     .abaixo {
       flex: none;
       display: grid;
       gap: var(--space-8);
       width: 100%;
-      max-width: 1016px;
-      padding: 0 56px 40px;
-    }
-    .projetos header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      padding-bottom: var(--space-3);
-      font: var(--font-caption);
-      color: var(--text-muted);
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 40px 64px;
     }
     .projetos h2 {
-      margin: 0;
-      font: 600 13px/18px var(--font-sans);
-      color: var(--text);
+      margin: var(--space-8) 0 10px;
+      font: 600 15px/22px var(--font-sans);
+    }
+    .projetos h2:first-child {
+      margin-top: 0;
     }
     .painel {
       overflow: hidden;
@@ -271,12 +259,12 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     }
     .linha {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 148px 108px 118px;
+      grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) 100px;
       align-items: center;
       gap: var(--space-4);
       width: 100%;
-      height: 50px;
-      padding: 0 var(--space-4);
+      min-height: 64px;
+      padding: 10px var(--space-4);
       border: 0;
       border-top: 1px solid var(--hair);
       background: transparent;
@@ -290,45 +278,26 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       border-top: 0;
     }
     .linha:focus-visible {
-      outline-offset: -2px;
+      outline-offset: -3px;
       border-radius: 9px;
     }
     .linha:hover {
       --text-subtle: var(--text-muted);
       background: var(--hover);
     }
-    .linha b {
+    .linha b,
+    .frase {
       overflow: hidden;
-      font: 500 14px/20px var(--font-sans);
-      color: var(--text);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .passos {
-      display: flex;
-      gap: 3px;
+    .linha b {
+      font: 600 14.5px/21px var(--font-sans);
+      color: var(--text);
     }
-    .passos i {
-      flex: 1;
-      height: 4px;
-      border-radius: 2px;
-      background: var(--selected);
-    }
-    .passos i.feito {
-      background: var(--text-subtle);
-    }
-    .passos i.atual {
-      background: var(--accent);
-    }
-    .passos i.esperando {
-      background: var(--warning);
-    }
-    .estado {
-      text-align: right;
-      color: var(--text-subtle);
-    }
-    .estado.espera {
-      color: var(--warning);
+    /* Parece um botão, mas quem clica é a linha inteira. */
+    .linha .btn {
+      justify-self: end;
     }
     /* Erro de qualquer tela (criar projeto pela sidebar ou pela paleta não tem onde mostrar). */
     .erro-flutuante {
@@ -371,10 +340,12 @@ export class App {
   });
   /** Os projetos do início: quem espera você vem antes; dentro de cada grupo, a ordem da sidebar. */
   protected readonly recent = computed(() =>
-    [...this.ws.active()].sort((a, b) => Number(this.waits(b)) - Number(this.waits(a))).slice(0, 6),
+    groupProjects(this.ws.active())
+      .flatMap((group) => group.projects)
+      .slice(0, 6),
   );
-  protected readonly waiting = computed(() => this.ws.active().filter((p) => this.waits(p)).length);
-  protected readonly dot = dotClass;
+  protected readonly recentGroups = computed(() => groupProjects(this.recent()));
+  protected readonly standing = standing;
 
   constructor() {
     inject(MiniBridge);
@@ -390,18 +361,5 @@ export class App {
 
   private async checkGit(): Promise<void> {
     this.gitMissing.set((await this.api.app.prerequisites()).git === null);
-  }
-
-  protected waits(project: ProjectSummary): boolean {
-    return project.stages.some((s) => needsYou(s.status));
-  }
-
-  protected stageName(project: ProjectSummary): string {
-    return currentStage(project.stages)?.label ?? '';
-  }
-
-  protected stageState(project: ProjectSummary): string {
-    const stage = currentStage(project.stages);
-    return stage ? statusLabel[stage.status] : '';
   }
 }

@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { needsYou, progressLabel } from '../core/format';
+import { groupProjects, progressLabel } from '../core/format';
 import { icons, lintelMark } from '../core/icons';
 import { Viewport } from '../core/viewport';
 import { Workspace } from '../core/workspace';
@@ -212,14 +212,18 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
     .item {
       display: flex;
       align-items: center;
-      gap: var(--space-4);
-      height: 34px;
+      gap: var(--space-3);
+      height: 36px;
       padding: 0 var(--space-2) 0 12px;
       overflow: hidden;
     }
     .busca kbd,
     .versao {
       margin-left: auto;
+    }
+    .busca kbd {
+      color: var(--text-muted);
+      opacity: 1;
     }
     .versao {
       font: 500 11px/16px var(--font-mono);
@@ -247,7 +251,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       align-items: flex-end;
       gap: 6px;
       width: 100%;
-      height: 40px;
+      height: 42px;
       margin: 0;
       padding: 0 var(--space-2) 6px 12px;
       font: var(--font-caption);
@@ -290,12 +294,16 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
     .projeto {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       width: 100%;
-      height: 44px;
+      height: 52px;
       margin-bottom: 2px;
-      padding: 0 var(--space-2) 0 6px;
+      padding: 0 10px 0 6px;
       overflow: hidden;
+      border-radius: var(--radius-lg);
+    }
+    :host(.recolhida) .projeto {
+      height: 44px;
     }
     .dados {
       flex: 1;
@@ -307,11 +315,12 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       text-overflow: ellipsis;
     }
     .nome {
+      font: 550 13.5px/19px var(--font-sans);
       color: var(--text);
     }
     .etapa {
       font: var(--font-caption);
-      color: var(--text-subtle);
+      color: var(--text-muted);
     }
     .ativo,
     .ativo:hover {
@@ -347,23 +356,7 @@ export class Sidebar {
   });
   readonly version = input('');
 
-  /** Quem espera você vem antes; dentro de cada grupo, a ordem de sempre. Um grupo só não precisa de nome próprio. */
-  protected readonly groups = computed(() => {
-    const waiting: ProjectSummary[] = [];
-    const going: ProjectSummary[] = [];
-    const done: ProjectSummary[] = [];
-    for (const project of this.ws.active()) {
-      if (project.stages.some((s) => needsYou(s.status))) waiting.push(project);
-      else if (project.stages.every((s) => s.status === 'aprovada')) done.push(project);
-      else going.push(project);
-    }
-    const groups = [
-      { label: 'Esperando você', projects: waiting },
-      { label: 'Em andamento', projects: going },
-      { label: 'Tudo aprovado', projects: done },
-    ].filter((group) => group.projects.length);
-    return groups.length === 1 && !waiting.length ? [{ ...groups[0]!, label: 'Projetos' }] : groups;
-  });
+  protected readonly groups = computed(() => groupProjects(this.ws.active()));
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
