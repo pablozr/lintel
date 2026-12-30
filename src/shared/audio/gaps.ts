@@ -3,7 +3,7 @@
  * ele devolve é o do primeiro pacote mais o que já saiu. O salto só aparece nos tempos dos pacotes.
  */
 
-/** Menor salto que conta. Abaixo disso é arredondamento do contêiner. */
+/** Menor atraso que se repõe. Abaixo disso é arredondamento do contêiner. */
 const MIN_GAP = 0.1;
 
 export interface PacketTime {
@@ -13,28 +13,24 @@ export interface PacketTime {
 
 export class GapClock {
   private shift = 0;
-  private previous: PacketTime | null = null;
-  private next: PacketTime | null = null;
+  private packet: PacketTime | null = null;
   private started = false;
 
   constructor(private readonly packets: AsyncIterator<PacketTime>) {}
 
   /**
-   * O instante real de um pedaço decodificado. A duração de referência é a dele, e não a do pacote:
-   * no webm, a do pacote vai até o próximo e esconde o salto.
+   * O instante real de um pedaço decodificado: compara o tempo do pacote dele com o que já foi entregue.
+   * O decodificador devolve um pedaço por pacote, na ordem. A comparação é com o total, e não entre
+   * vizinhos: saltos curtos se somam até passar de `MIN_GAP`, e o arredondamento e o tremido de cada
+   * tempo não se acumulam. A duração do pedaço não entra na conta: o último costuma ser mais curto.
    */
   async correct(timestamp: number, duration: number): Promise<number> {
-    if (!this.started) {
-      this.started = true;
-      this.previous = await this.pull();
-      this.next = await this.pull();
-    }
-    while (this.previous && this.next && this.previous.timestamp + duration / 2 < timestamp + this.shift) {
-      const gap = this.next.timestamp - this.previous.timestamp - duration;
-      if (gap > MIN_GAP) this.shift += gap;
-      this.previous = this.next;
-      this.next = await this.pull();
-    }
+    if (!this.started || this.packet) this.packet = await this.pull();
+    this.started = true;
+    // Um pacote que não deu pedaço nenhum (o primeiro do vorbis) fica para trás e é pulado.
+    while (this.packet && this.packet.timestamp + duration / 2 < timestamp + this.shift - MIN_GAP) this.packet = await this.pull();
+    const late = this.packet ? this.packet.timestamp - (timestamp + this.shift) : 0;
+    if (late > MIN_GAP) this.shift += late;
     return timestamp + this.shift;
   }
 
@@ -95,6 +91,8 @@ export async function* oggPacketTimes(
   let headers = codec === 'vorbis' ? 3 : 2;
   let previous: number | null = null;
   let shift = 0;
+  // O que saiu em páginas sem posição: a próxima posição também o conta.
+  let unplaced = 0;
   for await (const page of oggPages(read, size)) {
     const skipped = Math.min(headers, page.packets);
     headers -= skipped;
@@ -104,13 +102,18 @@ export async function* oggPacketTimes(
       if (done) break;
       group.push(value);
     }
-    if (!group.length || page.granule < 0) continue;
-    // A primeira página de áudio diz onde o fluxo começa, e a última pode cortar o fim.
-    if (previous !== null) {
-      const gap = (page.granule - previous) / rate - group.reduce((total, packet) => total + packet.duration, 0);
-      if (gap > MIN_GAP) shift += gap;
+    if (!group.length) continue;
+    const length = group.reduce((total, packet) => total + packet.duration, 0);
+    if (page.granule < 0) unplaced += length;
+    else {
+      // A primeira página de áudio diz onde o fluxo começa, e a última pode cortar o fim.
+      if (previous !== null) {
+        const gap = (page.granule - previous) / rate - unplaced - length;
+        if (gap > MIN_GAP) shift += gap;
+      }
+      previous = page.granule;
+      unplaced = 0;
     }
-    previous = page.granule;
     for (const { timestamp, duration } of group) yield { timestamp: timestamp + shift, duration };
   }
 }
