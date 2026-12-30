@@ -525,19 +525,21 @@ export class MeetingsPanel {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect((cleanup) => {
       const projectId = this.projectId();
-      untracked(() => {
-        this.meetings.set([]);
-        this.retention.set({ days: null, expired: [] });
-        this.retentionOpen.set(false);
-        this.importing.set(null);
-        void this.refreshKeeping(projectId, this.nav.takeImportWarning(projectId));
-      });
+      untracked(() => void this.openProject(projectId));
       cleanup(() => {
         clearTimeout(this.poll);
         // Uma resposta antiga não pertence nem a uma nova visita ao mesmo projeto.
         this.visit = { pending: Promise.resolve(), nextFull: 0 };
       });
     });
+  }
+
+  private openProject(projectId: string): Promise<void> {
+    this.meetings.set([]);
+    this.retention.set({ days: null, expired: [] });
+    this.retentionOpen.set(false);
+    this.importing.set(null);
+    return this.refreshKeeping(projectId, this.nav.importWarning(projectId));
   }
 
   /** Uma carga manual espera a anterior. Só a última arma o próximo temporizador. */
@@ -565,15 +567,18 @@ export class MeetingsPanel {
   }
 
   /**
-   * Relê a lista sem que um erro dela tome o lugar do aviso de não importar outra vez. Em outro
-   * projeto, ou já fora da tela, o aviso espera a pessoa voltar ao dele.
+   * Relê a lista sem que um erro dela tome o lugar do aviso de não importar outra vez. O aviso só
+   * deixa de estar guardado quando a lista desta visita termina: se a pessoa sair antes, a próxima
+   * visita ao projeto o mostra.
    */
   private async refreshKeeping(projectId: string, warning: string | null): Promise<void> {
+    const visit = this.visit;
+    if (warning) this.nav.keepImportWarning(projectId, warning);
     this.error.set(warning);
     await this.refresh(projectId);
-    if (!warning) return;
-    if (!this.destroyed && this.projectId() === projectId) this.error.set(warning);
-    else this.nav.keepImportWarning(projectId, warning);
+    if (!warning || this.destroyed || this.visit !== visit) return;
+    this.nav.forgetImportWarning(projectId);
+    this.error.set(warning);
   }
 
   private async updateProgress(projectId: string, current: () => boolean): Promise<boolean> {

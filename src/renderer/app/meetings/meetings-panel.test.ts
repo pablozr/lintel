@@ -46,6 +46,7 @@ it('mantém o aviso de não importar de novo quando a lista falha outra vez', as
     importing: signal(null),
     visit: { pending: Promise.resolve(), nextFull: 0 },
     projectId: () => 'projeto',
+    nav: new MeetingNav(),
     refresh: p.load,
     refreshKeeping: MeetingsPanel.prototype['refreshKeeping'],
   };
@@ -67,6 +68,7 @@ function importing() {
     visit: { pending: Promise.resolve(), nextFull: 0 },
     projectId: () => project,
     destroyed: false,
+    retentionOpen: signal(false),
     refreshKeeping: MeetingsPanel.prototype['refreshKeeping'],
     refresh: () =>
       new Promise<void>((resolve) =>
@@ -83,7 +85,7 @@ function importing() {
     go(to: string) {
       project = to;
       state.visit = { pending: Promise.resolve(), nextFull: 0 };
-      return state.refreshKeeping(to, state.nav.takeImportWarning(to));
+      return MeetingsPanel.prototype['openProject'].call(state, to);
     },
     leaveScreen: () => {
       state.destroyed = true;
@@ -101,8 +103,10 @@ it('o aviso não aparece no outro projeto e volta quando a pessoa volta ao dele'
   p.release();
   await done;
   expect(p.error()).toBeNull();
-  void p.go('projeto');
+  const back = p.go('projeto');
   expect(p.error()).toBe('Não importe de novo.');
+  p.release();
+  await back;
   void p.go('projeto');
   expect(p.error()).toBeNull();
 });
@@ -130,7 +134,7 @@ it('sair do projeto antes de a lista chegar guarda o aviso outra vez', async () 
   p.release();
   await back;
   expect(p.error()).toBeNull();
-  expect(p.nav.takeImportWarning('projeto')).toBe('Não importe de novo.');
+  expect(p.nav.importWarning('projeto')).toBe('Não importe de novo.');
 });
 
 it('ir a outro projeto e voltar antes de a lista chegar não perde o aviso', async () => {
@@ -143,13 +147,57 @@ it('ir a outro projeto e voltar antes de a lista chegar não perde o aviso', asy
   expect(p.error()).toBe('Não importe de novo.');
 });
 
+// Com o `refresh` e o `load` de verdade: a lista de cada visita é solta à mão, na ordem em que foi pedida.
+it('ir e voltar antes de a lista chegar não perde o aviso se a lista da volta falha', async () => {
+  const lists: { ok: () => void; fail: () => void }[] = [];
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  let project = 'projeto';
+  const nav = new MeetingNav();
+  const error = signal<string | null>(null);
+  const state = Object.assign(Object.create(MeetingsPanel.prototype), {
+    api: {
+      meetings: {
+        list: () => new Promise<MeetingSummary[]>((ok, no) => lists.push({ ok: () => ok([]), fail: () => no(new Error('EPERM: pasta presa')) })),
+        expiredAudio: async (): Promise<AudioRetention> => ({ days: null, expired: [] }),
+      },
+    },
+    nav,
+    error,
+    visit: { pending: Promise.resolve(), nextFull: 0 },
+    destroyed: false,
+    projectId: () => project,
+    meetings: signal<MeetingSummary[]>([]),
+    retention: signal<AudioRetention>({ days: null, expired: [] }),
+    retentionOpen: signal(false),
+    importing: signal(null),
+    stopped: { emit: vi.fn() },
+  });
+  const go = (to: string) => {
+    state.visit = { pending: Promise.resolve(), nextFull: 0 };
+    project = to;
+    void state.openProject(to);
+  };
+  void state.imported({ meetings: [], warning: 'Não importe de novo.' });
+  await tick();
+  go('outro');
+  await tick();
+  go('projeto');
+  await tick();
+  expect(lists).toHaveLength(3);
+  lists[0]!.ok();
+  await tick();
+  lists[2]!.fail();
+  await tick();
+  expect(error()).toBe('Não importe de novo.');
+});
+
 it('sair da tela durante a releitura guarda o aviso para a próxima visita', async () => {
   const p = importing();
   const done = p.imported();
   p.leaveScreen();
   p.release();
   await done;
-  expect(p.nav.takeImportWarning('projeto')).toBe('Não importe de novo.');
+  expect(p.nav.importWarning('projeto')).toBe('Não importe de novo.');
 });
 
 it('ignora reuniões novas, removidas, sem transcrição e com falha', async () => {
