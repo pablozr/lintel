@@ -4,6 +4,7 @@ export const settingsChannels = {
   chooseFolder: 'settings:choose-folder',
   setAppearance: 'settings:set-appearance',
   setDenoise: 'settings:set-denoise',
+  setDetectCalls: 'settings:set-detect-calls',
   agentAccess: 'settings:agent-access',
   acceptAgentNotice: 'settings:accept-agent-notice',
   setAgentAccess: 'settings:set-agent-access',
@@ -24,6 +25,8 @@ export interface Settings {
   appearance: Appearance;
   /** Redução de ruído (GTCRN) antes da separação de falantes. Desligada até o eval mostrar ganho (fase 3b). */
   denoise: boolean;
+  /** Avisa quando uma chamada começa, olhando quem usa o microfone (ADR-0045). Desligado de início. */
+  detectCalls: boolean;
 }
 
 /** O que outros agentes podem ler pelo servidor MCP (ADR-0044). */
@@ -47,6 +50,7 @@ export interface SettingsApi {
   chooseFolder(): Promise<string | null>;
   setAppearance(appearance: Appearance): Promise<Settings>;
   setDenoise(on: boolean): Promise<Settings>;
+  setDetectCalls(on: boolean): Promise<Settings>;
   agentAccess(): Promise<AgentAccessView>;
   acceptAgentNotice(): Promise<AgentAccessView>;
   setAgentAccess(projectId: string, shared: boolean): Promise<AgentAccessView>;
