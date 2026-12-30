@@ -233,3 +233,25 @@ it('usa a primeira fala por segundo e a primeira retirada por ID em mudanças gr
   const result = compareRequirements(before, after, new Map([[M1, lines]]));
   expect(result.items.at(-1)).toMatchObject({ reason: 'Primeira', before: { speech: { quote: 'Primeira fala' } } });
 });
+
+it('duas retiradas ao mesmo tempo ficam as duas, cada uma com o seu commit', async () => {
+  await Promise.all([withdrawChange(deps, 'p', 'RF-01'), withdrawChange(deps, 'p', 'RF-04')]);
+  expect((await load()).items.map((i) => i.id)).toEqual(['RF-03']);
+  expect(commits).toHaveLength(2);
+});
+
+it('commit que falha ao tirar um item desfaz o yaml e o documento', async () => {
+  deps.commits.commit = async () => Promise.reject(new Error('index.lock'));
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow('index.lock');
+  expect(disk.get(SOURCE)).toBe(CURRENT);
+  expect(disk.get('requisitos/requisitos.md')).toContain('listar os pedidos do mês');
+});
+
+it('commit que falha ao tirar um item deixa tentar de novo', async () => {
+  const { commit } = deps.commits;
+  deps.commits.commit = async () => Promise.reject(new Error('index.lock'));
+  await expect(withdrawChange(deps, 'p', 'RF-01')).rejects.toThrow('index.lock');
+  deps.commits.commit = commit;
+  await withdrawChange(deps, 'p', 'RF-01');
+  expect(commits).toHaveLength(1);
+});

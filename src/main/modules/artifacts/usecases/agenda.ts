@@ -2,6 +2,7 @@ import type { AgendaView } from '../../../../shared/contracts';
 import { agendaItems, agendaMarkdown, agendaSources, AGENDA_FILE, agendaYaml, buildAgenda, markAgenda, questionKey, readAgenda, readQuestions, type AgendaFacts } from '../domain/agenda';
 import { compareMeetings, countCitations, coverageLists, gapKey } from '../domain/coverage';
 import type { ArtifactsDeps } from '../ports';
+import { inTurn } from './in-turn';
 import { inspectCoverage } from './load-coverage';
 import { REQUIREMENTS_FILES } from '../domain/requirements';
 
@@ -50,27 +51,20 @@ export function markAgendaItem(deps: Pick<ArtifactsDeps, 'files' | 'stages' | 'c
   });
 }
 
-/** A última gravação pedida em cada projeto. */
-const turns = new Map<string, Promise<unknown>>();
-
-/** Uma gravação da pauta por vez: duas juntas leriam o mesmo arquivo, e a segunda apagaria a primeira. */
-function inTurn<T>(projectId: string, task: () => Promise<T>): Promise<T> {
-  const turn = (turns.get(projectId) ?? Promise.resolve()).then(task);
-  // A falha vai para quem pediu, e não para o pedido seguinte.
-  turns.set(projectId, turn.catch(() => undefined));
-  return turn;
-}
-
 function refuse(errors: readonly string[]): void {
   if (errors.length) throw new Error(`O arquivo ${AGENDA_FILE} está com erro. Conserte-o antes: o Lintel não grava por cima.`);
 }
 
 /** Com o agente trabalhando, recusa: o que mudasse agora seria dado como dele e desfeito (ADR-0020). */
 async function save(deps: Pick<ArtifactsDeps, 'files' | 'commits' | 'agentActive'>, projectId: string, dir: string, text: string, message: string): Promise<void> {
-  if ((await deps.files.read(dir, AGENDA_FILE)) === text) return;
+  const changed = (await deps.files.read(dir, AGENDA_FILE)) !== text;
   // Conferido logo antes de gravar, sem espera no meio.
-  if (deps.agentActive(projectId)) throw new Error('O agente está trabalhando neste projeto. Espere ele terminar para mudar a pauta.');
-  await deps.files.write(dir, AGENDA_FILE, text);
+  if (deps.agentActive(projectId)) {
+    if (!changed) return;
+    throw new Error('O agente está trabalhando neste projeto. Espere ele terminar para mudar a pauta.');
+  }
+  if (changed) await deps.files.write(dir, AGENDA_FILE, text);
+  // Mesmo sem mudança no disco: o commit anterior pode ter falhado. Sem nada a gravar, não cria commit.
   await deps.commits.commit(dir, [AGENDA_FILE], message);
 }
 

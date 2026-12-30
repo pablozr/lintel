@@ -455,3 +455,51 @@ it('a pendência que já tem fala fica com a da primeira reunião', async () => 
   await write(`ata/${M2}.md`, '## Pendências\n\n- **P1.** Levantar o volume de pedidos. Responsável: Marina. Prazo: sexta. `00:40`\n');
   expect(originOf(await build(), 'Levantar')).toEqual(spoken('01:05'));
 });
+
+it.each([
+  ['CRLF', (text: string) => text.replace(/\n/g, '\r\n')],
+  ['BOM', (text: string) => `\uFEFF${text}`],
+])('pauta salva por outro editor com %s continua valendo, com as marcas', async (_name, change) => {
+  await build();
+  await markAgendaItem(deps, 'p', await keyOf('Ver o contrato'), true);
+  await write(AGENDA, change((await files.read(dir, AGENDA))!));
+  expect((await build()).items.map((i) => i.text)).not.toContain('Ver o contrato com o contador.');
+});
+
+it('decisões vazias são arquivo com erro: decidir não grava por cima', async () => {
+  await write(DECISIONS, '');
+  await expect(decideCoverage(deps, 'p', [{ meeting: M1, time: '00:40' }], 'nao')).rejects.toThrow('está com erro');
+  expect(await files.read(dir, DECISIONS)).toBe('');
+});
+
+it('a mesma linha duas vezes na ata fica com a primeira fala', async () => {
+  await write(`ata/${M1}.md`, '## Pendências\n\n- **P1.** Ligar ao banco. `00:10`\n- **P2.** Ligar ao banco. `01:05`\n');
+  expect(originOf(await build(), 'Ligar ao banco')).toEqual(spoken('00:10'));
+});
+
+it('marcar um item e decidir uma fala ao mesmo tempo não fazem dois commits juntos', async () => {
+  await build();
+  const key = await keyOf('Ver o contrato');
+  const { commits } = deps;
+  let open = 0;
+  let most = 0;
+  deps.commits = Object.assign(Object.create(commits) as typeof commits, {
+    commit: async (...args: Parameters<typeof commits.commit>) => {
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await commits.commit(...args).finally(() => open--);
+    },
+  });
+  await Promise.allSettled([markAgendaItem(deps, 'p', key, true), decideCoverage(deps, 'p', [{ meeting: M1, time: '00:40' }], 'nao')]);
+  expect(most).toBe(1);
+});
+
+it('repetir a marca depois de um commit que falhou grava no git', async () => {
+  await build();
+  const key = await keyOf('Ver o contrato');
+  await write('.git/index.lock', '');
+  await expect(markAgendaItem(deps, 'p', key, true)).rejects.toThrow();
+  await rm(join(dir, '.git', 'index.lock'));
+  await markAgendaItem(deps, 'p', key, true);
+  expect(git('status', '--porcelain', '--', AGENDA)).toBe('');
+});
