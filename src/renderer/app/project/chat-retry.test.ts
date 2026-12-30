@@ -309,3 +309,35 @@ it('apagar o texto que não foi enviado devolve o botão da execução que falho
   expect(chat['shownFailure']()).toBeNull();
   expect(chat['retryable']()?.id).toBe('2');
 });
+
+it.each([
+  ['a anterior ainda roda', running, 1],
+  ['o novo envio também falha', null, 2],
+])('pedido com outra skill que não saiu continua no campo: %s', async (_case, activeRun, sends) => {
+  const { chat, workflow } = setup();
+  await ready(chat);
+  workflow.send.mockRejectedValue(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Confira tudo');
+  await chat['send']();
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Confira tudo')], { activeRun }));
+  chat['pickSkill']('pendencias');
+  await retry(chat);
+  expect(workflow.send).toHaveBeenCalledTimes(sends);
+  expect(chat['text']()).toBe('Confira tudo');
+  expect(chat['shownFailure']() === null).toBe(activeRun !== null);
+});
+
+it('não repete a execução antiga se a conversa andou sem a tela saber', async () => {
+  const { chat, workflow } = setup(failed());
+  await ready(chat);
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Outro pedido');
+  await chat['send']();
+  chat['text'].set('');
+  workflow.thread.mockResolvedValue(view([...failed().messages, said('5', 'voce', 'Outro pedido'), said('6', 'agente', 'Feito.')]));
+  await chat['retryRun']();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(chat['thread']()?.messages.at(-1)?.text).toBe('Feito.');
+});

@@ -776,7 +776,11 @@ export class StageChat {
       // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
       const lost = this.unsure;
       if (lost?.input.projectId === input.projectId && lost.input.stage === input.stage) {
-        if ((await this.arrived(lost, current)) && sameRequest(lost.input, input)) return;
+        const same = sameRequest(lost.input, input);
+        // Pedido diferente: o que está no campo ainda não saiu, então não é apagado.
+        const arrived = await this.arrived(same ? lost : { ...lost, original: null }, current);
+        // Repetir a execução que falhou só vale enquanto ela for a última da conversa.
+        if (arrived && (same || original === null)) return;
         if (!current() || this.thread()?.activeRun) return;
       }
       // Logo depois de trocar de etapa, a conversa na memória ainda é a da anterior.
