@@ -17,7 +17,7 @@ export function smokeUi(win: BrowserWindow, js: Js, waitFor: string) {
   const has = (selector: string) => js<boolean>(`(${waitFor})(${JSON.stringify(selector)}, 10000).then(() => true, () => false)`);
   const text = (selector: string) => js<string>(`${find(selector)}.then((el) => el.innerText)`);
   const approve = async (by: string) => {
-    await click('[data-testid="approve"]');
+    await click('[data-testid="approve"]:not(:disabled)');
     return js<boolean>(`(async () => {
       const el = await ${find('[data-testid="approver-input"]')};
       el.value = ${JSON.stringify(by)};

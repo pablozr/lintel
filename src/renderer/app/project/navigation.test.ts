@@ -267,3 +267,36 @@ it('com a janela minimizada (timer de 1 s), o tempo do raciocínio para quando a
     vi.useRealTimers();
   }
 });
+
+function withDocument(recording: { projectId: string; state: string }) {
+  const { panel, stage, injector } = setup();
+  const ws = Object.assign(injector.get(Workspace), { verification: () => null, approve: vi.fn(async () => true) });
+  stage.set('reunioes');
+  panel['shown'].set('reunioes');
+  Object.assign(panel, {
+    stages: signal([{ id: 'reunioes', label: 'Reunião', status: 'esperando-voce' }]),
+    nav: { reading: () => null },
+    recorder: { projectId: () => recording.projectId, state: () => recording.state },
+  });
+  panel['docs'].set([{ path: 'a/notas.md', content: '# Notas' }]);
+  return { panel, ws };
+}
+
+it('a gravação deste projeto tira a barra da Reunião; a de outro projeto, não', () => {
+  expect(withDocument({ projectId: 'A', state: 'gravando' }).panel['bar']()).toBeNull();
+  expect(withDocument({ projectId: 'A', state: 'parando' }).panel['bar']()).toBeNull();
+  expect(withDocument({ projectId: 'B', state: 'gravando' }).panel['bar']()).not.toBeNull();
+});
+
+it('lendo as mudanças de uma versão, não há barra para aprovar sem ver o documento', () => {
+  const { panel } = withDocument({ projectId: 'A', state: 'fechado' });
+  panel['comparing'].set({ version: {} as StageVersion, files: [] });
+  expect(panel['bar']()).toBeNull();
+});
+
+it('aprovar sem nome não envia', async () => {
+  const { panel, ws } = withDocument({ projectId: 'A', state: 'fechado' });
+  await panel['approve']('');
+  await panel['approve']('   ');
+  expect(ws.approve).not.toHaveBeenCalled();
+});

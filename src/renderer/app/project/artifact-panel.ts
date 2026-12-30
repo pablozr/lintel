@@ -10,7 +10,6 @@ import {
   output,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import type { DiffFile, StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
@@ -28,8 +27,10 @@ import { TranscriptView } from '../meetings/transcript-view';
 import { ChangePanel } from '../requirements/change-panel';
 import { AgendaPanel } from '../requirements/agenda-panel';
 import { CoveragePanel } from '../requirements/coverage-panel';
+import { Recorder } from '../meetings/recorder';
 import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
+import { barView, StageBar } from './stage-bar';
 import { VersionDiff } from './version-diff';
 
 /** Quantas etapas anteriores ficam à mão para consulta. */
@@ -38,8 +39,23 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [AgendaPanel, ArchitecturePanel, ChangePanel, CoveragePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
+  imports: [AgendaPanel, ArchitecturePanel, ChangePanel, CoveragePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView, VersionDiff],
   template: `
+    @if (bar(); as view) {
+      <app-stage-bar
+        [view]="view"
+        [(approving)]="approving"
+        [busy]="busy()"
+        [versions]="versions().length"
+        [updated]="versions()[0] ? formatDate(versions()[0]!.date) : ''"
+        [exported]="exported()"
+        [exportable]="!overview()"
+        (approve)="approve($event)"
+        (exportPdf)="exportPdf(doc()!.path)"
+        (retry)="ws.refresh(projectId())"
+        (history)="showHistory()"
+      />
+    }
     <div class="rolagem">
       <div class="folha">
       @if (sources().length) {
@@ -70,58 +86,7 @@ const SOURCES = 2;
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
-          <h2 class="doc-title">{{ overview() ? stageLabel() : d.title }}</h2>
-          <p class="meta" [title]="d.path">
-            <span class="quando">
-              @if (versions()[0]; as last) {
-                Versão {{ versions().length }} · atualizada {{ formatDate(last.date) }}
-              }
-            </span>
-            @if (exported(); as file) {
-              <span data-testid="pdf-saved" [title]="file">PDF salvo</span>
-            }
-            @if (!overview()) {
-              <button class="btn btn-ghost" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf(d.path)">Exportar PDF</button>
-            }
-          </p>
-          <div class="aprovacao" data-testid="approval" [class.feita]="approval() && status() !== 'desatualizada'" [class.velha]="status() === 'desatualizada'">
-            @if (ws.verification() === 'checking') {
-              <span>Conferindo aprovações…</span>
-            } @else if (ws.verification()) {
-              <span>{{ ws.verification() === 'slow' ? 'A conferência está demorando.' : 'Não foi possível conferir as aprovações.' }}</span>
-              <button class="btn" (click)="ws.refresh(projectId())">Tentar de novo</button>
-            } @else if (approving()) {
-              <input
-                class="input"
-                data-testid="approver-input"
-                placeholder="Quem aprovou? Enter confirma"
-                aria-label="Quem aprovou"
-                [disabled]="busy()"
-                (keydown.enter)="approve(approver.value)"
-                (keydown.escape)="approving.set(false)"
-                #approver
-              />
-              <button class="btn btn-ghost" (click)="approving.set(false)">Cancelar</button>
-              <button class="btn btn-primary" [disabled]="busy()" (click)="approve(approver.value)">Aprovar</button>
-            } @else if (approval(); as a) {
-              @if (status() === 'desatualizada') {
-                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
-                <span>Uma etapa anterior mudou depois da aprovação de {{ a.by }}. Atualize o documento e aprove de novo.</span>
-              } @else {
-                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
-                <span>Aprovada por {{ a.by }}, {{ formatDate(a.date) }}</span>
-              }
-            } @else {
-              @if (review().length) {
-                <span>Há {{ review().length === 1 ? '1 comentário' : review().length + ' comentários' }} por enviar. Envie antes de aprovar.</span>
-              } @else {
-                <span>Leia e aprove para a próxima etapa partir desta versão.</span>
-              }
-              <button class="btn" [class.btn-primary]="!review().length" [class.btn-ghost]="review().length" data-testid="approve" [disabled]="busy()" (click)="approving.set(true)">
-                Marcar como aprovado
-              </button>
-            }
-          </div>
+          <h2 class="doc-title" [title]="d.path">{{ overview() ? stageLabel() : d.title }}</h2>
           @if (shown() === 'arquitetura') {
             <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
           }
@@ -298,62 +263,14 @@ const SOURCES = 2;
       flex-direction: column;
       gap: var(--space-6);
     }
+    .doc-title {
+      margin-bottom: var(--space-6);
+    }
     .dados {
       margin-bottom: 40px;
     }
-    .meta {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      margin: 6px 0 var(--space-4);
-      font: var(--font-caption);
-      font-weight: 400;
-      color: var(--text-subtle);
-    }
-    .meta .quando {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .meta .btn {
-      flex: none;
-      margin-right: -10px;
-    }
     .arquivo {
       margin-bottom: var(--space-4);
-    }
-    /* O portão humano: sempre no mesmo lugar, antes do texto. */
-    .aprovacao {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      min-height: 48px;
-      margin-bottom: var(--space-6);
-      padding: var(--space-2) var(--space-2) var(--space-2) 14px;
-      border-radius: var(--radius-lg);
-      --text-subtle: var(--text-muted);
-      background: var(--hover);
-      font: var(--font-ui);
-      color: var(--text-muted);
-    }
-    .aprovacao > span {
-      flex: 1;
-    }
-    .aprovacao .btn {
-      flex: none;
-    }
-    .aprovacao .input {
-      flex: 1;
-      margin-left: -6px;
-    }
-    .aprovacao.feita {
-      background: var(--accent-subtle);
-      color: var(--accent-ink);
-    }
-    .aprovacao.velha {
-      color: var(--warning);
     }
     .vazio {
       margin-top: 72px;
@@ -456,6 +373,7 @@ export class ArtifactPanel {
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
   private readonly nav = inject(MeetingNav);
+  private readonly recorder = inject(Recorder);
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
   protected readonly humanize = humanizeMeetingIds;
@@ -480,7 +398,6 @@ export class ArtifactPanel {
   protected readonly comparing = signal<{ version: StageVersion; files: DiffFile[] } | null>(null);
   /** Onde o último PDF desta etapa foi salvo. */
   protected readonly exported = signal<string | null>(null);
-  private readonly approver = viewChild<ElementRef<HTMLInputElement>>('approver');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   /**
@@ -506,6 +423,24 @@ export class ArtifactPanel {
     if (this.ws.verification()) return null;
     const status = this.status();
     return status === 'aprovada' || status === 'desatualizada' ? (this.versions()[0]?.approval ?? null) : null;
+  });
+
+  /** A barra fixa do documento na tela; lendo uma reunião ou as mudanças de uma versão, ela sai. */
+  protected readonly bar = computed(() => {
+    if (!this.doc() || this.reading() || this.comparing()) return null;
+    const stages = this.stages();
+    const recording = this.recorder.state();
+    return barView({
+      stage: this.shown(),
+      status: this.status(),
+      next: stages[stages.findIndex((s) => s.id === this.shown()) + 1]?.status,
+      hasDocument: true,
+      approval: this.approval(),
+      verification: this.ws.verification(),
+      recording: this.recorder.projectId() === this.projectId() && (recording === 'gravando' || recording === 'parando'),
+      comments: this.review().length,
+      busy: this.busy(),
+    });
   });
 
   /** As etapas logo antes da aberta, para consultar sem sair dela. */
@@ -557,7 +492,6 @@ export class ArtifactPanel {
       const viewed = this.viewed();
       untracked(() => this.shown.set(viewed));
     });
-    effect(() => this.approver()?.nativeElement.focus());
     effect(() => {
       this.projectId();
       this.shown();
@@ -603,6 +537,14 @@ export class ArtifactPanel {
   protected optionLabel(doc: StageDocument): string {
     const title = /^(adr\/\d|fase-)/.test(doc.path) ? /^# (.+)$/m.exec(doc.content)?.[1] : null;
     return title?.replace(/^(\d{4})\. /, 'ADR $1: ') ?? documentLabel(doc.path);
+  }
+
+  /** "Versão N" na barra abre o histórico, no pé do painel. */
+  protected showHistory(): void {
+    const history = this.host.nativeElement.querySelector<HTMLDetailsElement>('.versoes');
+    if (!history) return;
+    history.open = true;
+    history.querySelector('summary')?.focus();
   }
 
   protected openDocument(path: string): void {
