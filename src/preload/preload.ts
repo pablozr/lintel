@@ -49,6 +49,9 @@ const api: LintelApi = {
     chooseFolder: () => ipcRenderer.invoke(settingsChannels.chooseFolder),
     setAppearance: (appearance) => ipcRenderer.invoke(settingsChannels.setAppearance, appearance),
     setDenoise: (on) => ipcRenderer.invoke(settingsChannels.setDenoise, on),
+    agentAccess: () => ipcRenderer.invoke(settingsChannels.agentAccess),
+    acceptAgentNotice: () => ipcRenderer.invoke(settingsChannels.acceptAgentNotice),
+    setAgentAccess: (projectId, shared) => ipcRenderer.invoke(settingsChannels.setAgentAccess, projectId, shared),
   },
   jobs: {
     list: () => ipcRenderer.invoke(jobsChannels.list),

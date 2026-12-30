@@ -1,5 +1,8 @@
 const MAX_TERMS = 16;
 
+/** Como o FTS5 compara (`remove_diacritics 2`): sem acento e sem maiúscula. */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /** As palavras a procurar. Um pedaço sem letra nem número não acha nada e fica de fora. */
 export function searchTerms(text: string): string[] {
   return text
@@ -7,6 +10,12 @@ export function searchTerms(text: string): string[] {
     .split(/\s+/)
     .filter((term) => /[\p{L}\p{N}]/u.test(term))
     .slice(0, MAX_TERMS);
+}
+
+/** Cada palavra procurada começa alguma palavra do texto, como na busca do app (ADR-0039). */
+export function matchesTerms(text: string, terms: readonly string[]): boolean {
+  const words = plain(text).split(/[^\p{L}\p{N}]+/u);
+  return terms.flatMap((term) => plain(term).match(/[\p{L}\p{N}]+/gu) ?? []).every((start) => words.some((word) => word.startsWith(start)));
 }
 
 /** O começo do dia local `aaaa-mm-dd` em ISO, andando `plus` dias. */
@@ -24,9 +33,6 @@ export function searchPeriod(from: string | null, to: string | null): { from: st
 
 const EXCERPT_WORDS = 16;
 const LEAD_WORDS = 4;
-
-/** Como o FTS5 compara (`remove_diacritics 2`): sem acento e sem maiúscula. */
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /**
  * O pedaço da fala em volta da primeira palavra procurada. Feito aqui, e não pelo `snippet` do

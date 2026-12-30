@@ -1,0 +1,210 @@
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, describe, expect, it } from 'vitest';
+import { openAppData } from './adapters/app-data-session';
+import { appData, projectFiles, snapshot, transcript, writeFiles } from './mcp.fixture';
+import { MAX_LIMIT, MAX_TEXT, NOT_SHARED, UNREADABLE } from './domain/result';
+import type { AccessSession } from './ports';
+import { listSharedProjects } from './usecases/list-shared-projects';
+import { searchDecisions } from './usecases/search-decisions';
+import { searchRequirements } from './usecases/search-requirements';
+import { searchSpeeches } from './usecases/search-speeches';
+
+const bases: string[] = [];
+afterAll(() => bases.forEach((base) => rmSync(base, { recursive: true, force: true })));
+
+function setup(files?: Record<string, string>, shared = ['loja']) {
+  const data = appData(
+    [
+      { id: 'loja', name: 'Loja', ...(files ? { files } : {}) },
+      { id: 'segredo', name: 'Segredo' },
+    ],
+    shared,
+  );
+  bases.push(data.base);
+  const run = async <T>(read: (session: AccessSession) => Promise<T>): Promise<T> => {
+    const session = openAppData(data.userData);
+    try {
+      return await read(session);
+    } finally {
+      session.close();
+    }
+  };
+  return { ...data, dir: data.dirs.get('loja')!, run };
+}
+
+const tools = (projeto: string): ((s: AccessSession) => Promise<unknown>)[] => [
+  (s: AccessSession) => searchRequirements(s, { projeto }),
+  (s: AccessSession) => searchDecisions(s, { projeto }),
+  (s: AccessSession) => searchSpeeches(s, { projeto, busca: 'pix' }),
+];
+
+describe('consultas de outros agentes', () => {
+  it('responde "por que Pix?" com a ADR e a fala, sem gravar nada', async () => {
+    const { run, base, userData } = setup();
+    const before = snapshot(join(base, 'projetos'));
+    const database = snapshot(userData)['lintel.sqlite'];
+
+    const { resultados } = await run((s) => searchDecisions(s, { projeto: 'loja', busca: 'pix taxa' }));
+    expect(resultados).toMatchObject([
+      {
+        arquivo: 'adr/0001-cobrar-por-pix.md',
+        estado: 'aceita',
+        origens: [{ requisito: 'RF-01', fala: { reuniao: '2026-12-20-1400', data: '2026-12-20', mmss: '00:05', falante: 'Helena' } }],
+      },
+    ]);
+    expect((await run((s) => searchRequirements(s, { projeto: 'loja', busca: 'comprovante' }))).resultados).toMatchObject([
+      { id: 'RF-01', arquivo: 'requisitos/requisitos.yaml', fala: { mmss: '00:05' } },
+    ]);
+    expect((await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'CARTAO alta' }))).resultados).toMatchObject([
+      { mmss: '00:05', falante: 'Helena', data: '2026-12-20' },
+    ]);
+
+    expect(snapshot(join(base, 'projetos'))).toEqual(before);
+    expect(snapshot(userData)['lintel.sqlite']).toBe(database);
+  });
+
+  it('não distingue projeto não liberado de inexistente, e ignora ids estranhos', async () => {
+    const { run } = setup();
+    for (const id of ['segredo', 'nada', '..', '../segredo', 'C:\\Windows'])
+      for (const tool of tools(id)) await expect(run(tool)).rejects.toThrow(NOT_SHARED);
+    expect((await run(listSharedProjects)).projetos).toEqual([{ id: 'loja', nome: 'Loja', arquivado: false }]);
+  });
+
+  it('um id liberado que não está no índice não vira caminho', async () => {
+    const { run } = setup(undefined, ['../segredo']);
+    for (const tool of tools('../segredo')) await expect(run(tool)).rejects.toThrow(NOT_SHARED);
+  });
+
+  it('vale a lista do momento da chamada, e settings quebrado não libera nada', async () => {
+    const { run, share, settingsFile } = setup();
+    const session = openAppData(join(settingsFile, '..'));
+    await expect(searchRequirements(session, { projeto: 'loja' })).resolves.toMatchObject({ total: 1 });
+    share([]);
+    await expect(searchRequirements(session, { projeto: 'loja' })).rejects.toThrow(NOT_SHARED);
+    session.close();
+
+    for (const broken of ['{ quebrado', '{"agentAccess":{"projects":["loja"]}}', '{"agentAccess":"loja"}']) {
+      writeFileSync(settingsFile, broken);
+      await expect(run((s) => searchRequirements(s, { projeto: 'loja' }))).rejects.toThrow(NOT_SHARED);
+      expect((await run(listSharedProjects)).projetos).toEqual([]);
+    }
+    rmSync(settingsFile);
+    await expect(run((s) => searchRequirements(s, { projeto: 'loja' }))).rejects.toThrow(NOT_SHARED);
+  });
+
+  it('oculta os dados em tudo o que sai e não deixa buscar pelo nome escondido', async () => {
+    const files = projectFiles('loja', 'Loja da Helena Prado', { ocultarDados: { nomes: ['Helena Prado'] } });
+    for (const [path, content] of Object.entries(files))
+      if (path !== 'projeto.yaml')
+        files[path] = content.replaceAll('Cobrar por Pix', 'Pix da Helena').replaceAll('Escolhemos Pix.', 'Helena Prado escolheu Pix, ligue (11) 98765-4321.');
+    files['reunioes/2026-12-20-1400/transcricao.json'] = transcript(
+      [[5000, 'Sou Helena Prado, meu CPF é 529.982.247-25 e quero Pix.']],
+      { 'sistema:0': 'Helena Prado' },
+    );
+    const { run, userData } = setup(files);
+
+    const outputs = [await run(listSharedProjects), ...(await Promise.all(tools('loja').map((tool) => run(tool))))];
+    const text = JSON.stringify(outputs);
+    expect(text).not.toMatch(/helena|prado|529\.982|98765/i);
+    expect(text).toContain('PESSOA_OCULTA_1');
+    expect(text).toContain('CPF_OCULTO_1');
+    expect(text).toContain('TELEFONE_OCULTO_1');
+    // Datas, horários e o id da reunião não são dado pessoal.
+    expect(text).toContain('2026-12-20-1400');
+    expect((await run((s) => searchDecisions(s, { projeto: 'loja' }))).resultados[0]!.arquivo).toBe('adr/0001-*.md');
+
+    for (const busca of ['helena', 'prado', '529.982.247-25']) {
+      expect((await run((s) => searchSpeeches(s, { projeto: 'loja', busca }))).total).toBe(0);
+      expect((await run((s) => searchRequirements(s, { projeto: 'loja', busca }))).total).toBe(0);
+      expect((await run((s) => searchDecisions(s, { projeto: 'loja', busca }))).total).toBe(0);
+    }
+    // Os marcadores novos ficam só na memória.
+    const db = new DatabaseSync(join(userData, 'lintel.sqlite'), { readOnly: true });
+    expect(db.prepare('SELECT count(*) AS n FROM redactions').get()).toEqual({ n: 0 });
+    db.close();
+  });
+
+  it('um ocultarDados que não se entende conta como ligado', async () => {
+    const files = projectFiles('loja', 'Loja', { ocultarDados: 'sim' });
+    files['reunioes/2026-12-20-1400/transcricao.json'] = transcript([[5000, 'Meu CPF é 529.982.247-25, pague por Pix.']]);
+    const { run } = setup(files);
+    const found = await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'pix' }));
+    expect(found.resultados[0]!.texto).toBe('Meu CPF é CPF_OCULTO_1, pague por Pix.');
+  });
+
+  it('sem um projeto.yaml legível, nada sai do projeto', async () => {
+    const { run, dir } = setup();
+    for (const yaml of ['id: [quebrado', 'id: outro\nnome: Loja\n']) {
+      writeFileSync(join(dir, 'projeto.yaml'), yaml);
+      for (const tool of tools('loja')) await expect(run(tool)).rejects.toThrow(UNREADABLE);
+      const listed = await run(listSharedProjects);
+      expect(listed.projetos).toEqual([]);
+      expect(listed.avisos).toHaveLength(1);
+    }
+  });
+
+  it('YAML e transcrição quebrados viram aviso, sem caminho do disco', async () => {
+    const { run, dir, base } = setup();
+    writeFiles(dir, {
+      'requisitos/requisitos.yaml': 'funcionais: [quebrado',
+      'adr/adrs.yaml': 'adrs: [quebrado',
+      'reunioes/2026-12-22-0900/transcricao.json': '{',
+    });
+    const requirements = await run((s) => searchRequirements(s, { projeto: 'loja' }));
+    expect(requirements.total).toBe(0);
+    expect(requirements.avisos.join(' ')).toMatch(/YAML.*transcrição estragada/);
+    const decisions = await run((s) => searchDecisions(s, { projeto: 'loja' }));
+    expect(decisions.total).toBe(0);
+    expect(decisions.avisos.length).toBeGreaterThan(0);
+    expect((await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'pix' }))).total).toBe(1);
+    expect(JSON.stringify([requirements, decisions])).not.toContain(base.split('\\').at(-1));
+  });
+
+  it('não segue um link para fora do projeto', async () => {
+    const { run, dir, base } = setup();
+    const outside = join(base, 'fora');
+    writeFiles(outside, {
+      'requisitos.yaml': 'funcionais: [{ id: RF-99, texto: conteúdo de fora }]',
+      'transcricao.json': transcript([[0, 'conteúdo de fora']]),
+    });
+    rmSync(join(dir, 'requisitos'), { recursive: true });
+    // Junção: no Windows, não pede a permissão que o link simbólico pede.
+    symlinkSync(outside, join(dir, 'requisitos'), 'junction');
+    mkdirSync(join(dir, 'reunioes'), { recursive: true });
+    symlinkSync(outside, join(dir, 'reunioes', '2026-12-23-1000'), 'junction');
+
+    const found = await run((s) => searchRequirements(s, { projeto: 'loja' }));
+    expect(found.total).toBe(0);
+    expect(found.avisos.join(' ')).toContain('aponta para fora');
+    expect((await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'fora' }))).total).toBe(0);
+  });
+
+  it('limita a quantidade e o tamanho e avisa que cortou', async () => {
+    const files = projectFiles('loja', 'Loja');
+    files['reunioes/2026-12-20-1400/transcricao.json'] = transcript(
+      Array.from({ length: 80 }, (_, i): [number, string] => [i * 5000, `pix ${'a'.repeat(2 * MAX_TEXT)}`]),
+    );
+    const { run } = setup(files);
+    const found = await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'pix', limite: 999 }));
+    expect(found).toMatchObject({ total: 80, cortado: true });
+    expect(found.resultados.length).toBeLessThanOrEqual(MAX_LIMIT);
+    expect(found.resultados[0]!.texto).toHaveLength(MAX_TEXT + 1);
+    expect((await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'pix', limite: 2 }))).resultados).toHaveLength(2);
+    await expect(run((s) => searchSpeeches(s, { projeto: 'loja', busca: ' ! ' }))).rejects.toThrow('ao menos uma palavra');
+  });
+
+  it('banco ausente ou de outra versão é erro claro, sem criar arquivo', () => {
+    const { base, userData } = setup();
+    const empty = join(base, 'vazio');
+    mkdirSync(empty);
+    expect(() => openAppData(empty)).toThrow('não foi encontrado');
+    expect(snapshot(empty)).toEqual({});
+
+    const db = new DatabaseSync(join(userData, 'lintel.sqlite'));
+    db.exec('PRAGMA user_version = 9999');
+    db.close();
+    expect(() => openAppData(userData)).toThrow('outra versão');
+  });
+});
