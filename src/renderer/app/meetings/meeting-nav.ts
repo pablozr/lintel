@@ -7,6 +7,8 @@ export interface MeetingReading {
   meetingId: string;
   /** Segundos do trecho citado; `null` abre do começo, sem tocar. */
   at: number | null;
+  /** O texto da fala achada pela busca, para marcar ela e não outra do mesmo instante. */
+  text: string | null;
   /** Sobe a cada pedido: abrir o mesmo trecho de novo pula e toca outra vez. */
   seq: number;
 }
@@ -21,8 +23,8 @@ export class MeetingNav {
   readonly reading = signal<MeetingReading | null>(null);
   private seq = 0;
 
-  open(projectId: string, meetingId: string, at: number | null = null): void {
-    this.reading.set({ projectId, meetingId, at, seq: ++this.seq });
+  open(projectId: string, meetingId: string, at: number | null = null, text: string | null = null): void {
+    this.reading.set({ projectId, meetingId, at, text, seq: ++this.seq });
   }
 
   /** Uma leitura atrasada não pode substituir a seleção atual nem mostrar um erro dela. */

@@ -41,6 +41,8 @@ type Item =
 
 interface Loaded {
   key: string;
+  /** O pedido que leu o arquivo. */
+  seq: number;
   meeting: MeetingSummary;
   lines: TranscriptLine[];
   notes: MeetingNote[];
@@ -743,14 +745,16 @@ export class TranscriptView {
       const reading = this.nav.reading();
       if (!reading) return;
       const key = keyOf(reading.projectId, reading.meetingId);
-      if (untracked(this.loaded)?.key === key) return;
+      const open = untracked(this.loaded);
+      // A fala que a busca achou não está na transcrição aberta: o arquivo mudou, e ela é lida de novo.
+      if (open?.key === key && (reading.text === null || lineAt(open.lines, reading.at!, reading.text) !== null)) return;
       untracked(() => this.cited.set(null));
       void this.ws.run(async () => {
         const data = await this.nav.load(reading, this.api.meetings);
         if (!data) return;
         this.editingNames.set(false);
         this.editing.set(null);
-        this.loaded.set({ key, ...data });
+        this.loaded.set({ key, seq: reading.seq, ...data });
       });
     });
 
@@ -794,9 +798,11 @@ export class TranscriptView {
       const falas = this.falas();
       if (!reading || !d || reading.seq === this.handledSeq) return;
       if (d.lines.length && !falas.length) return;
+      const index = reading.at === null ? null : lineAt(d.lines, reading.at, reading.text);
+      // Ainda é a transcrição antiga: espera a releitura.
+      if (reading.text !== null && index === null && d.seq !== reading.seq) return;
       this.handledSeq = reading.seq;
       if (reading.at === null) return;
-      const index = lineAt(d.lines, reading.at);
       untracked(() => {
         this.cited.set(index);
         const line = index === null ? null : d.lines[index];

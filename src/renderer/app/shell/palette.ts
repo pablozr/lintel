@@ -325,7 +325,7 @@ export class Palette {
   }
 
   private openLine(hit: SearchHit): void {
-    this.nav.open(hit.projectId, hit.meetingId, hit.start);
+    this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text);
     void this.ws.open(hit.projectId, 'reunioes');
   }
 
