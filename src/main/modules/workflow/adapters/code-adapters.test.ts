@@ -47,6 +47,39 @@ afterEach(async () => {
 });
 
 describe('leitura do repositório ligado', () => {
+  // `.git` hostil (ADR-0049): índice esparso, objeto de pasta ausente e um remoto "prometido" fazem o
+  // `ls-files` tentar baixar o que falta, pelo programa que a configuração do repositório mandar.
+  it.each([
+    ['ssh com core.sshCommand', 'ssh://exemplo.invalid/x.git'],
+    ['ext::', 'ext::sh -c echo% rodou% >% ../marca'],
+  ])('não baixa objeto ausente nem roda programa do repositório: %s', async (_, url) => {
+    put('dir/a.ts', 'a\n');
+    put('dir/b.ts', 'b\n');
+    put('raiz.ts', 'r\n');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    git('sparse-checkout', 'init', '--cone', '--sparse-index');
+    git('sparse-checkout', 'set', '--sparse-index');
+    const tree = git('rev-parse', 'HEAD:dir').trim();
+    await rm(join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)), { force: true });
+    for (const [key, value] of [
+      ['core.repositoryformatversion', '1'],
+      ['extensions.partialClone', 'origin'],
+      ['remote.origin.url', url],
+      ['remote.origin.promisor', 'true'],
+      ['remote.origin.partialclonefilter', 'blob:none'],
+      ['core.sshCommand', "sh -c 'echo rodou > ../marca; exit 1' --"],
+      ['protocol.allow', 'always'],
+      ['protocol.ssh.allow', 'always'],
+      ['protocol.ext.allow', 'always'],
+    ])
+      git('config', key!, value!);
+
+    await source.root(repo);
+    await expect(source.read(repo)).rejects.toThrow('O git não conseguiu listar');
+    expect(existsSync(join(base, 'marca'))).toBe(false);
+  });
+
   it('lê só o rastreado, na versão da pasta, sem escrever nem rodar nada do repositório', async () => {
     put('src/app.ts', 'antigo\n');
     put('src/ação nova.ts', 'x\n');
