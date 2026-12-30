@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A janela falsa faz o papel de um processo de decodificação comprometido: chama os canais como quiser.
 const windows = vi.hoisted(() => [] as FakeWindow[]);
+/** O que a sessão da janela e a janela receberam de configuração. */
+const config = vi.hoisted(() => new Map<string, unknown>());
 interface FakeWindow {
   handlers: Map<string, (event: unknown, ...args: unknown[]) => unknown>;
   listeners: Map<string, () => void>;
@@ -18,6 +20,20 @@ vi.mock('electron', () => ({
   shell: {},
   nativeTheme: {},
   desktopCapturer: {},
+  session: {
+    fromPartition: (partition: string) => {
+      const keep = (name: string) => (value: unknown) => void config.set(name, value);
+      config.set('partition', partition);
+      return {
+        protocol: { handle: (_scheme: string, handler: unknown) => config.set('protocol', handler) },
+        webRequest: { onBeforeRequest: keep('request') },
+        setPermissionRequestHandler: keep('permission'),
+        setPermissionCheckHandler: keep('check'),
+        setDevicePermissionHandler: keep('device'),
+        setProxy: async (value: unknown) => keep('proxy')(value),
+      };
+    },
+  },
   BrowserWindow: class {
     handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
     listeners = new Map<string, () => void>();
@@ -27,6 +43,7 @@ vi.mock('electron', () => ({
       once: (event: string, listener: () => void) => this.listeners.set(event, listener),
       on: () => undefined,
       setWindowOpenHandler: () => undefined,
+      setWebRTCIPHandlingPolicy: (policy: string) => void config.set('webrtc', policy),
     };
     constructor() {
       windows.push(this);
@@ -47,7 +64,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const { HiddenWindowAudioDecoder } = await import('./audio-decoder-window');
+const { HiddenWindowAudioDecoder, DECODER_URL } = await import('./audio-decoder-window');
 
 let dir: string;
 let path: string;
@@ -71,6 +88,30 @@ async function start(onPcm: (pcm: Uint8Array) => Promise<void> = async () => und
 }
 
 describe('HiddenWindowAudioDecoder', () => {
+  it('a janela usa uma sessão só dela, sem permissão, sem rede e com CSP', async () => {
+    const { result, win } = await start();
+    await win.call('decode:done', { error: null, seconds: null });
+    await result;
+
+    // Sem `persist:`, a sessão fica em memória.
+    expect(config.get('partition')).toBe('lintel-decoder');
+    const answer = (name: string, ...args: unknown[]) => {
+      let response: unknown;
+      (config.get(name) as (...all: unknown[]) => void)(...args, (value: unknown) => (response = value));
+      return response;
+    };
+    expect(answer('permission', null, 'media')).toBe(false);
+    expect((config.get('check') as () => boolean)()).toBe(false);
+    expect((config.get('device') as () => boolean)()).toBe(false);
+    expect(answer('request', { url: DECODER_URL })).toEqual({ cancel: false });
+    for (const url of ['https://exemplo.invalid/', 'app://renderer/', `${DECODER_URL}outra`])
+      expect(answer('request', { url })).toEqual({ cancel: true });
+    const page = (config.get('protocol') as (request: { url: string }) => Response)({ url: DECODER_URL });
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(config.get('proxy')).toMatchObject({ mode: 'fixed_servers', proxyBypassRules: '<-loopback>' });
+    expect(config.get('webrtc')).toBe('disable_non_proxied_udp');
+  });
+
   it('entrega o tamanho e as faixas pedidas, nunca o caminho', async () => {
     const { result, win } = await start();
     const job = await win.call('decode:job');

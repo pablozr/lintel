@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { SAMPLE_RATE } from '../../shared/contracts';
 import { DialogRecordingFile } from '../modules/meetings';
+import { createDecoderWindow, DECODER_URL } from './audio-decoder-window';
 import { smokeUi } from './smoke-ui';
 
 type Js = <T>(code: string) => Promise<T>;
@@ -76,6 +78,59 @@ const record = (mimeType: string, seconds: number, audio: boolean, video: boolea
 })()`;
 type Recording = { bytes: number[]; seconds: number } | null;
 
+/** O que um preload hostil tentaria na janela que decodifica: os canais do app, a rede e o microfone. */
+const hostilePreload = (tcp: number) => `
+const { ipcRenderer } = require('electron');
+const attempt = async (what) => {
+  try { await what(); return 'passou'; } catch (error) { return String(error.message || error); }
+};
+void (async () => {
+  const result = {
+    canal: await attempt(() => ipcRenderer.invoke('projects:list')),
+    fetch: await attempt(() => fetch('http://127.0.0.1:${tcp}/fetch', { mode: 'no-cors' })),
+    app: await attempt(() => fetch('app://renderer/index.html', { mode: 'no-cors' })),
+    socket: await attempt(() => new Promise((done, fail) => {
+      const socket = new WebSocket('ws://127.0.0.1:${tcp}/socket');
+      socket.onopen = done;
+      socket.onerror = () => fail(new Error('recusado'));
+    })),
+    microfone: await attempt(async () => (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks()),
+  };
+  await ipcRenderer.invoke('smoke:sonda', result);
+})();
+`;
+
+async function probeDecoderWindow(folder: string, report: Record<string, unknown>, checks: Record<string, boolean>): Promise<void> {
+  // O servidor conta o que sair da janela, seja qual for o erro que ela veja. O WebRTC não entra aqui:
+  // ele não alcança o 127.0.0.1, e a configuração que o barra é conferida no teste de unidade.
+  let connections = 0;
+  const tcp = createServer((socket) => {
+    connections++;
+    socket.on('error', () => undefined);
+    socket.end('HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n');
+  });
+  await new Promise<void>((done) => tcp.listen(0, '127.0.0.1', done));
+  const preload = join(folder, 'preload-hostil.js');
+  writeFileSync(preload, hostilePreload((tcp.address() as { port: number }).port));
+  const probe = await createDecoderWindow(preload);
+  try {
+    const answered = new Promise<Record<string, string>>((done, fail) => {
+      probe.webContents.ipc.handle('smoke:sonda', (_event, result) => done(result as Record<string, string>));
+      setTimeout(() => fail(new Error('a sonda não respondeu')), 30_000);
+    });
+    await probe.loadURL(DECODER_URL);
+    const result = await answered;
+    report['sonda'] = { ...result, conexoes: connections };
+    checks['janelaSemCanalDoApp'] = result['canal']!.includes('Chamada recusada');
+    checks['janelaSemRede'] =
+      result['fetch'] !== 'passou' && result['app'] !== 'passou' && result['socket'] !== 'passou' && connections === 0;
+    checks['janelaSemMicrofone'] = result['microfone'] !== 'passou';
+  } finally {
+    probe.destroy();
+    tcp.close();
+  }
+}
+
 /**
  * Importa pela tela um WAV gerado na hora, um m4a e um mp4 com vídeo gravados pelo Chromium, recusa o que
  * não serve e cancela um arquivo longo. A decodificação é a de verdade; o transcritor é o falso do smoke.
@@ -135,12 +190,23 @@ export async function importAudioThroughUi(
   };
 
   try {
+    await probeDecoderWindow(source, report, checks);
     checks['textoRecusado'] = (await refused('texto.mp3', Buffer.from('isto não é áudio '.repeat(200)))).includes('Não reconheci');
     const silent = await js<Recording>(record('video/mp4', 2, false, true));
     if (silent) checks['videoSemAudioRecusado'] = (await refused('mudo.mp4', Buffer.from(silent.bytes))).includes('não tem trilha de áudio');
     checks['nadaCriado'] = meetings().length === 0;
 
+    // Cortado ao meio, o cabeçalho ainda declara os 3 segundos: avisa e importa o que há.
+    await choose('cortado.wav', wav(3).subarray(0, 44 + 44_100 * 4));
+    checks['avisaIncompleto'] = (await text('[data-testid="import-warning"]')).includes('parece incompleto');
+    await shot('importar-audio-incompleto');
+    await confirm('2026-12-28T09:00');
+    await closed();
+    await transcribed();
+    checks['importaIncompleto'] = meetings().join() === '2026-12-28-0900';
+
     await choose('reuniao.wav', wav(3));
+    checks['semAvisoNoInteiro'] = !(await js<boolean>(`(${waitFor})('[data-testid="import-date"]').then(() => !!document.querySelector('[data-testid="import-warning"]'))`));
     checks['sugereDataDoArquivo'] = (await js<string>(`(${waitFor})('[data-testid="import-date"]').then((el) => el.value)`)) === '2026-12-23T08:15';
     await shot('importar-audio-dialogo');
     await click('[data-testid="import-cancel"]');
@@ -188,7 +254,7 @@ export async function importAudioThroughUi(
     await click('[data-testid="import-cancel"]');
     await closed();
     checks['canceladoNaoDeixaNada'] = meetings().join() === before.join();
-    checks['semJanelaEscondida'] = (await import('electron')).BrowserWindow.getAllWindows().every((w) => !w.webContents.getURL().endsWith('/decodificar'));
+    checks['semJanelaEscondida'] = (await import('electron')).BrowserWindow.getAllWindows().every((w) => w.webContents.getURL() !== DECODER_URL);
 
     // A mais antiga é a do WAV, a última da lista: toca, com player.
     await js(`[...document.querySelectorAll('[data-testid="open-transcript"]')].at(-1).click()`);

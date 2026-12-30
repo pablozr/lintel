@@ -1,9 +1,9 @@
 import { open } from 'node:fs/promises';
-import { BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, session, type IpcMainInvokeEvent, type Session } from 'electron';
 import { decodeChannels, type DecodeJob, type DecodeResult } from '../../shared/audio/decode-protocol';
 import { SAMPLE_RATE } from '../../shared/contracts';
 import { recordingError, type AudioDecoding } from '../modules/meetings';
-import { DECODER_PATH, rendererOrigin } from './renderer-protocol';
+import { rendererScheme } from './renderer-protocol';
 import { secureWebPreferences } from './window';
 
 /** Sem nenhum pedido da janela por este tempo, o arquivo é dado como danificado. */
@@ -11,13 +11,47 @@ const SILENCE_MS = 60_000;
 const MAX_READ = 64 * 1024 * 1024;
 const MAX_BLOCK = 1024 * 1024;
 
+/** A origem é só dela, diferente da do app, e a sessão é em memória (sem `persist:`). */
+export const DECODER_URL = `${rendererScheme}://decodificador/`;
+const DECODER_PARTITION = 'lintel-decoder';
+/** O preload decodifica com o WebCodecs, que não precisa de script, worker nem conexão da página. */
+const DECODER_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/**
+ * A sessão da janela que decodifica: serve só a página em branco, nega toda permissão e não faz
+ * nenhum pedido. O bloqueio é da sessão, e não só da CSP, porque a CSP da página não vale para o preload.
+ */
+let isolated: Promise<Session> | null = null;
+function decoderSession(): Promise<Session> {
+  return (isolated ??= isolate());
+}
+
+async function isolate(): Promise<Session> {
+  const own = session.fromPartition(DECODER_PARTITION);
+  own.protocol.handle(rendererScheme, (request) =>
+    request.url === DECODER_URL
+      ? new Response('<!doctype html><title>Lintel</title>', {
+          headers: { 'content-type': 'text/html', 'content-security-policy': DECODER_CSP },
+        })
+      : new Response(null, { status: 404 }),
+  );
+  own.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  own.setPermissionCheckHandler(() => false);
+  own.setDevicePermissionHandler(() => false);
+  own.webRequest.onBeforeRequest((details, callback) => callback({ cancel: details.url !== DECODER_URL }));
+  // O WebRTC não passa pelo `webRequest`: um proxy que não existe, inclusive para o próprio computador.
+  // Antes da primeira janela: sem esperar, ela abriria ainda sem o proxy.
+  await own.setProxy({ mode: 'fixed_servers', proxyRules: '127.0.0.1:9', proxyBypassRules: '<-loopback>' });
+  return own;
+}
+
 /**
  * Decodifica numa janela oculta e descartável, para a principal não travar e um arquivo hostil não
  * alcançar nada: ela é sandbox, só conhece o tamanho do arquivo e pede faixas dele. O caminho fica
  * aqui, e os canais são da própria janela: nenhuma outra os alcança (ADR-0046).
  */
 export class HiddenWindowAudioDecoder implements AudioDecoding {
-  constructor(private readonly url = `${rendererOrigin}${DECODER_PATH}`) {}
+  constructor(private readonly url = DECODER_URL) {}
 
   async probe(path: string): Promise<{ seconds: number | null }> {
     return this.run(path, 'probe', async () => undefined, new AbortController().signal);
@@ -45,10 +79,8 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
       const { size } = await file.stat();
       if (!size) throw recordingError('vazio');
       signal.throwIfAborted();
-      win = new BrowserWindow({
-        show: false,
-        webPreferences: { ...secureWebPreferences('decode-preload.js'), backgroundThrottling: false },
-      });
+      win = await createDecoderWindow();
+      signal.throwIfAborted();
       const { webContents } = win;
       const maxBytes = 8 * 60 * 60 * SAMPLE_RATE * 2;
       let received = 0;
@@ -92,8 +124,6 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
         win!.once('closed', () => reject(recordingError('corrompido')));
         onAbort = () => reject(signal.reason);
         signal.addEventListener('abort', onAbort, { once: true });
-        webContents.on('will-navigate', (event) => event.preventDefault());
-        webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         alive();
         win!.loadURL(this.url).catch(reject);
       });
@@ -106,6 +136,16 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
       await file.close();
     }
   }
+}
+
+/** A janela que decodifica. O smoke passa um preload hostil para conferir o que ela alcança. */
+export async function createDecoderWindow(preload?: string): Promise<BrowserWindow> {
+  const webPreferences = { ...secureWebPreferences('decode-preload.js'), backgroundThrottling: false, session: await decoderSession() };
+  const win = new BrowserWindow({ show: false, webPreferences: preload ? { ...webPreferences, preload } : webPreferences });
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return win;
 }
 
 function isRange(start: unknown, end: unknown, size: number): boolean {

@@ -87,6 +87,7 @@ import { dialogParent } from '../platform/dialog-parent';
 import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
+import { appWindows } from '../platform/ipc';
 import { HiddenWindowAudioDecoder } from './audio-decoder-window';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
@@ -230,7 +231,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       cancel: (jobId) => jobs.cancelJob(jobId),
     },
     emit: (event: RunEvent) => {
-      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(workflowChannels.event, event);
+      appWindows.send(workflowChannels.event, event);
     },
     clock: { now: () => new Date().toISOString() },
   };
@@ -325,9 +326,11 @@ export async function startServices(services: Services): Promise<void> {
 }
 
 export function registerIpc(services: Services, options: ServicesOptions = {}): void {
-  registerAppIpc(ipcMain, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
-  registerProjectsIpc(ipcMain, services.projects);
-  registerSettingsIpc(ipcMain, {
+  // Todo canal passa por aqui: só as janelas do app são atendidas.
+  const ipc = appWindows.guard(ipcMain);
+  registerAppIpc(ipc, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
+  registerProjectsIpc(ipc, services.projects);
+  registerSettingsIpc(ipc, {
     settings: services.settings,
     applyTheme,
     detectCalls: (on) => services.calls.set(on),
@@ -356,7 +359,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
         return result.canceled ? null : (result.filePaths[0] ?? null);
       }),
   });
-  registerJobsIpc(ipcMain, {
+  registerJobsIpc(ipc, {
     list: () => services.jobs.list(),
     // Cada fila só aceita os tipos dela: a que não conhece o job ignora.
     retry: (id) => {
@@ -364,10 +367,10 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
       services.transcripts.retry(id);
     },
   });
-  registerWorkflowIpc(ipcMain, services.workflow);
-  registerMeetingsIpc(ipcMain, services.meetings);
-  registerSearchIpc(ipcMain, services.search);
-  registerArtifactsIpc(ipcMain, services.artifacts);
+  registerWorkflowIpc(ipc, services.workflow);
+  registerMeetingsIpc(ipc, services.meetings);
+  registerSearchIpc(ipc, services.search);
+  registerArtifactsIpc(ipc, services.artifacts);
 }
 
 /**

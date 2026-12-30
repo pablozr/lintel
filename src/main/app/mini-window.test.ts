@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { miniChannels } from '../../shared/contracts';
+import { appWindows } from '../platform/ipc';
 import { setupMiniWindow } from './mini-window';
 
 const { windows, handlers, FakeWindow } = vi.hoisted(() => {
@@ -47,6 +48,7 @@ vi.mock('electron', () => ({
 
 it('destrói a mini cuja tela caiu, e o botão cria outra', () => {
   const main = new FakeWindow({});
+  appWindows.add(main.webContents as never);
   setupMiniWindow(main as never, undefined);
   const open = () => handlers.get(miniChannels.open)!({ sender: main.webContents });
   open();

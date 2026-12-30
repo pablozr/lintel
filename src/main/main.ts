@@ -19,8 +19,9 @@ if (userData) app.setPath('userData', userData);
 registerSchemes();
 
 if (smoke) {
-  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
-  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware. No passo
+  // importar-audio não: a permissão sem diálogo passa por cima da recusa que ele confere na janela que decodifica.
+  if (process.env['LINTEL_SMOKE_STEP'] !== 'importar-audio') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
   // O passo deriva mede a gravação como ela é: microfone de verdade e janela em segundo plano sem proteção.
   if (process.env['LINTEL_SMOKE_STEP'] !== 'deriva') {
     app.commandLine.appendSwitch('use-fake-device-for-media-stream');
