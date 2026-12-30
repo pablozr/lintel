@@ -174,8 +174,10 @@ export class PdfTemplateDialog {
   }
 
   protected async reset(): Promise<void> {
-    if (!(await this.confirm.ask({ title: 'Voltar ao padrão?', text: 'Apaga o modelo deste projeto. O que havia fica no histórico do git.', action: 'Voltar ao padrão', danger: true }))) return;
-    await this.run(() => this.api.artifacts.resetPdfTemplate(this.project().id));
+    // Outro projeto pode abrir antes da resposta: vale o da pergunta.
+    const { id, name } = this.project();
+    if (!(await this.confirm.ask({ title: `Voltar "${name}" ao padrão?`, text: 'Apaga o modelo do PDF deste projeto. O que havia fica no histórico do git.', action: 'Voltar ao padrão', danger: true }))) return;
+    await this.run(() => this.api.artifacts.resetPdfTemplate(id));
   }
 
   private async run(action: () => Promise<void>): Promise<void> {
