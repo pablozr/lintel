@@ -67,9 +67,14 @@ const record = (mimeType: string, seconds: number, audio: boolean, video: boolea
   recorder.stop();
   await stopped;
   clearInterval(paint);
+  const buffer = await new Blob(parts).arrayBuffer();
+  const bytes = Array.from(new Uint8Array(buffer));
+  // A referência é outro decodificador sobre os mesmos bytes: a duração gravada varia com a carga da máquina.
+  const decoded = ${audio} ? (await context.decodeAudioData(buffer)).duration : 0;
   await context.close();
-  return Array.from(new Uint8Array(await new Blob(parts).arrayBuffer()));
+  return { bytes, seconds: decoded };
 })()`;
+type Recording = { bytes: number[]; seconds: number } | null;
 
 /**
  * Importa pela tela um WAV gerado na hora, um m4a e um mp4 com vídeo gravados pelo Chromium, recusa o que
@@ -131,8 +136,8 @@ export async function importAudioThroughUi(
 
   try {
     checks['textoRecusado'] = (await refused('texto.mp3', Buffer.from('isto não é áudio '.repeat(200)))).includes('Não reconheci');
-    const silent = await js<number[] | null>(record('video/mp4', 2, false, true));
-    if (silent) checks['videoSemAudioRecusado'] = (await refused('mudo.mp4', Buffer.from(silent))).includes('não tem trilha de áudio');
+    const silent = await js<Recording>(record('video/mp4', 2, false, true));
+    if (silent) checks['videoSemAudioRecusado'] = (await refused('mudo.mp4', Buffer.from(silent.bytes))).includes('não tem trilha de áudio');
     checks['nadaCriado'] = meetings().length === 0;
 
     await choose('reuniao.wav', wav(3));
@@ -148,14 +153,15 @@ export async function importAudioThroughUi(
       ['chamada.m4a', 'audio/mp4;codecs=mp4a.40.2', false, '2026-12-21T10:00'],
       ['tela.mp4', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', true, '2026-12-22T11:00'],
     ] as const) {
-      const bytes = await js<number[] | null>(record(mimeType, 3, true, video));
-      if (!bytes) {
+      const recorded = await js<Recording>(record(mimeType, 3, true, video));
+      if (!recorded) {
         report[name] = `o MediaRecorder não grava ${mimeType}: não medido`;
         continue;
       }
-      report[`segundos ${name}`] = await imported(name, Buffer.from(bytes), date);
-      // O gravador começa e para com folga de alguns quadros.
-      checks[`${name}Inteiro`] = Math.abs((report[`segundos ${name}`] as number) - 3) < 0.5;
+      report[`segundos ${name}`] = await imported(name, Buffer.from(recorded.bytes), date);
+      report[`referência ${name}`] = recorded.seconds;
+      // Folga para o enchimento do codificador, que cada decodificador apara de um jeito.
+      checks[`${name}Inteiro`] = recorded.seconds > 1 && Math.abs((report[`segundos ${name}`] as number) - recorded.seconds) < 0.2;
     }
 
     const first = join(dir, 'reunioes', '2026-12-20-0900');
