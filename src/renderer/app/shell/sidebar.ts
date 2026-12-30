@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { currentStage, needsYou } from '../core/format';
+import { needsYou, progressLabel } from '../core/format';
 import { icons, lintelMark } from '../core/icons';
 import { Viewport } from '../core/viewport';
 import { Workspace } from '../core/workspace';
@@ -317,6 +317,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
 export class Sidebar {
   protected readonly ws = inject(Workspace);
   protected readonly icons = icons;
+  protected readonly progress = progressLabel;
   protected readonly lintelMark = lintelMark;
   protected readonly showArchived = signal(false);
   private readonly viewport = inject(Viewport);
@@ -357,16 +358,6 @@ export class Sidebar {
 
   protected isOpen(project: ProjectSummary): boolean {
     return this.ws.openProject()?.id === project.id;
-  }
-
-  /** A etapa que pede você ou, sem nenhuma, a atual. */
-  protected progress(project: ProjectSummary): string {
-    const waiting = project.stages.find((s) => needsYou(s.status));
-    if (waiting) return `${waiting.label} · ${waiting.status === 'desatualizada' ? 'desatualizada' : 'para revisar'}`;
-    const stage = currentStage(project.stages);
-    if (!stage) return '';
-    if (stage.status === 'aprovada') return 'As cinco etapas aprovadas';
-    return stage.status === 'rodando' ? `${stage.label} · rodando` : stage.label;
   }
 }
 

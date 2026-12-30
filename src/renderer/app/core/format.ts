@@ -1,4 +1,4 @@
-import type { StageStatus, StageSummary } from '../../../shared/contracts';
+import type { ProjectSummary, StageStatus, StageSummary } from '../../../shared/contracts';
 import type { Inline } from '../../../shared/markdown';
 
 const MEETING_IDS = /\b\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?\b/g;
@@ -36,6 +36,16 @@ export function needsYou(status: StageStatus): boolean {
 /** A etapa atual é a primeira ainda não aprovada; com todas aprovadas, a última. */
 export function currentStage(stages: StageSummary[]): StageSummary | undefined {
   return stages.find((s) => s.status !== 'aprovada') ?? stages.at(-1);
+}
+
+/** Onde o projeto está: a etapa que pede você ou, sem nenhuma, a atual. */
+export function progressLabel(project: ProjectSummary): string {
+  const waiting = project.stages.find((s) => needsYou(s.status));
+  if (waiting) return `${waiting.label} · ${waiting.status === 'desatualizada' ? 'desatualizada' : 'para revisar'}`;
+  const stage = currentStage(project.stages);
+  if (!stage) return '';
+  if (stage.status === 'aprovada') return 'As cinco etapas aprovadas';
+  return stage.status === 'rodando' ? `${stage.label} · rodando` : stage.label;
 }
 
 /** Classe do ponto da etapa no trilho e na sidebar. */
