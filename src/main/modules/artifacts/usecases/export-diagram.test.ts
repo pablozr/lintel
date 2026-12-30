@@ -43,6 +43,13 @@ describe('exportDiagram', () => {
     expect(d.log[3]).toBe('portal-x-diagrama-v1.pdf:1');
   });
 
+  it('leva o nome da vista no arquivo e no título do PDF', async () => {
+    const d = deps();
+    expect(await exportDiagram(d.value, 'p', 'svg', '<svg/>', 'Vendas & Cia')).toMatch(/^portal-x-diagrama-vendas-.*cia-v1\.svg$/);
+    await exportDiagram(d.value, 'p', 'pdf', '<svg/>', '<Geral>');
+    expect(d.log[1]).toContain('Arquitetura de Portal &#60;X&#62;: &#60;Geral&#62;</h1>');
+  });
+
   it('recusa o que não é o formato pedido', async () => {
     const d = deps();
     await expect(exportDiagram(d.value, 'p', 'png', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow('PNG');

@@ -110,7 +110,8 @@ const api: LintelApi = {
     saveDiagramPositions: (projectId, positions, commit) =>
       ipcRenderer.invoke(artifactsChannels.saveDiagramPositions, projectId, positions, commit),
     saveConstitution: (projectId, rules) => ipcRenderer.invoke(artifactsChannels.saveConstitution, projectId, rules),
-    exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
+    exportDiagram: (projectId, format, data, view) =>
+      ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data, view),
     roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
     exportPackage: (projectId, png) => ipcRenderer.invoke(artifactsChannels.exportPackage, projectId, png),
     glossaryTerms: (projectId) => ipcRenderer.invoke(artifactsChannels.glossaryTerms, projectId),
