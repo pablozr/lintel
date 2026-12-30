@@ -72,6 +72,11 @@ export function decisionsYaml(decisions: readonly GapDecision[]): string {
   return `# O que a pessoa decidiu sobre as falas sem requisito. O Lintel escreve este arquivo.\n${stringify({ falas })}`;
 }
 
+/** Os ids de reunião ordenam pela hora. O sufixo das repetidas é número: `-10` vem depois de `-2`. */
+export function compareMeetings(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true });
+}
+
 /** A fala é a chave: uma entrada por reunião e tempo. */
 export function gapKey(origin: Pick<Origin, 'meeting' | 'time'>): string {
   return `${origin.meeting} ${origin.time}`;
@@ -131,7 +136,7 @@ function view({ origin, request }: Gap, lookup: QuoteLookup): CoverageGap {
 }
 
 function byTime(a: Origin, b: Origin): number {
-  return a.meeting.localeCompare(b.meeting) || seconds(a.time) - seconds(b.time);
+  return compareMeetings(a.meeting, b.meeting) || seconds(a.time) - seconds(b.time);
 }
 
 function seconds(clock: string): number {

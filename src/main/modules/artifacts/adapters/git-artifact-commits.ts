@@ -5,7 +5,13 @@ export class GitArtifactCommits implements ArtifactCommits {
   async commit(dir: string, paths: readonly string[], message: string): Promise<void> {
     const git = new GitRepo(dir);
     await git.stage(paths);
-    await git.commitStaged(message, paths);
+    try {
+      await git.commitStaged(message, paths);
+    } catch (error) {
+      // O que sobrasse preparado entraria no próximo commit de outra ação, como o de uma reunião.
+      await git.unstage(paths).catch(() => undefined);
+      throw error;
+    }
   }
 
   tracked(dir: string, folder: string): Promise<string[]> {

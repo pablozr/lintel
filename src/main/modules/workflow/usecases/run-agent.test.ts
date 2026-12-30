@@ -142,6 +142,84 @@ describe('runAgent', () => {
     expect(record.error).toContain('fora.md');
   });
 
+  it('checagem que falha não deixa no disco o que saiu do escopo, e a mensagem cita tudo', async () => {
+    mkdirSync(join(dir, 'ata'));
+    writeFileSync(join(dir, 'ata', 'r1.md'), 'original\n');
+    deps.checks.afterRun = async () => {
+      writeFileSync(join(dir, 'atrasado.md'), 'x');
+      throw new Error('Não deu para ler requisitos/requisitos.yaml.');
+    };
+    scripts.claude = () => [write('requisitos/requisitos.yaml'), write('ata/r1.md', 'mexida\n'), { type: 'bloqueado', path: 'barrado.md' }, done];
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'faça', provider: 'claude', skill: 'eco' });
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+
+    const { state, error } = deps.chat.getRun(queued.at(-1)!)!;
+    expect(state).toBe('erro');
+    for (const part of ['Não deu para ler', 'ficaram na pasta, sem commit', 'ata/r1.md', 'atrasado.md', 'barrado.md'])
+      expect(error).toContain(part);
+    // Com autocrlf, o git devolve o arquivo com CRLF.
+    expect(readFileSync(join(dir, 'ata', 'r1.md'), 'utf8').trim()).toBe('original');
+    expect(existsSync(join(dir, 'atrasado.md'))).toBe(false);
+    expect(existsSync(join(dir, 'requisitos', 'requisitos.yaml'))).toBe(true);
+
+    const before = (await new GitRepo(dir).log())[0]!.hash;
+    scripts.claude = () => [done];
+    deps.checks.afterRun = async () => checks;
+    await send('de novo');
+    expect(await new GitRepo(dir).diff(before, 'HEAD', ['ata', 'atrasado.md'])).toBe('');
+  });
+
+  it('checagem que falha sem nada fora do escopo avisa que as mudanças ficaram sem commit', async () => {
+    deps.checks.afterRun = async () => {
+      throw new Error('a checagem quebrou');
+    };
+    scripts.claude = () => [write('ata/x.md'), done];
+    const { record } = await send('faça');
+
+    expect(record.error).toContain('a checagem quebrou');
+    expect(record.error).toContain('ficaram na pasta, sem commit');
+    expect(record.error).not.toContain('fora da pasta');
+    expect(existsSync(join(dir, 'ata', 'x.md'))).toBe(true);
+    expect((await log()).some((message) => message.startsWith('ata:'))).toBe(false);
+  });
+
+  it('desfazer que falha junta o erro dele ao da checagem', async () => {
+    deps.checks.afterRun = async () => {
+      throw new Error('a checagem quebrou');
+    };
+    deps.workspace.discard = async () => {
+      throw new Error('o git travou');
+    };
+    scripts.claude = () => [write('fora.md'), write('ata/x.md'), done];
+    const { record } = await send('faça');
+    for (const part of ['a checagem quebrou', 'o git travou', 'não terminou', 'fora.md', 'sem commit']) expect(record.error).toContain(part);
+    expect(record.error).not.toContain('isso foi desfeito');
+  });
+
+  it('desfazer que falha seguido de leitura que falha não diz que desfez', async () => {
+    deps.workspace.discard = async () => {
+      const changedFiles = deps.workspace.changedFiles.bind(deps.workspace);
+      deps.workspace.changedFiles = async () => {
+        deps.workspace.changedFiles = changedFiles;
+        throw new Error('a leitura travou');
+      };
+      throw new Error('o git travou');
+    };
+    scripts.claude = () => [write('fora.md'), done];
+    const { record } = await send('faça');
+    for (const part of ['não terminou', 'Confira: fora.md', 'a leitura travou']) expect(record.error).toContain(part);
+    expect(record.error).not.toContain('isso foi desfeito');
+    expect(existsSync(join(dir, 'fora.md'))).toBe(true);
+  });
+
+  it('checagem que falha sem mudança na etapa não diz que ficou algo na pasta', async () => {
+    deps.checks.afterRun = async () => {
+      throw new Error('a checagem quebrou');
+    };
+    const { record } = await send('faça');
+    expect(record.error).toBe('A checagem da etapa falhou: a checagem quebrou');
+  });
+
   it('cancelar para o provedor e desfaz o que a execução tinha mudado', async () => {
     scripts.claude = () => [write('ata/meio.md'), { type: 'esperar-cancelar' }];
     sendMessage(deps, { projectId: 'p1', stage: 'ata', text: 'faça', provider: 'claude', skill: 'eco' });
@@ -561,6 +639,18 @@ describe('dados pessoais ocultos', () => {
     await runAgent(deps, queued.at(-1)!, context().ctx);
     expect(deps.chat.getRun(queued.at(-1)!)?.error).toContain('reunioes/r1/transcricao.json');
     expect(readFileSync(join(dir, 'reunioes', 'r1', 'transcricao.json'), 'utf8')).toContain('palavras');
+  });
+
+  it('checagem que falha com dados ocultos cita o que não voltou da cópia e desfaz o que a checagem escreveu fora', async () => {
+    deps.checks.afterRun = async () => {
+      writeFileSync(join(dir, 'atrasado.md'), 'x');
+      throw new Error('a checagem quebrou');
+    };
+    scripts.claude = () => [write('fora.md'), write('ata/ok.md', 'PESSOA_OCULTA_1'), done];
+    const { record } = await send('faça');
+    for (const part of ['a checagem quebrou', 'fora.md', 'atrasado.md']) expect(record.error).toContain(part);
+    expect(existsSync(join(dir, 'fora.md')) || existsSync(join(dir, 'atrasado.md'))).toBe(false);
+    expect(readFileSync(join(dir, 'ata', 'ok.md'), 'utf8')).toBe('Ana Souza');
   });
 
   it('erro não deixa nada no projeto, e pausar guarda o trabalho para retomar', async () => {

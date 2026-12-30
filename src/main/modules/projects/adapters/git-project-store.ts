@@ -16,10 +16,13 @@ const MAX_DOCUMENT_BYTES = 1024 * 1024;
 
 /** Áudio bruto fica fora do git (ADR-0018). */
 const PARTIAL_AUDIO = '*.wav.part';
+/** O temporário de uma gravação do app: se o app cair no meio, a sobra não entra em commit. */
+const APP_TEMP = '*.lintel-tmp';
 const GITIGNORE = `# Áudio bruto não vai para o git (ADR-0018). Só a transcrição em texto entra.
 reunioes/**/*.wav
 *.wav
 ${PARTIAL_AUDIO}
+${APP_TEMP}
 *.mp3
 *.m4a
 *.ogg
@@ -52,7 +55,7 @@ export class GitProjectStore implements ProjectStore {
   async read(dir: string): Promise<ProjectMeta | null> {
     const source = await readFile(join(dir, META_FILE), 'utf8').catch(() => null);
     const meta = source === null ? null : parseProjectMeta(source);
-    if (meta) await ignorePartialAudio(dir);
+    if (meta) await ignoreLeftovers(dir);
     return meta;
   }
 
@@ -165,9 +168,11 @@ async function markdownFiles(path: string): Promise<string[]> {
 }
 
 /** Em projetos antigos, atualiza a exclusão local sem alterar o .gitignore versionado. */
-async function ignorePartialAudio(dir: string): Promise<void> {
+async function ignoreLeftovers(dir: string): Promise<void> {
   const ignore = join(dir, '.gitignore');
-  if (existsSync(ignore) && (await readFile(ignore, 'utf8')).split(/\r?\n/).includes(PARTIAL_AUDIO)) return;
+  const listed = existsSync(ignore) ? (await readFile(ignore, 'utf8')).split(/\r?\n/) : [];
+  let missing = [PARTIAL_AUDIO, APP_TEMP].filter((pattern) => !listed.includes(pattern));
+  if (!missing.length) return;
   const git = join(dir, '.git');
   if (!existsSync(git) || !(await lstat(git)).isDirectory()) return;
   const info = join(git, 'info');
@@ -180,9 +185,11 @@ async function ignorePartialAudio(dir: string): Promise<void> {
   });
   if (entry) {
     if (!entry.isFile()) throw new Error('Arquivo .git/info/exclude inválido.');
-    if ((await readFile(exclude, 'utf8')).split(/\r?\n/).includes(PARTIAL_AUDIO)) return;
+    const excluded = (await readFile(exclude, 'utf8')).split(/\r?\n/);
+    missing = missing.filter((pattern) => !excluded.includes(pattern));
+    if (!missing.length) return;
   }
-  await appendFile(exclude, '\n' + PARTIAL_AUDIO + '\n');
+  await appendFile(exclude, `\n${missing.join('\n')}\n`);
 }
 
 async function writeMeta(dir: string, meta: ProjectMeta): Promise<void> {

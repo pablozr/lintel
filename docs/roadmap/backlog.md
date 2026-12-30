@@ -242,7 +242,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
 - **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
   - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
-  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Correções de 2026-12-30, achadas por um teste de chaos: a origem velha ou vazia é trocada ao remontar; `pauta.yaml` cortado é erro, e a gravação passa por um temporário; montar e marcar são recusados com o agente trabalhando e entram numa fila por projeto; o sufixo `-10` das reuniões vale como número. Um teste para cada uma em `usecases/agenda.test.ts` e `adapters/fs-artifact-files.test.ts`. Decidir fala e tirar da mudança entraram na mesma fila, e repetir depois de um commit que falhou volta a gravar no git.
+  - Correções da revisão, no mesmo dia: arquivo preso por outro programa deixa de contar como inexistente, o que apagava as marcas ao montar; e a pendência sem fala ganha a origem da mesma linha numa ata nova.
+  - Não corrigido de propósito: pedido novo numa fala já atendida não vira item (ver a ADR-0043).
+  - Defeito aberto, na cobertura (`coverageLists`, `domain/coverage.ts`): a decisão vale pela fala, sem o texto do pedido. Depois de "Criar requisito", quando um item novo cita a fala, um segundo pedido nela some da lista e da pauta.
+  - Defeito aberto: decidir uma fala sem requisito com o agente trabalhando não é recusado (`decide-coverage.ts`), e a decisão pode sumir ou entrar no commit do agente. Falta decidir se a tela recusa.
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, a leitura de pendências em atas escritas por um agente de verdade, e queda de energia no meio da gravação (os testes simulam a falha da escrita e da troca).
   - Fica de fora: a pauta em PDF.
 
 ### Modelo de documento configurável
