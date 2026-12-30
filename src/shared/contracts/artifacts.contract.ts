@@ -1,4 +1,5 @@
 import type { Diagram } from '../diagram';
+import type { DiagramPositions } from '../diagram-positions';
 import type { StageApproval, StageId } from './projects.contract';
 
 export const artifactsChannels = {
@@ -11,13 +12,47 @@ export const artifactsChannels = {
   glossaryTerms: 'artifacts:glossary-terms',
   coverage: 'artifacts:coverage',
   decideCoverage: 'artifacts:decide-coverage',
+  agenda: 'artifacts:agenda',
+  buildAgenda: 'artifacts:build-agenda',
+  markAgendaItem: 'artifacts:mark-agenda-item',
   requirementsChange: 'artifacts:requirements-change',
   exportRequirementsChange: 'artifacts:export-requirements-change',
   withdrawChange: 'artifacts:withdraw-change',
   startIssueExport: 'artifacts:start-issue-export',
   planIssueExport: 'artifacts:plan-issue-export',
   exportIssues: 'artifacts:export-issues',
+  saveDiagramPositions: 'artifacts:save-diagram-positions',
+  pdfTemplate: 'artifacts:pdf-template',
+  chooseLogo: 'artifacts:choose-logo',
+  savePdfTemplate: 'artifacts:save-pdf-template',
+  resetPdfTemplate: 'artifacts:reset-pdf-template',
 } as const;
+
+/** O modelo de documento da empresa, para o PDF de requisitos (ADR-0041). */
+export interface PdfTemplate {
+  company: string;
+  /** `#rrggbb`, ou vazio. */
+  color: string;
+  footer: string;
+  cover: boolean;
+  /** O nome do arquivo em `modelo/`, ou null. */
+  logo: string | null;
+  /** Na ordem em que aparecem; o que não está aqui vem depois, na ordem do documento. */
+  sections: { title: string; name: string; hidden: boolean }[];
+}
+
+export interface PdfTemplateView {
+  template: PdfTemplate;
+  /** Os títulos das seções do `requisitos.md` de agora. */
+  documentSections: string[];
+  /** O logotipo salvo, como data URI. */
+  logo: string | null;
+  /** Há um modelo salvo no projeto. */
+  saved: boolean;
+  problem: string | null;
+  /** O `documento.yaml` não pôde ser lido: salvar apagaria o que foi escrito à mão. */
+  locked: boolean;
+}
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
 export interface ConstitutionRule {
@@ -65,6 +100,12 @@ export interface ArchitectureView {
   problems: string[];
   /** O texto de cada requisito, para mostrar ao lado do ID. */
   requirements: { id: string; text: string }[];
+  /** Onde a pessoa pôs as caixas (ADR-0042). */
+  positions: DiagramPositions;
+  /** Por que as posições guardadas não foram lidas, ou null. */
+  positionsProblem: string | null;
+  /** Há uma execução do agente no projeto: as caixas não se movem. */
+  agentActive: boolean;
 }
 
 export type DiagramFormat = 'svg' | 'png' | 'pdf';
@@ -163,6 +204,42 @@ export interface CoverageView {
   problems: string[];
 }
 
+export type AgendaKind = 'pergunta' | 'pendencia' | 'fala';
+
+/** `time` null: o item é desta reunião, mas sem fala apontada. */
+export interface AgendaOrigin {
+  meeting: string;
+  time: string | null;
+  speaker: string | null;
+}
+
+export interface AgendaItemView {
+  kind: AgendaKind;
+  key: string;
+  text: string;
+  origin: AgendaOrigin | null;
+  /** `desconhecido`: o arquivo que diria a situação não pôde ser lido. */
+  status: 'aberto' | 'respondido' | 'resolvido' | 'desconhecido';
+  /** A pessoa marcou à mão. */
+  manual: boolean;
+}
+
+/** A pauta da próxima reunião (ADR-0043). */
+export interface AgendaView {
+  /** Null se ninguém montou, ou com o arquivo quebrado. */
+  built: { date: string; lastMeeting: string | null } | null;
+  /** O pauta.yaml está com erro: o app não grava por cima. */
+  broken: boolean;
+  /** A reunião mais nova que a pauta, se chegou uma: só então a situação é calculada. */
+  newMeeting: string | null;
+  items: AgendaItemView[];
+  /** Quantos itens ficaram de fora da página. */
+  left: number;
+  problems: string[];
+  /** A pauta para copiar, só com o que está em aberto. */
+  markdown: string | null;
+}
+
 /** Uma fala da reunião, com o que foi dito. */
 export interface SpeechQuote {
   meeting: string;
@@ -248,6 +325,8 @@ export interface ArtifactsApi {
   exportPdf(projectId: string, stage: StageId, path: string): Promise<string | null>;
   /** O diagrama, as decisões, a constituição e o que a checagem acha deles. */
   architecture(projectId: string): Promise<ArchitectureView>;
+  /** Grava `diagrama/posicoes.json`; com `commit`, num commit só dele. Recusa com o agente trabalhando. */
+  saveDiagramPositions(projectId: string, positions: DiagramPositions, commit: boolean): Promise<void>;
   /** Grava `projeto/constituicao.md`, com um commit, e devolve as regras numeradas. */
   saveConstitution(projectId: string, rules: ConstitutionRule[]): Promise<ConstitutionRule[]>;
   /**
@@ -268,6 +347,11 @@ export interface ArtifactsApi {
   coverage(projectId: string): Promise<CoverageView>;
   /** Grava a decisão sobre estas falas, com um commit; `null` desfaz. Devolve a lista nova. */
   decideCoverage(projectId: string, speeches: { meeting: string; time: string }[], decision: CoverageDecision | null): Promise<CoverageView>;
+  agenda(projectId: string): Promise<AgendaView>;
+  /** Monta (ou remonta) a pauta e grava em projeto/pauta.yaml, com um commit. */
+  buildAgenda(projectId: string): Promise<AgendaView>;
+  /** Marca ou desmarca um item à mão. */
+  markAgendaItem(projectId: string, key: string, done: boolean): Promise<AgendaView>;
   /** O que mudou nos requisitos desde a última versão aprovada. */
   requirementsChange(projectId: string): Promise<RequirementsChangeView>;
   /** Exporta um PDF só com a mudança. Devolve onde gravou, ou null se a pessoa cancelou. */
@@ -280,4 +364,11 @@ export interface ArtifactsApi {
   planIssueExport(projectId: string, repository: string): Promise<IssueExportPlan>;
   /** Cria e atualiza as issues; recusa se a versão aprovada não é mais a da lista. */
   exportIssues(projectId: string, repository: string, version: number): Promise<IssueExportResult>;
+  pdfTemplate(projectId: string): Promise<PdfTemplateView>;
+  /** Abre o seletor e devolve a imagem escolhida como data URI, ou null se a pessoa cancelou. */
+  chooseLogo(): Promise<string | null>;
+  /** Grava `modelo/`, com um commit. `newLogo` é o que `chooseLogo` devolveu. */
+  savePdfTemplate(projectId: string, template: PdfTemplate, newLogo: string | null): Promise<void>;
+  /** Apaga o modelo do app, com um commit: o PDF volta ao padrão. */
+  resetPdfTemplate(projectId: string): Promise<void>;
 }

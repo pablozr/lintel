@@ -43,6 +43,9 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0037](0037-mudanca-de-requisito-como-delta.md) | A mudança de requisito vai ao cliente sozinha, e a aprovação vale para o pacote (complementa a 0005, a 0011 e a 0016) | aceita |
 | [0038](0038-exportar-fases-para-o-github-issues.md) | O roadmap aprovado vai para o GitHub Issues pelo `gh`, e o marcador na issue evita duplicar (complementa a 0013 e a 0016) | aceita |
 | [0039](0039-busca-nas-falas-com-indice-recriavel.md) | A busca nas falas usa um índice FTS5 recriável, acertado com as pastas antes de cada busca | aceita |
+| [0041](0041-modelo-do-pdf-na-pasta-do-projeto.md) | O modelo do PDF mora na pasta do projeto e só muda a apresentação (complementa a 0008, a 0011, a 0016, a 0020 e a 0037) | aceita |
+| [0042](0042-posicao-das-caixas-fora-do-diagrama.md) | A posição das caixas mora fora do diagrama, em `diagrama/posicoes.json` (complementa a 0012) | aceita |
+| [0043](0043-pauta-da-proxima-reuniao-sem-ia.md) | A pauta da próxima reunião sai dos arquivos, sem agente, e fica fora das etapas | aceita |
 | [0044](0044-servidor-mcp-local-so-de-leitura.md) | Outros agentes leem os projetos liberados por um servidor MCP local, só de leitura | aceita |
 
 ## Modelo

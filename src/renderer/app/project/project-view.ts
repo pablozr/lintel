@@ -21,6 +21,7 @@ import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import { BackupDialog } from './backup-dialog';
 import { RedactionDialog } from './redaction-dialog';
+import { PdfTemplateDialog } from './pdf-template-dialog';
 import { VocabularyDialog } from './vocabulary-dialog';
 import { StageChat } from './stage-chat';
 
@@ -45,7 +46,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, BackupDialog, RedactionDialog, VocabularyDialog, NgTemplateOutlet],
+  imports: [StageChat, ArtifactPanel, BackupDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, NgTemplateOutlet],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -117,6 +118,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
                 <button role="menuitem" data-testid="open-backup" (click)="openBackup()">Fazer cópia…</button>
                 <button role="menuitem" data-testid="open-redaction" (click)="openRedaction()">Ocultar dados pessoais…</button>
                 <button role="menuitem" data-testid="open-vocabulary" (click)="openVocabulary()">Vocabulário da transcrição…</button>
+                <button role="menuitem" data-testid="open-template" (click)="openTemplate()">Modelo do PDF…</button>
                 <button role="menuitem" (click)="archive()">Arquivar</button>
               </div>
             }
@@ -216,6 +218,9 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       }
       @if (editingVocabulary()) {
         <app-vocabulary-dialog [project]="p" (closed)="editingVocabulary.set(false)" />
+      }
+      @if (editingTemplate()) {
+        <app-pdf-template-dialog [project]="p" (closed)="editingTemplate.set(false)" />
       }
     }
   `,
@@ -460,6 +465,7 @@ export class ProjectView {
   protected readonly backingUp = signal(false);
   protected readonly redacting = signal(false);
   protected readonly editingVocabulary = signal(false);
+  protected readonly editingTemplate = signal(false);
   /** Sobe quando uma execução termina, para o painel reler a etapa. */
   protected readonly revision = signal(0);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
@@ -654,6 +660,11 @@ export class ProjectView {
   protected openVocabulary(): void {
     this.menuOpen.set(false);
     this.editingVocabulary.set(true);
+  }
+
+  protected openTemplate(): void {
+    this.menuOpen.set(false);
+    this.editingTemplate.set(true);
   }
 
   protected async archive(): Promise<void> {

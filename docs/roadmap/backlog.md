@@ -234,12 +234,21 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** montar a pauta a partir das perguntas abertas, das pendências e das falas sem requisito.
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
+- **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
+  - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Fica de fora: a pauta em PDF.
 
 ### Modelo de documento configurável
 
 - **Objetivo:** usar o formato da empresa (seções, capa, logotipo) no PDF de requisitos.
 - **Pronto quando:** um modelo guardado na pasta do projeto muda o PDF, e o eval de requisitos passa sem alteração, porque só a apresentação muda.
 - **Toca:** ADR-0016.
+- **Pronto em 2026-12-29** ([ADR-0041](../adr/0041-modelo-do-pdf-na-pasta-do-projeto.md)): em "Mais ações › Modelo do PDF". Evidência:
+  - `npm run smoke -- modelo` exporta sem modelo, aprova, configura pela tela, exporta de novo, tira a capa e volta ao padrão.
+  - `pdf-template.test.ts`, com git de verdade: salvar o modelo não muda a versão nem a aprovação de Requisitos, e `requisitos.yaml` e `requisitos.md` ficam iguais. O commit não leva o que já estava no `git add`, e o que o git ignora não é apagado nem sobrescrito.
+  - Sem modelo, o HTML do PDF é o de antes, byte a byte (`document-template.test.ts`).
+  - Não medido: o eval de requisitos não foi rodado, porque nada do que vai ao agente mudou. O smoke troca o seletor de arquivos do sistema por um de mentira.
 
 ### Ata sem internet
 
@@ -277,6 +286,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** arrastar caixas e guardar a posição.
 - **Pronto quando:** a posição sobrevive a uma nova versão do arquiteto, para as caixas que continuam existindo, e o `.mmd` segue válido no GitHub.
 - **Toca:** ADR-0012: a posição precisa morar fora do Mermaid.
+- **Pronto em 2026-12-29** ([ADR-0042](../adr/0042-posicao-das-caixas-fora-do-diagrama.md)): arrastar (ou Alt+setas) move a caixa, e a posição fica em `diagrama/posicoes.json`. Evidência: `npm run smoke -- diagrama` arrasta com eventos de mouse, recarrega o app, troca o `.mmd` por um com uma caixa a mais e uma a menos e confere que a caixa movida continua no lugar; um teste com git de verdade confere que mover não cria versão nem mexe na aprovação da Arquitetura e que o `.mmd` fica byte a byte igual. Não medido: a abertura do `.mmd` no GitHub (o arquivo não muda), projetos com dezenas de caixas movidas, tela sensível ao toque e leitor de tela de verdade.
 
 ### Diagramas de sequência e de dados
 

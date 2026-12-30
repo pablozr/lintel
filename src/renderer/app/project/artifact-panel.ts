@@ -25,6 +25,7 @@ import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
 import { ChangePanel } from '../requirements/change-panel';
+import { AgendaPanel } from '../requirements/agenda-panel';
 import { CoveragePanel } from '../requirements/coverage-panel';
 import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
@@ -36,7 +37,7 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [ArchitecturePanel, ChangePanel, CoveragePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
+  imports: [AgendaPanel, ArchitecturePanel, ChangePanel, CoveragePanel, MeetingsPanel, MarkdownView, RoadmapPanel, TranscriptView, VersionDiff],
   template: `
     <div class="rolagem">
       <div class="folha">
@@ -122,6 +123,7 @@ const SOURCES = 2;
           @if (shown() === 'requisitos') {
             <app-change-panel [projectId]="projectId()" [revision]="versions()" [locked]="status() === 'rodando'" (changed)="changeWithdrawn()" (time)="openTime($event)" />
             <app-coverage-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (time)="openTime($event)" />
+            <app-agenda-panel [projectId]="projectId()" [revision]="versions()" (time)="openTime($event)" />
           }
           @if (docs().length > 1) {
             <select class="input arquivo" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
