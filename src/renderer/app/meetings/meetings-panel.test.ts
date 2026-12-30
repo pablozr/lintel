@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
 import { execFileSync } from 'node:child_process';
 import { signal } from '@angular/core';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AudioRetention, MeetingSummary, TranscriptState } from '../../../shared/contracts';
+import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { MeetingsPanel } from './meetings-panel';
 
 function meeting(id: string, state: TranscriptState | null = 'pronta'): MeetingSummary {
@@ -136,3 +137,85 @@ it.runIf(bench)('mede a mediana de load com cópia da lista, sem transporte IPC 
     console.log(bench, n, times.sort((a, b) => a - b)[3]?.toFixed(2), 'ms');
   }
 }, 180_000);
+
+describe('importar gravação', () => {
+  function chooser() {
+    const api = {
+      chooseTranscript: vi.fn(async () => null),
+      chooseRecording: vi.fn(async () => ({ fileName: 'a.m4a', modifiedAt: '2026-12-20T10:00:00Z' })),
+    };
+    const state = {
+      api: { meetings: api },
+      visit: {},
+      projectId: () => 'projeto',
+      importing: signal<unknown>(null),
+      error: signal<string | null>(null),
+    };
+    return { ...state, choose: (kind: 'vtt' | 'audio') => MeetingsPanel.prototype['choose'].call(state, kind) };
+  }
+
+  it('cada item do menu usa o seu seletor e guarda o tipo', async () => {
+    const p = chooser();
+    await p.choose('audio');
+    expect(p.api.meetings.chooseTranscript).not.toHaveBeenCalled();
+    expect(p.importing()).toMatchObject({ kind: 'audio', chosen: { fileName: 'a.m4a' } });
+    await p.choose('vtt');
+    expect(p.importing()).toBeNull();
+  });
+
+  it('mostra por que o arquivo foi recusado', async () => {
+    const p = chooser();
+    p.api.meetings.chooseRecording.mockRejectedValueOnce(new Error('Este arquivo não tem trilha de áudio.'));
+    await p.choose('audio');
+    expect(p.error()).toContain('não tem trilha de áudio');
+  });
+
+  function dialog(kind: 'vtt' | 'audio', result: unknown = null) {
+    const api = {
+      importTranscript: vi.fn(async () => result),
+      importRecording: vi.fn(async () => result),
+      cancelImport: vi.fn(async () => undefined),
+      onImportProgress: vi.fn(() => stop),
+    };
+    const stop = vi.fn();
+    const state = {
+      api: { meetings: api },
+      kind: () => kind,
+      projectId: () => 'projeto',
+      when: () => '2026-12-20T10:00',
+      busy: signal(false),
+      canceling: signal(false),
+      percent: signal(0),
+      error: signal<string | null>(null),
+      destroyed: false,
+      imported: { emit: vi.fn() },
+      closed: { emit: vi.fn() },
+    };
+    const proto = ImportTranscriptDialog.prototype;
+    return { ...state, stop, close: () => proto['close'].call(state), confirm: () => proto['confirm'].call(state) };
+  }
+
+  it('cancelar no meio da gravação pede o cancelamento; na transcrição, não há o que cancelar', () => {
+    const audio = dialog('audio');
+    audio.busy.set(true);
+    audio.close();
+    expect(audio.api.meetings.cancelImport).toHaveBeenCalledTimes(1);
+    expect(audio.closed.emit).not.toHaveBeenCalled();
+    const vtt = dialog('vtt');
+    vtt.busy.set(true);
+    vtt.close();
+    expect(vtt.api.meetings.cancelImport).not.toHaveBeenCalled();
+    expect(vtt.closed.emit).not.toHaveBeenCalled();
+  });
+
+  it('cancelada, fecha sem avisar de importação; concluída, entrega o resultado', async () => {
+    const canceled = dialog('audio', null);
+    await canceled.confirm();
+    expect(canceled.closed.emit).toHaveBeenCalled();
+    expect(canceled.imported.emit).not.toHaveBeenCalled();
+    expect(canceled.stop).toHaveBeenCalled();
+    const done = dialog('audio', { meetings: [], warning: null });
+    await done.confirm();
+    expect(done.imported.emit).toHaveBeenCalledWith({ meetings: [], warning: null });
+  });
+});
