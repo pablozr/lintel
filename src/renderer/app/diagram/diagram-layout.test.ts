@@ -99,6 +99,11 @@ describe('layoutDiagram', () => {
     expect(wrap('Superextraordinariamente', 10)).toEqual(['Superextraordinariamente']);
   });
 
+  it('acento decomposto não se solta da letra ao partir a palavra', () => {
+    const lines = wrapWidth('Descontinuação'.normalize('NFD'), 120, 13, true);
+    expect(lines.filter((line) => /^\p{M}/u.test(line))).toEqual([]);
+  });
+
   it('pela largura, parte a palavra que sozinha não cabe', () => {
     expect(wrapWidth('Loja virtual', 200, 13)).toEqual(['Loja virtual']);
     expect(wrapWidth('Superextraordinariamente', 80, 13).length).toBeGreaterThan(1);

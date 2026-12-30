@@ -149,6 +149,27 @@ describe('posições por cima do layout', () => {
     expect(accepted).toBeGreaterThan(10);
   });
 
+  it('um nó sem lugar no grupo cercado não derruba o arranjo inteiro', async () => {
+    // Posições gravadas com as caixas de 120×44 de antes; `m1` nunca foi movida.
+    const saved = { m0: { x: 255, y: 50 }, cima: { x: 365, y: -48 }, baixo: { x: 365, y: 171 }, esq: { x: 103, y: 62 }, dir: { x: 627, y: 62 } };
+    const around = ['cima', 'baixo', 'esq', 'dir'];
+    const next = await layout(
+      ['flowchart LR', 'subgraph g["Núcleo"]', 'm0["API"]:::service', 'm1["Cache"]:::service', 'end', ...around.map((id) => `${id}["API"]:::external`)].join('\n'),
+    );
+    const { ignored } = applyPositions(next, saved);
+    expect(ignored.length).toBeLessThan(Object.keys(saved).length);
+  });
+
+  it('mover uma caixa mantém no arquivo a posição de outra que não coube', () => {
+    const { x, y } = node(base, 'loja');
+    const saved = { loja: { x, y: y + 200 }, correio: { x: x + 5, y: y + 205 } };
+    const before = applyPositions(base, saved);
+    expect(before.ignored).toHaveLength(1);
+    const api = node(before.layout, 'api');
+    const next = moveNode(base, saved, 'api', { x: api.x, y: api.y - 30 }, before);
+    expect(next).toMatchObject(saved);
+  });
+
   it('clique não é arraste', () => {
     expect(isDrag(2, 2)).toBe(false);
     expect(isDrag(6, 0)).toBe(true);

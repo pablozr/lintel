@@ -111,6 +111,24 @@ it('com o agente trabalhando, a seta não move a caixa e diz o motivo', () => {
   expect([announce(), keep.mock.calls.length]).toEqual(['O agente está trabalhando.', 0]);
 });
 
+it('mover uma caixa com um grupo recolhido guarda o lugar das que estão dentro dele, nas duas direções', () => {
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  const emit = vi.fn();
+  const at = { x: 1, y: 2 };
+  const state = {
+    placement: () => ({ shift: { x: 0, y: 0 } }),
+    positions: () => ({ LR: { api: at, loja: at }, TB: { banco: at } }),
+    diagram: () => ({ nodes: ['loja', 'api', 'banco'].map((id) => ({ id })) }),
+    moved: { emit },
+    announce: signal(''),
+    zoom: signal(1),
+  };
+  // No desenho, `api` e `banco` são a caixa do grupo `nuvem`.
+  const base = { direction: 'LR', nodes: ['loja', 'nuvem'].map((id) => ({ node: { id, group: null }, inside: id === 'nuvem' ? 2 : 0, x: 0, y: id === 'nuvem' ? 200 : 0, width: 100, height: 50 })), groups: [], edges: [] };
+  call('keep', state, base, { api: at, loja: { x: 9, y: 9 } }, 'ok', 'loja');
+  expect(emit).toHaveBeenCalledWith({ LR: { api: at, loja: { x: 9, y: 9 } }, TB: { banco: at } });
+});
+
 it('o diagrama trocado com a vista escondida e o zoom mexido aparece ao voltar', async () => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   let resized = (): void => undefined;

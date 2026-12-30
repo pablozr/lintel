@@ -295,13 +295,23 @@ export function groupMinWidth(label: string): number {
 export function textWidth(text: string, size: number, bold = false): number {
   let em = 0;
   for (const char of text) {
+    // Acento separado da letra não ocupa largura.
+    if (/\p{M}/u.test(char)) continue;
     if (/[ijlI1.,:;'|!()[\]]/.test(char)) em += 0.34;
     else if (/[ftr\s/-]/.test(char)) em += 0.42;
     else if (/[mwMW@%]/.test(char)) em += 0.94;
     else if (/\p{Lu}/u.test(char)) em += 0.74;
+    else if (/\p{Extended_Pictographic}/u.test(char)) em += 1.4;
     else em += char.codePointAt(0)! < 0x1100 ? 0.62 : 1.05;
   }
   return em * size * (bold ? 1.04 : 1);
+}
+
+const SEGMENTER = new Intl.Segmenter('pt-BR');
+
+/** As letras como se leem: o acento separado e o emoji composto não se partem. */
+function letters(text: string): string[] {
+  return [...SEGMENTER.segment(text)].map((s) => s.segment);
 }
 
 /** Quebra pela largura; a palavra que sozinha não cabe é partida, porque a caixa não cresce para o lado. */
@@ -316,7 +326,7 @@ export function wrapWidth(text: string, width: number, size: number, bold = fals
     }
     if (line) out.push(line);
     line = '';
-    for (const char of word) {
+    for (const char of letters(word)) {
       if (line && !fits(line + char)) {
         out.push(line);
         line = '';
@@ -330,7 +340,7 @@ export function wrapWidth(text: string, width: number, size: number, bold = fals
 function clip(text: string, width: number, size: number): string {
   if (textWidth(text, size) <= width) return text;
   let cut = '';
-  for (const char of text) {
+  for (const char of letters(text)) {
     if (textWidth(`${cut}${char}…`, size) > width) break;
     cut += char;
   }

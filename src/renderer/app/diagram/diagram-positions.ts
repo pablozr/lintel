@@ -64,7 +64,8 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   for (const node of loose.filter((n) => n.node.group !== null && touched.has(n.node.group))) {
     const [others, boxes] = [[...placed.values()], groups()];
     const at = nearest(node, (box) => fits(box, others, boxes, base));
-    if (!at) return { layout: base, shift: { x: 0, y: 0 }, ignored: pinned.map((n) => n.node.id) };
+    // Cercado, o grupo não tem onde crescer: só ele volta à forma automática, e o resto do arranjo fica.
+    if (!at) return without(base, positions, pinned.filter((n) => n.node.group === node.node.group).map((n) => n.node.id));
     give(node, at);
   }
   const units = [
@@ -73,8 +74,10 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   ].sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y);
   for (const unit of units) {
     const others: Box[] = [...placed.values(), ...groups()];
-    const at = nearest(unit.box, (box) => others.every((other) => !overlap(grow(box), other)));
-    if (!at) return { layout: base, shift: { x: 0, y: 0 }, ignored: pinned.map((n) => n.node.id) };
+    const at =
+      nearest(unit.box, (box) => others.every((other) => !overlap(grow(box), other))) ??
+      // Longe de tudo sempre há lugar: abaixo da última caixa.
+      { x: unit.box.x, y: Math.max(...others.map((o) => o.y + o.height)) + GAP * 2 };
     if ('node' in unit) give(unit.node, at);
     else {
       whole.set(unit.group.id, { ...unit.group, x: at.x, y: at.y });
@@ -86,6 +89,13 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   const nodes = base.nodes.map((n) => placed.get(n.node.id)!);
   const boxes = groups();
   return finish(base, nodes, boxes, ignored);
+}
+
+/** O mesmo arranjo sem as posições de `ids`, que contam como ignoradas. */
+function without(base: DiagramLayout, positions: NodePositions, ids: string[]): Placement {
+  const rest = Object.fromEntries(Object.entries(positions).filter(([id]) => !ids.includes(id)));
+  const placement = applyPositions(base, rest);
+  return { ...placement, ignored: [...placement.ignored, ...ids] };
 }
 
 /** Cabe ali sem cobrir outra caixa nem um grupo que não é o dela? Vale para o que está na tela. */
@@ -294,9 +304,24 @@ function route(a: Box, b: Box, obstacles: Box[], offset: number): Point[] {
   if (!options.length) options.push([from, to]);
 
   const boxes = [a, b, ...obstacles];
-  const cost = (points: Point[]) =>
-    segments(points).reduce((total, s) => total + s.width + s.height + 20 + boxes.filter((o) => overlap(s, o)).length * CROSSING, 0);
-  const cheapest = (all: Point[][]) => all.map((points) => ({ points, cost: cost(points) })).reduce((best, o) => (o.cost < best.cost ? o : best));
+  // Os desvios são milhares num diagrama grande: quem já é mais caro que o melhor nem procura cruzamentos.
+  const cost = (points: Point[], limit: number) => {
+    const lines = segments(points);
+    let total = lines.reduce((sum, s) => sum + s.width + s.height + 20, 0);
+    for (const line of lines) {
+      if (total >= limit) return Infinity;
+      for (const box of boxes) if (overlap(line, box)) total += CROSSING;
+    }
+    return total;
+  };
+  const cheapest = (all: Point[][]) => {
+    let best = { points: all[0]!, cost: Infinity };
+    for (const points of all) {
+      const price = cost(points, best.cost);
+      if (price < best.cost) best = { points, cost: price };
+    }
+    return best;
+  };
   const direct = cheapest(options);
   if (direct.cost < CROSSING) return simplify(direct.points);
   return simplify(cheapest([direct.points, ...detours(a, b, boxes, { ax, ay, bx, by })]).points);
@@ -308,8 +333,8 @@ const CROSSING = 10_000;
 function detours(a: Box, b: Box, boxes: Box[], { ax, ay, bx, by }: { ax: number; ay: number; bx: number; by: number }): Point[][] {
   // Entre duas caixas há pelo menos GAP livre: metade dele sempre passa.
   const beside = [GAP / 2, GAP * 1.5];
-  const xs = boxes.flatMap((o) => beside.flatMap((d) => [o.x - d, o.x + o.width + d]));
-  const ys = boxes.flatMap((o) => beside.flatMap((d) => [o.y - d, o.y + o.height + d]));
+  const xs = new Set(boxes.flatMap((o) => beside.flatMap((d) => [o.x - d, o.x + o.width + d])));
+  const ys = new Set(boxes.flatMap((o) => beside.flatMap((d) => [o.y - d, o.y + o.height + d])));
   const out: Point[][] = [];
   // Por cada lado da caixa: o ponto na borda e o corredor mais largo que estiver livre.
   const exits = (box: Box, x: number, y: number) =>
