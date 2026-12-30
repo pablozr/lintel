@@ -530,8 +530,7 @@ export class MeetingsPanel {
         this.retention.set({ days: null, expired: [] });
         this.retentionOpen.set(false);
         this.importing.set(null);
-        this.error.set(this.nav.takeImportWarning(projectId));
-        void this.refresh(projectId);
+        void this.refreshKeeping(projectId, this.nav.takeImportWarning(projectId));
       });
       cleanup(() => {
         clearTimeout(this.poll);
@@ -563,6 +562,18 @@ export class MeetingsPanel {
     });
     visit.pending = request;
     return request;
+  }
+
+  /**
+   * Relê a lista sem que um erro dela tome o lugar do aviso de não importar outra vez. Em outro
+   * projeto, ou já fora da tela, o aviso espera a pessoa voltar ao dele.
+   */
+  private async refreshKeeping(projectId: string, warning: string | null): Promise<void> {
+    this.error.set(warning);
+    await this.refresh(projectId);
+    if (!warning) return;
+    if (!this.destroyed && this.projectId() === projectId) this.error.set(warning);
+    else this.nav.keepImportWarning(projectId, warning);
   }
 
   private async updateProgress(projectId: string, current: () => boolean): Promise<boolean> {
@@ -663,15 +674,8 @@ export class MeetingsPanel {
   protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
     const projectId = this.projectId();
     this.importing.set(null);
-    this.error.set(warning);
     if (meetings.length) this.meetings.set(meetings);
-    await this.refresh(projectId);
-    // Se a lista falhou de novo, o erro dela não pode tomar o lugar do aviso de não importar outra vez.
-    // Em outro projeto, ou já fora da tela, o aviso espera a pessoa voltar ao dele.
-    if (warning) {
-      if (!this.destroyed && this.projectId() === projectId) this.error.set(warning);
-      else this.nav.keepImportWarning(projectId, warning);
-    }
+    await this.refreshKeeping(projectId, warning);
     this.stopped.emit();
   }
 

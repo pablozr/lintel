@@ -47,6 +47,7 @@ it('mantém o aviso de não importar de novo quando a lista falha outra vez', as
     visit: { pending: Promise.resolve(), nextFull: 0 },
     projectId: () => 'projeto',
     refresh: p.load,
+    refreshKeeping: MeetingsPanel.prototype['refreshKeeping'],
   };
   p.api.meetings.list.mockRejectedValueOnce(new Error('EPERM: pasta presa'));
   await MeetingsPanel.prototype['imported'].call(state, { meetings: [], warning: 'Não importe de novo.' });
@@ -58,7 +59,7 @@ it('mantém o aviso de não importar de novo quando a lista falha outra vez', as
 function importing() {
   const p = panel([meeting('a')], []);
   let project = 'projeto';
-  let release = (): void => undefined;
+  const waiting: ((failure?: string) => void)[] = [];
   const state = {
     ...p,
     nav: new MeetingNav(),
@@ -66,7 +67,14 @@ function importing() {
     visit: { pending: Promise.resolve(), nextFull: 0 },
     projectId: () => project,
     destroyed: false,
-    refresh: () => new Promise<void>((resolve) => (release = resolve)),
+    refreshKeeping: MeetingsPanel.prototype['refreshKeeping'],
+    refresh: () =>
+      new Promise<void>((resolve) =>
+        waiting.push((failure) => {
+          if (failure) p.error.set(failure);
+          resolve();
+        }),
+      ),
   };
   return {
     ...state,
@@ -75,34 +83,61 @@ function importing() {
     go(to: string) {
       project = to;
       state.visit = { pending: Promise.resolve(), nextFull: 0 };
-      p.error.set(state.nav.takeImportWarning(to));
+      return state.refreshKeeping(to, state.nav.takeImportWarning(to));
     },
     leaveScreen: () => {
       state.destroyed = true;
       state.visit = { pending: Promise.resolve(), nextFull: 0 };
     },
-    release: () => release(),
+    /** A lista chega, ou falha, para todas as releituras em espera. */
+    release: (failure?: string) => waiting.splice(0).forEach((done) => done(failure)),
   };
 }
 
 it('o aviso não aparece no outro projeto e volta quando a pessoa volta ao dele', async () => {
   const p = importing();
   const done = p.imported();
-  p.go('outro');
+  void p.go('outro');
   p.release();
   await done;
   expect(p.error()).toBeNull();
-  p.go('projeto');
+  void p.go('projeto');
   expect(p.error()).toBe('Não importe de novo.');
-  p.go('projeto');
+  void p.go('projeto');
   expect(p.error()).toBeNull();
+});
+
+it('o aviso guardado continua na tela se a lista falha na volta ao projeto', async () => {
+  const p = importing();
+  const done = p.imported();
+  void p.go('outro');
+  p.release();
+  await done;
+  const back = p.go('projeto');
+  p.release('EPERM: pasta presa');
+  await back;
+  expect(p.error()).toBe('Não importe de novo.');
+});
+
+it('sair do projeto antes de a lista chegar guarda o aviso outra vez', async () => {
+  const p = importing();
+  const done = p.imported();
+  void p.go('outro');
+  p.release();
+  await done;
+  const back = p.go('projeto');
+  void p.go('outro');
+  p.release();
+  await back;
+  expect(p.error()).toBeNull();
+  expect(p.nav.takeImportWarning('projeto')).toBe('Não importe de novo.');
 });
 
 it('ir a outro projeto e voltar antes de a lista chegar não perde o aviso', async () => {
   const p = importing();
   const done = p.imported();
-  p.go('outro');
-  p.go('projeto');
+  void p.go('outro');
+  void p.go('projeto');
   p.release();
   await done;
   expect(p.error()).toBe('Não importe de novo.');
