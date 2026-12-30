@@ -23,13 +23,14 @@ const gap = (time: string) => ({ meeting: '2026-12-10-1400', time, request: time
 const coverage = (...gaps: ReturnType<typeof gap>[]) => ({ ready: true, searched: true, gaps, dismissed: [], problems: [] });
 const item = (key: string, kind: string, status = 'aberto') => ({ key, kind, status, text: key, manual: false, origin: null });
 
-function create<T>(type: new () => T, artifacts: object): T {
+function create<T>(type: new () => T, artifacts: object, onLeave: (leave: () => void) => void = () => {}): T {
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { artifacts } },
     { provide: Workspace, useValue: { run: (action: () => Promise<unknown>) => action() } },
     { provide: ElementRef, useValue: { nativeElement: { contains: () => false, querySelectorAll: () => [], querySelector: () => null } } },
   ] });
   const panel = runInInjectionContext(injector, () => new type());
+  onLeave(() => injector.destroy());
   Object.assign(panel as object, { projectId: signal('A') });
   (panel as { state: PendingState }).state.reset('A');
   return panel;
@@ -163,6 +164,8 @@ it('"Tentar de novo" sem nenhuma fala marcada não pede nada', async () => {
   await panel['state'].failed()!.retry();
   expect(decide).toHaveBeenCalledTimes(1);
   expect(asked).not.toHaveBeenCalled();
+  // Não há mais o que tentar: o erro sai junto.
+  expect(panel['state'].failed()).toBeNull();
 });
 
 it('trocar de etapa durante a gravação não leva o pedido à conversa errada', async () => {
@@ -182,6 +185,49 @@ it('trocar de etapa durante a gravação não leva o pedido à conversa errada',
   expect(panel['chosen']()).toHaveLength(1);
 });
 
+it('sair de Requisitos antes de o pedido ir à conversa desfaz o "já pedido"', async () => {
+  const written = deferred<ReturnType<typeof coverage>>();
+  const decide = vi.fn().mockReturnValueOnce(written.promise).mockResolvedValue(coverage(gap('00:40')));
+  let leave!: () => void;
+  const panel = create(CoveragePanel, { decideCoverage: decide }, (run) => (leave = run));
+  Object.assign(panel, { canAsk: signal(true) });
+  const asked = vi.fn();
+  panel.ask.subscribe(asked);
+  // A segunda já tinha sido pedida numa vez anterior: esse pedido chegou ao agente e continua valendo.
+  panel['view'].set(coverage(gap('00:40'), { ...gap('01:05'), asked: true }));
+  panel['toggle'](gap('00:40'));
+  panel['toggle'](gap('01:05'));
+  const creating = panel['create']();
+  leave();
+  written.resolve(coverage({ ...gap('00:40'), asked: true }, { ...gap('01:05'), asked: true }));
+  await creating;
+  expect(asked).not.toHaveBeenCalled();
+  expect(decide.mock.calls.slice(1)).toEqual([['A', [{ meeting: '2026-12-10-1400', time: '00:40' }], null]]);
+});
+
+it('o painel montado de novo durante a gravação espera por ela antes de ler', async () => {
+  const written = deferred<ReturnType<typeof coverage>>();
+  let decided = false;
+  const artifacts = { coverage: async () => (decided ? coverage() : coverage(gap('00:40'))), decideCoverage: () => written.promise };
+  const before = create(CoveragePanel, artifacts);
+  before['view'].set(coverage(gap('00:40')));
+  const writing = before['decide']([gap('00:40')], 'nao');
+  const after = create(CoveragePanel, artifacts);
+  const loading = after['load']();
+  await Promise.resolve();
+  decided = true;
+  written.resolve(coverage());
+  await Promise.all([writing, loading]);
+  expect([after['view']() !== null, after.pending()]).toEqual([true, 0]);
+});
+
+it('gravação que falha não prende a leitura seguinte', async () => {
+  const panel = create(CoveragePanel, { coverage: async () => coverage(gap('00:40')), decideCoverage: () => Promise.reject(new Error('disco cheio')) });
+  await panel['decide']([gap('00:40')], 'nao');
+  await panel['load']();
+  expect(panel.pending()).toBe(1);
+});
+
 it('exportar o PDF não descarta a leitura que está a caminho', async () => {
   const read = deferred<unknown>();
   const panel = create(AgendaPanel, { agenda: () => read.promise, exportAgendaPdf: async () => 'pauta.pdf' });
@@ -194,14 +240,16 @@ it('exportar o PDF não descarta a leitura que está a caminho', async () => {
 
 it('ir a outro projeto e voltar durante a gravação não traz a fala decidida de volta', async () => {
   const written = deferred<ReturnType<typeof coverage>>();
-  const panel = create(CoveragePanel, { coverage: async () => coverage(gap('00:40')), decideCoverage: () => written.promise });
+  let decided = false;
+  const panel = create(CoveragePanel, { coverage: async () => (decided ? coverage() : coverage(gap('00:40'))), decideCoverage: () => written.promise });
   panel['view'].set(coverage(gap('00:40')));
   const writing = panel['decide']([gap('00:40')], 'nao');
   panel['state'].reset('B');
   panel['state'].reset('A');
-  await panel['load']();
+  const loading = panel['load']();
+  decided = true;
   written.resolve(coverage());
-  await writing;
+  await Promise.all([writing, loading]);
   expect(panel.pending()).toBe(0);
 });
 
@@ -215,6 +263,17 @@ it('aviso de arquivo com problema não conta como nada pendente', () => {
   cover['view'].set(coverage());
   agenda['view'].set({ items: [], problems: [] } as never);
   expect([cover.clear(), agenda.clear()]).toEqual([true, true]);
+});
+
+it('erro de gravação na tela não divide lugar com "Nada pendente"', async () => {
+  const fail = () => Promise.reject(new Error('disco cheio'));
+  const cover = create(CoveragePanel, { decideCoverage: fail });
+  cover['view'].set(coverage());
+  await cover['decide']([gap('00:40')], null);
+  const agenda = create(AgendaPanel, { buildAgenda: fail });
+  agenda['view'].set({ items: [], problems: [] } as never);
+  await agenda['build']();
+  expect([cover.clear(), agenda.clear()]).toEqual([false, false]);
 });
 
 it('sem item na lista, o foco vai à primeira reserva da ordem pedida, não da ordem da tela', () => {

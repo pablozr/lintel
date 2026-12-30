@@ -141,7 +141,7 @@ export class AgendaPanel {
   /** Perguntas e pendências por resolver: as falas já contam na cobertura. */
   readonly pending = computed(() => this.view()?.items.filter((item) => item.kind !== 'fala' && !this.done(item)).length ?? 0);
   /** Lido, sem nada por decidir e sem aviso na tela. */
-  readonly clear = computed(() => !!this.view() && !this.pending() && !this.view()!.problems.length);
+  readonly clear = computed(() => !!this.view() && !this.pending() && !this.view()!.problems.length && !this.state.failed());
   /** O que ainda entra no PDF. */
   protected readonly open = computed(() => this.view()?.items.filter((item) => !this.done(item)).length ?? 0);
 
