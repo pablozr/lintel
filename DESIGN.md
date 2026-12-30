@@ -365,8 +365,12 @@ fazer.
   `surface` de raio 10px, com 1016px no máximo, e quem rola é a página inteira.
   O que não coube na lista abre pela paleta, em "Ver os outros N".
 - **Paleta de comandos:** campo de 52px e linhas de 40px, com os ícones na mesma
-  coluna. O projeto aparece com o anel e a etapa à direita, iguais aos da
-  sidebar.
+  coluna. Os grupos vêm nesta ordem, que é a das setas: Projetos, etapas do
+  projeto aberto, Ações e Falas. O projeto leva o ícone de pasta e, à direita, a
+  mesma etapa da sidebar. A fala vem primeiro, em até duas linhas, com o começo
+  das palavras procuradas em `mark`; quem falou, onde e quando ficam embaixo.
+  Sem resultado, a frase diz o que tentar. O rodapé mostra ↑↓, ↵ e Esc, e
+  fechar devolve o foco a quem abriu.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
   (cobertura, pauta, mudança, issues) fica num painel `raised` com borda e raio
   10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
