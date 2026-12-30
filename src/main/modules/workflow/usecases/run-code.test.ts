@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -45,7 +45,8 @@ const put = (root: string, path: string, content: string) => {
 };
 
 beforeEach(async () => {
-  base = mkdtempSync(join(tmpdir(), 'lintel-estado-'));
+  // O app guarda o caminho real do repositório; na CI o Temp vem com nome curto (RUNNER~1).
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'lintel-estado-')));
   project = join(base, 'projeto');
   repo = join(base, 'loja');
   copies = join(base, 'copias');
