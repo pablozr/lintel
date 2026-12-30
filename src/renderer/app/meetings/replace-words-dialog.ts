@@ -74,6 +74,10 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: var(--space-3);
+      margin-top: var(--space-4);
+    }
+    .campos .campo {
+      margin-top: 0;
     }
     .opcao {
       display: flex;
