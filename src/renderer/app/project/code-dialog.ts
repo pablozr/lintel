@@ -19,8 +19,21 @@ import { icons } from '../core/icons';
           @if (v.problem) {
             <p class="erro" role="alert">{{ v.problem }}</p>
           } @else {
-            <p data-testid="code-files">{{ v.files === 1 ? '1 arquivo iria ao agente.' : v.files + ' arquivos iriam ao agente.' }}</p>
-            <div class="excluidos" data-testid="code-excluded">
+            <p data-testid="code-files">{{ v.files.length === 1 ? '1 arquivo iria ao agente.' : v.files.length + ' arquivos iriam ao agente.' }}</p>
+            <div class="arquivos" data-testid="code-included">
+              <details open>
+                <summary>
+                  <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.file" /></svg>
+                  Vão ao agente ({{ v.files.length }})
+                </summary>
+                <ul>
+                  @for (path of v.files; track path) {
+                    <li>{{ path }}</li>
+                  }
+                </ul>
+              </details>
+            </div>
+            <div class="arquivos" data-testid="code-excluded">
               @for (group of v.excluded; track group.reason) {
                 <details [open]="group.security">
                   <summary>
@@ -88,19 +101,19 @@ import { icons } from '../core/icons';
       font-family: var(--font-mono);
       font-size: 12px;
     }
-    .excluidos {
-      max-height: 180px;
+    .arquivos {
+      max-height: 140px;
       overflow-y: auto;
       font: var(--font-caption);
     }
-    .excluidos summary {
+    .arquivos summary {
       display: flex;
       align-items: center;
       gap: var(--space-2);
       min-height: 28px;
       cursor: pointer;
     }
-    .excluidos ul {
+    .arquivos ul {
       margin: 0 0 var(--space-2);
       padding-left: var(--space-6);
       color: var(--text-muted);

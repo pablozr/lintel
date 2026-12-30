@@ -62,6 +62,18 @@ export class CodeRun {
     return this.dir;
   }
 
+  /**
+   * Montar a cópia demora, e nesse meio tempo a pessoa pode desligar, trocar a pasta ou mudar o aceite.
+   * Chamado logo antes de enviar.
+   */
+  async confirm(): Promise<void> {
+    const path = await this.deps.code.source.root(this.link.path);
+    const refusal = codeRefusal(this.deps, this.run.projectId, this.run.provider);
+    if (refusal) throw new Error(refusal);
+    if (path !== this.link.path || this.deps.code.links.get(this.run.projectId)?.path !== path)
+      throw new Error('O repositório ligado mudou enquanto a cópia era preparada. Nada foi enviado; tente de novo.');
+  }
+
   prompt(request: string): string {
     return `${request}\n\nO repositório está na pasta codigo/, uma cópia somente leitura com ${this.files.length} arquivos. Cite os arquivos sem o prefixo codigo/.`;
   }
@@ -71,12 +83,9 @@ export class CodeRun {
     if (this.redacted) return this.redacted.bringBack(projectDir, scope, this.dir);
     const changed = await this.deps.workspace.changedFiles(this.dir);
     await this.deps.workspace.commitAll(projectDir, manualEditsCommitMessage);
-    const refused: string[] = [];
-    for (const path of changed) {
-      if (!isInScope(path, scope)) refused.push(path);
-      else await this.deps.redactedCopy.bringBack(`${this.dir}/${path}`, `${projectDir}/${path}`, (text) => text);
-    }
-    return refused;
+    const files = changed.filter((path) => isInScope(path, scope)).map((path) => ({ from: `${this.dir}/${path}`, to: `${projectDir}/${path}` }));
+    await this.deps.redactedCopy.bringBack(files, (text) => text);
+    return changed.filter((path) => !isInScope(path, scope));
   }
 
   async check(projectDir: string): Promise<StageCheckResult> {

@@ -24,8 +24,8 @@ export interface CodeLinkView {
   path: string | null;
   /** O que impede de ler a pasta agora. */
   problem: string | null;
-  /** Quantos arquivos iriam ao agente. */
-  files: number;
+  /** Os arquivos que iriam ao agente. */
+  files: string[];
   excluded: CodeExclusionGroup[];
   providers: CodeProviderStatus[];
 }

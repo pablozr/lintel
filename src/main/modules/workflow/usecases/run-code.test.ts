@@ -111,8 +111,8 @@ afterEach(async () => {
   await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-async function send(skill = 'estado-atual', provider: ProviderId = 'claude', controller = new AbortController(), stage: StageId = 'arquitetura') {
-  sendMessage(deps, { projectId: 'p1', stage, text: 'faça', provider, skill });
+async function send(skill = 'estado-atual', provider: ProviderId = 'claude', controller = new AbortController(), stage: StageId = 'arquitetura', text = 'faça') {
+  sendMessage(deps, { projectId: 'p1', stage, text, provider, skill });
   const runId = queued.at(-1)!;
   const ctx: RunContext = { checkpoint: null, save: () => undefined, signal: controller.signal };
   await runAgent(deps, runId, ctx);
@@ -186,6 +186,48 @@ describe('estado atual', () => {
     const { record, runId } = await send('estado-atual', 'claude', controller);
     expect(record.state).toBe('cancelado');
     expect(existsSync(join(copies, runId))).toBe(false);
+    expect(existsSync(join(project, 'atual'))).toBe(false);
+  });
+
+  it('não repassa a outro provedor nada das execuções do estado atual', async () => {
+    link = { path: repo, consents: { claude: accepted } };
+    deps.code.approvals.get = async () => ({ upToDate: true }) as never;
+    approved = true;
+    const run = (skill: string, provider: ProviderId, text: string) => send(skill, provider, new AbortController(), 'arquitetura', text);
+    script = () => [{ type: 'texto', text: 'combinamos um monólito' }, done];
+    await run('arquiteto', 'claude', 'conversa de antes');
+    script = () => [{ type: 'texto', text: 'o trecho diz: const chaveDoCodigo = 1' }, ...good];
+    await run('estado-atual', 'claude', 'olhe o faturamento em src/api.ts');
+
+    script = () => [done];
+    expect((await run('arquiteto', 'codex', 'proponha')).record.error).toBeNull();
+
+    const prompt = agents.codex.runs.at(-1)!.prompt;
+    expect(prompt).toContain('conversa de antes');
+    expect(prompt).toContain('combinamos um monólito');
+    expect(prompt).not.toContain('chaveDoCodigo');
+    expect(prompt).not.toContain('faturamento');
+    expect(prompt).not.toContain('.env');
+  });
+
+  it.each([
+    ['desliga', () => (link = null), 'Ligue o projeto'],
+    ['retira o aceite', () => (link = { path: repo, consents: {} }), 'Aceite o envio'],
+    ['troca a pasta', () => (link = { path: project, consents: { claude: accepted } }), 'mudou enquanto a cópia'],
+  ])('não envia se a pessoa %s enquanto a cópia é montada', async (_, change, message) => {
+    const create = deps.code.workspace.create.bind(deps.code.workspace);
+    deps.code.workspace.create = async (runId, files) => (change(), create(runId, files));
+    const { record, runId } = await send();
+    expect(record.error).toContain(message);
+    expect(agents.claude.runs).toEqual([]);
+    expect(existsSync(join(copies, runId))).toBe(false);
+  });
+
+  it.each([false, true])('um arquivo que não dá para trazer não deixa atual/ pela metade (dados ocultos: %s)', async (redact) => {
+    if (redact) hidden = ['Ana Souza'];
+    script = () => [good[0]!, write('atual/resumo.md', 'a\0b'), done];
+    const { record } = await send();
+    expect(record.error).toContain('não é texto');
     expect(existsSync(join(project, 'atual'))).toBe(false);
   });
 

@@ -16,11 +16,11 @@ import type { CodeLink, WorkflowDeps } from '../ports';
 /** A ligação do projeto com um repositório e o portão do estado atual (ADR-0049). */
 export async function getCodeLink(deps: WorkflowDeps, projectId: string): Promise<CodeLinkView> {
   const link = deps.code.links.get(projectId);
-  const view: CodeLinkView = { path: link?.path ?? null, problem: null, files: 0, excluded: [], providers: providers(link) };
+  const view: CodeLinkView = { path: link?.path ?? null, problem: null, files: [], excluded: [], providers: providers(link) };
   if (!link) return view;
   try {
     const code = await deps.code.source.read(link.path);
-    view.files = code.files.length;
+    view.files = code.files.map((f) => f.path);
     view.excluded = groupExclusions(code.excluded);
   } catch (error) {
     view.problem = message(error);

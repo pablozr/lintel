@@ -73,7 +73,10 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       const previousRun = previousId ? deps.chat.getRun(previousId) : null;
       loadSkill = previousRun?.sessionId !== session.id || previousRun.skill !== run.skill;
     } else {
-      const history = deps.chat.messages(run.projectId, run.stage).filter((m) => m.runId !== run.id);
+      // Nada do estado atual vai no repasse: pedido, resposta e avisos falam do código, e o aceite é por provedor (ADR-0049).
+      const history = deps.chat
+        .messages(run.projectId, run.stage)
+        .filter((m) => m.runId !== run.id && !(m.runId && deps.chat.getRun(m.runId)?.skill === CURRENT_STATE_SKILL));
       if (history.length) {
         prompt = buildHandoff({
           from: lastProvider(history),
@@ -86,6 +89,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 
     if (redacted) prompt = redacted.prompt(prompt, loadSkill);
 
+    await code?.confirm();
     let finished = false;
     let providerError: string | null = null;
     const blocked = new Set<string>();

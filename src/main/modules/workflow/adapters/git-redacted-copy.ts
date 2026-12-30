@@ -42,13 +42,16 @@ export class GitRedactedCopy implements RedactedCopy {
     return leftOut;
   }
 
-  async bringBack(from: string, to: string, unmask: (text: string) => string): Promise<void> {
-    const info = await lstat(from).catch(() => null);
-    if (!info) return rm(to, { force: true });
-    if (!info.isFile()) throw new Error(`O agente criou algo que não é um arquivo comum: ${to}`);
-    const content = await readText(from);
-    if (content === null) throw new Error(`O agente criou um arquivo que não é texto: ${to}`);
-    await writeText(to, unmask(content));
+  async bringBack(files: readonly { from: string; to: string }[], unmask: (text: string) => string): Promise<void> {
+    const changes: { to: string; content: string | null }[] = [];
+    for (const { from, to } of files) {
+      const info = await lstat(from).catch(() => null);
+      if (info && !info.isFile()) throw new Error(`O agente criou algo que não é um arquivo comum: ${to}`);
+      const content = info ? await readText(from) : null;
+      if (info && content === null) throw new Error(`O agente criou um arquivo que não é texto: ${to}`);
+      changes.push({ to, content: content === null ? null : unmask(content) });
+    }
+    for (const { to, content } of changes) await (content === null ? rm(to, { force: true }) : writeText(to, content));
   }
 
   /** O histórico de uma cópia feita com outra lista ainda teria os nomes que entraram agora. */

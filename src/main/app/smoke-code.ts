@@ -122,7 +122,9 @@ export async function existingCodeThroughUi(
   await click('[data-testid="open-code"]');
   await click('[data-testid="code-link"]:not(:disabled)');
   report['ligacao'] = await text('[data-testid="code-excluded"]');
+  report['vaoAoAgente'] = await text('[data-testid="code-included"]');
   checks['telaDizOQueFicouFora'] = String(report['ligacao']).includes('.env') && String(report['ligacao']).includes('Fora por segurança');
+  checks['telaListaOQueVai'] = String(report['vaoAoAgente']).includes('Vão ao agente') && !String(report['vaoAoAgente']).includes('.env');
   await shot('codigo-ligado');
   await click('[data-testid="code-accept-claude"]');
   checks['aceitou'] = await has('[data-testid="code-provider-claude"] .motivo');

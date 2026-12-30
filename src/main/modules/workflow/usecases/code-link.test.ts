@@ -74,13 +74,13 @@ afterEach(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, ret
 
 describe('ligar o repositório', () => {
   it('sem ligação não lê nada', async () => {
-    expect(await getCodeLink(deps, 'p1')).toMatchObject({ path: null, problem: null, files: 0 });
+    expect(await getCodeLink(deps, 'p1')).toMatchObject({ path: null, problem: null, files: [] });
     expect(await getCurrentState(deps, 'p1')).toMatchObject({ linked: false, diagram: null, approval: null, changes: null });
   });
 
   it('liga, conta o que iria e o que fica fora por segurança, e desliga', async () => {
     const view = await linkCode(deps, 'p1');
-    expect(view.files).toBe(1);
+    expect(view.files).toEqual(['src/api.ts']);
     expect(view.excluded.find((g) => g.reason === 'segredo')).toMatchObject({ security: true, paths: ['.env'] });
     expect(view.providers.map((p) => [p.id, p.accepted, p.blocked === null])).toEqual([
       ['claude', false, true],

@@ -80,11 +80,13 @@ export class RedactedRun {
     // O que a pessoa editou enquanto o agente trabalhava vira versão antes, para não se perder.
     await this.deps.workspace.commitAll(projectDir, manualEditsCommitMessage);
     const refused: string[] = [];
+    const files: { from: string; to: string }[] = [];
     for (const path of changed) {
       const target = normalizePath(this.unmask(path));
       if (!isInScope(target, scope) || isReducedInCopy(target)) refused.push(target);
-      else await this.deps.redactedCopy.bringBack(`${from}/${path}`, `${projectDir}/${target}`, (text) => this.unmask(text));
+      else files.push({ from: `${from}/${path}`, to: `${projectDir}/${target}` });
     }
+    await this.deps.redactedCopy.bringBack(files, (text) => this.unmask(text));
     return refused;
   }
 
