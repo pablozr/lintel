@@ -41,6 +41,7 @@ describe('mask', () => {
     ['0,33334444,Ana', '0,TELEFONE_OCULTO_1,Ana'],
     ['id,fone\n0,1133334444\n1,987654321', 'id,fone\n0,TELEFONE_OCULTO_1\n1,TELEFONE_OCULTO_2'],
     ['\ufeff0,1133334444', '\ufeff0,TELEFONE_OCULTO_1'],
+    ['nota\ufeff0,33334444', 'nota\ufeff0,TELEFONE_OCULTO_1'],
     ['1.234,33334444', '1.234,TELEFONE_OCULTO_1'],
     ['taxa 0,5511987654321', 'taxa 0,TELEFONE_OCULTO_1'],
     ['taxa 0,011987654321', 'taxa 0,TELEFONE_OCULTO_1'],
@@ -174,6 +175,9 @@ describe('nomes', () => {
     [['João•Pedro'], 'João•Pedro foi', 'PESSOA_OCULTA_1 foi'],
     [['João Pedro'], 'João • Pedro foi', 'PESSOA_OCULTA_1B foi'],
     [['Ana•Souza'], 'Souza foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li··Bo'], 'Li··Bo foi', 'PESSOA_OCULTA_1 foi'],
+    [['王··明'], '王··明 foi', 'PESSOA_OCULTA_1 foi'],
+    [['Ana•• Bia'], 'ana - • bia foi', 'PESSOA_OCULTA_1B foi'],
   ])('com %j na lista, o ponto no meio do nome não deixa passar %s', (names, text, expected) => {
     const redactor = new Redactor(names);
     expect(redactor.mask(text)).toBe(expected);

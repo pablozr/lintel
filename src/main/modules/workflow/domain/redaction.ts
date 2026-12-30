@@ -69,6 +69,8 @@ const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=K
 /** Separam as partes de um nome: o ponto japonês, o de meia largura, os dois usados em chinês e o de lista, digitado no lugar deles. */
 const MIDDLE_DOTS = '・･·‧•';
 const NAME_SEPARATORS = new RegExp(`[\\s_${MIDDLE_DOTS}-]+`, 'g');
+/** Um separador na mesma linha. Quem usa aceita vários seguidos, porque `fold` também junta todos. */
+const SEPARATOR = `(?:[^\\S\\r\\n]|[_${MIDDLE_DOTS}-])`;
 
 export class Redactor {
   /** entidade + grafia → marcador. */
@@ -296,13 +298,13 @@ function anyFormPattern(forms: string[]): RegExp | null {
   return patterns.length ? new RegExp(patterns.join('|'), 'gu') : null;
 }
 
-/** Cada letra aceita acento separado, e a sílaba coreana, também escrita em pedaços. Entre letras de `UNSPACED`, um espaço é opcional. */
+/** Cada letra aceita acento separado, e a sílaba coreana, também escrita em pedaços. Entre letras de `UNSPACED`, o separador é opcional. */
 function formPattern(form: string): string {
   return [...form]
     .map((c, i, all) => {
-      if (c === ' ') return `[^\\S\\r\\n]*[ _${MIDDLE_DOTS}\\u00a0\\u3000\\t-][^\\S\\r\\n]*`;
+      if (c === ' ') return `${SEPARATOR}+`;
       const pieces = c.normalize('NFD');
-      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? `[^\\S\\r\\n]*(?:[_${MIDDLE_DOTS}-][^\\S\\r\\n]*)?` : '';
+      const space = i > 0 && UNSPACED.test(c) && UNSPACED.test(all[i - 1]!) ? `${SEPARATOR}*` : '';
       return `${space}${pieces === c ? escape(c) : `(?:${c}|${pieces})`}\\p{M}*`;
     })
     .join('');
@@ -369,7 +371,7 @@ function looksLikePhone(value: string): boolean {
  */
 function isDecimal(text: string, start: number, value: string): boolean {
   if (/\D/.test(value)) return false;
-  const line = text.slice(Math.max(0, start - 200), start).replace(/^[^]*[\r\n]/, '');
+  const line = text.slice(Math.max(0, start - 200), start).replace(/^[^]*[\r\n\ufeff]/, '');
   const after = text.slice(start + value.length, start + value.length + 5);
   if (/R\$\s?$/.test(line) && /^,\d{1,2}(?!\d|,\d)/.test(after)) return true;
   if (isMobileWithArea(phoneKey(value)) || (value.length === 11 && isCpf(value))) return false;
