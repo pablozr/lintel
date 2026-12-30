@@ -159,6 +159,21 @@ describe('filtro do código', () => {
     ['a.cs', `"Server=sql;Senha=${pw};"`],
     ['a.xml', `<db.senha>${pw}</db.senha>`],
     ['a.sh', `PASS=somenteletras\n`],
+    // O nome de contagem ou validade só livra um número pequeno, e nunca o segredo ao lado dele.
+    ['compose.yml', 'POSTGRES_PASSWORD: ${DB_PASSWORD:-123456}\n'],
+    ['compose.yml', 'POSTGRES_PASSWORD: ${DB_PASSWORD:=s3nh4forte}\n'],
+    ['compose.yml', 'POSTGRES_PASSWORD: ${TOKEN_TTL:-123456}\n'],
+    ['compose.yml', 'X: ${TOKEN_LIMIT:-aB3dE5fG7}\n'],
+    ['compose.yml', 'X: ${MAX_TOKENS:-4096}\nY: ${API_TOKEN:-4096123}\n'],
+    ['compose.yml', 'X: ${ADMIN_TOKENS:-1234567}\n'],
+    ['a.sql', "CREATE ROLE app LOGIN PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app LOGIN ENCRYPTED PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE IF NOT EXISTS app WITH SUPERUSER LOGIN PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app\n  LOGIN\n  PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app\n            LOGIN\n            PASSWORD E'somenteletras';\n"],
+    ['a.sql', "ALTER USER app WITH PASSWORD 'somenteletras';\n"],
+    ['a.sql', "ALTER USER app PASSWORD 'somenteletras';\n"],
+    ['entrada.sh', 'export PW="${DB_PASSWORD=s3nh4forte}"\n'],
   ])('deixa fora o conteúdo com segredo: %s %s', async (path, content) => {
     expect(reasons(await run({ [path]: content }))).toEqual({ [path]: 'conteudo-secreto' });
   });
@@ -202,6 +217,10 @@ describe('filtro do código', () => {
     ['application.yml', 'password: ${DB_PASSWORD:}\n'],
     ['application.yml', 'jwt-secret: ${app.jwt-secret-key}\npassword: ${spring.datasource.db-password-v2}\ntoken: ${api-token-v2.prod}\n'],
     ['a.ts', 'const s = `${password}: ${password.length - 10}`;\n'],
+    ['docker-compose.yml', 'environment:\n  MAX_TOKENS: ${MAX_TOKENS:-4096}\n'],
+    ['src/main/resources/application.yml', 'jwt:\n  expiration: ${JWT_TOKEN_EXPIRATION:86400000}\n'],
+    ['compose.yml', 'A: ${JWT_ACCESS_TOKEN_EXPIRES_IN:-15m}\nB: ${PASSWORD_MIN_LENGTH:-8}\nC: ${SECRET_KEY_TTL_SECONDS:=3600}\n'],
+    ['app.test.ts', "it('create user without password', () => expect(create('bob')).toBe(1));\n"],
   ])('deixa entrar o código comum: %s %j', async (path, content) => {
     expect((await run({ [path]: content })).excluded).toEqual([]);
   });

@@ -5,6 +5,8 @@
 
 /** Menor atraso que se repõe. Abaixo disso é arredondamento do contêiner. */
 const MIN_GAP = 0.1;
+/** Uma posição de ogg que volta mais que isto, em segundos, é outra contagem, e não tremido. */
+const RESTART = 1;
 
 export interface PacketTime {
   timestamp: number;
@@ -91,6 +93,8 @@ export async function* oggPacketTimes(
   let headers = codec === 'vorbis' ? 3 : 2;
   let previous: number | null = null;
   let shift = 0;
+  // Saltos ainda menores que `MIN_GAP`: somam-se de uma página para a outra.
+  let pending = 0;
   // O que saiu em páginas sem posição: a próxima posição também o conta.
   let unplaced = 0;
   for await (const page of oggPages(read, size)) {
@@ -108,8 +112,13 @@ export async function* oggPacketTimes(
     else {
       // A primeira página de áudio diz onde o fluxo começa, e a última pode cortar o fim.
       if (previous !== null) {
-        const gap = (page.granule - previous) / rate - unplaced - length;
-        if (gap > MIN_GAP) shift += gap;
+        const step = (page.granule - previous) / rate - unplaced - length;
+        // O recuo pequeno desconta do avanço seguinte; o de uma contagem nova não pode esconder os saltos dela.
+        pending = step < -RESTART ? 0 : Math.max(-RESTART, pending + step);
+        if (pending > MIN_GAP) {
+          shift += pending;
+          pending = 0;
+        }
       }
       previous = page.granule;
       unplaced = 0;

@@ -725,6 +725,7 @@ async function run(dir) {
     } catch (error) {
       console.error(`  cenário ${n} falhou: ${error.message}`);
       out[`${n} falhou`] = 1;
+      process.exitCode = 1;
     } finally {
       await app.quit();
     }

@@ -145,9 +145,10 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         await architectureThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'codigo-existente') {
         const project = await createProject(js, services);
+        const real = process.env['LINTEL_SMOKE_PROVIDER'] === 'claude';
         const ask = (skill: string, text: string) =>
-          js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider: 'claude', skill, text, timeout: 60_000 })})`);
-        await existingCodeThroughUi(win, js, waitForInRenderer, project, services.workflow.agents, (dir) => (pickedFolder = dir), ask, report, checks);
+          js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider: 'claude', skill, text, timeout: real ? 900_000 : 60_000 })})`);
+        await existingCodeThroughUi(win, js, waitForInRenderer, project, services.workflow.agents, (dir) => (pickedFolder = dir), ask, real, report, checks);
       } else if (step === 'diagrama') {
         const project = await createProject(js, services);
         await diagramThroughUi(win, js, waitForInRenderer, project, report, checks);

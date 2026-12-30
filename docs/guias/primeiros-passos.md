@@ -2,9 +2,6 @@
 
 Para quem nunca abriu o Lintel. No fim, você terá uma ata gerada a partir de uma reunião de exemplo, sem precisar gravar nada.
 
-> [!IMPORTANT]
-> A última versão publicada (v0.0.4) é só a casca do app: ainda não tem projetos nem reuniões. Este guia vale para a próxima. Até lá, [rode pelo código](#rodar-pelo-código).
-
 ## O que você precisa
 
 - Windows 10 ou 11.

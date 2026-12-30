@@ -18,7 +18,7 @@
 Lintel is a desktop app for Windows. It records the meeting, transcribes it on your own laptop, and walks the project through stages with AI agents: minutes, requirements, architecture, roadmap and ADRs. Every stage passes a human gate before the next one starts.
 
 > [!WARNING]
-> **Work in progress.** The path from meeting to roadmap already works in this repository's code, but it still needs testing with more people and machines. The latest published version (v0.0.4) has no projects or meetings yet: to try it today, [run it from source](docs/guias/primeiros-passos.md#rodar-pelo-código).
+> **Work in progress.** The path from meeting to roadmap already works, and v0.1.0 is the first published version that includes it. It still needs testing with more people and machines.
 
 > A *lintel* is the beam over a door: it holds up everything above it. The approved meeting holds up the requirements, which hold up the architecture, which holds up the roadmap.
 

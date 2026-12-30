@@ -40,6 +40,14 @@ jobs:
       - run: npm run fetch:whisper
       - name: Empacotar o instalador
         run: npx electron-builder --win nsis --publish never
+      # O smoke de cima usa o node_modules do repositório; este prova que o que foi empacotado abre sozinho.
+      - name: Abrir o app empacotado
+        shell: bash
+        env:
+          LINTEL_SMOKE_APP: release/win-unpacked/Lintel.exe
+        run: |
+          npm run smoke
+          npm run smoke -- modelo
       # O gh publica o Release; o publisher do electron-builder encerrava antes de terminar o upload.
       - name: Publicar o Release
         shell: bash

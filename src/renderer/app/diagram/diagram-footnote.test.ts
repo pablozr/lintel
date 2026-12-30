@@ -18,4 +18,12 @@ describe('footnoteBox', () => {
     const long = 'x'.repeat(200);
     expect(footnoteBox(long, { width: 200, height: 100 }).width).toBeGreaterThan(200 * 7);
   });
+
+  it('não corta nomes em chinês, japonês ou coreano, que ocupam 12px por letra', () => {
+    const names = Array.from({ length: 9 }, (_, i) => `支付网关服务系统 ${i + 1}`).join(', ');
+    const box = footnoteBox(names, { width: 763, height: 500 });
+    // Só as letras de largura cheia: já basta para passar da borda.
+    const wide = box.lines.map((l) => box.x + (l.match(/\p{Script=Han}/gu)?.length ?? 0) * 12);
+    expect(Math.max(...wide)).toBeLessThanOrEqual(box.width);
+  });
 });

@@ -8,7 +8,8 @@
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
 // `npm run smoke -- codigo-existente` liga um repositório com um .env plantado, gera e aprova o estado atual com
-// o agente falso, roda o arquiteto, vê o que muda e confere que o repositório ficou igual.
+// o agente falso, roda o arquiteto, vê o que muda e confere que o repositório ficou igual;
+// `-- codigo-existente claude` faz o mesmo com o Claude de verdade e o manda ler fora da cópia (gasta assinatura).
 // `npm run smoke -- diagrama` arrasta caixas com o mouse, reabre, troca o .mmd e volta ao automático.
 // `npm run smoke -- vistas` abre um sistema de 40 serviços por vistas, navega ida e volta e renomeia um serviço no .mmd.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
@@ -34,6 +35,7 @@
 // `npm run smoke -- chamada` liga o aviso de chamada pela tela, com o registro e a notificação falsos, e confere o aviso único.
 // `npm run smoke -- mini` grava, anota e para pela mini janela, com a principal minimizada.
 // provedores lê os estados nas configurações. tour também troca o tema.
+// Com LINTEL_SMOKE_APP=<Lintel.exe>, roda o app já empacotado, sem o node_modules do repositório.
 // deriva usa captura REAL de microfone e sistema por LINTEL_SMOKE_SECONDS (bench:audio).
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,25 +43,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
 
+const packaged = process.env['LINTEL_SMOKE_APP'];
+
 const base = mkdtempSync(join(tmpdir(), 'lintel-smoke-'));
 const userData = join(base, 'dados');
 const projects = join(base, 'projetos');
 mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: projects, knownRoots: [] }));
 
-const [only, provider = ['dados', 'primeiros-passos'].includes(only) ? '' : 'claude'] = process.argv.slice(2);
+const [only, provider = ['dados', 'primeiros-passos', 'codigo-existente'].includes(only) ? '' : 'claude'] = process.argv.slice(2);
 // O padrão passa dos 60 s que a página espera por um elemento: assim o erro diz qual faltou.
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
-const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000, 'codigo-existente': 300_000 };
+const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000, 'codigo-existente': 2_700_000 };
 let checkpoint;
-const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : 90_000);
+const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : only === 'codigo-existente' ? 300_000 : 90_000);
 
 function run(step) {
   return new Promise((resolve) => {
     const env = { ...process.env, LINTEL_SMOKE: '1', LINTEL_SMOKE_STEP: step, LINTEL_USER_DATA: userData, LINTEL_SMOKE_PROVIDER: provider };
     delete env.ELECTRON_RUN_AS_NODE;
     if (step === 'reabrir') env.LINTEL_SMOKE_CHECKPOINT = String(checkpoint);
-    const child = spawn(electronPath, ['.'], { env });
+    const child = spawn(packaged || electronPath, packaged ? [] : ['.'], { env });
     let output = '';
     let failed = false;
     child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
