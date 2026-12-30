@@ -290,6 +290,11 @@ describe('aprovação por tag', () => {
     expect(last?.approval).toMatchObject({ version: 1, by: 'Marina (Financeiro)' });
     await expect(approveStage(deps, 'p1', 'requisitos', 'Marina')).rejects.toThrow('já está aprovada (v1)');
 
+    // A pauta da próxima reunião fica fora das etapas (ADR-0043): gravá-la não derruba a aprovação.
+    mkdirSync(join(project.dir, 'projeto'), { recursive: true });
+    await save('projeto/pauta.yaml', 'itens: []\n');
+    expect(await status('requisitos')).toBe('aprovada');
+
     await save('ata/ata.md', '# Ata corrigida');
     expect(await status('requisitos')).toBe('desatualizada');
     expect(listProjects(deps)[0]?.stages.find((s) => s.id === 'requisitos')?.status).toBe('desatualizada');

@@ -36,13 +36,17 @@ export interface Agenda {
   lastMeeting: string | null;
   items: AgendaItem[];
   left: AgendaItem[];
-  /** Chaves do que já foi dado por resolvido: a mesma fonte não traz o item de volta. */
+  /** As falas que os arquivos deram por resolvidas. Se eles voltarem atrás, a fala volta à pauta. */
+  settled: AgendaItem[];
+  /** Chaves do que a pessoa marcou como resolvido: a mesma fonte não traz o item de volta. */
   resolved: string[];
 }
 
 /** O que os arquivos dizem agora. Null: não deu para saber. */
 export interface AgendaFacts {
   questions: ReadonlySet<string> | null;
+  /** Falso: há entrada em `perguntas` que não deu para ler, então a que falta pode ser ela. */
+  allQuestionsRead: boolean;
   citations: ReadonlyMap<string, number> | null;
   dismissed: ReadonlySet<string>;
 }
@@ -64,6 +68,7 @@ const AGENDA = z.object(
     ultima_reuniao: z.string().nullable().default(null),
     itens: z.array(ITEM, 'falta a lista itens'),
     de_fora: z.array(ITEM).default([]),
+    falas_atendidas: z.array(ITEM).default([]),
     resolvidos: z.array(z.string()).default([]),
   },
   'o arquivo precisa ser um mapa com data e itens',
@@ -81,7 +86,14 @@ export function readAgenda(source: string): { agenda: Agenda | null; errors: str
     citations: i.citacoes,
   });
   return {
-    agenda: { date: data.data, lastMeeting: data.ultima_reuniao, items: data.itens.map(item), left: data.de_fora.map(item), resolved: data.resolvidos },
+    agenda: {
+      date: data.data,
+      lastMeeting: data.ultima_reuniao,
+      items: data.itens.map(item),
+      left: data.de_fora.map(item),
+      settled: data.falas_atendidas.map(item),
+      resolved: data.resolvidos,
+    },
     errors,
   };
 }
@@ -104,22 +116,23 @@ export function agendaYaml(agenda: Agenda): string {
     ultima_reuniao: agenda.lastMeeting,
     itens: agenda.items.map(item),
     de_fora: agenda.left.map(item),
+    falas_atendidas: agenda.settled.map(item),
     resolvidos: agenda.resolved,
   };
   return `# A pauta da próxima reunião. O Lintel escreve este arquivo.\n${stringify(file)}`;
 }
 
 /**
- * As perguntas em aberto, ou null se não dá para saber. Um `perguntas` que não é lista não pode
- * passar por lista vazia: isso daria todas por respondidas.
+ * As perguntas em aberto, ou null se não dá para ler o arquivo. `complete` só é verdadeiro com uma
+ * lista em que toda entrada tem id e texto: uma pergunta mal escrita não pode passar por respondida.
  */
-export function readQuestions(yaml: string | null): { requirements: Requirements; questions: OpenQuestion[] } | null {
+export function readQuestions(yaml: string | null): { requirements: Requirements; questions: OpenQuestion[]; complete: boolean } | null {
   if (yaml === null) return null;
   const { requirements } = readRequirements(yaml);
   if (!requirements) return null;
   const listed = (parse(yaml) as Record<string, unknown>)['perguntas'];
-  if (listed != null && !Array.isArray(listed)) return null;
-  return { requirements, questions: requirements.questions.filter((q) => q.question) };
+  const complete = Array.isArray(listed) && requirements.questions.every((q) => q.id && q.question);
+  return { requirements, questions: requirements.questions.filter((q) => q.question), complete };
 }
 
 /** O id sozinho não basta: ele pode ser reaproveitado noutra pergunta. */
@@ -197,7 +210,8 @@ export function sourceStatus(item: AgendaItem, facts: AgendaFacts): 'aberto' | '
   if (item.kind === 'pendencia') return 'aberto';
   if (item.kind === 'pergunta') {
     if (!facts.questions) return 'desconhecido';
-    return facts.questions.has(item.key) ? 'aberto' : 'respondido';
+    if (facts.questions.has(item.key)) return 'aberto';
+    return facts.allQuestionsRead ? 'respondido' : 'desconhecido';
   }
   const key = item.key.slice('fala '.length);
   if (facts.dismissed.has(key)) return 'resolvido';
@@ -209,15 +223,23 @@ export function sourceStatus(item: AgendaItem, facts: AgendaFacts): 'aberto' | '
 export function buildAgenda(previous: Agenda | null, found: readonly AgendaItem[], facts: AgendaFacts, date: string, lastMeeting: string | null): Agenda {
   const resolved = new Set(previous?.resolved);
   const carried: AgendaItem[] = [];
-  for (const item of previous ? [...previous.items, ...previous.left] : []) {
+  const settled = (previous?.settled ?? []).filter((item) => sourceStatus(item, facts) !== 'aberto');
+  const reopened = (previous?.settled ?? []).filter((item) => !settled.includes(item));
+  // Resolvida à mão, a pendência não volta por estar repetida na ata mais nova.
+  const closed = new Set<string>();
+  for (const item of previous ? [...previous.items, ...previous.left, ...reopened] : []) {
     const status = sourceStatus(item, facts);
     const done = item.mark === 'resolvido' || (item.mark === 'calculado' && (status === 'respondido' || status === 'resolvido'));
     if (!done) carried.push(item);
     // A pergunta que saiu do yaml não precisa de registro, e pode voltar.
-    else if (item.mark === 'resolvido' || item.kind === 'fala') resolved.add(item.key);
+    else if (item.mark === 'resolvido') {
+      resolved.add(item.key);
+      if (item.kind === 'pendencia') closed.add(item.text.toLowerCase());
+    } else if (item.kind === 'fala') settled.push(item);
   }
+  for (const item of found) if (item.kind === 'pendencia' && closed.has(item.text.toLowerCase())) resolved.add(item.key);
 
-  const seen = new Set([...resolved, ...carried.map((i) => i.key)]);
+  const seen = new Set([...resolved, ...[...carried, ...settled].map((i) => i.key)]);
   const pendencies = new Set(carried.filter((i) => i.kind === 'pendencia').map((i) => i.text.toLowerCase()));
   const all = [...carried];
   for (const item of found) {
@@ -227,7 +249,7 @@ export function buildAgenda(previous: Agenda | null, found: readonly AgendaItem[
     all.push(item);
   }
   all.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
-  return { date, lastMeeting, items: all.slice(0, AGENDA_LIMIT), left: all.slice(AGENDA_LIMIT), resolved: [...resolved] };
+  return { date, lastMeeting, items: all.slice(0, AGENDA_LIMIT), left: all.slice(AGENDA_LIMIT), settled, resolved: [...resolved] };
 }
 
 /** A marca da pessoa num item. Null se ele não está na pauta. */

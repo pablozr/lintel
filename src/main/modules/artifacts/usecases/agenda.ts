@@ -69,6 +69,7 @@ async function inspect({ files }: Pick<ArtifactsDeps, 'files'>, dir: string) {
   const ata = meeting ? await files.read(dir, `ata/${meeting}.md`) : null;
   const facts: AgendaFacts = {
     questions: questions && new Set(questions.questions.map(questionKey)),
+    allQuestionsRead: !!questions?.complete,
     citations,
     dismissed: new Set((decisions ?? []).filter((d) => d.decision === 'nao').map((d) => gapKey(d.origin))),
   };
@@ -77,7 +78,7 @@ async function inspect({ files }: Pick<ArtifactsDeps, 'files'>, dir: string) {
   const found = agendaSources({ questions: questions?.questions ?? [], ata: ata === null ? null : { meeting: meeting!, text: ata }, speeches, citations, meetings });
   const saved = source === null ? { agenda: null, errors: [] } : readAgenda(source);
   const problems = [
-    ...(questions ? [] : [`Não deu para ler as perguntas em ${REQUIREMENTS_FILES.source}. A situação delas é desconhecida.`]),
+    ...(questions?.complete ? [] : [`Não deu para ler todas as perguntas em ${REQUIREMENTS_FILES.source}. A situação das que faltam é desconhecida.`]),
     ...coverage.problems,
     ...coverage.decisionProblems,
   ];

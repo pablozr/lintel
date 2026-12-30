@@ -131,6 +131,13 @@ it.each([
   ['ausente', null],
   ['inválido', 'perguntas: [\n'],
   ['com perguntas que não é lista', 'perguntas: nenhuma\n'],
+  ['sem a chave perguntas', 'projeto: Loja\n'],
+  ['com perguntas nulo', 'perguntas:\n'],
+  ['com a pergunta sem texto', 'perguntas:\n  - { id: PA-02 }\n'],
+  ['com a pergunta sem id', 'perguntas:\n  - { pergunta: Qual o prazo? }\n'],
+  ['com texto no lugar de pergunta', 'perguntas:\n  - { id: PA-02, texto: Qual o prazo de entrega? }\n'],
+  ['com a pergunta como mapa', 'perguntas:\n  - { id: PA-02, pergunta: { texto: Qual o prazo de entrega? } }\n'],
+  ['com as perguntas em texto simples', 'perguntas:\n  - Qual o prazo de entrega?\n'],
 ])('requisitos.yaml %s não dá pergunta por respondida', async (_name, yaml) => {
   await build();
   await transcript(M2);
@@ -169,6 +176,58 @@ it('montar de novo leva o que está em aberto, sem duplicar, e o resolvido não 
   expect(first.items.map((i) => i.text)).toEqual(texts);
   expect((await build()).items.map((i) => i.text)).toEqual(texts);
   expect(first.built?.lastMeeting).toBe(M2);
+});
+
+it('com uma entrada ilegível, a pergunta que ainda está na lista segue em aberto', async () => {
+  await build();
+  await transcript(M2);
+  await write('requisitos/requisitos.yaml', requirements(`${question('PA-01', 'O gerente aprova pelo celular?')}  - { id: PA-02 }\n`));
+  expect(status(await load())).toMatchObject({ 'O gerente aprova pelo celular?': 'aberto', 'Qual o prazo de entrega?': 'desconhecido' });
+});
+
+it('lista de perguntas vazia dá todas por respondidas, sem aviso', async () => {
+  await build();
+  await transcript(M2);
+  await write('requisitos/requisitos.yaml', requirements(''));
+  const view = await load();
+  expect(view.problems).toEqual([]);
+  expect(status(view)['Qual o prazo de entrega?']).toBe('respondido');
+});
+
+const speeches = (view: { items: { kind: string; text: string }[] }) => view.items.filter((i) => i.kind === 'fala').map((i) => i.text);
+
+it('a fala atendida não volta enquanto o item existir, e volta se ele sair', async () => {
+  await build();
+  const listing = `  - { id: RF-02, texto: O sistema deve listar., criterios: [Lista.], ${origin('00:40')} }\n`;
+  await write('requisitos/requisitos.yaml', requirements(QUESTIONS, listing));
+  // cobertura.yaml ainda traz a fala.
+  expect(speeches(await build())).toEqual([]);
+  expect(speeches(await build())).toEqual([]);
+  // Com o arquivo ilegível não dá para saber: ela continua fora.
+  await write('requisitos/requisitos.yaml', 'perguntas: [\n');
+  expect(speeches(await build())).toEqual([]);
+
+  await write('requisitos/requisitos.yaml', requirements(QUESTIONS));
+  expect(speeches(await build())).toEqual(['Mandar a lista do mês.']);
+  expect(speeches(await build())).toEqual(['Mandar a lista do mês.']);
+});
+
+it('a fala descartada volta quando o descarte é desfeito', async () => {
+  await build();
+  const decisions = 'projeto/falas-sem-requisito.yaml';
+  await write(decisions, `falas:\n  - { pedido: Mandar a lista do mês., ${origin('00:40')}, decisao: nao, itens: 0 }\n`);
+  expect(speeches(await build())).toEqual([]);
+  await write(decisions, 'falas: []\n');
+  expect(speeches(await build())).toEqual(['Mandar a lista do mês.']);
+});
+
+it('a pendência resolvida à mão não volta por estar repetida na ata nova', async () => {
+  await build();
+  await markAgendaItem(deps, 'p', await keyOf('Ver o contrato'), true);
+  await transcript(M2);
+  await write(`ata/${M2}.md`, '## Pendências\n\n- **P1.** ver o contrato com o contador.\n- **P2.** Marcar a visita.\n');
+  const expected = ['Levantar o volume de pedidos. Responsável: Marina. Prazo: sexta.', 'Marcar a visita.'];
+  for (let i = 0; i < 2; i++) expect((await build()).items.filter((item) => item.kind === 'pendencia').map((item) => item.text)).toEqual(expected);
 });
 
 it('pauta.yaml quebrado é mostrado e nunca sobrescrito', async () => {
