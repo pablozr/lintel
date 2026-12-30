@@ -21,10 +21,13 @@ export async function keepTemplateEdits(deps: ArtifactsDeps, projectId: string):
     await assertNotIgnored(deps, dir, []);
     await deps.commits.commit(dir, [TEMPLATE_FOLDER], 'projeto: guarda o modelo do PDF editado à mão');
   }
-  // O que o app pode apagar ou sobrescrever precisa estar no git, para dar para recuperar.
-  const tracked = new Set(await deps.commits.tracked(dir, TEMPLATE_FOLDER));
-  const lost = [TEMPLATE_FILE, ...APP_LOGOS.map((name) => `${TEMPLATE_FOLDER}/${name}`)]
-    .filter((path) => files.includes(path.slice(TEMPLATE_FOLDER.length + 1)) && !tracked.has(path));
+  // O que o app pode apagar ou sobrescrever precisa estar no git, para dar para recuperar. No Windows,
+  // `Documento.yaml` é o mesmo arquivo que `documento.yaml`, então a caixa não conta.
+  const tracked = new Set((await deps.commits.tracked(dir, TEMPLATE_FOLDER)).map((path) => path.toLowerCase()));
+  const owned = new Set([TEMPLATE_FILE, ...APP_LOGOS.map((name) => `${TEMPLATE_FOLDER}/${name}`)]);
+  const lost = files
+    .map((name) => `${TEMPLATE_FOLDER}/${name}`)
+    .filter((path) => owned.has(path.toLowerCase()) && !tracked.has(path.toLowerCase()));
   if (lost.length) throw cannotKeep(lost);
   return { dir, files };
 }

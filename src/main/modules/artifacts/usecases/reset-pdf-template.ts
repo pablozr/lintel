@@ -5,8 +5,10 @@ import { keepTemplateEdits } from './keep-template-edits';
 /** "Voltar ao padrão": tira o yaml e o logotipo que o app copiou; outros arquivos ficam. */
 export async function resetPdfTemplate(deps: ArtifactsDeps, projectId: string): Promise<void> {
   const { dir, files } = await keepTemplateEdits(deps, projectId);
-  const paths = [TEMPLATE_FILE, ...APP_LOGOS.map((name) => `${TEMPLATE_FOLDER}/${name}`)];
-  const present = paths.filter((path) => files.includes(path.slice(TEMPLATE_FOLDER.length + 1)));
+  // O yaml é lido com qualquer caixa (o Windows não diferencia), mas o git e a lista diferenciam.
+  const present = files
+    .filter((name) => APP_LOGOS.includes(name) || `${TEMPLATE_FOLDER}/${name}`.toLowerCase() === TEMPLATE_FILE)
+    .map((name) => `${TEMPLATE_FOLDER}/${name}`);
   if (!present.length) return;
   for (const path of present) await deps.files.remove(dir, path);
   await deps.commits.commit(dir, [TEMPLATE_FOLDER], 'projeto: volta o PDF ao modelo padrão');
