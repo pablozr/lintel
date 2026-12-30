@@ -124,7 +124,7 @@ export interface ServicesOptions {
   /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
   transcriptFile?: TranscriptFile;
   /** Troca o registro do Windows e a notificação por falsos, e encurta o intervalo. */
-  calls?: { microphone: MicrophoneUsageReader; notify(title: string, body: string): void; intervalMs: number };
+  calls?: { microphone?: MicrophoneUsageReader; notify?(title: string, body: string): void; intervalMs?: number };
 }
 
 const shownNotifications: Notification[] = [];

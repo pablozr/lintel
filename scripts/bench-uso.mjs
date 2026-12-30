@@ -210,7 +210,7 @@ async function launch(dir) {
     return app;
   } catch (error) {
     child.kill();
-    throw new Error(`${error.message}\n${errors}`);
+    throw new Error(`${error.message}\n${errors}`, { cause: error });
   }
 }
 
