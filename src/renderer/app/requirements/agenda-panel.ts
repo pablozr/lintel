@@ -138,17 +138,18 @@ export class AgendaPanel {
   protected readonly copied = signal(false);
   /** Onde o último PDF da pauta foi salvo. */
   protected readonly saved = signal<string | null>(null);
-  readonly ready = computed(() => this.view() !== null);
   /** Perguntas e pendências por resolver: as falas já contam na cobertura. */
   readonly pending = computed(() => this.view()?.items.filter((item) => item.kind !== 'fala' && !this.done(item)).length ?? 0);
+  /** Lido, sem nada por decidir e sem aviso na tela. */
+  readonly clear = computed(() => !!this.view() && !this.pending() && !this.view()!.problems.length);
   /** O que ainda entra no PDF. */
   protected readonly open = computed(() => this.view()?.items.filter((item) => !this.done(item)).length ?? 0);
 
   constructor() {
     effect(() => {
-      this.projectId();
+      const id = this.projectId();
       untracked(() => {
-        this.state.reset();
+        this.state.reset(id);
         this.view.set(null);
         this.copied.set(false);
         this.saved.set(null);
@@ -208,6 +209,7 @@ export class AgendaPanel {
       () => this.api.artifacts.exportAgendaPdf(id),
       (file) => id === this.projectId() && this.saved.set(file),
       () => this.exportPdf(),
+      false,
     );
   }
 

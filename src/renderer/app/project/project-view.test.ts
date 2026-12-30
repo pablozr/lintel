@@ -166,7 +166,7 @@ it('fechar com o foco dentro do painel devolve o foco: ao campo embaixo, ou ao b
 /** Requisitos com documento: o painel do documento diz que há pendências, e as três seções contam. */
 function withPending(counts = [0, 2, 1]) {
   const world = setup();
-  const [change, coverage, agenda] = counts.map((n) => ({ pending: () => n, ready: () => true, refresh: vi.fn(async () => {}) }));
+  const [change, coverage, agenda] = counts.map((n) => ({ pending: () => n, clear: () => !n, refresh: vi.fn(async () => {}) }));
   Object.assign(world.view, {
     panel: signal({ requirements: () => ({ versions: [] }) }),
     change: signal(change),
@@ -187,7 +187,15 @@ it('o aviso do documento soma as pendências e abre a aba delas, relendo a pauta
 
 it('nada pendente: sem número e sem aviso', () => {
   const { view } = withPending([0, 0, 0]);
-  expect([view['count'](), view['notice']()]).toEqual([0, null]);
+  expect([view['count'](), view['notice'](), view['nothingPending']()]).toEqual([0, null, true]);
+});
+
+it('o botão da barra só cita o Ctrl+J quando ele fecha o painel', () => {
+  const { view } = withPending();
+  view['openPending']();
+  expect(view['toggleTitle']()).toBe('Fechar o painel');
+  view['openPanel']();
+  expect(view['toggleTitle']()).toBe('Fechar o painel (Ctrl+J)');
 });
 
 it('Ctrl+J, o campo embaixo, a revisão e o "Gerar" levam à Conversa', () => {

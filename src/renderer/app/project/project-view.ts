@@ -663,9 +663,7 @@ export class ProjectView {
   );
   protected readonly count = computed(() => this.counts().reduce((sum, n) => sum + n, 0));
   /** Só depois das três leituras: antes, "Nada pendente" seria um palpite. */
-  protected readonly nothingPending = computed(
-    () => !this.count() && [this.change(), this.coverage(), this.agenda()].every((section) => section?.ready()),
-  );
+  protected readonly nothingPending = computed(() => [this.change(), this.coverage(), this.agenda()].every((section) => section?.clear()));
   /** O aviso no alto do documento: com o painel fechado, ou noutra aba, as pendências não ficam escondidas. */
   protected readonly notice = computed(() => {
     if (!this.count() || (this.open() && this.tab() === 'pendencias')) return null;
@@ -678,7 +676,8 @@ export class ProjectView {
     return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`;
   });
   protected readonly toggleTitle = computed(() => {
-    if (this.open()) return 'Fechar o painel (Ctrl+J)';
+    // Com Pendências à frente, o Ctrl+J traz a Conversa em vez de fechar.
+    if (this.open()) return this.tab() === 'conversa' ? 'Fechar o painel (Ctrl+J)' : 'Fechar o painel';
     const error = this.activity()?.error;
     return error ? `Abrir o painel (Ctrl+J): ${error}` : 'Abrir o painel (Ctrl+J)';
   });

@@ -16,7 +16,9 @@ import { holdFocus, PendingState } from './pending-state';
         <section data-testid="change" aria-label="Mudança para aprovar">
           <h3 tabindex="-1">
             Mudança para aprovar
-            <span data-testid="change-count">{{ v.items.length === 1 ? '1 requisito' : v.items.length + ' requisitos' }}</span>
+            @if (v.items.length; as count) {
+              <span data-testid="change-count">{{ count === 1 ? '1 requisito' : count + ' requisitos' }}</span>
+            }
           </h3>
 
           @if (v.problem) {
@@ -184,18 +186,19 @@ export class ChangePanel {
 
   protected readonly view = signal<RequirementsChangeView | null>(null);
   protected readonly saved = signal<string | null>(null);
-  readonly ready = computed(() => this.view() !== null);
   /** Requisitos por aprovar; uma mudança que não é de item (ou um arquivo com problema) conta como um. */
   readonly pending = computed(() => {
     const v = this.view();
     return v?.approved && (v.problem || v.items.length || v.others.length) ? v.items.length || 1 : 0;
   });
+  /** Lido, sem nada por decidir e sem aviso na tela. */
+  readonly clear = computed(() => !!this.view() && !this.pending());
 
   constructor() {
     effect(() => {
-      this.projectId();
+      const id = this.projectId();
       untracked(() => {
-        this.state.reset();
+        this.state.reset(id);
         this.view.set(null);
       });
     });
@@ -258,6 +261,7 @@ export class ChangePanel {
       () => this.api.artifacts.exportRequirementsChange(id),
       (file) => id === this.projectId() && this.saved.set(file),
       () => this.exportPdf(),
+      false,
     );
   }
 }

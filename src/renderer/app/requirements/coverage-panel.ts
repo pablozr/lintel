@@ -139,15 +139,19 @@ export class CoveragePanel {
   protected readonly chosen = computed(() => this.view()?.gaps.filter((gap) => this.picked().has(this.key(gap))) ?? []);
   /** A última descartada, com o "Desfazer" à mão. */
   protected readonly last = signal<CoverageGap | null>(null);
-  readonly ready = computed(() => this.view() !== null);
   /** Falas por decidir. */
   readonly pending = computed(() => (this.view()?.ready ? this.view()!.gaps.length : 0));
+  /** Lido, sem nada por decidir e sem aviso na tela. */
+  readonly clear = computed(() => {
+    const v = this.view();
+    return !!v && !(v.ready && (v.gaps.length || v.problems.length));
+  });
 
   constructor() {
     effect(() => {
-      this.projectId();
+      const id = this.projectId();
       untracked(() => {
-        this.state.reset();
+        this.state.reset(id);
         this.view.set(null);
         this.picked.set(new Set());
         this.last.set(null);
@@ -190,7 +194,9 @@ export class CoveragePanel {
     // O "Tentar de novo" pode vir com outra conversa aberta.
     if (!this.canAsk()) return;
     const gaps = this.chosen();
-    if (!(await this.decide(gaps, 'criar', () => this.create()))) return;
+    if (!gaps.length || !(await this.decide(gaps, 'criar', () => this.create()))) return;
+    // Trocou de etapa durante a gravação: as falas seguem marcadas para pedir na volta.
+    if (!this.canAsk()) return;
     this.picked.set(new Set());
     const lines = gaps.map((gap) => `- ${gap.speaker}, reunião ${gap.meeting} ${gap.time}: ${gap.request}`);
     this.ask.emit(
@@ -205,7 +211,7 @@ export class CoveragePanel {
     retry: () => unknown = () => this.decide(gaps, decision),
   ): Promise<boolean> {
     const id = this.projectId();
-    const restore = holdFocus(this.host.nativeElement, this.injector, '[data-testid="coverage-dismiss"]', '[data-testid="coverage-undo-last"], h3');
+    const restore = holdFocus(this.host.nativeElement, this.injector, '[data-testid="coverage-dismiss"]', '[data-testid="coverage-undo-last"]', 'h3');
     let done = false;
     await this.state.save(
       'gravar a decisão',
