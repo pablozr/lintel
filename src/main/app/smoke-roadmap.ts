@@ -186,6 +186,19 @@ export async function roadmapThroughUi(
   checks['fases'] = sample ? Number(shown['fases']) >= 1 : shown['fases'] === 2 && JSON.stringify(shown['ondas']) === '[2,1]';
   checks['adrs'] = sample ? Number(shown['adrs']) >= 1 : shown['adrs'] === 2;
   await both('fases');
+  const click = (id: string) => js(`document.querySelector('[data-testid="${id}"]').click()`);
+  await click('deliver');
+  await both('entregar');
+  await click('deliver');
+  win.setContentSize(1100, 700);
+  await both('fases-estreita');
+  await click('deliver');
+  await both('entregar-estreita');
+  await click('deliver');
+  await js(`document.querySelector('[data-testid="adr"]').scrollIntoView({ block: 'start' })`);
+  await both('decisoes-embaixo');
+  await js(`document.querySelector('.rolagem').scrollTo({ top: 0 })`);
+  win.setContentSize(1440, 900);
 
   // Da visão geral à fala: abrir a ADR e clicar no tempo.
   await js(`(() => {
@@ -250,7 +263,8 @@ export async function roadmapThroughUi(
   await openRoadmap('[data-testid="phase"]');
   await js(`(async () => {
     const waitFor = ${waitForInRenderer};
-    document.querySelector('[data-testid="export-package"]').click();
+    document.querySelector('[data-testid="deliver"]').click();
+    (await waitFor('[data-testid="export-package"]')).click();
     await waitFor('[data-testid="package-saved"]', 30000);
   })()`);
   const names = existsSync(target) ? zipNames(readFileSync(target)) : [];

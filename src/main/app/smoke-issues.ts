@@ -51,7 +51,10 @@ export async function issuesThroughUi(
     await refreshStage({ files: new FsArtifactFiles() }, 'roadmap', dir, 'roadmap');
     if (initial) await commitExample(js, project, 'roadmap', message);
     else await git.commitAll(message);
-    await reopen('roadmap', '[data-testid="issues"]', true);
+    await reopen('roadmap', '[data-testid="deliver"]');
+    await click('[data-testid="deliver"]');
+    await click('[data-testid="deliver-issues"]');
+    await has('[data-testid="issues"]');
   };
   const actions = () => js<string[]>(`[...document.querySelectorAll('[data-testid="issue-item"]')].map((e) => e.dataset.action)`);
   const count = async (action: string) => (await actions()).filter((a) => a === action).length;
