@@ -328,7 +328,7 @@ const MODE_LABEL = {
             }
           </div>
           <h3>Conectar o Claude Code</h3>
-          <p class="caption">Cole no terminal uma vez. Vale com o Lintel aberto ou fechado.</p>
+          <p class="caption">Cole no PowerShell uma vez. Vale com o Lintel aberto ou fechado.</p>
           <div class="grupo">
             <div class="linha alta">
               <span class="info mono comando" data-testid="agent-command">{{ a.command }}</span>

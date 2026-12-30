@@ -530,25 +530,30 @@ export class MeetingsPanel {
 
   private poll: ReturnType<typeof setTimeout> | undefined;
   private visit = { pending: Promise.resolve(), nextFull: 0 };
+  private destroyed = false;
+  /** A releitura mais nova que segura um aviso: só ela pode dá-lo por visto. */
+  private keeping: object | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(this.rec.onStopped((id) => void this.afterStop(id)));
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect((cleanup) => {
       const projectId = this.projectId();
-      untracked(() => {
-        this.meetings.set([]);
-        this.retention.set({ days: null, expired: [] });
-        this.retentionOpen.set(false);
-        this.importing.set(null);
-        this.error.set(null);
-        void this.refresh(projectId);
-      });
+      untracked(() => void this.openProject(projectId));
       cleanup(() => {
         clearTimeout(this.poll);
         // Uma resposta antiga não pertence nem a uma nova visita ao mesmo projeto.
         this.visit = { pending: Promise.resolve(), nextFull: 0 };
       });
     });
+  }
+
+  private openProject(projectId: string): Promise<void> {
+    this.meetings.set([]);
+    this.retention.set({ days: null, expired: [] });
+    this.retentionOpen.set(false);
+    this.importing.set(null);
+    return this.refreshKeeping(projectId);
   }
 
   /** Uma carga manual espera a anterior. Só a última arma o próximo temporizador. */
@@ -573,6 +578,22 @@ export class MeetingsPanel {
     });
     visit.pending = request;
     return request;
+  }
+
+  /**
+   * Relê a lista sem que um erro dela tome o lugar do aviso de não importar outra vez. O aviso só
+   * deixa de estar guardado quando a última lista pedida nesta visita termina: se a pessoa sair
+   * antes, a próxima visita ao projeto o mostra.
+   */
+  private async refreshKeeping(projectId: string): Promise<void> {
+    const visit = this.visit;
+    const turn = (this.keeping = {});
+    this.error.set(this.nav.importWarning(projectId));
+    await this.refresh(projectId);
+    const warning = this.nav.importWarning(projectId);
+    if (!warning || this.destroyed || this.visit !== visit) return;
+    this.error.set(warning);
+    if (this.keeping === turn) this.nav.forgetImportWarning(projectId);
   }
 
   private async updateProgress(projectId: string, current: () => boolean): Promise<boolean> {
@@ -672,13 +693,11 @@ export class MeetingsPanel {
   }
 
   protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
-    const visit = this.visit;
+    const projectId = this.projectId();
     this.importing.set(null);
-    this.error.set(warning);
     if (meetings.length) this.meetings.set(meetings);
-    await this.refresh(this.projectId());
-    // Se a lista falhou de novo, o erro dela não pode tomar o lugar do aviso de não importar outra vez.
-    if (warning && visit === this.visit) this.error.set(warning);
+    if (warning) this.nav.keepImportWarning(projectId, warning);
+    await this.refreshKeeping(projectId);
     this.stopped.emit();
   }
 
