@@ -2,6 +2,7 @@ import { Component, effect, ElementRef, input, model, output, viewChild } from '
 import type { StageApproval, StageId, StageStatus } from '../../../shared/contracts';
 import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
+import { DeliverMenu } from './deliver-menu';
 
 const NAMES: Record<StageId, string> = {
   reunioes: 'a Reunião',
@@ -83,6 +84,7 @@ export function barView(state: BarState): BarView | null {
 /** A barra fixa no alto da etapa: situação, próximo passo, versão, exportar e o portão humano. */
 @Component({
   selector: 'app-stage-bar',
+  imports: [DeliverMenu],
   template: `
     <header class="acao" data-testid="approval" [class.feita]="view().tone === 'feita'" [class.velha]="view().tone === 'velha'">
       @let asking = approving() && view().tone === 'revisar' && view().approve;
@@ -119,11 +121,24 @@ export function barView(state: BarState): BarView | null {
           @if (exported(); as file) {
             <span class="salvo" data-testid="pdf-saved" role="status" [title]="file">PDF salvo</span>
           }
-          @if (exportable()) {
+          @if (packaged(); as file) {
+            <span class="salvo" data-testid="package-saved" role="status" [title]="file">Pacote salvo</span>
+          }
+          @if (exportable() && !delivery()) {
             <button class="btn btn-ghost" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf.emit()">Exportar PDF</button>
           }
           @if (view().retry) {
             <button class="btn" (click)="retry.emit()">Tentar de novo</button>
+          }
+          @if (delivery()) {
+            <app-deliver-menu
+              [primary]="view().tone === 'feita'"
+              [busy]="busy() || packing()"
+              [pdfNote]="pdfNote()"
+              (pdf)="exportPdf.emit()"
+              (devPackage)="exportPackage.emit()"
+              (issues)="issues.emit()"
+            />
           }
           @if (view().approve; as gate) {
             <button
@@ -217,6 +232,13 @@ export class StageBar {
   readonly updated = input('');
   readonly exported = input<string | null>(null);
   readonly exportable = input(true);
+  /** O Roadmap com fases: PDF, pacote e issues vão para o menu "Entregar". */
+  readonly delivery = input(false);
+  readonly packing = input(false);
+  readonly packaged = input<string | null>(null);
+  readonly pdfNote = input('');
+  readonly exportPackage = output<void>();
+  readonly issues = output<void>();
   readonly approve = output<string>();
   readonly exportPdf = output<void>();
   readonly retry = output<void>();

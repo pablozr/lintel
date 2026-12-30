@@ -392,6 +392,16 @@ fazer.
   fechar devolve o foco a quem abriu.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
   (issues) fica num painel `raised` com borda e raio 10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
+- **Etapa Roadmap:** a visão geral tem 1040px, com o título do índice e o
+  resumo. As fases ficam abertas numa linha do tempo: número num círculo (a
+  primeira em `accent-subtle`), nome, objetivo e as ondas em linhas "Primeiro"
+  e "Depois"; "Fica fora" e "Pronto quando" abrem embaixo. "Decisões técnicas"
+  ficam numa coluna de 272px à direita, cada uma com número e estado (`success`
+  para aceita, `warning` para proposta); abaixo de 1240px de janela, ou com a
+  coluna estreita, vão para baixo das fases. Com fases, "Exportar PDF" dá lugar
+  a "Entregar" na barra (primário só com o roadmap aprovado), com PDF, pacote
+  dos devs e issues. O painel das issues só aparece quando pedido ali. No menu,
+  setas percorrem os itens e Esc fecha e devolve o foco.
 - **Confirmação:** diálogo de 420px no lugar do aviso do Windows. Diz o que
   acontece e o que se perde, o botão repete o verbo ("Apagar", "Arquivar") e o
   foco começa em Cancelar. Botão que apaga de vez usa o texto em `danger`.
