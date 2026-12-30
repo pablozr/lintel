@@ -54,8 +54,8 @@ interface Draft {
   thoughtUntil: number | null;
 }
 
-function newDraft(runId: string): Draft {
-  return { runId, text: '', thinking: '', tools: [], files: [], last: null, startedAt: Date.now(), thoughtUntil: null };
+function newDraft(runId: string, startedAt = Date.now()): Draft {
+  return { runId, text: '', thinking: '', tools: [], files: [], last: null, startedAt, thoughtUntil: null };
 }
 
 const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
@@ -65,7 +65,7 @@ const FINAL_STATES = new Set(['pronto', 'erro', 'cancelado']);
  * conversa inteira: juntos, a no máximo 20 por segundo, a leitura é a mesma e a tecla não espera.
  */
 const STREAM_FRAME_MS = 50;
-type Delta = { runId: string; event: Extract<RunEvent['event'], { type: 'texto' | 'pensamento' }> };
+type Delta = { runId: string; at: number; event: Extract<RunEvent['event'], { type: 'texto' | 'pensamento' }> };
 
 /** O que pedir em cada etapa, para a conversa vazia não começar em branco. */
 const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = {
@@ -671,7 +671,7 @@ export class StageChat {
 
   private onEvent({ runId, projectId, stage, event }: RunEvent): void {
     if (projectId !== this.projectId() || stage !== this.stage()) return;
-    if (event.type === 'texto' || event.type === 'pensamento') return this.deltas.push({ runId, event });
+    if (event.type === 'texto' || event.type === 'pensamento') return this.deltas.push({ runId, event, at: Date.now() });
     // O que não é fragmento só entra depois do que já chegou, para a ordem valer.
     this.deltas.flush();
     if (event.type === 'estado') {
@@ -698,19 +698,20 @@ export class StageChat {
 
   private applyDeltas(items: Delta[]): void {
     let draft = this.draft();
-    for (const { runId, event } of items) {
-      if (draft?.runId !== runId) draft = newDraft(runId);
+    // A hora é a da chegada: minimizado, o Chromium atrasa o timer e o raciocínio pareceria maior.
+    for (const { runId, event, at } of items) {
+      if (draft?.runId !== runId) draft = newDraft(runId, at);
       draft =
         event.type === 'pensamento'
           ? { ...draft, thinking: draft.thinking + event.text, last: 'pensamento', thoughtUntil: null }
-          : { ...this.stopThinking(draft), text: draft.text + event.text, last: 'texto' };
+          : { ...this.stopThinking(draft, at), text: draft.text + event.text, last: 'texto' };
     }
     this.draft.set(draft);
   }
 
   /** O raciocínio para quando chega outra coisa: o cronômetro fica no último instante dele. */
-  private stopThinking(draft: Draft): Draft {
-    return draft.last === 'pensamento' ? { ...draft, thoughtUntil: Date.now() } : draft;
+  private stopThinking(draft: Draft, at = Date.now()): Draft {
+    return draft.last === 'pensamento' ? { ...draft, thoughtUntil: at } : draft;
   }
 
   private async reload(projectId: string, stage: StageId): Promise<void> {
