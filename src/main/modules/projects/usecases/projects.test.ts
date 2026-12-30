@@ -188,8 +188,14 @@ describe('rebuildIndex', () => {
   it('a pasta que o git recusa e o projeto que falha não impedem os outros', async () => {
     const refused = await createProject(deps, { name: 'A' });
     const broken = await createProject(deps, { name: 'B' });
+    const unreadable = await createProject(deps, { name: 'BB' });
     await createProject(deps, { name: 'C' });
     const { store } = deps;
+    const read = store.read.bind(store);
+    store.read = async (dir) => {
+      if (dir === unreadable.dir) throw new Error('Pasta .git/info inválida.');
+      return read(dir);
+    };
     store.hasFullHistory = async (dir) => {
       if (dir === refused.dir) throw new Error('dubious ownership');
       return true;
@@ -202,6 +208,8 @@ describe('rebuildIndex', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await rebuildIndex(deps)).toBe(1);
     expect(listProjects(deps).map((p) => p.name)).toEqual(['C']);
+    for (const { dir } of [refused, broken, unreadable]) expect(log).toHaveBeenCalledWith(expect.stringContaining(dir), expect.any(Error));
+    expect(log).toHaveBeenCalledTimes(3);
     log.mockRestore();
   });
 });

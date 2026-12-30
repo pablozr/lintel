@@ -12,6 +12,8 @@ export class SqliteSearchIndex implements SearchIndex {
   constructor(private readonly db: Database) {
     // Fala apagada não pode continuar legível nas páginas livres do arquivo.
     db.exec('PRAGMA secure_delete = ON');
+    // Uma queda antes do `flush` deixou o texto apagado no WAL.
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   meetings(): IndexedMeeting[] {

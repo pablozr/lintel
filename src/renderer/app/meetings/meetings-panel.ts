@@ -659,10 +659,13 @@ export class MeetingsPanel {
   }
 
   protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
+    const visit = this.visit;
     this.importing.set(null);
     this.error.set(warning);
     if (meetings.length) this.meetings.set(meetings);
     await this.refresh(this.projectId());
+    // Se a lista falhou de novo, o erro dela não pode tomar o lugar do aviso de não importar outra vez.
+    if (warning && visit === this.visit) this.error.set(warning);
     this.stopped.emit();
   }
 

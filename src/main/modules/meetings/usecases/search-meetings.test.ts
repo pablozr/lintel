@@ -222,6 +222,20 @@ describe('searchMeetings', () => {
     expect(checkpoints()).toBe(1);
   });
 
+  it('zera ao abrir o texto que uma queda deixou no diário de escrita', async () => {
+    const file = join(root, 'lintel.sqlite');
+    db.close();
+    db = openDatabase(file);
+    const key = { projectId: 'a', meetingId: '2026-05-01-1000' };
+    const index = new SqliteSearchIndex(db);
+    index.replace({ ...key, signature: '1' }, { startedAt: '2026-05-01T10:00:00', lines: [{ speaker: 'Você', startMs: 0, text: 'Segredinho.' }] });
+    index.remove(key);
+    const onDisk = () => readFileSync(`${file}-wal`, 'latin1').toLowerCase().includes('segredinho');
+    expect(onDisk()).toBe(true);
+    new SqliteSearchIndex(db);
+    expect(onDisk()).toBe(false);
+  });
+
   it('acha acento decomposto e termo com pontuação', async () => {
     meeting(projects[0]!.dir, '2026-05-01-1000', '2026-05-01T10:00:00', [['voce', `R$ 1.500,00 pela ${'migração'.normalize('NFD')} do e-mail.`]]);
     for (const text of ['migração', '1.500,00', 'e-mail']) expect(await texts({ text }), text).toHaveLength(1);

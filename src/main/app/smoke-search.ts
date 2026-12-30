@@ -56,10 +56,16 @@ export async function searchThroughUi(
 
   // O arquivo muda com a reunião aberta, e ganha outra voz no mesmo instante: a busca relê e marca a certa.
   rewrite(project.dir);
+  // Uma correção aberta não se perde: a releitura espera a pessoa salvar ou cancelar.
+  await click('[data-testid="line-edit"]');
+  await set('[data-testid="line-text"]', 'Texto ainda não salvo', 'input');
   await key({ key: 'k', ctrlKey: true });
   await set('[data-testid="palette"] input[aria-label="Buscar"]', 'reajuste', 'input');
   checks['achaNova'] = await until(`${hits}.length === 1`);
   await key({ key: 'Enter' });
+  checks['avisaCorrecao'] = await until(`document.body.textContent.includes('Salve ou cancele o que está editando')`);
+  checks['guardaCorrecao'] = await js<boolean>(`document.querySelector('[data-testid="line-text"]')?.value === 'Texto ainda não salvo'`);
+  await js(`document.querySelector('[data-testid="line-text"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   checks['releu'] = await until(`document.querySelector('[data-testid="transcript-line"].citada')?.textContent.includes('reajuste')`);
 }
 

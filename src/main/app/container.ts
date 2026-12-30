@@ -269,7 +269,9 @@ export function createServices(options: ServicesOptions = {}): Services {
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
 export async function startServices(services: Services): Promise<void> {
-  if (services.projects.index.count() === 0) await rebuildIndex(services.projects);
+  // Falhar aqui não pode impedir o app de abrir.
+  if (services.projects.index.count() === 0)
+    await rebuildIndex(services.projects).catch((error: unknown) => console.error('Reconstruir o índice:', error));
   services.jobs.resume();
   services.transcripts.resume();
   // Indexa em segundo plano, para a primeira busca não esperar a leitura de todas as reuniões.

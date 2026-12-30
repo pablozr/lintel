@@ -38,6 +38,21 @@ it('avisa uma vez quando duas transcrições terminam, mesmo se a lista mudar de
   expect(p.retention().days).toBe(30);
 });
 
+it('mantém o aviso de não importar de novo quando a lista falha outra vez', async () => {
+  const p = panel([meeting('a')], []);
+  const state = {
+    ...p,
+    importing: signal(null),
+    visit: { pending: Promise.resolve(), nextFull: 0 },
+    projectId: () => 'projeto',
+    refresh: p.load,
+  };
+  p.api.meetings.list.mockRejectedValueOnce(new Error('EPERM: pasta presa'));
+  await MeetingsPanel.prototype['imported'].call(state, { meetings: [], warning: 'Não importe de novo.' });
+  expect(p.error()).toBe('Não importe de novo.');
+  expect(p.meetings()).toHaveLength(1);
+});
+
 it('ignora reuniões novas, removidas, sem transcrição e com falha', async () => {
   const p = panel(
     [meeting('a', 'baixando'), meeting('b', null), meeting('c', 'falhou'), meeting('d', 'medindo')],
