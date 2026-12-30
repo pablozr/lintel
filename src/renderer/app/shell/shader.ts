@@ -83,6 +83,8 @@ const VERTEX = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const MAX_PIXELS = 1_000_000;
 /** A cena anda devagar: 20 quadros por segundo bastam e poupam a GPU. */
 const FRAME_MS = 1000 / 20;
+/** O pedido de quadro sai um pouco antes, para o desenho não perder a atualização do monitor. */
+const REFRESH_MS = 12;
 /** Instante do quadro fixo da aurora. */
 const STILL_AT = 8;
 
@@ -120,7 +122,7 @@ export class Shader {
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private visible = true;
   private frame = 0;
-  private last = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private gl: Gl | null = null;
 
   protected readonly state = computed(() =>
@@ -148,12 +150,16 @@ export class Shader {
       this.look.dark();
       this.schedule();
     });
-    inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.frame));
+    inject(DestroyRef).onDestroy(() => this.cancel());
+  }
+
+  private cancel(): void {
+    cancelAnimationFrame(this.frame);
+    clearTimeout(this.timer);
   }
 
   private schedule(): void {
-    cancelAnimationFrame(this.frame);
-    this.last = 0;
+    this.cancel();
     this.frame = requestAnimationFrame((time) => this.draw(time));
   }
 
@@ -161,11 +167,6 @@ export class Shader {
     const gl = this.gl;
     if (!gl || !this.visible) return;
     const running = this.state() === 'rodando';
-    if (running && time - this.last < FRAME_MS) {
-      this.frame = requestAnimationFrame((t) => this.draw(t));
-      return;
-    }
-    this.last = time;
     const { gl: ctx, uniform } = gl;
     const { width, height } = this.fit();
     ctx.viewport(0, 0, width, height);
@@ -173,7 +174,9 @@ export class Shader {
     ctx.uniform1f(uniform('t'), this.state() === 'parado' ? STILL_AT : time / 1000);
     ctx.uniform1f(uniform('dark'), this.look.dark() ? 1 : 0);
     ctx.drawArrays(ctx.TRIANGLES, 0, 3);
-    if (running) this.frame = requestAnimationFrame((t) => this.draw(t));
+    // Dorme até perto do próximo desenho: pedir um quadro por atualização do monitor só para
+    // descartá-lo acordava a interface três vezes mais do que desenha.
+    if (running) this.timer = setTimeout(() => (this.frame = requestAnimationFrame((t) => this.draw(t))), FRAME_MS - REFRESH_MS);
   }
 
   private fit(): { width: number; height: number } {
