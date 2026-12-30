@@ -1,4 +1,5 @@
 import { miniThroughUi } from './smoke-mini';
+import { callThroughUi, smokeCalls } from './smoke-call';
 import { approvePrevious } from './smoke-fixture';
 import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -47,6 +48,7 @@ export const smokeOptions: ServicesOptions = {
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
   issues: smokeIssues,
+  calls: smokeCalls,
   // O "seletor de imagem" do passo modelo.
   images: { choose: async () => smokeLogo() },
   transcriptFile: smokeTranscriptFile,
@@ -60,7 +62,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'modelo';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'modelo' | 'chamada';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -114,6 +116,8 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const project = await createProject(js, services);
         const record = () => js(`(${recordInRenderer})(${JSON.stringify({ seconds: 2, stop: false })})`);
         await miniThroughUi(win, js, waitForInRenderer, record, project.dir, report, checks);
+      } else if (step === 'chamada') {
+        await callThroughUi(win, js, waitForInRenderer, report, checks);
       } else if (step === 'diarizacao-queda') {
         await diarizeCrashDuringRecording(js, services, report, checks);
       } else if (step === 'deriva') {

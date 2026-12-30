@@ -23,6 +23,7 @@
 // `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
+// `npm run smoke -- chamada` liga o aviso de chamada pela tela, com o registro e a notificação falsos, e confere o aviso único.
 // `npm run smoke -- mini` grava, anota e para pela mini janela, com a principal minimizada.
 // provedores lê os estados nas configurações. tour também troca o tema.
 // deriva usa captura REAL de microfone e sistema por LINTEL_SMOKE_SECONDS (bench:audio).
