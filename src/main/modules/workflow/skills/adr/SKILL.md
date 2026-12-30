@@ -70,7 +70,7 @@ adrs:
 Quando a decisão diz que uma parte do código não pode importar outra, escreva `regras`. O app gera delas uma conferência para a CI dos devs, com o dependency-cruiser. Só vale para JavaScript e TypeScript.
 
 - **origem:** uma pasta, a partir da raiz do repositório, com `/` e terminada em `/` (`src/domain/`).
-- **proibido:** outra pasta, no mesmo formato, ou o nome de um pacote npm (`pg`, `@prisma/client`). Pacote interno de monorepo: use a pasta dele.
+- **proibido:** outra pasta, no mesmo formato, ou o nome de um pacote npm (`pg`, `@prisma/client`). Pacote interno de monorepo: use a pasta dele; como a CI pode não conseguir resolvê-lo (código só num `dist/` não compilado), na dúvida escreva também uma segunda regra com o nome do pacote.
 - **motivo:** uma frase curta, até 200 caracteres. Ela aparece quando a CI reprova.
 
 Sem curinga e sem expressão regular. Uma regra por par de origem e destino.
