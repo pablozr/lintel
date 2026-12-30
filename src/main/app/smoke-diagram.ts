@@ -35,6 +35,18 @@ export async function diagramThroughUi(
   const git = new GitRepo(dir);
   const shots = process.env['LINTEL_SMOKE_SCREENSHOT'];
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** Gravar e fazer commit levam mais com a máquina ocupada. Se o prazo acaba, a checagem seguinte acusa. */
+  const until = async (done: () => boolean | Promise<boolean>) => {
+    const limit = Date.now() + 15_000;
+    while (Date.now() < limit) {
+      try {
+        if (await done()) return;
+      } catch {
+        // O arquivo ainda não existe.
+      }
+      await pause(100);
+    }
+  };
   const shot = async (name: string) => {
     if (!shots) return;
     const theme = nativeTheme.themeSource;
@@ -107,6 +119,7 @@ export async function diagramThroughUi(
   const id = first.loja.y <= first.painel.y ? 'loja' : 'painel';
   const up = { x: 0, y: -90 };
   await drag(first[id], up);
+  await until(() => !!(stored().LR[id] ?? stored().TB[id]));
   const moved = await screen();
   const saved = stored();
   const direction = saved.LR[id] ? 'LR' : 'TB';
@@ -118,6 +131,7 @@ export async function diagramThroughUi(
   await shot('depois');
 
   await revisit();
+  await until(async () => (await git.log()).length > commits && !(await git.hasChanges([FILE])));
   checks['commitAoSair'] = (await git.log()).length === commits + 1 && !(await git.hasChanges([FILE]));
   checks['arquiteturaSemVersaoNova'] = (await git.log('arquitetura')).length === versions;
 
@@ -155,7 +169,7 @@ export async function diagramThroughUi(
     node.focus();
     node.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }));
   })()`);
-  await pause(700);
+  await until(() => stored()[direction][id]!.x !== at.x);
   const keyed = stored()[direction][id]!;
   checks['teclado'] = keyed.x > at.x && keyed.y === at.y && (await screen()).announce.includes('para a direita');
 
@@ -173,7 +187,7 @@ export async function diagramThroughUi(
   await shot('nova-versao');
 
   await js(`document.querySelector('[data-testid="diagram-arrange"]').click()`);
-  await pause(800);
+  await until(() => !Object.keys(stored().LR).length && !Object.keys(stored().TB).length);
   const arranged = await screen();
   const emptied = stored();
   checks['arruma'] =
