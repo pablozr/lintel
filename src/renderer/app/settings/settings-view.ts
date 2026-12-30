@@ -170,18 +170,20 @@ const MODE_LABEL = {
             <span class="caption" role="status" data-testid="voices-note">{{ note }}</span>
           }
         </div>
-        <input
-          class="input senha"
-          id="senha-vozes"
-          type="password"
-          autocomplete="off"
-          placeholder="Senha"
-          data-testid="voices-password"
-          [value]="password()"
-          (input)="password.set($any($event.target).value)"
-        />
-        <button class="btn" data-testid="save-voices" [disabled]="voicesBusy() || !voices().length || password().length < 10" (click)="backUpVoices()">Salvar</button>
-        <button class="btn" data-testid="restore-voices" [disabled]="voicesBusy() || password().length < 10" (click)="restoreVoices()">Restaurar</button>
+        <div class="copia">
+          <input
+            class="input senha"
+            id="senha-vozes"
+            type="password"
+            autocomplete="off"
+            placeholder="Senha"
+            data-testid="voices-password"
+            [value]="password()"
+            (input)="password.set($any($event.target).value)"
+          />
+          <button class="btn" data-testid="save-voices" [disabled]="voicesBusy() || !voices().length || password().length < 10" (click)="backUpVoices()">Salvar</button>
+          <button class="btn" data-testid="restore-voices" [disabled]="voicesBusy() || password().length < 10" (click)="restoreVoices()">Restaurar</button>
+        </div>
       </div>
 
       <div class="cabeca">
@@ -337,9 +339,9 @@ const MODE_LABEL = {
     }
     .indice button {
       height: 30px;
-      padding: 0 10px;
+      padding: 0 var(--space-2);
       border: 0;
-      border-radius: 7px;
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
@@ -432,6 +434,10 @@ const MODE_LABEL = {
     }
     .seletor {
       width: 200px;
+    }
+    .copia {
+      display: flex;
+      gap: var(--space-2);
     }
     .senha {
       width: 160px;

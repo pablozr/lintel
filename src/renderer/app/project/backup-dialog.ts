@@ -38,15 +38,11 @@ import { errorMessage, formatBytes } from '../core/format';
       </div>
     </dialog>
   `,
-  styleUrl: './project-dialog.css',
   styles: `
     .caminho {
       color: var(--text);
       overflow-wrap: anywhere;
       user-select: all;
-    }
-    .atencao {
-      color: var(--warning);
     }
   `,
 })

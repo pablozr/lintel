@@ -49,42 +49,8 @@ const OPTIONS = [30, 90, 180, 365];
     </dialog>
   `,
   styles: `
-    .dialogo {
-      width: 440px;
-      max-width: calc(100vw - 64px);
-      padding: var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background: var(--raised);
-      color: var(--text);
-      box-shadow: var(--shadow-float);
-    }
-    .dialogo:focus-visible {
-      outline: 0;
-    }
-    .dialogo::backdrop {
-      background: var(--scrim);
-    }
-    .titulo {
-      margin: 0 0 var(--space-4);
-      font-size: 17px;
-      line-height: 24px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
     .campo {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-3);
       margin-bottom: var(--space-4);
-    }
-    .campo .input {
-      width: auto;
-    }
-    p:not(.erro) {
-      margin: 0 0 var(--space-2);
-      color: var(--text-muted);
     }
     .lista {
       max-height: 200px;
@@ -102,15 +68,6 @@ const OPTIONS = [30, 90, 180, 365];
     .tempo {
       color: var(--text-subtle);
       font-variant-numeric: tabular-nums;
-    }
-    .atencao {
-      color: var(--warning);
-    }
-    .acoes {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
     }
   `,
 })

@@ -238,8 +238,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       justify-content: space-between;
       margin: 0;
       padding: 10px var(--space-2) var(--space-1);
-      font: 500 11px/14px var(--font-sans);
-      letter-spacing: 0.02em;
+      font: var(--font-caption);
       color: var(--text-subtle);
     }
     .projeto {
@@ -337,8 +336,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
     }
     em {
       flex: none;
-      font: 500 11px/14px var(--font-sans);
-      font-style: normal;
+      font: var(--font-caption);
       color: var(--text-subtle);
     }
     .vazio {
