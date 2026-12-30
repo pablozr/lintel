@@ -110,6 +110,7 @@ describe('GitRepo', () => {
       for (const kind of ['muda', 'some', 'cria']) mkdirSync(join(dir, folder, kind), { recursive: true });
       for (const name of hostile) for (const kind of ['muda', 'some']) writeFileSync(join(dir, folder, kind, name), folder + kind + name);
       writeFileSync(join(dir, folder, 'sai de casa.md'), folder);
+      writeFileSync(join(dir, folder, 'nome velho.md'), `troca de nome em ${folder}`);
     }
     await git.commitAll('base');
     for (const folder of ['dentro', 'fora'])
@@ -118,13 +119,14 @@ describe('GitRepo', () => {
         writeFileSync(join(dir, folder, 'cria', name), 'criado');
         rmSync(join(dir, folder, 'some', name));
       }
+    for (const folder of ['dentro', 'fora']) renameSync(join(dir, folder, 'nome velho.md'), join(dir, folder, 'nome novo.md'));
     renameSync(join(dir, 'dentro', 'sai de casa.md'), join(dir, 'fora', 'veio de dentro.md'));
     renameSync(join(dir, 'fora', 'sai de casa.md'), join(dir, 'dentro', 'veio de fora.md'));
     await simpleGit(dir).raw(['add', '-A']);
 
     expect(await git.commitStaged('m', ['dentro'])).toBeTruthy();
     const expected = (folder: string, came: string) =>
-      [`${folder}/sai de casa.md`, `${folder}/${came}`, ...hostile.flatMap((name) => ['muda', 'some', 'cria'].map((kind) => `${folder}/${kind}/${name}`))].sort();
+      [`${folder}/nome velho.md`, `${folder}/nome novo.md`, `${folder}/sai de casa.md`, `${folder}/${came}`, ...hostile.flatMap((name) => ['muda', 'some', 'cria'].map((kind) => `${folder}/${kind}/${name}`))].sort();
     expect(await inCommit()).toEqual(expected('dentro', 'veio de fora.md'));
     expect(await staged()).toEqual(expected('fora', 'veio de dentro.md'));
   });

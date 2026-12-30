@@ -519,6 +519,8 @@ export class MeetingsPanel {
   private poll: ReturnType<typeof setTimeout> | undefined;
   private visit = { pending: Promise.resolve(), nextFull: 0 };
   private destroyed = false;
+  /** A releitura mais nova que segura um aviso: só ela pode dá-lo por visto. */
+  private keeping: object | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(this.rec.onStopped((id) => void this.afterStop(id)));
@@ -539,7 +541,7 @@ export class MeetingsPanel {
     this.retention.set({ days: null, expired: [] });
     this.retentionOpen.set(false);
     this.importing.set(null);
-    return this.refreshKeeping(projectId, this.nav.importWarning(projectId));
+    return this.refreshKeeping(projectId);
   }
 
   /** Uma carga manual espera a anterior. Só a última arma o próximo temporizador. */
@@ -568,17 +570,18 @@ export class MeetingsPanel {
 
   /**
    * Relê a lista sem que um erro dela tome o lugar do aviso de não importar outra vez. O aviso só
-   * deixa de estar guardado quando a lista desta visita termina: se a pessoa sair antes, a próxima
-   * visita ao projeto o mostra.
+   * deixa de estar guardado quando a última lista pedida nesta visita termina: se a pessoa sair
+   * antes, a próxima visita ao projeto o mostra.
    */
-  private async refreshKeeping(projectId: string, warning: string | null): Promise<void> {
+  private async refreshKeeping(projectId: string): Promise<void> {
     const visit = this.visit;
-    if (warning) this.nav.keepImportWarning(projectId, warning);
-    this.error.set(warning);
+    const turn = (this.keeping = {});
+    this.error.set(this.nav.importWarning(projectId));
     await this.refresh(projectId);
+    const warning = this.nav.importWarning(projectId);
     if (!warning || this.destroyed || this.visit !== visit) return;
-    this.nav.forgetImportWarning(projectId);
     this.error.set(warning);
+    if (this.keeping === turn) this.nav.forgetImportWarning(projectId);
   }
 
   private async updateProgress(projectId: string, current: () => boolean): Promise<boolean> {
@@ -680,7 +683,8 @@ export class MeetingsPanel {
     const projectId = this.projectId();
     this.importing.set(null);
     if (meetings.length) this.meetings.set(meetings);
-    await this.refreshKeeping(projectId, warning);
+    if (warning) this.nav.keepImportWarning(projectId, warning);
+    await this.refreshKeeping(projectId);
     this.stopped.emit();
   }
 

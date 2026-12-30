@@ -148,11 +148,10 @@ it('ir a outro projeto e voltar antes de a lista chegar não perde o aviso', asy
 });
 
 // Com o `refresh` e o `load` de verdade: a lista de cada visita é solta à mão, na ordem em que foi pedida.
-it('ir e voltar antes de a lista chegar não perde o aviso se a lista da volta falha', async () => {
+function realPanel() {
   const lists: { ok: () => void; fail: () => void }[] = [];
   const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
   let project = 'projeto';
-  const nav = new MeetingNav();
   const error = signal<string | null>(null);
   const state = Object.assign(Object.create(MeetingsPanel.prototype), {
     api: {
@@ -161,10 +160,11 @@ it('ir e voltar antes de a lista chegar não perde o aviso se a lista da volta f
         expiredAudio: async (): Promise<AudioRetention> => ({ days: null, expired: [] }),
       },
     },
-    nav,
+    nav: new MeetingNav(),
     error,
     visit: { pending: Promise.resolve(), nextFull: 0 },
     destroyed: false,
+    keeping: null,
     projectId: () => project,
     meetings: signal<MeetingSummary[]>([]),
     retention: signal<AudioRetention>({ days: null, expired: [] }),
@@ -172,23 +172,72 @@ it('ir e voltar antes de a lista chegar não perde o aviso se a lista da volta f
     importing: signal(null),
     stopped: { emit: vi.fn() },
   });
-  const go = (to: string) => {
-    state.visit = { pending: Promise.resolve(), nextFull: 0 };
-    project = to;
-    void state.openProject(to);
+  return {
+    error,
+    imported: async (warning: string | null) => {
+      void state.imported({ meetings: [], warning });
+      await tick();
+    },
+    go: async (to: string) => {
+      state.visit = { pending: Promise.resolve(), nextFull: 0 };
+      project = to;
+      void state.openProject(to);
+      await tick();
+    },
+    /** Solta a lista de número `n`, contando desde a primeira pedida. */
+    answer: async (n: number, how: 'ok' | 'fail' = 'ok') => {
+      lists[n]![how]();
+      await tick();
+    },
   };
-  void state.imported({ meetings: [], warning: 'Não importe de novo.' });
-  await tick();
-  go('outro');
-  await tick();
-  go('projeto');
-  await tick();
-  expect(lists).toHaveLength(3);
-  lists[0]!.ok();
-  await tick();
-  lists[2]!.fail();
-  await tick();
-  expect(error()).toBe('Não importe de novo.');
+}
+
+it('ir e voltar antes de a lista chegar não perde o aviso se a lista da volta falha', async () => {
+  const p = realPanel();
+  await p.imported('Não importe de novo.');
+  await p.go('outro');
+  await p.go('projeto');
+  await p.answer(0);
+  await p.answer(2, 'fail');
+  expect(p.error()).toBe('Não importe de novo.');
+});
+
+it('a lista de uma visita antiga não dá por visto o aviso da visita atual', async () => {
+  const p = realPanel();
+  await p.imported('A');
+  await p.go('outro');
+  await p.go('projeto');
+  await p.answer(0);
+  await p.go('outro');
+  await p.go('projeto');
+  expect(p.error()).toBe('A');
+});
+
+it.each([
+  ['com outro aviso', 'B', 'B'],
+  ['com o mesmo aviso', 'A', 'A'],
+  ['sem aviso', null, 'A'],
+])('duas importações seguidas, a segunda %s: a lista da primeira não apaga o que está guardado', async (_, second, shown) => {
+  const p = realPanel();
+  await p.imported('A');
+  await p.imported(second);
+  await p.answer(0);
+  expect(p.error()).toBe(shown);
+  await p.go('outro');
+  await p.go('projeto');
+  expect(p.error()).toBe(shown);
+});
+
+it('o aviso de duas importações seguidas deixa de estar guardado quando a última lista termina', async () => {
+  const p = realPanel();
+  await p.imported('A');
+  await p.imported('B');
+  await p.answer(0);
+  await p.answer(1, 'fail');
+  expect(p.error()).toBe('B');
+  await p.go('outro');
+  await p.go('projeto');
+  expect(p.error()).toBeNull();
 });
 
 it('sair da tela durante a releitura guarda o aviso para a próxima visita', async () => {
