@@ -135,6 +135,10 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
       flex: 0 1 auto;
       padding-inline: var(--space-2);
     }
+    /* Sem poder mover, o motivo toma o lugar da dica. */
+    app-diagram-view.travado .dica {
+      display: none;
+    }
     app-diagram-view .dica:empty {
       visibility: hidden;
     }

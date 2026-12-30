@@ -471,7 +471,10 @@ fazer.
   barra da etapa, sobre `canvas`. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
   e "Texto"; sem documento, não há seletor. Zoom (com a porcentagem), dica e
-  "Salvar diagrama" flutuam nos cantos, em `raised` com `shadow-low`. Os pontos
+  "Salvar diagrama" flutuam nos cantos, em `raised` com `shadow-low`, e o
+  desenho começa abaixo e acaba acima deles, sem passar por baixo; a trilha e os
+  avisos da vista vão numa linha sem moldura, e quando não dá para mover o motivo
+  toma o lugar da dica. Os pontos
   a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
   diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem

@@ -46,36 +46,52 @@ it('sem nada para sair, o Esc segue adiante', () => {
   expect(event.stopPropagation).not.toHaveBeenCalled();
 });
 
-function fitting(frame: { offsetWidth: number; offsetHeight: number }, full: boolean) {
+/** `height` é o do espaço; o quadro fica com o que sobra das margens. */
+function fitting({ width, height, top = 34, bottom = 34 }: { width: number; height: number; top?: number; bottom?: number }) {
   const layout = { direction: 'LR', width: 1000, height: 500, nodes: [] };
+  const style: Record<string, string> = {};
+  const frame = {
+    offsetWidth: width,
+    get offsetHeight() {
+      return height - parseInt(style['marginTop'] ?? '0') - parseInt(style['marginBottom'] ?? '0');
+    },
+    style,
+  };
   const state = {
     frame: () => ({ nativeElement: frame }),
+    above: () => ({ nativeElement: { offsetHeight: top } }),
+    below: () => ({ nativeElement: { offsetHeight: bottom } }),
     layouts: [layout],
-    full: () => full,
+    full: () => true,
     expanded: () => false,
     placed: () => noPositions(),
     arrangedLayouts: () => [layout],
     base: signal<unknown>(null),
     zoom: signal(0.9),
+    reserve: () => call('reserve', state),
+    style,
   };
   call('fit', state);
   return state;
 }
 
 it('escondido, o quadro tem largura 0 e o zoom não muda', () => {
-  const state = fitting({ offsetWidth: 0, offsetHeight: 0 }, true);
+  const state = fitting({ width: 0, height: 0 });
   expect([state.zoom(), state.base()]).toEqual([0.9, null]);
 });
 
 it('na área toda, o zoom sai do tamanho do quadro, e um quadro mais estreito encolhe o desenho', () => {
-  vi.stubGlobal('innerHeight', 900);
-  const wide = fitting({ offsetWidth: 1200, offsetHeight: 700 }, true);
-  const narrow = fitting({ offsetWidth: 800, offsetHeight: 700 }, true);
-  const short = fitting({ offsetWidth: 1200, offsetHeight: 514 }, true);
-  vi.unstubAllGlobals();
-  expect(wide.zoom()).toBe(1);
-  expect(narrow.zoom()).toBeCloseTo((800 - 34) / 1000);
-  expect(short.zoom()).toBeCloseTo((514 - 114) / 500);
+  expect(fitting({ width: 1200, height: 700 }).zoom()).toBe(1);
+  expect(fitting({ width: 800, height: 700 }).zoom()).toBeCloseTo((800 - 34) / 1000);
+});
+
+it('o quadro deixa livre a altura real do que flutua em cima e embaixo', () => {
+  const one = fitting({ width: 1200, height: 514 });
+  expect(one.style).toEqual({ marginTop: '54px', marginBottom: '54px' });
+  expect(one.zoom()).toBeCloseTo((514 - 108 - 2) / 500);
+  const two = fitting({ width: 1200, height: 600, top: 80, bottom: 0 });
+  expect(two.style).toEqual({ marginTop: '100px', marginBottom: '12px' });
+  expect(two.zoom()).toBeCloseTo((600 - 112 - 2) / 500);
 });
 
 it('com o agente trabalhando, a seta não move a caixa e diz o motivo', () => {

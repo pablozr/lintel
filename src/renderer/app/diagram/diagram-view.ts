@@ -26,14 +26,15 @@ const MAX_ZOOM = 2.5;
 /** Abaixo disso o texto de 13px não se lê: o quadro abre com rolagem em vez de encolher mais. */
 const READABLE_ZOOM = 0.75;
 const STEP = 1.2;
-/** Folga do desenho na área toda, igual ao padding do quadro: os controles flutuam ali. */
-const FLOAT_TOP = 56;
+/** Folga lateral do desenho na área toda, igual ao padding do quadro. */
 const FLOAT_SIDE = 16;
+/** A distância dos controles que flutuam até a borda, e deles até o desenho. */
+const FLOAT_GAP = { edge: 12, drawing: 8 };
 /** Acima disso o diagrama abre com os grupos recolhidos: primeiro a visão geral. */
 const MANY_NODES = 16;
 /** A folha da exportação: a mesma proporção de um slide. */
 const SLIDE = { width: 1920, height: 1080 };
-const FIXED_IN_VIEWS = 'Nas vistas por grupo não dá para mover as caixas. Em “Tudo de uma vez” dá.';
+const FIXED_IN_VIEWS = 'Clique num grupo ou nó para abrir. Nas vistas por grupo não dá para mover as caixas; em “Tudo de uma vez” dá.';
 
 const ARROWS: Record<string, { x: number; y: number; to: string }> = {
   ArrowLeft: { x: -1, y: 0, to: 'para a esquerda' },
@@ -65,13 +66,14 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
   host: {
     '[class.ampliado]': 'expanded()',
     '[class.cheio]': 'full()',
+    '[class.travado]': 'why()',
     '(document:keydown.escape)': 'escape($event)',
     '(keydown.escape)': 'escapeView($event)',
     '(document:focusin)': 'track($event)',
     '(document:pointerdown)': 'track($event)',
   },
   template: `
-    <div class="topo">
+    <div class="topo" #above>
     <div class="barra">
       <div class="grupo-barra">
       <ng-content />
@@ -85,7 +87,20 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
         <button class="btn btn-ghost" data-testid="diagram-arrange" (click)="arrange()">Arrumar automaticamente</button>
       }
       </div>
-      <div class="grupo-barra">
+      @if (view(); as v) {
+        <div class="onde">
+          <nav class="trilha caption" aria-label="Vistas do sistema">
+            @if (v.path.length) {
+              <button class="btn btn-ghost" data-testid="view-back" title="Voltar um nível (Esc)" (click)="up()">← Voltar</button>
+            }
+            <span data-testid="view-name">{{ v.crumbs.join(' › ') }}</span>
+          </nav>
+          @if (v.notes.length) {
+            <p class="caption notas" data-testid="view-notes">{{ v.notes.join(' ') }}</p>
+          }
+        </div>
+      }
+      <div class="grupo-barra zoom">
       <button class="btn btn-ghost icone" title="Afastar (Ctrl+roda)" aria-label="Afastar" (click)="scale(1 / step)">
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.minus" /></svg>
       </button>
@@ -106,23 +121,14 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       </button>
       </div>
     </div>
-    @if (view(); as v) {
-      <nav class="trilha caption" aria-label="Vistas do sistema">
-        @if (v.path.length) {
-          <button class="btn btn-ghost" data-testid="view-back" title="Voltar um nível (Esc)" (click)="up()">← Voltar</button>
-        }
-        <span data-testid="view-name">{{ v.crumbs.join(' › ') }}</span>
-      </nav>
-      @if (v.notes.length) {
-        <p class="caption notas" data-testid="view-notes">{{ v.notes.join(' ') }}</p>
-      }
-    }
+    <p class="so-leitor" role="status" data-testid="diagram-announce">{{ announce() }}</p>
+    </div>
+    <div class="rodape" #below>
     @if (why()) {
       <p class="caption motivo" [class.fixo]="view()" role="status" data-testid="diagram-blocked">{{ why() }}</p>
     }
-    <p class="so-leitor" role="status" data-testid="diagram-announce">{{ announce() }}</p>
+      <ng-content select="[rodape]" />
     </div>
-    <div class="rodape"><ng-content select="[rodape]" /></div>
     <div
       class="quadro"
       #frame
@@ -260,7 +266,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       flex: 1;
       min-height: 0;
       max-height: none;
-      padding: 56px 16px;
+      padding: 0 16px;
       border: 0;
       border-radius: 0;
       background: var(--canvas);
@@ -290,7 +296,26 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.cheio) .barra {
       align-self: stretch;
-      justify-content: space-between;
+      justify-content: flex-start;
+      align-items: flex-start;
+      gap: var(--space-2);
+      margin: 0;
+    }
+    :host(.cheio) .zoom {
+      margin-left: auto;
+    }
+    /* A trilha e os avisos da vista, numa linha só e sem moldura, entre os dois grupos. */
+    .onde {
+      display: flex;
+      flex: 1 1 240px;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: var(--space-3);
+      min-width: 0;
+      min-height: 34px;
+      pointer-events: auto;
+    }
+    .onde > * {
       margin: 0;
     }
     :host(.cheio) .grupo-barra {
@@ -299,9 +324,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       gap: 2px;
     }
     :host(.cheio) .grupo-barra,
-    :host(.cheio) .trilha,
-    :host(.cheio) .motivo,
-    :host(.cheio) .notas,
     :host(.cheio) .rodape ::ng-deep > * {
       margin: 0;
       padding: 3px;
@@ -314,10 +336,12 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     :host(.cheio) .grupo-barra:empty {
       display: none;
     }
-    :host(.cheio) .trilha,
-    :host(.cheio) .motivo,
-    :host(.cheio) .notas {
+    :host(.cheio) .rodape ::ng-deep > * {
       padding-inline: var(--space-2);
+    }
+    /* A área toda é --canvas: o fundo do rótulo da seta também. A exportação é --surface nos dois. */
+    :host(.cheio) .seta:not(.dentro) rect {
+      fill: var(--canvas);
     }
     .quadro {
       display: flex;
@@ -559,6 +583,8 @@ export class DiagramView {
   protected readonly expanded = signal(false);
   protected readonly panning = signal<{ x: number; y: number; left: number; top: number } | null>(null);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
+  private readonly above = viewChild.required<ElementRef<HTMLElement>>('above');
+  private readonly below = viewChild.required<ElementRef<HTMLElement>>('below');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
   protected readonly linked = computed(() => {
@@ -580,9 +606,11 @@ export class DiagramView {
       const observer = new ResizeObserver(() => {
         // Escondido no meio de um arraste, o soltar não vale mais.
         if (!frame.offsetWidth) return this.cancelDrag();
+        this.reserve();
         if (!this.zoomed) this.fit();
       });
-      observer.observe(frame);
+      // Os controles mudam de altura sem o quadro mudar: uma linha a mais, um aviso que aparece.
+      for (const element of [frame, this.above().nativeElement, this.below().nativeElement]) observer.observe(element);
       onCleanup(() => observer.disconnect());
     });
     effect((onCleanup) => {
@@ -766,16 +794,31 @@ export class DiagramView {
     const frame = this.frame().nativeElement;
     // Sem contar a barra de rolagem, que some quando o desenho cabe.
     if (!this.layouts.length || frame.offsetWidth <= 2) return;
-    // Na área toda, o desenho não fica embaixo dos controles que flutuam (o padding do quadro).
     const full = this.full();
+    if (full) this.reserve();
     const width = frame.offsetWidth - 2 - (full ? 2 * FLOAT_SIDE : 0);
     // No documento, a altura vai até o limite do CSS; ampliado ou na área toda, é a do quadro.
-    const height = full || this.expanded() ? frame.offsetHeight - 2 - (full ? 2 * FLOAT_TOP : 0) : Math.min(innerHeight * 0.62, 640);
+    const height = full || this.expanded() ? frame.offsetHeight - 2 : Math.min(innerHeight * 0.62, 640);
     const base = pickLayout(this.arrangedLayouts(), { width, height });
     const { layout } = applyPositions(base, this.placed()[base.direction]);
     const fits = Math.min(width / layout.width, height / layout.height, this.expanded() ? 1.5 : 1);
     this.base.set(base);
     this.zoom.set(Math.max(READABLE_ZOOM, fits));
+  }
+
+  /**
+   * Na área toda, o quadro começa abaixo do que flutua em cima e acaba acima do que flutua embaixo.
+   * Margem, e não padding: o desenho que não cabe rola sem passar por baixo dos controles.
+   */
+  private reserve(): void {
+    if (!this.full()) return;
+    const { style } = this.frame().nativeElement;
+    const band = (controls: ElementRef<HTMLElement>) => {
+      const height = controls.nativeElement.offsetHeight;
+      return `${height ? height + FLOAT_GAP.edge + FLOAT_GAP.drawing : FLOAT_GAP.edge}px`;
+    };
+    style.marginTop = band(this.above());
+    style.marginBottom = band(this.below());
   }
 
   /**

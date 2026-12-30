@@ -229,30 +229,9 @@ const ARCH_VIEWS: { id: ArchView; label: string }[] = [
       margin: 0;
     }
     .seg {
-      display: flex;
-      flex: none;
+      align-self: center; /* o global alinha no topo */
       gap: 2px;
-      padding: 2px;
-      border-radius: var(--radius-lg);
       background: var(--hover);
-    }
-    .seg button {
-      height: 26px;
-      padding: 0 var(--space-3);
-      border: 0;
-      border-radius: var(--radius-md);
-      background: transparent;
-      color: var(--text-muted);
-      font: var(--font-ui);
-      cursor: pointer;
-    }
-    .seg button:hover {
-      color: var(--text);
-    }
-    .seg button[aria-pressed='true'] {
-      background: var(--raised);
-      box-shadow: var(--shadow-low);
-      color: var(--text);
     }
     .aviso {
       display: flex;
