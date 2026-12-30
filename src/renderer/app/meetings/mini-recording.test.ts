@@ -60,6 +60,14 @@ it('uma nota que não entrou antes do fim não trava a próxima', () => {
   expect(mini.command).toHaveBeenCalledTimes(2);
 });
 
+it('a falha de disco não esconde o aviso de que a nota não entrou', () => {
+  const { view, field, send } = setup();
+  send(state);
+  view['addNote'](field);
+  send({ ...state, stopping: true, error: 'Não deu para gravar no disco: cheio' });
+  expect(view['messages']().map((m) => m.text)).toEqual(['Não deu para gravar no disco: cheio', expect.stringContaining('não entrou')]);
+});
+
 it('mostra a falha da gravação e não fecha sozinha depois dela', () => {
   const { view, mini, send } = setup();
   send({ ...state, error: 'Não deu para gravar no disco: cheio' });
