@@ -23,3 +23,6 @@ O agente de cada etapa trabalha na pasta do projeto inteira (ADR-0005) e lê as 
 ## Consequências
 - Uma etapa aprovada só muda por ação do usuário ou pela própria etapa, e a marca "desatualizada" (ADR-0005) continua confiável.
 - O teste de contrato do `AgentPort` ganha um caso: escrever fora do escopo é revertido.
+
+## Nota (2026-12-30)
+A ADR-0049 abre uma exceção por skill: `estado-atual`, na etapa Arquitetura, só escreve em `atual/`, e roda numa pasta temporária com a cópia filtrada do repositório.

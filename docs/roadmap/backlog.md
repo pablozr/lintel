@@ -285,6 +285,9 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** num repositório aberto de porte médio, o diagrama do estado atual é aprovado por alguém que conhece o código, e as propostas mostram o que muda nele.
 - **Atenção:** documento gerado a partir de código precisa de revisão humana, então passa por um portão próprio.
 - **Toca:** ADR-0005 e ADR-0020.
+- **Construído em 2026-12-30** ([ADR-0049](../adr/0049-projeto-que-ja-tem-codigo.md)): ligação opcional com um repositório, cópia filtrada, skill `estado-atual`, portão próprio e o que a proposta muda. Funciona com Claude e OpenCode; o Codex fica bloqueado.
+- **Evidência:** testes do filtro, do portão, da comparação e da execução; `npm run smoke -- codigo-existente` com o agente falso (o `.env` plantado não chega à cópia e o repositório fica byte a byte igual).
+- **Falta para o "Pronto quando":** não medido com provedor real; a qualidade do diagrama num repositório de porte médio e a aprovação por quem conhece o código.
 
 ### Editar o diagrama na tela
 
