@@ -141,4 +141,8 @@ export async function templateThroughUi(
   const back = await exportPdf('padrao');
   checks['voltouAoPadrao'] = back.html === plain.html && back.footer === plain.footer;
   printer.print = print;
+
+  // Logotipo grande em projeto grande passa de 2 MB, o limite de uma URL no Chromium.
+  const big = `<!DOCTYPE html><meta charset="utf-8"><p>grande</p><!--${'a'.repeat(3 * 1024 * 1024)}-->`;
+  checks['pdfAcimaDe2MB'] = Buffer.from(await printer.print(big, '<span></span>')).subarray(0, 5).toString() === '%PDF-';
 }

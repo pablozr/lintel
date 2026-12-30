@@ -1,7 +1,7 @@
 import type { PdfTemplate } from '../../../../shared/contracts';
 import { APP_LOGOS, InvalidTemplate, logoDataUri, logoType, parseTemplate, TEMPLATE_FILE, TEMPLATE_FOLDER, templateYaml } from '../domain/document-template';
 import type { ArtifactsDeps } from '../ports';
-import { keepTemplateEdits } from './keep-template-edits';
+import { assertNotIgnored, keepTemplateEdits } from './keep-template-edits';
 import { readLogo, readTemplateSource } from './read-pdf-template';
 
 /** Grava o modelo do PDF e faz um commit só de `modelo/`: nenhuma etapa ganha versão (ADR-0041). */
@@ -26,6 +26,7 @@ export async function savePdfTemplate(deps: ArtifactsDeps, projectId: string, te
     await readLogo(deps, dir, checked.logo);
   }
 
+  await assertNotIgnored(deps, dir, [TEMPLATE_FILE, ...(bytes ? [`${TEMPLATE_FOLDER}/${checked.logo}`] : [])]);
   if (bytes) await deps.files.writeBytes(dir, `${TEMPLATE_FOLDER}/${checked.logo}`, bytes);
   await deps.files.writeBytes(dir, TEMPLATE_FILE, new TextEncoder().encode(yaml));
   // O logotipo antigo sai por último: se algo falhar antes, o yaml nunca cita um arquivo que sumiu.

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -168,5 +168,120 @@ describe('modelo do PDF num projeto com git', () => {
     await expect(savePdfTemplate(deps, 'p1', template(), null)).rejects.toThrow('link para outro lugar');
     await expect(resetPdfTemplate(deps, 'p1')).rejects.toThrow('link para outro lugar');
     expect((await commits()).length).toBe(count);
+  });
+
+  const staged = async () => (await simpleGit(dir).raw(['diff', '--cached', '--name-only'])).trim();
+  const committed = async () => (await simpleGit(dir).raw(['show', '--name-only', '--format=', 'HEAD'])).trim().split('\n');
+  const folder = () => join(dir, 'modelo');
+
+  it('não leva no commit o que já estava no stage', async () => {
+    writeFileSync(join(dir, 'requisitos', 'requisitos.md'), '# Rascunho\n');
+    await simpleGit(dir).add('requisitos/requisitos.md');
+    await savePdfTemplate(deps, 'p1', template(), PNG_URI);
+    expect(await committed()).toEqual(['modelo/documento.yaml', 'modelo/logotipo.png']);
+    expect(await staged()).toBe('requisitos/requisitos.md');
+  });
+
+  it.each(['Modelo', 'MODELO'])('recusa a pasta escrita como %s', async (name) => {
+    mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, 'documento.yaml'), 'empresa: ACME\n');
+    const message = `A pasta ${name} precisa se chamar modelo, em minúsculas.`;
+    await expect(exportPdf(deps, 'p1', 'requisitos', 'requisitos.md')).rejects.toThrow(message);
+    await expect(savePdfTemplate(deps, 'p1', template(), null)).rejects.toThrow(message);
+    expect(await loadPdfTemplate(deps, 'p1')).toMatchObject({ locked: true, problem: message });
+  });
+
+  it('recusa um yaml que não está em UTF-8, sem sobrescrever', async () => {
+    mkdirSync(folder());
+    const bytes = Buffer.from('empresa: Informação\n', 'latin1');
+    writeFileSync(join(dir, TEMPLATE_FILE), bytes);
+    await expect(exportPdf(deps, 'p1', 'requisitos', 'requisitos.md')).rejects.toThrow('Salve o arquivo em UTF-8');
+    await expect(savePdfTemplate(deps, 'p1', template(), null)).rejects.toThrow('Salve o arquivo em UTF-8');
+    expect(await loadPdfTemplate(deps, 'p1')).toMatchObject({ locked: true, problem: expect.stringContaining('UTF-8') });
+    expect(readFileSync(join(dir, TEMPLATE_FILE))).toEqual(bytes);
+  });
+
+  it('recusa link em qualquer nível de modelo/, sem commitar o que está do outro lado', async () => {
+    const outside = join(root, 'fora');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'segredo.txt'), 'de fora');
+    mkdirSync(join(folder(), 'imagens'), { recursive: true });
+    symlinkSync(outside, join(folder(), 'imagens', 'fotos'), 'junction');
+    const count = (await commits()).length;
+    const message = 'modelo/imagens/fotos é um link';
+    await expect(savePdfTemplate(deps, 'p1', template(), null)).rejects.toThrow(message);
+    await expect(resetPdfTemplate(deps, 'p1')).rejects.toThrow(message);
+    await expect(exportPdf(deps, 'p1', 'requisitos', 'requisitos.md')).rejects.toThrow(message);
+    expect((await commits()).length).toBe(count);
+  });
+
+  it('junção quebrada é erro, não o PDF padrão', async () => {
+    symlinkSync(join(root, 'sumiu'), folder(), 'junction');
+    await expect(exportPdf(deps, 'p1', 'requisitos', 'requisitos.md')).rejects.toThrow('link para outro lugar');
+    expect(chosen).toEqual([]);
+    expect(await loadPdfTemplate(deps, 'p1')).toMatchObject({ locked: true, problem: expect.stringContaining('link para outro lugar') });
+  });
+
+  it('logotipo grande demais vira um aviso no diálogo', async () => {
+    mkdirSync(folder());
+    writeFileSync(join(dir, TEMPLATE_FILE), 'logotipo: logotipo.png\n');
+    writeFileSync(join(folder(), 'logotipo.png'), Buffer.concat([PNG, Buffer.alloc(1024 * 1024)]));
+    expect(await loadPdfTemplate(deps, 'p1')).toMatchObject({ saved: true, logo: null, problem: expect.stringContaining('passa de 1024 kB') });
+  });
+
+  it.each([
+    ['*.png', 'logotipo.png'],
+    ['documento.yaml', 'documento.yaml'],
+  ])('não apaga nem sobrescreve o que o git ignora (%s)', async (pattern, name) => {
+    writeFileSync(join(dir, '.gitignore'), `${pattern}\n`);
+    mkdirSync(folder());
+    const file = join(folder(), name);
+    const content = 'empresa: Minha\n';
+    writeFileSync(file, content);
+    const message = `O git ignora modelo/${name}`;
+    await expect(resetPdfTemplate(deps, 'p1')).rejects.toThrow(message);
+    await expect(savePdfTemplate(deps, 'p1', template(), PNG_URI)).rejects.toThrow(message);
+    expect(readFileSync(file, 'utf8')).toBe(content);
+
+    // Arquivo que o app ainda ia criar: nada é gravado.
+    rmSync(folder(), { recursive: true });
+    await expect(savePdfTemplate(deps, 'p1', template(), PNG_URI)).rejects.toThrow(message);
+    expect(existsSync(join(folder(), 'documento.yaml'))).toBe(false);
+    expect(existsSync(join(folder(), 'logotipo.png'))).toBe(false);
+  });
+
+  it('com a pasta modelo/ no .gitignore, explica em vez de falhar no git add', async () => {
+    await savePdfTemplate(deps, 'p1', template(), null);
+    writeFileSync(join(dir, '.gitignore'), 'modelo/\n');
+    const count = (await commits()).length;
+    await expect(savePdfTemplate(deps, 'p1', template({ company: 'Outra' }), null)).rejects.toThrow('O git ignora modelo/');
+    await expect(resetPdfTemplate(deps, 'p1')).rejects.toThrow('O git ignora modelo/');
+    expect(readFileSync(join(dir, TEMPLATE_FILE), 'utf8')).toBe('empresa: ACME\n');
+    expect((await commits()).length).toBe(count);
+
+    rmSync(folder(), { recursive: true });
+    await simpleGit(dir).raw(['rm', '-r', '-q', '--cached', 'modelo']);
+    await expect(savePdfTemplate(deps, 'p1', template(), null)).rejects.toThrow('O git ignora modelo/');
+    expect(existsSync(folder())).toBe(false);
+  });
+
+  it('o commit do app aceita arquivo apagado, sem mudança e repositório sem commit', async () => {
+    const other = join(root, 'novo');
+    mkdirSync(other);
+    const git = simpleGit(other);
+    await git.init();
+    await git.addConfig('user.name', 'Ana');
+    await git.addConfig('user.email', 'ana@example.com');
+    writeFileSync(join(other, 'a.md'), 'a');
+    writeFileSync(join(other, 'b.md'), 'b');
+    writeFileSync(join(other, 'resto.md'), 'resto');
+    await git.add('resto.md');
+    await deps.commits.commit(other, ['a.md', 'b.md'], 'primeiro');
+    rmSync(join(other, 'a.md'));
+    await deps.commits.commit(other, ['a.md', 'b.md'], 'apaga');
+    await deps.commits.commit(other, ['b.md'], 'nada');
+    expect((await git.log()).all.map((c) => c.message)).toEqual(['apaga', 'primeiro']);
+    expect((await git.raw(['ls-tree', '--name-only', 'HEAD'])).trim()).toBe('b.md');
+    expect((await git.raw(['diff', '--cached', '--name-only'])).trim()).toBe('resto.md');
   });
 });

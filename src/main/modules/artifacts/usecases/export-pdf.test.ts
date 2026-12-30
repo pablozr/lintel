@@ -34,7 +34,7 @@ function deps(chosen: string | null) {
     },
     pdf: { choose: async () => chosen, write: async (path, bytes) => void written.push({ path, bytes }) },
     zip: () => new Uint8Array(),
-    commits: { commit: async () => undefined, read: async (_dir, hash, path) => hash === 'h2' && path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null },
+    commits: { tracked: async () => [], ignored: async () => [], commit: async () => undefined, read: async (_dir, hash, path) => hash === 'h2' && path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null },
     issues: {} as ArtifactsDeps['issues'],
     images: { choose: async () => null },
     agentActive: () => false,

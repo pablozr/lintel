@@ -1,17 +1,21 @@
-import { writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 import type { PdfPrinter, PdfTarget } from '../ports';
 
 /** Carrega a página numa janela oculta, sem JavaScript, e imprime em A4 com o rodapé de cada página. */
 export class ElectronPdfPrinter implements PdfPrinter {
   async print(html: string, footer: string): Promise<Uint8Array> {
+    // Por arquivo, e não por URL `data:`: o Chromium recusa URL acima de 2 MB.
+    const folder = await mkdtemp(join(app.getPath('temp'), 'lintel-pdf-'));
     const win = new BrowserWindow({
       show: false,
       webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
     try {
-      await win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
+      const page = join(folder, 'documento.html');
+      await writeFile(page, html, 'utf8');
+      await win.loadFile(page);
       return await win.webContents.printToPDF({
         pageSize: 'A4',
         printBackground: true,
@@ -22,6 +26,7 @@ export class ElectronPdfPrinter implements PdfPrinter {
       });
     } finally {
       win.destroy();
+      await rm(folder, { recursive: true, force: true, maxRetries: 3 });
     }
   }
 }

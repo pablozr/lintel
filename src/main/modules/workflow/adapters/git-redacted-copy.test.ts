@@ -6,14 +6,14 @@ import { simpleGit } from 'simple-git';
 import { expect, it } from 'vitest';
 import { GitRedactedCopy } from './git-redacted-copy';
 
-it('não leva o modelo do PDF para a cópia que o agente lê', async () => {
+it.each(['modelo', 'Modelo'])('não leva %s/, o modelo do PDF, para a cópia que o agente lê', async (folder) => {
   const root = mkdtempSync(join(tmpdir(), 'lintel-copia-'));
   const project = join(root, 'projeto');
-  mkdirSync(join(project, 'modelo'), { recursive: true });
+  mkdirSync(join(project, folder), { recursive: true });
   await simpleGit(project).init();
   writeFileSync(join(project, 'requisitos.md'), 'texto');
-  writeFileSync(join(project, 'modelo', 'documento.yaml'), 'empresa: ACME\n');
-  writeFileSync(join(project, 'modelo', 'logotipo.png'), Buffer.from([0x89, 0x50, 0]));
+  writeFileSync(join(project, folder, 'documento.yaml'), 'empresa: ACME\n');
+  writeFileSync(join(project, folder, 'logotipo.png'), Buffer.from([0x89, 0x50, 0]));
 
   await simpleGit(project).add('-A');
   const copies = new GitRedactedCopy(join(root, 'copias'));
@@ -21,7 +21,7 @@ it('não leva o modelo do PDF para a cópia que o agente lê', async () => {
   const leftOut = await copies.refresh(project, dir, { path: (path) => path, content: (_path, text) => text });
 
   expect(existsSync(join(dir, 'requisitos.md'))).toBe(true);
-  expect(existsSync(join(dir, 'modelo'))).toBe(false);
+  expect(existsSync(join(dir, folder))).toBe(false);
   expect(leftOut).toEqual([]);
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });

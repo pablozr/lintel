@@ -1,6 +1,6 @@
 import type { PdfTemplateView } from '../../../../shared/contracts';
 import { parseMarkdown } from '../../../../shared/markdown';
-import { emptyTemplate, InvalidTemplate, parseTemplate } from '../domain/document-template';
+import { emptyTemplate, parseTemplate } from '../domain/document-template';
 import { REQUIREMENTS_FILES } from '../domain/requirements';
 import type { ArtifactsDeps } from '../ports';
 import { readLogo, readTemplateSource } from './read-pdf-template';
@@ -22,8 +22,7 @@ export async function loadPdfTemplate(deps: ArtifactsDeps, projectId: string): P
   try {
     if (view.template.logo) view.logo = await readLogo(deps, dir, view.template.logo);
   } catch (error) {
-    if (!(error instanceof InvalidTemplate)) throw error;
-    view.problem = error.message;
+    view.problem = (error as Error).message;
   }
   return view;
 }

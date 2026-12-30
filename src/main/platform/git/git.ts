@@ -142,11 +142,19 @@ export class GitRepo {
     return this.git.raw(['diff', '--cached', '--no-color', '--', ...paths]);
   }
 
-  /** Commit só do que foi separado. Devolve null se não havia nada. */
-  async commitStaged(message: string): Promise<string | null> {
-    const staged = await this.git.raw(['diff', '--cached', '--name-only']);
-    if (!staged.trim()) return null;
-    const result = await this.git.commit(message);
+  /**
+   * Commit só do que foi separado. Com `paths`, só o que está preparado neles: o resto do stage
+   * continua lá. Devolve null se não havia nada.
+   */
+  async commitStaged(message: string, paths?: readonly string[]): Promise<string | null> {
+    // Sem caminho nenhum, o `diff` olharia o stage inteiro.
+    if (paths && !paths.length) return null;
+    const out = await this.git.raw(['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z', '--', ...(paths ?? [])]);
+    const staged = out.split('\0').filter(Boolean);
+    if (!staged.length) return null;
+    // Os arquivos que o diff devolveu, e não `paths`: o git recusa o caminho que não conhece.
+    const only = paths && staged.map((file) => `:(literal)${file}`);
+    const result = await this.git.commit(message, only, only && { '--only': null });
     return result.commit || null;
   }
 
@@ -156,6 +164,13 @@ export class GitRepo {
    */
   async diff(from: string | null, to: string, paths: readonly string[]): Promise<string> {
     return this.git.raw(['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-renames', '--unified=3', from ?? EMPTY_TREE, to, '--', ...paths]);
+  }
+
+  /** Quais destes caminhos o `.gitignore` cobre, versionados ou não. Com `/` no fim, é uma pasta. */
+  async ignored(paths: readonly string[]): Promise<string[]> {
+    if (!paths.length) return [];
+    const out = await this.git.raw(['check-ignore', '--no-index', '--', ...paths]);
+    return out.split('\n').filter(Boolean);
   }
 
   /** Arquivos versionados dentro dos caminhos dados. */

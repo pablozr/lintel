@@ -2,9 +2,16 @@ import type { PdfTemplate } from '../../../../shared/contracts';
 import { InvalidTemplate, logoDataUri, MAX_LOGO_BYTES, MAX_TEMPLATE_BYTES, parseTemplate, TEMPLATE_FILE, TEMPLATE_FOLDER } from '../domain/document-template';
 import type { ArtifactsDeps } from '../ports';
 
+/** Null se o projeto não tem modelo. A pasta com link ou grafia errada é erro, não "sem modelo". */
 export async function readTemplateSource(deps: ArtifactsDeps, dir: string): Promise<string | null> {
+  await deps.files.assertPlainFolder(dir, TEMPLATE_FOLDER);
   const bytes = await deps.files.readBytes(dir, TEMPLATE_FILE, MAX_TEMPLATE_BYTES);
-  return bytes && new TextDecoder().decode(bytes);
+  if (!bytes) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new InvalidTemplate(`O ${TEMPLATE_FILE} não está em UTF-8. Salve o arquivo em UTF-8 e tente de novo.`);
+  }
 }
 
 export async function readLogo(deps: ArtifactsDeps, dir: string, name: string): Promise<string> {
