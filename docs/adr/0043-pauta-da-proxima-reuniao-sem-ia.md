@@ -24,6 +24,7 @@ Antes de voltar ao cliente, a pessoa junta o que ficou em aberto. Tudo já está
 - Com o agente trabalhando no projeto, montar e marcar são recusados: a mudança seria dada como dele (ADR-0020). Os dois entram numa fila por projeto, que cobre ler, gravar e fazer o commit. Decidir uma fala sem requisito e tirar um item da mudança entram na mesma fila, para não disputarem o arquivo nem o índice do git.
 - Se o commit falha, repetir a marca ou a decisão tenta o commit de novo, sem criar commit vazio. Tirar da mudança desfaz o que gravou.
 - A fala é identificada por reunião e tempo, sem o texto do pedido. Um pedido novo numa fala já atendida ou resolvida não vira item: o texto é escrito pelo agente, e uma simples reescrita faria voltar o que a pessoa resolveu.
+- A pauta também sai em PDF, com o texto do "copiar" e a marca do modelo (ADR-0041), sem capa, seções, versão nem aprovação, porque não é documento de etapa.
 
 ## Alternativas consideradas
 - Pedir a pauta a um agente: gasta assinatura e pode criar item que ninguém disse.

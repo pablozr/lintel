@@ -16,8 +16,10 @@ export interface PdfDocumentInput {
   /** Data da exportação, ISO. */
   exportedAt: string;
   approval: { version: number; by: string; date: string } | null;
-  /** O modelo da empresa, só no PDF de requisitos; `logo` já é o data URI conferido. */
+  /** O modelo da empresa; `logo` já é o data URI conferido. */
   template?: PdfTemplate;
+  /** Documento sem versão nem aprovação (a pauta): só título, projeto e corpo, para caber numa página, com o texto como veio. */
+  unversioned?: boolean;
 }
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -38,10 +40,11 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-function inline(parts: Inline[]): string {
+/** `formal` troca o id de reunião pela data; sem ele, o texto sai como veio. */
+function inline(parts: Inline[], formal: boolean): string {
   return parts
     .map((part) => {
-      const text = escapeHtml(formalMeetingIds(part.text)).replace(/\n/g, '<br>');
+      const text = escapeHtml(formal ? formalMeetingIds(part.text) : part.text).replace(/\n/g, '<br>');
       if (part.kind === 'code') return `<code>${text}</code>`;
       if (part.kind === 'strong') return `<strong>${text}</strong>`;
       if (part.kind === 'em') return `<em>${text}</em>`;
@@ -57,20 +60,20 @@ function listItem(html: string, checked: boolean | null): string {
   return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
 }
 
-function block(b: Block): string {
+function block(b: Block, formal: boolean): string {
   switch (b.kind) {
     case 'heading':
-      return `<h${Math.min(b.level + 1, 6)}>${inline(b.inline)}</h${Math.min(b.level + 1, 6)}>`;
+      return `<h${Math.min(b.level + 1, 6)}>${inline(b.inline, formal)}</h${Math.min(b.level + 1, 6)}>`;
     case 'paragraph':
-      return `<p>${inline(b.inline)}</p>`;
+      return `<p>${inline(b.inline, formal)}</p>`;
     case 'list': {
       const tag = b.ordered ? 'ol' : 'ul';
-      return `<${tag}>${b.items.map((item, i) => listItem(inline(item), b.checked?.[i] ?? null)).join('')}</${tag}>`;
+      return `<${tag}>${b.items.map((item, i) => listItem(inline(item, formal), b.checked?.[i] ?? null)).join('')}</${tag}>`;
     }
     case 'code':
       return `<pre>${escapeHtml(b.text)}</pre>`;
     case 'quote':
-      return `<blockquote>${inline(b.inline)}</blockquote>`;
+      return `<blockquote>${inline(b.inline, formal)}</blockquote>`;
     case 'rule':
       return '<hr>';
   }
@@ -84,8 +87,8 @@ function headingText(b: Block): string | null {
  * Ordena, renomeia e oculta as seções de nível 2. O que o modelo não cita vem depois do citado, na
  * ordem original; o que ele oculta volta em `omitted`, para o PDF avisar.
  */
-function arrange(blocks: Block[], sections: PdfTemplate['sections']): { html: string[]; omitted: string[] } {
-  if (!sections.length) return { html: blocks.map(block), omitted: [] };
+function arrange(blocks: Block[], sections: PdfTemplate['sections'], render: (b: Block) => string): { html: string[]; omitted: string[] } {
+  if (!sections.length) return { html: blocks.map(render), omitted: [] };
   const intro: Block[] = [];
   const parts: { title: string | null; blocks: Block[] }[] = [];
   for (const b of blocks) {
@@ -96,14 +99,14 @@ function arrange(blocks: Block[], sections: PdfTemplate['sections']): { html: st
   }
   const cited = sections.flatMap((section) => parts.filter((p) => p.title === section.title).map((part) => ({ part, section })));
   const rest = parts.filter((p) => !sections.some((s) => s.title === p.title));
-  const html = intro.map(block);
+  const html = intro.map(render);
   const omitted: string[] = [];
   for (const { part, section } of cited) {
     if (section.hidden) omitted.push(section.title);
-    else if (section.name) html.push(`<h3>${escapeHtml(section.name)}</h3>`, ...part.blocks.slice(1).map(block));
-    else html.push(...part.blocks.map(block));
+    else if (section.name) html.push(`<h3>${escapeHtml(section.name)}</h3>`, ...part.blocks.slice(1).map(render));
+    else html.push(...part.blocks.map(render));
   }
-  html.push(...rest.flatMap((part) => part.blocks.map(block)));
+  html.push(...rest.flatMap((part) => part.blocks.map(render)));
   return { html, omitted: [...new Set(omitted)] };
 }
 
@@ -112,22 +115,40 @@ function templateCss(template: PdfTemplate): string {
   const rules: string[] = [];
   if (template.logo) rules.push('.logo { display: block; max-width: 70mm; max-height: 22mm; margin: 0 0 6mm; }');
   if (template.company) rules.push('.empresa { font-size: 12pt; font-weight: 600; margin: 0 0 8mm; }');
-  if (!template.cover)
-    rules.push(
-      '.topo { border-bottom: 1px solid #ccc; padding-bottom: 4mm; margin-bottom: 6mm; }',
-      '.topo h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 2mm; }',
-      '.topo .projeto { color: #444; margin: 0 0 4mm; }',
-      '.topo dl { display: grid; grid-template-columns: 30mm 1fr; gap: .5mm 4mm; margin: 0; font-size: 8.5pt; }',
-      '.topo dt { color: #666; }',
-      '.topo dd { margin: 0; }',
-    );
+  if (!template.cover) rules.push(...TOP_RULES);
   if (template.color)
     rules.push(
       `h2, h3, h4, .capa h1, .topo h1, .empresa { color: ${template.color}; }`,
       `h2, .capa dl, .topo { border-color: ${template.color}; }`,
     );
+  return css(rules);
+}
+
+function css(rules: readonly string[]): string {
   return rules.map((rule) => `  ${rule}\n`).join('');
 }
+
+/** O cabeçalho do documento sem capa. */
+const TOP_RULES = [
+  '.topo { border-bottom: 1px solid #ccc; padding-bottom: 4mm; margin-bottom: 6mm; }',
+  '.topo h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 2mm; }',
+  '.topo .projeto { color: #444; margin: 0 0 4mm; }',
+  '.topo dl { display: grid; grid-template-columns: 30mm 1fr; gap: .5mm 4mm; margin: 0; font-size: 8.5pt; }',
+  '.topo dt { color: #666; }',
+  '.topo dd { margin: 0; }',
+];
+
+/** Mais justo, para 15 itens e a marca caberem numa página. Vem depois do modelo, sem mexer em cor. */
+const COMPACT_RULES = [
+  'body { font-size: 10pt; line-height: 1.4; }',
+  '.logo { max-height: 14mm; margin-bottom: 3mm; }',
+  '.empresa { margin-bottom: 3mm; }',
+  '.topo { padding-bottom: 3mm; margin-bottom: 4mm; }',
+  '.topo h1 { font-size: 17pt; }',
+  '.topo .projeto { margin: 0; }',
+  'h3 { margin: 4mm 0 1.5mm; }',
+  'li { overflow-wrap: anywhere; }',
+];
 
 function brand(template: PdfTemplate | undefined): string {
   if (!template) return '';
@@ -136,8 +157,9 @@ function brand(template: PdfTemplate | undefined): string {
 }
 
 /** Rodapé de cada página, no formato do `footerTemplate` do Chromium. */
-export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLabel' | 'version' | 'hash' | 'template'>): string {
-  const left = escapeHtml(`${input.projectName} · ${input.stageLabel} · ${input.hash ? 'v' + input.version : 'Rascunho'}`);
+export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLabel' | 'version' | 'hash' | 'template' | 'unversioned'>): string {
+  const version = input.unversioned ? '' : ` · ${input.hash ? 'v' + input.version : 'Rascunho'}`;
+  const left = escapeHtml(`${input.projectName} · ${input.stageLabel}${version}`);
   const hash = input.hash ? ` · commit ${escapeHtml(input.hash.slice(0, 12))}` : '';
   const extra = input.template?.footer ? `${escapeHtml(input.template.footer)}<br>` : '';
   return `<div style="width:100%;padding:0 18mm;font:8px 'Segoe UI',Arial,sans-serif;color:#666;display:flex;justify-content:space-between">
@@ -152,7 +174,7 @@ export function pdfHtml(input: PdfDocumentInput): string {
   const blocks = parseMarkdown(input.markdown);
   const title = documentTitle(blocks);
   const { template } = input;
-  const { html, omitted } = arrange(title ? blocks.slice(1) : blocks, template?.sections ?? []);
+  const { html, omitted } = arrange(title ? blocks.slice(1) : blocks, template?.sections ?? [], (b) => block(b, !input.unversioned));
   const body = html.join('\n');
   const approval = input.approval
     ? `Aprovado por ${escapeHtml(input.approval.by)} em ${formalDate(input.approval.date)} (aprovação v${input.approval.version})`
@@ -166,7 +188,12 @@ export function pdfHtml(input: PdfDocumentInput): string {
     <dt>Commit</dt><dd>${input.hash ? escapeHtml(input.hash) : 'sem commit'}</dd>${left}
   </dl>`;
   // Sem capa, versão, data, aprovação e commit vão para o topo da primeira página (ADR-0011).
-  const front = template && !template.cover
+  const front = input.unversioned
+    ? `<header class="topo">
+${brand(template)}  <h1>${heading}</h1>
+  <p class="projeto">${escapeHtml(input.projectName)}</p>
+</header>`
+    : template && !template.cover
     ? `<header class="topo">
 ${brand(template)}  <h1>${heading}</h1>
   <p class="projeto">${escapeHtml(input.stageLabel)} · ${escapeHtml(input.projectName)}</p>
@@ -209,7 +236,7 @@ ${facts}
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }
   hr { border: 0; border-top: 1px solid #ddd; margin: 5mm 0; }
-${template ? templateCss(template) : ''}</style>
+${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}</style>
 </head>
 <body>
 ${front}

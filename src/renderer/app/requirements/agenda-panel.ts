@@ -8,7 +8,7 @@ import type { TimeRef } from '../project/markdown-view';
 
 const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pendência', fala: 'Fala sem requisito' };
 
-/** A pauta da próxima reunião: monta, mostra o que já foi respondido e copia (ADR-0043). */
+/** A pauta da próxima reunião: monta, mostra o que já foi respondido, copia e exporta (ADR-0043). */
 @Component({
   selector: 'app-agenda-panel',
   template: `
@@ -83,12 +83,16 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
             @if (copied()) {
               <span role="status">Pauta copiada.</span>
             }
+            @if (saved(); as file) {
+              <span role="status" data-testid="agenda-saved" [title]="file">PDF salvo.</span>
+            }
           </p>
           <button class="btn btn-ghost" data-testid="agenda-build" [disabled]="v.broken || busy()" (click)="build()">
             {{ v.built ? 'Montar de novo' : 'Montar pauta' }}
           </button>
           @if (v.markdown; as markdown) {
             <button class="btn btn-ghost" data-testid="agenda-copy" [disabled]="busy()" (click)="copy(markdown)">Copiar pauta</button>
+            <button class="btn btn-ghost" data-testid="agenda-export" [disabled]="busy() || !pending()" (click)="exportPdf()">Exportar PDF</button>
           }
         </div>
       </details>
@@ -139,6 +143,10 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
       align-items: center;
       gap: var(--space-3);
     }
+    .pe {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
     .acoes {
       justify-content: space-between;
       margin-top: var(--space-1);
@@ -180,6 +188,8 @@ export class AgendaPanel {
   protected readonly open = signal(false);
   protected readonly busy = signal(false);
   protected readonly copied = signal(false);
+  /** Onde o último PDF da pauta foi salvo. */
+  protected readonly saved = signal<string | null>(null);
   protected readonly pending = computed(() => this.view()?.items.filter((item) => !this.done(item)).length ?? 0);
 
   constructor() {
@@ -189,6 +199,7 @@ export class AgendaPanel {
         this.view.set(null);
         this.open.set(false);
         this.copied.set(false);
+        this.saved.set(null);
       });
     });
     effect(() => {
@@ -231,9 +242,22 @@ export class AgendaPanel {
     });
   }
 
+  protected async exportPdf(): Promise<void> {
+    const id = this.projectId();
+    this.busy.set(true);
+    this.copied.set(false);
+    this.saved.set(null);
+    await this.ws.run(async () => {
+      const file = await this.api.artifacts.exportAgendaPdf(id);
+      if (id === this.projectId()) this.saved.set(file);
+    });
+    this.busy.set(false);
+  }
+
   private async change(call: (projectId: string) => Promise<AgendaView>): Promise<void> {
     this.busy.set(true);
     this.copied.set(false);
+    this.saved.set(null);
     await this.show(call);
     this.busy.set(false);
   }

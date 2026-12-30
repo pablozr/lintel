@@ -15,6 +15,7 @@ export const artifactsChannels = {
   agenda: 'artifacts:agenda',
   buildAgenda: 'artifacts:build-agenda',
   markAgendaItem: 'artifacts:mark-agenda-item',
+  exportAgendaPdf: 'artifacts:export-agenda-pdf',
   requirementsChange: 'artifacts:requirements-change',
   exportRequirementsChange: 'artifacts:export-requirements-change',
   withdrawChange: 'artifacts:withdraw-change',
@@ -353,6 +354,8 @@ export interface ArtifactsApi {
   buildAgenda(projectId: string): Promise<AgendaView>;
   /** Marca ou desmarca um item à mão. */
   markAgendaItem(projectId: string, key: string, done: boolean): Promise<AgendaView>;
+  /** Exporta a pauta em PDF, só com o que está em aberto. Devolve onde gravou, ou null se a pessoa cancelou. */
+  exportAgendaPdf(projectId: string): Promise<string | null>;
   /** O que mudou nos requisitos desde a última versão aprovada. */
   requirementsChange(projectId: string): Promise<RequirementsChangeView>;
   /** Exporta um PDF só com a mudança. Devolve onde gravou, ou null se a pessoa cancelou. */

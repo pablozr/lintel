@@ -249,7 +249,9 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
   - Defeito aberto, na cobertura (`coverageLists`, `domain/coverage.ts`): a decisão vale pela fala, sem o texto do pedido. Depois de "Criar requisito", quando um item novo cita a fala, um segundo pedido nela some da lista e da pauta.
   - Defeito aberto: decidir uma fala sem requisito com o agente trabalhando não é recusado (`decide-coverage.ts`), e a decisão pode sumir ou entrar no commit do agente. Falta decidir se a tela recusa.
   - Não medido: se 15 itens cabem numa página ao colar fora do app, a leitura de pendências em atas escritas por um agente de verdade, e queda de energia no meio da gravação (os testes simulam a falha da escrita e da troca).
-  - Fica de fora: a pauta em PDF.
+- **PDF da pauta em 2026-12-30:** "Exportar PDF", ao lado de "Copiar pauta", grava o que está em aberto, com a marca do modelo do projeto.
+  - Evidência: `npm run smoke -- pauta` exporta pela tela a pauta curta e uma com 15 itens longos, logotipo, empresa e rodapé; as duas saem em uma página, e exportar não muda o `git status` nem o HEAD. Escape do texto, recusas e cancelamento em `usecases/export-agenda-pdf.test.ts`.
+  - Não medido: itens bem mais longos que os do smoke (uns 180 caracteres com a origem) podem passar para a segunda página. O smoke troca o seletor de arquivos do sistema por um de mentira.
 
 ### Modelo de documento configurável
 
