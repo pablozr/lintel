@@ -48,7 +48,9 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0043](0043-pauta-da-proxima-reuniao-sem-ia.md) | A pauta da próxima reunião sai dos arquivos, sem agente, e fica fora das etapas | aceita |
 | [0044](0044-servidor-mcp-local-so-de-leitura.md) | Outros agentes leem os projetos liberados por um servidor MCP local, só de leitura | aceita |
 | [0045](0045-avisar-chamada-pelo-uso-do-microfone.md) | O aviso de chamada vem do registro de uso do microfone, desligado de início, e nunca grava sozinho | aceita |
+| [0046](0046-decodificar-gravacao-importada.md) | Decodificar a gravação importada com WebCodecs e mediabunny, em pedaços | aceita |
 | [0048](0048-vistas-derivadas-do-diagrama.md) | Sistema grande abre em vistas derivadas do diagrama (complementa a 0012 e a 0042) | aceita |
+| [0049](0049-projeto-que-ja-tem-codigo.md) | Projeto que já tem código: cópia filtrada e portão do estado atual | aceita |
 
 ## Modelo
 

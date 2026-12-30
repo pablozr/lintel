@@ -4,6 +4,7 @@ export { GitProjectStore } from './adapters/git-project-store';
 export { SqliteProjectIndex } from './adapters/sqlite-project-index';
 export type { ProjectsDeps, ProjectRoots } from './ports';
 export { registerProjectsIpc } from './projects.ipc';
+export { approveCurrentState, currentStateApproval } from './usecases/current-state-approval';
 export { createProject } from './usecases/create-project';
 export { listProjects } from './usecases/list-projects';
 export { getRedaction } from './usecases/get-redaction';

@@ -22,6 +22,20 @@ export interface MeetingReading {
 export class MeetingNav {
   readonly reading = signal<MeetingReading | null>(null);
   private seq = 0;
+  /** Avisos de importação ainda não firmes na tela do projeto deles. */
+  private readonly importWarnings = new Map<string, string>();
+
+  keepImportWarning(projectId: string, warning: string): void {
+    this.importWarnings.set(projectId, warning);
+  }
+
+  importWarning(projectId: string): string | null {
+    return this.importWarnings.get(projectId) ?? null;
+  }
+
+  forgetImportWarning(projectId: string): void {
+    this.importWarnings.delete(projectId);
+  }
 
   open(projectId: string, meetingId: string, at: number | null = null, text: string | null = null): void {
     this.reading.set({ projectId, meetingId, at, text, seq: ++this.seq });

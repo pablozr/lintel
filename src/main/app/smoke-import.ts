@@ -52,6 +52,7 @@ export async function importThroughUi(
     chosen.path = join(source, name);
     writeFileSync(chosen.path, content);
     utimesSync(chosen.path, new Date(2026, 11, 23, 8, 15), new Date(2026, 11, 23, 8, 15));
+    await click('[data-testid="import-menu"]');
     await click('[data-testid="import-transcript"]');
   };
   const listed = (n: number) =>

@@ -7,6 +7,8 @@
 // `npm run smoke -- tour` passa pelas telas; com LINTEL_SMOKE_SCREENSHOT=<pasta>, captura cada uma.
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
+// `npm run smoke -- codigo-existente` liga um repositório com um .env plantado, gera e aprova o estado atual com
+// o agente falso, roda o arquiteto, vê o que muda e confere que o repositório ficou igual.
 // `npm run smoke -- diagrama` arrasta caixas com o mouse, reabre, troca o .mmd e volta ao automático.
 // `npm run smoke -- vistas` abre um sistema de 40 serviços por vistas, navega ida e volta e renomeia um serviço no .mmd.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
@@ -19,8 +21,10 @@
 // `npm run smoke -- pauta` monta a pauta da próxima reunião, vê uma pergunta respondida, marca uma pendência e copia.
 // `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
 // `npm run smoke -- modelo` configura o modelo do PDF pela tela e confere o PDF com ele e sem ele.
+// `npm run smoke -- foco` recolhe a barra, muda um projeto de grupo e pergunta antes de arquivar só com o teclado, e confere o foco.
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
 // `npm run smoke -- importar` importa pela tela um VTT fictício no formato de cada serviço e confere tempos e nomes.
+// `npm run smoke -- importar-audio` gera um WAV, um m4a e um mp4, importa pela tela com a decodificação de verdade e cancela um longo.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.
@@ -46,7 +50,7 @@ writeFileSync(join(userData, 'settings.json'), JSON.stringify({ defaultRoot: pro
 const [only, provider = ['dados', 'primeiros-passos'].includes(only) ? '' : 'claude'] = process.argv.slice(2);
 // O padrão passa dos 60 s que a página espera por um elemento: assim o erro diz qual faltou.
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
-const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000 };
+const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000, 'codigo-existente': 300_000 };
 let checkpoint;
 const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : 90_000);
 

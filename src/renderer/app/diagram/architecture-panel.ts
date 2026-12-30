@@ -4,6 +4,7 @@ import { noPositions, type DiagramPositions } from '../../../shared/diagram-posi
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { CodeChanges } from './code-changes';
 import { ConstitutionEditor } from './constitution-editor';
 import { exportData } from './diagram-export';
 import { DiagramView } from './diagram-view';
@@ -20,7 +21,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
 /** O diagrama e o que está por trás dele: as decisões, os chokepoints e a constituição. */
 @Component({
   selector: 'app-architecture-panel',
-  imports: [ConstitutionEditor, DiagramView],
+  imports: [CodeChanges, ConstitutionEditor, DiagramView],
   template: `
     @if (view(); as v) {
       @if (v.problems.length) {
@@ -62,6 +63,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
           </app-diagram-view>
         </section>
       }
+      <app-code-changes [projectId]="projectId()" [revision]="v" />
       @if (v.architecture) {
         <section data-testid="architecture-details">
           @if (node(); as n) {

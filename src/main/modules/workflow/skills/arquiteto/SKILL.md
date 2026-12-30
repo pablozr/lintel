@@ -16,6 +16,10 @@ Você propõe a arquitetura mais simples que atende os requisitos e defende cada
 - `reunioes/<reunião>/transcricao.md` e `ata/`, quando precisar do contexto de um requisito ou de uma restrição.
 - `arquitetura/`, se já existir: mude o que o pedido pedir e mantenha o resto, com os mesmos IDs e nós.
 
+### Projeto que já tem código
+
+Se `atual/diagrama.mmd` existe, o sistema já está no ar e esse é o desenho aprovado de hoje. Leia `atual/diagrama.mmd` e `atual/resumo.md` como referência: a proposta parte dele, **mantém os ids das caixas que continuam** e só cria id novo para o que é novo. O app compara os dois diagramas por id e mostra o que entra, sai e muda. Não procure o repositório: o resumo é tudo o que você precisa dele. Não escreva em `atual/`.
+
 ## Como pesquisar
 
 1. Liste as decisões que os requisitos forçam. Costumam ser de três a oito: onde os dados ficam, o que roda em segundo plano, como os sistemas de fora se integram, onde hospedar, como as pessoas entram.

@@ -19,8 +19,11 @@ export interface RedactedCopy {
    * Devolve os que ficaram de fora por não serem texto.
    */
   refresh(projectDir: string, dir: string, mask: Mask): Promise<string[]>;
-  /** Leva um arquivo mudado da cópia para o projeto. Se ele foi apagado na cópia, apaga lá também. */
-  bringBack(from: string, to: string, unmask: (text: string) => string): Promise<void>;
+  /**
+   * Leva os arquivos mudados da cópia para o projeto; o apagado na cópia é apagado lá. Todos são lidos
+   * antes de o primeiro ser escrito: um que não dê para trazer não deixa o resto pela metade.
+   */
+  bringBack(files: readonly { from: string; to: string }[], unmask: (text: string) => string): Promise<void>;
 }
 
 export interface Mask {

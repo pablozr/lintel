@@ -16,8 +16,10 @@ import { redactionThroughUi } from './smoke-redaction';
 import { changeThroughUi } from './smoke-change';
 import { cloneThroughUi } from './smoke-clone';
 import { agendaThroughUi } from './smoke-agenda';
+import { existingCodeThroughUi } from './smoke-code';
 import { coverageThroughUi } from './smoke-coverage';
 import { diagramThroughUi } from './smoke-diagram';
+import { focusThroughUi } from './smoke-focus';
 import { viewsThroughUi } from './smoke-views';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
@@ -28,6 +30,7 @@ import { searchThroughUi } from './smoke-search';
 import { mcpThroughUi } from './smoke-mcp';
 import { roadmapThroughUi } from './smoke-roadmap';
 import { importThroughUi, smokeTranscriptFile } from './smoke-import';
+import { importAudioThroughUi, smokeRecordingFile } from './smoke-import-audio';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
@@ -56,6 +59,7 @@ export const smokeOptions: ServicesOptions = {
   // O "seletor de imagem" do passo modelo.
   images: { choose: async () => smokeLogo() },
   transcriptFile: smokeTranscriptFile,
+  recordingFile: smokeRecordingFile,
   voiceFile: {
     chooseTarget: async () => smokeVoices(),
     chooseSource: async () => smokeVoices(),
@@ -66,7 +70,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'vistas';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente' | 'vistas';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -139,15 +143,26 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'arquitetura') {
         const project = await createProject(js, services);
         await architectureThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'codigo-existente') {
+        const project = await createProject(js, services);
+        const ask = (skill: string, text: string) =>
+          js<ChatResult>(`(${sendThroughUi})(${JSON.stringify({ provider: 'claude', skill, text, timeout: 60_000 })})`);
+        await existingCodeThroughUi(win, js, waitForInRenderer, project, services.workflow.agents, (dir) => (pickedFolder = dir), ask, report, checks);
       } else if (step === 'diagrama') {
         const project = await createProject(js, services);
         await diagramThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'foco') {
+        const project = await createProject(js, services);
+        await focusThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'vistas') {
         const project = await createProject(js, services);
         await viewsThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'importar-audio') {
+        const project = await createProject(js, services);
+        await importAudioThroughUi(win, js, waitForInRenderer, services.workflow.projectDir(project.id), report, checks);
       } else if (step === 'importar') {
         const project = await createProject(js, services);
         await importThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
@@ -1254,16 +1269,17 @@ const nameSpeaker = `async () => {
   };
 }`;
 
-/** Nas configurações, a voz salva pelo nome aparece e some ao apagar (o confirm é aceito). */
+/** Nas configurações, a voz salva pelo nome aparece e some ao apagar e confirmar. */
 const manageVoices = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   (await waitFor('[data-testid="open-settings"]')).click();
+  (await waitFor('[data-secao="reunioes"]')).click();
   const row = await waitFor('[data-testid="saved-voice"]').catch(() => null);
   const listed = row ? row.innerText.replace(/\\s+/g, ' ').trim() : null;
   if (!row) return { listed, deleted: false };
-  window.confirm = () => true;
   row.querySelector('[data-testid="delete-voice"]').click();
+  (await waitFor('[data-testid="confirm-dialog"][open] [data-testid="confirm-yes"]')).click();
   for (let i = 0; i < 50 && !document.querySelector('[data-testid="no-voices"]'); i++) await sleep(100);
   return { listed, deleted: !!document.querySelector('[data-testid="no-voices"]') };
 }`;

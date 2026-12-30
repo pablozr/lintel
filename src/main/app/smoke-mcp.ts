@@ -20,6 +20,7 @@ export async function mcpThroughUi(
   writeFiles(project.dir, files);
 
   await click('[data-testid="open-settings"]');
+  await click('[data-secao="agentes"]');
   checks['vemDesligado'] = (await checked(false)) && (await has(`${TOGGLE}:disabled`));
   checks['avisaSemOcultacao'] = await has('[data-testid="agent-not-redacting"]');
   await shot('agentes-aviso', '[data-testid="agent-notice-accept"]');

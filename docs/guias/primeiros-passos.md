@@ -50,7 +50,7 @@ Para usar com uma reunião sua, crie um projeto e grave na etapa Reuniões. Avis
 
 ## Consultar o projeto de outro agente
 
-Um agente que programa em outro repositório pode ler os requisitos, as decisões e as falas de um projeto. Em "Configurações › Acesso de outros agentes", aceite o aviso, ligue o projeto, copie o comando e cole no terminal uma vez. Depois pergunte ao agente, por exemplo, "pelo Lintel, por que escolhemos Pix?": ele responde citando a ADR e o momento da reunião. Ele só lê, e desligar o projeto vale na hora. O que ele consulta vai para o provedor de IA dele. Antes de desinstalar ou se o app não atualizar, feche esse agente.
+Um agente que programa em outro repositório pode ler os requisitos, as decisões e as falas de um projeto. Em "Configurações › Acesso de outros agentes", aceite o aviso, ligue o projeto, copie o comando e cole no PowerShell uma vez. Depois pergunte ao agente, por exemplo, "pelo Lintel, por que escolhemos Pix?": ele responde citando a ADR e o momento da reunião. Ele só lê, e desligar o projeto vale na hora. O que ele consulta vai para o provedor de IA dele. Antes de desinstalar ou se o app não atualizar, feche esse agente.
 
 ## Se algo der errado
 
