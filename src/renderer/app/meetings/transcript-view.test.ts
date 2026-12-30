@@ -250,3 +250,60 @@ it('com a transcrição fora da tela, ninguém mais pergunta por ela', async () 
   nav.close();
   expect([confirm.question(), nav.reading()]).toEqual([null, null]);
 });
+
+it('trocando rápido A, B e A, só a resposta do último pedido aparece', async () => {
+  const { view, nav, requests } = setup({ real: true });
+  for (const id of ['m', 'n', 'm']) {
+    nav.open('A', id);
+    await settle();
+  }
+  requests[2]!.arrive();
+  await settle();
+  const shown = view['data']();
+  requests[1]!.arrive();
+  requests[0]!.arrive();
+  await settle();
+  expect(shown?.key).toContain('m');
+  expect(view['data']()).toBe(shown);
+});
+
+it('nomes que terminam de salvar depois da troca não apagam a reunião aberta', async () => {
+  const { view, nav, injector, confirm, arrive } = setup();
+  let saved!: (transcript: object) => void;
+  Object.assign(injector.get(LINTEL_API).meetings, { nameSpeakers: () => new Promise((resolve) => (saved = resolve)) });
+  nav.open('A', 'm');
+  await settle();
+  arrive();
+  await settle();
+  view['saveNames']();
+  nav.open('A', 'n');
+  confirm.answer(true);
+  await settle();
+  arrive();
+  await settle();
+  saved({ lines: [], notes: [], speakers: [] });
+  await settle();
+  expect(view['data']()?.key).toContain('n');
+});
+
+it('quando a lista muda a reunião aberta, ela é lida de novo sem perder o que se edita', async () => {
+  const { view, nav, requests, arrive } = setup({ real: true });
+  nav.open('A', 'm');
+  await settle();
+  arrive();
+  await settle();
+  nav.touched('A', 'n');
+  expect(requests).toHaveLength(1);
+  const before = view['data']();
+  nav.touched('A', 'm');
+  arrive();
+  await settle();
+  expect(requests).toHaveLength(2);
+  expect(view['data']()).not.toBe(before);
+  view['editing'].set({ index: 0 } as never);
+  const editing = view['data']();
+  nav.touched('A', 'm');
+  arrive();
+  await settle();
+  expect([view['data'](), view['editing']() !== null]).toEqual([editing, true]);
+});

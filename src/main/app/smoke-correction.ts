@@ -1,7 +1,7 @@
 import { smokeUi } from './smoke-ui';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserWindow } from 'electron';
+import { type BrowserWindow, nativeTheme } from 'electron';
 import { GitRepo } from '../platform/git';
 
 const MEETING = '2026-01-05-1000';
@@ -13,6 +13,33 @@ const LINES = [
 ];
 const WRONG = LINES[1]!.text;
 const RIGHT = 'A nota fiscal vem do SAP, e o boleto vem do banco.';
+
+/** A Reunião larga e a de uma coluna (janela estreita com a conversa aberta), nos dois temas. Só fotografa. */
+async function captureLayouts(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  shot: (name: string) => Promise<void>,
+  click: (selector: string) => Promise<unknown>,
+): Promise<void> {
+  if (!process.env['LINTEL_SMOKE_SCREENSHOT']) return;
+  const [width, height] = win.getContentSize() as [number, number];
+  for (const theme of ['light', 'dark'] as const) {
+    nativeTheme.themeSource = theme;
+    for (const [w, h] of [[1440, 900], [1100, 700]] as const) {
+      win.setContentSize(w, h);
+      await shot(`reuniao-${w}-${theme}`);
+    }
+    await click('[data-testid="toggle-conversation"]');
+    await shot(`reuniao-estreita-lendo-${theme}`);
+    await click('[data-testid="transcript-back"]');
+    await shot(`reuniao-estreita-lista-${theme}`);
+    await click('[data-testid="open-transcript"]');
+    await click('[data-testid="toggle-conversation"]');
+    await js(`new Promise((r) => setTimeout(r, 300))`);
+  }
+  nativeTheme.themeSource = 'system';
+  win.setContentSize(width, height);
+}
 
 /** Conserta uma palavra e troca o falante pela tela, vê a ata aprovada ficar desatualizada e volta ao original (ADR-0034). */
 export async function correctionThroughUi(
@@ -48,6 +75,7 @@ export async function correctionThroughUi(
   await click('[data-testid="open-transcript"]');
   await js(`(${waitForInRenderer})('[data-testid="transcript-line"]')`);
   await shot('corrigir-antes');
+  await captureLayouts(win, js, shot, click);
   // O lápis só aparece com o ponteiro na fala.
   const at = await js<{ x: number; y: number }>(`(() => { const r = document.querySelectorAll('[data-testid="transcript-line"]')[1].getClientRects()[0]; return { x: Math.round(r.x + 40), y: Math.round(r.y + 8) }; })()`);
   win.webContents.sendInputEvent({ type: 'mouseMove', ...at });

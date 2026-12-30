@@ -24,6 +24,8 @@ export class MeetingNav {
   private seq = 0;
   /** Pergunta antes de perder o que a transcrição na tela tem por salvar; `true` quando não há nada. */
   guard: (() => true | Promise<boolean>) | null = null;
+  /** Relê a transcrição na tela; registrada por ela, como o `guard`. */
+  reload: (() => void) | null = null;
   /** O último pedido que tocou: outra transcrição que monte depois não o toca de novo. */
   played = 0;
   /** Avisos de importação ainda não firmes na tela do projeto deles. */
@@ -67,6 +69,12 @@ export class MeetingNav {
       if (this.reading() !== reading) return null;
       throw error;
     }
+  }
+
+  /** A lista mudou a reunião (a transcrição saiu, o áudio foi apagado): se é a aberta, ela é relida. */
+  touched(projectId: string, meetingId: string): void {
+    const reading = this.reading();
+    if (reading?.projectId === projectId && reading.meetingId === meetingId) this.reload?.();
   }
 
   close(): void {

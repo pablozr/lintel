@@ -73,6 +73,7 @@ interface NameRow {
   imports: [ReplaceWordsDialog],
   host: {
     'data-testid': 'transcript',
+    tabindex: '-1',
     '[attr.data-state]': "playing() ? 'tocando' : 'parado'",
     '[attr.data-time]': 'time().toFixed(2)',
     '[attr.data-cited]': 'cited()',
@@ -93,12 +94,13 @@ interface NameRow {
         </p>
         @if (d.lines.length && !readOnly()) {
           <button
-            class="btn btn-ghost trocar"
+            class="btn trocar"
             data-testid="replace-open"
             [disabled]="saving() || unsaved()"
             [title]="unsaved() ? 'Salve ou cancele o que está editando' : 'Trocar uma palavra em todas as falas'"
             (click)="openReplace({ term: '', replacement: '', skip: null })"
           >
+            <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg>
             Trocar palavra
           </button>
         }
@@ -110,6 +112,48 @@ interface NameRow {
         <p>Não deu para ler a transcrição. {{ text }}</p>
         <button class="btn" data-testid="transcript-retry" [disabled]="retryBlocked()" [title]="retryBlocked() ? 'Salve ou cancele o que está editando' : ''" (click)="retry()">Tentar de novo</button>
       </div>
+    }
+
+    @if (data(); as d) {
+      @if (hasAudio()) {
+        <div class="faixa">
+          <button
+            class="tocar"
+            data-testid="transcript-play"
+            [attr.aria-label]="playing() ? 'Pausar' : 'Tocar'"
+            [attr.title]="playing() ? 'Pausar' : 'Tocar'"
+            (click)="toggle()"
+          >
+            <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="playing() ? icons.pause : icons.play" /></svg>
+          </button>
+          <div
+            #onda
+            class="onda"
+            role="slider"
+            tabindex="0"
+            data-testid="transcript-wave"
+            aria-label="Posição no áudio"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="duration()"
+            [attr.aria-valuenow]="time()"
+            [attr.aria-valuetext]="clock(time())"
+            (pointerdown)="grab($event)"
+            (pointermove)="drag($event)"
+            (pointerup)="release($event)"
+            (pointercancel)="release($event)"
+            (keydown)="key($event)"
+          >
+            @for (bar of shown(); track $index) {
+              <i [style.height.%]="10 + bar * 90" [class.tocada]="$index < playedBars()"></i>
+            }
+            <span class="cabeca" [style.left.%]="progress() * 100"></span>
+          </div>
+          <span class="mono relogio">{{ clock(time()) }} / {{ clock(duration()) }}</span>
+          <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
+        </div>
+      } @else {
+        <p class="caption sem-audio">{{ d.meeting.importedFrom === 'vtt' ? 'Transcrição importada: esta reunião não tem áudio.' : d.meeting.example ? 'Esta reunião de exemplo não tem áudio.' : 'O áudio desta reunião não está neste computador (foi apagado ou ficou em outra máquina): não dá para ouvir as falas.' }}</p>
+      }
     }
 
     @if (nameRows(); as rows) {
@@ -260,7 +304,7 @@ interface NameRow {
       </div>
 
       @if (offer(); as o) {
-        <div class="oferta" [class.acima]="hasAudio()" data-testid="replace-offer" role="status">
+        <div class="oferta" data-testid="replace-offer" role="status">
           <span>Trocar “{{ o.term }}” por “{{ o.replacement }}” em mais {{ o.count === 1 ? '1 fala' : o.count + ' falas' }}?</span>
           <button class="btn btn-ghost" (click)="offered.set(null)">Agora não</button>
           <button class="btn" data-testid="replace-offer-open" [disabled]="saving() || unsaved()" (click)="openReplace(o)">Ver falas</button>
@@ -281,45 +325,6 @@ interface NameRow {
         }
       }
 
-      @if (hasAudio()) {
-        <div class="faixa">
-          <button
-            class="tocar"
-            data-testid="transcript-play"
-            [attr.aria-label]="playing() ? 'Pausar' : 'Tocar'"
-            [attr.title]="playing() ? 'Pausar' : 'Tocar'"
-            (click)="toggle()"
-          >
-            <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="playing() ? icons.pause : icons.play" /></svg>
-          </button>
-          <div
-            #onda
-            class="onda"
-            role="slider"
-            tabindex="0"
-            data-testid="transcript-wave"
-            aria-label="Posição no áudio"
-            aria-valuemin="0"
-            [attr.aria-valuemax]="duration()"
-            [attr.aria-valuenow]="time()"
-            [attr.aria-valuetext]="clock(time())"
-            (pointerdown)="grab($event)"
-            (pointermove)="drag($event)"
-            (pointerup)="release($event)"
-            (pointercancel)="release($event)"
-            (keydown)="key($event)"
-          >
-            @for (bar of shown(); track $index) {
-              <i [style.height.%]="10 + bar * 90" [class.tocada]="$index < playedBars()"></i>
-            }
-            <span class="cabeca" [style.left.%]="progress() * 100"></span>
-          </div>
-          <span class="mono relogio">{{ clock(time()) }} / {{ clock(duration()) }}</span>
-          <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
-        </div>
-      } @else {
-        <p class="caption sem-audio">{{ d.meeting.importedFrom === 'vtt' ? 'Transcrição importada: esta reunião não tem áudio.' : d.meeting.example ? 'Esta reunião de exemplo não tem áudio.' : 'O áudio desta reunião não está neste computador (foi apagado ou ficou em outra máquina): não dá para ouvir as falas.' }}</p>
-      }
     }
   `,
   styles: `
@@ -329,14 +334,18 @@ interface NameRow {
       min-height: 100%;
     }
     .topo {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--space-3);
       padding-bottom: var(--space-4);
-      border-bottom: 1px solid var(--hair);
+    }
+    .titulo,
+    .meta {
+      grid-column: 1;
     }
     .trocar {
-      margin: var(--space-2) 0 0 calc(var(--space-2) * -1);
+      grid-column: 2;
     }
     .oferta {
       position: sticky;
@@ -353,19 +362,20 @@ interface NameRow {
       background: var(--raised);
       box-shadow: var(--shadow-low);
     }
-    .oferta.acima {
-      bottom: 52px;
-    }
     .oferta span {
       flex: 1;
       min-width: 160px;
     }
+    /* A tela que põe a lista ao lado define --voltar: none. */
     .voltar {
+      display: var(--voltar, inline-flex);
+      grid-column: 1 / -1;
+      justify-self: start;
       margin: 0 0 var(--space-3) calc(var(--space-2) * -1);
     }
     .titulo {
-      margin: 6px 0 2px;
-      font: 600 20px/26px var(--font-sans);
+      margin: 0 0 2px;
+      font: 600 24px/30px var(--font-sans);
       letter-spacing: -0.02em;
       color: var(--text);
     }
@@ -383,12 +393,27 @@ interface NameRow {
       flex-direction: column;
       gap: var(--space-4);
       padding: var(--space-4) 0 var(--space-6);
+      container-type: inline-size;
     }
     .turno-topo {
       display: flex;
       align-items: baseline;
       gap: var(--space-2);
       margin: 0 0 2px;
+    }
+    /* Com largura, quem falou e quando ficam na margem e o texto corre numa coluna só. */
+    @container (min-width: 520px) {
+      .turno {
+        display: grid;
+        grid-template-columns: 112px minmax(0, 1fr);
+      }
+      .turno-topo {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+        padding-right: var(--space-3);
+        overflow-wrap: anywhere;
+      }
     }
     .falante {
       font: 600 14px/21px var(--font-sans);
@@ -485,7 +510,7 @@ interface NameRow {
       border-radius: var(--radius-sm);
       box-decoration-break: clone;
       -webkit-box-decoration-break: clone;
-      scroll-margin: 72px 0 88px;
+      scroll-margin: 96px 0 88px;
       transition: background var(--motion-fast) var(--motion-easing);
     }
     .fala[role='button'] {
@@ -614,18 +639,18 @@ interface NameRow {
     }
     .faixa {
       position: sticky;
-      bottom: 0;
+      top: 0;
       z-index: 1;
       display: flex;
       align-items: center;
       gap: var(--space-3);
-      height: 44px;
-      margin-top: auto;
-      padding: 0 var(--space-2) 0 var(--space-2);
+      flex: none;
+      height: 52px;
+      padding: 0 var(--space-3);
       border: 1px solid var(--hair);
       border-radius: var(--radius-lg);
       background: var(--raised);
-      box-shadow: var(--shadow-low), 0 -16px 24px -4px var(--surface);
+      box-shadow: var(--shadow-low), 0 16px 24px -4px var(--surface);
     }
     .tocar {
       flex: none;
@@ -710,7 +735,9 @@ interface NameRow {
       color: var(--text);
     }
     .sem-audio {
-      margin: auto 0 0;
+      margin: 0;
+      padding: var(--space-3) 0;
+      border-block: 1px solid var(--hair);
     }
     @media (prefers-reduced-motion: reduce) {
       .fala,
@@ -948,9 +975,15 @@ export class TranscriptView {
 
     const guard = () => this.discard();
     this.nav.guard = guard;
+    const reload = () => {
+      const reading = this.nav.reading();
+      if (reading) void this.read(reading);
+    };
+    this.nav.reload = reload;
     inject(DestroyRef).onDestroy(() => {
       this.stopTicking();
       if (this.nav.guard === guard) this.nav.guard = null;
+      if (this.nav.reload === reload) this.nav.reload = null;
     });
   }
 
@@ -992,7 +1025,9 @@ export class TranscriptView {
     const reading = this.nav.reading();
     if (!reading) return;
     // O botão some ao ser clicado: sem isto o foco sai do painel e o Esc não o fecha.
-    this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]')?.focus();
+    const back = this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]');
+    // Com a lista ao lado o "Voltar" está escondido e não recebe foco.
+    (back && back.offsetParent !== null ? back : this.host.nativeElement).focus();
     this.retried.emit();
     void this.read(reading);
   }
@@ -1004,7 +1039,7 @@ export class TranscriptView {
   protected emptyLabel(meeting: MeetingSummary): string {
     if (meeting.transcript?.state === 'pronta') return 'Nenhuma fala detectada nesta reunião.';
     return meeting.audio.length
-      ? 'A transcrição ainda não saiu. O áudio já dá para ouvir aqui embaixo.'
+      ? 'A transcrição ainda não saiu. O áudio já dá para ouvir aqui em cima.'
       : 'Esta reunião não tem transcrição.';
   }
 
@@ -1051,6 +1086,8 @@ export class TranscriptView {
     void this.ws
       .run(async () => {
         const transcript = await this.api.meetings.nameSpeakers({ projectId: reading.projectId, meetingId: reading.meetingId, names });
+        // Quem já trocou de reunião não a perde para a resposta da anterior.
+        if (this.data()?.key !== d.key) return;
         this.loaded.set({ ...d, ...transcript });
         this.editingNames.set(false);
         this.dismissed.set(d.key);

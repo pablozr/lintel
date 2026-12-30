@@ -28,6 +28,8 @@ function panel(before: MeetingSummary[], next: MeetingSummary[]) {
     retention: signal<AudioRetention>({ days: null, expired: [] }),
     error: signal<string | null>(null),
     stopped: { emit: vi.fn() },
+    nav: new MeetingNav(),
+    tellReader: MeetingsPanel.prototype['tellReader'],
   };
   return { ...state, load: () => MeetingsPanel.prototype['load'].call(state, 'projeto') };
 }
@@ -439,4 +441,17 @@ describe('importar gravação', () => {
     await done.confirm();
     expect(done.imported.emit).toHaveBeenCalledWith({ meetings: [], warning: null });
   });
+});
+
+it('avisa a transcrição aberta quando ela fica pronta ou o áudio é apagado, e não a cada passo', async () => {
+  const touched = async (before: MeetingSummary, next: MeetingSummary) => {
+    const p = panel([before], [next]);
+    const spy = vi.spyOn(p.nav, 'touched');
+    p.nav.reading.set({ projectId: 'projeto', meetingId: 'a', at: null, text: null, seq: 1 });
+    await p.load();
+    return spy.mock.calls.length;
+  };
+  expect(await touched(meeting('a', 'transcrevendo'), meeting('a'))).toBe(1);
+  expect(await touched(meeting('a'), { ...meeting('a'), audio: [] })).toBe(1);
+  expect(await touched(meeting('a', 'na-fila'), meeting('a', 'transcrevendo'))).toBe(0);
 });

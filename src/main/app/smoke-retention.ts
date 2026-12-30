@@ -42,6 +42,15 @@ export async function retentionThroughUi(
   await click('[data-testid="retention-close"]');
   report['aviso'] = await text('[data-testid="retention-notice"]');
   await shot('prazo-aviso');
+  // Só fotografa a reunião com áudio: o player no alto e o menu de ações.
+  if (process.env['LINTEL_SMOKE_SCREENSHOT']) {
+    await click('[data-testid="open-transcript"]');
+    await js(`(${waitForInRenderer})('[data-testid="transcript-play"]')`);
+    await click('[data-testid="meeting-menu"]');
+    await shot('reuniao-player-menu');
+    await click('[data-testid="meeting-menu"]');
+    await click('[data-testid="transcript-back"]');
+  }
 
   await click('[data-testid="review-expired"]');
   await click('[data-testid="retention-delete"]');
