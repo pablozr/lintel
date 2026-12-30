@@ -479,8 +479,8 @@ fazer.
   diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
   sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
-  as decisões dele e "Ver todas as decisões". Esc sai do arraste, da tela
-  ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+  as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
+  estreita e os detalhes ficam ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
 - **Diagrama:** nós `surface` com borda `border-strong`; chokepoint com borda
   e ícone `warning`; serviço externo com borda tracejada; arestas em
   `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor

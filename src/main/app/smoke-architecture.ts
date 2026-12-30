@@ -278,6 +278,16 @@ export async function architectureThroughUi(
   })()`);
   report['no'] = node;
   checks['noMostraDecisoes'] = String(node['risco']).includes('se parar, a venda para') && JSON.stringify(node['decisoes']) === '["D-02"]';
+  const beside = await js<Record<string, unknown>>(`(async () => {
+    document.querySelector('[data-testid="diagram-expand"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    const details = document.querySelector('[data-testid="architecture-details"]').getBoundingClientRect();
+    return { desenho: document.querySelector('.quadro').getBoundingClientRect().right, detalhes: details.left, largura: details.width };
+  })()`);
+  report['ampliadoComItem'] = beside;
+  checks['ampliadoMostraDetalhes'] = Number(beside['largura']) > 300 && Number(beside['desenho']) <= Number(beside['detalhes']);
+  await shot('ampliado-com-item');
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   const theme = nativeTheme.themeSource;
   for (const source of ['light', 'dark'] as const) {
     nativeTheme.themeSource = source;

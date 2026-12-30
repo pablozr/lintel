@@ -478,7 +478,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.ampliado) {
       position: fixed;
-      inset: 40px 0 0;
+      /* Os detalhes do item escolhido continuam à vista, ao lado. */
+      inset: 40px var(--detalhes, 0) 0 0;
       z-index: 20;
       display: flex;
       flex-direction: column;
@@ -607,7 +608,8 @@ export class DiagramView {
         // Escondido no meio de um arraste, o soltar não vale mais.
         if (!frame.offsetWidth) return this.cancelDrag();
         this.reserve();
-        if (!this.zoomed) this.fit();
+        // Um desenho que chegou com o quadro escondido ainda não foi posto na tela, com zoom à mão ou sem.
+        if (!this.zoomed || !this.layouts.includes(this.base()!)) this.fit();
       });
       // Os controles mudam de altura sem o quadro mudar: uma linha a mais, um aviso que aparece.
       for (const element of [frame, this.above().nativeElement, this.below().nativeElement]) observer.observe(element);

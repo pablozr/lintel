@@ -251,6 +251,8 @@ export class ArchitecturePanel {
       const shown = this.view()?.diagram;
       if (shown && JSON.stringify(shown) === JSON.stringify(view.diagram)) view.diagram = shown;
       this.view.set(view);
+      // Item que sumiu sai da escolha: voltando depois, não abre os detalhes sozinho.
+      if (!view.architecture || !view.diagram?.nodes.some((n) => n.id === this.selected())) this.selected.set(null);
       if (moves === this.moves) this.positions.set(view.positions);
     });
   }

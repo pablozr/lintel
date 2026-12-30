@@ -1,8 +1,15 @@
 import '@angular/compiler';
-import { computed, signal } from '@angular/core';
-import { expect, it, vi } from 'vitest';
+import { ChangeDetectorRef, computed, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { afterEach, expect, it, vi } from 'vitest';
 import { noPositions } from '../../../shared/diagram-positions';
 import { DiagramView } from './diagram-view';
+
+const effects = vi.hoisted(() => [] as ((onCleanup: () => void) => void)[]);
+vi.mock('@angular/core', async (original) => ({
+  ...await original<typeof import('@angular/core')>(),
+  effect: (run: () => void) => void effects.push(run),
+}));
+afterEach(() => void vi.unstubAllGlobals());
 
 // Os comandos do diagrama, sem montar o DOM.
 function view(over: Record<string, unknown> = {}) {
@@ -100,4 +107,50 @@ it('com o agente trabalhando, a seta não move a caixa e diz o motivo', () => {
   const state = { movable: () => true, base: () => ({ direction: 'LR' }), why: () => 'O agente está trabalhando.', announce, keep };
   call('arrows', state, { altKey: true, key: 'ArrowUp', preventDefault: () => undefined }, { node: { id: 'a' }, inside: 0 });
   expect([announce(), keep.mock.calls.length]).toEqual(['O agente está trabalhando.', 0]);
+});
+
+it('o diagrama trocado com a vista escondida e o zoom mexido aparece ao voltar', async () => {
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  let resized = (): void => undefined;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resized = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  effects.length = 0;
+  const injector = Injector.create({ providers: [
+    { provide: ChangeDetectorRef, useValue: { detectChanges: () => undefined } },
+    { provide: ElementRef, useValue: { nativeElement: {} } },
+  ] });
+  const diagram = runInInjectionContext(injector, () => new DiagramView());
+  const element = (width: number) => ({ offsetWidth: width, offsetHeight: 600, clientWidth: width, clientHeight: 600, scrollLeft: 0, scrollTop: 0, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
+  const frame = element(1200);
+  const layout = (id: string) => ({ direction: 'LR', width: 1000, height: 500, nodes: [{ node: { id }, x: 0, y: 0, width: 100, height: 50 }], groups: [], edges: [] });
+  let file = layout('antigo');
+  Object.assign(diagram, {
+    diagram: () => ({ nodes: [], groups: [], edges: [] }),
+    frame: () => ({ nativeElement: frame }),
+    above: () => ({ nativeElement: element(100) }),
+    below: () => ({ nativeElement: element(100) }),
+    full: () => true,
+    follow: () => undefined,
+    drawn: { emit: () => undefined },
+    getLayouts: async () => [file],
+  });
+  const redraw = async () => {
+    for (const run of effects) run(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  const onScreen = () => diagram['layout']()?.nodes.map((n) => n.node.id);
+  await redraw();
+  expect(onScreen()).toEqual(['antigo']);
+
+  diagram['scale'](1 / 1.2);
+  frame.offsetWidth = 0;
+  resized();
+  file = layout('novo');
+  await redraw();
+  frame.offsetWidth = 1200;
+  resized();
+  expect(onScreen()).toEqual(['novo']);
 });

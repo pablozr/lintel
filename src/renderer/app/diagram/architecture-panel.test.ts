@@ -22,6 +22,7 @@ function panel() {
     ws: { run: async (action: () => Promise<unknown>) => (await action(), true) },
     projectId: () => 'p',
     view: signal<ArchitectureView | null>(null),
+    selected: signal<string | null>(null),
     positions: signal(at(1)),
     moves: 0,
     saver,

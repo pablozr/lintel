@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
 import { Confirm } from '../core/confirm';
 import { Workspace } from '../core/workspace';
+import { ArchitecturePanel } from '../diagram/architecture-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { Recorder } from '../meetings/recorder';
 import { ProjectView } from './project-view';
@@ -308,4 +309,43 @@ it('Esc no painel sai primeiro dos detalhes e só depois fecha; fechar o painel 
   choose('api');
   view['closePanel']();
   expect(panel.item()).toBeNull();
+});
+
+it('o item que some do arquivo e volta não tira a pessoa da Conversa', async () => {
+  const { view } = setup();
+  const drawn = { problems: [], requirements: [], diagram: { nodes: [{ id: 'api' }] }, architecture: { components: [], chokepoints: [], decisions: [] } };
+  let file: object = drawn;
+  const state = {
+    api: { artifacts: { architecture: async () => structuredClone(file) } },
+    ws: { run: (action: () => Promise<void>) => action() },
+    projectId: () => 'p',
+    view: signal<unknown>(null),
+    selected: signal<string | null>(null),
+    positions: signal(null),
+    moves: 0,
+    saver: { write: async () => undefined },
+  };
+  Object.assign(view, { panel: signal({ item: () => ArchitecturePanel.prototype['describeItem'].call(state as never), requirements: () => null }) });
+  // Faz o papel do efeito, que aqui não roda.
+  let shown: string | null = null;
+  const follow = () => {
+    const id = view['itemId']();
+    if (id !== shown) view['showItem']((shown = id));
+  };
+  const reload = async () => {
+    ArchitecturePanel.prototype['load'].call(state as never);
+    await new Promise((resolve) => setTimeout(resolve));
+    follow();
+  };
+  await reload();
+  state.selected.set('api');
+  follow();
+  expect(view['tab']()).toBe('item');
+  view['chosenTab'].set('conversa');
+
+  file = { ...drawn, architecture: null };
+  await reload();
+  file = drawn;
+  await reload();
+  expect(view['tab']()).toBe('conversa');
 });

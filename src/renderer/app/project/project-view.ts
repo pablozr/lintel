@@ -156,7 +156,7 @@ const ASK: Record<StageId, string> = {
         </button>
       </header>
 
-      <div class="corpo">
+      <div class="corpo" [style.--detalhes.px]="open() && tab() === 'item' ? panelWidth() : null">
         <section class="documento encaixe" data-testid="document-column">
           @if (viewed(); as s) {
             <app-artifact-panel
