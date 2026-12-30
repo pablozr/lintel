@@ -28,4 +28,7 @@ A pessoa entra na reunião e esquece de gravar. O app não tem como perguntar ao
 - Ligar a opção no meio de uma troca de fone pode avisar da chamada que já estava em curso. O mesmo vale para um uso que já passava de 12 horas ao ligar, quando ele soltar e retomar o microfone.
 - Uma chamada que começa durante uma gravação não avisa, mas conta para os 30 s entre programas.
 - Se várias consultas seguidas falharem enquanto um programa sai de uma chamada e entra em outra, a segunda passa sem aviso: o Windows apaga a hora em que o microfone foi solto.
+- Um uso que passa de 12 horas com o Lintel aberto conta como solto na hora em que passa. Se depois ele soltar e retomar o microfone sem que nenhuma consulta veja a pausa, avisa de novo.
+- O registro só guarda o último uso de cada programa. Dois usos curtos entre as mesmas consultas podem render um aviso repetido, e um uso curto que ninguém viu não conta para os 30 s entre programas.
+- Se o relógio do Windows voltar, uma chamada que comece perto da hora em que a anterior acabou, pelo relógio antigo, pode passar sem aviso.
 - Se o Windows cair com o microfone em uso, o registro pode ficar "em uso": a próxima chamada desse programa pode passar sem aviso. Os outros programas avisam normalmente.

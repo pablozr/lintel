@@ -238,7 +238,7 @@ describe('observeCalls: horas do registro', () => {
     ).toEqual([10, 1020]);
   });
 
-  it('um uso de mais de 12 horas que pisca por 5 s não avisa de novo', () => {
+  it('um uso de mais de 12 horas que pisca por 5 s não avisa de novo, se uma leitura vê a pausa', () => {
     const H = 3_600_000;
     const steps: [at: number, start: number, stop: number][] = [
       [10_000, 5_000, 0],
