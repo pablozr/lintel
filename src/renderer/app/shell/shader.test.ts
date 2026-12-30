@@ -9,12 +9,13 @@ import { Shader } from './shader';
 vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn() }));
 
 /** Monitor de 60 Hz: o quadro pedido roda na próxima atualização. */
-const VSYNC = 1000 / 60;
+let VSYNC = 1000 / 60;
 let requests = 0;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 0 });
   requests = 0;
+  VSYNC = 1000 / 60;
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     requests++;
@@ -40,7 +41,7 @@ function setup(focused: boolean) {
   const gl = { viewport: vi.fn(), uniform2f: vi.fn(), uniform1f: vi.fn(), drawArrays: draw, TRIANGLES: 4 };
   Object.assign(shader, { canvas: () => ({ nativeElement: {} }), gl: { gl, uniform: () => null } });
   shader['schedule']();
-  return { draw, injector: injector as Injector & { destroy(): void } };
+  return { shader, look, draw, injector: injector as Injector & { destroy(): void } };
 }
 
 it('rodando, desenha 20 vezes por segundo pedindo um quadro por desenho, e para ao destruir', async () => {
@@ -58,4 +59,53 @@ it('pausado, desenha um quadro e não agenda mais nada', async () => {
   await vi.advanceTimersByTimeAsync(1000);
   expect(draw).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('vários pedidos seguidos deixam um laço só', async () => {
+  const { shader, draw, injector } = setup(true);
+  for (let i = 0; i < 30; i++) {
+    shader['schedule']();
+    // Cai ora com o quadro pedido, ora com o timer dormindo.
+    await vi.advanceTimersByTimeAsync(7);
+  }
+  draw.mockClear();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(draw.mock.calls.length).toBeLessThanOrEqual(21);
+  expect(vi.getTimerCount()).toBe(1);
+  injector.destroy();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('fora da tela para de vez, e volta a animar ao reaparecer', async () => {
+  const { shader, draw } = setup(true);
+  await vi.advanceTimersByTimeAsync(200);
+  shader['visible'] = false;
+  shader['schedule']();
+  await vi.advanceTimersByTimeAsync(100);
+  draw.mockClear();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(draw).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  shader['visible'] = true;
+  shader['schedule']();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(draw.mock.calls.length).toBeGreaterThanOrEqual(19);
+});
+
+it.each(['focused', 'reducedMotion'] as const)('mudar %s com o timer dormindo desenha um último quadro e para', async (what) => {
+  const { shader, look, draw } = setup(true);
+  await vi.advanceTimersByTimeAsync(210);
+  draw.mockClear();
+  look[what].set(what === 'reducedMotion');
+  shader['schedule']();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(draw).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([75, 120, 144])('num monitor de %i Hz também não passa de 20 desenhos por segundo', async (hz) => {
+  VSYNC = 1000 / hz;
+  const { draw } = setup(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(draw.mock.calls.length / 5).toBeLessThanOrEqual(21);
 });

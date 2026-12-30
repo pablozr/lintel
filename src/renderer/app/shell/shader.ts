@@ -85,6 +85,8 @@ const MAX_PIXELS = 1_000_000;
 const FRAME_MS = 1000 / 20;
 /** O pedido de quadro sai um pouco antes, para o desenho não perder a atualização do monitor. */
 const REFRESH_MS = 12;
+/** Folga para o instante do monitor, que varia: 49,9 ms desde o último desenho já valem 50. */
+const SLACK_MS = 2;
 /** Instante do quadro fixo da aurora. */
 const STILL_AT = 8;
 
@@ -123,6 +125,7 @@ export class Shader {
   private visible = true;
   private frame = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private last = -Infinity;
   private gl: Gl | null = null;
 
   protected readonly state = computed(() =>
@@ -160,6 +163,8 @@ export class Shader {
 
   private schedule(): void {
     this.cancel();
+    // Tema, foco, tamanho ou volta à tela: desenha no primeiro quadro, sem esperar a cadência.
+    this.last = -Infinity;
     this.frame = requestAnimationFrame((time) => this.draw(time));
   }
 
@@ -167,6 +172,12 @@ export class Shader {
     const gl = this.gl;
     if (!gl || !this.visible) return;
     const running = this.state() === 'rodando';
+    // Acima de 60 Hz o quadro chega antes da hora: espera o próximo.
+    if (running && time - this.last < FRAME_MS - SLACK_MS) {
+      this.frame = requestAnimationFrame((t) => this.draw(t));
+      return;
+    }
+    this.last = time;
     const { gl: ctx, uniform } = gl;
     const { width, height } = this.fit();
     ctx.viewport(0, 0, width, height);
