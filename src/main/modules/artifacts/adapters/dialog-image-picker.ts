@@ -1,10 +1,11 @@
 import { readFile, stat } from 'node:fs/promises';
-import { BrowserWindow, dialog, type OpenDialogOptions } from 'electron';
+import { dialog, type OpenDialogOptions } from 'electron';
+import { dialogParent } from '../../../platform/dialog-parent';
 import type { ImagePicker } from '../ports';
 
 export class DialogImagePicker implements ImagePicker {
   async choose(maxBytes: number): Promise<Uint8Array | null> {
-    const parent = BrowserWindow.getFocusedWindow();
+    const parent = dialogParent();
     const options: OpenDialogOptions = { properties: ['openFile'], filters: [{ name: 'Imagem PNG ou JPEG', extensions: ['png', 'jpg', 'jpeg'] }] };
     const { filePaths } = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
     const [path] = filePaths;

@@ -1,0 +1,73 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { BrowserWindow } from 'electron';
+import { line, meeting, SECONDS, silence } from './smoke-fixture';
+import { smokeUi } from './smoke-ui';
+
+const MARCH = '2026-03-10-1000';
+const TARGET = 40;
+const SPOKEN = 'O desconto de março fica em dez por cento.';
+
+/** Do início do app, acha na paleta uma fala de março, escolhe pelo teclado e confere onde a transcrição abriu. */
+export async function searchThroughUi(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  waitForInRenderer: string,
+  project: { dir: string },
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const { shot, click } = smokeUi(win, js, waitForInRenderer);
+  const set = (selector: string, value: string, event: string) =>
+    js(`(${waitForInRenderer})('${selector}').then((el) => { el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('${event}')); })`);
+  const until = (condition: string) =>
+    js<boolean>(`(async () => {
+      for (let i = 0; i < 100; i++) { if (${condition}) return true; await new Promise((r) => setTimeout(r, 100)); }
+      return false;
+    })()`);
+  const key = (init: { key: string; ctrlKey?: boolean }) => js(`document.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ bubbles: true, ...init })}))`);
+  const hits = `[...document.querySelectorAll('[data-testid="search-hit"]')].map((el) => el.textContent)`;
+
+  seed(project.dir);
+  await click('[data-testid="go-home"]');
+  await key({ key: 'k', ctrlKey: true });
+  await set('[data-testid="palette"] input[aria-label="Buscar"]', 'desconto', 'input');
+  checks['acha'] = await until(`${hits}.length === 2`);
+  await shot('busca-palavra');
+
+  await set('[data-testid="search-speaker"]', 'Helena', 'change');
+  await set('[data-testid="search-from"]', '2026-03-01', 'change');
+  await set('[data-testid="search-to"]', '2026-03-31', 'change');
+  checks['filtra'] = await until(`${hits}.length === 1 && ${hits}[0].includes('março')`);
+  report['fala'] = await js<string[]>(hits);
+  await shot('busca-filtros');
+
+  await key({ key: 'Enter' });
+  checks['abriu'] = await until(`document.querySelector('[data-testid="transcript"]')?.dataset.cited === '2'`);
+  checks['falaCerta'] = await until(`document.querySelector('[data-testid="transcript-line"].citada')?.textContent.includes(${JSON.stringify(SPOKEN)})`);
+  checks['tocaDaFala'] = await until(`(() => {
+    const el = document.querySelector('[data-testid="transcript"]');
+    const time = Number(el?.dataset.time);
+    return el?.dataset.state === 'tocando' && time >= ${TARGET} && time < ${TARGET + 4};
+  })()`);
+  report['tempo'] = await js<string>(`document.querySelector('[data-testid="transcript"]')?.dataset.time`);
+  checks['paletaFechou'] = await js<boolean>(`!document.querySelector('[data-testid="palette"]')`);
+  await shot('busca-aberta');
+}
+
+function seed(dir: string): void {
+  const files = {
+    ...meeting(MARCH, [
+      line(0, 'Bom dia, pessoal. Vamos começar pelo preço.'),
+      line(20_000, 'O cliente pediu um prazo maior.'),
+      line(TARGET * 1000, SPOKEN),
+      line(60_000, 'Combinado, eu mando a proposta.'),
+    ]),
+    ...meeting('2026-04-14-1000', [line(0, 'Em abril não tem desconto.')]),
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  for (const track of ['mic', 'sistema']) writeFileSync(join(dir, 'reunioes', MARCH, `${track}.wav`), silence(SECONDS));
+}

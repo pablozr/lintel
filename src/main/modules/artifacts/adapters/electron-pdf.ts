@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
+import { dialogParent } from '../../../platform/dialog-parent';
 import type { PdfPrinter, PdfTarget } from '../ports';
 
 /** Carrega a página numa janela oculta, sem JavaScript, e imprime em A4 com o rodapé de cada página. */
@@ -36,7 +37,7 @@ export class DialogPdfTarget implements PdfTarget {
   constructor(private readonly defaultDir: () => string) {}
 
   async choose(defaultName: string): Promise<string | null> {
-    const parent = BrowserWindow.getFocusedWindow();
+    const parent = dialogParent();
     const extension = extname(defaultName).slice(1);
     const options = {
       title: `Exportar ${extension.toUpperCase()}`,

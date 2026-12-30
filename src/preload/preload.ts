@@ -4,12 +4,19 @@ import {
   artifactsChannels,
   jobsChannels,
   meetingsChannels,
+  miniChannels, searchChannels,
   projectsChannels,
   settingsChannels,
   workflowChannels,
   type LintelApi,
   type RunEvent,
 } from '../shared/contracts';
+
+function on<T>(channel: string, listener: (payload: T) => void): () => void {
+  const handler = (_event: unknown, payload: T) => listener(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
 
 const api: LintelApi = {
   app: {
@@ -64,6 +71,9 @@ const api: LintelApi = {
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
   },
+  search: {
+    meetings: (input) => ipcRenderer.invoke(searchChannels.meetings, input),
+  },
   meetings: {
     list: (projectId) => ipcRenderer.invoke(meetingsChannels.list, projectId),
     start: (input) => ipcRenderer.invoke(meetingsChannels.start, input),
@@ -87,6 +97,8 @@ const api: LintelApi = {
     models: () => ipcRenderer.invoke(meetingsChannels.models),
     downloadModels: () => ipcRenderer.invoke(meetingsChannels.downloadModels),
     addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
+    chooseTranscript: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseTranscript, projectId),
+    importTranscript: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importTranscript, projectId, startedAt),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),
@@ -108,6 +120,16 @@ const api: LintelApi = {
     chooseLogo: () => ipcRenderer.invoke(artifactsChannels.chooseLogo),
     savePdfTemplate: (projectId, template, newLogo) => ipcRenderer.invoke(artifactsChannels.savePdfTemplate, projectId, template, newLogo),
     resetPdfTemplate: (projectId) => ipcRenderer.invoke(artifactsChannels.resetPdfTemplate, projectId),
+  },
+  mini: {
+    open: () => ipcRenderer.invoke(miniChannels.open),
+    publish: (state) => ipcRenderer.invoke(miniChannels.state, state),
+    onCommand: (listener) => on(miniChannels.command, listener),
+    onVisibility: (listener) => on(miniChannels.visibility, listener),
+    current: () => ipcRenderer.invoke(miniChannels.current),
+    onState: (listener) => on(miniChannels.state, listener),
+    command: (command) => ipcRenderer.invoke(miniChannels.command, command),
+    close: () => ipcRenderer.invoke(miniChannels.close),
   },
 };
 

@@ -6,6 +6,9 @@ import type { TranscriptLine } from '../../../shared/contracts';
  * 88,4 s, e não a anterior, que ainda tocava em 88,0 s.
  */
 export function lineAt(lines: readonly Pick<TranscriptLine, 'start' | 'end'>[], at: number): number | null {
+  // A busca passa o começo exato: duas pessoas podem começar dentro do mesmo segundo.
+  const exact = lines.findIndex((line) => line.start === at);
+  if (exact !== -1) return exact;
   const starting = lines.findIndex((line) => Math.floor(line.start) === Math.floor(at));
   if (starting !== -1) return starting;
   let best: number | null = null;

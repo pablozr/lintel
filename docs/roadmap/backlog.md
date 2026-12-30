@@ -61,6 +61,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 - **Objetivo:** abrir no Lintel uma pasta clonada do git e ver as etapas, aprovações e documentos.
 - **Pronto quando:** um projeto criado na máquina A, clonado na B, abre com as mesmas etapas aprovadas e as mesmas versões. O que não vai pelo git (áudio e vozes) aparece como ausente, sem erro.
 - **Toca:** ADR-0008 (a pasta é a fonte da verdade) e ADR-0018 (áudio fora do git).
+- **Pronto em 2026-12-29:** "Novo projeto" numa pasta clonada já abre com as aprovações que as tags provam. Evidência: `npm run smoke -- clone` aprova Ata e Requisitos, manda para um remoto local com `git push --follow-tags`, clona com `core.autocrlf=true`, tira o original da frente e abre o clone pela tela: mesmas etapas aprovadas, mesmas versões e documentos, reuniões "sem áudio", pasta limpa no git. `clone-project.test.ts` cobre o resto com git de verdade: sem as tags, nenhuma etapa aparece aprovada; clone raso ou pasta baixada como ZIP é recusado com a instrução para trazer o histórico; o mesmo projeto em duas pastas é recusado enquanto a primeira existir.
 
 ### Mac e Linux
 
@@ -146,6 +147,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** ver que está gravando e anotar sem sair da chamada.
 - **Pronto quando:** uma janela pequena, sempre visível, mostra tempo e níveis, aceita nota e para a gravação. Fechá-la não interrompe nada.
+- **Pronto em 2026-12-29:** botão "Mini janela" na área de gravação. O `npm run smoke -- mini`, com microfone falso, conferiu janela sempre no topo, tempo e níveis, nota, fechar e reabrir sem parar a gravação, e parar pela mini com a principal minimizada e em outra etapa: reunião salva com a nota (12,8 s gravados) e transcrita pelo transcritor falso. Não medido: chamada real (inclusive em tela cheia), mais de um monitor e gravação longa minimizada sem as flags do smoke, que desligam a redução de atividade em segundo plano.
 
 ### "Cheguei atrasado"
 
@@ -156,6 +158,8 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** começar de uma reunião que não foi gravada no Lintel: arquivo de áudio ou vídeo, ou o VTT (legenda com tempos) do Teams, Zoom ou Meet.
 - **Pronto quando:** um VTT real de cada serviço vira uma reunião com tempos e, quando o arquivo traz, nomes; e a ata sai dela pelo fluxo normal.
+- **Pronto:** a ação "Importar transcrição…" lê um VTT, pede a data e a hora e cria uma reunião transcrita, sem áudio, com os nomes que o arquivo traz. Testado só com arquivos fictícios montados no formato de cada serviço.
+- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial) e importar áudio ou vídeo.
 
 ### Gravar só o processo da chamada
 
@@ -306,6 +310,10 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** com 200 horas de transcrição, a busca por palavra, falante e período responde em menos de 300 ms e abre a fala no ponto certo do áudio.
 - **Caminho:** o índice de texto do SQLite (FTS5), recriável a partir das pastas. Busca por sentido ([híbrida](https://simonwillison.net/2024/Oct/4/hybrid-full-text-search-and-vector-search-with-sqlite/)) só se a por palavra falhar em perguntas reais.
 - **Toca:** ADR-0008 e ADR-0024.
+- **Pronto em 2026-12-29** ([ADR-0039](../adr/0039-busca-nas-falas-com-indice-recriavel.md)): a paleta (Ctrl+K) mostra o grupo "Falas", com filtro de falante e período, e a escolhida abre a transcrição tocando dali. `npm run smoke -- busca` digita, filtra, escolhe pelo teclado e confere a fala citada e o tempo do áudio.
+  - Evidência: 200 h sintéticas (300 reuniões, 150 mil falas, 1,8 milhão de palavras), no Node do Electron 45, mediana de 5 buscas com a conferência das pastas junto: palavra comum 60 ms, palavra com falante e período 41 ms, só período 59 ms, nada achado 21 ms. A primeira indexação levou 8 s em segundo plano, com o processo principal parado no máximo 124 ms; o banco ficou com 30 MB.
+  - Não medido: o tempo até a tela pintar (há 150 ms de espera depois da última tecla), disco lento ou pasta sincronizada na nuvem, e transcrição real.
+  - Fica de fora: busca por sentido (IA) e pergunta em frase inteira.
 
 ### Servidor MCP local
 

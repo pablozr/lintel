@@ -12,6 +12,7 @@ import { FirstStepsView } from './shell/first-steps';
 import { Palette } from './shell/palette';
 import { Shader } from './shell/shader';
 import { Sidebar } from './shell/sidebar';
+import { MiniBridge } from './meetings/mini-bridge';
 
 const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
@@ -351,6 +352,7 @@ export class App {
   protected readonly dot = dotClass;
 
   constructor() {
+    inject(MiniBridge);
     void this.api.app.version().then((v) => this.version.set(v));
     void this.checkGit();
     void this.ws.load().then(() => this.steps.load());
