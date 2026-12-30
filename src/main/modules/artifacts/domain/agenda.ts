@@ -48,7 +48,7 @@ export interface AgendaFacts {
   /** Falso: há entrada em `perguntas` que não deu para ler, então a que falta pode ser ela. */
   allQuestionsRead: boolean;
   citations: ReadonlyMap<string, number> | null;
-  dismissed: ReadonlySet<string>;
+  dismissed: ReadonlySet<string> | null;
 }
 
 const ORIGIN = z.object({ reuniao: z.string(), t: z.string().optional(), falante: z.string().optional() }).nullable().default(null);
@@ -214,9 +214,8 @@ export function sourceStatus(item: AgendaItem, facts: AgendaFacts): 'aberto' | '
     return facts.allQuestionsRead ? 'respondido' : 'desconhecido';
   }
   const key = item.key.slice('fala '.length);
-  if (facts.dismissed.has(key)) return 'resolvido';
-  if (!facts.citations) return 'desconhecido';
-  return (facts.citations.get(key) ?? 0) > item.citations ? 'resolvido' : 'aberto';
+  if (facts.dismissed?.has(key) || (facts.citations?.get(key) ?? 0) > item.citations) return 'resolvido';
+  return facts.dismissed && facts.citations ? 'aberto' : 'desconhecido';
 }
 
 /** Monta a pauta: leva adiante o que segue em aberto, junta o que é novo e tira o resolvido. */
@@ -225,7 +224,7 @@ export function buildAgenda(previous: Agenda | null, found: readonly AgendaItem[
   const carried: AgendaItem[] = [];
   const settled = (previous?.settled ?? []).filter((item) => sourceStatus(item, facts) !== 'aberto');
   const reopened = (previous?.settled ?? []).filter((item) => !settled.includes(item));
-  // Resolvida à mão, a pendência não volta por estar repetida na ata mais nova.
+  // Resolvida à mão desde a última montagem, a pendência não volta por estar repetida na ata mais nova.
   const closed = new Set<string>();
   for (const item of previous ? [...previous.items, ...previous.left, ...reopened] : []) {
     const status = sourceStatus(item, facts);

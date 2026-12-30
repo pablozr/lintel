@@ -71,7 +71,7 @@ async function inspect({ files }: Pick<ArtifactsDeps, 'files'>, dir: string) {
     questions: questions && new Set(questions.questions.map(questionKey)),
     allQuestionsRead: !!questions?.complete,
     citations,
-    dismissed: new Set((decisions ?? []).filter((d) => d.decision === 'nao').map((d) => gapKey(d.origin))),
+    dismissed: decisions && new Set(decisions.filter((d) => d.decision === 'nao').map((d) => gapKey(d.origin))),
   };
   // Só as falas ainda sem decisão: a que a pessoa já pediu ao agente não volta à pauta.
   const speeches = questions ? coverageLists(coverage.gaps ?? [], decisions ?? [], questions.requirements, meetings).gaps.filter((g) => !g.asked) : [];

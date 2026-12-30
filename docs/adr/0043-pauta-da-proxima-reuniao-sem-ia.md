@@ -14,7 +14,7 @@ Antes de voltar ao cliente, a pessoa junta o que ficou em aberto. Tudo já está
 - "Montar pauta" grava uma foto em `projeto/pauta.yaml`, num commit só dela. A pasta `projeto/` não está no escopo de escrita de etapa nenhuma (ADR-0020), então o agente não grava ali e nenhuma aprovação cai.
 - A situação é calculada na leitura, e só quando há reunião transcrita mais nova que a da foto: pergunta que saiu do yaml conta como respondida, e fala que ganhou um item ou foi descartada, como resolvida. A pergunta é comparada por ID e texto, porque o ID pode ser reaproveitado.
 - Sem `requisitos.yaml` legível, a situação é desconhecida, nunca respondida. O mesmo vale para a pergunta que falta quando `perguntas` está ausente ou nulo, ou tem entrada sem ID ou texto. Só uma lista legível, mesmo vazia, responde por ela.
-- A fala que o cálculo deu por resolvida fica guardada no yaml e volta à pauta se o descarte for desfeito ou o item sair dos requisitos. O que a pessoa marcou como resolvido não volta, nem a pendência com o mesmo texto na ata seguinte.
+- A fala que o cálculo deu por resolvida fica guardada no yaml e volta à pauta se o descarte for desfeito ou o item sair dos requisitos. O que a pessoa marcou como resolvido não volta pela mesma fonte. A pendência repetida na ata nova também não volta na primeira montagem depois da marca. Mais tarde, a mesma linha numa ata nova é uma cobrança nova e entra: esconder para sempre poderia perder um item em aberto.
 - Pendência não se confere por código: a pessoa marca. A marca à mão vale para qualquer item e vence o cálculo.
 - Montar de novo leva o que está em aberto e tira o resolvido, mesmo sem reunião nova. O que passa de 15 itens fica guardado no yaml. Com `pauta.yaml` quebrado, o app não grava por cima.
 

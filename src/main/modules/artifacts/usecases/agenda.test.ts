@@ -217,6 +217,9 @@ it('a fala descartada volta quando o descarte é desfeito', async () => {
   const decisions = 'projeto/falas-sem-requisito.yaml';
   await write(decisions, `falas:\n  - { pedido: Mandar a lista do mês., ${origin('00:40')}, decisao: nao, itens: 0 }\n`);
   expect(speeches(await build())).toEqual([]);
+  // Com o arquivo de decisões ilegível, ninguém desfez nada: ela continua fora.
+  await write(decisions, 'falas: [\n');
+  expect(speeches(await build())).toEqual([]);
   await write(decisions, 'falas: []\n');
   expect(speeches(await build())).toEqual(['Mandar a lista do mês.']);
 });
