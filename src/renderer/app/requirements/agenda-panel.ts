@@ -13,7 +13,7 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
   selector: 'app-agenda-panel',
   template: `
     @if (view(); as v) {
-      <details class="painel" data-testid="agenda" [open]="open()" (toggle)="toggled($any($event.target).open)">
+      <details class="dobra" data-testid="agenda" [open]="open()" (toggle)="toggled($any($event.target).open)">
         <summary>
           <span class="titulo">Próxima reunião</span>
           @if (v.built) {
@@ -103,31 +103,8 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
     :host {
       display: block;
     }
-    :host:has(.painel) {
+    :host:has(.dobra) {
       margin-bottom: var(--space-6);
-    }
-    .painel {
-      border-top: 1px solid var(--hair);
-      border-bottom: 1px solid var(--hair);
-    }
-    summary {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      min-height: 44px;
-      list-style: none;
-      cursor: pointer;
-    }
-    .titulo {
-      flex: 1;
-      font: 500 14px/20px var(--font-sans);
-    }
-    .seta {
-      color: var(--text-subtle);
-      transition: transform var(--motion-fast) var(--motion-easing);
-    }
-    [open] > summary .seta {
-      transform: rotate(180deg);
     }
     p,
     ul {
@@ -137,8 +114,11 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
     .fraco {
       color: var(--text-muted);
     }
+    .problemas li {
+      margin-left: 18px;
+    }
     .problemas {
-      padding: 0 0 var(--space-3) 18px;
+      padding-bottom: var(--space-3);
       color: var(--warning);
       font: var(--font-ui);
     }
@@ -177,6 +157,9 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
     .pe {
       padding: var(--space-2) 0;
       border-top: 1px solid var(--hair);
+    }
+    .pe .btn:not(.btn-primary):last-child {
+      margin-right: -10px;
     }
     .pe p {
       flex: 1;

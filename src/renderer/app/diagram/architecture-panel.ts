@@ -4,6 +4,7 @@ import { noPositions, type DiagramPositions } from '../../../shared/diagram-posi
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
+import { CodeChanges } from './code-changes';
 import { ConstitutionEditor } from './constitution-editor';
 import { exportData } from './diagram-export';
 import { DiagramView } from './diagram-view';
@@ -20,7 +21,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
 /** O diagrama e o que está por trás dele: as decisões, os chokepoints e a constituição. */
 @Component({
   selector: 'app-architecture-panel',
-  imports: [ConstitutionEditor, DiagramView],
+  imports: [CodeChanges, ConstitutionEditor, DiagramView],
   template: `
     @if (view(); as v) {
       @if (v.problems.length) {
@@ -39,14 +40,16 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
       @if (v.diagram; as diagram) {
         <section>
           <app-diagram-view
+            #drawn
             [diagram]="diagram"
+            [views]="true"
             [(selected)]="selected"
             [positions]="positions()"
             [movable]="true"
             [blocked]="v.positionsProblem ?? (v.agentActive ? busyReason : '')"
             (moved)="move($event)"
           >
-            <span class="caption dica">{{ node() ? '' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
+            <span class="caption dica">{{ node() ? '' : drawn.viewName() ? 'Clique num grupo para abrir, ou num nó para ver as decisões dele.' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
             <span class="caption">
               @if (exported(); as file) {
                 <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
@@ -60,6 +63,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
           </app-diagram-view>
         </section>
       }
+      <app-code-changes [projectId]="projectId()" [revision]="v" />
       @if (v.architecture) {
         <section data-testid="architecture-details">
           @if (node(); as n) {
@@ -344,10 +348,11 @@ export class ArchitecturePanel {
   protected async export(format: DiagramFormat): Promise<void> {
     const svg = this.drawing()?.slide();
     if (!svg) return;
+    const viewName = this.drawing()!.viewName();
     this.busy.set(true);
     this.exported.set('');
     await this.ws.run(async () => {
-      const file = await this.api.artifacts.exportDiagram(this.projectId(), format, await exportData(svg, format));
+      const file = await this.api.artifacts.exportDiagram(this.projectId(), format, await exportData(svg, format), viewName);
       if (file) this.exported.set(file);
     });
     this.busy.set(false);

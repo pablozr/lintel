@@ -123,13 +123,13 @@ components:
     height: 28px
   sidebar:
     backgroundColor: "{colors.sidebar}"
-    width: 244px
+    width: 264px
   thread-item:
     textColor: "{colors.text-muted}"
     typography: "{typography.ui}"
     rounded: "{rounded.md}"
-    height: 30px
-    padding: 0 8px
+    height: 44px
+    padding: 0 8px 0 6px
   thread-item-active:
     backgroundColor: "{colors.selected}"
     textColor: "{colors.text}"
@@ -271,8 +271,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
 
 - **Moldura.** Sidebar e barra de título são uma peça só, na cor mais funda; o
   conteúdo se encaixa nela com filete e canto de 12px em cima à esquerda.
-- Janela mínima 1100×700. Sidebar 244px; abaixo de 1440px de janela ela
-  recolhe sozinha para 56px (símbolo, busca, novo projeto e as iniciais dos
+- Janela mínima 1100×700. Sidebar 264px; abaixo de 1440px de janela ela
+  recolhe sozinha para 56px (símbolo, busca, novo projeto e os anéis dos
   projetos). O botão da sidebar fixa a escolha: aberta ou recolhida fica
   gravada até a pessoa voltar ao automático.
 - **Documento | conversa.** A conversa fica à direita com 44% da área (sem a
@@ -295,7 +295,7 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   Reunião sempre abre dividida (a lista de gravações é o documento dela).
 - Grade de 4px; espaçamentos usados: 4, 8, 12, 16, 24, 32.
 - **Barra de título de 44px**, dividida pelas mesmas colunas da janela:
-  1. sobre a sidebar: símbolo + busca e novo projeto;
+  1. sobre a sidebar: símbolo e o botão de recolher;
   2. sobre o documento: título do projeto e o trilho das etapas com os cinco
      nomes; abaixo de 600px de barra, só o da etapa na tela;
   3. sobre a conversa: quando gravando, a forma de onda ao vivo e o timer em
@@ -344,9 +344,35 @@ fazer.
 
 ## Components
 
-- **Sidebar de threads:** projetos como grupos em `caption`, threads embaixo
-  com a etapa atual à direita. Item ativo em `hover` com ponto `accent`. Etapa
-  desatualizada com ponto `warning`. Threads paradas descem para "arquivadas".
+- **Sidebar de projetos:** grupos em `caption` pelo que pedem de você
+  ("Esperando você", "Em andamento", "Tudo aprovado" e, fechado no fim,
+  "Arquivados"). Cada projeto tem duas linhas em 44px: o nome com a largura
+  toda e, embaixo, a etapa em `caption`. Com a etapa ao lado, numa linha de 30px, metade do
+  nome sumia, e o nome é o que a pessoa procura. Item ativo em `selected`.
+- **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
+  Aprovada em `text-subtle`, esperando você em `warning`, atual do projeto
+  aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
+  lado. Aberta e recolhida usam o mesmo anel na mesma coluna: ao
+  recolher, só o texto some.
+- **Configurações:** índice de 236px em `canvas` e uma seção por vez em
+  `surface`, com 640px no máximo. Cada seção abre com título de 22px e uma
+  frase; os ajustes do mesmo assunto ficam num painel `raised` de 10px, com
+  filete entre as linhas: o nome e a explicação à esquerda, o controle à
+  direita. O painel agrupa o que se decide junto; numa coluna de linhas iguais,
+  a pessoa lia tudo para achar uma opção. O tema se escolhe pela amostra.
+- **Início:** a lista "Continue de onde parou" vem antes dos primeiros passos:
+  quem já tem projeto abre o app para voltar a ele. As duas ficam em painéis
+  `surface` de raio 10px, com 1016px no máximo, e quem rola é a página inteira.
+  O que não coube na lista abre pela paleta, em "Ver os outros N".
+- **Paleta de comandos:** campo de 52px e linhas de 40px, com os ícones na mesma
+  coluna. O projeto aparece com o anel e a etapa à direita, iguais aos da
+  sidebar.
+- **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
+  (cobertura, pauta, mudança, issues) fica num painel `raised` com borda e raio
+  10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
+- **Confirmação:** diálogo de 420px no lugar do aviso do Windows. Diz o que
+  acontece e o que se perde, o botão repete o verbo ("Apagar", "Arquivar") e o
+  foco começa em Cancelar. Botão que apaga de vez usa o texto em `danger`.
 - **Trilho de etapas:** cinco nomes ligados por um filete na barra de título,
   cada um com o seu sinal. Aprovada: visto; na tela: ponto `accent` com o nome
   em `selected`; esperando você: ponto `warning`; por fazer: ponto vazado.
@@ -394,7 +420,11 @@ fazer.
   `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor
   (`kind-*`) só no quadrado do ícone: num diagrama de 30 nós, é o que separa
   banco, fila e serviço de longe. A direção (deitado ou em pé) é a que couber
-  melhor no espaço. Acima de 16 nós, os grupos abrem recolhidos.
+  melhor no espaço. Acima de 12 nós (16, se não há grupos) o diagrama abre por
+  vistas (ADR-0048): a Geral e o detalhe de cada grupo, com "Voltar" e o caminho em `caption` acima
+  do quadro; vizinho de fora do grupo tem fundo `canvas`, borda `border` e texto
+  `text-muted`. Em "Tudo de uma vez", acima de 16 nós, os grupos abrem
+  recolhidos.
 
 ## Do's and Don'ts
 

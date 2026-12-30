@@ -37,9 +37,9 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
     saveDiagramPositions(deps, expectString(id, 'id'), toPositions(positions), commit === true),
   );
   ipc.handle(artifactsChannels.saveConstitution, (_e, id, rules) => saveConstitution(deps, expectString(id, 'id'), toRules(rules)));
-  ipc.handle(artifactsChannels.exportDiagram, (_e, id, format, data) => {
+  ipc.handle(artifactsChannels.exportDiagram, (_e, id, format, data, view) => {
     if (typeof data !== 'string' && !(data instanceof Uint8Array)) throw new TypeError('Diagrama inválido.');
-    return exportDiagram(deps, expectString(id, 'id'), toFormat(format), data);
+    return exportDiagram(deps, expectString(id, 'id'), toFormat(format), data, typeof view === 'string' ? view : '');
   });
   ipc.handle(artifactsChannels.roadmap, async (_e, id) => loadRoadmap(deps, (await deps.stages.stage(expectString(id, 'id'), 'roadmap')).dir));
   ipc.handle(artifactsChannels.exportPackage, (_e, id, png) => {

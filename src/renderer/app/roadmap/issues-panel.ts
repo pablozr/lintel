@@ -12,7 +12,7 @@ const ACTION: Record<IssueAction, string> = { criar: 'nova', atualizar: 'muda', 
   selector: 'app-issues-panel',
   template: `
     @if (start(); as s) {
-      <details class="painel" data-testid="issues">
+      <details class="dobra" data-testid="issues">
         <summary>
           <span class="titulo">Enviar para o GitHub Issues</span>
           <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
@@ -84,31 +84,10 @@ const ACTION: Record<IssueAction, string> = { criar: 'nova', atualizar: 'muda', 
   styles: `
     :host {
       display: block;
+      margin-top: var(--space-3);
     }
-    .painel {
-      padding-bottom: var(--space-3);
-      border-block: 1px solid var(--hair);
-    }
-    .painel:not([open]) {
-      padding-bottom: 0;
-    }
-    summary {
-      display: flex;
-      align-items: center;
-      min-height: 44px;
-      list-style: none;
-      cursor: pointer;
-    }
-    .titulo {
-      flex: 1;
-      font: 500 14px/20px var(--font-sans);
-    }
-    .seta {
-      color: var(--text-subtle);
-      transition: transform var(--motion-fast) var(--motion-easing);
-    }
-    [open] > summary .seta {
-      transform: rotate(180deg);
+    .dobra > .fraco {
+      padding-bottom: var(--space-2);
     }
     p {
       margin: 0;
@@ -133,7 +112,7 @@ const ACTION: Record<IssueAction, string> = { criar: 'nova', atualizar: 'muda', 
       flex: none;
     }
     .pe {
-      margin-bottom: 0;
+      padding-top: var(--space-1);
     }
     .pe p {
       flex: 1;
@@ -193,7 +172,8 @@ export class IssuesPanel {
     [this.create() ? `Criar ${this.create()}` : '', this.update() ? `atualizar ${this.update()}` : '']
       .filter(Boolean)
       .join(' e ')
-      .replace(/^a/, 'A'),
+      .replace(/^a/, 'A')
+      .concat((this.update() || this.create()) === 1 ? ' issue' : ' issues'),
   );
 
   constructor() {

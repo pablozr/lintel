@@ -74,7 +74,7 @@ export async function issuesThroughUi(
   report['primeira'] = await actions();
   checks['listaAntesDeCriar'] = (await count('criar')) === 6 && smokeIssues.issues.length === 0;
   checks['avisaPublico'] = (await text('[data-testid="issues-public"]')).includes('loja/pedidos é público');
-  checks['botaoDizQuantas'] = (await text('[data-testid="issues-send"]')) === 'Criar 6';
+  checks['botaoDizQuantas'] = (await text('[data-testid="issues-send"]')) === 'Criar 6 issues';
   await shot('lista');
 
   await click('[data-testid="issues-send"]');

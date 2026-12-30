@@ -23,6 +23,8 @@ import {
   FsMeetingFiles,
   GitMeetingCommits,
   meetingInProgress,
+  DialogRecordingFile,
+  type RecordingFile,
   ParakeetTranscriber,
   prewarmPhysicalCores,
   fsMeetingSignature,
@@ -57,6 +59,8 @@ import {
   FsProjectBackup,
   getRedaction,
   listProjects,
+  approveCurrentState,
+  currentStateApproval,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -69,7 +73,10 @@ import {
   AGENT_JOB,
   ClaudeAgent,
   CodexAgent,
+  GitCodeSource,
   GitRedactedCopy,
+  registerCodeIpc,
+  TempCodeWorkspace,
   GitWorkspace,
   OpencodeAgent,
   registerWorkflowIpc,
@@ -85,10 +92,18 @@ import { dialogParent } from '../platform/dialog-parent';
 import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
+import { appWindows } from '../platform/ipc';
+import { HiddenWindowAudioDecoder } from './audio-decoder-window';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
 import { registerSettingsIpc } from './settings.ipc';
 import { applyTheme, showMainWindow } from './window';
+
+async function pickFolder(dialogOptions: Electron.OpenDialogOptions): Promise<string | null> {
+  const win = dialogParent();
+  const result = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+}
 
 export interface Services {
   db: Database;
@@ -123,8 +138,10 @@ export interface ServicesOptions {
   voiceFile?: VoiceBackupFile;
   /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
   transcriptFile?: TranscriptFile;
+  /** Qual gravação importar. No smoke, um arquivo gerado na hora. */
+  recordingFile?: RecordingFile;
   /** Troca o registro do Windows e a notificação por falsos, e encurta o intervalo. */
-  calls?: { microphone: MicrophoneUsageReader; notify(title: string, body: string): void; intervalMs: number };
+  calls?: { microphone?: MicrophoneUsageReader; notify?(title: string, body: string): void; intervalMs?: number };
 }
 
 const shownNotifications: Notification[] = [];
@@ -145,6 +162,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     denoise: false,
     detectCalls: false,
     agentAccess: { projects: [], acceptedAt: null },
+    codeLinks: {},
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -166,6 +184,7 @@ export function createServices(options: ServicesOptions = {}): Services {
         return 'O agente está trabalhando neste projeto. Espere ele terminar para copiar.';
       const meeting = await meetingInProgress(meetings, workflow.projectDir(projectId));
       if (meeting === 'gravando') return 'Há uma reunião gravando neste projeto. Pare a gravação para copiar.';
+      if (meeting === 'importando') return 'Uma gravação está sendo importada neste projeto. Espere terminar para copiar.';
       if (meeting === 'transcrevendo') return 'Uma reunião deste projeto está sendo transcrita. Espere terminar para copiar.';
       return null;
     },
@@ -219,12 +238,31 @@ export function createServices(options: ServicesOptions = {}): Services {
     checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
     redaction: new SqliteRedactionStore(db, (projectId) => getRedaction(projects, projectId)),
     redactedCopy: new GitRedactedCopy(join(userData, 'ocultos')),
+    code: {
+      links: {
+        get: (projectId) => settings.get().codeLinks[projectId] ?? null,
+        set: (projectId, link) => {
+          const codeLinks = settings.get().codeLinks;
+          if (link) codeLinks[projectId] = link;
+          else delete codeLinks[projectId];
+          settings.update({ codeLinks });
+        },
+      },
+      source: new GitCodeSource(),
+      workspace: new TempCodeWorkspace(join(userData, 'codigo')),
+      approvals: {
+        get: (dir) => currentStateApproval(projects, dir),
+        approve: (dir, by) => approveCurrentState(projects, dir, by),
+      },
+      chooseFolder: options.chooseFolder ?? (() => pickFolder({ properties: ['openDirectory'] })),
+      privateDirs: () => [userData],
+    },
     queue: {
       enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
       cancel: (jobId) => jobs.cancelJob(jobId),
     },
     emit: (event: RunEvent) => {
-      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(workflowChannels.event, event);
+      appWindows.send(workflowChannels.event, event);
     },
     clock: { now: () => new Date().toISOString() },
   };
@@ -255,6 +293,10 @@ export function createServices(options: ServicesOptions = {}): Services {
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
     transcriptFile: options.transcriptFile ?? new DialogTranscriptFile(),
     pendingImports: new Map(),
+    recordingFile: options.recordingFile ?? new DialogRecordingFile(),
+    audioDecoding: new HiddenWindowAudioDecoder(),
+    pendingRecordings: new Map(),
+    recordingImport: { current: null },
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {
@@ -304,6 +346,8 @@ export async function startServices(services: Services): Promise<void> {
   // Falhar aqui não pode impedir o app de abrir.
   if (services.projects.index.count() === 0)
     await rebuildIndex(services.projects).catch((error: unknown) => console.error('Reconstruir o índice:', error));
+  // A cópia do repositório que sobrou de um app que caiu some antes de qualquer execução voltar.
+  await services.workflow.code.workspace.removeAll().catch((error: unknown) => console.error('Apagar cópias de código:', error));
   services.jobs.resume();
   services.transcripts.resume();
   services.calls.set(services.settings.get().detectCalls);
@@ -315,9 +359,11 @@ export async function startServices(services: Services): Promise<void> {
 }
 
 export function registerIpc(services: Services, options: ServicesOptions = {}): void {
-  registerAppIpc(ipcMain, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
-  registerProjectsIpc(ipcMain, services.projects);
-  registerSettingsIpc(ipcMain, {
+  // Todo canal passa por aqui: só as janelas do app são atendidas.
+  const ipc = appWindows.guard(ipcMain);
+  registerAppIpc(ipc, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
+  registerProjectsIpc(ipc, services.projects);
+  registerSettingsIpc(ipc, {
     settings: services.settings,
     applyTheme,
     detectCalls: (on) => services.calls.set(on),
@@ -336,17 +382,9 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
       claudeCommand({ executable: process.execPath, script: join(__dirname, 'mcp-server.js'), userData: app.getPath('userData') }),
     chooseFolder:
       options.chooseFolder ??
-      (async () => {
-        const win = dialogParent();
-        const dialogOptions: Electron.OpenDialogOptions = {
-          properties: ['openDirectory', 'createDirectory'],
-          defaultPath: services.settings.get().defaultRoot,
-        };
-        const result = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
-        return result.canceled ? null : (result.filePaths[0] ?? null);
-      }),
+      (() => pickFolder({ properties: ['openDirectory', 'createDirectory'], defaultPath: services.settings.get().defaultRoot })),
   });
-  registerJobsIpc(ipcMain, {
+  registerJobsIpc(ipc, {
     list: () => services.jobs.list(),
     // Cada fila só aceita os tipos dela: a que não conhece o job ignora.
     retry: (id) => {
@@ -354,10 +392,11 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
       services.transcripts.retry(id);
     },
   });
-  registerWorkflowIpc(ipcMain, services.workflow);
-  registerMeetingsIpc(ipcMain, services.meetings);
-  registerSearchIpc(ipcMain, services.search);
-  registerArtifactsIpc(ipcMain, services.artifacts);
+  registerWorkflowIpc(ipc, services.workflow);
+  registerCodeIpc(ipc, services.workflow);
+  registerMeetingsIpc(ipc, services.meetings);
+  registerSearchIpc(ipc, services.search);
+  registerArtifactsIpc(ipc, services.artifacts);
 }
 
 /**

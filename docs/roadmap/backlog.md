@@ -166,7 +166,8 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** começar de uma reunião que não foi gravada no Lintel: arquivo de áudio ou vídeo, ou o VTT (legenda com tempos) do Teams, Zoom ou Meet.
 - **Pronto quando:** um VTT real de cada serviço vira uma reunião com tempos e, quando o arquivo traz, nomes; e a ata sai dela pelo fluxo normal.
 - **Pronto:** a ação "Importar transcrição…" lê um VTT, pede a data e a hora e cria uma reunião transcrita, sem áudio, com os nomes que o arquivo traz. Testado só com arquivos fictícios montados no formato de cada serviço.
-- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial) e importar áudio ou vídeo.
+- **Pronto (áudio e vídeo):** "Importar… → Áudio ou vídeo…" aceita mp3, wav, m4a, mp4, webm, ogg e flac, vira uma reunião presencial com `mic.wav` e entra na fila de transcrição (ADR-0046). Evidência: `npm run smoke -- importar-audio` (WAV gerado na hora, m4a e mp4 gravados pelo Chromium, decodificação de verdade, transcritor falso) e pico de 570 MB nas medidas da ADR.
+- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial). No áudio: gravações reais de celular e de chamada, um notebook de 16 GB, mais de 2 h e a transcrição de verdade de um arquivo importado.
 
 ### Gravar só o processo da chamada
 
@@ -242,7 +243,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
 - **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
   - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
-  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Correções de 2026-12-30, achadas por um teste de chaos: a origem velha ou vazia é trocada ao remontar; `pauta.yaml` cortado é erro, e a gravação passa por um temporário; montar e marcar são recusados com o agente trabalhando e entram numa fila por projeto; o sufixo `-10` das reuniões vale como número. Um teste para cada uma em `usecases/agenda.test.ts` e `adapters/fs-artifact-files.test.ts`. Decidir fala e tirar da mudança entraram na mesma fila, e repetir depois de um commit que falhou volta a gravar no git.
+  - Correções da revisão, no mesmo dia: arquivo preso por outro programa deixa de contar como inexistente, o que apagava as marcas ao montar; e a pendência sem fala ganha a origem da mesma linha numa ata nova.
+  - Não corrigido de propósito: pedido novo numa fala já atendida não vira item (ver a ADR-0043).
+  - Defeito aberto, na cobertura (`coverageLists`, `domain/coverage.ts`): a decisão vale pela fala, sem o texto do pedido. Depois de "Criar requisito", quando um item novo cita a fala, um segundo pedido nela some da lista e da pauta.
+  - Defeito aberto: decidir uma fala sem requisito com o agente trabalhando não é recusado (`decide-coverage.ts`), e a decisão pode sumir ou entrar no commit do agente. Falta decidir se a tela recusa.
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, a leitura de pendências em atas escritas por um agente de verdade, e queda de energia no meio da gravação (os testes simulam a falha da escrita e da troca).
 - **PDF da pauta em 2026-12-30:** "Exportar PDF", ao lado de "Copiar pauta", grava o que está em aberto, com a marca do modelo do projeto.
   - Evidência: `npm run smoke -- pauta` exporta pela tela a pauta curta e uma com 15 itens longos, logotipo, empresa e rodapé; as duas saem em uma página, e exportar não muda o `git status` nem o HEAD. Escape do texto, recusas e cancelamento em `usecases/export-agenda-pdf.test.ts`.
   - Não medido: itens bem mais longos que os do smoke (uns 180 caracteres com a origem) podem passar para a segunda página. O smoke troca o seletor de arquivos do sistema por um de mentira.
@@ -288,6 +294,9 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** num repositório aberto de porte médio, o diagrama do estado atual é aprovado por alguém que conhece o código, e as propostas mostram o que muda nele.
 - **Atenção:** documento gerado a partir de código precisa de revisão humana, então passa por um portão próprio.
 - **Toca:** ADR-0005 e ADR-0020.
+- **Construído em 2026-12-30** ([ADR-0049](../adr/0049-projeto-que-ja-tem-codigo.md)): ligação opcional com um repositório, cópia filtrada, skill `estado-atual`, portão próprio e o que a proposta muda. Funciona com Claude e OpenCode; o Codex fica bloqueado.
+- **Evidência:** testes do filtro, do portão, da comparação e da execução; `npm run smoke -- codigo-existente` com o agente falso (o `.env` plantado não chega à cópia e o repositório fica byte a byte igual).
+- **Falta para o "Pronto quando":** não medido com provedor real; a qualidade do diagrama num repositório de porte médio e a aprovação por quem conhece o código.
 
 ### Editar o diagrama na tela
 
@@ -308,6 +317,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto quando:** um exemplo com 40 serviços abre com no máximo 12 caixas por vista, e renomear um serviço muda todas.
 - **Base:** [LikeC4](https://github.com/likec4/likec4) (MIT) e [Structurizr](https://github.com/structurizr/structurizr) (Apache-2.0) partem de um modelo só e geram as vistas.
 - **Toca:** ADR-0012.
+- **Pronto em 2026-12-30** ([ADR-0048](../adr/0048-vistas-derivadas-do-diagrama.md)): a Geral e o detalhe
+  de cada grupo saem do próprio `.mmd`. Evidência: `npm run smoke -- vistas`, com 40 serviços em 5 grupos
+  (um deles com dois dentro), mostra 7 vistas de 4 a 12 caixas, todos os 40 serviços, e um nome trocado no
+  `.mmd` muda nas 5 vistas em que aparecia; `system-views.test.ts` cobre 40 e 200 nós sem grupo e um grupo
+  de 40. Não medido: tempo de abertura, leitura por uma pessoa de fora e o arquiteto de verdade escrevendo
+  dois níveis de subgraph.
 
 ### Experimento em paralelo
 
@@ -345,6 +360,38 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** aceitar outros agentes sem escrever um adaptador para cada um. ACP é um protocolo comum entre editores e agentes.
 - **Pronto quando:** um agente do [registro oficial](https://agentclientprotocol.com/get-started/registry) passa no teste de contrato do `AgentPort`, inclusive o de escrita fora da pasta.
 - **Toca:** ADR-0006 e ADR-0020.
+
+## Desempenho durante o uso
+
+Medido com o app aberto por `npm run bench:uso` (perfil temporário, dados sintéticos, transcrição e IA de mentira): 30 projetos, um com 40 reuniões, uma transcrição de 2 h (1800 falas), 130 requisitos, diagrama de 40 nós e conversa de 150 idas e voltas.
+
+Medição de 2026-12-30, Ryzen 5 5600G (12 threads), 32 GB, Windows 11, com a CPU da máquina entre 90 e 100% por outros processos: os tempos de relógio variam muito; CPU, contagens e memória variam pouco. Antes e depois alternados, 3 rodadas, mediana (pior):
+
+| Cenário | Antes | Depois |
+|---|---|---|
+| Texto chegando 60 s (100 pedaços/s): CPU da interface | 51,4 s (52,2) | 23,9 s (24,8) |
+| idem: tempo em script / layouts | 16,4 s / 3956 | 4,0 s / 1321 |
+| idem: tecla até pintar, p95 | 42 ms (153) | 27 ms (36) |
+| idem: pior tecla (mediana dos piores de cada rodada; pior isolado) | 99 ms; 1241 ms | 101 ms; 482 ms |
+| idem: quadros perdidos | 31 (38) | 5 (9) |
+| Abrir projeto: clique até pintar | 1345 ms (1531) | 666 ms (1302) |
+| Abrir projeto: chamada IPC mais lenta (`projects:open`) | 957 ms (1138) | 303 ms (583) |
+
+Início com foco, parado 15 s (2 rodadas): o shader pedia 850 quadros de animação para desenhar 283; agora pede 282. A 60 Hz continua desenhando 20 por segundo; em monitor mais rápido, o quadro que chega antes de 48 ms do último desenho é adiado, para não passar disso. A CPU da interface foi de 0,7 para 0,5 s, diferença perto do ruído.
+
+Dentro das metas na mesma máquina: parado sem foco ou minimizado (nenhum timer nem quadro), Ctrl+K (30 a 43 ms), tecla no editor de fala e na nota da gravação, rolagem da transcrição (sem quadro perdido em duas medições; a primeira, sob carga, teve 11, o pior de 352 ms), e memória estável após 100 trocas (heap da interface e do principal sem crescer).
+
+Ainda fora das metas, por consertar:
+
+- [ ] Abrir a transcrição de 2 h cria 1800 falas e 20 746 nós de uma vez: tarefa de 324 a 525 ms na interface. Caminho: `content-visibility: auto` com `contain-intrinsic-size` na linha da fala (`meetings/transcript-view.ts`), que mantém a busca, o foco e o leitor de tela; medir antes de pensar em virtualizar.
+- [ ] Abrir projeto (666 ms) e trocar de etapa passam dos 100 ms: requisitos 1004, arquitetura 838, roadmap 400 ms (1 rodada). A interface gasta só 0,1 a 0,5 s de CPU; o resto é espera pela leitura no principal (`artifacts:requirements-change` 675 ms, cobertura 500 ms, pauta 469 ms). Em 50 trocas seguidas a maior tarefa foi de 209 ms.
+- [ ] Gravando, a interface gasta 3,6 s de CPU a cada 5 s, com 562 pinturas. Hipótese pelo código, ainda sem perfil: `transition: height` nas barras da onda (`meetings/rec-strip.ts` e `meetings/meetings-panel.ts`) e `transition: width` no medidor fazem layout a cada quadro; trocar por `transform: scaleY/scaleX` ou tirar a transição.
+- [ ] Abrir o diagrama de 40 nós e todos os grupos: tarefa de 114 a 189 ms.
+- [ ] Salvar a correção de uma fala leva de 0,8 a 1,2 s: é o commit no git antes de responder. Mostrar o texto antes do commit muda a garantia de dados e pede decisão.
+- [ ] Na conversa longa, cada atualização do texto ainda refaz o layout de todas as mensagens. `content-visibility: auto` nas mensagens antigas (`project/stage-chat.ts`) é o próximo corte.
+- [ ] Pacote inicial de 559 kB (aviso do build em 500 kB). O script na abertura foi de 45 ms: sem efeito medido no uso.
+
+Não medido: passada final com modelo real, provedor real, abertura fria de verdade (sem o cache do sistema) e disco lento ou pasta sincronizada.
 
 ## Avaliados e deixados de fora
 

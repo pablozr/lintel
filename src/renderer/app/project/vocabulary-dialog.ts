@@ -15,7 +15,7 @@ const termsOf = (text: string) => text.split('\n').map((term) => term.trim()).fi
       <label class="campo">
         <span>Termos, um por linha</span>
         <textarea
-          class="input termos"
+          class="input"
           data-testid="vocabulary-terms"
           rows="8"
           placeholder="Protheus"
@@ -40,21 +40,8 @@ const termsOf = (text: string) => text.split('\n').map((term) => term.trim()).fi
       </div>
     </dialog>
   `,
-  styleUrl: './project-dialog.css',
   styles: `
-    .campo {
-      display: grid;
-      gap: var(--space-2);
-      margin-top: var(--space-4);
-    }
-    .termos {
-      height: auto;
-      padding: var(--space-2) var(--space-3);
-      line-height: 20px;
-      resize: vertical;
-    }
-    .glossario,
-    .erro {
+    .glossario {
       margin-top: var(--space-3);
     }
   `,

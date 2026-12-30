@@ -17,8 +17,11 @@ export interface MeetingMeta {
   speakers?: Partial<Record<Track, number>>;
   /** A reunião fictícia que vem com o app: nunca teve áudio. */
   example?: boolean;
-  /** A reunião veio de uma transcrição pronta, sem áudio. O arquivo original não é copiado. */
-  importedFrom?: 'vtt';
+  /**
+   * A reunião foi importada: `vtt`, de uma transcrição pronta, sem áudio; `audio`, de uma gravação
+   * pronta, convertida para `mic.wav`. O arquivo original não é copiado.
+   */
+  importedFrom?: 'vtt' | 'audio';
 }
 
 /** Um pedaço gravado, para o `captura.json` medir a deriva entre o contador e o relógio (ADR-0019). */
@@ -36,6 +39,8 @@ export const meetingFiles = {
   track: (track: Track) => `${track}.wav`,
   /** O microfone depois do cancelamento de eco (ADR-0019). O original fica, para refazer com outro ajuste. */
   micWithoutEcho: 'mic-sem-eco.wav',
+  /** Marca uma importação de gravação em curso: sem ficha, a pasta é sobra e sai na próxima abertura. */
+  importing: 'importacao.part',
 } as const;
 
 /** Recusa um id que sairia de `reunioes/` (ele vem do renderer). */
@@ -109,6 +114,7 @@ export function toSummary(meta: MeetingMeta, audio: Track[], transcript: Transcr
 export const commitMessage = {
   example: (id: string) => `reunioes: traz a reunião de exemplo ${id}`,
   importTranscript: (id: string) => `reunioes: importa a transcrição ${id}`,
+  importRecording: (id: string) => `reunioes: importa a gravação ${id}`,
   record: (id: string) => `reunioes: grava ${id}`,
   recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
   transcribe: (id: string) => `reunioes: transcreve ${id}`,

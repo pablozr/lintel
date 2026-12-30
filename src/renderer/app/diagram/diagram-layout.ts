@@ -14,6 +14,10 @@ export interface PlacedNode extends Box {
   lines: string[];
   /** Quantos nós um grupo recolhido guarda; 0 num nó comum. */
   inside: number;
+  /** A segunda linha de uma caixa que junta nós, no lugar de "N itens". */
+  detail?: string;
+  /** Vizinho de fora do grupo que a vista detalha: desenhado mais discreto. */
+  context: boolean;
 }
 export interface PlacedGroup extends Box {
   id: string;
@@ -73,7 +77,19 @@ const OPTIONS: LayoutOptions = {
 };
 
 /** Um diagrama com grupos recolhidos: cada um vira um nó só, com o id do grupo. */
-export type FoldedDiagram = Diagram & { inside?: Map<string, number> };
+export type FoldedDiagram = Diagram & { inside?: Map<string, number>; detail?: Map<string, string>; context?: Set<string> };
+
+/** Troca cada ponta pela caixa que a representa e junta as setas que passam a ligar as mesmas duas. */
+export function mergeEdges(edges: Diagram['edges'], home: ReadonlyMap<string, string>): Diagram['edges'] {
+  const merged = new Map<string, Diagram['edges']>();
+  for (const e of edges) {
+    const [from, to] = [home.get(e.from), home.get(e.to)];
+    if (from === undefined || to === undefined || from === to) continue;
+    const key = `${from} ${to}`;
+    merged.set(key, [...(merged.get(key) ?? []), { from, to, label: e.label }]);
+  }
+  return [...merged.values()].map((same) => (same.length === 1 ? same[0]! : { ...same[0]!, label: `${same.length} ligações` }));
+}
 
 /** Recolhe os grupos pedidos e junta as setas que passam a ligar os mesmos dois nós. */
 export function foldGroups(diagram: Diagram, closed: ReadonlySet<string>): FoldedDiagram {
@@ -81,13 +97,6 @@ export function foldGroups(diagram: Diagram, closed: ReadonlySet<string>): Folde
   if (!shut.length) return diagram;
   const home = new Map(diagram.nodes.map((n) => [n.id, n.group !== null && closed.has(n.group) ? n.group : n.id]));
   const members = (id: string) => diagram.nodes.filter((n) => n.group === id);
-  const edges = new Map<string, Diagram['edges']>();
-  for (const e of diagram.edges) {
-    const [from, to] = [home.get(e.from)!, home.get(e.to)!];
-    if (from === to) continue;
-    const key = `${from} ${to}`;
-    edges.set(key, [...(edges.get(key) ?? []), { from, to, label: e.label }]);
-  }
   return {
     direction: diagram.direction,
     groups: diagram.groups.filter((g) => !closed.has(g.id)),
@@ -95,7 +104,7 @@ export function foldGroups(diagram: Diagram, closed: ReadonlySet<string>): Folde
       ...diagram.nodes.filter((n) => home.get(n.id) === n.id),
       ...shut.map((g) => ({ id: g.id, label: g.label, kind: 'service' as const, chokepoint: members(g.id).some((n) => n.chokepoint), group: null })),
     ],
-    edges: [...edges.values()].map((same) => (same.length === 1 ? same[0]! : { ...same[0]!, label: `${same.length} ligações` })),
+    edges: mergeEdges(diagram.edges, home),
     inside: new Map(shut.map((g) => [g.id, members(g.id).length])),
   };
 }
@@ -150,7 +159,7 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
   const inside = (id: string) => diagram.inside?.get(id) ?? 0;
   const leaf = (n: DiagramNode): ElkNode => {
     const text = lines.get(n.id)!;
-    const width = Math.max(...text.map((l) => l.length)) * NODE_CHAR + NODE_TEXT_X + NODE_PAD + (n.chokepoint ? 20 : 0);
+    const width = Math.max(...text.map((l) => l.length), diagram.detail?.get(n.id)?.length ?? 0) * NODE_CHAR + NODE_TEXT_X + NODE_PAD + (n.chokepoint ? 20 : 0);
     return { id: n.id, width: Math.max(120, Math.ceil(width)), height: (text.length + (inside(n.id) ? 1 : 0)) * NODE_LINE + NODE_PAD * 2 };
   };
   const root: ElkNode = {
@@ -194,7 +203,14 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
     width: Math.ceil(done.width ?? 0),
     height: Math.ceil(done.height ?? 0),
     groups: diagram.groups.map((g) => ({ ...boxes.get(g.id)!, id: g.id, label: g.label })),
-    nodes: diagram.nodes.map((node) => ({ ...boxes.get(node.id)!, node, lines: lines.get(node.id)!, inside: inside(node.id) })),
+    nodes: diagram.nodes.map((node) => ({
+      ...boxes.get(node.id)!,
+      node,
+      lines: lines.get(node.id)!,
+      inside: inside(node.id),
+      detail: diagram.detail?.get(node.id),
+      context: diagram.context?.has(node.id) ?? false,
+    })),
     edges: diagram.edges.map((e, i) => {
       const placed = edges.get(`$seta${i}`);
       const section = placed?.sections?.[0];

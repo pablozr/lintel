@@ -1,8 +1,11 @@
 /// <reference lib="dom" />
 import { execFileSync } from 'node:child_process';
 import { signal } from '@angular/core';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AudioRetention, MeetingSummary, TranscriptState } from '../../../shared/contracts';
+import { Confirm } from '../core/confirm';
+import { ImportTranscriptDialog } from './import-transcript-dialog';
+import { MeetingNav } from './meeting-nav';
 import { MeetingsPanel } from './meetings-panel';
 
 function meeting(id: string, state: TranscriptState | null = 'pronta'): MeetingSummary {
@@ -45,12 +48,207 @@ it('mantém o aviso de não importar de novo quando a lista falha outra vez', as
     importing: signal(null),
     visit: { pending: Promise.resolve(), nextFull: 0 },
     projectId: () => 'projeto',
+    nav: new MeetingNav(),
     refresh: p.load,
+    refreshKeeping: MeetingsPanel.prototype['refreshKeeping'],
   };
   p.api.meetings.list.mockRejectedValueOnce(new Error('EPERM: pasta presa'));
   await MeetingsPanel.prototype['imported'].call(state, { meetings: [], warning: 'Não importe de novo.' });
   expect(p.error()).toBe('Não importe de novo.');
   expect(p.meetings()).toHaveLength(1);
+});
+
+// Troca de projeto (ou de etapa) com a lista ainda sendo relida depois de importar.
+function importing() {
+  const p = panel([meeting('a')], []);
+  let project = 'projeto';
+  const waiting: ((failure?: string) => void)[] = [];
+  const state = {
+    ...p,
+    nav: new MeetingNav(),
+    importing: signal(null),
+    visit: { pending: Promise.resolve(), nextFull: 0 },
+    projectId: () => project,
+    destroyed: false,
+    retentionOpen: signal(false),
+    refreshKeeping: MeetingsPanel.prototype['refreshKeeping'],
+    refresh: () =>
+      new Promise<void>((resolve) =>
+        waiting.push((failure) => {
+          if (failure) p.error.set(failure);
+          resolve();
+        }),
+      ),
+  };
+  return {
+    ...state,
+    imported: () => MeetingsPanel.prototype['imported'].call(state, { meetings: [], warning: 'Não importe de novo.' }),
+    /** O que o efeito do `projectId` faz numa visita nova. */
+    go(to: string) {
+      project = to;
+      state.visit = { pending: Promise.resolve(), nextFull: 0 };
+      return MeetingsPanel.prototype['openProject'].call(state, to);
+    },
+    leaveScreen: () => {
+      state.destroyed = true;
+      state.visit = { pending: Promise.resolve(), nextFull: 0 };
+    },
+    /** A lista chega, ou falha, para todas as releituras em espera. */
+    release: (failure?: string) => waiting.splice(0).forEach((done) => done(failure)),
+  };
+}
+
+it('o aviso não aparece no outro projeto e volta quando a pessoa volta ao dele', async () => {
+  const p = importing();
+  const done = p.imported();
+  void p.go('outro');
+  p.release();
+  await done;
+  expect(p.error()).toBeNull();
+  const back = p.go('projeto');
+  expect(p.error()).toBe('Não importe de novo.');
+  p.release();
+  await back;
+  void p.go('projeto');
+  expect(p.error()).toBeNull();
+});
+
+it('o aviso guardado continua na tela se a lista falha na volta ao projeto', async () => {
+  const p = importing();
+  const done = p.imported();
+  void p.go('outro');
+  p.release();
+  await done;
+  const back = p.go('projeto');
+  p.release('EPERM: pasta presa');
+  await back;
+  expect(p.error()).toBe('Não importe de novo.');
+});
+
+it('sair do projeto antes de a lista chegar guarda o aviso outra vez', async () => {
+  const p = importing();
+  const done = p.imported();
+  void p.go('outro');
+  p.release();
+  await done;
+  const back = p.go('projeto');
+  void p.go('outro');
+  p.release();
+  await back;
+  expect(p.error()).toBeNull();
+  expect(p.nav.importWarning('projeto')).toBe('Não importe de novo.');
+});
+
+it('ir a outro projeto e voltar antes de a lista chegar não perde o aviso', async () => {
+  const p = importing();
+  const done = p.imported();
+  void p.go('outro');
+  void p.go('projeto');
+  p.release();
+  await done;
+  expect(p.error()).toBe('Não importe de novo.');
+});
+
+// Com o `refresh` e o `load` de verdade: a lista de cada visita é solta à mão, na ordem em que foi pedida.
+function realPanel() {
+  const lists: { ok: () => void; fail: () => void }[] = [];
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+  let project = 'projeto';
+  const error = signal<string | null>(null);
+  const state = Object.assign(Object.create(MeetingsPanel.prototype), {
+    api: {
+      meetings: {
+        list: () => new Promise<MeetingSummary[]>((ok, no) => lists.push({ ok: () => ok([]), fail: () => no(new Error('EPERM: pasta presa')) })),
+        expiredAudio: async (): Promise<AudioRetention> => ({ days: null, expired: [] }),
+      },
+    },
+    nav: new MeetingNav(),
+    error,
+    visit: { pending: Promise.resolve(), nextFull: 0 },
+    destroyed: false,
+    keeping: null,
+    projectId: () => project,
+    meetings: signal<MeetingSummary[]>([]),
+    retention: signal<AudioRetention>({ days: null, expired: [] }),
+    retentionOpen: signal(false),
+    importing: signal(null),
+    stopped: { emit: vi.fn() },
+  });
+  return {
+    error,
+    imported: async (warning: string | null) => {
+      void state.imported({ meetings: [], warning });
+      await tick();
+    },
+    go: async (to: string) => {
+      state.visit = { pending: Promise.resolve(), nextFull: 0 };
+      project = to;
+      void state.openProject(to);
+      await tick();
+    },
+    /** Solta a lista de número `n`, contando desde a primeira pedida. */
+    answer: async (n: number, how: 'ok' | 'fail' = 'ok') => {
+      lists[n]![how]();
+      await tick();
+    },
+  };
+}
+
+it('ir e voltar antes de a lista chegar não perde o aviso se a lista da volta falha', async () => {
+  const p = realPanel();
+  await p.imported('Não importe de novo.');
+  await p.go('outro');
+  await p.go('projeto');
+  await p.answer(0);
+  await p.answer(2, 'fail');
+  expect(p.error()).toBe('Não importe de novo.');
+});
+
+it('a lista de uma visita antiga não dá por visto o aviso da visita atual', async () => {
+  const p = realPanel();
+  await p.imported('A');
+  await p.go('outro');
+  await p.go('projeto');
+  await p.answer(0);
+  await p.go('outro');
+  await p.go('projeto');
+  expect(p.error()).toBe('A');
+});
+
+it.each([
+  ['com outro aviso', 'B', 'B'],
+  ['com o mesmo aviso', 'A', 'A'],
+  ['sem aviso', null, 'A'],
+])('duas importações seguidas, a segunda %s: a lista da primeira não apaga o que está guardado', async (_, second, shown) => {
+  const p = realPanel();
+  await p.imported('A');
+  await p.imported(second);
+  await p.answer(0);
+  expect(p.error()).toBe(shown);
+  await p.go('outro');
+  await p.go('projeto');
+  expect(p.error()).toBe(shown);
+});
+
+it('o aviso de duas importações seguidas deixa de estar guardado quando a última lista termina', async () => {
+  const p = realPanel();
+  await p.imported('A');
+  await p.imported('B');
+  await p.answer(0);
+  await p.answer(1, 'fail');
+  expect(p.error()).toBe('B');
+  await p.go('outro');
+  await p.go('projeto');
+  expect(p.error()).toBeNull();
+});
+
+it('sair da tela durante a releitura guarda o aviso para a próxima visita', async () => {
+  const p = importing();
+  const done = p.imported();
+  p.leaveScreen();
+  p.release();
+  await done;
+  expect(p.nav.importWarning('projeto')).toBe('Não importe de novo.');
 });
 
 it('ignora reuniões novas, removidas, sem transcrição e com falha', async () => {
@@ -136,3 +334,109 @@ it.runIf(bench)('mede a mediana de load com cópia da lista, sem transporte IPC 
     console.log(bench, n, times.sort((a, b) => a - b)[3]?.toFixed(2), 'ms');
   }
 }, 180_000);
+
+it.each([null, new Error('pasta presa')])('apaga o áudio do projeto da pergunta e não mexe na tela do outro que abriu (%s)', async (failure) => {
+  const confirm = new Confirm();
+  const deleteAudio = vi.fn(async () => {
+    if (failure) throw failure;
+  });
+  const state = {
+    confirm,
+    api: { meetings: { deleteAudio } },
+    visit: {},
+    projectId: signal('A'),
+    error: signal<string | null>(null),
+    refresh: vi.fn(),
+  };
+  const done = MeetingsPanel.prototype['deleteAudio'].call(state, meeting('2026-12-17-1430'));
+  state.projectId.set('B');
+  state.visit = {};
+  expect(deleteAudio).not.toHaveBeenCalled();
+  confirm.answer(true);
+  await done;
+  expect(deleteAudio).toHaveBeenCalledExactlyOnceWith('A', '2026-12-17-1430');
+  expect(state.refresh).not.toHaveBeenCalled();
+  expect(state.error()).toBeNull();
+});
+
+describe('importar gravação', () => {
+  function chooser() {
+    const api = {
+      chooseTranscript: vi.fn(async () => null),
+      chooseRecording: vi.fn(async () => ({ fileName: 'a.m4a', modifiedAt: '2026-12-20T10:00:00Z' })),
+    };
+    const state = {
+      api: { meetings: api },
+      visit: {},
+      projectId: () => 'projeto',
+      importing: signal<unknown>(null),
+      error: signal<string | null>(null),
+    };
+    return { ...state, choose: (kind: 'vtt' | 'audio') => MeetingsPanel.prototype['choose'].call(state, kind) };
+  }
+
+  it('cada item do menu usa o seu seletor e guarda o tipo', async () => {
+    const p = chooser();
+    await p.choose('audio');
+    expect(p.api.meetings.chooseTranscript).not.toHaveBeenCalled();
+    expect(p.importing()).toMatchObject({ kind: 'audio', chosen: { fileName: 'a.m4a' } });
+    await p.choose('vtt');
+    expect(p.importing()).toBeNull();
+  });
+
+  it('mostra por que o arquivo foi recusado', async () => {
+    const p = chooser();
+    p.api.meetings.chooseRecording.mockRejectedValueOnce(new Error('Este arquivo não tem trilha de áudio.'));
+    await p.choose('audio');
+    expect(p.error()).toContain('não tem trilha de áudio');
+  });
+
+  function dialog(kind: 'vtt' | 'audio', result: unknown = null) {
+    const api = {
+      importTranscript: vi.fn(async () => result),
+      importRecording: vi.fn(async () => result),
+      cancelImport: vi.fn(async () => undefined),
+      onImportProgress: vi.fn(() => stop),
+    };
+    const stop = vi.fn();
+    const state = {
+      api: { meetings: api },
+      kind: () => kind,
+      projectId: () => 'projeto',
+      when: () => '2026-12-20T10:00',
+      busy: signal(false),
+      canceling: signal(false),
+      percent: signal(0),
+      error: signal<string | null>(null),
+      destroyed: false,
+      imported: { emit: vi.fn() },
+      closed: { emit: vi.fn() },
+    };
+    const proto = ImportTranscriptDialog.prototype;
+    return { ...state, stop, close: () => proto['close'].call(state), confirm: () => proto['confirm'].call(state) };
+  }
+
+  it('cancelar no meio da gravação pede o cancelamento; na transcrição, não há o que cancelar', () => {
+    const audio = dialog('audio');
+    audio.busy.set(true);
+    audio.close();
+    expect(audio.api.meetings.cancelImport).toHaveBeenCalledTimes(1);
+    expect(audio.closed.emit).not.toHaveBeenCalled();
+    const vtt = dialog('vtt');
+    vtt.busy.set(true);
+    vtt.close();
+    expect(vtt.api.meetings.cancelImport).not.toHaveBeenCalled();
+    expect(vtt.closed.emit).not.toHaveBeenCalled();
+  });
+
+  it('cancelada, fecha sem avisar de importação; concluída, entrega o resultado', async () => {
+    const canceled = dialog('audio', null);
+    await canceled.confirm();
+    expect(canceled.closed.emit).toHaveBeenCalled();
+    expect(canceled.imported.emit).not.toHaveBeenCalled();
+    expect(canceled.stop).toHaveBeenCalled();
+    const done = dialog('audio', { meetings: [], warning: null });
+    await done.confirm();
+    expect(done.imported.emit).toHaveBeenCalledWith({ meetings: [], warning: null });
+  });
+});

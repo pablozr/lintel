@@ -12,7 +12,7 @@ import type { TimeRef } from '../project/markdown-view';
   template: `
     @if (view(); as v) {
       @if (v.approved && (v.problem || v.items.length || v.others.length)) {
-        <details class="painel" data-testid="change" [open]="open()" (toggle)="open.set($any($event.target).open)">
+        <details class="dobra" data-testid="change" [open]="open()" (toggle)="open.set($any($event.target).open)">
           <summary>
             <span class="titulo">Mudança para aprovar</span>
             <span class="caption" data-testid="change-count">{{ v.items.length === 1 ? '1 requisito' : v.items.length + ' requisitos' }}</span>
@@ -119,27 +119,8 @@ import type { TimeRef } from '../project/markdown-view';
     :host {
       display: block;
     }
-    .painel {
-      border-top: 1px solid var(--hair);
-    }
-    summary {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      min-height: 44px;
-      list-style: none;
-      cursor: pointer;
-    }
-    .titulo {
-      flex: 1;
-      font: 500 14px/20px var(--font-sans);
-    }
-    .seta {
-      color: var(--text-subtle);
-      transition: transform var(--motion-fast) var(--motion-easing);
-    }
-    [open] > summary .seta {
-      transform: rotate(180deg);
+    :host:has(.dobra) {
+      margin-bottom: var(--space-2);
     }
     p,
     dl,
@@ -187,6 +168,9 @@ import type { TimeRef } from '../project/markdown-view';
     .fala {
       margin-top: var(--space-2);
     }
+    .outros li {
+      margin-left: 18px;
+    }
     .outros {
       padding-block: var(--space-3);
       border-top: 1px solid var(--hair);
@@ -195,6 +179,9 @@ import type { TimeRef } from '../project/markdown-view';
     .pe {
       padding: var(--space-2) 0;
       border-top: 1px solid var(--hair);
+    }
+    .pe .btn:not(.btn-primary):last-child {
+      margin-right: -10px;
     }
     .pe p {
       flex: 1;

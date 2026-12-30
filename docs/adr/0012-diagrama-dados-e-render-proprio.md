@@ -20,3 +20,4 @@ O diagrama precisa ser bonito, consistente e exportável em imagem. Pedir a um L
 ## Consequências
 - Toda a estética fica no app e evolui sem mexer nas skills.
 - O parser só suporta o subconjunto. O resto da sintaxe do Mermaid é erro de validação.
+- A [0048](0048-vistas-derivadas-do-diagrama.md) acrescentou um nível de subgraph dentro de subgraph e as vistas derivadas.

@@ -320,6 +320,9 @@ export async function architectureThroughUi(
     await new Promise((r) => setTimeout(r, 500));
     document.querySelectorAll('.trilho .passo')[3].click();
     const recolhido = await until(12);
+    // Grande assim, abre pela vista Geral (ADR-0048); o que segue é o desenho inteiro.
+    document.querySelector('[data-testid="view-all"]').click();
+    await new Promise((r) => setTimeout(r, 800));
     document.querySelector('[data-node="dinheiro"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const umGrupoAberto = await until(14);
     return { recolhido, umGrupoAberto };

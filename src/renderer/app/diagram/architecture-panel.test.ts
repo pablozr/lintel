@@ -1,0 +1,50 @@
+import { signal } from '@angular/core';
+import { expect, it, vi } from 'vitest';
+import type { ArchitectureView } from '../../../shared/contracts';
+import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
+import { ArchitecturePanel } from './architecture-panel';
+import { PositionSaver } from './position-saver';
+
+const at = (x: number): DiagramPositions => ({ ...noPositions(), LR: { a: { x, y: 0 } } });
+
+// Exercita o load real com o PositionSaver real, sem montar o DOM.
+function panel() {
+  let file = at(1);
+  let release = (): void => undefined;
+  const saver = new PositionSaver(async (_id, positions) => {
+    await new Promise<void>((resolve) => (release = resolve));
+    file = positions;
+    return true;
+  });
+  const architecture = vi.fn(async () => ({ diagram: null, positions: structuredClone(file) }) as unknown as ArchitectureView);
+  const state = {
+    api: { artifacts: { architecture } },
+    ws: { run: async (action: () => Promise<unknown>) => (await action(), true) },
+    projectId: () => 'p',
+    view: signal<ArchitectureView | null>(null),
+    positions: signal(at(1)),
+    moves: 0,
+    saver,
+  };
+  return {
+    ...state,
+    architecture,
+    move: (positions: DiagramPositions) => ArchitecturePanel.prototype['move'].call(state, positions),
+    load: () => ArchitecturePanel.prototype['load'].call(state),
+    release: () => release(),
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+it.each(['esperando o temporizador', 'já a caminho do disco'])('load com uma posição %s espera a gravação, e a caixa não volta', async (when) => {
+  const p = panel();
+  p.move(at(9));
+  if (when !== 'esperando o temporizador') void p.saver.write();
+  p.load();
+  await settle();
+  expect(p.architecture).not.toHaveBeenCalled();
+  p.release();
+  await vi.waitFor(() => expect(p.view()).not.toBeNull());
+  expect(p.positions()).toEqual(at(9));
+});

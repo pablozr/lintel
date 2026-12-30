@@ -20,7 +20,7 @@ const write = (path: string, text: string) => files.write(dir, path, text);
 const item = (tipo: string, texto: string, estado = 'calculado', origem = 'null') =>
   `  - { tipo: ${tipo}, chave: ${JSON.stringify(texto)}, texto: ${JSON.stringify(texto)}, origem: ${origem}, estado: ${estado} }\n`;
 const agenda = (items: string, left = '') =>
-  write('projeto/pauta.yaml', `data: "2026-12-11T12:00:00"\nultima_reuniao: ${M1}\nitens:\n${items || '  []\n'}${left && `de_fora:\n${left}`}`);
+  write('projeto/pauta.yaml', `data: "2026-12-11T12:00:00"\nultima_reuniao: ${M1}\nitens:\n${items || '  []\n'}${left ? `de_fora:\n${left}` : 'de_fora: []\n'}falas_atendidas: []\nresolvidos: []\n`);
 const run = () => exportAgendaPdf(deps, 'p');
 const html = () => printed[0]!.html;
 

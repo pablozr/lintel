@@ -1,6 +1,9 @@
 // API pública do módulo workflow. Outros módulos importam só daqui (ADR-0004).
 export { ClaudeAgent } from './adapters/claude-agent';
 export { CodexAgent } from './adapters/codex-agent';
+export { GitCodeSource } from './adapters/git-code-source';
+export { TempCodeWorkspace } from './adapters/temp-code-workspace';
+export { registerCodeIpc } from './code.ipc';
 export { GitRedactedCopy } from './adapters/git-redacted-copy';
 export { GitWorkspace } from './adapters/git-workspace';
 export { OpencodeAgent } from './adapters/opencode-agent';
@@ -15,3 +18,4 @@ export { registerWorkflowIpc } from './workflow.ipc';
 
 /** O tipo do job de uma execução na fila (ADR-0021). */
 export const AGENT_JOB = 'agente:rodar';
+export { FakeAgent } from './adapters/fake-agent';

@@ -8,9 +8,11 @@ import {
   type TranscriptState,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
+import { Confirm } from '../core/confirm';
 import { errorMessage, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { AudioRetentionDialog } from './audio-retention-dialog';
+import { ImportMenu, type ImportKind } from './import-menu';
 import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { clock, meter, Recorder } from './recorder';
 import { MeetingNav } from './meeting-nav';
@@ -28,7 +30,7 @@ const POLL_MS = 2_000;
 /** Etapa Reuniões, no painel do artefato: preparar e gravar uma reunião, anotar durante e listar as gravadas. */
 @Component({
   selector: 'app-meetings-panel',
-  imports: [AudioRetentionDialog, ImportTranscriptDialog],
+  imports: [AudioRetentionDialog, ImportMenu, ImportTranscriptDialog],
   template: `
     <section class="painel">
       @if (state() === 'fechado' && meetings().length) {
@@ -37,7 +39,7 @@ const POLL_MS = 2_000;
           <button class="btn btn-ghost icone" data-testid="open-retention" title="Prazo do áudio" aria-label="Prazo do áudio" (click)="retentionOpen.set(true)">
             <svg viewBox="0 0 24 24"><path [attr.d]="icons.timer" /></svg>
           </button>
-          <button class="btn btn-ghost" data-testid="import-transcript" (click)="chooseTranscript()">Importar transcrição…</button>
+          <app-import-menu (chosen)="choose($event)" />
           <button class="btn" data-testid="new-recording" (click)="prepare()">
             <svg class="rec" viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
             Nova gravação
@@ -59,10 +61,11 @@ const POLL_MS = 2_000;
         />
       }
 
-      @if (importing(); as chosen) {
+      @if (importing(); as current) {
         <app-import-transcript-dialog
           [projectId]="projectId()"
-          [chosen]="chosen"
+          [kind]="current.kind"
+          [chosen]="current.chosen"
           (imported)="imported($event)"
           (closed)="closeImport()"
         />
@@ -208,12 +211,17 @@ const POLL_MS = 2_000;
             @if (m.interrupted) {
               <span class="selo aviso" data-testid="meeting-interrupted">interrompida</span>
             }
-            @if (m.importedFrom) {
+            @if (m.importedFrom === 'vtt') {
               <span class="selo" data-testid="meeting-imported">Transcrição importada</span>
-            } @else if (m.example) {
-              <span class="selo">exemplo</span>
-            } @else if (!m.audio.length) {
-              <span class="selo">sem áudio</span>
+            } @else {
+              @if (m.importedFrom === 'audio') {
+                <span class="selo" data-testid="meeting-imported">Gravação importada</span>
+              }
+              @if (m.example) {
+                <span class="selo">exemplo</span>
+              } @else if (!m.audio.length) {
+                <span class="selo">sem áudio</span>
+              }
             }
             <span class="espaco"></span>
             @if (m.transcript?.state === 'pronta') {
@@ -254,7 +262,7 @@ const POLL_MS = 2_000;
               <svg viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
               Nova gravação
             </button>
-            <button class="btn btn-ghost" data-testid="import-transcript" (click)="chooseTranscript()">Importar transcrição…</button>
+            <app-import-menu (chosen)="choose($event)" />
             <div class="modos">
               @for (m of modes; track m.id) {
                 <button (click)="prepare(m.id)"><b>{{ m.label }}</b><span>{{ m.hint }}</span></button>
@@ -474,6 +482,9 @@ const POLL_MS = 2_000;
     .transcricao.aviso {
       color: var(--warning);
     }
+    .convite app-import-menu {
+      align-self: center;
+    }
     .selo {
       padding: 0 var(--space-2);
       border-radius: var(--radius-sm);
@@ -488,6 +499,7 @@ const POLL_MS = 2_000;
 })
 export class MeetingsPanel {
   private readonly api = inject(LINTEL_API);
+  private readonly confirm = inject(Confirm);
   protected readonly rec = inject(Recorder);
   protected readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
@@ -507,8 +519,8 @@ export class MeetingsPanel {
   protected readonly micId = signal<string | null>(null);
   protected readonly headphones = signal(false);
   protected readonly error = signal<string | null>(null);
-  /** O VTT escolhido, enquanto a pessoa confirma a data. */
-  protected readonly importing = signal<ChosenTranscript | null>(null);
+  /** O arquivo escolhido (VTT ou gravação), enquanto a pessoa confirma a data e a importação anda. */
+  protected readonly importing = signal<{ kind: ImportKind; chosen: ChosenTranscript } | null>(null);
 
   protected readonly state = this.rec.state;
   protected readonly micLevel = computed(() => meter(this.rec.levels().mic));
@@ -518,25 +530,30 @@ export class MeetingsPanel {
 
   private poll: ReturnType<typeof setTimeout> | undefined;
   private visit = { pending: Promise.resolve(), nextFull: 0 };
+  private destroyed = false;
+  /** A releitura mais nova que segura um aviso: só ela pode dá-lo por visto. */
+  private keeping: object | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(this.rec.onStopped((id) => void this.afterStop(id)));
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect((cleanup) => {
       const projectId = this.projectId();
-      untracked(() => {
-        this.meetings.set([]);
-        this.retention.set({ days: null, expired: [] });
-        this.retentionOpen.set(false);
-        this.importing.set(null);
-        this.error.set(null);
-        void this.refresh(projectId);
-      });
+      untracked(() => void this.openProject(projectId));
       cleanup(() => {
         clearTimeout(this.poll);
         // Uma resposta antiga não pertence nem a uma nova visita ao mesmo projeto.
         this.visit = { pending: Promise.resolve(), nextFull: 0 };
       });
     });
+  }
+
+  private openProject(projectId: string): Promise<void> {
+    this.meetings.set([]);
+    this.retention.set({ days: null, expired: [] });
+    this.retentionOpen.set(false);
+    this.importing.set(null);
+    return this.refreshKeeping(projectId);
   }
 
   /** Uma carga manual espera a anterior. Só a última arma o próximo temporizador. */
@@ -561,6 +578,22 @@ export class MeetingsPanel {
     });
     visit.pending = request;
     return request;
+  }
+
+  /**
+   * Relê a lista sem que um erro dela tome o lugar do aviso de não importar outra vez. O aviso só
+   * deixa de estar guardado quando a última lista pedida nesta visita termina: se a pessoa sair
+   * antes, a próxima visita ao projeto o mostra.
+   */
+  private async refreshKeeping(projectId: string): Promise<void> {
+    const visit = this.visit;
+    const turn = (this.keeping = {});
+    this.error.set(this.nav.importWarning(projectId));
+    await this.refresh(projectId);
+    const warning = this.nav.importWarning(projectId);
+    if (!warning || this.destroyed || this.visit !== visit) return;
+    this.error.set(warning);
+    if (this.keeping === turn) this.nav.forgetImportWarning(projectId);
   }
 
   private async updateProgress(projectId: string, current: () => boolean): Promise<boolean> {
@@ -642,12 +675,13 @@ export class MeetingsPanel {
     await this.refresh(this.projectId());
   }
 
-  protected async chooseTranscript(): Promise<void> {
+  protected async choose(kind: ImportKind): Promise<void> {
     this.error.set(null);
     const visit = this.visit;
     try {
-      const chosen = await this.api.meetings.chooseTranscript(this.projectId());
-      if (visit === this.visit) this.importing.set(chosen);
+      const { meetings } = this.api;
+      const chosen = await (kind === 'vtt' ? meetings.chooseTranscript(this.projectId()) : meetings.chooseRecording(this.projectId()));
+      if (visit === this.visit) this.importing.set(chosen && { kind, chosen });
     } catch (error) {
       if (visit === this.visit) this.error.set(errorMessage(error));
     }
@@ -659,13 +693,11 @@ export class MeetingsPanel {
   }
 
   protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
-    const visit = this.visit;
+    const projectId = this.projectId();
     this.importing.set(null);
-    this.error.set(warning);
     if (meetings.length) this.meetings.set(meetings);
-    await this.refresh(this.projectId());
-    // Se a lista falhou de novo, o erro dela não pode tomar o lugar do aviso de não importar outra vez.
-    if (warning && visit === this.visit) this.error.set(warning);
+    if (warning) this.nav.keepImportWarning(projectId, warning);
+    await this.refreshKeeping(projectId);
     this.stopped.emit();
   }
 
@@ -733,10 +765,12 @@ export class MeetingsPanel {
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {
-    if (!confirm(`Apagar o áudio da reunião de ${meetingName(meeting.id)}? As notas e a transcrição continuam.`)) return;
     const visit = this.visit;
+    const projectId = this.projectId();
+    const title = `Apagar o áudio da reunião de ${meetingName(meeting.id)}?`;
+    if (!(await this.confirm.ask({ title, text: 'As notas e a transcrição continuam.', action: 'Apagar áudio', danger: true }))) return;
     try {
-      await this.api.meetings.deleteAudio(this.projectId(), meeting.id);
+      await this.api.meetings.deleteAudio(projectId, meeting.id);
       if (visit === this.visit) await this.refresh(this.projectId());
     } catch (error) {
       if (visit === this.visit) this.error.set(errorMessage(error));

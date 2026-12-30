@@ -1,9 +1,9 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitRepo, gitVersion } from './git';
 
 let dir: string;
@@ -58,6 +58,118 @@ describe('GitRepo', () => {
     expect(await git.hasChanges(['ata.md'])).toBe(true);
     await git.stage(['ata.md']);
     expect(await git.hasChanges(['ata.md'])).toBe(true);
+  });
+
+  // A linha de comando do Windows para em 32.767 caracteres.
+  it.each(['pelos arquivos', 'pela pasta'])('faz commit de centenas de caminhos longos, %s, e deixa o resto preparado', async (how) => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'base.md'), 'base');
+    await git.commitAll('base');
+    mkdirSync(join(dir, 'modelo'));
+    const paths = Array.from({ length: 400 }, (_, i) => `modelo/${String(i).padStart(3, '0')} ${'[çã]'.repeat(25)}.md`);
+    for (const path of paths) writeFileSync(join(dir, path), path);
+    writeFileSync(join(dir, 'fora.md'), 'preparado por outro');
+    await simpleGit(dir).raw(['add', '-A']);
+    expect(paths.join(' ').length).toBeGreaterThan(40_000);
+
+    const asked = how === 'pela pasta' ? ['modelo'] : [...paths, 'nao-existe.md'];
+    expect(await git.commitStaged('muitos', asked)).toBeTruthy();
+    expect((await git.listFiles(['modelo'])).length).toBe(400);
+    expect((await simpleGit(dir).raw(['diff', '--cached', '--name-only'])).trim()).toBe('fora.md');
+    expect((await git.log()).map((c) => c.message)).toEqual(['muitos', 'base']);
+    expect(await git.commitStaged('de novo', asked)).toBeNull();
+    expect((await simpleGit(dir).status()).not_added).toEqual([]);
+  }, 120_000);
+
+  it('o commit por caminhos leva o caminho ao pé da letra', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'base.md'), 'base');
+    await git.commitAll('base');
+    for (const name of ['a[1].md', 'a1.md']) writeFileSync(join(dir, name), name);
+    await simpleGit(dir).raw(['add', '-A']);
+    // Passada ao pé da letra para o `diff`; se o commit a lesse como padrão, levaria também o `a1.md`.
+    await git.commitStaged('só um', [':(literal)a[1].md']);
+    expect(await git.listFiles(['.'])).toEqual(['a1.md', 'a[1].md', 'base.md']);
+    expect((await simpleGit(dir).raw(['diff', '--cached', '--name-only'])).trim()).toBe('a1.md');
+  });
+
+  const names = (out: string) => out.split('\0').filter(Boolean).sort();
+  const staged = async () => names(await simpleGit(dir).raw(['diff', '--cached', '--name-only', '--no-renames', '-z']));
+  const inCommit = async (ref = 'HEAD') => names(await simpleGit(dir).raw(['show', '--format=', '--name-only', '--no-renames', '-z', ref]));
+
+  it('commit por pasta com nomes hostis: cria, muda, apaga e renomeia só o que é dela', async () => {
+    const hostile = [
+      ' com espaço.md', 'ação.md', 'ac\u0327a\u0303o-nfd.md', '日本 🎉.md', "D'Ávila.md", '\u201caspas\u201d.md', 'a[1].md', 'a1.md', '[!a].md', '{x,y}.md',
+      '!nao.md', '#nota.md', '%41.md', '$HOME.md', '`x`.md', '--amend', '(literal)a.md', '@{u}', 'HEAD',
+    ];
+    const git = new GitRepo(dir);
+    await git.init();
+    for (const folder of ['dentro', 'fora']) {
+      for (const kind of ['muda', 'some', 'cria']) mkdirSync(join(dir, folder, kind), { recursive: true });
+      for (const name of hostile) for (const kind of ['muda', 'some']) writeFileSync(join(dir, folder, kind, name), folder + kind + name);
+      writeFileSync(join(dir, folder, 'sai de casa.md'), folder);
+      writeFileSync(join(dir, folder, 'nome velho.md'), `troca de nome em ${folder}`);
+    }
+    await git.commitAll('base');
+    for (const folder of ['dentro', 'fora'])
+      for (const name of hostile) {
+        writeFileSync(join(dir, folder, 'muda', name), 'novo');
+        writeFileSync(join(dir, folder, 'cria', name), 'criado');
+        rmSync(join(dir, folder, 'some', name));
+      }
+    for (const folder of ['dentro', 'fora']) renameSync(join(dir, folder, 'nome velho.md'), join(dir, folder, 'nome novo.md'));
+    renameSync(join(dir, 'dentro', 'sai de casa.md'), join(dir, 'fora', 'veio de dentro.md'));
+    renameSync(join(dir, 'fora', 'sai de casa.md'), join(dir, 'dentro', 'veio de fora.md'));
+    await simpleGit(dir).raw(['add', '-A']);
+
+    expect(await git.commitStaged('m', ['dentro'])).toBeTruthy();
+    const expected = (folder: string, came: string) =>
+      [`${folder}/nome velho.md`, `${folder}/nome novo.md`, `${folder}/sai de casa.md`, `${folder}/${came}`, ...hostile.flatMap((name) => ['muda', 'some', 'cria'].map((kind) => `${folder}/${kind}/${name}`))].sort();
+    expect(await inCommit()).toEqual(expected('dentro', 'veio de fora.md'));
+    expect(await staged()).toEqual(expected('fora', 'veio de dentro.md'));
+  });
+
+  it('hook que recusa não perde o stage nem deixa a lista na pasta temporária, mesmo com nome estranho', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'base.md'), 'base');
+    await git.commitAll('base');
+    for (const name of ['a b.md', 'fora.md']) writeFileSync(join(dir, name), name);
+    await simpleGit(dir).raw(['add', '-A']);
+    const hooks = join(dir, '.git', 'hooks');
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, 'pre-commit'), '#!/bin/sh\necho recusado >&2\nexit 1\n', { mode: 0o755 });
+    const temp = mkdtempSync(join(tmpdir(), 'lintel-temp %41 ç [x] '));
+    for (const key of ['TEMP', 'TMP', 'TMPDIR']) vi.stubEnv(key, temp);
+    try {
+      await expect(git.commitStaged('m', ['a b.md'])).rejects.toThrow('recusado');
+      expect(await staged()).toEqual(['a b.md', 'fora.md']);
+      rmSync(join(hooks, 'pre-commit'));
+      expect(await git.commitStaged('m', ['a b.md'])).toBeTruthy();
+      expect(await staged()).toEqual(['fora.md']);
+      expect(readdirSync(temp)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it('commits ao mesmo tempo não levam o arquivo um do outro, e o que falhou continua preparado', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'base.md'), 'base');
+    await git.commitAll('base');
+    const files = ['p0.md', 'p1.md', 'p2.md', 'p3.md'];
+    for (const file of files) writeFileSync(join(dir, file), file);
+    await simpleGit(dir).raw(['add', '-A']);
+    await Promise.allSettled(files.map((file) => new GitRepo(dir).commitStaged(file, [file])));
+    for (const file of await staged()) await git.commitStaged(file, [file]);
+    const log = (await git.log()).filter((commit) => commit.message !== 'base');
+    expect(log.map((commit) => commit.message).sort()).toEqual(files);
+    for (const commit of log) expect(await inCommit(commit.hash)).toEqual([commit.message]);
+    expect(await staged()).toEqual([]);
   });
 
   it('acha o git do sistema', async () => {
