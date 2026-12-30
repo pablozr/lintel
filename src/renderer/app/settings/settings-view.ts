@@ -71,7 +71,7 @@ import { ThemePicker } from './theme-picker';
 
           <section [hidden]="section() !== 'projetos'">
             <h2>Projetos</h2>
-            <p class="resumo">Cada projeto é uma pasta sua, com todo o histórico dentro.</p>
+            <p class="resumo">Cada projeto é uma pasta sua, com o histórico guardado no git.</p>
             <div class="grupo">
               <div class="linha">
                 <div class="info">
@@ -104,7 +104,8 @@ import { ThemePicker } from './theme-picker';
                 <div class="info">
                   <span class="ui">Avisar quando uma chamada começar</span>
                   <span class="nota">
-                    O Lintel só olha qual programa usa o microfone, e nada é gravado sem você pedir. Um ditado no navegador também avisa.
+                    O Lintel só olha qual programa usa o microfone. Nada sai deste computador, e nada é gravado sem você pedir. Um ditado
+                    no navegador também avisa.
                   </span>
                 </div>
                 <button
@@ -144,8 +145,8 @@ import { ThemePicker } from './theme-picker';
                   <span class="rosto" aria-hidden="true">{{ initial(v.name) }}</span>
                   <div class="info">
                     <span class="ui">{{ v.name }}</span>
-                    <span class="nota" [title]="'Atualizada em ' + formatDate(v.updatedAt)">
-                      {{ v.meetings === 1 ? '1 reunião' : v.meetings + ' reuniões' }}, {{ channelLabel[v.channel] }}
+                    <span class="nota">
+                      {{ v.meetings === 1 ? '1 reunião' : v.meetings + ' reuniões' }}, {{ channelLabel[v.channel] }}, atualizada em {{ formatDate(v.updatedAt) }}
                     </span>
                     @if (v.outdated) {
                       <span class="nota atencao">Modelo de voz antigo: dê o nome de novo numa reunião.</span>
@@ -220,7 +221,13 @@ import { ThemePicker } from './theme-picker';
                   @if (p.installed && p.loggedIn) {
                     <span class="estado ok">Conectado</span>
                   } @else {
-                    <button class="btn" [attr.aria-expanded]="help().has(p.id)" [attr.aria-controls]="'cfg-ajuda-' + p.id" (click)="toggleHelp(p.id)">
+                    <button
+                      class="btn"
+                      [attr.aria-label]="(p.installed ? 'Como conectar o ' : 'Como instalar o ') + p.label"
+                      [attr.aria-expanded]="help().has(p.id)"
+                      [attr.aria-controls]="'cfg-ajuda-' + p.id"
+                      (click)="toggleHelp(p.id)"
+                    >
                       {{ p.installed ? 'Como conectar' : 'Como instalar' }}
                     </button>
                     <dl class="comandos" [id]="'cfg-ajuda-' + p.id" [hidden]="!help().has(p.id)">
@@ -302,11 +309,11 @@ import { ThemePicker } from './theme-picker';
             <p class="resumo">Deixe um agente de fora, como o Claude Code em outro repositório, consultar seus projetos. Ele só lê.</p>
             @if (access(); as a) {
               @if (!a.noticeAccepted) {
-                <div class="grupo aviso">
+                <div class="grupo">
                   <div class="linha">
                     <div class="info">
                       <span class="ui">Antes de liberar o primeiro projeto</span>
-                      <span class="nota">Confira nas configurações da conta do provedor se ele usa as conversas para treino.</span>
+                      <span class="nota">O texto dos projetos liberados vai para o provedor de IA desse agente; o áudio não. Confira na conta desse provedor se ele usa as conversas para treino.</span>
                     </div>
                     <button class="btn" data-testid="agent-notice-accept" (click)="acceptAgentNotice()">Aceitar aviso</button>
                   </div>
