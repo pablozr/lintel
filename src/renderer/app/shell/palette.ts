@@ -7,7 +7,7 @@ import { Workspace } from '../core/workspace';
 import { LineSearch } from '../meetings/line-search';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { clock } from '../meetings/recorder';
-import { StageRing } from './stage-ring';
+import { byGroup, emptyText, matches, pieces } from './palette-text';
 
 interface Entry {
   group: string;
@@ -17,34 +17,29 @@ interface Entry {
   run: () => void;
   /** Uma fala achada: ocupa duas linhas. */
   hit?: SearchHit;
-  /** Um projeto: mostra o anel e a etapa, como na sidebar. */
+  /** Um projeto: mostra a etapa, como na sidebar. */
   project?: ProjectSummary;
-}
-
-/** Ignora acento e caixa na busca. */
-function fold(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
 /** Paleta Ctrl+K: projetos, etapas do projeto aberto, as ações do app e as falas das reuniões. */
 @Component({
   selector: 'app-palette',
-  imports: [StageRing],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
     @if (ws.paletteOpen()) {
-      <div class="fundo" (pointerdown)="close()"></div>
+      <!-- Sem o preventDefault, o clique no fundo levaria o foco para a página depois de devolvido. -->
+      <div class="fundo" (pointerdown)="$event.preventDefault(); close()"></div>
       <div class="paleta" role="dialog" aria-label="Buscar" data-testid="palette">
         <div class="campo">
           <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
           <input
             #field
-            placeholder="Buscar projeto, etapa, ação ou fala"
+            placeholder="Projeto, etapa ou algo que alguém disse"
             aria-label="Buscar"
             [value]="query()"
             (input)="setQuery($any($event.target).value)"
+            (focus)="remember($event)"
           />
-          <kbd>Esc</kbd>
         </div>
         @if (search.result().speakers.length) {
           <div class="filtros" role="group" aria-label="Filtrar falas">
@@ -67,7 +62,7 @@ function fold(text: string): string {
             </label>
           </div>
         }
-        <ul class="resultados" role="listbox">
+        <ul class="resultados" role="listbox" aria-label="Resultados">
           @for (entry of results(); track $index; let i = $index) {
             @if (i === 0 || results()[i - 1]?.group !== entry.group) {
               <li class="grupo" role="presentation">{{ entry.group }}</li>
@@ -80,34 +75,36 @@ function fold(text: string): string {
               (pointerenter)="index.set(i)"
               (click)="choose(entry)"
             >
-              @if (entry.project; as project) {
-                <app-stage-ring [project]="project" />
-              } @else {
-                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
-              }
+              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
               @if (entry.hit; as hit) {
                 <span class="fala" data-testid="search-hit">
+                  <span class="trecho">
+                    @for (piece of pieces(hit.excerpt, query()); track $index) {
+                      @if (piece.hit) {<mark>{{ piece.text }}</mark>} @else {<ng-container>{{ piece.text }}</ng-container>}
+                    }
+                  </span>
                   <span class="quem">
                     <span class="onde">{{ hit.speaker }} · {{ hit.projectName }}{{ hit.archived ? ' (arquivado)' : '' }} · {{ date(hit.startedAt) }}</span>
                     <time>{{ clock(hit.start) }}</time>
                   </span>
-                  <span class="trecho">{{ hit.excerpt }}</span>
                 </span>
               } @else {
                 <span class="rotulo">{{ entry.label }}</span>
                 <span class="dica">{{ entry.hint || (entry.project ? progress(entry.project) : '') }}</span>
               }
             </li>
-          } @empty {
-            <li class="nada caption" role="presentation">{{ searching() ? 'Buscando nas falas…' : 'Nada encontrado.' }}</li>
           }
           @if (search.result().more) {
             <li class="nada caption" role="presentation">Só as 50 falas das reuniões mais recentes. Refine a busca.</li>
           }
         </ul>
+        @if (!results().length) {
+          <p class="nada" role="status">{{ searching() ? 'Buscando nas falas…' : empty() }}</p>
+        }
         <div class="atalhos" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
           <span><kbd>↵</kbd> abrir</span>
+          <span><kbd>Esc</kbd> fechar</span>
         </div>
       </div>
     }
@@ -123,10 +120,10 @@ function fold(text: string): string {
       animation: surgir 140ms var(--motion-easing);
       position: fixed;
       z-index: 51;
-      top: 88px;
+      top: min(16vh, 140px);
       left: 50%;
       transform: translateX(-50%);
-      width: min(560px, calc(100vw - 48px));
+      width: min(580px, calc(100vw - 48px));
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
       background: var(--raised);
@@ -173,9 +170,9 @@ function fold(text: string): string {
     }
     .resultados {
       margin: 0;
-      padding: var(--space-1) var(--space-2) var(--space-2);
+      padding: 0 var(--space-2) var(--space-2);
       list-style: none;
-      max-height: min(424px, calc(100vh - 240px));
+      max-height: min(400px, calc(100vh - 300px));
       overflow-y: auto;
       scroll-padding: var(--space-2);
     }
@@ -192,36 +189,33 @@ function fold(text: string): string {
       align-items: center;
       gap: var(--space-1);
     }
+    .resultados:empty {
+      display: none;
+    }
     .grupo {
-      padding: 14px var(--space-3) var(--space-1);
+      padding: var(--space-3) var(--space-3) var(--space-1);
       font: var(--font-caption);
-      color: var(--text-subtle);
+      color: var(--text-muted);
     }
     [role='option'] {
       display: flex;
       align-items: center;
-      gap: var(--space-2);
-      height: 34px;
-      padding: 0 var(--space-2);
+      gap: var(--space-3);
+      min-height: 40px;
+      padding: 0 var(--space-3);
       border-radius: var(--radius-md);
       font: var(--font-ui);
-      color: var(--text-muted);
+      color: var(--text);
       cursor: pointer;
     }
-    [role='option']:has(app-stage-ring) {
-      height: 40px;
-    }
-    /* Ícone e anel dividem a mesma coluna: os nomes começam todos no mesmo ponto. */
     [role='option'] > .icon {
-      margin: 0 6px;
+      color: var(--text-muted);
     }
     [role='option'].ativo {
       --text-subtle: var(--text-muted);
-      background: var(--hover);
-      color: var(--text);
+      background: var(--selected);
     }
     [role='option']:has(.fala) {
-      height: auto;
       align-items: flex-start;
       padding-block: var(--space-2);
     }
@@ -247,10 +241,18 @@ function fold(text: string): string {
     .quem time {
       font-family: var(--font-mono);
     }
+    /* Duas linhas: numa fala curta a palavra achada pode estar no fim, e não pode sumir no corte. */
     .trecho {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+    }
+    mark {
+      border-radius: var(--radius-sm);
+      background: var(--mark);
+      color: var(--mark-ink);
     }
     .rotulo {
       flex: 1;
@@ -264,7 +266,15 @@ function fold(text: string): string {
       color: var(--text-subtle);
     }
     .nada {
-      padding: var(--space-3) var(--space-2);
+      padding: var(--space-3) var(--space-4);
+      font: var(--font-caption);
+      color: var(--text-muted);
+    }
+    p.nada {
+      margin: 0;
+      padding: var(--space-6);
+      text-align: center;
+      font: var(--font-body);
     }
   `,
 })
@@ -281,12 +291,15 @@ export class Palette {
   protected readonly clock = clock;
   protected readonly progress = progressLabel;
   protected readonly date = formatDate;
+  protected readonly pieces = pieces;
+  /** Quem tinha o foco antes da paleta, para devolver ao fechar. */
+  private returnTo: HTMLElement | null = null;
   private readonly filtering = computed(() => !!(this.speaker() || this.from() || this.to()));
   protected readonly searching = computed(() => this.search.pending() && (this.filtering() || !!this.query().trim()));
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly options = viewChildren<ElementRef<HTMLLIElement>>('opcao');
 
-  private readonly entries = computed<Entry[]>(() => {
+  private readonly entries = computed(() => {
     const open = this.ws.openProject();
     const stages: Entry[] = (open?.stages ?? []).map((stage) => ({
       group: `Etapas de ${open!.name}`,
@@ -310,12 +323,12 @@ export class Palette {
         : []),
       { group: 'Ações', label: 'Configurações', hint: '', icon: 'settings', run: () => this.ws.show({ kind: 'configuracoes' }) },
     ];
-    return [...stages, ...projects, ...actions];
+    return { projects, stages, actions };
   });
 
   /** Com filtro de fala ligado, a lista é só de falas. */
   protected readonly results = computed(() => {
-    const query = fold(this.query().trim());
+    const query = this.query().trim();
     const lines: Entry[] = this.search.result().hits.map((hit) => ({
       group: 'Falas',
       label: hit.excerpt,
@@ -325,9 +338,11 @@ export class Palette {
       run: () => this.openLine(hit),
     }));
     if (this.filtering()) return lines;
-    const entries = query ? this.entries().filter((e) => fold(`${e.label} ${e.hint}`).includes(query)) : this.entries();
-    return [...entries, ...lines];
+    const { projects, stages, actions } = this.entries();
+    const found = (list: Entry[]) => (query ? list.filter((e) => matches(`${e.label} ${e.hint}`, query)) : list);
+    return byGroup(found(projects), found(stages), found(actions), lines);
   });
+  protected readonly empty = computed(() => emptyText(this.query(), this.filtering()));
 
   constructor() {
     effect(() => this.field()?.nativeElement.focus());
@@ -364,6 +379,11 @@ export class Palette {
     this.index.set(0);
   }
 
+  protected remember(event: FocusEvent): void {
+    const from = event.relatedTarget as HTMLElement | null;
+    if (from && !from.closest('.paleta')) this.returnTo ??= from;
+  }
+
   protected close(): void {
     this.ws.paletteOpen.set(false);
     this.query.set('');
@@ -371,6 +391,8 @@ export class Palette {
     this.from.set('');
     this.to.set('');
     this.index.set(0);
+    if (this.returnTo?.isConnected) this.returnTo.focus();
+    this.returnTo = null;
   }
 
   protected choose(entry: Entry): void {

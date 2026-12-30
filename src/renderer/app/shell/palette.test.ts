@@ -1,0 +1,93 @@
+/// <reference lib="dom" />
+import { signal } from '@angular/core';
+import { describe, expect, it, vi } from 'vitest';
+import { Palette } from './palette';
+import { byGroup, emptyText, matches, pieces } from './palette-text';
+
+const found = (excerpt: string, query: string) => pieces(excerpt, query).filter((p) => p.hit).map((p) => p.text);
+
+describe('trecho em destaque', () => {
+  it('marca o começo das palavras procuradas, sem ligar para acento e caixa', () => {
+    expect(found('A aprovação do GERENTE é o que vale.', 'aprovacao gerê')).toEqual(['aprovação', 'GERENTE'.slice(0, 4)]);
+    // Acento solto (NFD), como pode vir de um arquivo.
+    expect(found('Em marc\u0327o sai.', 'março')).toEqual(['marc\u0327o']);
+  });
+
+  it('devolve o texto inteiro, em pedaços, sem tratar nada como HTML', () => {
+    const excerpt = 'Põe <img src=x onerror=alert(1)> no desconto.';
+    const parts = pieces(excerpt, 'img desc');
+    expect(parts.map((p) => p.text).join('')).toBe(excerpt);
+    expect(found(excerpt, 'img desc')).toEqual(['img', 'desc']);
+  });
+
+  it('não marca o meio da palavra nem nada quando não há o que procurar', () => {
+    expect(found('O reajuste fica.', 'juste')).toEqual([]);
+    expect(pieces('O reajuste fica.', '  ')).toEqual([{ text: 'O reajuste fica.', hit: false }]);
+  });
+});
+
+it('a busca de nomes ignora acento e caixa', () => {
+  expect(matches('Migração do estoque', 'MIGRACAO')).toBe(true);
+  expect(matches('Portal', 'estoque')).toBe(false);
+});
+
+it('os grupos saem na ordem da tela: projetos, etapas, ações e falas', () => {
+  const entry = (group: string, label: string) => ({ group, label });
+  const groups = byGroup(
+    [entry('Projetos', 'a'), entry('Projetos', 'b')],
+    [entry('Etapas de a', 'Ata')],
+    [entry('Ações', 'Novo projeto')],
+    [entry('Falas', 'oi')],
+  );
+  expect(groups.map((e) => e.label)).toEqual(['a', 'b', 'Ata', 'Novo projeto', 'oi']);
+});
+
+it('sem resultado diz o que tentar', () => {
+  expect(emptyText(' xyz ', false)).toBe('Nada com “xyz”. Tente uma palavra que alguém disse na reunião.');
+  expect(emptyText('xyz', true)).toBe('Nada com “xyz” nestes filtros. Tente outra palavra ou outro período.');
+  expect(emptyText('', true)).toBe('Nenhuma fala com estes filtros. Tente outro falante ou um período maior.');
+});
+
+function palette() {
+  const state = {
+    ws: { paletteOpen: signal(true) },
+    results: signal(['a', 'b', 'c']),
+    index: signal(0),
+    query: signal(''),
+    speaker: signal(''),
+    from: signal(''),
+    to: signal(''),
+    options: signal([]),
+    returnTo: null as HTMLElement | null,
+    chosen: [] as string[],
+    choose(entry: string) {
+      this.chosen.push(entry);
+    },
+    close: Palette.prototype['close'],
+    move: Palette.prototype['move'],
+  };
+  const press = (key: string) =>
+    Palette.prototype['onKey'].call(state as never, { key, ctrlKey: false, target: null, preventDefault: () => {} } as unknown as KeyboardEvent);
+  return { state, press };
+}
+
+it('as setas percorrem a lista na ordem, dando a volta, e Enter abre o marcado', () => {
+  const { state, press } = palette();
+  press('ArrowDown');
+  press('ArrowDown');
+  press('ArrowDown');
+  expect(state.index()).toBe(0);
+  press('ArrowUp');
+  press('Enter');
+  expect(state.chosen).toEqual(['c']);
+});
+
+it('Esc fecha e devolve o foco a quem abriu', () => {
+  const { state, press } = palette();
+  const opener = { isConnected: true, focus: vi.fn() };
+  state.returnTo = opener as unknown as HTMLElement;
+  press('Escape');
+  expect(state.ws.paletteOpen()).toBe(false);
+  expect(opener.focus).toHaveBeenCalledTimes(1);
+  expect(state.returnTo).toBeNull();
+});
