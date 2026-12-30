@@ -323,6 +323,7 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
     'src/domain/order.ts': "import { money } from './money';\nexport const total = money;\n",
     'src/domain/money.ts': 'export const money = 1;\n',
     'src/db/client.ts': "import { total } from '../domain/order';\nimport 'pg';\nexport const saved = total;\n",
+    'package.json': '{"dependencies":{"pg":"^8"}}',
   };
 
   it('passa limpo e reprova a violação plantada, citando a ADR', async () => {
@@ -409,22 +410,142 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
     adrs: [adr('0001', ['D-01'], { regras: regras.map(([origem, proibido]) => ({ origem, proibido, motivo: 'Isolada.' })) }), adr('0002', ['D-02'])],
   });
 
-  it.each([
-    ['node:sqlite', 'node:sqlite'],
-    ['sqlite', 'node:sqlite'],
-    ['node:test', 'node:test/reporters'],
-    ['node:sea', 'node:sea'],
-    ['node:fs', 'fs'],
-    ['fs', 'node:fs'],
-    ['node:fs', 'node:fs/promises'],
-  ])('proibido %s reprova o import de %s', async (proibido, spec) => {
-    const repo = await unpacked(ruled(['src/domain/', proibido]), { 'src/domain/a.ts': `import '${spec}';\n` });
+  const DECLARED = JSON.stringify({ dependencies: { sqlite: '^5', test: '^3', sea: '^2' } });
+  it.each<[string, string, number]>([
+    ['node:sqlite', 'node:sqlite', 1],
+    ['node:test', 'node:test/reporters', 1],
+    ['node:sea', 'node:sea', 1],
+    ['node:fs', 'fs', 1],
+    ['fs', 'node:fs', 1],
+    ['node:fs', 'node:fs/promises', 1],
+    ['sqlite', 'sqlite', 1],
+    ['sqlite', 'node:sqlite', 0],
+    ['node:sqlite', 'sqlite', 0],
+    ['test', 'node:test', 0],
+    ['node:test', 'test', 0],
+    ['sea', 'node:sea', 0],
+    ['node:sea', 'sea', 0],
+  ])('proibido %s com o import de %s sai com %i', async (proibido, spec, expected) => {
+    const repo = await unpacked(ruled(['src/domain/', proibido]), { 'src/domain/a.ts': `import '${spec}';\n`, 'package.json': DECLARED });
     try {
       const { status, output } = repo.check();
-      expect(status, output).toBe(1);
+      expect(status, output).toBe(expected);
     } finally {
       repo.remove();
     }
+  });
+
+  /** Confere um repositório temporário e devolve a saída. */
+  async function checked(regras: [string, string][], files: Record<string, string>, links: Record<string, string> = {}) {
+    const repo = await unpacked(ruled(...regras), files, links);
+    try {
+      return repo.check();
+    } finally {
+      repo.remove();
+    }
+  }
+
+  const DB = {
+    'packages/db/package.json': '{"name":"@acme/db","main":"src/index.ts"}',
+    'packages/db/src/index.ts': 'export const db = 1;\n',
+    'packages/db/src/x.ts': 'export const x = 1;\n',
+  };
+  const BY_NAME: [string, string][] = [['packages/api/src/domain/', '@acme/db']];
+  const importing = (spec: string, extra: Record<string, string> = {}) => ({ ...DB, 'packages/api/src/domain/a.ts': `import '${spec}';\n`, ...extra });
+  const paths = JSON.stringify({ compilerOptions: { paths: { '@acme/db': ['./packages/db/src'], '@acme/db/*': ['./packages/db/src/*'], '@dados/*': ['./packages/db/src/*'] } } });
+
+  it.each<[string, Record<string, string>, Record<string, string>]>([
+    ['link na raiz', importing('@acme/db'), { '@acme/db': 'packages/db' }],
+    ['link no node_modules do pacote', importing('@acme/db'), {}],
+    ['apelido do tsconfig', importing('@acme/db', { 'tsconfig.json': paths }), {}],
+    ['subcaminho', importing('@acme/db/src/x'), { '@acme/db': 'packages/db' }],
+    ['subcaminho por apelido', importing('@acme/db/x', { 'tsconfig.json': paths }), {}],
+  ])('a regra pelo nome do pacote interno reprova com %s', async (kind, files, links) => {
+    const repo = await unpacked(ruled(...BY_NAME), files, links);
+    try {
+      if (kind === 'link no node_modules do pacote') {
+        mkdirSync(join(repo.dir, 'packages/api/node_modules/@acme'), { recursive: true });
+        symlinkSync(join(repo.dir, 'packages/db'), join(repo.dir, 'packages/api/node_modules/@acme/db'), 'junction');
+      }
+      const { status, output } = repo.check();
+      expect(status, output).toBe(1);
+      expect(output).toContain('adr-0001-usar-a-opcao-0001-1');
+    } finally {
+      repo.remove();
+    }
+  });
+
+  it('a regra pelo nome não pega apelido de outro nome nem pacote vizinho', async () => {
+    const { status, output } = await checked(BY_NAME, importing('@dados/x', { 'tsconfig.json': paths, 'packages/api/src/domain/b.ts': "import '@acme/dbx';\n" }));
+    expect(status, output).toBe(0);
+  });
+
+  it('apelido com o nome do pacote avisa se nenhum package.json o declara, e reprova se declara', async () => {
+    const files = { 'tsconfig.json': '{"compilerOptions":{"paths":{"pg":["./src/shim"]}}}', 'src/shim.ts': 'export {};\n', 'src/domain/a.ts': "import 'pg';\n" };
+    const alias = await checked([['src/domain/', 'pg']], files);
+    expect(alias.status, alias.output).toBe(0);
+    expect(alias.output).toContain('AVISO: o import "pg" em "src/domain/a.ts" aponta para "src/shim.ts"');
+    const declared = await checked([['src/domain/', 'pg']], { ...files, 'package.json': '{"devDependencies":{"pg":"^8"}}' });
+    expect(declared.status, declared.output).toBe(1);
+  });
+
+  it('import local não resolvido só é pacote se um package.json o declara', async () => {
+    const files = {
+      'web/tsconfig.json': '{"compilerOptions":{"baseUrl":"."}}',
+      'web/graphql/q.ts': 'export {};\n',
+      'web/src/a.ts': "import 'graphql/q';\n",
+    };
+    const local = await checked([['web/src/', 'graphql']], files);
+    expect(local.status, local.output).toBe(0);
+    expect(local.output).toContain('AVISO: o import "graphql/q" em "web/src/a.ts" não foi resolvido');
+    const declared = await checked([['web/src/', 'graphql']], { ...files, 'web/package.json': '{"dependencies":{"graphql":"^16"}}' });
+    expect(declared.status, declared.output).toBe(1);
+  });
+
+  it('a pasta que só o `main` alcança não reprova quando o `exports` leva a outro lugar', async () => {
+    const files = {
+      'packages/db/package.json': '{"name":"@acme/db","main":"legacy/index.js","exports":"./src/index.js"}',
+      'packages/db/legacy/index.js': '',
+      'packages/db/src/index.js': '',
+      'packages/api/src/domain/a.js': "import '@acme/db';\n",
+    };
+    const link = { '@acme/db': 'packages/db' };
+    const allowed = await checked([['packages/api/src/domain/', 'packages/db/legacy/']], files, link);
+    expect(allowed.status, allowed.output).toBe(0);
+    const forbidden = await checked([['packages/api/src/domain/', 'packages/db/src/']], files, link);
+    expect(forbidden.status, forbidden.output).toBe(1);
+  });
+
+  it('avisa dos .vue e .svelte da pasta com regra, que não são conferidos', async () => {
+    const files = { 'src/db/c.js': '', 'src/domain/a.js': '', 'src/fora/b.vue': '' };
+    const none = await checked([['src/domain/', 'src/db/']], files);
+    expect(none.output).not.toContain('.vue');
+    const some = await checked([['src/domain/', 'src/db/']], { ...files, 'src/domain/B.vue': "<script>import '../db/c'</script>", 'src/domain/x/C.svelte': '' });
+    expect(some.status, some.output).toBe(0);
+    expect(some.output).toContain('AVISO: 2 arquivo(s) .vue ou .svelte em pasta com regra não são conferidos: src/domain/B.vue, src/domain/x/C.svelte.');
+  });
+
+  it.each<[string, string]>([
+    ['require', "const c = require('../db/client');\n"],
+    ['import type', "import type { T } from '../db/client';\n"],
+    ['export *', "export * from '../db/client';\n"],
+    ['#imports para uma pasta', "import '#db';\n"],
+    ['#imports para um pacote', "import '#pg';\n"],
+    ['require de pacote', "const pg = require('pg');\n"],
+    ['import type de pacote', "import type { T } from 'pg';\n"],
+    ['export * de pacote', "export * from 'pg';\n"],
+  ])('reprova %s', async (_case, source) => {
+    const { status, output } = await checked(
+      [['src/domain/', 'src/db/'], ['src/domain/', 'pg']],
+      {
+        'package.json': '{"imports":{"#db":"./src/db/client.js","#pg":"pg"},"dependencies":{"pg":"^8"}}',
+        'node_modules/pg/package.json': '{"name":"pg","main":"index.js"}',
+        'node_modules/pg/index.js': '',
+        'src/db/client.js': '',
+        'src/domain/a.ts': source,
+      },
+    );
+    expect(status, output).toBe(1);
   });
 
   const DOMAIN = 'packages/api/src/domain/';

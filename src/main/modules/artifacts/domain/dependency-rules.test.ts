@@ -22,10 +22,8 @@ const set = (...adrs: object[]) => {
   expect(result.errors).toEqual([]);
   return result.set!;
 };
-const config = (...adrs: object[]) =>
-  JSON.parse(dependencyCheckFiles(set(...adrs).adrs).get(DEPENDENCY_CHECK_FILES.config)!) as {
-    forbidden: { name: string; comment: string; severity: string; from: { path: string }; to: { path?: string | string[] } }[];
-  };
+const rulesData = (...adrs: object[]) =>
+  JSON.parse(dependencyCheckFiles(set(...adrs).adrs).get(DEPENDENCY_CHECK_FILES.rules)!) as { name: string; comment: string; from: string; to: string }[];
 const markdown = (value: object) => {
   const [parsed] = set(value).adrs;
   const [trace] = prepareAdrTraces([parsed!], null, new Map()).withQuotes(new Map());
@@ -83,12 +81,19 @@ describe('regras no adrs.yaml', () => {
     expect(checkAdrs(set(adr({ regras: [rule(), rule({ motivo: 'Outra.' })] })), null)).toContain('ADR 0001: regra repetida: src/domain/ e src/db/.');
   });
 
+  it('`fs` e `node:fs` são a mesma regra; `sqlite` e `node:sqlite`, não', () => {
+    const problems = (a: string, b: string) => checkAdrs(set(adr({ regras: [rule({ proibido: a }), rule({ proibido: b })] })), null).filter((p) => p.includes('regra repetida'));
+    expect(problems('fs', 'node:fs')).toHaveLength(1);
+    expect(problems('sqlite', 'node:sqlite')).toHaveLength(0);
+    expect(problems('test', 'node:test')).toHaveLength(0);
+  });
+
   it('mostra a regra na ADR, com o estado dela', () => {
-    const accepted = markdown(adr({ regras: [rule(), rule({ proibido: 'node:fs', motivo: 'Sem disco.' })] }));
+    const accepted = markdown(adr({ regras: [rule(), rule({ proibido: 'node:sqlite', motivo: 'Sem disco.' })] }));
     expect(accepted).toContain('## Regras de dependência');
     expect(accepted).toContain('JavaScript e TypeScript');
     expect(accepted).toContain('- Arquivos em `src/domain/` não podem importar a pasta `src/db/`. O domínio não conhece o banco.');
-    expect(accepted).toContain('- Arquivos em `src/domain/` não podem importar o pacote `fs`. Sem disco.');
+    expect(accepted).toContain('- Arquivos em `src/domain/` não podem importar o pacote `node:sqlite`. Sem disco.');
     expect(markdown(adr({ estado: 'proposta', regras: [rule()] }))).toContain('quando a ADR for aceita');
     expect(markdown(adr({ estado: 'substituida', substituida_por: '0002', regras: [rule()] }))).toContain('não é mais cobrada');
   });
@@ -99,7 +104,7 @@ describe('arquivos da conferência', () => {
     const superseded = adr({ numero: '0002', estado: 'substituida', substituida_por: '0001', regras: [rule()] });
     const proposed = adr({ numero: '0003', estado: 'proposta', regras: [rule()] });
     expect(dependencyCheckFiles(set(superseded, proposed).adrs).size).toBe(0);
-    expect(config(superseded, proposed, adr({ regras: [rule()] })).forbidden.filter((r) => r.severity === 'error')).toHaveLength(1);
+    expect(rulesData(superseded, proposed, adr({ regras: [rule()] }))).toHaveLength(1);
   });
 
   it('cita o id, o título e o motivo, e é determinística', () => {
@@ -107,36 +112,19 @@ describe('arquivos da conferência', () => {
     const first = dependencyCheckFiles(set(value).adrs);
     expect([...first]).toEqual([...dependencyCheckFiles(set(value).adrs)]);
     expect([...first.keys()]).toEqual(Object.values(DEPENDENCY_CHECK_FILES));
-    const [one, two] = config(value).forbidden;
+    const [one, two] = rulesData(value);
     expect(one!.name).toBe('adr-0001-isolar-o-dominio-do-banco-1');
     expect(two!.name).toBe('adr-0001-isolar-o-dominio-do-banco-2');
     expect(one!.comment).toBe('ADR 0001, "Isolar o domínio do banco": O domínio não conhece o banco.');
   });
 
-  it('escapa a pasta, sem deixar virar regex', () => {
-    const [folder] = config(adr({ regras: [rule({ origem: 'src/(x)+ [id].$0|^/', proibido: 'src/a.b/' })] })).forbidden;
-    const from = new RegExp(folder!.from.path);
-    expect(from.test('src/(x)+ [id].$0|^/a.ts')).toBe(true);
-    expect(from.test('src/x id a0/a.ts')).toBe(false);
-    expect(folder!.from.path).not.toMatch(/\$\d/);
-    expect(new RegExp(folder!.to.path as string).test('src/aXb/c.ts')).toBe(false);
-  });
-
-  it('casa o pacote instalado, o ausente e os tipos, sem pegar o vizinho', () => {
-    const paths = (name: string) => (config(adr({ regras: [rule({ proibido: name })] })).forbidden[0]!.to.path as string[]).map((p) => new RegExp(p));
-    const hit = (name: string, resolved: string) => paths(name).some((p) => p.test(resolved));
-    expect(hit('pg', 'node_modules/pg/index.js')).toBe(true);
-    expect(hit('pg', 'node_modules/.pnpm/pg@8/node_modules/pg/index.js')).toBe(true);
-    expect(hit('pg', 'node_modules/@types/pg/index.d.ts')).toBe(true);
-    expect(hit('pg', 'pg/lib/client')).toBe(true);
-    expect(hit('@a/b', 'node_modules/@types/a__b/index.d.ts')).toBe(true);
-    expect(hit('@a/b', '@a/b')).toBe(true);
-    expect(hit('pg', 'node_modules/pg-pool/index.js')).toBe(false);
-    expect(hit('pg', 'pgx')).toBe(false);
+  it('leva as regras como dados, do jeito que foram escritas', () => {
+    const origem = 'src/(x)+ [id].$0|^/';
+    expect(rulesData(adr({ regras: [rule({ origem, proibido: 'node:sqlite' })] }))[0]).toMatchObject({ from: origem, to: 'node:sqlite' });
   });
 
   it.each(['##[error]a', '###[w]', '#\u0000#[x]', ':##[:', ':\u200b:x', '##:\u0000:['])('não deixa %j virar comando do GitHub Actions', (hostile) => {
-    const [one] = config(adr({ titulo: `T ${hostile}`, regras: [rule({ motivo: `M ${hostile}` })] })).forbidden;
+    const [one] = rulesData(adr({ titulo: `T ${hostile}`, regras: [rule({ motivo: `M ${hostile}` })] }));
     expect(one!.comment).not.toMatch(/::|##\[/);
     expect(markdown(adr({ regras: [rule({ motivo: `M ${hostile}` })] })).split('## Regras de dependência')[1]).not.toMatch(/::|##\[/);
   });
@@ -155,7 +143,7 @@ describe('arquivos da conferência', () => {
     const plain = dependencyCheckFiles(set(adr({ regras: [rule()] })).adrs);
     const attacked = dependencyCheckFiles(set(hostile).adrs);
     for (const path of [DEPENDENCY_CHECK_FILES.script, DEPENDENCY_CHECK_FILES.workflow]) expect(attacked.get(path)).toBe(plain.get(path));
-    const comment = (JSON.parse(attacked.get(DEPENDENCY_CHECK_FILES.config)!) as { forbidden: { comment: string }[] }).forbidden[0]!.comment;
+    const comment = (JSON.parse(attacked.get(DEPENDENCY_CHECK_FILES.rules)!) as { comment: string }[])[0]!.comment;
     expect(comment).not.toMatch(/::|\p{Cc}/u);
     expect(plain.get(DEPENDENCY_CHECK_FILES.workflow)).toMatch(/permissions:\n {2}contents: read\n/);
     expect(plain.get(DEPENDENCY_CHECK_FILES.workflow)).toContain('dependency-cruiser@18.9.1 typescript@6.0.2');
