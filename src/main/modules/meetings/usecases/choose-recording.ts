@@ -21,6 +21,6 @@ export async function chooseRecording(deps: MeetingsDeps, projectId: string): Pr
   if (seconds !== null) return chosen;
   return {
     ...chosen,
-    warning: 'Gravações deste tipo não informam a duração total, então não dá para conferir se o arquivo está inteiro. Se o arquivo toca até o fim, pode importar sem preocupação.',
+    warning: 'Gravações deste tipo não informam a duração total, então não dá para conferir se o arquivo está inteiro. Se o arquivo toca até o fim, pode importar; depois, confira se a duração da reunião bate com a do arquivo.',
   };
 }

@@ -246,11 +246,12 @@ describe('importar gravação', () => {
   it.each([
     ['sumiu', 'ENOENT: no such file or directory'],
     ['está preso por outro programa', 'EBUSY: resource busy or locked'],
+    ['o Windows não abre (código sem nome no Node)', 'UNKNOWN: unknown error'],
   ])('o arquivo que %s vira mensagem clara, sem o caminho dele', async (_name, reason) => {
     decode = () => Promise.reject(Object.assign(new Error(`${reason}, open 'C:\\fora\\entrevista.m4a'`), { code: reason.split(':')[0] }));
     const error = await run().then(() => null, (e: Error) => e);
     expect(error).toBeInstanceOf(Error);
-    expect(error!.message).not.toMatch(/C:\\|ENOENT|EBUSY/);
+    expect(error!.message).not.toMatch(/C:\\|ENOENT|EBUSY|UNKNOWN/);
   });
 
   it('o app morto enquanto grava a ficha não deixa uma pasta que ninguém vê', async () => {

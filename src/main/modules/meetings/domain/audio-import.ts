@@ -31,7 +31,7 @@ export function recordingError(code: string): Error {
  */
 export function readableError(error: unknown): unknown {
   const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code !== 'string' || !/^E[A-Z]+$/.test(code)) return error;
+  if (typeof code !== 'string' || !/^(E[A-Z0-9]+|UNKNOWN)$/.test(code)) return error;
   console.error(error);
   return recordingError(code === 'ENOSPC' ? 'disco' : 'arquivo');
 }
