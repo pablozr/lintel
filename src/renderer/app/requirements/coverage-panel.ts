@@ -160,7 +160,6 @@ import type { TimeRef } from '../project/markdown-view';
     }
     .acoes input {
       margin: 0;
-      accent-color: var(--accent);
     }
     .acoes .btn {
       margin: 0 -10px 0 auto;

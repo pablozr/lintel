@@ -162,7 +162,6 @@ function fold(text: string): string {
     .filtros .input {
       width: auto;
       max-width: 160px;
-      border-color: var(--border-strong);
     }
     .resultados {
       margin: 0;
@@ -187,8 +186,7 @@ function fold(text: string): string {
     }
     .grupo {
       padding: 10px var(--space-2) var(--space-1);
-      font: 500 11px/14px var(--font-sans);
-      letter-spacing: 0.02em;
+      font: var(--font-caption);
       color: var(--text-subtle);
     }
     [role='option'] {
@@ -197,7 +195,7 @@ function fold(text: string): string {
       gap: var(--space-2);
       height: 34px;
       padding: 0 var(--space-2);
-      border-radius: 7px;
+      border-radius: var(--radius-md);
       font: var(--font-ui);
       color: var(--text-muted);
       cursor: pointer;

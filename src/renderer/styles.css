@@ -1,6 +1,7 @@
 /* Tokens do DESIGN.md. Mudou um valor lá? Atualize aqui também. */
 :root {
   color-scheme: light dark;
+  accent-color: var(--accent);
 
   /* Inter e JetBrains Mono vêm empacotadas (@fontsource-variable, licença OFL): o app não baixa fonte. */
   --font-sans: 'Inter Variable', Inter, system-ui, 'Segoe UI', sans-serif;
@@ -310,14 +311,14 @@ select option {
   height: 32px;
   width: 100%;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background-color: var(--raised);
   font: var(--font-ui);
   transition: border-color var(--motion-fast) var(--motion-easing);
 }
-.input:hover {
-  border-color: var(--border-strong);
+.input:hover:not(:disabled) {
+  border-color: var(--text-subtle);
 }
 .input:focus {
   outline: 0;
@@ -326,6 +327,20 @@ select option {
 }
 .input::placeholder {
   color: var(--text-subtle);
+}
+.input:disabled,
+.interruptor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+textarea.input {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: 20px;
+  resize: vertical;
+}
+input[type='checkbox'] {
+  margin: 0;
 }
 
 /* Rótulo de seção: mono maiúsculo 11px com tracking +4%. */
@@ -351,6 +366,11 @@ select option {
   margin: 0;
   font: var(--font-caption);
   color: var(--danger);
+}
+
+/* Aviso de risco: o que a pessoa precisa ler antes de seguir. */
+.atencao {
+  color: var(--warning);
 }
 
 /* Títulos de documento e de tela. */
