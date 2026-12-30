@@ -7,7 +7,7 @@ import { FsArtifactFiles } from './fs-artifact-files';
 
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
-  return { ...real, writeFile: vi.fn(real.writeFile), rename: vi.fn(real.rename) };
+  return { ...real, readFile: vi.fn(real.readFile), writeFile: vi.fn(real.writeFile), rename: vi.fn(real.rename) };
 });
 
 const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
@@ -20,6 +20,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.mocked(fsp.readFile).mockImplementation(real.readFile);
   vi.mocked(fsp.writeFile).mockImplementation(real.writeFile);
   vi.mocked(fsp.rename).mockImplementation(real.rename);
   await real.rm(dir, { recursive: true, force: true });
@@ -69,4 +70,34 @@ it('arquivo que é link continua link, e o destino dele é atualizado', async ({
   }
   await files.write(dir, 'link.yaml', 'novo');
   expect([content(), lstatSync(join(dir, 'link.yaml')).isSymbolicLink()]).toEqual(['novo', true]);
+});
+
+const refused = (code: string) => () => Promise.reject(Object.assign(new Error(code), { code }));
+
+it('arquivo que não existe é null', async () => {
+  expect(await files.read(dir, 'nada.yaml')).toBeNull();
+  expect(await files.read(dir, 'pasta/nada.yaml')).toBeNull();
+});
+
+it.each(['EBUSY', 'EPERM', 'EACCES'])('leitura presa por pouco tempo (%s): tenta de novo', async (code) => {
+  vi.mocked(fsp.readFile).mockImplementationOnce(refused(code)).mockImplementationOnce(refused(code));
+  expect(await files.read(dir, 'a.yaml')).toBe('antigo');
+});
+
+it('leitura presa o tempo todo é erro com o caminho, e não "não existe"', async () => {
+  vi.mocked(fsp.readFile).mockImplementation(refused('EBUSY'));
+  await expect(files.read(dir, 'a.yaml')).rejects.toThrow('Não deu para ler a.yaml: outro programa');
+});
+
+it.each(['EISDIR', 'ENOTDIR', 'EIO'])('outra falha de leitura (%s) é erro na primeira vez', async (code) => {
+  vi.mocked(fsp.readFile).mockClear();
+  vi.mocked(fsp.readFile).mockImplementation(refused(code));
+  await expect(files.read(dir, 'a.yaml')).rejects.toThrow(`Não deu para ler a.yaml (${code})`);
+  expect(fsp.readFile).toHaveBeenCalledTimes(1);
+});
+
+it('transcrição presa é erro com o caminho a partir do projeto, e não reunião sem falas', async () => {
+  await files.write(dir, 'reunioes/2026-12-10-1400/transcricao.json', '{}');
+  vi.mocked(fsp.readFile).mockImplementation(refused('EBUSY'));
+  await expect(files.meetingSegments(dir)).rejects.toThrow('reunioes/2026-12-10-1400/transcricao.json');
 });

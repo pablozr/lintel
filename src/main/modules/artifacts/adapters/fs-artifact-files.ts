@@ -8,12 +8,17 @@ import type { ArtifactFiles } from '../ports';
 
 /** Os arquivos dos artefatos no disco do projeto. As falas vêm do `transcricao.json` de cada reunião. */
 export class FsArtifactFiles implements ArtifactFiles {
+  /** Null só se o arquivo não existe: quem chama monta do zero o que vier null, e gravaria por cima. */
   async read(dir: string, path: string): Promise<string | null> {
+    let text = '';
     try {
-      return await readFile(join(dir, path), 'utf8');
-    } catch {
-      return null;
+      if (await unlocked(async () => void (text = await readFile(join(dir, path), 'utf8')))) return text;
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (code === 'ENOENT') return null;
+      throw new Error(`Não deu para ler ${path} (${code}).`, { cause: error });
     }
+    throw new Error(`Não deu para ler ${path}: outro programa está usando o arquivo, ou falta permissão. Feche o programa e tente de novo.`);
   }
 
   async write(dir: string, path: string, text: string): Promise<void> {
@@ -26,7 +31,7 @@ export class FsArtifactFiles implements ArtifactFiles {
     try {
       await writeFile(temp, text, 'utf8');
       // Outro programa pode segurar o destino no Windows. A troca falha, mas gravar direto ainda funciona.
-      if (!(await renamed(temp, file))) await writeFile(file, text, 'utf8');
+      if (!(await unlocked(() => rename(temp, file)))) await writeFile(file, text, 'utf8');
     } finally {
       await rm(temp, { force: true }).catch(() => undefined);
     }
@@ -81,7 +86,7 @@ export class FsArtifactFiles implements ArtifactFiles {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       // O YAML só filtra nomes. O caminho sempre vem da entrada no disco.
       if (!entry.isDirectory() || (names && !names.has(entry.name))) continue;
-      const text = await this.read(root, join(entry.name, transcriptFiles.json));
+      const text = await this.read(dir, `${MEETINGS_FOLDER}/${entry.name}/${transcriptFiles.json}`);
       const segments = text === null ? null : quotableSegments(text);
       if (segments) meetings.set(entry.name, segments);
     }
@@ -91,11 +96,11 @@ export class FsArtifactFiles implements ArtifactFiles {
 
 const LOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
-/** Troca o destino pelo temporário. Falso se ele seguiu preso depois de algumas tentativas. */
-async function renamed(temp: string, file: string): Promise<boolean> {
+/** Insiste enquanto outro programa segura o arquivo. Falso se ele seguiu preso depois de algumas tentativas. */
+async function unlocked(action: () => Promise<void>): Promise<boolean> {
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
-      await rename(temp, file);
+      await action();
       return true;
     } catch (error) {
       if (!LOCKED.has((error as NodeJS.ErrnoException).code ?? '')) throw error;

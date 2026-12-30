@@ -1,15 +1,25 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync } from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GitRepo } from '../../../platform/git';
 import { FsArtifactFiles } from '../adapters/fs-artifact-files';
 import { GitArtifactCommits } from '../adapters/git-artifact-commits';
 import { readPendencies } from '../domain/agenda';
 import type { ArtifactsDeps } from '../ports';
 import { buildNextAgenda, loadAgenda, markAgendaItem } from './agenda';
+import { decideCoverage } from './decide-coverage';
+
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  return { ...real, readFile: vi.fn(real.readFile) };
+});
+
+const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
 
 const M1 = '2026-12-10-1400';
 const M2 = '2026-12-17-1400';
@@ -74,6 +84,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.mocked(fsp.readFile).mockImplementation(real.readFile);
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
@@ -349,4 +360,80 @@ it('o sufixo -10 é mais novo que o -2', async () => {
   expect(view.built?.lastMeeting).toBe(tenth);
   expect(view.newMeeting).toBeNull();
   expect(view.items.map((i) => i.text)).toContain('Da décima.');
+});
+
+const DECISIONS = 'projeto/falas-sem-requisito.yaml';
+/** Outro programa segura o arquivo, da leitura de número `from` em diante. */
+function hold(path: string, from = 1) {
+  let reads = 0;
+  vi.mocked(fsp.readFile).mockImplementation(((file: string, options: 'utf8') =>
+    file.replaceAll('\\', '/').endsWith(path) && ++reads >= from
+      ? Promise.reject(Object.assign(new Error('resource busy'), { code: 'EBUSY' }))
+      : real.readFile(file, options)) as typeof fsp.readFile);
+}
+const release = () => vi.mocked(fsp.readFile).mockImplementation(real.readFile);
+
+// A pauta é lida para montar e de novo para comparar antes de gravar.
+it.each([
+  [AGENDA, 1],
+  [AGENDA, 2],
+  ['requisitos/requisitos.yaml', 1],
+  ['requisitos/cobertura.yaml', 1],
+  [DECISIONS, 1],
+  [`ata/${M1}.md`, 1],
+  [`reunioes/${M1}/transcricao.json`, 1],
+])('com %s preso (leitura %i), montar falha sem perder as marcas nem prender a fila', async (path, from) => {
+  await write(DECISIONS, 'falas: []\n');
+  await build();
+  await markAgendaItem(deps, 'p', await keyOf('Ver o contrato'), true);
+  const saved = await files.read(dir, AGENDA);
+  const head = git('rev-parse', 'HEAD');
+
+  hold(path, from);
+  await expect(build()).rejects.toThrow(`Não deu para ler ${path}`);
+  release();
+  expect(await files.read(dir, AGENDA)).toBe(saved);
+  expect(git('rev-parse', 'HEAD')).toBe(head);
+  expect((await build()).items.map((i) => i.text)).not.toContain('Ver o contrato com o contador.');
+});
+
+// O arquivo é lido para decidir e de novo para comparar antes de gravar.
+it.each([1, 2])('com as decisões presas (leitura %i), decidir falha sem apagar as anteriores', async (from) => {
+  await write('requisitos/cobertura.yaml', `${COVERAGE}  - { pedido: Avisar o contador., ${origin('01:05')} }\n`);
+  await decideCoverage(deps, 'p', [{ meeting: M1, time: '00:40' }], 'nao');
+  const saved = await files.read(dir, DECISIONS);
+
+  hold(DECISIONS, from);
+  await expect(decideCoverage(deps, 'p', [{ meeting: M1, time: '01:05' }], 'nao')).rejects.toThrow(`Não deu para ler ${DECISIONS}`);
+  release();
+  expect(await files.read(dir, DECISIONS)).toBe(saved);
+});
+
+/** Abre o arquivo sem compartilhar, como um antivírus ou sincronizador. Volta com ele já preso. */
+async function lockOnWindows(path: string, ms: number) {
+  const script = `$f = [IO.File]::Open($env:LOCKED_FILE, 'Open', 'Read', 'None'); 'preso'; Start-Sleep -Milliseconds ${ms}; $f.Close()`;
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, LOCKED_FILE: join(dir, path) } });
+  const closed = once(child, 'close');
+  await once(child.stdout, 'data');
+  return async () => {
+    child.kill();
+    await closed;
+  };
+}
+
+it.runIf(process.platform === 'win32')('no Windows, com a pauta presa de verdade, montar espera ou falha, e a marca fica', async () => {
+  await build();
+  await markAgendaItem(deps, 'p', await keyOf('Ver o contrato'), true);
+  const saved = await files.read(dir, AGENDA);
+
+  const free = await lockOnWindows(AGENDA, 60_000);
+  await expect(build()).rejects.toThrow(`Não deu para ler ${AGENDA}`);
+  await free();
+  expect(await files.read(dir, AGENDA)).toBe(saved);
+
+  // Numa máquina ocupada a trava curta pode durar mais que as tentativas: aí é erro. A marca fica nos dois casos.
+  const short = await lockOnWindows(AGENDA, 100);
+  await build().catch((error: Error) => expect(error.message).toContain('outro programa'));
+  await short();
+  expect((await build()).items.map((i) => i.text)).not.toContain('Ver o contrato com o contador.');
 });
