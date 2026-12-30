@@ -156,7 +156,7 @@ const ASK: Record<StageId, string> = {
         </button>
       </header>
 
-      <div class="corpo" [style.--detalhes.px]="open() && tab() === 'item' ? panelWidth() : null">
+      <div class="corpo" [style.--detalhes.px]="open() ? panelWidth() : null">
         <section class="documento encaixe" data-testid="document-column">
           @if (viewed(); as s) {
             <app-artifact-panel
@@ -902,6 +902,7 @@ export class ProjectView {
   /** Esc fecha o painel, a não ser que seja de um diálogo ou de um seletor aberto dentro dele. */
   protected escape(event: Event): void {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
+    if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return; // Ela sai primeiro, pelo Esc do documento.
     if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
     if (this.item()) this.closeItem();
     else this.closePanel();

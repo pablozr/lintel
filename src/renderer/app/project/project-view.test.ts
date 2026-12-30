@@ -43,7 +43,7 @@ function setup() {
     { provide: Confirm, useValue: { question } },
     { provide: MeetingNav, useValue: { reading: signal(null) } },
     { provide: Recorder, useValue: { state: () => 'parado', projectId: () => null } },
-    { provide: ElementRef, useValue: { nativeElement: {} } },
+    { provide: ElementRef, useValue: { nativeElement: { querySelector: () => null } } },
   ] });
   const view = runInInjectionContext(injector, () => new ProjectView());
   const chat = { focusComposer: vi.fn(), sendReview: vi.fn(async () => {}), reveal: vi.fn() };
@@ -302,6 +302,12 @@ it('Esc no painel sai primeiro dos detalhes e só depois fecha; fechar o painel 
   const { view, choose, panel } = choosing();
   const event = { defaultPrevented: false, target: { closest: () => null } } as unknown as Event;
   choose('api');
+  // Com a tela ampliada, o Esc é dela: nem os detalhes nem o painel saem.
+  const shown = view['host'];
+  Object.assign(view, { host: { nativeElement: { querySelector: () => ({}) } } });
+  view['escape'](event);
+  expect([panel.item() === null, view['open']()]).toEqual([false, true]);
+  Object.assign(view, { host: shown });
   view['escape'](event);
   expect([panel.item(), view['open']()]).toEqual([null, true]);
   view['escape'](event);

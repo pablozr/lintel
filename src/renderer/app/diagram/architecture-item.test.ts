@@ -55,6 +55,7 @@ it('sem nada para sair, o Esc segue adiante', () => {
 
 /** `height` é o do espaço; o quadro fica com o que sobra das margens. */
 function fitting({ width, height, top = 34, bottom = 34 }: { width: number; height: number; top?: number; bottom?: number }) {
+  vi.stubGlobal('requestAnimationFrame', () => 0);
   const layout = { direction: 'LR', width: 1000, height: 500, nodes: [] };
   const style: Record<string, string> = {};
   const frame = {

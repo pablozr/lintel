@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, computed, effect, ElementRef, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, computed, effect, ElementRef, inject, input, linkedSignal, model, output, signal, untracked, viewChild } from '@angular/core';
 import type { Diagram } from '../../../shared/diagram';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { icons } from '../core/icons';
@@ -252,9 +252,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       text-align: center;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
-    }
-    .rodape:empty {
-      display: none;
     }
     :host(.cheio) {
       position: relative;
@@ -577,7 +574,7 @@ export class DiagramView {
   protected readonly failed = signal('');
   protected readonly zoom = signal(1);
   protected readonly percent = computed(() => `${Math.round(this.zoom() * 100)}%`);
-  protected readonly expanded = signal(false);
+  protected readonly expanded = linkedSignal({ source: this.full, computation: () => false });
   protected readonly panning = signal<{ x: number; y: number; left: number; top: number } | null>(null);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
   private readonly above = viewChild.required<ElementRef<HTMLElement>>('above');
@@ -728,9 +725,7 @@ export class DiagramView {
 
   /** Devolve o foco à caixa; se ela não está à vista, ao quadro. */
   focusNode(id: string): void {
-    const node = this.host.nativeElement.querySelector<SVGElement>(`[data-node="${id}"]`);
-    if (node) node.focus();
-    else this.frame().nativeElement.focus();
+    (this.host.nativeElement.querySelector<SVGElement>(`[data-node="${id}"]`) ?? this.frame().nativeElement).focus();
   }
 
   protected foldAll(close: boolean): void {
@@ -793,7 +788,7 @@ export class DiagramView {
     // Sem contar a barra de rolagem, que some quando o desenho cabe.
     if (!this.layouts.length || frame.offsetWidth <= 2) return;
     const full = this.full();
-    if (full) this.reserve();
+    this.reserve();
     const width = frame.offsetWidth - 2 - (full ? 2 * FLOAT_SIDE : 0);
     // No documento, a altura vai até o limite do CSS; ampliado ou na área toda, é a do quadro.
     const height = full || this.expanded() ? frame.offsetHeight - 2 : Math.min(innerHeight * 0.62, 640);
@@ -802,6 +797,8 @@ export class DiagramView {
     const fits = Math.min(width / layout.width, height / layout.height, this.expanded() ? 1.5 : 1);
     this.base.set(base);
     this.zoom.set(Math.max(READABLE_ZOOM, fits));
+    // Os detalhes estreitam o quadro: o item escolhido não pode sair da vista.
+    if (full) requestAnimationFrame(() => this.host.nativeElement.querySelector(`[data-node="${this.selected()}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
 
   /**
