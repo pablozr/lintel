@@ -545,7 +545,7 @@ export class ArtifactPanel {
     // O `refresh` começa limpando o erro; o aviso da falha volta depois dele.
     const failure = restored ? null : this.ws.error();
     await this.ws.refresh(id);
-    if (failure && id === this.projectId()) this.ws.error.update((shown) => shown ?? failure);
+    if (failure && id === this.projectId()) this.ws.error.set(failure);
     this.busy.set(false);
   }
 

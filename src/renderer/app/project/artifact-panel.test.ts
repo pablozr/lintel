@@ -114,4 +114,9 @@ it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', asyn
   expect(ws.error()).toMatch(/^A versão voltou, mas não deu para reler o documento\./);
   expect([panel.versions().length, panel.busy()]).toEqual([3, false]);
   expect(api.projects.open).toHaveBeenCalledWith('A');
+  // A releitura do projeto também falha: o aviso que importa é o da restauração.
+  api.projects.open.mockRejectedValueOnce(new Error('fatal: not a git repository'));
+  projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
 });
