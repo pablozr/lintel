@@ -62,7 +62,11 @@ describe('stageStatus', () => {
   it('sem aprovação, não sobra estado de aprovada no índice', () => {
     expect(stageStatus('aprovada', null)).toBe('nao-iniciada');
     expect(stageStatus('desatualizada', null)).toBe('nao-iniciada');
-    expect(stageStatus('esperando-voce', null)).toBe('esperando-voce');
+  });
+
+  it('sem aprovação, o documento pronto espera a primeira; sem documento, a etapa não começou', () => {
+    expect(stageStatus('nao-iniciada', null, true)).toBe('esperando-voce');
+    expect(stageStatus('esperando-voce', null, false)).toBe('nao-iniciada');
   });
 });
 

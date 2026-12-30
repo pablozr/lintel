@@ -488,7 +488,9 @@ export class ArtifactPanel {
     effect(() => {
       if (this.nav.reading()?.projectId === this.projectId()) untracked(() => this.shown.set('reunioes'));
     });
+    // Depois do de cima: ao voltar a um projeto, a leitura antiga não cobre a etapa em que ele abre.
     effect(() => {
+      this.projectId();
       const viewed = this.viewed();
       untracked(() => this.shown.set(viewed));
     });

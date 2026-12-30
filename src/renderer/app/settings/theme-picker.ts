@@ -1,6 +1,5 @@
 import { Component, inject } from '@angular/core';
 import { Appearance } from '../core/appearance';
-import { icons } from '../core/icons';
 
 /** Escolha do tema por amostra: uma janela do Lintel em miniatura, nas cores de cada tema. */
 @Component({
@@ -22,11 +21,7 @@ import { icons } from '../core/icons';
             </span>
           }
         </span>
-        <span class="ui">
-          {{ t.label }}
-          <svg class="icon visto" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
-        </span>
-        <span class="caption">{{ t.hint }}</span>
+        <span class="ui">{{ t.label }}</span>
       </button>
     }
   `,
@@ -35,11 +30,9 @@ import { icons } from '../core/icons';
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: var(--space-4);
-      margin: 10px 0 var(--space-6);
     }
     .tema {
       display: grid;
-      gap: 2px;
       padding: 0;
       border: 0;
       border-radius: var(--radius-lg);
@@ -53,10 +46,10 @@ import { icons } from '../core/icons';
     /* A amostra é uma janela do Lintel em miniatura, nas cores de cada tema (as do DESIGN.md). */
     .amostra {
       display: grid;
-      aspect-ratio: 16 / 10;
-      margin-bottom: var(--space-2);
+      height: 150px;
+      margin-bottom: 13px;
       overflow: hidden;
-      border-radius: var(--radius-lg);
+      border-radius: var(--radius-xl);
       box-shadow: 0 0 0 1px var(--border);
       transition: box-shadow var(--motion-fast) var(--motion-easing);
     }
@@ -64,21 +57,14 @@ import { icons } from '../core/icons';
       box-shadow: 0 0 0 1px var(--border-strong);
     }
     .tema[aria-pressed='true'] .amostra {
-      box-shadow: 0 0 0 2px var(--accent);
-    }
-    .visto {
-      width: 14px;
-      height: 14px;
-      color: var(--accent-ink);
-      visibility: hidden;
-    }
-    .tema[aria-pressed='true'] .visto {
-      visibility: visible;
+      box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--accent);
     }
     .tela {
       grid-area: 1 / 1;
       display: flex;
-      padding-top: 10%;
+      padding-top: 20px;
       background: var(--moldura);
     }
     .tela.claro {
@@ -97,20 +83,20 @@ import { icons } from '../core/icons';
     }
     /* Sistema: os dois temas na mesma janela, cortados na diagonal da marca. */
     .tela + .tela {
-      clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+      clip-path: polygon(58% 0, 100% 0, 100% 100%, 38% 100%);
     }
     .lateral {
       display: grid;
       align-content: start;
       gap: 6px;
-      width: 24%;
-      padding: 8px 10px;
+      width: 48px;
+      padding: 10px;
     }
     .lateral i,
     .folha i,
     .folha b {
-      height: 4px;
-      border-radius: 2px;
+      height: 5px;
+      border-radius: 3px;
       background: var(--traco);
     }
     .folha {
@@ -118,24 +104,23 @@ import { icons } from '../core/icons';
       display: grid;
       align-content: start;
       gap: 7px;
-      padding: 14px;
-      border-top-left-radius: 6px;
+      padding: 20px 18px;
+      border-top-left-radius: 9px;
       background: var(--folha);
     }
     .folha b {
       width: 45%;
-      height: 6px;
-      border-radius: 3px;
-      margin-bottom: 3px;
+      height: 8px;
+      margin-bottom: 7px;
       background: var(--titulo);
     }
     .folha i:nth-of-type(3) {
       width: 70%;
     }
     .folha u {
-      width: 34px;
-      height: 10px;
-      margin-top: 3px;
+      width: 46px;
+      height: 14px;
+      margin-top: 8px;
       border-radius: 3px;
       background: var(--acao);
     }
@@ -143,16 +128,18 @@ import { icons } from '../core/icons';
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      font: var(--font-ui);
+      font: 500 14px/20px var(--font-sans);
+    }
+    .tema[aria-pressed='true'] .ui {
+      font-weight: 600;
     }
   `,
 })
 export class ThemePicker {
   protected readonly look = inject(Appearance);
-  protected readonly icons = icons;
   protected readonly themes = [
-    { id: 'sistema', label: 'Sistema', hint: 'Segue o tema do Windows.', tones: ['claro', 'escuro'] },
-    { id: 'claro', label: 'Claro', hint: 'Papel e tinta.', tones: ['claro'] },
-    { id: 'escuro', label: 'Escuro', hint: 'Grafite.', tones: ['escuro'] },
+    { id: 'sistema', label: 'Igual ao Windows', tones: ['claro', 'escuro'] },
+    { id: 'claro', label: 'Claro', tones: ['claro'] },
+    { id: 'escuro', label: 'Escuro', tones: ['escuro'] },
   ] as const;
 }

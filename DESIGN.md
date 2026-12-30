@@ -346,28 +346,38 @@ fazer.
 ## Components
 
 - **Sidebar de projetos:** grupos em `caption` pelo que pedem de você
-  ("Esperando você", "Em andamento", "Tudo aprovado" e, fechado no fim,
-  "Arquivados"). Cada projeto tem duas linhas em 44px: o nome com a largura
-  toda e, embaixo, a etapa em `caption`. Com a etapa ao lado, numa linha de 30px, metade do
-  nome sumia, e o nome é o que a pessoa procura. Item ativo em `selected`.
+  ("Esperando você", "Em andamento", "Concluídos" e, fechado no fim,
+  "Arquivados"). Cada projeto tem duas linhas em 52px: o nome em 13,5px/550 e,
+  embaixo, o que fazer em `caption` `text-muted` ("Revisar requisitos",
+  "Atualizar o roadmap", "Falta a ata", "Concluído"). A Reunião não tem
+  aprovação e não conta. Recolhida, a linha tem 44px. Item ativo em `selected`.
 - **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
   Aprovada em `text-subtle`, esperando você em `warning`, atual do projeto
   aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
   lado. Aberta e recolhida usam o mesmo anel na mesma coluna: ao
   recolher, só o texto some.
-- **Configurações:** índice de 236px em `canvas` e uma seção por vez em
-  `surface`, com 640px no máximo. Cada seção abre com título de 22px e uma
-  frase; os ajustes do mesmo assunto ficam num painel `raised` de 10px, com
-  filete entre as linhas: o nome e a explicação à esquerda, o controle à
-  direita. O painel agrupa o que se decide junto; numa coluna de linhas iguais,
-  a pessoa lia tudo para achar uma opção. O tema se escolhe pela amostra.
-- **Início:** a lista "Continue de onde parou" vem antes dos primeiros passos:
-  quem já tem projeto abre o app para voltar a ele. As duas ficam em painéis
-  `surface` de raio 10px, com 1016px no máximo, e quem rola é a página inteira.
-  O que não coube na lista abre pela paleta, em "Ver os outros N".
+- **Configurações:** índice de 188px e uma coluna de até 640px, centrados juntos
+  em `surface`; o índice não rola. Cada seção abre com título de 28px e uma
+  frase de 15px; blocos do mesmo assunto têm subtítulo de 15px e um painel
+  `raised` de 12px, com filete entre as linhas: nome (14px, 550) e explicação
+  curta (13px) à esquerda, controle à direita. O que vale para o painel todo vai
+  numa frase embaixo dele. Comandos de instalação e login ficam fechados atrás de
+  "Como instalar" ou "Como conectar". O tema se escolhe pela amostra, de 150px,
+  com anel `accent` e o nome em 600 no escolhido.
+- **Início:** os projetos separados como na sidebar, em painéis `surface` de
+  raio 10px, na coluna central de 1040px junto com a marca, e quem rola é a
+  página inteira. A linha tem 64px: anel, nome, o que fazer e, em quem espera
+  você, "Revisar" ou "Atualizar". A linha inteira é o botão e abre a etapa
+  citada. O que não coube (seis) abre pela paleta, em "Ver os outros N". Os
+  primeiros passos vêm depois, num painel de 720px com o número de cada passo
+  num círculo.
 - **Paleta de comandos:** campo de 52px e linhas de 40px, com os ícones na mesma
-  coluna. O projeto aparece com o anel e a etapa à direita, iguais aos da
-  sidebar.
+  coluna. Os grupos vêm nesta ordem, que é a das setas: Projetos, etapas do
+  projeto aberto, Ações e Falas. O projeto leva o ícone de pasta e, à direita, a
+  mesma etapa da sidebar. A fala vem primeiro, em até duas linhas, com o começo
+  das palavras procuradas em `mark`; quem falou, onde e quando ficam embaixo.
+  Sem resultado, a frase diz o que tentar. O rodapé mostra ↑↓, ↵ e Esc, e
+  fechar devolve o foco a quem abriu.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
   (cobertura, pauta, mudança, issues) fica num painel `raised` com borda e raio
   10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
@@ -393,6 +403,11 @@ fazer.
   verbo no passado ("Leu", "Criou") e o alvo em mono; a que falhou fica com
   ponto e "falhou" em `danger`. Enquanto escreve, um cursor `accent` pisca no
   fim do texto.
+- **Erro na conversa:** um bloco só, em `hover` com raio 10px, no ponto da
+  conversa em que falhou: o que não deu certo em destaque, o detalhe em
+  `text-muted` e "Tentar de novo". Só o erro mais recente tem o botão, nunca
+  com uma execução em curso. Quando repetir envia um pedido, a legenda diz
+  de onde sai o texto. Nada é reenviado sozinho.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita (`button-primary`, Ctrl+Enter).

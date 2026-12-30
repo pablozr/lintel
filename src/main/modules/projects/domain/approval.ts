@@ -74,13 +74,13 @@ export function earlierPaths(stage: StageId): string[] {
 }
 
 /**
- * O estado da etapa a partir da aprovação mais recente. Sem aprovação, ou com a etapa mudada
- * depois dela, vale o estado guardado, menos os dois que só a aprovação dá.
+ * O estado da etapa a partir da aprovação mais recente. Sem aprovação, `toReview` diz se já há um
+ * documento esperando a primeira.
  */
-export function stageStatus(stored: StageStatus, drift: ApprovalDrift | null): StageStatus {
+export function stageStatus(stored: StageStatus, drift: ApprovalDrift | null, toReview = false): StageStatus {
   if (drift && !drift.ownChanged) return drift.earlierChanged ? 'desatualizada' : 'aprovada';
-  if (drift) return 'esperando-voce';
-  return stored === 'aprovada' || stored === 'desatualizada' ? 'nao-iniciada' : stored;
+  if (drift || toReview) return 'esperando-voce';
+  return stored === 'rodando' ? stored : 'nao-iniciada';
 }
 
 /** Põe nas versões da etapa as aprovações que caem nelas. */

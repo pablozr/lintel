@@ -1,4 +1,4 @@
-import type { ProjectSummary, StageStatus, StageSummary } from '../../../shared/contracts';
+import type { ProjectSummary, StageId, StageStatus, StageSummary } from '../../../shared/contracts';
 import type { Inline } from '../../../shared/markdown';
 
 const MEETING_IDS = /\b\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?\b/g;
@@ -46,21 +46,65 @@ export function currentStage(stages: StageSummary[]): StageSummary | undefined {
   return stages.find((s) => s.status !== 'aprovada') ?? stages.at(-1);
 }
 
-/** Onde o projeto está: a etapa que pede você ou, sem nenhuma, a atual. */
-export function progressLabel(project: ProjectSummary): string {
-  const waiting = project.stages.find((s) => needsYou(s.status));
-  if (waiting) return `${waiting.label} · ${waiting.status === 'desatualizada' ? 'desatualizada' : 'para revisar'}`;
-  const stage = currentStage(project.stages);
-  if (!stage) return '';
-  if (stage.status === 'aprovada') return 'As cinco etapas aprovadas';
-  return stage.status === 'rodando' ? `${stage.label} · rodando` : stage.label;
+export type StandingGroup = 'espera' | 'andamento' | 'concluido';
+
+/** Onde o projeto está e o que fazer: o grupo na tela, a frase, a etapa citada e o botão que a abre. */
+export interface Standing {
+  group: StandingGroup;
+  stage: StageSummary | null;
+  phrase: string;
+  action: 'Revisar' | 'Atualizar' | null;
 }
 
-/** Classe do ponto da etapa no trilho e na sidebar. */
-export function dotClass(stage: StageSummary, stages: StageSummary[]): string {
-  if (stage.status === 'aprovada') return 'feito';
-  if (needsYou(stage.status)) return 'esperando';
-  return currentStage(stages)?.id === stage.id ? 'atual' : '';
+/** Como cada etapa entra numa frase, com o artigo. */
+const WITH_ARTICLE: Record<StageId, string> = {
+  reunioes: 'a reunião',
+  ata: 'a ata',
+  requisitos: 'os requisitos',
+  arquitetura: 'a arquitetura',
+  roadmap: 'o roadmap',
+};
+
+/**
+ * A Reunião não tem aprovação, então não conta para o que falta.
+ */
+export function standing(stages: StageSummary[]): Standing {
+  const waiting = stages.find((s) => needsYou(s.status));
+  if (waiting) {
+    const action = waiting.status === 'desatualizada' ? 'Atualizar' : 'Revisar';
+    const named = action === 'Revisar' ? waiting.id === 'roadmap' ? 'roadmap' : waiting.label.toLowerCase() : WITH_ARTICLE[waiting.id];
+    return { group: 'espera', stage: waiting, phrase: `${action} ${named}`, action };
+  }
+  const next = stages.find((s) => s.id !== 'reunioes' && s.status !== 'aprovada');
+  if (!next) return { group: 'concluido', stage: null, phrase: 'Concluído', action: null };
+  const phrase = next.status === 'rodando' ? `${next.label} em andamento` : `${next.id === 'requisitos' ? 'Faltam' : 'Falta'} ${WITH_ARTICLE[next.id]}`;
+  return { group: 'andamento', stage: next, phrase, action: null };
+}
+
+/** Onde o projeto abre: na etapa que a frase cita. Sem a ata, na Reunião, que é de onde ela sai. */
+export function landingStage(stages: StageSummary[]): StageId {
+  const { group, stage } = standing(stages);
+  return stage && !(stage.id === 'ata' && group === 'andamento') ? stage.id : 'reunioes';
+}
+
+const GROUP_LABELS: Record<StandingGroup, string> = { espera: 'Esperando você', andamento: 'Em andamento', concluido: 'Concluídos' };
+
+export interface ProjectGroup {
+  id: StandingGroup;
+  label: string;
+  projects: ProjectSummary[];
+}
+
+/** Quem espera você vem antes; dentro de cada grupo, a ordem de sempre. Um grupo só não precisa de nome próprio. */
+export function groupProjects(projects: readonly ProjectSummary[]): ProjectGroup[] {
+  const groups = (Object.keys(GROUP_LABELS) as StandingGroup[])
+    .map((id) => ({ id, label: GROUP_LABELS[id], projects: projects.filter((p) => standing(p.stages).group === id) }))
+    .filter((group) => group.projects.length);
+  return groups.length === 1 && groups[0]!.id !== 'espera' ? [{ ...groups[0]!, label: 'Projetos' }] : groups;
+}
+
+export function progressLabel(project: ProjectSummary): string {
+  return standing(project.stages).phrase;
 }
 
 /** Tira o prefixo que o Electron põe nos erros do IPC e deixa só a mensagem. */
