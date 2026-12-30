@@ -46,7 +46,7 @@ ADR envelhece: o código se afasta da decisão e ninguém nota. Parte das decis�
 - Uma violação em ADR aceita quebra o build, com o número, o título e o motivo.
 - Maiúscula e minúscula contam: `src/Domain/` não casa com `src/domain/`, e sai o aviso.
 - A regra é de import direto. Passar por um terceiro arquivo não é pego.
-- Ficam sem cobrança, em silêncio: nome de pacote digitado errado e `require` ou `import()` com o caminho numa variável.
+- Ficam sem cobrança, em silêncio: nome de pacote digitado errado e `require` ou `import()` com o caminho numa variável, e import no formato AMD (`define([...])`).
 - Apelido de caminho que não se resolve (por exemplo, `paths` só num `tsconfig` referenciado por outro) escapa da regra de pasta. Fica o aviso de import não resolvido.
 - Pacote interno de monorepo: a regra com o nome do pacote não pega quem o importa por outro nome (caminho relativo, como `../../db/src`, ou um apelido como `@dados/*`); a regra de pasta pega. Ela, por sua vez, não pega quando o `exports` leva a um `dist/` compilado, ou quando o import não resolve. Na dúvida, a ADR escreve as duas.
 - Apelido do npm (`"banco": "npm:pg@8"`) escapa da regra que proíbe `pg` quando o gerenciador instala na pasta do apelido, como faz o npm; no layout do pnpm, reprova.
