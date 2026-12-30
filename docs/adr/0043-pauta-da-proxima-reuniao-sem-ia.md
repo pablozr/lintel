@@ -17,6 +17,7 @@ Antes de voltar ao cliente, a pessoa junta o que ficou em aberto. Tudo já está
 - A fala que o cálculo deu por resolvida fica guardada no yaml e volta à pauta se o descarte for desfeito ou o item sair dos requisitos. O que a pessoa marcou como resolvido não volta pela mesma fonte. A pendência repetida na ata nova também não volta na primeira montagem depois da marca. Mais tarde, a mesma linha numa ata nova é uma cobrança nova e entra: esconder para sempre poderia perder um item em aberto.
 - Pendência não se confere por código: a pessoa marca. A marca à mão vale para qualquer item e vence o cálculo.
 - Montar de novo leva o que está em aberto e tira o resolvido, mesmo sem reunião nova. O que passa de 15 itens fica guardado no yaml. Com `pauta.yaml` quebrado, o app não grava por cima.
+- A pauta também sai em PDF, com o texto do "copiar" e a marca do modelo (ADR-0041), sem capa, seções, versão nem aprovação, porque não é documento de etapa.
 
 ## Alternativas consideradas
 - Pedir a pauta a um agente: gasta assinatura e pode criar item que ninguém disse.

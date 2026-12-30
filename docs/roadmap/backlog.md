@@ -237,7 +237,9 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
   - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
   - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
-  - Fica de fora: a pauta em PDF.
+- **PDF da pauta em 2026-12-30:** "Exportar PDF", ao lado de "Copiar pauta", grava o que está em aberto, com a marca do modelo do projeto.
+  - Evidência: `npm run smoke -- pauta` exporta pela tela a pauta curta e uma com 15 itens longos, logotipo, empresa e rodapé; as duas saem em uma página, e exportar não muda o `git status` nem o HEAD. Escape do texto, recusas e cancelamento em `usecases/export-agenda-pdf.test.ts`.
+  - Não medido: itens bem mais longos que os do smoke (uns 180 caracteres com a origem) podem passar para a segunda página. O smoke troca o seletor de arquivos do sistema por um de mentira.
 
 ### Modelo de documento configurável
 
