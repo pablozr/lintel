@@ -22,6 +22,8 @@ import {
   FsMeetingFiles,
   GitMeetingCommits,
   meetingInProgress,
+  DialogRecordingFile,
+  type RecordingFile,
   ParakeetTranscriber,
   prewarmPhysicalCores,
   fsMeetingSignature,
@@ -78,6 +80,7 @@ import { dialogParent } from '../platform/dialog-parent';
 import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
+import { HiddenWindowAudioDecoder } from './audio-decoder-window';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
 import { registerSettingsIpc } from './settings.ipc';
@@ -113,6 +116,8 @@ export interface ServicesOptions {
   voiceFile?: VoiceBackupFile;
   /** Troca o seletor da transcrição importada, pelo mesmo motivo. */
   transcriptFile?: TranscriptFile;
+  /** Qual gravação importar. No smoke, um arquivo gerado na hora. */
+  recordingFile?: RecordingFile;
 }
 
 /** Único lugar que instancia os adapters (ADR-0004). */
@@ -150,6 +155,7 @@ export function createServices(options: ServicesOptions = {}): Services {
         return 'O agente está trabalhando neste projeto. Espere ele terminar para copiar.';
       const meeting = await meetingInProgress(meetings, workflow.projectDir(projectId));
       if (meeting === 'gravando') return 'Há uma reunião gravando neste projeto. Pare a gravação para copiar.';
+      if (meeting === 'importando') return 'Uma gravação está sendo importada neste projeto. Espere terminar para copiar.';
       if (meeting === 'transcrevendo') return 'Uma reunião deste projeto está sendo transcrita. Espere terminar para copiar.';
       return null;
     },
@@ -237,6 +243,10 @@ export function createServices(options: ServicesOptions = {}): Services {
     voiceFile: options.voiceFile ?? new DialogVoiceBackupFile(() => app.getPath('documents')),
     transcriptFile: options.transcriptFile ?? new DialogTranscriptFile(),
     pendingImports: new Map(),
+    recordingFile: options.recordingFile ?? new DialogRecordingFile(),
+    audioDecoding: new HiddenWindowAudioDecoder(),
+    pendingRecordings: new Map(),
+    recordingImport: { current: null },
     // O build põe o processo do cancelamento de eco ao lado do main.js.
     echo: new WebRtcEchoCanceller(join(__dirname, 'echo-worker.js')),
     transcripts: {

@@ -33,6 +33,9 @@ export interface MeetingFiles {
   writeText(path: string, text: string): Promise<void>;
   /** Desfaz uma reunião criada pela metade. */
   removeFolder(dir: string): Promise<void>;
+  removeFile(path: string): Promise<void>;
+  /** Bytes livres no disco de `dir`, ou null se não der para saber. */
+  freeBytes(dir: string): Promise<number | null>;
   /** O texto do arquivo, ou null se ele não existe. */
   readText(path: string): Promise<string | null>;
   exists(path: string): Promise<boolean>;
@@ -48,6 +51,20 @@ export interface MeetingFiles {
 export interface TranscriptFile {
   /** Null se ela cancelar. `bytes` é null quando o arquivo passa de `maxBytes`. */
   choose(maxBytes: number): Promise<{ name: string; modifiedAt: string; bytes: Uint8Array | null } | null>;
+}
+
+/** O áudio ou vídeo que a pessoa escolhe no seletor do sistema. O caminho não sai do processo principal. */
+export interface RecordingFile {
+  /** Null se ela cancelar. */
+  choose(): Promise<{ name: string; modifiedAt: string; path: string } | null>;
+}
+
+/** Lê um áudio ou vídeo e o entrega como as trilhas do app: PCM 16 bits mono (ADR-0046). */
+export interface AudioDecoding {
+  /** Lê só o cabeçalho: recusa o que não dá para importar. `seconds` é null se o arquivo não diz. */
+  probe(path: string): Promise<{ seconds: number | null }>;
+  /** Entrega os blocos em ordem, um de cada vez: o próximo só sai depois que `onPcm` resolve. */
+  decode(path: string, onPcm: (pcm: Uint8Array) => Promise<void>, signal: AbortSignal): Promise<{ seconds: number | null }>;
 }
 
 /** Commit da pasta da reunião no git do projeto. O .gitignore já tira o áudio (ADR-0018). */
@@ -251,6 +268,12 @@ export interface MeetingsDeps {
   voiceVault: VoiceVault;
   voiceFile: VoiceBackupFile;
   transcriptFile: TranscriptFile;
+  recordingFile: RecordingFile;
+  audioDecoding: AudioDecoding;
+  /** A gravação escolhida de cada projeto, esperando a data. */
+  pendingRecordings: Map<string, { path: string; seconds: number | null }>;
+  /** A importação de gravação em curso: uma por vez. */
+  recordingImport: { current: { projectDir: string; controller: AbortController; done: Promise<void> } | null };
   /** A transcrição escolhida em cada projeto, até a pessoa confirmar a data. */
   pendingImports: Map<string, Transcript>;
   transcripts: TranscriptJobs;

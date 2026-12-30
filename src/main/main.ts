@@ -6,6 +6,7 @@ import { setupMiniWindow } from './app/mini-window';
 import { registerSchemes, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
+import { cancelRecordingImport } from './modules/meetings';
 import { applyTheme, createMainWindow, showMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
@@ -56,9 +57,20 @@ if (!app.requestSingleInstanceLock()) {
     const win = createMainWindow(devServerUrl);
     setupMiniWindow(win, devServerUrl);
     confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
+    // Sem a tela que pediu (fechada, recarregada ou caída), a importação para; a janela oculta dela
+    // também não deixa o app vivo depois do X.
+    const stopImport = () => void cancelRecordingImport(services.meetings);
+    stopImporting = () => cancelRecordingImport(services.meetings);
+    win.on('closed', stopImport);
+    win.webContents.on('render-process-gone', stopImport);
+    win.webContents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) stopImport();
+    });
     if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();
   });
 
-  app.on('window-all-closed', () => app.quit());
+  // Fechado no meio de uma importação, o app só sai depois que ela apagou o que tinha gravado.
+  let stopImporting = (): Promise<void> => Promise.resolve();
+  app.on('window-all-closed', () => void stopImporting().finally(() => app.quit()));
 }

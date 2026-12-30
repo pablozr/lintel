@@ -1,5 +1,6 @@
 // API pública do módulo meetings. Outros módulos importam só daqui (ADR-0004).
 export { prewarmPhysicalCores, readMachine } from './adapters/electron-machine';
+export { DialogRecordingFile } from './adapters/dialog-recording-file';
 export { DialogTranscriptFile } from './adapters/dialog-transcript-file';
 export { DialogVoiceBackupFile } from './adapters/dialog-voice-backup-file';
 export { FakeDiarizer } from './adapters/fake-diarizer';
@@ -25,7 +26,9 @@ export {
   type TranscribeCheckpoint,
 } from './domain/transcript';
 export { registerMeetingsIpc } from './meetings.ipc';
-export type { Diarizer, MeetingsDeps, TranscribeInput, Transcriber, TranscriptFile, VoiceBackupFile } from './ports';
+export { recordingError } from './domain/audio-import';
+export type { AudioDecoding, RecordingFile, Diarizer, MeetingsDeps, TranscribeInput, Transcriber, TranscriptFile, VoiceBackupFile } from './ports';
+export { cancelRecordingImport } from './usecases/import-recording';
 export { meetingInProgress } from './usecases/meeting-in-progress';
 export { readMeetingAudio } from './usecases/read-meeting-audio';
 export { recoverRecordings } from './usecases/recover-recordings';

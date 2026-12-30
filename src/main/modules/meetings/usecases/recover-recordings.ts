@@ -24,6 +24,7 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
         return { folder, dir, meta };
       }));
       for (const { folder, dir, meta } of entries) {
+        if (await cleanUpImport(deps, dir)) continue;
         if (!meta || meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
         // Uma gravação que caiu aqui deixou as trilhas. Sem nenhuma, a ficha veio pelo git de outra máquina.
         if (!(await deps.files.audioTracks(dir)).length) continue;
@@ -42,4 +43,16 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
     }
   }
   return recovered;
+}
+
+/** O que sobrou de uma importação de gravação que o app não terminou. True se a pasta saiu. */
+async function cleanUpImport(deps: MeetingsDeps, dir: string): Promise<boolean> {
+  const marker = join(dir, meetingFiles.importing);
+  if (!(await deps.files.exists(marker))) return false;
+  if (await deps.files.exists(join(dir, meetingFiles.meta))) {
+    await deps.files.removeFile(marker);
+    return false;
+  }
+  await deps.files.removeFolder(dir);
+  return true;
 }

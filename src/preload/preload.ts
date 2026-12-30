@@ -99,6 +99,10 @@ const api: LintelApi = {
     addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
     chooseTranscript: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseTranscript, projectId),
     importTranscript: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importTranscript, projectId, startedAt),
+    chooseRecording: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseRecording, projectId),
+    importRecording: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importRecording, projectId, startedAt),
+    cancelImport: () => ipcRenderer.invoke(meetingsChannels.cancelImport),
+    onImportProgress: (listener) => on(meetingsChannels.importProgress, listener),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),

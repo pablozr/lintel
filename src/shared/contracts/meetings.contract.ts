@@ -22,6 +22,10 @@ export const meetingsChannels = {
   addExample: 'meetings:add-example',
   chooseTranscript: 'meetings:choose-transcript',
   importTranscript: 'meetings:import-transcript',
+  chooseRecording: 'meetings:choose-recording',
+  importRecording: 'meetings:import-recording',
+  cancelImport: 'meetings:cancel-import',
+  importProgress: 'meetings:import-progress',
 } as const;
 
 /** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
@@ -54,8 +58,8 @@ export interface MeetingSummary {
   transcript: TranscriptStatus | null;
   /** A reunião fictícia que vem com o app: nunca teve áudio. */
   example?: boolean;
-  /** Veio de uma transcrição pronta: nunca teve áudio. */
-  importedFrom?: 'vtt';
+  /** De onde veio, se não foi gravada no app: de uma transcrição pronta (nunca teve áudio) ou de um arquivo de áudio ou vídeo. */
+  importedFrom?: 'vtt' | 'audio';
 }
 
 /** O projeto que recebe a reunião de exemplo, na pasta padrão. */
@@ -270,7 +274,7 @@ export interface ImportedTranscript {
   warning: string | null;
 }
 
-/** O VTT escolhido, esperando a data e a hora da reunião. */
+/** O arquivo escolhido (VTT ou gravação), esperando a data e a hora da reunião. */
 export interface ChosenTranscript {
   fileName: string;
   /** A data de modificação do arquivo, o valor inicial da data da reunião. */
@@ -313,4 +317,11 @@ export interface MeetingsApi {
   chooseTranscript(projectId: string): Promise<ChosenTranscript | null>;
   /** Cria a reunião do arquivo escolhido, na data (ISO) confirmada. */
   importTranscript(projectId: string, startedAt: string): Promise<ImportedTranscript>;
+  /** Como `chooseTranscript`, para um arquivo de áudio ou vídeo. Recusa o que não dá para importar. */
+  chooseRecording(projectId: string): Promise<ChosenTranscript | null>;
+  /** Converte o arquivo escolhido numa reunião com áudio, na data (ISO) confirmada. Null se a pessoa cancelar. */
+  importRecording(projectId: string, startedAt: string): Promise<ImportedTranscript | null>;
+  cancelImport(): Promise<void>;
+  /** Quanto da gravação já foi convertido, de 0 a 1. */
+  onImportProgress(listener: (fraction: number) => void): () => void;
 }

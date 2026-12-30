@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rm, stat, statfs, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Track } from '../../../../shared/contracts';
@@ -58,7 +58,7 @@ export class FsMeetingFiles implements MeetingFiles {
         interrupted: parsed.interrupted ?? false,
         ...speakerCounts(parsed.speakers),
         ...(parsed.example === true ? { example: true } : {}),
-        ...(parsed.importedFrom === 'vtt' ? { importedFrom: 'vtt' as const } : {}),
+        ...(parsed.importedFrom === 'vtt' || parsed.importedFrom === 'audio' ? { importedFrom: parsed.importedFrom } : {}),
       };
     } catch {
       return null;
@@ -107,6 +107,22 @@ export class FsMeetingFiles implements MeetingFiles {
 
   async removeFolder(dir: string): Promise<void> {
     await rm(dir, { recursive: true, force: true });
+  }
+
+  async removeFile(path: string): Promise<void> {
+    await rm(path, { force: true });
+  }
+
+  async freeBytes(dir: string): Promise<number | null> {
+    // A pasta da reunião ainda pode não existir: vale o disco do primeiro pai que existe.
+    let at = dir;
+    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+    try {
+      const { bavail, bsize } = await statfs(at);
+      return bavail * bsize;
+    } catch {
+      return null;
+    }
   }
 
   async writeText(path: string, text: string): Promise<void> {
