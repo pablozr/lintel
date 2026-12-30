@@ -125,6 +125,8 @@ export interface ServicesOptions {
   calls?: { microphone: MicrophoneUsageReader; notify(title: string, body: string): void; intervalMs: number };
 }
 
+const shownNotifications: Notification[] = [];
+
 /** Único lugar que instancia os adapters (ADR-0004). */
 export function createServices(options: ServicesOptions = {}): Services {
   const userData = app.getPath('userData');
@@ -268,6 +270,9 @@ export function createServices(options: ServicesOptions = {}): Services {
       notification.on('click', () => {
         showMainWindow();
       });
+      // Sem a referência, a coleta de memória leva o objeto e o clique na central de notificações se perde.
+      shownNotifications.push(notification);
+      if (shownNotifications.length > 20) shownNotifications.shift();
       notification.show();
     },
   };

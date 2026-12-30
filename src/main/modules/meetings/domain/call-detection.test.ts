@@ -25,19 +25,21 @@ function output(...entries: { key: string; start?: number; stop?: number }[]): s
 
 const TEAMS = 'MSTeams_8wekyb3d8bbwe';
 const CHROME = 'NonPackaged\\C:#Program Files#Google#Chrome#Application#chrome.exe';
+const DISCORD = 'NonPackaged\\C:#Users#ana#AppData#Local#Discord#app-1.0.9255#Discord.exe';
 const inUse = (key: string, start = NOW - 1000) => ({ key, start, stop: 0 });
-const use = (app: string): MicrophoneUse => ({ app, startedAt: NOW - 1000 });
 
 describe('parseMicrophoneUse', () => {
   it('lê a amostra: só quem está em uso, empacotado ou não, com acento no caminho', () => {
-    const apps = parseMicrophoneUse(sample, NOW)?.map((u) => u.app);
+    const apps = parseMicrophoneUse(sample, NOW)
+      ?.filter((u) => u.stoppedAt === null)
+      .map((u) => u.app);
     expect(apps).toHaveLength(2);
     expect(apps?.[0]).toBe(TEAMS);
     expect(apps?.[1]).toMatch(/^NonPackaged\\C:#Users#Jo.+#AppData#Local#Zoom#bin#Zoom\.exe$/);
     expect(apps?.every(isCallProgram)).toBe(true);
   });
 
-  it('em uso é início diferente de zero e fim igual a zero', () => {
+  it('em uso é início diferente de zero e fim igual a zero; quem parou traz a hora', () => {
     const text = output(
       inUse(TEAMS),
       { key: CHROME, start: NOW - 5000, stop: NOW - 1000 },
@@ -45,7 +47,10 @@ describe('parseMicrophoneUse', () => {
       { key: 'B_1', start: NOW },
       { key: 'C_1' },
     );
-    expect(parseMicrophoneUse(text, NOW)).toEqual([{ app: TEAMS, startedAt: NOW - 1000 }]);
+    expect(parseMicrophoneUse(text, NOW)).toEqual([
+      { app: TEAMS, startedAt: NOW - 1000, stoppedAt: null },
+      { app: CHROME, startedAt: NOW - 5000, stoppedAt: NOW - 1000 },
+    ]);
   });
 
   it('ignora um "em uso" de mais de 12 horas, que sobrou de uma queda', () => {
@@ -96,16 +101,34 @@ describe('isCallProgram', () => {
   ])('não conhece %s', (app) => expect(isCallProgram(app)).toBe(false));
 });
 
-/** Passa leituras pela regra, uma a cada 10 s, e diz em quais ela avisou. */
-function run(readings: string[][], step = 10_000): number[] {
+/** Um registro falso, lido em horas escolhidas: cada trecho é [programa, início, fim], em segundos. */
+function watch(spans: [app: string, start: number, stop?: number][], readings: number[]): number[] {
   let state: CallState | null = null;
-  const notified: number[] = [];
-  readings.forEach((apps, i) => {
-    const next = observeCalls(state, apps.map(use), i * step);
+  return readings.filter((at) => {
+    const last = new Map<string, MicrophoneUse>();
+    for (const [app, start, stop = Infinity] of spans) {
+      if (start <= at) last.set(app, { app, startedAt: start * 1000, stoppedAt: stop <= at ? stop * 1000 : null });
+    }
+    const next = observeCalls(state, [...last.values()], at * 1000);
     state = next.state;
-    if (next.started) notified.push(i);
+    return next.started;
   });
-  return notified;
+}
+
+/** Uma leitura a cada 10 s, dizendo quem está com o microfone em cada uma, e em quais houve aviso. */
+function run(readings: string[][]): number[] {
+  const spans: [string, number, number][] = [];
+  for (const app of new Set(readings.flat())) {
+    readings.forEach((apps, i) => {
+      if (!apps.includes(app)) return;
+      if (i > 0 && readings[i - 1]?.includes(app)) spans.at(-1)![2] = (i + 1) * 10;
+      else spans.push([app, i * 10, (i + 1) * 10]);
+    });
+  }
+  return watch(
+    spans,
+    readings.map((_, i) => i * 10),
+  ).map((at) => at / 10);
 }
 
 describe('observeCalls', () => {
@@ -127,23 +150,56 @@ describe('observeCalls', () => {
     expect(run([[TEAMS], [], [TEAMS]])).toEqual([]);
   });
 
-  it('dois programas ao mesmo tempo dão um aviso', () => {
+  it('dois programas na mesma hora, ou com segundos de diferença, dão um aviso', () => {
     expect(run([[], [TEAMS, CHROME]])).toEqual([1]);
     expect(run([[], [TEAMS], [TEAMS, CHROME], [CHROME]])).toEqual([1]);
   });
 
-  it('um programa preso em uso desde antes não impede o aviso de outro', () => {
+  it('um programa em uso, antes ou depois de ligar, não cala o aviso de outro', () => {
     expect(run([[CHROME], [CHROME, TEAMS]])).toEqual([1]);
+    // Discord aberto a tarde toda, com duas chamadas do Teams no meio.
+    const every10s = Array.from({ length: 1200 }, (_, i) => i * 10);
+    expect(
+      watch(
+        [
+          [DISCORD, 300],
+          [TEAMS, 3600, 5400],
+          [TEAMS, 9000, 9600],
+        ],
+        every10s,
+      ),
+    ).toEqual([300, 3600, 9000]);
+  });
+
+  it('a carência conta o tempo que o microfone ficou livre, não o intervalo entre as leituras', () => {
+    for (let offset = 0; offset < 10; offset++) {
+      const readings = Array.from({ length: 20 }, (_, i) => offset + i * 10.163);
+      const calls = (free: number) =>
+        watch(
+          [
+            [TEAMS, 40, 60],
+            [TEAMS, 60 + free],
+          ],
+          readings,
+        ).length;
+      expect(calls(29)).toBe(1);
+      expect(calls(30)).toBe(2);
+    }
   });
 
   it('o relógio do Windows voltar não cala os avisos seguintes', () => {
-    const at = (state: CallState | null, apps: string[], now: number) => observeCalls(state, apps.map(use), now);
+    const at = (state: CallState | null, uses: Omit<MicrophoneUse, 'app'>[], now: number) =>
+      observeCalls(
+        state,
+        uses.map((u) => ({ app: TEAMS, ...u })),
+        now,
+      );
     let { state } = at(null, [], 3_600_000);
-    ({ state } = at(state, [TEAMS], 3_610_000));
-    ({ state } = at(state, [], 3_620_000));
+    ({ state } = at(state, [{ startedAt: 3_605_000, stoppedAt: null }], 3_610_000));
+    ({ state } = at(state, [{ startedAt: 3_605_000, stoppedAt: 3_615_000 }], 3_620_000));
     // Uma hora para trás, e a chamada seguinte começa 30 s depois.
-    ({ state } = at(state, [], 20_000));
-    expect(at(state, [TEAMS], 50_000).started).toBe(true);
+    ({ state } = at(state, [{ startedAt: 3_605_000, stoppedAt: 3_615_000 }], 20_000));
+    expect(at(state, [{ startedAt: 50_000, stoppedAt: null }], 51_000).started).toBe(true);
   });
 
   it('próprio app e programa desconhecido não contam', () => {
