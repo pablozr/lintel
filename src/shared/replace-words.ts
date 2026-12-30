@@ -106,8 +106,8 @@ export function linesToReplace(lines: readonly string[], term: string, replaceme
   });
 }
 
-/** A pontuação de frase que cerca uma palavra. `#`, `+` e o ponto de ".NET" são parte dela. */
-const OPENING = /^(?:\.{2,}|["'“‘«([{¿¡…–—-])/;
+/** A pontuação de frase que cerca uma palavra. `#`, `+`, o ponto de ".NET" e o menos de "-5" são parte dela. */
+const OPENING = /^(?:\.{2,}|["'“‘«([{¿¡…]|[–—-](?!\p{N}))/u;
 const CLOSING = /["'”’»)\]}.,;:!?…–—-]$/;
 
 /** A troca de um trecho por outro, sem a pontuação que ficou igual nas pontas. Null se não é troca de palavra. */
@@ -125,12 +125,17 @@ function termChange(removed: readonly string[], added: readonly string[]): { ter
     term = term.slice(0, -1);
     replacement = replacement.slice(0, -1);
   }
+  // A vírgula que a pessoa pôs ou tirou na mesma edição não é da palavra. O ponto pode ser: "S.A.".
+  term = term.replace(/[,;:!?…]+$/, '');
+  replacement = replacement.replace(/[,;:!?…]+$/, '');
   // Só pontuação a mais ou a menos não é troca de palavra.
   const bare = (text: string) => text.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
   if (!bare(term) || !bare(replacement)) return null;
+  // "C" por "C#" ou "C+" por "C++" não se oferece: nas outras falas, um "C#" já certo viraria "C##".
+  if (replacement.toLowerCase().startsWith(term.toLowerCase()) && /^[#+]+$/.test(replacement.slice(term.length))) return null;
   // O mesmo acento escrito de outro jeito também não é troca.
   if (bare(term).normalize('NFC') === bare(replacement).normalize('NFC')) {
-    // "C#" por "C++" é. "C" por "C#" não se oferece: nas outras falas, um "C#" já certo viraria "C##".
+    // "C#" por "C++" é.
     const symbol = (text: string) => /[#+]+$/.exec(text)?.[0];
     if (!symbol(term) || !symbol(replacement) || symbol(term) === symbol(replacement)) return null;
   }

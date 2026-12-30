@@ -114,6 +114,22 @@ describe('o que a pessoa corrigiu numa fala', () => {
     expect(changedTerm('fim', 'fim.')).toBeNull();
   });
 
+  it('não oferece quando o novo é o antigo com mais um símbolo', () => {
+    expect(changedTerm('em C+ hoje', 'em C++ hoje')).toBeNull();
+    expect(changedTerm('em c hoje', 'em C# hoje')).toBeNull();
+    expect(changedTerm('em c# hoje', 'em C## hoje')).toBeNull();
+  });
+
+  it('o sinal de menos fica no número', () => {
+    expect(changedTerm('faz -5 graus', 'faz -6 graus')).toEqual({ term: '-5', replacement: '-6' });
+  });
+
+  it('a vírgula posta ou tirada na mesma edição não entra na troca', () => {
+    expect(changedTerm('o çape caiu', 'o SAP, caiu')).toEqual({ term: 'çape', replacement: 'SAP' });
+    expect(changedTerm('o çape, caiu', 'o SAP caiu')).toEqual({ term: 'çape', replacement: 'SAP' });
+    expect(changedTerm('a sa caiu', 'a S.A. caiu')).toEqual({ term: 'sa', replacement: 'S.A.' });
+  });
+
   it('não oferece quando a fala foi quase toda reescrita', () => {
     expect(changedTerm('a b c d e f', 'x y z w k j')).toBeNull();
   });
