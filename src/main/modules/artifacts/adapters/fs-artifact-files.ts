@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
-import { lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { MEETINGS_FOLDER, quotableSegments, transcriptFiles } from '../../meetings';
 import type { MeetingSegments, QuotedSegment } from '../domain/requirements';
@@ -18,7 +19,17 @@ export class FsArtifactFiles implements ArtifactFiles {
   async write(dir: string, path: string, text: string): Promise<void> {
     const file = join(dir, path);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, text, 'utf8');
+    // Trocar um link pelo temporário deixaria o destino dele para trás: a gravação passa por ele.
+    if ((await lstatOrNull(file))?.isSymbolicLink()) return writeFile(file, text, 'utf8');
+    // Gravado ao lado e trocado de uma vez: uma queda no meio não deixa o arquivo pela metade.
+    const temp = `${file}.${randomUUID()}.lintel-tmp`;
+    try {
+      await writeFile(temp, text, 'utf8');
+      // Outro programa pode segurar o destino no Windows. A troca falha, mas gravar direto ainda funciona.
+      if (!(await renamed(temp, file))) await writeFile(file, text, 'utf8');
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined);
+    }
   }
 
   async list(dir: string, folder: string): Promise<string[]> {
@@ -76,6 +87,22 @@ export class FsArtifactFiles implements ArtifactFiles {
     }
     return meetings;
   }
+}
+
+const LOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/** Troca o destino pelo temporário. Falso se ele seguiu preso depois de algumas tentativas. */
+async function renamed(temp: string, file: string): Promise<boolean> {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      await rename(temp, file);
+      return true;
+    } catch (error) {
+      if (!LOCKED.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      await new Promise((done) => setTimeout(done, attempt * 20));
+    }
+  }
+  return false;
 }
 
 function lstatOrNull(path: string) {
