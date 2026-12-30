@@ -20,6 +20,8 @@ export const meetingsChannels = {
   models: 'meetings:models',
   downloadModels: 'meetings:download-models',
   addExample: 'meetings:add-example',
+  chooseTranscript: 'meetings:choose-transcript',
+  importTranscript: 'meetings:import-transcript',
 } as const;
 
 /** O áudio de uma reunião, servido pelo main com as trilhas misturadas, para o `<audio>` tocar e pular. */
@@ -52,6 +54,8 @@ export interface MeetingSummary {
   transcript: TranscriptStatus | null;
   /** A reunião fictícia que vem com o app: nunca teve áudio. */
   example?: boolean;
+  /** Veio de uma transcrição pronta: nunca teve áudio. */
+  importedFrom?: 'vtt';
 }
 
 /** O projeto que recebe a reunião de exemplo, na pasta padrão. */
@@ -259,6 +263,19 @@ export interface RecordingPrefs {
   headphones: boolean;
 }
 
+export interface ImportedTranscript {
+  meetings: MeetingSummary[];
+  /** A reunião entrou, mas o git não gravou a versão dela. */
+  warning: string | null;
+}
+
+/** O VTT escolhido, esperando a data e a hora da reunião. */
+export interface ChosenTranscript {
+  fileName: string;
+  /** A data de modificação do arquivo, o valor inicial da data da reunião. */
+  modifiedAt: string;
+}
+
 export interface MeetingsApi {
   list(projectId: string): Promise<MeetingSummary[]>;
   summary(projectId: string, meetingId: string): Promise<MeetingSummary>;
@@ -291,4 +308,8 @@ export interface MeetingsApi {
   downloadModels(): Promise<VoiceModels>;
   /** Põe a reunião de exemplo no projeto. Se ela já está lá, não muda nada. */
   addExample(projectId: string): Promise<MeetingSummary[]>;
+  /** Abre o seletor de arquivo no processo principal. Null se a pessoa cancelar. */
+  chooseTranscript(projectId: string): Promise<ChosenTranscript | null>;
+  /** Cria a reunião do arquivo escolhido, na data (ISO) confirmada. */
+  importTranscript(projectId: string, startedAt: string): Promise<ImportedTranscript>;
 }

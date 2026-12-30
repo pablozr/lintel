@@ -92,6 +92,8 @@ beforeEach(() => {
     diarizer,
     voices,
     voiceVault: { seal: unused, open: unused },
+    transcriptFile: { choose: async () => null },
+    pendingImports: new Map(),
     voiceFile: { chooseTarget: unused, chooseSource: unused, write: unused, read: unused },
     echo,
     machine: async () => machine,
@@ -376,6 +378,9 @@ describe('queda no meio da gravação', () => {
   const closed = `startedAt: ${startedAt}\nendedAt: ${startedAt}`;
   const open = closed.replace(`endedAt: ${startedAt}`, 'endedAt: null').padEnd(closed.length);
 
+  /** A gravação que cai deixa as trilhas abertas no começo dela. */
+  const leaveTrack = (id: string) => deps.files.writeText(join(root, 'reunioes', id, 'mic.wav'), '');
+
   it.each(['edição', 'substituição'])('revalida a ficha após %s com o mesmo tamanho e mtime', async (change) => {
     const id = '2026-12-17-1430';
     const dir = join(root, 'reunioes', id);
@@ -386,6 +391,7 @@ describe('queda no meio da gravação', () => {
       id, mode: 'online', headphones: true, micLabel: 'Microfone USB',
       startedAt: endedAt, endedAt, durationSec: 0, interrupted: false,
     });
+    await leaveTrack(id);
     utimesSync(file, time, time);
     expect(await deps.files.readMeta(dir, { skipFinished: true })).toBeNull();
     expect(await deps.files.readMeta(dir)).toMatchObject({ endedAt });
@@ -405,6 +411,7 @@ describe('queda no meio da gravação', () => {
   it('não confunde endedAt no texto do microfone com o fim da gravação', async () => {
     const file = join(root, 'reunioes', 'a', 'meta.yaml');
     await deps.files.writeText(file, `id: a\nstartedAt: ${startedAt}\nmicLabel: |\n  endedAt: ${startedAt}\n`);
+    await leaveTrack('a');
     expect(await recoverRecordings(deps)).toEqual(['a']);
   });
 
@@ -416,6 +423,7 @@ describe('queda no meio da gravação', () => {
     await deps.files.writeText(file('b'), 'id: [');
     await deps.files.writeText(file('c'), 'id: c\nstartedAt: inválido');
     await deps.files.writeText(file('d'), 'id: d\n' + open);
+    for (const id of ['a', 'b', 'd']) await leaveTrack(id);
     expect(await recoverRecordings(deps)).toEqual(['d']);
     writeFileSync(file('b'), 'id: b\n' + open);
     expect(await recoverRecordings(deps)).toEqual(['b']);

@@ -1,3 +1,4 @@
+import { miniThroughUi } from './smoke-mini';
 import { approvePrevious } from './smoke-fixture';
 import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -12,13 +13,16 @@ import { backupThroughUi } from './smoke-backup';
 import { correctionThroughUi } from './smoke-correction';
 import { redactionThroughUi } from './smoke-redaction';
 import { changeThroughUi } from './smoke-change';
+import { cloneThroughUi } from './smoke-clone';
 import { coverageThroughUi } from './smoke-coverage';
 import { diagramThroughUi } from './smoke-diagram';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { vocabularyThroughUi } from './smoke-vocabulary';
 import { retentionThroughUi } from './smoke-retention';
+import { searchThroughUi } from './smoke-search';
 import { roadmapThroughUi } from './smoke-roadmap';
+import { importThroughUi, smokeTranscriptFile } from './smoke-import';
 
 /** Passos do job falso que rodaram nesta abertura do app. */
 const countSteps: number[] = [];
@@ -43,6 +47,7 @@ export const smokeOptions: ServicesOptions = {
     write: async (path, bytes) => writeFileSync(path, bytes),
   },
   issues: smokeIssues,
+  transcriptFile: smokeTranscriptFile,
   voiceFile: {
     chooseTarget: async () => smokeVoices(),
     chooseSource: async () => smokeVoices(),
@@ -53,7 +58,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'diagrama' | 'roadmap' | 'copia' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'diagrama';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -103,6 +108,10 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         checks['paleta'] = layout.palette;
       } else if (step === 'tour') {
         await tourThroughUi(win, js, services, report, checks);
+      } else if (step === 'mini') {
+        const project = await createProject(js, services);
+        const record = () => js(`(${recordInRenderer})(${JSON.stringify({ seconds: 2, stop: false })})`);
+        await miniThroughUi(win, js, waitForInRenderer, record, project.dir, report, checks);
       } else if (step === 'diarizacao-queda') {
         await diarizeCrashDuringRecording(js, services, report, checks);
       } else if (step === 'deriva') {
@@ -126,6 +135,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'importar') {
+        const project = await createProject(js, services);
+        await importThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
       } else if (step === 'prazo') {
         const project = await createProject(js, services);
         await retentionThroughUi(win, js, waitForInRenderer, project.dir, report, checks);
@@ -155,9 +167,15 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'corrigir') {
         const project = await createProject(js, services);
         await correctionThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'busca') {
+        const project = await createProject(js, services);
+        await searchThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'copia') {
         const project = await createProject(js, services);
         await backupThroughUi(win, js, waitForInRenderer, services, project.dir, (dir) => (pickedFolder = dir), report, checks);
+      } else if (step === 'clone') {
+        const project = await createProject(js, services);
+        await cloneThroughUi(win, js, waitForInRenderer, services, project, (dir) => (pickedFolder = dir), report, checks);
       } else if (step === 'provedores') {
         const providers = await js<{ row: string; detail: string; connected: boolean; commands: string[] }[]>(`(${providersInSettings})()`);
         report['provedores'] = providers;

@@ -58,6 +58,7 @@ export class FsMeetingFiles implements MeetingFiles {
         interrupted: parsed.interrupted ?? false,
         ...speakerCounts(parsed.speakers),
         ...(parsed.example === true ? { example: true } : {}),
+        ...(parsed.importedFrom === 'vtt' ? { importedFrom: 'vtt' as const } : {}),
       };
     } catch {
       return null;
@@ -102,6 +103,10 @@ export class FsMeetingFiles implements MeetingFiles {
 
   async writeCapture(dir: string, entries: readonly CaptureEntry[]): Promise<void> {
     await writeFile(join(dir, meetingFiles.capture), `${JSON.stringify({ versao: 1, pedacos: entries })}\n`);
+  }
+
+  async removeFolder(dir: string): Promise<void> {
+    await rm(dir, { recursive: true, force: true });
   }
 
   async writeText(path: string, text: string): Promise<void> {

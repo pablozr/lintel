@@ -394,16 +394,31 @@ export function transcriptLine(segment: TranscriptSegment): TranscriptLine {
   return line;
 }
 
+/**
+ * A fala é texto, inclusive a de um arquivo importado: sem isto, `<img>`, `![](…)` ou `# ` virariam
+ * marcação em quem abre o `.md` fora do app. `parseMarkdown` desfaz o escape.
+ * O `<` vira entidade, não barra: colada numa URL, a barra entra no link do GitHub e o `<` volta a valer.
+ */
+function escapeMarkdown(text: string): string {
+  return text
+    .replace(/&(?=#?\w+;)/g, '&amp;')
+    .replaceAll('<', '&lt;')
+    .replace(/[\\[`]/g, '\\$&')
+    .replace(/^(\s*)([#>~]|[-+*_=](?=[-*_=\s]|$))/gm, '$1\\$2')
+    .replace(/^(\s*\d+)([.)])(?=\s|$)/gm, '$1\\$2');
+}
+
 /** O `transcricao.md`: falas seguidas do mesmo falante viram um parágrafo, com o nome dado a ele. */
 export function transcriptMarkdown(meetingId: string, transcript: Transcript): string {
   const ids = [...new Set(transcript.segments.map((s) => s.speaker))];
   const blocks: string[] = [];
   let previous: Speaker | null = null;
   for (const segment of transcript.segments) {
-    const label = speakerLabel(segment.speaker, ids, transcript.names);
+    const label = escapeMarkdown(speakerLabel(segment.speaker, ids, transcript.names));
+    const text = escapeMarkdown(segment.text);
     if (segment.speaker !== previous)
-      blocks.push(`**${label}** \`${formatClock(segment.startMs / 1000)}\`\n\n${segment.text}`);
-    else blocks[blocks.length - 1] += ` ${segment.text}`;
+      blocks.push(`**${label}** \`${formatClock(segment.startMs / 1000)}\`\n\n${text}`);
+    else blocks[blocks.length - 1] += ` ${text}`;
     previous = segment.speaker;
   }
   const body = blocks.length ? blocks.join('\n\n') : '_Nenhuma fala detectada._';
