@@ -1,0 +1,141 @@
+/**
+ * Trocar uma palavra ou expressão nas falas. A tela usa isto para a prévia, e o main refaz a conta
+ * antes de gravar, para os dois não discordarem.
+ */
+
+/** O tamanho máximo de uma fala corrigida. */
+export const MAX_LINE_LENGTH = 5_000;
+
+const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
+/** O maior trecho que ainda é "uma palavra ou expressão", e não uma fala reescrita. */
+const MAX_TERM_WORDS = 4;
+const graphemes = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
+
+export interface TermMatch {
+  start: number;
+  end: number;
+}
+
+export interface LineReplacement {
+  /** A posição da fala na lista recebida. */
+  line: number;
+  before: string;
+  after: string;
+  count: number;
+}
+
+/** Os espaços como a correção de uma fala os guarda. */
+export function tidyLine(text: string): string {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
+/**
+ * O texto pronto para comparar (acento composto, espaços juntos e, se for o caso, minúsculas), com o
+ * caminho de volta: só começo e fim de letra têm posição no original, para não cortar um acento.
+ */
+function fold(text: string, caseSensitive: boolean): { folded: string; starts: Map<number, number>; ends: Map<number, number> } {
+  let folded = '';
+  const starts = new Map<number, number>();
+  const ends = new Map<number, number>();
+  for (const { segment, index } of graphemes.segment(text)) {
+    let next = segment.normalize('NFC');
+    if (/^\s+$/.test(next)) {
+      if (folded.endsWith(' ')) continue;
+      next = ' ';
+    } else if (!caseSensitive) next = next.toLowerCase();
+    starts.set(folded.length, index);
+    folded += next;
+    ends.set(folded.length, index + segment.length);
+  }
+  return { folded, starts, ends };
+}
+
+/** A comparação barata, para não separar letra por letra a fala que nem tem o termo. */
+function plain(text: string, caseSensitive: boolean): string {
+  const composed = text.normalize('NFC').replace(/\s+/g, ' ');
+  return caseSensitive ? composed : composed.toLowerCase();
+}
+
+const isWordChar = (char: string | undefined): boolean => char !== undefined && WORD_CHAR.test(char);
+
+/**
+ * Onde o termo aparece como palavra inteira. O termo é texto, nunca expressão regular; os espaços
+ * das pontas dele não contam.
+ */
+export function findTerm(text: string, term: string, caseSensitive: boolean): TermMatch[] {
+  const needle = fold(tidyLine(term), caseSensitive).folded;
+  if (!needle || !plain(text, caseSensitive).includes(plain(tidyLine(term), caseSensitive))) return [];
+  const { folded, starts, ends } = fold(text, caseSensitive);
+  const matches: TermMatch[] = [];
+  let from = 0;
+  for (let at = folded.indexOf(needle, from); at !== -1; at = folded.indexOf(needle, from)) {
+    const start = starts.get(at);
+    const end = ends.get(at + needle.length);
+    const whole =
+      start !== undefined &&
+      end !== undefined &&
+      !isWordChar(Array.from(text.slice(Math.max(0, start - 2), start)).at(-1)) &&
+      !isWordChar(Array.from(text.slice(end, end + 2))[0]);
+    if (whole) matches.push({ start, end });
+    from = whole ? at + needle.length : at + 1;
+  }
+  return matches;
+}
+
+function splice(text: string, matches: readonly TermMatch[], replacement: string): string {
+  let out = '';
+  let at = 0;
+  for (const { start, end } of matches) {
+    out += text.slice(at, start) + replacement;
+    at = end;
+  }
+  return out + text.slice(at);
+}
+
+/** O substituto entra como foi digitado: `$&` e barra são só texto. */
+export function replaceTerm(text: string, term: string, replacement: string, caseSensitive: boolean): string {
+  return splice(text, findTerm(text, term, caseSensitive), replacement);
+}
+
+/** As falas que mudam com a troca. `after` já vem com os espaços arrumados. */
+export function linesToReplace(lines: readonly string[], term: string, replacement: string, caseSensitive: boolean): LineReplacement[] {
+  return lines.flatMap((before, line) => {
+    const matches = findTerm(before, term, caseSensitive);
+    const replaced = splice(before, matches, replacement);
+    return replaced === before ? [] : [{ line, before, after: tidyLine(replaced), count: matches.length }];
+  });
+}
+
+/**
+ * A palavra ou expressão que a pessoa trocou ao corrigir uma fala, para oferecer a mesma troca nas
+ * outras. Null se ela mexeu em mais de um lugar, só pôs ou só tirou texto, ou reescreveu a fala.
+ */
+export function changedTerm(before: string, after: string): { term: string; replacement: string } | null {
+  const old = tidyLine(before).split(' ');
+  const next = tidyLine(after).split(' ');
+  let head = 0;
+  while (head < old.length && head < next.length && old[head] === next[head]) head++;
+  let tail = 0;
+  while (tail < old.length - head && tail < next.length - head && old.at(-1 - tail) === next.at(-1 - tail)) tail++;
+  const removed = old.slice(head, old.length - tail);
+  const added = next.slice(head, next.length - tail);
+  if (!removed.length || !added.length || removed.length > MAX_TERM_WORDS || added.length > MAX_TERM_WORDS) return null;
+  // Um trecho comum no meio quer dizer duas correções separadas.
+  if (removed.some((word) => added.includes(word))) return null;
+  let term = removed.join(' ');
+  let replacement = added.join(' ');
+  // A pontuação que ficou igual nas pontas não faz parte da palavra.
+  while (term && replacement && term[0] === replacement[0] && !WORD_CHAR.test(term[0]!)) {
+    term = term.slice(1);
+    replacement = replacement.slice(1);
+  }
+  while (term && replacement && term.at(-1) === replacement.at(-1) && !WORD_CHAR.test(term.at(-1)!)) {
+    term = term.slice(0, -1);
+    replacement = replacement.slice(0, -1);
+  }
+  // Só pontuação a mais ou a menos não é troca de palavra.
+  const bare = (text: string) => text.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  // O mesmo acento escrito de outro jeito também não é troca.
+  if (!bare(term) || !bare(replacement) || bare(term).normalize('NFC') === bare(replacement).normalize('NFC')) return null;
+  return { term, replacement };
+}
