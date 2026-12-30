@@ -171,6 +171,24 @@ describe('openProject', () => {
     deps.store.dirs.delete(dir);
     await expect(openProject(deps, id)).rejects.toThrow(ProjectNotFound);
   });
+
+  it('consulta o git de todas as etapas aprovadas ao mesmo tempo, sem trocar o estado de cada uma', async () => {
+    const { id } = await createProject(deps, { name: 'Portal' });
+    const tag = (stage: 'ata' | 'requisitos' | 'arquitetura', commit: string) => ({ stage, version: 1, commit, by: 'Ana', date: '2026-12-17' });
+    vi.spyOn(deps.store, 'approvals').mockResolvedValue([tag('ata', 'a'), tag('requisitos', 'r'), tag('arquitetura', 'q')] as never);
+    let waiting = 0;
+    let most = 0;
+    vi.spyOn(deps.store, 'changedSince').mockImplementation(async (...[, hash, paths]: unknown[]) => {
+      most = Math.max(most, ++waiting);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      waiting--;
+      // Desde a aprovação dos requisitos mudou a própria pasta; desde a da arquitetura, uma anterior.
+      return hash === 'r' ? (paths as string[]).includes('requisitos') : hash === 'q' && !(paths as string[]).includes('arquitetura');
+    });
+    const { stages } = await openProject(deps, id);
+    expect(stages.map((s) => s.status)).toEqual(['nao-iniciada', 'aprovada', 'esperando-voce', 'desatualizada', 'nao-iniciada']);
+    expect(most).toBe(6);
+  });
 });
 
 describe('rebuildIndex', () => {
