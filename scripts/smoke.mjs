@@ -8,6 +8,7 @@
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
 // `npm run smoke -- diagrama` arrasta caixas com o mouse, reabre, troca o .mmd e volta ao automático.
+// `npm run smoke -- vistas` abre um sistema de 40 serviços por vistas, navega ida e volta e renomeia um serviço no .mmd.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
 // `npm run smoke -- clone` aprova, clona a pasta por um remoto local e abre o clone pela tela, sem o áudio.
