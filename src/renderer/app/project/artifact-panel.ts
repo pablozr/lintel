@@ -626,20 +626,27 @@ export class ArtifactPanel {
     const id = this.projectId();
     const stage = this.shown();
     this.busy.set(true);
+    let written = false;
     const restored = await this.ws.run(async () => {
       try {
         const versions = await this.api.projects.restore(id, stage, version.hash);
-        if (id !== this.projectId() || stage !== this.shown()) return;
-        const docs = await this.api.projects.documents(id, stage);
+        written = true;
         if (id !== this.projectId() || stage !== this.shown()) return;
         this.versions.set(versions);
+        const docs = await this.api.projects.documents(id, stage);
+        if (id !== this.projectId() || stage !== this.shown()) return;
         this.docs.set(docs);
       } catch (error) {
-        throw new Error(`Não deu para voltar a esta versão. ${errorMessage(error)}`, { cause: error });
+        const notice = written
+          ? 'A versão voltou, mas não deu para reler o documento. Abra outra etapa e volte para ver.'
+          : 'Não deu para voltar a esta versão.';
+        throw new Error(`${notice} ${errorMessage(error)}`, { cause: error });
       }
     });
-    // O `refresh` começa limpando o erro: depois de uma falha, apagaria o aviso.
-    if (restored) await this.ws.refresh(id);
+    // O `refresh` começa limpando o erro; o aviso da falha volta depois dele.
+    const failure = restored ? null : this.ws.error();
+    await this.ws.refresh(id);
+    if (failure && id === this.projectId()) this.ws.error.update((shown) => shown ?? failure);
     this.busy.set(false);
   }
 
