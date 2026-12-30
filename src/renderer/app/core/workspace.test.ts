@@ -31,6 +31,14 @@ it('em dois cliques rápidos, vale a última etapa, mesmo que a primeira respond
   expect(ws.openProject()).toBe(project);
 });
 
+it('sem etapa pedida, o projeto abre na que falta, e não na última vista', async () => {
+  const { ws, answers } = setup();
+  const click = ws.open('p1');
+  answers[0]!.resolve(project);
+  await click;
+  expect(ws.view()).toEqual({ kind: 'projeto', id: 'p1', stage: 'requisitos' });
+});
+
 it('a resposta atrasada não tira a pessoa das configurações', async () => {
   const { ws, answers } = setup();
   const click = ws.open('p1', 'ata');

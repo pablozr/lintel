@@ -115,6 +115,7 @@ const COPIED_MS = 1500;
   styles: `
     :host {
       display: block;
+      max-width: 720px;
     }
     header {
       display: flex;
@@ -139,9 +140,9 @@ const COPIED_MS = 1500;
     }
     li {
       display: grid;
-      grid-template-columns: 20px minmax(0, 1fr) auto;
-      gap: var(--space-3);
-      padding: 14px var(--space-4);
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      gap: var(--space-4);
+      padding: 18px;
       border-top: 1px solid var(--hair);
       font: var(--font-ui);
       color: var(--text-muted);
@@ -150,12 +151,21 @@ const COPIED_MS = 1500;
       border-top: 0;
     }
     li > .btn {
+      align-self: center;
+    }
+    /* Com os comandos do terminal, o passo fica alto: o botão sobe para junto do título. */
+    li[data-testid='step-ai'] > .btn {
       align-self: start;
     }
     .marca {
-      font: 500 14px/20px var(--font-sans);
-      text-align: center;
-      color: var(--text-subtle);
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--hover);
+      font: 600 13px/1 var(--font-sans);
+      color: var(--text);
     }
     .marca.feito {
       color: var(--success);
@@ -168,17 +178,27 @@ const COPIED_MS = 1500;
       min-width: 0;
     }
     b {
-      font: 500 14px/20px var(--font-sans);
+      font: 600 14.5px/21px var(--font-sans);
       color: var(--text);
+    }
+    li:has(.marca.feito) b {
+      font-weight: 500;
+      color: var(--text-muted);
     }
     .seg {
       margin: var(--space-2) 0 var(--space-1);
     }
+    /* O rótulo em cima: ao lado, o comando de instalar quebrava no meio. */
     .comando {
       display: grid;
-      grid-template-columns: 176px minmax(0, auto) auto;
+      grid-template-columns: minmax(0, max-content) auto;
       align-items: center;
-      gap: var(--space-2);
+      column-gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+    .rotulo {
+      grid-column: 1 / -1;
+      font: var(--font-caption);
     }
     code {
       overflow-wrap: anywhere;

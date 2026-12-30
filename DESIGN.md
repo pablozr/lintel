@@ -345,10 +345,11 @@ fazer.
 ## Components
 
 - **Sidebar de projetos:** grupos em `caption` pelo que pedem de você
-  ("Esperando você", "Em andamento", "Tudo aprovado" e, fechado no fim,
-  "Arquivados"). Cada projeto tem duas linhas em 44px: o nome com a largura
-  toda e, embaixo, a etapa em `caption`. Com a etapa ao lado, numa linha de 30px, metade do
-  nome sumia, e o nome é o que a pessoa procura. Item ativo em `selected`.
+  ("Esperando você", "Em andamento", "Concluídos" e, fechado no fim,
+  "Arquivados"). Cada projeto tem duas linhas em 52px: o nome em 13,5px/550 e,
+  embaixo, o que fazer em `caption` `text-muted` ("Revisar requisitos",
+  "Atualizar o roadmap", "Falta a ata", "Concluído"). A Reunião não tem
+  aprovação e não conta. Recolhida, a linha tem 44px. Item ativo em `selected`.
 - **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
   Aprovada em `text-subtle`, esperando você em `warning`, atual do projeto
   aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
@@ -362,13 +363,20 @@ fazer.
   numa frase embaixo dele. Comandos de instalação e login ficam fechados atrás de
   "Como instalar" ou "Como conectar". O tema se escolhe pela amostra, de 150px,
   com anel `accent` e o nome em 600 no escolhido.
-- **Início:** a lista "Continue de onde parou" vem antes dos primeiros passos:
-  quem já tem projeto abre o app para voltar a ele. As duas ficam em painéis
-  `surface` de raio 10px, com 1016px no máximo, e quem rola é a página inteira.
-  O que não coube na lista abre pela paleta, em "Ver os outros N".
+- **Início:** os projetos separados como na sidebar, em painéis `surface` de
+  raio 10px, na coluna central de 1040px junto com a marca, e quem rola é a
+  página inteira. A linha tem 64px: anel, nome, o que fazer e, em quem espera
+  você, "Revisar" ou "Atualizar". A linha inteira é o botão e abre a etapa
+  citada. O que não coube (seis) abre pela paleta, em "Ver os outros N". Os
+  primeiros passos vêm depois, num painel de 720px com o número de cada passo
+  num círculo.
 - **Paleta de comandos:** campo de 52px e linhas de 40px, com os ícones na mesma
-  coluna. O projeto aparece com o anel e a etapa à direita, iguais aos da
-  sidebar.
+  coluna. Os grupos vêm nesta ordem, que é a das setas: Projetos, etapas do
+  projeto aberto, Ações e Falas. O projeto leva o ícone de pasta e, à direita, a
+  mesma etapa da sidebar. A fala vem primeiro, em até duas linhas, com o começo
+  das palavras procuradas em `mark`; quem falou, onde e quando ficam embaixo.
+  Sem resultado, a frase diz o que tentar. O rodapé mostra ↑↓, ↵ e Esc, e
+  fechar devolve o foco a quem abriu.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
   (cobertura, pauta, mudança, issues) fica num painel `raised` com borda e raio
   10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
