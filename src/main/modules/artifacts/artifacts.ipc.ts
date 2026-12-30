@@ -4,6 +4,7 @@ import { toPositions } from './domain/positions';
 import type { ArtifactsDeps } from './ports';
 import { buildNextAgenda, loadAgenda, markAgendaItem } from './usecases/agenda';
 import { decideCoverage } from './usecases/decide-coverage';
+import { exportAgendaPdf } from './usecases/export-agenda-pdf';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportIssues } from './usecases/export-issues';
 import { exportPdf } from './usecases/export-pdf';
@@ -56,6 +57,7 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
     if (typeof done !== 'boolean') throw new TypeError('Marca inválida.');
     return markAgendaItem(deps, expectString(id, 'id'), expectString(key, 'item'), done);
   });
+  ipc.handle(artifactsChannels.exportAgendaPdf, (_e, id) => exportAgendaPdf(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.requirementsChange, (_e, id) => loadRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.exportRequirementsChange, (_e, id) => exportRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.withdrawChange, (_e, id, item) => withdrawChange(deps, expectString(id, 'id'), expectString(item, 'item')));

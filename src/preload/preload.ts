@@ -118,6 +118,7 @@ const api: LintelApi = {
     agenda: (projectId) => ipcRenderer.invoke(artifactsChannels.agenda, projectId),
     buildAgenda: (projectId) => ipcRenderer.invoke(artifactsChannels.buildAgenda, projectId),
     markAgendaItem: (projectId, key, done) => ipcRenderer.invoke(artifactsChannels.markAgendaItem, projectId, key, done),
+    exportAgendaPdf: (projectId) => ipcRenderer.invoke(artifactsChannels.exportAgendaPdf, projectId),
     requirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.requirementsChange, projectId),
     exportRequirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.exportRequirementsChange, projectId),
     withdrawChange: (projectId, itemId) => ipcRenderer.invoke(artifactsChannels.withdrawChange, projectId, itemId),
