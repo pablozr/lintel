@@ -18,6 +18,7 @@ import { cloneThroughUi } from './smoke-clone';
 import { agendaThroughUi } from './smoke-agenda';
 import { coverageThroughUi } from './smoke-coverage';
 import { diagramThroughUi } from './smoke-diagram';
+import { focusThroughUi } from './smoke-focus';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { smokeLogo, templateThroughUi } from './smoke-template';
@@ -65,7 +66,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -141,6 +142,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'diagrama') {
         const project = await createProject(js, services);
         await diagramThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'foco') {
+        const project = await createProject(js, services);
+        await focusThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'roadmap') {
         const project = await createProject(js, services);
         await roadmapThroughUi(win, js, waitForInRenderer, project, report, checks);
@@ -1250,16 +1254,17 @@ const nameSpeaker = `async () => {
   };
 }`;
 
-/** Nas configurações, a voz salva pelo nome aparece e some ao apagar (o confirm é aceito). */
+/** Nas configurações, a voz salva pelo nome aparece e some ao apagar e confirmar. */
 const manageVoices = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   (await waitFor('[data-testid="open-settings"]')).click();
+  (await waitFor('[data-secao="reunioes"]')).click();
   const row = await waitFor('[data-testid="saved-voice"]').catch(() => null);
   const listed = row ? row.innerText.replace(/\\s+/g, ' ').trim() : null;
   if (!row) return { listed, deleted: false };
-  window.confirm = () => true;
   row.querySelector('[data-testid="delete-voice"]').click();
+  (await waitFor('[data-testid="confirm-dialog"][open] [data-testid="confirm-yes"]')).click();
   for (let i = 0; i < 50 && !document.querySelector('[data-testid="no-voices"]'); i++) await sleep(100);
   return { listed, deleted: !!document.querySelector('[data-testid="no-voices"]') };
 }`;

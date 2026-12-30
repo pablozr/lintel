@@ -273,6 +273,10 @@ select option {
   border-color: transparent;
   background: var(--accent-hover);
 }
+/* Apaga ou desfaz o que não volta por aqui. */
+.btn.perigo {
+  color: var(--danger);
+}
 .btn-ghost {
   height: 28px;
   padding: 0 var(--space-2);
@@ -434,6 +438,45 @@ input[type='checkbox'] {
 }
 .menu button:hover {
   background: var(--hover);
+}
+
+/* Ferramenta do app no meio de um documento: um painel que abre, para não se confundir com o texto. */
+.dobra {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+}
+.dobra > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: 9px;
+  list-style: none;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-easing);
+}
+.dobra > summary:hover {
+  background: var(--hover);
+}
+.dobra > summary:focus-visible {
+  outline-offset: -2px;
+}
+.dobra > summary > .titulo {
+  flex: 1;
+  font: 500 14px/20px var(--font-sans);
+}
+.dobra > summary > .seta {
+  color: var(--text-subtle);
+  transition: transform var(--motion-fast) var(--motion-easing);
+}
+.dobra[open] > summary > .seta {
+  transform: rotate(180deg);
+}
+/* A classe repetida vence o padding de cada painel: o filete vai de ponta a ponta, o texto não. */
+.dobra.dobra > :not(summary) {
+  padding-inline: var(--space-4);
 }
 
 /* Escolha entre poucas opções. */
