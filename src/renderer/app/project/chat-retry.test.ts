@@ -1,0 +1,251 @@
+/// <reference lib="dom" />
+import '@angular/compiler';
+import { effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ChatMessage, RunEvent, SendMessageInput, StageId, ThreadView } from '../../../shared/contracts';
+import { LINTEL_API } from '../core/api';
+import { Appearance } from '../core/appearance';
+import { Models } from '../core/models';
+import { Workspace } from '../core/workspace';
+import { Recorder } from '../meetings/recorder';
+import { StageChat } from './stage-chat';
+
+// Estes testes acionam os comandos sem montar a janela ou os efeitos que leem o DOM.
+vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn() }));
+
+beforeEach(() => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v) });
+});
+afterEach(() => void vi.unstubAllGlobals());
+
+const said = (id: string, role: ChatMessage['role'], text: string, runId = 'r1') => ({ id, role, text, runId, provider: 'claude' }) as ChatMessage;
+const view = (messages: ChatMessage[] = [], extra: Partial<ThreadView> = {}): ThreadView => ({
+  projectId: 'A',
+  stage: 'ata',
+  provider: 'claude',
+  messages,
+  activeRun: null,
+  ...extra,
+});
+const failed = () => view([said('1', 'voce', 'Gere a ata'), said('2', 'erro', 'A conexão caiu.')]);
+const running = { id: 'r2', state: 'rodando' } as ThreadView['activeRun'];
+
+function setup(initial: ThreadView = view()) {
+  const projectId = signal('A');
+  const stage = signal<StageId>('ata');
+  const status = { id: 'claude', consentAcceptedAt: '2026-12-25' };
+  const workflow = {
+    thread: vi.fn(async () => initial),
+    skills: async () => ['eco', 'ata', 'pendencias'].map((name) => ({ name })),
+    getSettings: async () => null,
+    onEvent: (_listener: (event: RunEvent) => void) => () => {},
+    providers: vi.fn(async () => [status]),
+    acceptConsent: vi.fn(async () => [{ ...status, consentAcceptedAt: '2026-12-30' }]),
+    send: vi.fn(async (input: SendMessageInput) =>
+      view([...initial.messages, said('9', 'voce', input.text.trim(), 'r9')], { activeRun: running }),
+    ),
+    cancel: vi.fn(async () => {}),
+  };
+  const injector = Injector.create({ providers: [
+    { provide: LINTEL_API, useValue: { workflow } },
+    { provide: Workspace, useValue: {} },
+    { provide: Models, useValue: { choice: () => ({}) } },
+    { provide: Appearance, useValue: { reducedMotion: () => true } },
+    ...[Recorder, ElementRef].map((provide) => ({ provide, useValue: {} })),
+  ] });
+  const effects = vi.mocked(effect).mock.calls.length;
+  const chat = runInInjectionContext(injector, () => new StageChat());
+  const switched = vi.mocked(effect).mock.calls[effects]![0] as unknown as () => void;
+  Object.assign(chat, {
+    projectId,
+    stage,
+    rodape: signal({ nativeElement: { getBoundingClientRect: () => ({ top: 0 }) } }),
+    entrada: signal({ nativeElement: { focus: () => {} } }),
+  });
+  chat['thread'].set(initial);
+  return { chat, workflow, stage, projectId, status, switched };
+}
+
+const retry = (chat: StageChat) => chat['failure']()!.retry!();
+
+it('envio que falha: diz o que houve, mantém o texto e oferece repetir', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()).toMatchObject({ title: 'Não deu para enviar o pedido', detail: 'sem conexão' });
+  expect(chat['failure']()!.retry).not.toBeNull();
+  expect(chat['text']()).toBe('Gere a ata');
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
+
+it('tentar de novo envia uma vez, mesmo com dois cliques', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  const click = chat['failure']()!.retry;
+  await Promise.all([click(), click()]);
+  expect(workflow.send).toHaveBeenCalledTimes(2);
+  expect(chat['failure']()).toBeNull();
+  expect(chat['text']()).toBe('');
+});
+
+it('se o pedido chegou e só a resposta se perdeu, não manda outro', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockRejectedValueOnce(new Error('resposta perdida'));
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata')], { activeRun: running }));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()).toBeNull();
+  expect(chat['text']()).toBe('');
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
+
+it('sem conseguir conferir na hora, confere antes de repetir', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata')]));
+  await retry(chat);
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(chat['text']()).toBe('');
+});
+
+it('execução que terminou em erro: repete a última mensagem da pessoa, sem mexer no campo', async () => {
+  const { chat, workflow } = setup(failed());
+  await vi.waitFor(() => expect(chat['stageSkills']()).toHaveLength(3));
+  chat['text'].set('rascunho');
+  expect(chat['retryable']()?.id).toBe('2');
+  await Promise.all([chat['retryRun'](), chat['retryRun']()]);
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(workflow.send).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'A', stage: 'ata', text: 'Gere a ata', skill: 'ata' }));
+  expect(chat['text']()).toBe('rascunho');
+  expect(chat['retryable']()).toBeNull();
+});
+
+it('nunca reenvia sozinho', () => {
+  const { workflow } = setup(failed());
+  expect(workflow.send).not.toHaveBeenCalled();
+});
+
+it('repete com a skill do pedido, não com a do seletor', async () => {
+  const { chat, workflow } = setup();
+  await vi.waitFor(() => expect(chat['stageSkills']()).toHaveLength(3));
+  chat['text'].set('/pendencias');
+  await chat['send']();
+  chat['thread'].set(view([said('9', 'voce', 'Rode a skill pendencias.', 'r9'), said('10', 'erro', 'caiu', 'r9')]));
+  await chat['retryRun']();
+  expect(workflow.send).toHaveBeenLastCalledWith(expect.objectContaining({ skill: 'pendencias', text: 'Rode a skill pendencias.' }));
+});
+
+it('com execução ativa não há o que repetir', async () => {
+  const { chat, workflow } = setup({ ...failed(), activeRun: running });
+  expect(chat['retryable']()).toBeNull();
+  await chat['retryRun']();
+  expect(workflow.send).not.toHaveBeenCalled();
+});
+
+it('erro antigo, com conversa depois, não oferece repetir', () => {
+  const { chat } = setup(view([...failed().messages, said('3', 'sistema', 'Execução cancelada antes de começar.')]));
+  expect(chat['retryable']()).toBeNull();
+});
+
+it.each([['etapa', 'A', 'requisitos'], ['projeto', 'B', 'ata']] as const)('trocar de %s não deixa repetir para o lugar errado', async (_what, project, next) => {
+  const { chat, workflow, stage, projectId } = setup(failed());
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  const stale = chat['failure']()!.retry!;
+  projectId.set(project);
+  stage.set(next);
+  // Antes mesmo de o efeito limpar a conversa antiga, nada dela vale aqui.
+  expect(chat['failure']()).toBeNull();
+  expect(chat['retryable']()).toBeNull();
+  await stale();
+  await chat['retryRun']();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
+
+it('sem consentimento, repetir abre o aviso e não envia; aceito, envia uma vez sem apagar o campo', async () => {
+  const { chat, workflow, status } = setup(failed());
+  workflow.providers.mockResolvedValue([{ ...status, consentAcceptedAt: '' }]);
+  chat['providers'].set([]);
+  chat['providersLoad' as never] = null as never;
+  chat['text'].set('rascunho');
+  await chat['retryRun']();
+  expect(chat['consentFor']()?.status.id).toBe('claude');
+  await chat['retryRun']();
+  expect(workflow.send).not.toHaveBeenCalled();
+  await chat['accept']();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(chat['text']()).toBe('rascunho');
+});
+
+it('falha ao repetir aparece no mesmo bloco, e repetir de novo funciona', async () => {
+  const { chat, workflow } = setup(failed());
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  await chat['retryRun']();
+  expect(chat['failure']()?.title).toBe('Não deu para enviar o pedido');
+  expect(chat['failure']()?.composer).toBe(false);
+  await retry(chat);
+  expect(workflow.send).toHaveBeenCalledTimes(2);
+  expect(chat['failure']()).toBeNull();
+});
+
+it('falha ao cancelar ou ao carregar a conversa nunca envia nada', async () => {
+  const { chat, workflow } = setup();
+  chat['text'].set('rascunho');
+  workflow.cancel.mockRejectedValueOnce(new Error('x'));
+  await chat['cancel']('r1');
+  expect(chat['failure']()?.title).toBe('Não deu para cancelar a execução');
+  await retry(chat);
+  workflow.thread.mockRejectedValueOnce(new Error('x'));
+  await chat['reload']('A', 'ata');
+  expect(chat['failure']()?.title).toBe('Não deu para carregar a conversa');
+  await retry(chat);
+  expect(workflow.send).not.toHaveBeenCalled();
+});
+
+it('logo depois de trocar de etapa, uma mensagem antiga igual não conta como o pedido entregue', async () => {
+  const { chat, workflow, stage } = setup();
+  stage.set('requisitos');
+  // A conversa da etapa nova ainda não chegou: a da anterior segue na memória.
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata')], { stage: 'requisitos' }));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()?.detail).toBe('caiu');
+  expect(chat['text']()).toBe('Gere a ata');
+});
+
+it('se aceitar o aviso falha, tentar de novo volta a pedir o consentimento', async () => {
+  const { chat, workflow, status } = setup();
+  workflow.providers.mockResolvedValue([{ ...status, consentAcceptedAt: '' }]);
+  workflow.acceptConsent.mockRejectedValueOnce(new Error('disco cheio'));
+  chat['providersLoad' as never] = null as never;
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  await chat['accept']();
+  await retry(chat);
+  expect(chat['consentFor']()?.status.id).toBe('claude');
+  expect(workflow.send).not.toHaveBeenCalled();
+  expect(chat['text']()).toBe('Gere a ata');
+});
+
+it('envio que falha depois de trocar de etapa não aparece na etapa nova', async () => {
+  const { chat, workflow, stage } = setup();
+  let fail = (_error: Error) => {};
+  workflow.send.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+  chat['text'].set('Gere a ata');
+  const sent = chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  stage.set('requisitos');
+  fail(new Error('caiu'));
+  await sent;
+  expect(chat['failure']()).toBeNull();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
