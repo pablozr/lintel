@@ -1,5 +1,6 @@
 import { app, nativeTheme } from 'electron';
 import { join } from 'node:path';
+import { benchOptions, benchUso } from './app/bench-uso';
 import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
 import { serveMeetingAudio } from './app/meeting-audio-protocol';
 import { setupMiniWindow } from './app/mini-window';
@@ -10,6 +11,8 @@ import { applyTheme, createMainWindow, showMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
 const smoke = process.env['LINTEL_SMOKE'] === '1';
+// O `npm run bench:uso` mede o app como ele é: sem tirar o freio do Chromium em segundo plano.
+const bench = smoke && process.env['LINTEL_SMOKE_STEP'] === 'bench-uso';
 
 // Pasta de dados separada, para o smoke e o dev não mexerem nos projetos de verdade.
 const userData = process.env['LINTEL_USER_DATA'];
@@ -25,8 +28,12 @@ if (smoke) {
     app.commandLine.appendSwitch('use-fake-device-for-media-stream');
     // Com a janela atrás de outra, o Chromium para de pintar e a captura repete o quadro antigo.
     app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-    app.commandLine.appendSwitch('disable-renderer-backgrounding');
-    app.commandLine.appendSwitch('disable-background-timer-throttling');
+    // A janela coberta por outra não pinta, e a medida esperaria o quadro que não vem.
+    if (bench) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+    else {
+      app.commandLine.appendSwitch('disable-renderer-backgrounding');
+      app.commandLine.appendSwitch('disable-background-timer-throttling');
+    }
   }
 }
 
@@ -38,7 +45,8 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     // As notificações do Windows saem com o nome do app, também em dev.
     app.setAppUserModelId('io.github.pablozr.lintel');
-    const services = createServices(smoke ? smokeOptions : {});
+    const options = bench ? benchOptions() : smoke ? smokeOptions : {};
+    const services = createServices(options);
     applyTheme(services.settings.get().appearance.theme);
     // LINTEL_SMOKE_THEME=light|dark força o tema, para capturar as duas telas no smoke.
     const theme = smoke ? process.env['LINTEL_SMOKE_THEME'] : undefined;
@@ -52,12 +60,13 @@ if (!app.requestSingleInstanceLock()) {
     });
     serveRenderer(join(__dirname, '../renderer/browser'));
     serveMeetingAudio(services.meetings);
-    registerIpc(services, smoke ? smokeOptions : {});
+    registerIpc(services, options);
     await startServices(services);
     const win = createMainWindow(devServerUrl);
     setupMiniWindow(win, devServerUrl);
     confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
-    if (smoke) runSmokeCheck(win, services);
+    if (bench) benchUso(services);
+    else if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();
   });
 
