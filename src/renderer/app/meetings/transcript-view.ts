@@ -107,7 +107,7 @@ interface NameRow {
     @if (failure(); as text) {
       <div class="falha" role="alert">
         <p>Não deu para ler a transcrição. {{ text }}</p>
-        <button class="btn" data-testid="transcript-retry" (click)="retry()">Tentar de novo</button>
+        <button class="btn" data-testid="transcript-retry" [disabled]="unsaved()" [title]="unsaved() ? 'Salve ou cancele o que está editando' : ''" (click)="retry()">Tentar de novo</button>
       </div>
     }
 
