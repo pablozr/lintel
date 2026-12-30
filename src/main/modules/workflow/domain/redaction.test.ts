@@ -168,6 +168,18 @@ describe('nomes', () => {
     expect(redactor.unmask(redactor.mask(text))).toBe(text);
   });
 
+  it.each([
+    [['Ana', 'Ana·Bia Lima'], 'ana - bia foram', 'PESSOA_OCULTA_1B - bia foram'],
+    [['Ana', 'Ana·Bia Lima'], 'Ana·Bia foi', 'PESSOA_OCULTA_2B foi'],
+    [['João•Pedro'], 'João•Pedro foi', 'PESSOA_OCULTA_1 foi'],
+    [['João Pedro'], 'João • Pedro foi', 'PESSOA_OCULTA_1B foi'],
+    [['Ana•Souza'], 'Souza foi', 'PESSOA_OCULTA_1B foi'],
+  ])('com %j na lista, o ponto no meio do nome não deixa passar %s', (names, text, expected) => {
+    const redactor = new Redactor(names);
+    expect(redactor.mask(text)).toBe(expected);
+    expect(redactor.unmask(expected)).toBe(text);
+  });
+
   it('com as duas grafias na lista, a parte do nome também é escondida', () => {
     for (const names of [['山田 太郎', '山田太郎'], ['山田太郎', '山田 太郎']]) expect(new Redactor(names).mask('山田さん')).not.toContain('山田');
   });

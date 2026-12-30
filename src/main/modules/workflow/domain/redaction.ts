@@ -66,8 +66,8 @@ const PARTICLES = new Set(['das', 'dos', 'von', 'van', 'del']);
 /** Escritas sem espaço entre palavras (ou com partícula colada, no coreano) e sem maiúscula. O `ー` do japonês não tem escrita própria no Unicode. */
 const UNSPACED = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーｰ]/u;
 
-/** Separam as partes de um nome: o ponto japonês, o de meia largura e os dois usados em chinês. */
-const MIDDLE_DOTS = '・･·‧';
+/** Separam as partes de um nome: o ponto japonês, o de meia largura, os dois usados em chinês e o de lista, digitado no lugar deles. */
+const MIDDLE_DOTS = '・･·‧•';
 const NAME_SEPARATORS = new RegExp(`[\\s_${MIDDLE_DOTS}-]+`, 'g');
 
 export class Redactor {
@@ -234,7 +234,8 @@ export function isReducedInCopy(path: string): boolean {
 class PeopleMatcher {
   /** Pela grafia de `compact`: "山田太郎" e "山田 太郎" são a mesma. */
   private readonly forms = new Map<string, { entity: string; whole: boolean }>();
-  private readonly pattern: RegExp | null;
+  /** Uma busca para os nomes inteiros e outra para as partes: uma parte longa recusada por estar em minúscula não pode encobrir um nome da lista. */
+  private readonly patterns: RegExp[];
 
   constructor(names: readonly string[]) {
     for (const name of names) {
@@ -254,26 +255,25 @@ class PeopleMatcher {
     }
     for (const [word, people] of owners)
       if (!this.forms.has(word)) this.forms.set(word, { entity: people.size === 1 ? [...people][0]! : word, whole: false });
-    const forms = [...this.forms.keys()].sort((a, b) => b.length - a.length);
-    const anyOf = (list: string[]) => `(?:${list.map(formPattern).join('|')})`;
-    const unspaced = forms.filter((form) => UNSPACED.test(form));
-    const spaced = forms.filter((form) => !UNSPACED.test(form));
-    const patterns: string[] = [];
-    // Primeiro: "Kim 민준" inteiro antes de só "Kim". Letra latina ou número colado vai junto, para não se misturar ao marcador.
-    if (unspaced.length) patterns.push(`(?<name>${anyOf(unspaced)})[\\p{Script=Latin}\\p{N}\\p{M}]*`);
-    if (spaced.length) patterns.push(`(?<![\\p{L}\\p{N}])${anyOf(spaced)}(?![\\p{L}\\p{N}])`);
-    this.pattern = patterns.length ? new RegExp(patterns.join('|'), 'gu') : null;
+    const formsOf = (whole: boolean) => [...this.forms].filter(([, form]) => form.whole === whole).map(([form]) => form);
+    this.patterns = [formsOf(true), formsOf(false)].flatMap((forms) => anyFormPattern(forms) ?? []);
   }
 
   find(text: string): { start: number; value: string; entity: string }[] {
-    if (!this.pattern) return [];
-    const found = [];
     const folded = foldInPlace(text);
-    this.pattern.lastIndex = 0;
-    for (let hit = this.pattern.exec(folded); hit; hit = this.pattern.exec(folded)) {
+    // Do mesmo começo, o trecho mais longo diz de quem é o nome.
+    return this.patterns
+      .flatMap((pattern) => this.findWith(pattern, text, folded))
+      .sort((a, b) => a.start - b.start || b.value.length - a.value.length);
+  }
+
+  private findWith(pattern: RegExp, text: string, folded: string): { start: number; value: string; entity: string }[] {
+    const found = [];
+    pattern.lastIndex = 0;
+    for (let hit = pattern.exec(folded); hit; hit = pattern.exec(folded)) {
       const { 0: match, index, groups } = hit;
       // Um nome pode começar dentro de outro: em "João · Pedro Sá", "Pedro Sá" vem depois de "João Pedro". Anda uma letra inteira, que pode ocupar duas posições.
-      this.pattern.lastIndex = index + (folded.codePointAt(index)! > 0xffff ? 2 : 1);
+      pattern.lastIndex = index + (folded.codePointAt(index)! > 0xffff ? 2 : 1);
       const form = this.forms.get(compact(fold(groups?.['name'] ?? match)));
       const value = text.slice(index, index + match.length);
       // Só a parte do nome em maiúscula: "Dias" é sobrenome, "dois dias" não é.
@@ -281,6 +281,19 @@ class PeopleMatcher {
     }
     return found;
   }
+}
+
+/** As grafias mais longas vêm primeiro: no mesmo ponto do texto, vale a primeira que casar. */
+function anyFormPattern(forms: string[]): RegExp | null {
+  const anyOf = (list: string[]) => `(?:${list.map(formPattern).join('|')})`;
+  const sorted = forms.sort((a, b) => b.length - a.length);
+  const unspaced = sorted.filter((form) => UNSPACED.test(form));
+  const spaced = sorted.filter((form) => !UNSPACED.test(form));
+  const patterns: string[] = [];
+  // Primeiro: "Kim 민준" inteiro antes de só "Kim". Letra latina ou número colado vai junto, para não se misturar ao marcador.
+  if (unspaced.length) patterns.push(`(?<name>${anyOf(unspaced)})[\\p{Script=Latin}\\p{N}\\p{M}]*`);
+  if (spaced.length) patterns.push(`(?<![\\p{L}\\p{N}])${anyOf(spaced)}(?![\\p{L}\\p{N}])`);
+  return patterns.length ? new RegExp(patterns.join('|'), 'gu') : null;
 }
 
 /** Cada letra aceita acento separado, e a sílaba coreana, também escrita em pedaços. Entre letras de `UNSPACED`, um espaço é opcional. */
