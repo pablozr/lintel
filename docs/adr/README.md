@@ -43,6 +43,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0037](0037-mudanca-de-requisito-como-delta.md) | A mudança de requisito vai ao cliente sozinha, e a aprovação vale para o pacote (complementa a 0005, a 0011 e a 0016) | aceita |
 | [0038](0038-exportar-fases-para-o-github-issues.md) | O roadmap aprovado vai para o GitHub Issues pelo `gh`, e o marcador na issue evita duplicar (complementa a 0013 e a 0016) | aceita |
 | [0039](0039-busca-nas-falas-com-indice-recriavel.md) | A busca nas falas usa um índice FTS5 recriável, acertado com as pastas antes de cada busca | aceita |
+| [0046](0046-decodificar-gravacao-importada.md) | Decodificar a gravação importada com WebCodecs e mediabunny, em pedaços | aceita |
 
 ## Modelo
 
