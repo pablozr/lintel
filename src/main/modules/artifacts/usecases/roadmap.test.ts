@@ -525,6 +525,26 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
     expect(some.output).toContain('AVISO: 2 arquivo(s) .vue ou .svelte em pasta com regra não são conferidos: src/domain/B.vue, src/domain/x/C.svelte.');
   });
 
+  it('dois imports do mesmo arquivo: a regra pelo nome pega o que usa o nome do pacote', async () => {
+    const files = importing('@acme/db', { 'packages/api/src/domain/a.ts': "import '../../../db/src/index';\nimport '@acme/db';\n" });
+    const { status, output } = await checked(BY_NAME, files, { '@acme/db': 'packages/db' });
+    expect(status, output).toBe(1);
+    expect(output).toContain('(import "@acme/db")');
+  });
+
+  it('o import com .js reprova quando o arquivo é .ts', async () => {
+    const { status, output } = await checked([['src/domain/', 'src/db/']], { 'src/db/client.ts': 'export {};\n', 'src/domain/a.ts': "import '../db/client.js';\n" });
+    expect(status, output).toBe(1);
+  });
+
+  it('pacote de nome parecido não é o proibido', async () => {
+    const { status, output } = await checked([['src/', 'db'], ['src/', '@acme/db']], {
+      'package.json': JSON.stringify({ dependencies: { db: '1', 'db-x': '1', '@acme/db': '1', '@acme/db-core': '1' } }),
+      'src/a.ts': "import 'db-x';\nimport '@acme/db-core/x';\n",
+    });
+    expect(status, output).toBe(0);
+  });
+
   it.each<[string, string]>([
     ['require', "const c = require('../db/client');\n"],
     ['import type', "import type { T } from '../db/client';\n"],
@@ -614,6 +634,27 @@ describe('pacote com regras de dependência, com o dependency-cruiser de verdade
     } finally {
       repo.remove();
     }
+  });
+
+  it.each(['vue', 'svelte'])('avisa do .%s da pasta com regra mesmo quando um .ts o importa', async (ext) => {
+    const { output } = await checked([['src/views/', 'src/db/']], {
+      'src/db/client.ts': 'export {};\n',
+      [`src/views/Home.${ext}`]: "<script>import '../db/client'</script>",
+      'src/router.ts': `import './views/Home.${ext}';\n`,
+    });
+    expect(output).toContain(`não são conferidos: src/views/Home.${ext}.`);
+    expect(output).toContain('nenhum arquivo JS/TS na pasta de origem');
+  });
+
+  it('reprova quem importa um .vue ou .json proibido, sem dizer que a pasta de destino não foi conferida', async () => {
+    const { status, output } = await checked([['src/domain/', 'src/views/'], ['src/domain/', 'src/dados/']], {
+      'src/views/Home.vue': '<template />',
+      'src/dados/x.json': '{}',
+      'src/domain/a.ts': "import '../views/Home.vue';\nimport '../dados/x.json';\n",
+    });
+    expect(status, output).toBe(1);
+    expect(output).toContain('2 violação(ões)');
+    expect(output).not.toContain('na pasta de destino');
   });
 
   const ALIAS = 'os apelidos de caminho dele não foram conferidos';

@@ -233,10 +233,13 @@ function check(reports) {
 
   // Um import por arquivo e nome. Vale a resolução pelo "exports"; a outra, só quando essa não achou.
   const imports = new Map();
+  // A lista traz também o que só foi importado, sem ser lido (.vue, .json): esses vêm com "followable".
   const sources = new Set();
+  const reached = new Set();
   for (const report of reports) {
     for (const module of report.modules) {
-      if (!module.coreModule && !module.couldNotResolve) sources.add(module.source);
+      if (!module.coreModule && !module.couldNotResolve) reached.add(module.source);
+      if (reached.has(module.source) && !('followable' in module)) sources.add(module.source);
       for (const dependency of module.dependencies) {
         const key = JSON.stringify([module.source, dependency.module]);
         if (!imports.has(key) || !dependency.couldNotResolve) imports.set(key, { from: module.source, ...dependency });
@@ -293,8 +296,8 @@ function check(reports) {
 
   // Uma regra sobre uma pasta sem nenhum arquivo passa em silêncio: avisa, para ninguém confiar nela à toa.
   for (const rule of rules) {
-    for (const [side, path] of [['origem', rule.from], ['destino', rule.to]]) {
-      if (!path.endsWith('/') || [...sources].some((s) => s.startsWith(path))) continue;
+    for (const [side, path, files] of [['origem', rule.from, sources], ['destino', rule.to, reached]]) {
+      if (!path.endsWith('/') || [...files].some((f) => f.startsWith(path))) continue;
       warn(rule.name + ': nenhum arquivo JS/TS na pasta de ' + side + '; a regra não conferiu nada. ' + rule.comment);
     }
   }

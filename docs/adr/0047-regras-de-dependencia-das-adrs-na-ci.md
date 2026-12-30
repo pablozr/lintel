@@ -23,7 +23,7 @@ ADR envelhece: o código se afasta da decisão e ninguém nota. Parte das decis�
 - Regra cuja pasta não tem nenhum arquivo JS ou TS **avisa** (anotação no GitHub), sem reprovar. O pacote costuma chegar antes do código, e reprovar deixaria a CI vermelha desde o primeiro dia.
 - Cada regra é conferida num ponto só do script:
   - regra de **pasta** casa com o arquivo a que o import chega (o caminho resolvido);
-  - regra de **pacote** casa com o nome escrito no import (`@acme/db` e `@acme/db/x`), para onde quer que ele resolva: código de pacote interno, link ou apelido do `tsconfig`. Casa também quando o import chega ao pacote em `node_modules` por outro nome.
+  - regra de **pacote** casa com o nome escrito no import (`@acme/db` e `@acme/db/x`), para onde quer que ele resolva: código de pacote interno, link ou apelido do `tsconfig`. Casa também quando o import chega por outro nome ao pacote, se a pasta dele em `node_modules` tiver o nome proibido.
   - se o nome escrito é o do pacote, mas o import não chega a um pacote (apelido para pasta local, ou não resolvido) e nenhum `package.json` do repositório declara nem tem esse nome, **avisa** em vez de reprovar.
 - O que violar reprova, e o que não deu para conferir avisa. A saída é 0 ou 1: uma contagem de 256 viraria 0 no Linux.
 - O dependency-cruiser roda duas vezes, com e sem o `exports`. Para cada import vale a resolução com `exports`; a outra, só quando essa não o resolveu. Só com `exports`, a ferramenta deixa de achar o que o `main` achava (`exports` que aponta para um `dist/` não compilado, condição própria, subcaminho fora dele); sem ele, não acha pacote que só declara `exports`.
@@ -49,6 +49,9 @@ ADR envelhece: o código se afasta da decisão e ninguém nota. Parte das decis�
 - Ficam sem cobrança, em silêncio: nome de pacote digitado errado e `require` ou `import()` com o caminho numa variável.
 - Apelido de caminho que não se resolve (por exemplo, `paths` só num `tsconfig` referenciado por outro) escapa da regra de pasta. Fica o aviso de import não resolvido.
 - Pacote interno de monorepo: a regra com o nome do pacote não pega quem o importa por outro nome (caminho relativo, como `../../db/src`, ou um apelido como `@dados/*`); a regra de pasta pega. Ela, por sua vez, não pega quando o `exports` leva a um `dist/` compilado, ou quando o import não resolve. Na dúvida, a ADR escreve as duas.
+- Apelido do npm (`"banco": "npm:pg@8"`) escapa da regra que proíbe `pg` quando o gerenciador instala na pasta do apelido, como faz o npm; no layout do pnpm, reprova.
+- Uma pasta local que se importa pelo mesmo nome de um pacote declarado (`baseUrl`) é tratada como o pacote.
+- `package.json` da raiz inválido ou com BOM, e link de pasta em ciclo, impedem a ferramenta de rodar: a CI reprova e a mensagem diz por quê.
 - A conferência leva o dobro do tempo.
 - O zip não apaga arquivo. Se todas as regras saírem, o pacote novo não traz os arquivos, e os antigos continuam cobrando no repositório até alguém removê-los.
 - A qualidade das regras que a IA propõe não foi medida.
