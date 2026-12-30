@@ -47,6 +47,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0042](0042-posicao-das-caixas-fora-do-diagrama.md) | A posição das caixas mora fora do diagrama, em `diagrama/posicoes.json` (complementa a 0012) | aceita |
 | [0043](0043-pauta-da-proxima-reuniao-sem-ia.md) | A pauta da próxima reunião sai dos arquivos, sem agente, e fica fora das etapas | aceita |
 | [0044](0044-servidor-mcp-local-so-de-leitura.md) | Outros agentes leem os projetos liberados por um servidor MCP local, só de leitura | aceita |
+| [0047](0047-regras-de-dependencia-das-adrs-na-ci.md) | As regras de dependência das ADRs são dados, e o app gera a conferência que roda na CI do projeto (complementa a 0005 e a 0030) | aceita |
 
 ## Modelo
 
