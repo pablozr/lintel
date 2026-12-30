@@ -1,5 +1,6 @@
 import { ChangeDetectorRef, Component, computed, effect, ElementRef, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import type { Diagram } from '../../../shared/diagram';
+import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { icons } from '../core/icons';
 import {
   GROUP_HEADER,
@@ -14,6 +15,7 @@ import {
   type DiagramLayout,
   type PlacedNode,
 } from './diagram-layout';
+import { applyPositions, isDrag, isFree, moveNode, nudgeNode } from './diagram-positions';
 import { DIAGRAM_CSS } from './diagram-style';
 
 const MIN_ZOOM = 0.25;
@@ -26,17 +28,42 @@ const MANY_NODES = 16;
 /** A folha da exportação: a mesma proporção de um slide. */
 const SLIDE = { width: 1920, height: 1080 };
 
+const ARROWS: Record<string, { x: number; y: number; to: string }> = {
+  ArrowLeft: { x: -1, y: 0, to: 'para a esquerda' },
+  ArrowRight: { x: 1, y: 0, to: 'para a direita' },
+  ArrowUp: { x: 0, y: -1, to: 'para cima' },
+  ArrowDown: { x: 0, y: 1, to: 'para baixo' },
+};
+
+interface Drag {
+  id: string;
+  pointerId: number;
+  /** Onde o ponteiro e a rolagem estavam ao apertar. */
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+  /** Quanto andou, em pixels da tela. */
+  dx: number;
+  dy: number;
+  /** Passou do limiar: é arraste, não clique. */
+  moving: boolean;
+}
+
 const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados', queue: 'fila', external: 'serviço externo' } as const;
 
-/** O diagrama desenhado: escolher um nó, aproximar (botões ou Ctrl+roda) e arrastar o fundo. */
+/** O diagrama desenhado: escolher e mover nós, aproximar (botões ou Ctrl+roda) e arrastar o fundo. */
 @Component({
   selector: 'app-diagram-view',
-  host: { '[class.ampliado]': 'expanded()', '(document:keydown.escape)': 'expanded() && expand(false)' },
+  host: { '[class.ampliado]': 'expanded()', '(document:keydown.escape)': 'escape()' },
   template: `
     <div class="barra">
       <ng-content />
       @if (diagram().groups.length > 1) {
         <button class="btn btn-ghost" data-testid="diagram-fold" (click)="foldAll(!closed().size)">{{ closed().size ? 'Abrir grupos' : 'Recolher grupos' }}</button>
+      }
+      @if (movable() && !blocked() && arranged()) {
+        <button class="btn btn-ghost" data-testid="diagram-arrange" (click)="arrange()">Arrumar automaticamente</button>
       }
       <button class="btn btn-ghost icone" title="Afastar (Ctrl+roda)" aria-label="Afastar" (click)="scale(1 / step)">
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.minus" /></svg>
@@ -54,7 +81,20 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
         <svg viewBox="0 0 24 24"><path [attr.d]="expanded() ? icons.x : icons.fit" /></svg>
       </button>
     </div>
-    <div class="quadro" #frame [class.arrastando]="panning()" (wheel)="wheel($event)" (pointerdown)="startPan($event)" (pointermove)="pan($event)" (pointerup)="panning.set(null)" (pointercancel)="panning.set(null)">
+    @if (blocked()) {
+      <p class="caption motivo" role="status" data-testid="diagram-blocked">{{ blocked() }}</p>
+    }
+    <p class="so-leitor" role="status" data-testid="diagram-announce">{{ announce() }}</p>
+    <div
+      class="quadro"
+      #frame
+      [class.arrastando]="panning() || drag()?.moving"
+      (wheel)="wheel($event)"
+      (pointerdown)="startPan($event)"
+      (pointermove)="pointerMove($event)"
+      (pointerup)="pointerUp($event)"
+      (pointercancel)="cancelDrag(); panning.set(null)"
+    >
       @if (layout(); as l) {
         <svg
           #svg
@@ -107,7 +147,12 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
               [class.chokepoint]="n.node.chokepoint"
               [class.apagada]="far(n.node.id)"
               [class.escolhido]="selected() === n.node.id"
-              (click)="choose(n)"
+              [class.movel]="draggable(n)"
+              [attr.transform]="dragged(n.node.id)"
+              [attr.aria-keyshortcuts]="draggable(n) ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' : null"
+              (pointerdown)="startDrag($event, n)"
+              (keydown)="arrows($event, n)"
+              (click)="click(n)"
               (keydown.enter)="choose(n)"
               (keydown.space)="choose(n); $event.preventDefault()"
             >
@@ -127,6 +172,10 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
                 <path class="aviso" [attr.d]="icons.alert" [attr.transform]="iconAt(n.x + n.width - 23, n.y + n.height / 2 - 7, 14)" />
               }
             </g>
+          }
+          @if (ghost(); as g) {
+            <!-- Por cima de tudo: a caixa arrastada passaria por baixo das desenhadas depois dela. -->
+            <rect class="sombra" [class.sem-lugar]="g.invalid" [attr.x]="g.x" [attr.y]="g.y" [attr.width]="g.width" [attr.height]="g.height" rx="8" />
           }
         </svg>
       } @else if (failed()) {
@@ -179,6 +228,36 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       stroke: var(--accent);
       stroke-width: 2;
     }
+    .no.movel {
+      cursor: grab;
+      user-select: none;
+    }
+    .arrastando .no {
+      cursor: grabbing;
+    }
+    .sombra {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2;
+      pointer-events: none;
+    }
+    .sombra.sem-lugar {
+      stroke: var(--warning);
+      stroke-dasharray: 5 4;
+    }
+    .motivo {
+      margin: 0 0 var(--space-1);
+      color: var(--warning);
+    }
+    .so-leitor {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .recolher {
       cursor: pointer;
       outline: 0;
@@ -224,6 +303,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     .barra {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
       gap: 2px;
       min-height: 28px;
@@ -254,6 +335,14 @@ export class DiagramView {
   readonly whole = input(false);
   /** O desenho ficou pronto: vazio, ou o motivo de não ter dado. */
   readonly drawn = output<string>();
+  /** Onde a pessoa pôs as caixas. */
+  readonly positions = input<DiagramPositions>(noPositions());
+  /** Dá para arrastar as caixas. */
+  readonly movable = input(false);
+  /** Por que não dá para mover agora. */
+  readonly blocked = input('');
+  /** A pessoa moveu uma caixa (ou voltou ao automático). */
+  readonly moved = output<DiagramPositions>();
 
   protected readonly icons = icons;
   protected readonly step = STEP;
@@ -272,7 +361,27 @@ export class DiagramView {
   private layouts: DiagramLayout[] = [];
   /** A pessoa aproximou ou afastou: mudar a largura do painel não mexe mais no zoom. */
   private zoomed = false;
-  protected readonly layout = signal<DiagramLayout | null>(null);
+  /** O layout do elk na direção que está na tela. */
+  private readonly base = signal<DiagramLayout | null>(null);
+  private readonly placement = computed(() => {
+    const base = this.base();
+    return base ? applyPositions(base, this.positions()[base.direction]) : null;
+  });
+  protected readonly layout = computed(() => this.placement()?.layout ?? null);
+  protected readonly arranged = computed(() => Object.values(this.positions()).some((p) => Object.keys(p).length > 0));
+  protected readonly drag = signal<Drag | null>(null);
+  protected readonly announce = signal('');
+  /** O clique que o navegador manda depois de um arraste não escolhe o nó. */
+  private swallowClick = false;
+  /** O contorno da caixa onde ela cairia, e se ali cabe. */
+  protected readonly ghost = computed(() => {
+    const drag = this.drag();
+    const layout = this.layout();
+    const node = layout?.nodes.find((n) => n.node.id === drag?.id);
+    if (!drag?.moving || !layout || !node) return null;
+    const at = this.dropPoint(node, drag);
+    return { ...at, width: node.width, height: node.height, invalid: !isFree(layout, drag.id, at) };
+  });
   protected readonly failed = signal('');
   protected readonly zoom = signal(1);
   protected readonly expanded = signal(false);
@@ -310,7 +419,7 @@ export class DiagramView {
         (error: unknown) => {
           if (stale) return;
           this.layouts = [];
-          this.layout.set(null);
+          this.base.set(null);
           this.failed.set(error instanceof Error ? error.message : String(error));
           this.drawn.emit(this.failed());
         },
@@ -320,13 +429,13 @@ export class DiagramView {
 
   /** Uma cópia do desenho na direção que enche melhor um slide, com os grupos como estão na tela. */
   slide(): SVGSVGElement | null {
-    const shown = this.layout();
+    const shown = this.base();
     if (!shown) return null;
     // Troca, copia e volta na mesma tarefa: o navegador não chega a pintar.
-    this.layout.set(pickLayout(this.layouts, SLIDE));
+    this.base.set(pickLayout(this.arrangedLayouts(), SLIDE));
     this.cdr.detectChanges();
     const copy = this.svg()?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
-    this.layout.set(shown);
+    this.base.set(shown);
     this.cdr.detectChanges();
     return copy ?? null;
   }
@@ -392,10 +501,21 @@ export class DiagramView {
     if (!this.layouts.length || width <= 0) return;
     // No documento, a altura vai até o limite do CSS; ampliado, é a do quadro.
     const height = this.expanded() ? frame.offsetHeight - 2 : Math.min(innerHeight * 0.62, 640);
-    const layout = pickLayout(this.layouts, { width, height });
+    const base = pickLayout(this.arrangedLayouts(), { width, height });
+    const { layout } = applyPositions(base, this.positions()[base.direction]);
     const fits = Math.min(width / layout.width, height / layout.height, this.expanded() ? 1.5 : 1);
-    this.layout.set(layout);
+    this.base.set(base);
     this.zoom.set(Math.max(READABLE_ZOOM, fits));
+  }
+
+  /**
+   * As direções em que a pessoa já arrumou caixas; sem nenhuma, todas. Trocar de direção porque o
+   * quadro ou o diagrama mudou faria o arranjo dela sumir da tela.
+   */
+  private arrangedLayouts(): DiagramLayout[] {
+    const positions = this.positions();
+    const arranged = this.layouts.filter((l) => l.nodes.some((n) => Object.hasOwn(positions[l.direction], n.node.id)));
+    return arranged.length ? arranged : this.layouts;
   }
 
   protected scale(factor: number, at?: { x: number; y: number }): void {
@@ -418,6 +538,117 @@ export class DiagramView {
     event.preventDefault();
     const box = this.frame().nativeElement.getBoundingClientRect();
     this.scale(event.deltaY < 0 ? STEP : 1 / STEP, { x: event.clientX - box.left, y: event.clientY - box.top });
+  }
+
+  protected draggable(node: PlacedNode): boolean {
+    return this.movable() && !this.blocked() && !node.inside;
+  }
+
+  protected click(node: PlacedNode): void {
+    if (this.swallowClick) this.swallowClick = false;
+    else this.choose(node);
+  }
+
+  protected dragged(id: string): string | null {
+    const drag = this.drag();
+    if (!drag?.moving || drag.id !== id) return null;
+    return `translate(${drag.dx / this.zoom()} ${drag.dy / this.zoom()})`;
+  }
+
+  protected startDrag(event: PointerEvent, node: PlacedNode): void {
+    this.swallowClick = false;
+    if (event.button !== 0 || !this.draggable(node)) return;
+    const { scrollLeft: left, scrollTop: top } = this.frame().nativeElement;
+    const { pointerId, clientX: x, clientY: y } = event;
+    this.drag.set({ id: node.node.id, pointerId, x, y, left, top, dx: 0, dy: 0, moving: false });
+  }
+
+  protected pointerMove(event: PointerEvent): void {
+    const drag = this.drag();
+    if (!drag) return this.pan(event);
+    // O botão foi solto fora do quadro antes de o arraste começar.
+    if (event.type === 'pointermove' && !(event.buttons & 1)) return this.cancelDrag();
+    const frame = this.frame().nativeElement;
+    const dx = event.clientX - drag.x + frame.scrollLeft - drag.left;
+    const dy = event.clientY - drag.y + frame.scrollTop - drag.top;
+    const moving = drag.moving || isDrag(dx, dy);
+    if (moving && !drag.moving) frame.setPointerCapture(drag.pointerId);
+    this.drag.set({ ...drag, dx, dy, moving });
+  }
+
+  protected pointerUp(event: PointerEvent): void {
+    this.panning.set(null);
+    if (!this.drag()) return;
+    this.pointerMove(event);
+    const drag = this.drag();
+    this.drag.set(null);
+    if (!drag?.moving) return;
+    this.swallowClick = true;
+    const base = this.base();
+    const node = this.layout()?.nodes.find((n) => n.node.id === drag.id);
+    if (!base || !node || this.blocked()) return;
+    const next = moveNode(base, this.positions()[base.direction], drag.id, this.dropPoint(node, drag));
+    if (next) this.keep(base, next, `${node.node.label} mudou de lugar.`, node.node.id);
+    else this.announce.set('Não cabe ali: a caixa voltou.');
+  }
+
+  protected cancelDrag(): void {
+    if (this.drag()?.moving) this.swallowClick = true;
+    this.drag.set(null);
+  }
+
+  protected escape(): void {
+    if (this.drag()) this.cancelDrag();
+    else if (this.expanded()) this.expand(false);
+  }
+
+  protected arrows(event: KeyboardEvent, node: PlacedNode): void {
+    const direction = event.altKey ? ARROWS[event.key] : undefined;
+    if (!direction || !this.movable()) return;
+    event.preventDefault();
+    const base = this.base();
+    if (!base) return;
+    if (this.blocked()) return this.announce.set(this.blocked());
+    if (node.inside) return this.announce.set('Abra o grupo para mover as caixas dele.');
+    const next = nudgeNode(base, this.positions()[base.direction], node.node.id, direction);
+    if (next) this.keep(base, next, `${node.node.label} movida ${direction.to}.`, node.node.id);
+    else this.announce.set('Não há lugar livre nessa direção.');
+  }
+
+  protected arrange(): void {
+    this.announce.set('As caixas voltaram ao lugar automático.');
+    this.moved.emit(noPositions());
+  }
+
+  private dropPoint(node: PlacedNode, drag: Drag): { x: number; y: number } {
+    return { x: node.x + drag.dx / this.zoom(), y: node.y + drag.dy / this.zoom() };
+  }
+
+  private keep(base: DiagramLayout, next: DiagramPositions['LR'], message: string, id: string): void {
+    const before = this.placement()!.shift;
+    const after = applyPositions(base, next).shift;
+    const all = { ...this.positions(), [base.direction]: next };
+    // Caixas que o arquiteto tirou saem do arquivo agora, numa gravação pedida pela pessoa.
+    const ids = new Set(this.diagram().nodes.map((n) => n.id));
+    const known = (map: DiagramPositions['LR']) => Object.fromEntries(Object.entries(map).filter(([id]) => ids.has(id)));
+    this.moved.emit({ LR: known(all.LR), TB: known(all.TB) });
+    this.announce.set(message);
+    // Quando o desenho inteiro desliza para caber à esquerda ou acima, a rolagem acompanha.
+    const zoom = this.zoom();
+    requestAnimationFrame(() => {
+      this.frame().nativeElement.scrollBy((after.x - before.x) * zoom, (after.y - before.y) * zoom);
+      this.reveal(id);
+    });
+  }
+
+  /** A caixa solta perto da borda continua à vista, sem rolar a página. */
+  private reveal(id: string): void {
+    const frame = this.frame().nativeElement;
+    const box = frame.querySelector(`[data-node="${id}"]`)?.getBoundingClientRect();
+    if (!box) return;
+    const edge = frame.getBoundingClientRect();
+    const past = (start: number, end: number, from: number, to: number) => Math.min(0, start - from - 8) || Math.max(0, end - to + 8);
+    frame.scrollBy(past(box.left, box.right, edge.left, edge.right), past(box.top, box.bottom, edge.top, edge.bottom));
   }
 
   protected startPan(event: PointerEvent): void {

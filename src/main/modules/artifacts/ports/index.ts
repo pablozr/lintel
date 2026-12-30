@@ -91,7 +91,8 @@ export interface ArtifactsDeps {
   zip(entries: readonly ZipEntry[]): Uint8Array;
   commits: ArtifactCommits;
   issues: IssueTracker;
+  /** Há uma execução do agente na fila ou rodando no projeto. */
+  agentActive(projectId: string): boolean;
   clock: { now(): string };
   images: ImagePicker;
-  agentActive(projectId: string): boolean;
 }
