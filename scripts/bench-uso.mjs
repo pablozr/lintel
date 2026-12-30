@@ -657,7 +657,7 @@ async function recording(app) {
   miniPage.close();
   await app.bench('restore()');
   await app.bench('focus()');
-  await openMain(app, 0);
+  // Gravando, a tela nunca fica parada: o projeto já é o aberto, não há o que reabrir.
   const stop = await measure(app, async () => ({
     'encerrar até pintar ms': round(await app.js(`return await b.settle(() => b.click('[data-testid="rec-stop"]'), () => !$('[data-testid="rec-live"]'), 2000);`)),
   }));
