@@ -92,6 +92,26 @@ it('restaurar que falha avisa em português e não muda o documento', async () =
   expect([panel['doc']()?.title, panel.versions().length, panel.busy()]).toEqual(['requisitos', 2, false]);
 });
 
+it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', async () => {
+  const { panel, projects, version } = restoring();
+  const project = { id: 'A', stages: [] };
+  const api = { projects: { ...projects, open: vi.fn(async () => project) } };
+  const ws = runInInjectionContext(
+    Injector.create({ providers: [{ provide: LINTEL_API, useValue: api }] }),
+    () => new Workspace(),
+  );
+  ws.projects.set([project] as never);
+  ws.view.set({ kind: 'projeto', id: 'A', stage: 'requisitos' });
+  Object.assign(panel, { ws });
+  await settle();
+  projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toBeNull();
+  expect(api.projects.open).toHaveBeenCalledWith('A');
+});
+
 it('consultando outra etapa, as versões e a restauração são as dela', async () => {
   const { panel, projects, version } = restoring();
   await settle();

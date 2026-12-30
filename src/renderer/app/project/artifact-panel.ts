@@ -626,7 +626,7 @@ export class ArtifactPanel {
     const id = this.projectId();
     const stage = this.shown();
     this.busy.set(true);
-    await this.ws.run(async () => {
+    const restored = await this.ws.run(async () => {
       try {
         const versions = await this.api.projects.restore(id, stage, version.hash);
         if (id !== this.projectId() || stage !== this.shown()) return;
@@ -638,7 +638,8 @@ export class ArtifactPanel {
         throw new Error(`Não deu para voltar a esta versão. ${errorMessage(error)}`, { cause: error });
       }
     });
-    await this.ws.refresh(id);
+    // O `refresh` começa limpando o erro: depois de uma falha, apagaria o aviso.
+    if (restored) await this.ws.refresh(id);
     this.busy.set(false);
   }
 
