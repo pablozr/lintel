@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -237,6 +238,29 @@ describe('consultas de outros agentes', () => {
     );
     expect(claudeCommand({ ...paths, userData: "C:\\D'Ávila $teste\\lintel" })).toContain("--env 'LINTEL_USER_DATA=C:\\D''Ávila $teste\\lintel' --scope");
   });
+
+  it('dentro de aspas simples, dobra também as aspas simples tipográficas', () => {
+    const command = claudeCommand({ executable: 'a', script: 'b', userData: 'C:\\D\u2018\u2019\u201a\u201b $x' });
+    expect(command).toContain("'LINTEL_USER_DATA=C:\\D\u2018\u2018\u2019\u2019\u201a\u201a\u201b\u201b $x'");
+  });
+
+  // O próprio PowerShell diz o que entendeu de cada caminho.
+  it.runIf(process.platform === 'win32')('o PowerShell recebe o caminho como ele é', () => {
+    const paths = [
+      "C:\\D'Ávila $teste\\lintel",
+      'C:\\D\u2019Ávila $env `n\\lintel',
+      'C:\\\u2018a\u201ab\u201bc $(1)\\lintel',
+      'C:\\\u201caspas\u201d \u201e\\lintel',
+      'C:\\Ana Prado\\lintel',
+    ];
+    const script = paths
+      .map((userData) => claudeCommand({ executable: 'a', script: 'b', userData }))
+      .map((command) => `Write-Output ${command.slice(command.indexOf('ELECTRON_RUN_AS_NODE=1 --env ') + 'ELECTRON_RUN_AS_NODE=1 --env '.length, command.indexOf(' --scope'))}`)
+      .join('\n');
+    const encoded = Buffer.from(`[Console]::OutputEncoding = [Text.Encoding]::UTF8\n${script}`, 'utf16le').toString('base64');
+    const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    expect(output.trim().split(/\r?\n/)).toEqual(paths.map((path) => `LINTEL_USER_DATA=${path}`));
+  }, 60_000);
 
   it('limita a quantidade e o tamanho e avisa que cortou', async () => {
     const files = projectFiles('loja', 'Loja');

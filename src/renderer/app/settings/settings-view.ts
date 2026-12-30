@@ -282,7 +282,7 @@ const MODE_LABEL = {
         <div class="linha">
           <div class="info">
             <span class="ui">Claude Code</span>
-            <span class="caption">Cole no terminal uma vez. Vale com o Lintel aberto ou fechado.</span>
+            <span class="caption">Cole no PowerShell uma vez. Vale com o Lintel aberto ou fechado.</span>
             <span class="mono comando quebra" data-testid="agent-command">{{ a.command }}</span>
           </div>
           <button class="btn" data-testid="agent-copy-command" (click)="copyAgentCommand(a.command)">{{ copied() ? 'Copiado' : 'Copiar comando' }}</button>
