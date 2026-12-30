@@ -171,6 +171,65 @@ describe('openProject', () => {
     deps.store.dirs.delete(dir);
     await expect(openProject(deps, id)).rejects.toThrow(ProjectNotFound);
   });
+
+  it('consulta o git de todas as etapas aprovadas ao mesmo tempo, sem trocar o estado de cada uma', async () => {
+    const { id } = await createProject(deps, { name: 'Portal' });
+    const tag = (stage: 'ata' | 'requisitos' | 'arquitetura', commit: string) => ({ stage, version: 1, commit, by: 'Ana', date: '2026-12-17' });
+    vi.spyOn(deps.store, 'approvals').mockResolvedValue([tag('ata', 'a'), tag('requisitos', 'r'), tag('arquitetura', 'q')] as never);
+    let waiting = 0;
+    let most = 0;
+    vi.spyOn(deps.store, 'changedSince').mockImplementation(async (...[, hash, paths]: unknown[]) => {
+      most = Math.max(most, ++waiting);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      waiting--;
+      // Desde a aprovação dos requisitos mudou a própria pasta; desde a da arquitetura, uma anterior.
+      return hash === 'r' ? (paths as string[]).includes('requisitos') : hash === 'q' && !(paths as string[]).includes('arquitetura');
+    });
+    const { stages } = await openProject(deps, id);
+    expect(stages.map((s) => s.status)).toEqual(['nao-iniciada', 'aprovada', 'esperando-voce', 'desatualizada', 'nao-iniciada']);
+    expect(most).toBe(6);
+  });
+
+  it('se uma consulta do git falha com as outras rodando, não grava nada e abre na próxima vez', async () => {
+    const { id } = await createProject(deps, { name: 'Portal' });
+    const tag = (stage: 'ata' | 'requisitos' | 'arquitetura') => ({ stage, version: 1, commit: stage, by: 'Ana', date: '2026-12-17' });
+    vi.spyOn(deps.store, 'approvals').mockResolvedValue([tag('ata'), tag('requisitos'), tag('arquitetura')] as never);
+    const before = structuredClone(deps.index.get(id));
+    const upsert = vi.spyOn(deps.index, 'upsert');
+    let calls = 0;
+    const loose = vi.fn();
+    process.on('unhandledRejection', loose);
+    const changed = vi.spyOn(deps.store, 'changedSince').mockImplementation(async () => {
+      const call = ++calls;
+      await new Promise((resolve) => setTimeout(resolve, call * 5));
+      // Falham a do meio, com as outras pendentes, e a última, depois de a abertura já ter falhado.
+      if (call === 2 || call === 6) throw new Error(`git ${call}`);
+      return true;
+    });
+    await expect(openProject(deps, id)).rejects.toThrow('git 2');
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    process.off('unhandledRejection', loose);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(loose).not.toHaveBeenCalled();
+    expect(deps.index.get(id)).toEqual(before);
+    changed.mockResolvedValue(false);
+    expect((await openProject(deps, id)).stages[1]?.status).toBe('aprovada');
+  });
+
+  it('dois projetos abertos juntos não trocam o estado um do outro, e sem aprovação não consulta mudança', async () => {
+    const a = await createProject(deps, { name: 'A' });
+    const b = await createProject(deps, { name: 'B' });
+    const c = await createProject(deps, { name: 'C' });
+    const tag = { stage: 'ata', version: 1, commit: 'x', by: 'Ana', date: '2026-12-17' };
+    vi.spyOn(deps.store, 'approvals').mockImplementation(async (dir) => (dir === c.dir ? [] : [tag]) as never);
+    const changed = vi.spyOn(deps.store, 'changedSince').mockImplementation((async (dir: string, _hash: string, paths: string[]) => {
+      await new Promise((resolve) => setTimeout(resolve, dir === a.dir ? 15 : 1));
+      return dir === a.dir && paths.includes('ata');
+    }) as never);
+    const [openA, openB, openC] = await Promise.all([a, b, c].map(({ id }) => openProject(deps, id)));
+    expect([openA, openB, openC].map((p) => p!.stages[1]!.status)).toEqual(['esperando-voce', 'aprovada', 'nao-iniciada']);
+    expect(changed.mock.calls.some((call) => (call as unknown[])[0] === c.dir)).toBe(false);
+  });
 });
 
 describe('rebuildIndex', () => {

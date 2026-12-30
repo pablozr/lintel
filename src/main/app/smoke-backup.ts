@@ -65,6 +65,7 @@ export async function backupThroughUi(
   await click('[data-testid="restore-voices"]');
   report['vozesRestauradas'] = await text('[data-testid="voices-note"]');
   checks['vozes'] = voices.voices()[0]?.name === 'Ana';
+  await click('[data-secao="reunioes"]');
   await js(`document.querySelector('#senha-vozes').scrollIntoView({ block: 'center' })`);
   await shot('copia-ajustes');
 }

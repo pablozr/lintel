@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { AudioRetention, MeetingSummary, TranscriptState } from '../../../shared/contracts';
+import { Confirm } from '../core/confirm';
 import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { MeetingsPanel } from './meetings-panel';
 
@@ -137,6 +138,30 @@ it.runIf(bench)('mede a mediana de load com cópia da lista, sem transporte IPC 
     console.log(bench, n, times.sort((a, b) => a - b)[3]?.toFixed(2), 'ms');
   }
 }, 180_000);
+
+it.each([null, new Error('pasta presa')])('apaga o áudio do projeto da pergunta e não mexe na tela do outro que abriu (%s)', async (failure) => {
+  const confirm = new Confirm();
+  const deleteAudio = vi.fn(async () => {
+    if (failure) throw failure;
+  });
+  const state = {
+    confirm,
+    api: { meetings: { deleteAudio } },
+    visit: {},
+    projectId: signal('A'),
+    error: signal<string | null>(null),
+    refresh: vi.fn(),
+  };
+  const done = MeetingsPanel.prototype['deleteAudio'].call(state, meeting('2026-12-17-1430'));
+  state.projectId.set('B');
+  state.visit = {};
+  expect(deleteAudio).not.toHaveBeenCalled();
+  confirm.answer(true);
+  await done;
+  expect(deleteAudio).toHaveBeenCalledExactlyOnceWith('A', '2026-12-17-1430');
+  expect(state.refresh).not.toHaveBeenCalled();
+  expect(state.error()).toBeNull();
+});
 
 describe('importar gravação', () => {
   function chooser() {

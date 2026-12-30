@@ -1,7 +1,8 @@
 import type { AgendaView } from '../../../../shared/contracts';
 import { agendaItems, agendaMarkdown, agendaSources, AGENDA_FILE, agendaYaml, buildAgenda, markAgenda, questionKey, readAgenda, readQuestions, type AgendaFacts } from '../domain/agenda';
-import { countCitations, coverageLists, gapKey } from '../domain/coverage';
+import { compareMeetings, countCitations, coverageLists, gapKey } from '../domain/coverage';
 import type { ArtifactsDeps } from '../ports';
+import { inTurn } from './in-turn';
 import { inspectCoverage } from './load-coverage';
 import { REQUIREMENTS_FILES } from '../domain/requirements';
 
@@ -11,7 +12,7 @@ const ATA = /^(\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?)\.md$/;
 export async function loadAgenda(deps: Pick<ArtifactsDeps, 'files'>, dir: string): Promise<AgendaView> {
   const { agenda, errors, facts, meetings, problems } = await inspect(deps, dir);
   const newest = latest(meetings);
-  const newMeeting = agenda && newest && newest > (agenda.lastMeeting ?? '') ? newest : null;
+  const newMeeting = agenda && newest && compareMeetings(newest, agenda.lastMeeting ?? '') > 0 ? newest : null;
   const items = agenda ? agendaItems(agenda, facts, meetings, !!newMeeting) : [];
   return {
     broken: errors.length > 0,
@@ -25,33 +26,45 @@ export async function loadAgenda(deps: Pick<ArtifactsDeps, 'files'>, dir: string
 }
 
 /** Monta a pauta com o que há nos arquivos e grava a foto, num commit só dela (ADR-0043). */
-export async function buildNextAgenda(deps: Pick<ArtifactsDeps, 'files' | 'stages' | 'commits' | 'clock'>, projectId: string): Promise<AgendaView> {
-  const { dir } = await deps.stages.stage(projectId, 'requisitos');
-  const { agenda, errors, facts, meetings, found } = await inspect(deps, dir);
-  refuse(errors);
-  await save(deps, dir, agendaYaml(buildAgenda(agenda, found, facts, deps.clock.now(), latest(meetings))), 'projeto: monta a pauta da próxima reunião');
-  return loadAgenda(deps, dir);
+export function buildNextAgenda(deps: Pick<ArtifactsDeps, 'files' | 'stages' | 'commits' | 'clock' | 'agentActive'>, projectId: string): Promise<AgendaView> {
+  return inTurn(projectId, async () => {
+    const { dir } = await deps.stages.stage(projectId, 'requisitos');
+    const { agenda, errors, facts, meetings, found } = await inspect(deps, dir);
+    refuse(errors);
+    const next = buildAgenda(agenda, found, facts, deps.clock.now(), latest(meetings));
+    await save(deps, projectId, dir, agendaYaml(next), 'projeto: monta a pauta da próxima reunião');
+    return loadAgenda(deps, dir);
+  });
 }
 
 /** A pessoa marca ou desmarca um item. A marca dela vence o que os arquivos dizem. */
-export async function markAgendaItem(deps: Pick<ArtifactsDeps, 'files' | 'stages' | 'commits'>, projectId: string, key: string, done: boolean): Promise<AgendaView> {
-  const { dir } = await deps.stages.stage(projectId, 'requisitos');
-  const source = await deps.files.read(dir, AGENDA_FILE);
-  const { agenda, errors } = source === null ? { agenda: null, errors: [] } : readAgenda(source);
-  refuse(errors);
-  const next = agenda && markAgenda(agenda, key, done);
-  if (!next) throw new Error('O item não está mais na pauta.');
-  await save(deps, dir, agendaYaml(next), 'projeto: marca um item da pauta');
-  return loadAgenda(deps, dir);
+export function markAgendaItem(deps: Pick<ArtifactsDeps, 'files' | 'stages' | 'commits' | 'agentActive'>, projectId: string, key: string, done: boolean): Promise<AgendaView> {
+  return inTurn(projectId, async () => {
+    const { dir } = await deps.stages.stage(projectId, 'requisitos');
+    const source = await deps.files.read(dir, AGENDA_FILE);
+    const { agenda, errors } = source === null ? { agenda: null, errors: [] } : readAgenda(source);
+    refuse(errors);
+    const next = agenda && markAgenda(agenda, key, done);
+    if (!next) throw new Error('O item não está mais na pauta.');
+    await save(deps, projectId, dir, agendaYaml(next), 'projeto: marca um item da pauta');
+    return loadAgenda(deps, dir);
+  });
 }
 
 function refuse(errors: readonly string[]): void {
   if (errors.length) throw new Error(`O arquivo ${AGENDA_FILE} está com erro. Conserte-o antes: o Lintel não grava por cima.`);
 }
 
-async function save(deps: Pick<ArtifactsDeps, 'files' | 'commits'>, dir: string, text: string, message: string): Promise<void> {
-  if ((await deps.files.read(dir, AGENDA_FILE)) === text) return;
-  await deps.files.write(dir, AGENDA_FILE, text);
+/** Com o agente trabalhando, recusa: o que mudasse agora seria dado como dele e desfeito (ADR-0020). */
+async function save(deps: Pick<ArtifactsDeps, 'files' | 'commits' | 'agentActive'>, projectId: string, dir: string, text: string, message: string): Promise<void> {
+  const changed = (await deps.files.read(dir, AGENDA_FILE)) !== text;
+  // Conferido logo antes de gravar, sem espera no meio.
+  if (deps.agentActive(projectId)) {
+    if (!changed) return;
+    throw new Error('O agente está trabalhando neste projeto. Espere ele terminar para mudar a pauta.');
+  }
+  if (changed) await deps.files.write(dir, AGENDA_FILE, text);
+  // Mesmo sem mudança no disco: o commit anterior pode ter falhado. Sem nada a gravar, não cria commit.
   await deps.commits.commit(dir, [AGENDA_FILE], message);
 }
 
@@ -65,7 +78,7 @@ async function inspect({ files }: Pick<ArtifactsDeps, 'files'>, dir: string) {
   const { meetings, decisions } = coverage;
   const questions = readQuestions(yaml);
   const citations = questions ? countCitations(questions.requirements) : null;
-  const meeting = atas.flatMap((name) => ATA.exec(name)?.[1] ?? []).sort().at(-1);
+  const meeting = atas.flatMap((name) => ATA.exec(name)?.[1] ?? []).sort(compareMeetings).at(-1);
   const ata = meeting ? await files.read(dir, `ata/${meeting}.md`) : null;
   const facts: AgendaFacts = {
     questions: questions && new Set(questions.questions.map(questionKey)),
@@ -85,7 +98,6 @@ async function inspect({ files }: Pick<ArtifactsDeps, 'files'>, dir: string) {
   return { agenda: saved.agenda, errors: saved.errors, facts, meetings, found, problems };
 }
 
-/** Os ids de reunião ordenam pela hora. */
 function latest(meetings: ReadonlyMap<string, unknown>): string | null {
-  return [...meetings.keys()].sort().at(-1) ?? null;
+  return [...meetings.keys()].sort(compareMeetings).at(-1) ?? null;
 }

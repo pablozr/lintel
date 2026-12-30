@@ -130,7 +130,7 @@ export interface ServicesOptions {
   /** Qual gravação importar. No smoke, um arquivo gerado na hora. */
   recordingFile?: RecordingFile;
   /** Troca o registro do Windows e a notificação por falsos, e encurta o intervalo. */
-  calls?: { microphone: MicrophoneUsageReader; notify(title: string, body: string): void; intervalMs: number };
+  calls?: { microphone?: MicrophoneUsageReader; notify?(title: string, body: string): void; intervalMs?: number };
 }
 
 const shownNotifications: Notification[] = [];

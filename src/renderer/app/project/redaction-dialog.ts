@@ -28,7 +28,7 @@ import { errorMessage } from '../core/format';
         <label class="campo">
           <span>Nomes, um por linha</span>
           <textarea
-            class="input nomes"
+            class="input"
             data-testid="redaction-names"
             rows="5"
             placeholder="Mariana Souza"
@@ -39,7 +39,7 @@ import { errorMessage } from '../core/format';
           ></textarea>
           <span class="caption">Escreva também os apelidos. Só some do texto o nome que estiver aqui.</span>
         </label>
-        <p class="atencao">
+        <p class="atencao escapam">
           Escapam um número dito por extenso e um nome que a transcrição errou. Imagens e PDFs não vão ao agente.
         </p>
       }
@@ -52,7 +52,6 @@ import { errorMessage } from '../core/format';
       </div>
     </dialog>
   `,
-  styleUrl: './project-dialog.css',
   styles: `
     .linha {
       display: flex;
@@ -61,19 +60,8 @@ import { errorMessage } from '../core/format';
       gap: var(--space-3);
       margin: var(--space-4) 0;
     }
-    .campo {
-      display: grid;
-      gap: var(--space-2);
-      margin-bottom: var(--space-3);
-    }
-    .nomes {
-      height: auto;
-      padding: var(--space-2) var(--space-3);
-      line-height: 20px;
-      resize: vertical;
-    }
-    .atencao {
-      color: var(--warning);
+    .escapam {
+      margin-top: var(--space-3);
     }
   `,
 })

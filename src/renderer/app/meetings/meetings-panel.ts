@@ -8,6 +8,7 @@ import {
   type TranscriptState,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
+import { Confirm } from '../core/confirm';
 import { errorMessage, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { AudioRetentionDialog } from './audio-retention-dialog';
@@ -498,6 +499,7 @@ const POLL_MS = 2_000;
 })
 export class MeetingsPanel {
   private readonly api = inject(LINTEL_API);
+  private readonly confirm = inject(Confirm);
   protected readonly rec = inject(Recorder);
   protected readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
@@ -744,10 +746,12 @@ export class MeetingsPanel {
   }
 
   protected async deleteAudio(meeting: MeetingSummary): Promise<void> {
-    if (!confirm(`Apagar o áudio da reunião de ${meetingName(meeting.id)}? As notas e a transcrição continuam.`)) return;
     const visit = this.visit;
+    const projectId = this.projectId();
+    const title = `Apagar o áudio da reunião de ${meetingName(meeting.id)}?`;
+    if (!(await this.confirm.ask({ title, text: 'As notas e a transcrição continuam.', action: 'Apagar áudio', danger: true }))) return;
     try {
-      await this.api.meetings.deleteAudio(this.projectId(), meeting.id);
+      await this.api.meetings.deleteAudio(projectId, meeting.id);
       if (visit === this.visit) await this.refresh(this.projectId());
     } catch (error) {
       if (visit === this.visit) this.error.set(errorMessage(error));

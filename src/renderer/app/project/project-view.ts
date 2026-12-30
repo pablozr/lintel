@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { StageId, StageSummary } from '../../../shared/contracts';
+import { Confirm } from '../core/confirm';
 import { LINTEL_API } from '../core/api';
 import { needsYou, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
@@ -119,7 +120,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
                 <button role="menuitem" data-testid="open-redaction" (click)="openRedaction()">Ocultar dados pessoais…</button>
                 <button role="menuitem" data-testid="open-vocabulary" (click)="openVocabulary()">Vocabulário da transcrição…</button>
                 <button role="menuitem" data-testid="open-template" (click)="openTemplate()">Modelo do PDF…</button>
-                <button role="menuitem" (click)="archive()">Arquivar</button>
+                <button role="menuitem" data-testid="archive-project" (click)="archive()">Arquivar</button>
               </div>
             }
           </div>
@@ -452,6 +453,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
 })
 export class ProjectView {
   protected readonly ws = inject(Workspace);
+  private readonly confirm = inject(Confirm);
   protected readonly rec = inject(Recorder);
   private readonly api = inject(LINTEL_API);
   private readonly nav = inject(MeetingNav);
@@ -670,7 +672,7 @@ export class ProjectView {
   protected async archive(): Promise<void> {
     this.menuOpen.set(false);
     const project = this.project();
-    if (project && confirm(`Arquivar "${project.name}"? A pasta e o histórico continuam no disco.`))
+    if (project && (await this.confirm.ask({ title: `Arquivar "${project.name}"?`, text: 'A pasta e o histórico continuam no disco.', action: 'Arquivar' })))
       await this.ws.archive(project.id);
   }
 
