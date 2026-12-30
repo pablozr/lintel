@@ -61,6 +61,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 - **Objetivo:** abrir no Lintel uma pasta clonada do git e ver as etapas, aprovações e documentos.
 - **Pronto quando:** um projeto criado na máquina A, clonado na B, abre com as mesmas etapas aprovadas e as mesmas versões. O que não vai pelo git (áudio e vozes) aparece como ausente, sem erro.
 - **Toca:** ADR-0008 (a pasta é a fonte da verdade) e ADR-0018 (áudio fora do git).
+- **Pronto em 2026-12-29:** "Novo projeto" numa pasta clonada já abre com as aprovações que as tags provam. Evidência: `npm run smoke -- clone` aprova Ata e Requisitos, manda para um remoto local com `git push --follow-tags`, clona com `core.autocrlf=true`, tira o original da frente e abre o clone pela tela: mesmas etapas aprovadas, mesmas versões e documentos, reuniões "sem áudio", pasta limpa no git. `clone-project.test.ts` cobre o resto com git de verdade: sem as tags, nenhuma etapa aparece aprovada; clone raso ou pasta baixada como ZIP é recusado com a instrução para trazer o histórico; o mesmo projeto em duas pastas é recusado enquanto a primeira existir.
 
 ### Mac e Linux
 

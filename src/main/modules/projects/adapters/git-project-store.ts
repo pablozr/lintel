@@ -74,6 +74,10 @@ export class GitProjectStore implements ProjectStore {
     };
   }
 
+  async hasFullHistory(dir: string): Promise<boolean> {
+    return new GitRepo(dir).hasFullHistory();
+  }
+
   async saveMeta(dir: string, meta: ProjectMeta, message: string): Promise<void> {
     await writeMeta(dir, meta);
     await new GitRepo(dir).commitAll(message);
