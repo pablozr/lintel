@@ -162,5 +162,11 @@ describe('modelo do PDF num projeto com git', () => {
     symlinkSync(outside, join(dir, 'modelo'), 'junction');
     await expect(exportPdf(deps, 'p1', 'requisitos', 'requisitos.md')).rejects.toThrow('link para outro lugar');
     expect(chosen).toEqual([]);
+
+    // Nem o commit que guarda as edições feitas à mão leva os arquivos de fora para o git.
+    const count = (await commits()).length;
+    await expect(savePdfTemplate(deps, 'p1', template(), null)).rejects.toThrow('link para outro lugar');
+    await expect(resetPdfTemplate(deps, 'p1')).rejects.toThrow('link para outro lugar');
+    expect((await commits()).length).toBe(count);
   });
 });

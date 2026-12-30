@@ -34,6 +34,11 @@ export class FsArtifactFiles implements ArtifactFiles {
     await rm(join(dir, path));
   }
 
+  async assertPlainFolder(dir: string, folder: string): Promise<void> {
+    const info = await lstatOrNull(join(dir, folder));
+    if (info && !info.isDirectory()) throw new Error(`${folder} é um link para outro lugar, ou não é uma pasta. Use uma pasta dentro do projeto.`);
+  }
+
   async readBytes(dir: string, path: string, maxBytes: number): Promise<Uint8Array | null> {
     const file = join(dir, path);
     const info = await lstatOrNull(file);

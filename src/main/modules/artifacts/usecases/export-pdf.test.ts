@@ -7,6 +7,7 @@ function deps(chosen: string | null) {
   const printed: { html: string; footer: string }[] = [];
   const value: ArtifactsDeps = {
     files: {
+      assertPlainFolder: async () => undefined,
       readBytes: async () => null,
       writeBytes: async () => undefined,
       read: async (_dir, path) => (path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null),

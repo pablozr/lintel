@@ -27,7 +27,8 @@ export async function savePdfTemplate(deps: ArtifactsDeps, projectId: string, te
   }
 
   if (bytes) await deps.files.writeBytes(dir, `${TEMPLATE_FOLDER}/${checked.logo}`, bytes);
-  for (const name of APP_LOGOS) if (name !== checked.logo && files.includes(name)) await deps.files.remove(dir, `${TEMPLATE_FOLDER}/${name}`);
   await deps.files.writeBytes(dir, TEMPLATE_FILE, new TextEncoder().encode(yaml));
+  // O logotipo antigo sai por último: se algo falhar antes, o yaml nunca cita um arquivo que sumiu.
+  for (const name of APP_LOGOS) if (name !== checked.logo && files.includes(name)) await deps.files.remove(dir, `${TEMPLATE_FOLDER}/${name}`);
   await deps.commits.commit(dir, [TEMPLATE_FOLDER], 'projeto: atualiza o modelo do PDF');
 }

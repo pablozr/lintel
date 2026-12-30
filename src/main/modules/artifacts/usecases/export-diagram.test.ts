@@ -8,6 +8,7 @@ function deps() {
   const disk = new Map<string, string>();
   const value: ArtifactsDeps = {
     files: {
+      assertPlainFolder: async () => undefined,
       readBytes: async () => null,
       writeBytes: async () => undefined,
       read: async (_dir, path) => disk.get(path) ?? null,

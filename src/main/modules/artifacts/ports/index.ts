@@ -9,6 +9,8 @@ export interface ArtifactFiles {
   /** Os nomes dos arquivos logo abaixo da pasta; vazio se ela não existe. */
   list(dir: string, folder: string): Promise<string[]>;
   remove(dir: string, path: string): Promise<void>;
+  /** Recusa a pasta que é link, ou que nem pasta é: um commit dela traria arquivos de fora do projeto. */
+  assertPlainFolder(dir: string, folder: string): Promise<void>;
   /** Null se não existe. Recusa link e o que sai da pasta do projeto, e arquivo maior que o limite. */
   readBytes(dir: string, path: string, maxBytes: number): Promise<Uint8Array | null>;
   /** Recusa gravar através de um link que saia da pasta do projeto. */

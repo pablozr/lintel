@@ -2,18 +2,7 @@ import { Component, type ElementRef, computed, effect, inject, input, output, si
 import type { PdfTemplate, ProjectSummary } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage } from '../core/format';
-
-interface Row {
-  title: string;
-  name: string;
-  hidden: boolean;
-}
-
-/** As citadas no modelo primeiro, na ordem dele; depois as demais do documento, como aparecem. */
-function rows(sections: PdfTemplate['sections'], document: string[]): Row[] {
-  const cited = sections.map((s) => s.title);
-  return [...sections.map((s) => ({ ...s })), ...document.filter((title) => !cited.includes(title)).map((title) => ({ title, name: '', hidden: false }))];
-}
+import { sectionRows, sectionsToSave, type SectionRow } from './pdf-template-sections';
 
 /** O formato da empresa no PDF de requisitos (ADR-0041). */
 @Component({
@@ -123,7 +112,8 @@ export class PdfTemplateDialog {
   protected readonly logo = signal<string | null>(null);
   protected readonly newLogo = signal<string | null>(null);
   protected readonly preview = signal<string | null>(null);
-  protected readonly sections = signal<Row[]>([]);
+  protected readonly sections = signal<SectionRow[]>([]);
+  private documentSections: string[] = [];
   protected readonly error = signal<string | null>(null);
 
   constructor() {
@@ -142,7 +132,7 @@ export class PdfTemplateDialog {
     this.sections.set(list);
   }
 
-  protected change(index: number, patch: Partial<Row>): void {
+  protected change(index: number, patch: Partial<SectionRow>): void {
     this.sections.update((list) => list.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   }
 
@@ -171,7 +161,7 @@ export class PdfTemplateDialog {
       footer: this.footer().trim(),
       cover: this.cover(),
       logo: this.logo(),
-      sections: this.sections().map((row) => ({ ...row, name: row.name.trim() })),
+      sections: sectionsToSave(this.sections(), this.documentSections),
     };
     await this.run(() => this.api.artifacts.savePdfTemplate(this.project().id, template, this.newLogo()));
   }
@@ -203,7 +193,8 @@ export class PdfTemplateDialog {
       this.cover.set(template.cover);
       this.logo.set(template.logo);
       this.preview.set(view.logo);
-      this.sections.set(rows(template.sections, view.documentSections));
+      this.documentSections = view.documentSections;
+      this.sections.set(sectionRows(template.sections, view.documentSections));
       this.saved.set(view.saved);
       this.locked.set(view.locked);
       this.error.set(view.problem);
