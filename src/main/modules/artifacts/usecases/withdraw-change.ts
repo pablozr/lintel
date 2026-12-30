@@ -28,9 +28,21 @@ export async function withdrawChange(deps: ArtifactsDeps, projectId: string, ite
     await refreshRequirements(deps, dir);
   } catch (error) {
     // Sem o documento em dia, o item continua na mudança: a pessoa tenta de novo.
-    await deps.files.write(dir, REQUIREMENTS_FILES.source, current);
-    throw error;
+    if (await revert(deps, dir, next, current)) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`${reason} ${REQUIREMENTS_FILES.source} ficou alterado, sem commit.`, { cause: error });
   }
   await deps.commits.commit(dir, [REQUIREMENTS_FILES.source, REQUIREMENTS_FILES.document], `requisitos: tira ${itemId} da mudança`);
   return loadRequirementsChange(deps, projectId);
+}
+
+/** Desfaz só o que foi gravado aqui: se outro programa mudou o yaml depois, ele fica como está. */
+async function revert(deps: ArtifactsDeps, dir: string, written: string, previous: string): Promise<boolean> {
+  try {
+    if ((await deps.files.read(dir, REQUIREMENTS_FILES.source)) !== written) return false;
+    await deps.files.write(dir, REQUIREMENTS_FILES.source, previous);
+    return true;
+  } catch {
+    return false;
+  }
 }
