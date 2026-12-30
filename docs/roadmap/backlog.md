@@ -355,13 +355,14 @@ Medição de 2026-12-30, Ryzen 5 5600G (12 threads), 32 GB, Windows 11, com a CP
 | Texto chegando 60 s (100 pedaços/s): CPU da interface | 51,4 s (52,2) | 23,9 s (24,8) |
 | idem: tempo em script / layouts | 16,4 s / 3956 | 4,0 s / 1321 |
 | idem: tecla até pintar, p95 | 42 ms (153) | 27 ms (36) |
+| idem: pior tecla (mediana dos piores de cada rodada; pior isolado) | 99 ms; 1241 ms | 101 ms; 482 ms |
 | idem: quadros perdidos | 31 (38) | 5 (9) |
 | Abrir projeto: clique até pintar | 1345 ms (1531) | 666 ms (1302) |
 | Abrir projeto: chamada IPC mais lenta (`projects:open`) | 957 ms (1138) | 303 ms (583) |
 
-Início com foco, parado 15 s (2 rodadas): o shader pedia 850 quadros de animação para desenhar 283; agora pede 282. A CPU da interface foi de 0,7 para 0,5 s, diferença perto do ruído.
+Início com foco, parado 15 s (2 rodadas): o shader pedia 850 quadros de animação para desenhar 283; agora pede 282. A 60 Hz continua desenhando 20 por segundo; em monitor mais rápido, o quadro que chega antes de 48 ms do último desenho é adiado, para não passar disso. A CPU da interface foi de 0,7 para 0,5 s, diferença perto do ruído.
 
-Dentro das metas na mesma máquina: parado sem foco ou minimizado (nenhum timer nem quadro), Ctrl+K (30 a 43 ms), tecla no editor de fala e na nota da gravação, rolagem da transcrição (sem quadro perdido), e memória estável após 100 trocas (heap da interface e do principal sem crescer).
+Dentro das metas na mesma máquina: parado sem foco ou minimizado (nenhum timer nem quadro), Ctrl+K (30 a 43 ms), tecla no editor de fala e na nota da gravação, rolagem da transcrição (sem quadro perdido em duas medições; a primeira, sob carga, teve 11, o pior de 352 ms), e memória estável após 100 trocas (heap da interface e do principal sem crescer).
 
 Ainda fora das metas, por consertar:
 
