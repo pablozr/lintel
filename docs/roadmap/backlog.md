@@ -61,6 +61,7 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
 - **Objetivo:** abrir no Lintel uma pasta clonada do git e ver as etapas, aprovações e documentos.
 - **Pronto quando:** um projeto criado na máquina A, clonado na B, abre com as mesmas etapas aprovadas e as mesmas versões. O que não vai pelo git (áudio e vozes) aparece como ausente, sem erro.
 - **Toca:** ADR-0008 (a pasta é a fonte da verdade) e ADR-0018 (áudio fora do git).
+- **Pronto em 2026-12-29:** "Novo projeto" numa pasta clonada já abre com as aprovações que as tags provam. Evidência: `npm run smoke -- clone` aprova Ata e Requisitos, manda para um remoto local com `git push --follow-tags`, clona com `core.autocrlf=true`, tira o original da frente e abre o clone pela tela: mesmas etapas aprovadas, mesmas versões e documentos, reuniões "sem áudio", pasta limpa no git. `clone-project.test.ts` cobre o resto com git de verdade: sem as tags, nenhuma etapa aparece aprovada; clone raso ou pasta baixada como ZIP é recusado com a instrução para trazer o histórico; o mesmo projeto em duas pastas é recusado enquanto a primeira existir.
 
 ### Mac e Linux
 
@@ -156,6 +157,8 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** começar de uma reunião que não foi gravada no Lintel: arquivo de áudio ou vídeo, ou o VTT (legenda com tempos) do Teams, Zoom ou Meet.
 - **Pronto quando:** um VTT real de cada serviço vira uma reunião com tempos e, quando o arquivo traz, nomes; e a ata sai dela pelo fluxo normal.
+- **Pronto:** a ação "Importar transcrição…" lê um VTT, pede a data e a hora e cria uma reunião transcrita, sem áudio, com os nomes que o arquivo traz. Testado só com arquivos fictícios montados no formato de cada serviço.
+- **Falta:** conferir com um arquivo real de cada serviço (o formato do Zoom e o do Meet foram presumidos, sem documentação oficial) e importar áudio ou vídeo.
 
 ### Gravar só o processo da chamada
 

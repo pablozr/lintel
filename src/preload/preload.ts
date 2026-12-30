@@ -90,6 +90,8 @@ const api: LintelApi = {
     models: () => ipcRenderer.invoke(meetingsChannels.models),
     downloadModels: () => ipcRenderer.invoke(meetingsChannels.downloadModels),
     addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
+    chooseTranscript: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseTranscript, projectId),
+    importTranscript: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importTranscript, projectId, startedAt),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),

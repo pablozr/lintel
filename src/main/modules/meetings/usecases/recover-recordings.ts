@@ -25,6 +25,8 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       }));
       for (const { folder, dir, meta } of entries) {
         if (!meta || meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
+        // Uma gravação que caiu aqui deixou as trilhas. Sem nenhuma, a ficha veio pelo git de outra máquina.
+        if (!(await deps.files.audioTracks(dir)).length) continue;
         let micBytes = 0;
         for (const track of tracksFor(meta.mode)) {
           const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));

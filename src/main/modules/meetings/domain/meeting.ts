@@ -17,6 +17,8 @@ export interface MeetingMeta {
   speakers?: Partial<Record<Track, number>>;
   /** A reunião fictícia que vem com o app: nunca teve áudio. */
   example?: boolean;
+  /** A reunião veio de uma transcrição pronta, sem áudio. O arquivo original não é copiado. */
+  importedFrom?: 'vtt';
 }
 
 /** Um pedaço gravado, para o `captura.json` medir a deriva entre o contador e o relógio (ADR-0019). */
@@ -100,11 +102,13 @@ export function toSummary(meta: MeetingMeta, audio: Track[], transcript: Transcr
     audio,
     transcript,
     ...(meta.example ? { example: true } : {}),
+    ...(meta.importedFrom ? { importedFrom: meta.importedFrom } : {}),
   };
 }
 
 export const commitMessage = {
   example: (id: string) => `reunioes: traz a reunião de exemplo ${id}`,
+  importTranscript: (id: string) => `reunioes: importa a transcrição ${id}`,
   record: (id: string) => `reunioes: grava ${id}`,
   recover: (id: string) => `reunioes: recupera ${id}, gravação interrompida`,
   transcribe: (id: string) => `reunioes: transcreve ${id}`,

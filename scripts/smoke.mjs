@@ -9,12 +9,14 @@
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
+// `npm run smoke -- clone` aprova, clona a pasta por um remoto local e abre o clone pela tela, sem o áudio.
 // `npm run smoke -- prazo` escolhe o prazo do áudio, apaga o vencido pela tela e abre a transcrição que ficou.
 // `npm run smoke -- dados` liga e desliga a ocultação de dados pessoais; `-- dados claude` também pergunta ao agente (gasta assinatura).
 // `npm run smoke -- vocabulario` escreve os termos da transcrição, traz os do glossário e tira todos.
 // `npm run smoke -- cobertura` descarta uma fala sem requisito, volta atrás, pede outra ao agente e abre o áudio dela.
 // `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
+// `npm run smoke -- importar` importa pela tela um VTT fictício no formato de cada serviço e confere tempos e nomes.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.
