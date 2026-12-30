@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ vi.mock('electron', () => ({
       return {
         protocol: { handle: (_scheme: string, handler: unknown) => config.set('protocol', handler) },
         webRequest: { onBeforeRequest: keep('request') },
+        on: (event: string, listener: unknown) => config.set(event, listener),
         setPermissionRequestHandler: keep('permission'),
         setPermissionCheckHandler: keep('check'),
         setDevicePermissionHandler: keep('device'),
@@ -51,7 +52,9 @@ vi.mock('electron', () => ({
     once(event: string, listener: () => void) {
       this.listeners.set(event, listener);
     }
-    async loadURL() {}
+    async loadURL(url: string) {
+      if (url === 'falha') throw new Error('ERR_FAILED (-2) loading');
+    }
     isDestroyed() {
       return this.destroyed;
     }
@@ -110,6 +113,9 @@ describe('HiddenWindowAudioDecoder', () => {
     expect(page.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(config.get('proxy')).toMatchObject({ mode: 'fixed_servers', proxyBypassRules: '<-loopback>' });
     expect(config.get('webrtc')).toBe('disable_non_proxied_udp');
+    const preventDefault = vi.fn();
+    (config.get('will-download') as (event: unknown) => void)({ preventDefault });
+    expect(preventDefault).toHaveBeenCalled();
   });
 
   it('entrega o tamanho e as faixas pedidas, nunca o caminho', async () => {
@@ -201,5 +207,47 @@ describe('HiddenWindowAudioDecoder', () => {
     await writeFile(path, '');
     await expect(new HiddenWindowAudioDecoder().probe(path)).rejects.toThrow('nenhum som');
     expect(windows).toHaveLength(0);
+  });
+
+  it('um arquivo que encolhe durante a leitura vira erro, não silêncio', async () => {
+    const { result, win } = await start();
+    await truncate(path, 50);
+    await expect(win.call('decode:read', 40, 80)).rejects.toThrow();
+    await win.call('decode:done', { error: 'corrompido' });
+    await expect(result).rejects.toThrow('danificado');
+  });
+
+  it('corta uma janela que pede leituras demais ao mesmo tempo', async () => {
+    const { result, win } = await start();
+    const reads = Array.from({ length: 40 }, () => win.call('decode:read', 0, 100).catch(() => 'recusada'));
+    expect(await Promise.all(reads)).toContain('recusada');
+    await expect(result).rejects.toThrow('danificado');
+  });
+
+  it('corta uma janela que relê o arquivo sem parar', async () => {
+    await writeFile(path, new Uint8Array(32 * 1024 * 1024));
+    const { result, win } = await start();
+    let refused = false;
+    // Reler algumas vezes é normal (as amostras e os tempos dos pacotes); centenas de vezes, não.
+    for (let i = 0; i < 100 && !refused; i++) await win.call('decode:read', 0, 32 * 1024 * 1024).catch(() => (refused = true));
+    expect(refused).toBe(true);
+    await expect(result).rejects.toThrow('danificado');
+  });
+
+  it('a conferência do cabeçalho tem tempo máximo, mesmo com a janela pedindo leituras', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const result = new HiddenWindowAudioDecoder().probe(path);
+    result.catch(() => undefined);
+    await vi.waitFor(() => expect(windows[0]?.handlers.size).toBeGreaterThan(0));
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      await windows[0]!.call('decode:job');
+    }
+    await expect(result).rejects.toThrow('danificado');
+  });
+
+  it('a janela que não carrega vira mensagem própria, sem o erro cru', async () => {
+    const decoder = new HiddenWindowAudioDecoder('falha');
+    await expect(decoder.probe(path)).rejects.toThrow('danificado');
   });
 });

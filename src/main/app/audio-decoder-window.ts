@@ -8,8 +8,15 @@ import { secureWebPreferences } from './window';
 
 /** Sem nenhum pedido da janela por este tempo, o arquivo é dado como danificado. */
 const SILENCE_MS = 60_000;
+/** A conferência do cabeçalho inteira: uma janela que não para de pedir não a segura para sempre. */
+const PROBE_MS = 2 * 60_000;
+/** O que a janela pode ter pedido e ainda não recebido. */
+const MAX_PENDING_READS = 32;
+/** O normal é ler o arquivo até três vezes (amostras, tempos dos pacotes, páginas do ogg). */
+const readBudget = (size: number) => 8 * size + 256 * 1024 * 1024;
 const MAX_READ = 64 * 1024 * 1024;
 const MAX_BLOCK = 1024 * 1024;
+const MAX_PENDING_BYTES = 2 * MAX_READ;
 
 /** A origem é só dela, diferente da do app, e a sessão é em memória (sem `persist:`). */
 export const DECODER_URL = `${rendererScheme}://decodificador/`;
@@ -35,6 +42,7 @@ async function isolate(): Promise<Session> {
         })
       : new Response(null, { status: 404 }),
   );
+  own.on('will-download', (event) => event.preventDefault());
   own.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   own.setPermissionCheckHandler(() => false);
   own.setDevicePermissionHandler(() => false);
@@ -71,6 +79,7 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
     const file = await open(path, 'r');
     let win: BrowserWindow | null = null;
     let watchdog: NodeJS.Timeout | undefined;
+    let deadline: NodeJS.Timeout | undefined;
     let onAbort: (() => void) | undefined;
     // O bloco que está sendo gravado: só se devolve o controle depois dele, para a limpeza não correr junto.
     let writing: Promise<void> = Promise.resolve();
@@ -84,6 +93,9 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
       const { webContents } = win;
       const maxBytes = 8 * 60 * 60 * SAMPLE_RATE * 2;
       let received = 0;
+      let asked = 0;
+      let pending = 0;
+      let pendingBytes = 0;
       return await new Promise((resolve, reject) => {
         const alive = () => {
           clearTimeout(watchdog);
@@ -95,14 +107,31 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
             return listener(...args);
           });
         handle(decodeChannels.job, () => ({ size, mode, outRate: SAMPLE_RATE, maxSeconds: maxBytes / SAMPLE_RATE / 2 }) satisfies DecodeJob);
+        const refuse = (reason: string): never => {
+          reject(recordingError('corrompido'));
+          throw new Error(reason);
+        };
         handle(decodeChannels.read, async (start, end) => {
           if (!isRange(start, end, size)) throw new Error('faixa inválida');
-          const out = new Uint8Array((end as number) - (start as number));
-          // Um pedido que chega com o arquivo já fechado (cancelamento) não é erro.
-          await file.read(out, 0, out.length, start as number).catch((error: unknown) => {
-            if (!over) throw error;
-          });
-          return out;
+          const length = (end as number) - (start as number);
+          if (pending >= MAX_PENDING_READS || pendingBytes + length > MAX_PENDING_BYTES || (asked += length) > readBudget(size))
+            refuse('leituras demais');
+          pending++;
+          pendingBytes += length;
+          try {
+            const out = new Uint8Array(length);
+            // Um pedido que chega com o arquivo já fechado (cancelamento) não é erro.
+            const read = await file.read(out, 0, length, start as number).catch((error: unknown) => {
+              if (!over) throw error;
+              return null;
+            });
+            // O arquivo encolheu: o resto viria zerado e viraria silêncio.
+            if (read && read.bytesRead < length && !over) refuse('o arquivo mudou durante a leitura');
+            return out;
+          } finally {
+            pending--;
+            pendingBytes -= length;
+          }
         });
         handle(decodeChannels.pcm, async (pcm) => {
           if (!(pcm instanceof Uint8Array) || pcm.length % 2 || pcm.length > MAX_BLOCK || (received += pcm.length) > maxBytes) {
@@ -125,11 +154,16 @@ export class HiddenWindowAudioDecoder implements AudioDecoding {
         onAbort = () => reject(signal.reason);
         signal.addEventListener('abort', onAbort, { once: true });
         alive();
-        win!.loadURL(this.url).catch(reject);
+        if (mode === 'probe') deadline = setTimeout(() => reject(recordingError('corrompido')), PROBE_MS);
+        win!.loadURL(this.url).catch((error: unknown) => {
+          console.error('A janela que decodifica não carregou:', error);
+          reject(recordingError('corrompido'));
+        });
       });
     } finally {
       over = true;
       clearTimeout(watchdog);
+      clearTimeout(deadline);
       if (onAbort) signal.removeEventListener('abort', onAbort);
       if (win && !win.isDestroyed()) win.destroy();
       await writing;
