@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchInput, TranscriptSpeaker } from '../../../../shared/contracts';
 import { openDatabase, type Database } from '../../../platform/db';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
@@ -197,6 +197,29 @@ describe('searchMeetings', () => {
     rmSync(folder, { recursive: true });
     expect(await texts({ text: 'segredinho' })).toEqual([]);
     expect(onDisk()).toBe(false);
+  });
+
+  it('zera no arquivo do banco o texto antigo da fala corrigida, com um checkpoint só', async () => {
+    const file = join(root, 'lintel.sqlite');
+    db.close();
+    db = openDatabase(file);
+    deps = { ...deps, index: new SqliteSearchIndex(db) };
+    const said: Said[] = [['voce', 'Segredinho do cliente.']];
+    meeting(projects[0]!.dir, '2026-05-01-1000', '2026-05-01T10:00:00', said);
+    meeting(projects[0]!.dir, '2026-05-02-1000', '2026-05-02T10:00:00', said);
+    const onDisk = () =>
+      [file, `${file}-wal`].some((path) => existsSync(path) && readFileSync(path, 'latin1').toLowerCase().includes('segredinho'));
+    const exec = vi.spyOn(db, 'exec');
+    const checkpoints = () => exec.mock.calls.filter(([sql]) => sql.includes('wal_checkpoint')).length;
+    expect(await texts({ text: 'segredinho' })).toHaveLength(2);
+    expect(checkpoints()).toBe(0);
+    for (const id of ['2026-05-01-1000', '2026-05-02-1000'])
+      meeting(projects[0]!.dir, id, `${id.slice(0, 10)}T10:00:00`, [['voce', 'Nada a declarar aqui.']]);
+    expect(await texts({ text: 'declarar' })).toHaveLength(2);
+    expect(onDisk()).toBe(false);
+    expect(checkpoints()).toBe(1);
+    await search({ text: 'declarar' });
+    expect(checkpoints()).toBe(1);
   });
 
   it('acha acento decomposto e termo com pontuação', async () => {
