@@ -345,10 +345,11 @@ fazer.
 ## Components
 
 - **Sidebar de projetos:** grupos em `caption` pelo que pedem de você
-  ("Esperando você", "Em andamento", "Tudo aprovado" e, fechado no fim,
-  "Arquivados"). Cada projeto tem duas linhas em 44px: o nome com a largura
-  toda e, embaixo, a etapa em `caption`. Com a etapa ao lado, numa linha de 30px, metade do
-  nome sumia, e o nome é o que a pessoa procura. Item ativo em `selected`.
+  ("Esperando você", "Em andamento", "Concluídos" e, fechado no fim,
+  "Arquivados"). Cada projeto tem duas linhas em 52px: o nome em 13,5px/550 e,
+  embaixo, o que fazer em `caption` `text-muted` ("Revisar requisitos",
+  "Atualizar o roadmap", "Falta a ata", "Concluído"). A Reunião não tem
+  aprovação e não conta. Recolhida, a linha tem 44px. Item ativo em `selected`.
 - **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
   Aprovada em `text-subtle`, esperando você em `warning`, atual do projeto
   aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
@@ -360,10 +361,13 @@ fazer.
   filete entre as linhas: o nome e a explicação à esquerda, o controle à
   direita. O painel agrupa o que se decide junto; numa coluna de linhas iguais,
   a pessoa lia tudo para achar uma opção. O tema se escolhe pela amostra.
-- **Início:** a lista "Continue de onde parou" vem antes dos primeiros passos:
-  quem já tem projeto abre o app para voltar a ele. As duas ficam em painéis
-  `surface` de raio 10px, com 1016px no máximo, e quem rola é a página inteira.
-  O que não coube na lista abre pela paleta, em "Ver os outros N".
+- **Início:** os projetos separados como na sidebar, em painéis `surface` de
+  raio 10px, na coluna central de 1040px junto com a marca, e quem rola é a
+  página inteira. A linha tem 64px: anel, nome, o que fazer e, em quem espera
+  você, "Revisar" ou "Atualizar". A linha inteira é o botão e abre a etapa
+  citada. O que não coube (seis) abre pela paleta, em "Ver os outros N". Os
+  primeiros passos vêm depois, num painel de 720px com o número de cada passo
+  num círculo.
 - **Paleta de comandos:** campo de 52px e linhas de 40px, com os ícones na mesma
   coluna. Os grupos vêm nesta ordem, que é a das setas: Projetos, etapas do
   projeto aberto, Ações e Falas. O projeto leva o ícone de pasta e, à direita, a
