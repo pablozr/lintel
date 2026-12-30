@@ -658,7 +658,6 @@ export class ProjectView {
     return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
   });
   protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
-  /** A caixa escolhida no diagrama da Arquitetura. */
   protected readonly item = computed(() => this.panel()?.item() ?? null);
   private readonly itemId = computed(() => this.item()?.node.id ?? null);
   protected readonly textOf = (id: string): string => this.panel()?.textOf(id) ?? '';

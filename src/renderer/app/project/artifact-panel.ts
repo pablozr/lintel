@@ -33,11 +33,6 @@ import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
 
 type ArchView = 'diagrama' | 'decisoes' | 'texto';
-const ARCH_VIEWS: { id: ArchView; label: string }[] = [
-  { id: 'diagrama', label: 'Diagrama' },
-  { id: 'decisoes', label: 'Decisões' },
-  { id: 'texto', label: 'Texto' },
-];
 
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
@@ -413,7 +408,11 @@ export class ArtifactPanel {
     });
   });
 
-  protected readonly archViews = ARCH_VIEWS;
+  protected readonly archViews: { id: ArchView; label: string }[] = [
+    { id: 'diagrama', label: 'Diagrama' },
+    { id: 'decisoes', label: 'Decisões' },
+    { id: 'texto', label: 'Texto' },
+  ];
   /** A vista da Arquitetura: volta ao Diagrama a cada etapa ou projeto aberto. */
   readonly archView = linkedSignal({
     source: () => [this.projectId(), this.viewed()],

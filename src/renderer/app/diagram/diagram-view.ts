@@ -288,11 +288,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.cheio) .rodape {
       bottom: var(--space-3);
-      display: flex;
-      flex-wrap: wrap;
       align-items: flex-end;
       justify-content: space-between;
-      gap: var(--space-2);
     }
     :host(.cheio) .barra {
       align-self: stretch;
@@ -478,7 +475,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.ampliado) {
       position: fixed;
-      /* Os detalhes do item escolhido continuam à vista, ao lado. */
       inset: 40px var(--detalhes, 0) 0 0;
       z-index: 20;
       display: flex;
