@@ -82,6 +82,10 @@ export async function correctionThroughUi(
   await click('#aba-fontes');
   const consulting = await until(`!!document.querySelector('#painel-fontes [data-testid="source-meeting"]')`);
   checks['voltaAoDocumento'] = consulting && (await until(`!!document.querySelector('[data-testid="artifact-doc"]')`));
+  await click('#painel-fontes [data-testid="source-meeting"]');
+  checks['fonteSoLeitura'] =
+    (await until(`!!document.querySelector('#painel-fontes [data-testid="transcript-line"]')`)) &&
+    !(await js(`!!document.querySelector('#painel-fontes :is([data-testid="replace-open"], [data-testid="line-edit"], [data-testid="speaker-names"], .falante-btn)')`));
   await click('[data-testid="panel-close"]');
 
   await step(0);

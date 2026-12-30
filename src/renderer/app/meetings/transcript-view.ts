@@ -89,7 +89,7 @@ interface NameRow {
             · {{ d.notes.length }} {{ d.notes.length === 1 ? 'nota' : 'notas' }}
           }
         </p>
-        @if (d.lines.length) {
+        @if (d.lines.length && !readOnly()) {
           <button
             class="btn btn-ghost trocar"
             data-testid="replace-open"
@@ -171,7 +171,7 @@ interface NameRow {
           } @else {
             <section class="turno" [class.tocando]="isCurrentTurn(item)">
               <p class="turno-topo">
-                @if (nameable().has(item.speaker)) {
+                @if (!readOnly() && nameable().has(item.speaker)) {
                   <button class="falante falante-btn" title="Dar nome" (click)="openNames(item.speaker)">{{ labels().get(item.speaker) }}</button>
                 } @else {
                   <span class="falante">{{ labels().get(item.speaker) }}</span>
@@ -237,9 +237,9 @@ interface NameRow {
                     } @else {
                       {{ f.line.text }}
                     }</span
-                  ><span class="lapis"
+                  >@if (!readOnly()) {<span class="lapis"
                     ><button class="btn btn-ghost icone" data-testid="line-edit" title="Corrigir a fala" aria-label="Corrigir a fala" (click)="openEditor(f.index)">
-                      <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg></button></span></span
+                      <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg></button></span>}</span
                   >{{ ' ' }}
                 }
               </div>
@@ -750,7 +750,7 @@ export class TranscriptView {
   protected readonly nameRows = computed((): NameRow[] | null => {
     const d = this.data();
     const open = d?.speakers.filter((s) => s.nameable) ?? [];
-    if (!d || !open.length) return null;
+    if (!d || !open.length || this.readOnly()) return null;
     const waiting = open.some((s) => !s.name) && this.dismissed() !== d.key;
     if (!this.editingNames() && !waiting) return null;
     return open.map((speaker) => ({
@@ -821,6 +821,8 @@ export class TranscriptView {
   private handledSeq = 0;
   /** Falso quando ela está montada fora da vista (painel fechado, outra aba): o áudio não segue tocando. */
   readonly active = input(true);
+  /** Na aba Fontes: lê e ouve, sem nada que grave. */
+  readonly readOnly = input(false);
 
   constructor() {
     effect(() => {

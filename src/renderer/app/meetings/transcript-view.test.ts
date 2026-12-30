@@ -45,7 +45,7 @@ function setup() {
   let arrive!: () => void;
   const api = { meetings: {
     summary: () => new Promise((resolve) => (arrive = () => resolve({ audio: ['a'], durationSec: 60 }))),
-    transcript: async () => ({ lines: [], notes: [], speakers: [] }),
+    transcript: async () => ({ lines: [], notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
     waveform: async () => [],
   } };
   const injector = Injector.create({ providers: [
@@ -58,7 +58,8 @@ function setup() {
   const view = runInInjectionContext(injector, () => new TranscriptView());
   const active = signal(true);
   Object.assign(view, { active });
-  return { nav, active, play, pause, arrive: () => arrive() };
+  const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
+  return { view, nav, active, play, pause, nameRows, arrive: () => arrive() };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -82,4 +83,19 @@ it('a leitura que termina com a transcrição já fora da vista não começa a t
   arrive();
   await settle();
   expect(play).not.toHaveBeenCalled();
+});
+
+it('só para ler, a transcrição não pede o nome de quem falou', async () => {
+  const { view, nav, nameRows, arrive } = setup();
+  nav.open('A', 'm', 5);
+  await settle();
+  arrive();
+  await settle();
+  expect(nameRows()).not.toBeNull();
+  Object.assign(view, { readOnly: signal(true) });
+  nav.open('A', 'n', 5);
+  await settle();
+  arrive();
+  await settle();
+  expect(nameRows()).toBeNull();
 });

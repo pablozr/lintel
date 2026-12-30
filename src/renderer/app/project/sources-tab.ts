@@ -39,7 +39,7 @@ interface Content {
         </div>
       }
       @if (reading()) {
-        <app-transcript-view [active]="active()" />
+        <app-transcript-view [active]="active()" [readOnly]="true" />
       } @else if (content(); as c) {
         @if (source() === 'reunioes') {
           @for (m of c.meetings; track m.id) {

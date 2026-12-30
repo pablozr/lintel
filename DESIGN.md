@@ -291,7 +291,9 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   abre na mais próxima. A fonte tem título de 18px e a situação da aprovação em
   `caption`. Um tempo citado ou um requisito citado pela arquitetura abre a aba
   já no trecho. Na Reunião não há fonte anterior, e a transcrição é o próprio
-  documento. O áudio para quando a aba sai da vista.
+  documento. A transcrição aberta aqui é para ler e ouvir: corrigir fala, trocar
+  palavra e dar nome ficam na etapa Reunião. O áudio para quando a aba sai da
+  vista.
 - **Histórico.** As versões da etapa aberta, da mais nova para a mais antiga,
   com um ponto (cheio na atual). Clicar numa abre ali o que ela mudou (o que
   entrou em `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores,
