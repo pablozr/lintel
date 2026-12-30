@@ -246,6 +246,13 @@ export async function viewsThroughUi(
   await rewrite(renamed, '[data-node="pagamentos"]');
   checks['focoFicaNoChat'] = (await announced()) === 'Vista Geral.' && (await js<boolean>(`document.activeElement.matches('app-stage-chat textarea')`));
 
+  // Na mesma vista, some só a caixa que tinha o foco.
+  await js(`document.querySelector('[data-node="logistica"]').focus()`);
+  await rewrite(renamed.replace('subgraph logistica[', 'subgraph entregas['), '[data-node="entregas"]');
+  await focused('app-diagram-view .quadro');
+  checks['caixaFocadaSumiu'] = (await seen()).name === 'Geral';
+  await rewrite(renamed, '[data-node="logistica"]');
+
   // Parceiros soltos demais viram "mais N": o arquivo exportado leva os nomes.
   const partners = Array.from({ length: 6 }, (_, i) => `parceiro${i + 1}["Parceiro ${i + 1}"]:::external\napi -->|"avisa"| parceiro${i + 1}`);
   await rewrite([renamed, ...partners].join('\n'), '[data-node="parceiro1"]');

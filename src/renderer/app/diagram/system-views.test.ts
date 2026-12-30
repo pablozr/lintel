@@ -161,4 +161,38 @@ describe('systemView', () => {
     complete(diagram);
     expect(diagram).toEqual(copy);
   });
+
+  it('aceita ids que são nomes de Object e ids que só mudam na maiúscula', () => {
+    const grouped = (id: string, inner: string) => group(id, node(inner));
+    complete(read(node('constructor'), node('a'), node('A'), grouped('hasOwnProperty', 'valueOf'), grouped('g', 'x'), grouped('G', 'X'), many('z', 13), edge('constructor', 'valueOf')));
+  });
+
+  it('200 sistemas sorteados: nada some, nenhuma vista passa do limite, nenhuma seta fica solta', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      let state = seed * 7919;
+      const random = (n: number) => {
+        state = (state * 1103515245 + 12345) & 0x7fffffff;
+        return Math.floor((state / 0x80000000) * n);
+      };
+      const ids = range('n', 13 + random(90));
+      const groups = Array.from({ length: random(20) }, () => [] as string[]);
+      const loose: string[] = [];
+      for (const id of ids) (groups[random(groups.length + 2)] ?? loose).push(id);
+      const blocks = groups.map((own, i) => [i, own] as const).filter(([, own]) => own.length);
+      const lines: string[] = loose.map((id) => node(id));
+      while (blocks.length) {
+        const [i, own] = blocks.pop()!;
+        const inner = blocks.length && random(3) === 0 ? blocks.pop()! : null;
+        lines.push(group(`g${i}`, ...own.map((id) => node(id)), ...(inner ? [group(`g${inner[0]}`, ...inner[1].map((id) => node(id)))] : [])));
+      }
+      for (let i = random(ids.length * 3); i > 0; i--) {
+        const [from, to] = [ids[random(ids.length)]!, ids[random(ids.length)]!];
+        if (from !== to) lines.push(edge(from, to));
+      }
+      for (const view of complete(read(...lines))) {
+        const boxes = new Set(view.diagram.nodes.map((n) => n.id));
+        expect(view.diagram.edges.filter((e) => !boxes.has(e.from) || !boxes.has(e.to)), `semente ${seed}, ${view.name}`).toEqual([]);
+      }
+    }
+  });
 });

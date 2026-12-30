@@ -402,7 +402,7 @@ export class DiagramView {
   private within = false;
   /** O nível na tela, para saber quando o arquivo o trocou. */
   private shown: string | null = null;
-  /** O arquivo trocou o nível: o foco pode ter caído junto com a vista antiga. */
+  /** O arquivo mudou: o foco pode ter caído junto com a caixa ou a vista antiga. */
   private lost = false;
 
   protected readonly icons = icons;
@@ -420,6 +420,8 @@ export class DiagramView {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly getLayouts = createLayoutCache();
   private layouts: DiagramLayout[] = [];
+  /** A nota da vista que está desenhada; a de uma vista nova só vale quando o layout dela chega. */
+  private footnote = '';
   /** A pessoa aproximou ou afastou: mudar a largura do painel não mexe mais no zoom. */
   private zoomed = false;
   /** O layout do elk na direção que está na tela. */
@@ -472,6 +474,7 @@ export class DiagramView {
     });
     effect((onCleanup) => {
       const pending = this.getLayouts(this.drawing(), this.closed());
+      const footnote = this.view()?.footnote ?? '';
       let stale = false;
       onCleanup(() => (stale = true));
       pending.then(
@@ -479,6 +482,7 @@ export class DiagramView {
           if (stale) return;
           this.failed.set('');
           this.layouts = layouts;
+          this.footnote = footnote;
           untracked(() => this.fit());
           this.drawn.emit('');
           if (this.lost) {
@@ -514,8 +518,7 @@ export class DiagramView {
     const copy = this.svg()?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
     this.base.set(shown);
     this.cdr.detectChanges();
-    const note = this.view()?.footnote;
-    if (copy && note) addFootnote(copy, note);
+    if (copy && this.footnote) addFootnote(copy, this.footnote);
     return copy ?? null;
   }
 
@@ -531,9 +534,10 @@ export class DiagramView {
   /** O grupo aberto pode sumir do arquivo, ou o sistema encolher, com a vista na tela. */
   private follow(): void {
     const level = this.level();
+    // A caixa focada pode sumir sem a vista mudar.
+    if (this.shown !== null && (level !== this.shown || this.host.nativeElement.contains(document.activeElement))) this.lost = true;
     if (this.shown !== null && level !== this.shown) {
       this.path.set(this.view()?.path ?? []);
-      this.lost = true;
       this.announceLevel();
     }
     this.shown = level;
@@ -619,7 +623,7 @@ export class DiagramView {
 
   protected describe({ node, inside, detail, context }: PlacedNode): string {
     const around = context ? ', vizinho de fora' : '';
-    if (inside && this.view()) return `${node.label}, ${detail ?? `${inside} itens`}${around}${this.view()!.targets.has(node.id) ? ', abre o grupo' : ''}`;
+    if (inside && this.view()) return `${node.label}, ${detail ?? `${inside} itens`}${node.chokepoint ? ', com chokepoint' : ''}${around}${this.view()!.targets.has(node.id) ? ', abre o grupo' : ''}`;
     if (inside) return `${node.label}, grupo recolhido, ${inside} itens${node.chokepoint ? ', com chokepoint' : ''}`;
     return `${node.label}, ${KIND_LABEL[node.kind]}${node.chokepoint ? ', chokepoint' : ''}${around}`;
   }
