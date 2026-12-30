@@ -493,3 +493,65 @@ input[type='checkbox'] {
 .interruptor[aria-checked='true'] span {
   transform: translateX(14px);
 }
+
+/* Diálogo. O :where() deixa a especificidade baixa: a classe de cada diálogo sempre vence. */
+.dialogo {
+  width: 480px;
+  max-width: calc(100vw - 64px);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  container-type: scroll-state;
+  scroll-padding-bottom: 80px;
+}
+/* Com lista ou várias colunas. */
+.dialogo.largo {
+  width: 560px;
+}
+/* O foco cai no diálogo ao abrir e quando o botão some; o contorno é para os controles. */
+.dialogo:focus-visible {
+  outline: 0;
+}
+.dialogo::backdrop {
+  background: var(--scrim);
+}
+:where(.dialogo) > .titulo {
+  margin: 0 0 var(--space-3);
+  font: 600 18px/24px var(--font-sans);
+  letter-spacing: -0.01em;
+}
+:where(.dialogo) p {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+}
+:where(.dialogo) .campo {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  font: var(--font-ui);
+}
+:where(.dialogo) .erro {
+  margin-top: var(--space-3);
+}
+/* As ações ficam à vista num diálogo mais alto que a janela. O sticky conta a partir de
+   dentro do padding do diálogo, por isso o bottom negativo. */
+:where(.dialogo) > .acoes {
+  position: sticky;
+  bottom: calc(-1 * var(--space-6));
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  padding: 0 var(--space-6) var(--space-6);
+  background: var(--raised);
+}
+@container scroll-state(scrollable: bottom) {
+  :where(.dialogo) > .acoes {
+    box-shadow:
+      0 -16px var(--raised),
+      0 -17px var(--border);
+  }
+}

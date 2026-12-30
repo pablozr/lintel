@@ -20,15 +20,15 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
 @Component({
   selector: 'app-replace-words-dialog',
   template: `
-    <dialog #dialog class="dialogo" data-testid="replace-dialog" aria-labelledby="trocar-titulo" (cancel)="$event.preventDefault(); close()" (close)="closed.emit()">
+    <dialog #dialog class="dialogo largo" data-testid="replace-dialog" aria-labelledby="trocar-titulo" (cancel)="$event.preventDefault(); close()" (close)="closed.emit()">
       <h2 class="titulo" id="trocar-titulo">Trocar palavra nesta reunião</h2>
       <div class="campos">
         <label class="campo">
-          <span class="caption">Trocar</span>
+          <span>Trocar</span>
           <input class="input" data-testid="replace-term" maxlength="200" [disabled]="busy()" [value]="term()" (input)="term.set($any($event.target).value)" />
         </label>
         <label class="campo">
-          <span class="caption">Por</span>
+          <span>Por</span>
           <input class="input" data-testid="replace-with" maxlength="200" [disabled]="busy()" [value]="replacement()" (input)="replacement.set($any($event.target).value)" />
         </label>
       </div>
@@ -70,42 +70,17 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
     </dialog>
   `,
   styles: `
-    .dialogo {
-      width: 560px;
-      max-width: calc(100vw - 64px);
-      padding: var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background: var(--raised);
-      color: var(--text);
-      box-shadow: var(--shadow-float);
-    }
-    .dialogo::backdrop {
-      background: var(--scrim);
-    }
-    .titulo {
-      margin: 0 0 var(--space-4);
-      font-size: 17px;
-      line-height: 24px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
     .campos {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: var(--space-3);
-    }
-    .campo {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-1);
     }
     .opcao {
       display: flex;
       align-items: center;
       gap: var(--space-2);
       margin-top: var(--space-3);
+      font: var(--font-ui);
     }
     .resumo {
       margin: var(--space-4) 0 var(--space-2);
@@ -140,12 +115,6 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
     }
     ins {
       font-weight: 600;
-    }
-    .acoes {
-      display: flex;
-      justify-content: flex-end;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
     }
   `,
 })
