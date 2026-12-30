@@ -74,7 +74,7 @@ interface Failure {
   title: string;
   hint: string;
   detail: string;
-  /** O que se repete é o que está no campo: com ele vazio, não há o que enviar. */
+  /** O que se repete é o que está no campo: com ele vazio, o aviso some. */
   composer: boolean;
   retry: () => Promise<unknown>;
 }
@@ -107,6 +107,9 @@ function rememberedSkill(projectId: string, stage: StageId, runId: string | null
     return null;
   }
 }
+
+const sameRequest = (a: SendMessageInput, b: SendMessageInput) =>
+  a.text.trim() === b.text.trim() && a.skill === b.skill && a.provider === b.provider && a.model === b.model && a.effort === b.effort;
 
 const lastAsked = (thread: ThreadView) => thread.messages?.filter((m) => m.role === 'voce').at(-1);
 
@@ -192,10 +195,10 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
               <p class="sistema caption">{{ message.text }}</p>
             }
             @case ('erro') {
-              <div class="falhou" data-testid="chat-error" [attr.role]="retryable()?.id === message.id && !failure() ? 'alert' : null">
+              <div class="falhou" data-testid="chat-error" [attr.role]="retryable()?.id === message.id && !shownFailure() ? 'alert' : null">
                 <b>O {{ shortName(message.provider) }} não terminou o pedido</b>
                 <p>{{ message.text }}</p>
-                @if (retryable()?.id === message.id && !failure()) {
+                @if (retryable()?.id === message.id && !shownFailure()) {
                   <div class="repetir">
                     <button class="btn" data-testid="chat-retry" [disabled]="sending()" (click)="retryRun()">Tentar de novo</button>
                     <span class="caption">Pede de novo a sua última mensagem.</span>
@@ -226,13 +229,13 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
           </div>
         }
 
-        @if (failure(); as f) {
+        @if (shownFailure(); as f) {
           <div class="falhou" role="alert" data-testid="chat-failure">
             <b>{{ f.title }}</b>
             <p>{{ f.detail }}</p>
             @if (!thread()?.activeRun) {
               <div class="repetir">
-                <button class="btn" data-testid="chat-retry" [disabled]="sending() || (f.composer && !text().trim())" (click)="f.retry()">
+                <button class="btn" data-testid="chat-retry" [disabled]="sending()" (click)="f.retry()">
                   Tentar de novo
                 </button>
                 <span class="caption">{{ f.hint }}</span>
@@ -572,6 +575,10 @@ export class StageChat {
   protected readonly sending = linkedSignal({ source: this.destination, computation: () => false });
   /** Some ao trocar de etapa ou de projeto na mesma hora: o botão dela nunca vale para outra. */
   protected readonly failure = linkedSignal<object, Failure | null>({ source: this.destination, computation: () => null });
+  protected readonly shownFailure = computed(() => {
+    const failure = this.failure();
+    return failure?.composer && !this.text().trim() ? null : failure;
+  });
   private unsure: Sending | null = null;
   /** O erro que encerrou a conversa: só ele pode ser repetido, e nunca com uma execução em curso. */
   protected readonly retryable = computed<ChatMessage | null>(() => {
@@ -769,7 +776,7 @@ export class StageChat {
       // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
       const lost = this.unsure;
       if (lost?.input.projectId === input.projectId && lost.input.stage === input.stage) {
-        if ((await this.arrived(lost, current)) && lost.input.text.trim() === input.text.trim()) return;
+        if ((await this.arrived(lost, current)) && sameRequest(lost.input, input)) return;
         if (!current() || this.thread()?.activeRun) return;
       }
       // Logo depois de trocar de etapa, a conversa na memória ainda é a da anterior.
@@ -778,6 +785,8 @@ export class StageChat {
       const seen = new Set(loaded?.messages.filter((m) => m.role === 'voce').map((m) => m.id));
       try {
         const thread = await this.api.workflow.send(input);
+        // Antes de conferir a etapa: o pedido foi feito mesmo que a pessoa já tenha saído dela.
+        rememberSkill(input, lastAsked(thread)?.runId ?? null);
         if (current()) this.delivered(thread, input, original);
       } catch (error) {
         // Sem a conversa de antes, não há como reconhecer o pedido novo.
@@ -794,11 +803,16 @@ export class StageChat {
   /** Relê a conversa: o pedido sem resposta foi gravado? Se foi, a tela segue como num envio que deu certo. */
   private async arrived(sent: Sending, current: () => boolean): Promise<boolean> {
     const thread = await this.api.workflow.thread(sent.input.projectId, sent.input.stage);
-    if (!current()) return false;
+    return current() && this.reconcile(sent, thread);
+  }
+
+  private reconcile(sent: Sending, thread: ThreadView): boolean {
     this.unsure = null;
     const found = thread.messages.some((m) => m.role === 'voce' && !sent.seen.has(m.id) && m.text === sent.input.text.trim());
-    if (found) this.delivered(thread, sent.input, sent.original);
-    else this.thread.set(thread);
+    if (found) {
+      rememberSkill(sent.input, lastAsked(thread)?.runId ?? null);
+      this.delivered(thread, sent.input, sent.original);
+    } else this.thread.set(thread);
     return found;
   }
 
@@ -806,7 +820,6 @@ export class StageChat {
     this.settle(() => this.thread.set(thread));
     if (this.text() === original) this.text.set('');
     if (this.provider() === input.provider) this.chosen.set(null);
-    rememberSkill(input, lastAsked(thread)?.runId ?? null);
     const run = thread.activeRun;
     if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));
   }
@@ -881,7 +894,9 @@ export class StageChat {
       if (projectId !== this.projectId() || stage !== this.stage()) return;
       const thread = await this.api.workflow.thread(projectId, stage);
       if (projectId !== this.projectId() || stage !== this.stage()) return;
-      this.thread.set(thread);
+      const lost = this.unsure;
+      if (lost?.input.projectId === projectId && lost.input.stage === stage) this.reconcile(lost, thread);
+      else this.thread.set(thread);
       if (!thread.activeRun) this.draft.set(null);
     });
   }
