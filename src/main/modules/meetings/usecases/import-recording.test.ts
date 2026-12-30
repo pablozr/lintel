@@ -102,6 +102,12 @@ describe('importar gravação', () => {
     await expect(importRecording(deps, 'p', START.toISOString())).resolves.toMatchObject({ warning: null });
   });
 
+  it('avisa, sem alarmar, quando não dá para saber a duração inteira', async () => {
+    seconds = null;
+    expect(await chooseRecording(deps, 'p')).toMatchObject({ warning: expect.stringMatching(/Se o arquivo toca até o fim/) });
+    await expect(importRecording(deps, 'p', START.toISOString())).resolves.toMatchObject({ warning: null });
+  });
+
   it('usa outra pasta quando o minuto já tem reunião', async () => {
     await run();
     await run();
@@ -237,6 +243,49 @@ describe('importar gravação', () => {
     expect(folders()).toEqual([]);
   });
 
+  it.each([
+    ['sumiu', 'ENOENT: no such file or directory'],
+    ['está preso por outro programa', 'EBUSY: resource busy or locked'],
+  ])('o arquivo que %s vira mensagem clara, sem o caminho dele', async (_name, reason) => {
+    decode = () => Promise.reject(Object.assign(new Error(`${reason}, open 'C:\\fora\\entrevista.m4a'`), { code: reason.split(':')[0] }));
+    const error = await run().then(() => null, (e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error!.message).not.toMatch(/C:\\|ENOENT|EBUSY/);
+  });
+
+  it('o app morto enquanto grava a ficha não deixa uma pasta que ninguém vê', async () => {
+    const dir = join(meetingsDir(), ID);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'importacao.part'), '');
+    writeFileSync(join(dir, 'mic.wav'), new Uint8Array(1000));
+    writeFileSync(join(dir, 'meta.yaml'), '');
+    await recoverRecordings(deps);
+    expect(folders()).toHaveLength((await listMeetings(deps, 'p')).length);
+  });
+
+  it('o arquivo preso já na escolha vira mensagem clara, sem o caminho dele', async () => {
+    deps.audioDecoding.probe = () =>
+      Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked, open 'C:\\fora\\a.m4a'"), { code: 'EBUSY' }));
+    await expect(chooseRecording(deps, 'p')).rejects.toThrow(/^Não consegui ler ou gravar o áudio/);
+  });
+
+  it.each([
+    ['presa por outro programa', true],
+    ['editada à mão e quebrada', false],
+  ])('a marca não leva a reunião cuja ficha está %s', async (_name, locked) => {
+    await run();
+    const dir = join(meetingsDir(), ID);
+    writeFileSync(join(dir, 'importacao.part'), '');
+    if (locked) {
+      files.readMeta = async () => null;
+      files.readText = () => Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }));
+    } else {
+      writeFileSync(join(dir, 'meta.yaml'), `${readFileSync(join(dir, 'meta.yaml'), 'utf8')}\n: [quebrada`);
+    }
+    await recoverRecordings(deps);
+    expect(readdirSync(dir).sort()).toEqual(['importacao.part', 'meta.yaml', 'mic.wav']);
+  });
+
   it('commit ou fila que falham viram aviso, não erro', async () => {
     deps.git.commit = () => Promise.reject(new Error('index.lock'));
     deps.transcripts.enqueue = () => {
@@ -353,5 +402,55 @@ describe('importar gravação', () => {
     writeFileSync(join(meetingsDir(), ID, 'importacao.part'), '');
     await recoverRecordings(deps);
     expect(readdirSync(join(meetingsDir(), ID)).sort()).toEqual(['meta.yaml', 'mic.wav']);
+  });
+
+  // A janela que decodifica demora e o disco também: o cancelamento pode cair em qualquer passo.
+  it.each(['folders', 'createFolder', 'writeText', 'openTrack', 'freeBytes'] as const)('cancelar durante %s não deixa nada', async (step) => {
+    const original = files[step].bind(files) as (...args: unknown[]) => Promise<unknown>;
+    Object.assign(files, {
+      [step]: async (...args: unknown[]) => {
+        const value = await original(...args);
+        void cancelRecordingImport(deps);
+        return value;
+      },
+    });
+    // Como o decodificador real: com o sinal já abortado, nem abre o arquivo.
+    decode = async (_path, onPcm, signal) => {
+      signal.throwIfAborted();
+      await onPcm(SECOND);
+      return { seconds: 1 };
+    };
+    expect(await run()).toBeNull();
+    expect(folders()).toEqual([]);
+    expect(commits).toEqual([]);
+    expect(jobs).toEqual([]);
+    expect(deps.recordingImport.current).toBeNull();
+  });
+
+  it('cancelar enquanto o áudio fecha não deixa nada', async () => {
+    const openTrack = files.openTrack.bind(files);
+    files.openTrack = async (path) => {
+      const writer = await openTrack(path);
+      const close = writer.close.bind(writer);
+      writer.close = async () => {
+        await close();
+        void cancelRecordingImport(deps);
+      };
+      return writer;
+    };
+    expect(await run()).toBeNull();
+    expect(folders()).toEqual([]);
+  });
+
+  it('cancelar depois da ficha gravada mantém a reunião inteira, com commit e fila', async () => {
+    const writeMeta = files.writeMeta.bind(files);
+    files.writeMeta = async (dir, meta) => {
+      await writeMeta(dir, meta);
+      void cancelRecordingImport(deps);
+    };
+    await expect(run()).resolves.toMatchObject({ warning: null, meetings: [{ id: ID }] });
+    expect(readdirSync(join(meetingsDir(), ID)).sort()).toEqual(['meta.yaml', 'mic.wav']);
+    expect(commits).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
   });
 });

@@ -55,9 +55,15 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
 async function cleanUpImport(deps: MeetingsDeps, dir: string): Promise<boolean> {
   const marker = join(dir, meetingFiles.importing);
   if (!(await deps.files.exists(marker))) return false;
-  if (await deps.files.exists(join(dir, meetingFiles.meta))) {
-    await deps.files.removeFile(marker);
-    return false;
+  const metaPath = join(dir, meetingFiles.meta);
+  if (await deps.files.exists(metaPath)) {
+    if (await deps.files.readMeta(dir)) {
+      await deps.files.removeFile(marker);
+      return false;
+    }
+    // `readMeta` devolve null até para ficha presa: aqui a leitura lança, e a pasta fica para depois.
+    // Ficha que chegou a `startedAt` e não se lê foi mexida à mão: não se apaga.
+    if ((await deps.files.readText(metaPath))?.includes('\nstartedAt:')) return false;
   }
   await discardImport(deps, dir);
   return true;

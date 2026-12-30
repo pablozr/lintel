@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { SAMPLE_RATE, type ImportedTranscript } from '../../../../shared/contracts';
-import { bytesNeeded, incomplete, MAX_RECORDING_SECONDS, recordingError } from '../domain/audio-import';
+import { bytesNeeded, incomplete, MAX_RECORDING_SECONDS, readableError, recordingError } from '../domain/audio-import';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { meetingKey } from '../domain/speakers';
 import { durationSec } from '../domain/wav';
@@ -38,8 +38,7 @@ export async function importRecording(
     if (controller.signal.aborted) return null;
     // A escolha volta, para dar para tentar de novo, salvo se outra foi feita no meio.
     if (!deps.pendingRecordings.has(projectId)) deps.pendingRecordings.set(projectId, pending);
-    if ((error as NodeJS.ErrnoException).code === 'ENOSPC') throw recordingError('disco');
-    throw error;
+    throw readableError(error);
   } finally {
     deps.recordingImport.current = null;
     finish();

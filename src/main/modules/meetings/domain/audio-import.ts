@@ -14,7 +14,8 @@ const MESSAGES = {
   codec: 'Não sei abrir o áudio deste arquivo (codec não suportado, ou arquivo protegido). Converta para mp3 ou wav e importe de novo.',
   corrompido: 'Este arquivo está danificado ou incompleto. Gere ou baixe o arquivo de novo.',
   longo: 'A gravação passa de 8 horas. Divida o arquivo em partes e importe uma de cada vez.',
-  vazio: 'Este arquivo não tem nenhum som para importar.',
+  vazio: 'Não achei nenhum som para importar neste arquivo. Se ele toca em outro programa, converta para mp3 ou wav e importe de novo.',
+  arquivo: 'Não consegui ler ou gravar o áudio. O arquivo pode ter sido movido, apagado, ou estar aberto em outro programa: confira e tente de novo.',
   disco: 'Sem espaço em disco para o áudio. Libere espaço no disco do projeto e importe de novo.',
 } as const;
 
@@ -22,6 +23,17 @@ export type RecordingFailure = keyof typeof MESSAGES;
 
 export function recordingError(code: string): Error {
   return new Error(Object.hasOwn(MESSAGES, code) ? MESSAGES[code as RecordingFailure] : MESSAGES.corrompido);
+}
+
+/**
+ * Um erro do sistema (arquivo sumido, preso, sem permissão) vira mensagem própria, porque o original
+ * traz o caminho do arquivo. Os outros erros passam como estão.
+ */
+export function readableError(error: unknown): unknown {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string' || !/^E[A-Z]+$/.test(code)) return error;
+  console.error(error);
+  return recordingError(code === 'ENOSPC' ? 'disco' : 'arquivo');
 }
 
 /** Espaço que o WAV de `seconds` segundos pede, com folga. */
