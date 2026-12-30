@@ -129,6 +129,18 @@ describe('importar transcrição', () => {
     expect(warning).toMatch(/já está na lista.*index\.lock/);
   });
 
+  it('não vira erro quando a lista falha depois de a reunião entrar', async () => {
+    await chooseTranscript(deps, 'p');
+    const folders = files.folders.bind(files);
+    let calls = 0;
+    // A primeira leitura escolhe a pasta; a segunda já é a da lista.
+    files.folders = (dir) => (calls++ ? Promise.reject(new Error('pasta presa')) : folders(dir));
+    const { meetings, warning } = await importTranscript(deps, 'p', START.toISOString());
+    expect(meetings).toEqual([]);
+    expect(warning).toMatch(/foi importada/);
+    expect(commits).toHaveLength(1);
+  });
+
   it('não é tratada como gravação interrompida nem transcrita de novo', async () => {
     await chooseTranscript(deps, 'p');
     const { meetings: [meeting] } = await importTranscript(deps, 'p', START.toISOString());

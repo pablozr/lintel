@@ -661,7 +661,7 @@ export class MeetingsPanel {
   protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
     this.importing.set(null);
     this.error.set(warning);
-    this.meetings.set(meetings);
+    if (meetings.length) this.meetings.set(meetings);
     await this.refresh(this.projectId());
     this.stopped.emit();
   }

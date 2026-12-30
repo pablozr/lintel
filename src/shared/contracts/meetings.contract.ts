@@ -264,8 +264,9 @@ export interface RecordingPrefs {
 }
 
 export interface ImportedTranscript {
+  /** Vazia quando a reunião entrou e a lista não pôde ser lida. */
   meetings: MeetingSummary[];
-  /** A reunião entrou, mas o git não gravou a versão dela. */
+  /** A reunião entrou, mas algo depois dela falhou, como o commit. */
   warning: string | null;
 }
 
