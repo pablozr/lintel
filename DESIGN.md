@@ -281,11 +281,17 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   por Esc com o foco dentro dele ou pelo mesmo atalho. Os atalhos não agem com
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
   montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
-  de abas de 56px no alto: "Conversa" e, nos Requisitos com documento,
-  "Pendências". Botão, atalho e campo embaixo do documento abrem na Conversa. O
+  de abas de 56px no alto: "Conversa", "Pendências" (só nos Requisitos com
+  documento) e "Histórico"; setas, Home e End trocam de aba. Botão, atalho e campo embaixo do documento abrem na Conversa. O
   aviso de envio ao provedor abre o painel sozinho (ou traz a Conversa para a
   frente), com o foco no aviso. Por Esc, um seletor aberto dentro do painel
   fecha antes dele.
+- **Histórico.** As versões da etapa do documento na tela, da mais nova para a
+  mais antiga, com um ponto (cheio na atual); consultando outra etapa, a lista é
+  a dela e diz de quem é. Clicar numa abre ali o que ela mudou (o que entrou em
+  `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores, "Voltar para
+  esta versão", que grava uma versão nova; com o agente trabalhando no projeto,
+  o botão fica desligado e o motivo vem embaixo. Sem versão, "Nenhuma versão ainda.".
 - **Pendências.** Três seções em lista, separadas por filete: mudança para
   aprovar, falas sem requisito e pauta da próxima reunião. A aba leva a soma do
   que espera uma decisão; sem nada, fica sem número e a lista diz "Nada
@@ -436,8 +442,8 @@ fazer.
   (rascunho, em revisão, aprovado com hash).
 - **Barra da etapa:** 56px no alto do documento, com filete embaixo; não rola
   com o texto. À esquerda, a situação e o próximo passo numa frase ("**Leia e
-  aprove** para seguir para a Arquitetura."); à direita, "Versão N" (abre o
-  histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
+  aprove** para seguir para a Arquitetura."); à direita, "Versão N" (abre a
+  aba Histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
   nome na própria barra. Aprovada: visto em `success`, quem aprovou e quando.
   Desatualizada: alerta em `warning`. Conferindo as aprovações, "Aprovar" fica
   desligado. Com comentários por enviar ele perde o destaque, e o primário é
@@ -445,8 +451,8 @@ fazer.
   barra. Sem largura, os botões descem para uma segunda linha.
 - **Painel do documento:** `doc-title` e itens com ID em mono. Fala citada em
   `mark`.
-- **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "Mudanças" e
-  "Restaurar".
+- **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "atual" em
+  selo e "aprovada" quando foi. Ficam na aba Histórico.
 - **Transcrição:** uma linha por fala: timestamp mono, falante em
   `body-strong`, texto em `body`. Notas digitadas pelo usuário durante a
   reunião aparecem destacadas e alinhadas ao tempo em que foram escritas.

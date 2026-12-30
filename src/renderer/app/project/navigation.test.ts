@@ -41,7 +41,7 @@ function setup() {
   const projects = { restore: () => result.promise, documents: async () => [{ path: 'ata.md' }] };
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { workflow, projects } },
-    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), refresh: vi.fn() } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action().then(() => true), refresh: vi.fn() } },
     { provide: Models, useValue: { choice: () => ({}) } },
     ...[Appearance, Recorder, MeetingNav, ElementRef].map((provide) => ({ provide, useValue: {} })),
   ] });
@@ -286,12 +286,6 @@ it('a gravação deste projeto tira a barra da Reunião; a de outro projeto, nã
   expect(withDocument({ projectId: 'A', state: 'gravando' }).panel['bar']()).toBeNull();
   expect(withDocument({ projectId: 'A', state: 'parando' }).panel['bar']()).toBeNull();
   expect(withDocument({ projectId: 'B', state: 'gravando' }).panel['bar']()).not.toBeNull();
-});
-
-it('lendo as mudanças de uma versão, não há barra para aprovar sem ver o documento', () => {
-  const { panel } = withDocument({ projectId: 'A', state: 'fechado' });
-  panel['comparing'].set({ version: {} as StageVersion, files: [] });
-  expect(panel['bar']()).toBeNull();
 });
 
 it('aprovar sem nome não envia', async () => {

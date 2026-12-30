@@ -12,9 +12,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import type { DiffFile, StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
+import type { StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
-import { documentLabel, formatDate, humanizeMeetingIds } from '../core/format';
+import { documentLabel, errorMessage, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
 import { blockText, reviewMessage, type ReviewComment } from '../core/review';
 import { documentTitle, parseMarkdown } from '../../../shared/markdown';
@@ -30,15 +30,14 @@ import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
 import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
-import { VersionDiff } from './version-diff';
 
 /** Quantas etapas anteriores ficam à mão para consulta. */
 const SOURCES = 2;
 
-/** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
+/** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView, VersionDiff],
+  imports: [ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView],
   template: `
     @if (bar(); as view) {
       <app-stage-bar
@@ -52,7 +51,7 @@ const SOURCES = 2;
         (approve)="approve($event)"
         (exportPdf)="exportPdf(doc()!.path)"
         (retry)="ws.refresh(projectId())"
-        (history)="showHistory()"
+        (history)="history.emit()"
       />
     }
     <div class="rolagem">
@@ -72,8 +71,6 @@ const SOURCES = 2;
       }
       @if (reading()) {
         <app-transcript-view />
-      } @else if (comparing(); as c) {
-        <app-version-diff [files]="c.files" [hash]="c.version.hash" [title]="humanize(c.version.message)" (closed)="comparing.set(null)" />
       } @else {
       @if (shown() === 'reunioes') {
         <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
@@ -178,40 +175,6 @@ const SOURCES = 2;
       </section>
     }
 
-    <details class="versoes">
-      <summary class="caption">
-        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.history" /></svg>
-        Versões · {{ versions().length }}
-      </summary>
-      <div class="lista">
-        @for (version of versions(); track version.hash; let first = $first; let i = $index) {
-          <div class="versao" data-testid="stage-version">
-            <span class="numero" [title]="formatDate(version.date) + ' · commit ' + version.hash.slice(0, 7)">Versão {{ versions().length - i }}</span>
-            <span class="msg" [title]="version.message">{{ humanize(version.message) }}</span>
-            @if (version.approval; as a) {
-              <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada</span>
-            }
-            <button
-              class="btn btn-ghost"
-              data-testid="version-diff"
-              [disabled]="busy()"
-              (click)="compare(version)"
-            >
-              Mudanças
-            </button>
-            @if (first) {
-              <span class="caption">atual</span>
-            } @else {
-              <button class="btn btn-ghost" [disabled]="busy()" title="Volta o documento a esta versão; a atual continua no histórico" (click)="restore(version)">
-                Restaurar
-              </button>
-            }
-          </div>
-        } @empty {
-          <p class="caption">Nenhuma versão ainda.</p>
-        }
-      </div>
-    </details>
   `,
   styles: `
     :host {
@@ -374,43 +337,6 @@ const SOURCES = 2;
       padding: 6px var(--space-3);
       resize: vertical;
     }
-    .versoes {
-      flex: none;
-      border-top: 1px solid var(--hair);
-      padding: var(--space-2) var(--space-6);
-    }
-    .versoes summary {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      height: 28px;
-      cursor: pointer;
-      list-style: none;
-    }
-    .lista {
-      max-height: 200px;
-      overflow-y: auto;
-    }
-    .versao {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      min-height: 32px;
-      border-top: 1px solid var(--hair);
-    }
-    .numero {
-      flex: none;
-      font: var(--font-caption);
-      color: var(--text-muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .msg {
-      flex: 1;
-      font: var(--font-caption);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
   `,
 })
 export class ArtifactPanel {
@@ -432,17 +358,16 @@ export class ArtifactPanel {
   readonly pending = input<string | null>(null);
   readonly resolvePending = output<void>();
 
-  protected readonly shown = signal<StageId>('reunioes');
+  /** A etapa do documento na tela: a aberta, ou a que se consulta. O Histórico é dela. */
+  readonly shown = signal<StageId>('reunioes');
   protected readonly docs = signal<StageDocument[]>([]);
   /** Antes da primeira leitura não se sabe se a etapa tem documento: dizer que não tem faria a tela piscar. */
-  protected readonly loaded = signal(false);
-  protected readonly versions = signal<StageVersion[]>([]);
+  readonly loaded = signal(false);
+  readonly versions = signal<StageVersion[]>([]);
   protected readonly selected = signal<string | null>(null);
-  protected readonly busy = signal(false);
+  readonly busy = signal(false);
   /** O campo "Quem aprovou?" aberto no lugar do botão. */
   protected readonly approving = signal(false);
-  /** As mudanças de uma versão, mostradas no lugar do documento. */
-  protected readonly comparing = signal<{ version: StageVersion; files: DiffFile[] } | null>(null);
   /** Onde o último PDF desta etapa foi salvo. */
   protected readonly exported = signal<string | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -465,6 +390,8 @@ export class ArtifactPanel {
   readonly reviewed = output<string>();
   /** "Gerar" da etapa sem documento: quem escreve o pedido é a conversa. */
   readonly generate = output<void>();
+  /** "Versão N" na barra: o Histórico mora no painel à direita. */
+  readonly history = output<void>();
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
   protected readonly status = computed(() => this.stages().find((s) => s.id === this.shown())?.status);
@@ -474,9 +401,9 @@ export class ArtifactPanel {
     return status === 'aprovada' || status === 'desatualizada' ? (this.versions()[0]?.approval ?? null) : null;
   });
 
-  /** A barra fixa do documento na tela; lendo uma reunião ou as mudanças de uma versão, ela sai. */
+  /** A barra fixa do documento na tela; lendo uma reunião, ela sai. */
   protected readonly bar = computed(() => {
-    if (!this.doc() || this.reading() || this.comparing()) return null;
+    if (!this.doc() || this.reading()) return null;
     const stages = this.stages();
     const recording = this.recorder.state();
     return barView({
@@ -564,7 +491,6 @@ export class ArtifactPanel {
       untracked(() => {
         this.approving.set(false);
         this.exported.set(null);
-        this.comparing.set(null);
         this.docs.set([]);
         this.loaded.set(false);
         this.versions.set([]);
@@ -579,9 +505,8 @@ export class ArtifactPanel {
     });
   }
 
-  /** De volta ao documento da etapa aberta, de uma consulta ou das mudanças de uma versão. */
+  /** De volta ao documento da etapa aberta, de uma consulta. */
   back(): void {
-    this.comparing.set(null);
     this.shown.set(this.viewed());
   }
 
@@ -603,14 +528,6 @@ export class ArtifactPanel {
   protected optionLabel(doc: StageDocument): string {
     const title = /^(adr\/\d|fase-)/.test(doc.path) ? /^# (.+)$/m.exec(doc.content)?.[1] : null;
     return title?.replace(/^(\d{4})\. /, 'ADR $1: ') ?? documentLabel(doc.path);
-  }
-
-  /** "Versão N" na barra abre o histórico, no pé do painel. */
-  protected showHistory(): void {
-    const history = this.host.nativeElement.querySelector<HTMLDetailsElement>('.versoes');
-    if (!history) return;
-    history.open = true;
-    history.querySelector('summary')?.focus();
   }
 
   protected openDocument(path: string): void {
@@ -703,29 +620,33 @@ export class ArtifactPanel {
     });
   }
 
-  protected async compare(version: StageVersion): Promise<void> {
-    const id = this.projectId();
-    const stage = this.shown();
-    await this.ws.run(async () => {
-      const files = await this.api.projects.diff(id, stage, version.hash);
-      if (id === this.projectId() && stage === this.shown()) this.comparing.set({ version, files });
-    });
-  }
-
-  protected async restore(version: StageVersion): Promise<void> {
+  /** Grava uma versão nova com o conteúdo da antiga, e relê o documento, as versões e a etapa. */
+  async restore(version: StageVersion): Promise<void> {
+    if (this.busy()) return;
     const id = this.projectId();
     const stage = this.shown();
     this.busy.set(true);
-    this.comparing.set(null);
-    await this.ws.run(async () => {
-      const versions = await this.api.projects.restore(id, stage, version.hash);
-      if (id !== this.projectId() || stage !== this.shown()) return;
-      const docs = await this.api.projects.documents(id, stage);
-      if (id !== this.projectId() || stage !== this.shown()) return;
-      this.versions.set(versions);
-      this.docs.set(docs);
+    let written = false;
+    const restored = await this.ws.run(async () => {
+      try {
+        const versions = await this.api.projects.restore(id, stage, version.hash);
+        written = true;
+        if (id !== this.projectId() || stage !== this.shown()) return;
+        this.versions.set(versions);
+        const docs = await this.api.projects.documents(id, stage);
+        if (id !== this.projectId() || stage !== this.shown()) return;
+        this.docs.set(docs);
+      } catch (error) {
+        const notice = written
+          ? 'A versão voltou, mas não deu para reler o documento. Abra outra etapa e volte para ver.'
+          : 'Não deu para voltar a esta versão.';
+        throw new Error(`${notice} ${errorMessage(error)}`, { cause: error });
+      }
     });
+    // O `refresh` começa limpando o erro; o aviso da falha volta depois dele.
+    const failure = restored ? null : this.ws.error();
     await this.ws.refresh(id);
+    if (failure && id === this.projectId()) this.ws.error.set(failure);
     this.busy.set(false);
   }
 

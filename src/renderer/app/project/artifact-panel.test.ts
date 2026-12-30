@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import type { Watch } from '@angular/core/primitives/signals';
 import { expect, it, vi } from 'vitest';
-import type { StageId } from '../../../shared/contracts';
+import type { StageId, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { Workspace } from '../core/workspace';
@@ -52,4 +52,85 @@ it('a transcrição lida antes não cobre a etapa em que o projeto abre na volta
     await settle();
     expect(panel['shown']()).toBe('requisitos');
   }
+});
+
+function restoring() {
+  const projects = {
+    documents: vi.fn(async (_id: string, stage: StageId) => [{ path: 'r.md', content: `# ${stage}` }]),
+    history: vi.fn(async (_id: string, stage: StageId) => [{ hash: `${stage}-b` }, { hash: `${stage}-a` }]),
+    restore: vi.fn(async (_id: string, stage: StageId) => [{ hash: `${stage}-c` }, { hash: `${stage}-b` }, { hash: `${stage}-a` }]),
+  };
+  const errors: string[] = [];
+  const run = async (action: () => Promise<void>) => action().then(() => true, (e: Error) => (errors.push(e.message), false));
+  const injector = Injector.create({ providers: [
+    { provide: LINTEL_API, useValue: { projects } },
+    { provide: Workspace, useValue: { run, refresh: vi.fn(async () => {}), error: signal(null) } },
+    { provide: MeetingNav, useValue: { reading: signal(null) } },
+    ...[Appearance, ElementRef, Recorder].map((provide) => ({ provide, useValue: {} })),
+  ] });
+  const panel = runInInjectionContext(injector, () => new ArtifactPanel());
+  Object.assign(panel, { projectId: signal('A'), viewed: signal<StageId>('requisitos'), revision: signal(0) });
+  const version = (hash: string) => ({ hash }) as StageVersion;
+  return { panel, projects, errors, version };
+}
+
+it('restaurar atualiza o documento e a lista; o segundo clique não grava outra vez', async () => {
+  const { panel, projects, version } = restoring();
+  await settle();
+  projects.documents.mockResolvedValue([{ path: 'r.md', content: '# Depois' }]);
+  await Promise.all([panel.restore(version('requisitos-a')), panel.restore(version('requisitos-a'))]);
+  expect(projects.restore).toHaveBeenCalledTimes(1);
+  expect([panel['doc']()?.title, panel.versions().length, panel.busy()]).toEqual(['Depois', 3, false]);
+});
+
+it('restaurar que falha avisa em português e não muda o documento', async () => {
+  const { panel, projects, errors, version } = restoring();
+  await settle();
+  projects.restore.mockRejectedValue(new Error('fatal: pathspec'));
+  await panel.restore(version('requisitos-a'));
+  expect(errors[0]).toMatch(/^Não deu para voltar a esta versão\./);
+  expect([panel['doc']()?.title, panel.versions().length, panel.busy()]).toEqual(['requisitos', 2, false]);
+});
+
+it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', async () => {
+  const { panel, projects, version } = restoring();
+  const project = { id: 'A', stages: [] };
+  const api = { projects: { ...projects, open: vi.fn(async () => project) } };
+  const ws = runInInjectionContext(
+    Injector.create({ providers: [{ provide: LINTEL_API, useValue: api }] }),
+    () => new Workspace(),
+  );
+  ws.projects.set([project] as never);
+  ws.view.set({ kind: 'projeto', id: 'A', stage: 'requisitos' });
+  Object.assign(panel, { ws });
+  await settle();
+  projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toBeNull();
+  // A versão foi gravada e só a leitura falhou: a lista e a situação da etapa são as novas, e o aviso não nega a gravação.
+  api.projects.open.mockClear();
+  panel.versions.set([]);
+  projects.documents.mockRejectedValueOnce(new Error('EBUSY'));
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toMatch(/^A versão voltou, mas não deu para reler o documento\./);
+  expect([panel.versions().length, panel.busy()]).toEqual([3, false]);
+  expect(api.projects.open).toHaveBeenCalledWith('A');
+  // A releitura do projeto também falha: o aviso que importa é o da restauração.
+  api.projects.open.mockRejectedValueOnce(new Error('fatal: not a git repository'));
+  projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
+});
+
+it('consultando outra etapa, as versões e a restauração são as dela', async () => {
+  const { panel, projects, version } = restoring();
+  await settle();
+  panel.shown.set('ata');
+  await settle();
+  expect(panel.versions().map((v) => v.hash)).toEqual(['ata-b', 'ata-a']);
+  await panel.restore(version('ata-a'));
+  expect(projects.restore).toHaveBeenCalledWith('A', 'ata', 'ata-a');
+  expect(panel.versions()).toHaveLength(3);
 });
