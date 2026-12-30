@@ -167,6 +167,12 @@ describe('filtro do código', () => {
     ['compose.yml', 'X: ${MAX_TOKENS:-4096}\nY: ${API_TOKEN:-4096123}\n'],
     ['compose.yml', 'X: ${ADMIN_TOKENS:-1234567}\n'],
     ['a.sql', "CREATE ROLE app LOGIN PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app LOGIN ENCRYPTED PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE IF NOT EXISTS app WITH SUPERUSER LOGIN PASSWORD 'somenteletras';\n"],
+    ['a.sql', "CREATE ROLE app\n  LOGIN\n  PASSWORD 'somenteletras';\n"],
+    ['a.sql', "ALTER USER app WITH PASSWORD 'somenteletras';\n"],
+    ['a.sql', "ALTER USER app PASSWORD 'somenteletras';\n"],
+    ['entrada.sh', 'export PW="${DB_PASSWORD=s3nh4forte}"\n'],
   ])('deixa fora o conteúdo com segredo: %s %s', async (path, content) => {
     expect(reasons(await run({ [path]: content }))).toEqual({ [path]: 'conteudo-secreto' });
   });

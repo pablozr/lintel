@@ -115,7 +115,7 @@ const SETTER_HEAD = /(?:\.|(?:^|[^a-z])(?:set|with)_?)\w{0,40}$/i;
 const ITEM = after(`=([^\\s"'\`]{3,200})["']`);
 const ITEM_HEAD = /(?:^[ \t]{0,40}(?:-[ \t]{1,4})?|[[,][ \t]{0,8})["'][\w.]{0,60}$/;
 /** Senha escrita num comando SQL: `IDENTIFIED BY '…'`, `WITH PASSWORD '…'`. */
-const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password|create[ \t]{1,8}(?:user|role)[ \t]{1,8}["\w.-]{1,60}[ \t]{1,8}(?:login[ \t]{1,8})?password)[ \t]{1,8}'([^'\n]{3,200})'/gi;
+const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password|(?:create|alter)\s{1,8}(?:user|role)\s{1,8}(?:[^\s;]{1,60}\s{1,8}){1,14}password)\s{1,8}'([^'\n]{3,200})'/gi;
 /** No GitHub Actions, `id-token: write` é uma permissão. */
 const PERMISSION = /[ \t]{0,8}:[ \t]{0,8}(?:read|write|none)(?=[ \t]{0,40}(?:\r?\n|$)|[ \t]{1,40}#)/iy;
 /** O que pode vir antes do nome numa linha de configuração. */
@@ -147,18 +147,18 @@ const isItemValue = (value: string, settings: boolean) => value.length >= 3 && (
 const literal = (value: string) => !PLACEHOLDER.test(value) && !LABEL.test(value);
 
 /**
- * O valor reserva dentro de `${…}`: `${VAR:-x}`, `${VAR:=x}` e `${VAR-x}` no shell e no compose, `${var:x}` no Spring.
- * O `-` sozinho só vale depois de nome em maiúsculas: `${app.jwt-secret-key}` não traz reserva.
+ * O valor reserva dentro de `${…}`: `${VAR:-x}`, `${VAR:=x}`, `${VAR-x}` e `${VAR=x}` no shell e no compose, `${var:x}` no Spring.
+ * O `-` ou o `=` sozinho só vale depois de nome em maiúsculas: `${app.jwt-secret-key}` não traz reserva.
  */
 const RESERVE =
-  /\$\{([\w.-]{1,80}?)(?::[-=]|(?<=\$\{[A-Z_][A-Z0-9_]{0,79})-|:(?![-?+=]))["']?([^}\s"'$][^}\s"']{0,199})["']?\}/g;
+  /\$\{([\w.-]{1,80}?)(?::[-=]|(?<=\$\{[A-Z_][A-Z0-9_]{0,79})[-=]|:(?![-?+=]))["']?([^}\s"'$][^}\s"']{0,199})["']?\}/g;
 /** O nome da variável ou o da chave que recebe o `${…}` é sensível. */
 const SENSITIVE_VARIABLE = new RegExp(`(?<!com|by)(?:${NAME.source})(?!port)`, 'i');
 const SENSITIVE_KEY = new RegExp(`(?:${NAME.source})${REST}["']?[ \\t]{0,8}[:=][ \\t]{0,8}["']?$`, 'i');
 
 /**
  * Contagem ou validade, e não o segredo: `MAX_TOKENS`, `JWT_TOKEN_EXPIRATION`, `PASSWORD_MIN_LENGTH`.
- * Só vale com um número pequeno ou uma duração: `${DB_PASSWORD:-123456}` continua fora.
+ * Só vale com um número de até 12 dígitos ou uma duração: `${DB_PASSWORD:-123456}` continua fora.
  */
 const MEASURE_NAME =
   /(?:(?:^|[_.-])(?:max|min|num)[\w.-]{0,40}tokens|(?:expir(?:y|es|ation)|ttl|lifetime|validity|duration|max[_.-]?age|timeout|limit|length)(?:[_.-]?(?:in|time|ms|millis|sec|seconds|minutes|hours|days)){0,2})$/i;
