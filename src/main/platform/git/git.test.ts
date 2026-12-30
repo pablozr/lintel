@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +58,41 @@ describe('GitRepo', () => {
     expect(await git.hasChanges(['ata.md'])).toBe(true);
     await git.stage(['ata.md']);
     expect(await git.hasChanges(['ata.md'])).toBe(true);
+  });
+
+  // A linha de comando do Windows para em 32.767 caracteres.
+  it.each(['pelos arquivos', 'pela pasta'])('faz commit de centenas de caminhos longos, %s, e deixa o resto preparado', async (how) => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'base.md'), 'base');
+    await git.commitAll('base');
+    mkdirSync(join(dir, 'modelo'));
+    const paths = Array.from({ length: 400 }, (_, i) => `modelo/${String(i).padStart(3, '0')} ${'[çã]'.repeat(25)}.md`);
+    for (const path of paths) writeFileSync(join(dir, path), path);
+    writeFileSync(join(dir, 'fora.md'), 'preparado por outro');
+    await simpleGit(dir).raw(['add', '-A']);
+    expect(paths.join(' ').length).toBeGreaterThan(40_000);
+
+    const asked = how === 'pela pasta' ? ['modelo'] : [...paths, 'nao-existe.md'];
+    expect(await git.commitStaged('muitos', asked)).toBeTruthy();
+    expect((await git.listFiles(['modelo'])).length).toBe(400);
+    expect((await simpleGit(dir).raw(['diff', '--cached', '--name-only'])).trim()).toBe('fora.md');
+    expect((await git.log()).map((c) => c.message)).toEqual(['muitos', 'base']);
+    expect(await git.commitStaged('de novo', asked)).toBeNull();
+    expect((await simpleGit(dir).status()).not_added).toEqual([]);
+  }, 120_000);
+
+  it('o commit por caminhos leva o caminho ao pé da letra', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'base.md'), 'base');
+    await git.commitAll('base');
+    for (const name of ['a[1].md', 'a1.md']) writeFileSync(join(dir, name), name);
+    await simpleGit(dir).raw(['add', '-A']);
+    // Passada ao pé da letra para o `diff`; se o commit a lesse como padrão, levaria também o `a1.md`.
+    await git.commitStaged('só um', [':(literal)a[1].md']);
+    expect(await git.listFiles(['.'])).toEqual(['a1.md', 'a[1].md', 'base.md']);
+    expect((await simpleGit(dir).raw(['diff', '--cached', '--name-only'])).trim()).toBe('a1.md');
   });
 
   it('acha o git do sistema', async () => {

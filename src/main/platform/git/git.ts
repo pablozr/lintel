@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import { refreshPath } from '../path';
 
@@ -12,6 +15,23 @@ const fallbackIdentity = { name: 'Lintel', email: 'lintel@localhost' };
 
 /** O hash da árvore vazia do git, base do diff da primeira versão. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** Caracteres de caminhos por chamada: a linha de comando do Windows para em 32.767. */
+const PATHS_PER_CALL = 8_000;
+
+function inBatches(paths: readonly string[]): string[][] {
+  const batches: string[][] = [];
+  let size = PATHS_PER_CALL;
+  for (const path of paths) {
+    if (size + path.length > PATHS_PER_CALL) {
+      batches.push([]);
+      size = 0;
+    }
+    batches.at(-1)!.push(path);
+    size += path.length + 3;
+  }
+  return batches;
+}
 
 /** O git do sistema (ADR-0008). Cada instância trabalha numa pasta de projeto. */
 export class GitRepo {
@@ -167,14 +187,26 @@ export class GitRepo {
   async commitStaged(message: string, paths?: readonly string[]): Promise<string | null> {
     // Sem caminho nenhum, o `diff` olharia o stage inteiro.
     if (paths && !paths.length) return null;
-    const out = await this.git.raw(['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z', '--', ...(paths ?? [])]);
-    const staged = out.split('\0').filter(Boolean);
-    if (!staged.length) return null;
+    // O `diff` não lê caminhos de arquivo: vão aos lotes. Sem `paths`, uma chamada sobre o stage inteiro.
+    const found = new Set<string>();
+    for (const batch of paths ? inBatches(paths) : [[]]) {
+      const out = await this.git.raw(['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z', '--', ...batch]);
+      for (const file of out.split('\0')) if (file) found.add(file);
+    }
+    if (!found.size) return null;
     await this.ensureIdentity();
-    // Os arquivos que o diff devolveu, e não `paths`: o git recusa o caminho que não conhece.
-    const only = paths && staged.map((file) => `:(literal)${file}`);
-    const result = await this.git.commit(message, only, only && { '--only': null });
-    return result.commit || null;
+    if (!paths) return (await this.git.commit(message)).commit || null;
+    // Os arquivos que o diff devolveu, e não `paths`: o git recusa o caminho que não conhece. Vão por um
+    // arquivo fora do repositório (git 2.26 ou mais novo), porque podem não caber na linha de comando.
+    const folder = await mkdtemp(join(tmpdir(), 'lintel-commit-'));
+    try {
+      const list = join(folder, 'caminhos');
+      await writeFile(list, [...found].map((file) => `:(literal)${file}\0`).join(''), 'utf8');
+      const result = await this.git.commit(message, undefined, { '--only': null, '--pathspec-from-file': list, '--pathspec-file-nul': null });
+      return result.commit || null;
+    } finally {
+      await rm(folder, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
 
   /**
