@@ -390,7 +390,8 @@ fazer.
 - **Rascunho e revisão:** "Enviar revisão" não apaga o que estava sendo escrito
   na conversa. O rascunho sai do composer, uma linha acima dele avisa que volta
   depois do envio, com "Trazer agora", e ele volta quando a revisão sai. Com um
-  pedido em andamento, a revisão entra embaixo do rascunho e espera o envio.
+  pedido em andamento, a revisão entra embaixo do rascunho e espera o envio; um
+  pedido com barra (`/cobertura`) toma o campo, e o rascunho espera por ele.
 - **Etapa sem documento:** no centro, o número da etapa num círculo, o nome,
   uma frase e, nas etapas que o agente gera, o botão primário "Gerar …", que
   abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não

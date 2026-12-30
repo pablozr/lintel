@@ -772,9 +772,12 @@ export class StageChat {
    * estava lá volta depois. Com um pedido em andamento, ela espera no composer, embaixo do que já havia.
    */
   async sendReview(text: string): Promise<void> {
-    if (this.sending() || this.consentFor() || this.thread()?.activeRun) return this.suggest(joined(this.text(), text));
+    const busy = this.sending() || this.consentFor() || this.thread()?.activeRun;
+    // A barra só chama a skill no começo do campo: esse pedido nunca vai para baixo de outro texto.
+    if (busy && !text.startsWith('/')) return this.suggest(joined(this.text(), text));
     this.kept.set(joined(this.kept(), this.text()));
     this.suggest(text);
+    if (busy) return;
     await this.send();
   }
 

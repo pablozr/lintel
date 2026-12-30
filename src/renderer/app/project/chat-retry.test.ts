@@ -402,6 +402,14 @@ it('recusado o aviso de envio, a revisão e o rascunho continuam ao alcance', as
   expect(workflow.send).not.toHaveBeenCalled();
 });
 
+it('com o agente trabalhando, um pedido com barra fica no começo do campo e o rascunho espera', async () => {
+  const { chat } = setup(view([], { activeRun: running }));
+  chat['text'].set('RASCUNHO');
+  await chat.sendReview('/cobertura Procure o RF-01');
+  expect(chat['text']()).toBe('/cobertura Procure o RF-01');
+  expect(chat['kept']()).toBe('RASCUNHO');
+});
+
 it('com o agente trabalhando, cada revisão entra embaixo do que já estava no campo', async () => {
   const { chat, workflow } = setup(view([], { activeRun: running }));
   chat['text'].set('RASCUNHO');
