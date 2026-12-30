@@ -13,6 +13,7 @@ import { approveStage } from '../usecases/approve-stage';
 import { createProject } from '../usecases/create-project';
 import { listStageDocuments } from '../usecases/list-stage-documents';
 import { listStageHistory } from '../usecases/list-stage-history';
+import { openProject } from '../usecases/open-project';
 import { rebuildIndex } from '../usecases/rebuild-index';
 import { GitProjectStore } from './git-project-store';
 import { SqliteProjectIndex } from './sqlite-project-index';
@@ -102,7 +103,7 @@ describe('abrir uma pasta clonada', { timeout: 90_000 }, () => {
       const b = machine('b');
       const opened = await createProject(b, { dir });
 
-      expect(statuses(opened).slice(1, 4)).toEqual(['aprovada', 'aprovada', 'nao-iniciada']);
+      expect(statuses(opened).slice(1, 4)).toEqual(['aprovada', 'aprovada', 'esperando-voce']);
       expect(await versions(b, opened.id)).toEqual(await versions(a, project.id));
       const unix = (docs: { path: string; content: string }[]) => docs.map((d) => ({ ...d, content: d.content.replaceAll('\r\n', '\n') }));
       expect(unix(await listStageDocuments(b, opened.id, 'ata'))).toEqual(await listStageDocuments(a, project.id, 'ata'));
@@ -209,6 +210,18 @@ describe('abrir uma pasta clonada', { timeout: 90_000 }, () => {
     git(dir, 'fetch', '-q', '--unshallow', '--tags');
 
     expect(statuses(await createProject(machine('b'), { dir })).slice(1, 3)).toEqual(['aprovada', 'aprovada']);
+  });
+
+  it('abre o projeto sem aprovação cujo histórico o git não consegue ler', async () => {
+    const a = machine('a');
+    const { id, dir } = await createProject(a, { name: 'Portal' });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    writeFileSync(join(dir, 'ata', 'ata.md'), '# Ata\n');
+    rmSync(join(dir, '.git', 'refs', 'heads', 'main'));
+
+    expect(statuses(await openProject(a, id))[1]).toBe('nao-iniciada');
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('um repositório corrompido não tira os outros projetos da reconstrução', async () => {

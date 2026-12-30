@@ -1,12 +1,13 @@
-import { STAGES } from '../../../../shared/contracts';
+import { STAGES, type StageInfo } from '../../../../shared/contracts';
 import { stagePaths } from '../../../../shared/stage-paths';
 import { earlierPaths, latestApprovals, stageStatus } from '../domain/approval';
 import { initialStageStatuses, type Project } from '../domain/project';
-import type { IndexedProject, ProjectsDeps } from '../ports';
+import type { IndexedProject, ProjectsDeps, ProjectStore } from '../ports';
 
 /**
  * Recalcula do git o estado das etapas: aprovada pela tag mais nova, desatualizada quando uma
- * etapa anterior mudou depois da versão aprovada (ADR-0005), e grava no índice.
+ * etapa anterior mudou depois da versão aprovada (ADR-0005), esperando você quando há um documento
+ * sem nenhuma aprovação. Grava no índice.
  */
 export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'index'>, project: Project): Promise<IndexedProject> {
   const previous = deps.index.get(project.id)?.stages ?? initialStageStatuses();
@@ -17,7 +18,7 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
   await Promise.all(
     STAGES.map(async (stage) => {
       const tag = latest.get(stage.id);
-      if (!tag) return void (stages[stage.id] = stageStatus(previous[stage.id], null));
+      if (!tag) return void (stages[stage.id] = stageStatus(previous[stage.id], null, await toReview(deps.store, project.dir, stage)));
       const [ownChanged, earlierChanged] = await Promise.all([
         deps.store.changedSince(project.dir, tag.commit, stagePaths(stage.id)),
         deps.store.changedSince(project.dir, tag.commit, earlierPaths(stage.id)),
@@ -27,4 +28,20 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
   );
   // Só registra a pasta depois de conseguir abrir o Git e conferir todas as aprovações.
   return deps.index.upsert(project, stages);
+}
+
+/**
+ * Há documento com versão para aprovar. A Reunião não tem aprovação. Dos extras não se fala: as ADRs
+ * ficam prontas antes das fases, e o AGENTS.md pode ser do usuário. Como em `approveStage`, o
+ * primeiro commit só traz o .gitkeep: antes do segundo, o agente ainda está escrevendo.
+ */
+async function toReview(store: ProjectStore, dir: string, { id, folder }: StageInfo): Promise<boolean> {
+  if (id === 'reunioes' || !(await store.hasDocument(dir, [folder]))) return false;
+  try {
+    return (await store.history(dir, [folder])).length > 1;
+  } catch (error) {
+    // Um histórico estragado não pode impedir de abrir o projeto e ler o documento.
+    console.error(`Ler as versões da etapa: ${dir}`, error);
+    return false;
+  }
 }
