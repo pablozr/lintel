@@ -125,6 +125,21 @@ it('a falha de leitura fica na própria transcrição, mesmo com o projeto relid
   expect([view['failure'](), view['data']()?.key !== undefined]).toEqual([null, true]);
 });
 
+it('corrigindo uma fala, a falha ao abrir outra reunião deixa tentar de novo', async () => {
+  const { view, nav, arrive, fail } = setup({ real: true });
+  nav.open('A', 'm');
+  await settle();
+  arrive();
+  await settle();
+  view['editing'].set({ index: 0 } as never);
+  expect(view['retryBlocked']()).toBe(true);
+  nav.open('A', 'n');
+  await settle();
+  fail('EBUSY');
+  await settle();
+  expect([view['failure'](), view['data'](), view['retryBlocked']()]).toEqual(['EBUSY', null, false]);
+});
+
 it('resposta atrasada de um pedido não mostra nem apaga a falha de outro', async () => {
   const { view, nav, requests } = setup({ real: true });
   nav.open('A', 'm');

@@ -107,7 +107,7 @@ interface NameRow {
     @if (failure(); as text) {
       <div class="falha" role="alert">
         <p>Não deu para ler a transcrição. {{ text }}</p>
-        <button class="btn" data-testid="transcript-retry" [disabled]="unsaved()" [title]="unsaved() ? 'Salve ou cancele o que está editando' : ''" (click)="retry()">Tentar de novo</button>
+        <button class="btn" data-testid="transcript-retry" [disabled]="retryBlocked()" [title]="retryBlocked() ? 'Salve ou cancele o que está editando' : ''" (click)="retry()">Tentar de novo</button>
       </div>
     }
 
@@ -801,6 +801,8 @@ export class TranscriptView {
     const saved = this.savedNames();
     return this.editing() !== null || this.replacing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
   });
+  /** Só com a transcrição na tela: sem ela, não há onde salvar nem cancelar. */
+  protected readonly retryBlocked = computed(() => this.data() !== null && this.unsaved());
   protected readonly speakerOptions = computed(() => {
     const d = this.data();
     const original = d?.lines[this.editing()?.index ?? -1]?.original?.speaker;
