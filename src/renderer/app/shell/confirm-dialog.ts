@@ -27,10 +27,14 @@ export class ConfirmDialog {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const dialog = this.dialog().nativeElement;
-      if (!this.confirm.question()) dialog.close();
-      else if (!dialog.open) dialog.showModal();
+      if (!this.confirm.question()) return dialog.close();
+      if (!dialog.open) dialog.showModal();
+      // Os atalhos da tela escutam a janela: a tecla para aqui, antes deles. Enter, Tab e Esc são do navegador e seguem valendo.
+      const hold = (event: KeyboardEvent) => event.stopPropagation();
+      window.addEventListener('keydown', hold, true);
+      onCleanup(() => window.removeEventListener('keydown', hold, true));
     });
   }
 }

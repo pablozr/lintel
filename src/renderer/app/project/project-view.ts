@@ -120,7 +120,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
                 <button role="menuitem" data-testid="open-redaction" (click)="openRedaction()">Ocultar dados pessoais…</button>
                 <button role="menuitem" data-testid="open-vocabulary" (click)="openVocabulary()">Vocabulário da transcrição…</button>
                 <button role="menuitem" data-testid="open-template" (click)="openTemplate()">Modelo do PDF…</button>
-                <button role="menuitem" (click)="archive()">Arquivar</button>
+                <button role="menuitem" data-testid="archive-project" (click)="archive()">Arquivar</button>
               </div>
             }
           </div>

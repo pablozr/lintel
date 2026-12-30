@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
 import { needsYou, progressLabel } from '../core/format';
 import { icons, lintelMark } from '../core/icons';
@@ -26,19 +26,19 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
         </svg>
         <span class="nome-app texto">Lintel</span>
       </button>
-      @if (!collapsed()) {
-        <button class="btn btn-ghost icone" data-testid="toggle-sidebar" [title]="toggleTitle()" aria-pressed="false" (click)="toggle()">
-          <svg viewBox="0 0 24 24"><path [attr.d]="icons.sidebar" /></svg>
-        </button>
-      }
+      <!-- Um botão só nos dois estados: recriado, ele perderia o foco de quem usa o teclado. -->
+      <button
+        [class]="collapsed() ? 'alternar item' : 'alternar btn btn-ghost icone'"
+        data-testid="toggle-sidebar"
+        [title]="toggleTitle()"
+        [attr.aria-pressed]="collapsed()"
+        (click)="toggle()"
+      >
+        <svg [class.icon]="collapsed()" viewBox="0 0 24 24"><path [attr.d]="icons.sidebar" /></svg>
+      </button>
     </div>
 
     <div class="corpo">
-      @if (collapsed()) {
-        <button class="item" data-testid="toggle-sidebar" [title]="toggleTitle()" aria-pressed="true" (click)="toggle()">
-          <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.sidebar" /></svg>
-        </button>
-      }
       <button class="item busca" data-testid="open-palette" title="Buscar (Ctrl K)" (click)="ws.paletteOpen.set(true)">
         <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.search" /></svg>
         <span class="texto">Buscar</span>
@@ -58,6 +58,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
             @for (project of group.projects; track project.id) {
               <button
                 class="projeto"
+                [attr.data-project-id]="project.id"
                 [class.ativo]="isOpen(project)"
                 [attr.aria-current]="isOpen(project) ? 'page' : null"
                 [title]="project.name + ' · ' + project.dir"
@@ -85,6 +86,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
             @for (project of ws.archived(); track project.id) {
               <button
                 class="projeto"
+                [attr.data-project-id]="project.id"
                 [class.ativo]="isOpen(project)"
                 [attr.aria-current]="isOpen(project) ? 'page' : null"
                 [title]="project.dir"
@@ -119,6 +121,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
     /* Aberta e recolhida usam o mesmo desenho: os ícones e os anéis ficam na mesma coluna de 56px
        e só o texto aparece ou some. */
     :host {
+      position: relative;
       display: flex;
       flex-direction: column;
       width: 264px;
@@ -161,18 +164,29 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       flex: none;
       display: flex;
       align-items: center;
-      justify-content: space-between;
       padding: 0 var(--space-2);
+    }
+    .alternar {
+      position: absolute;
+      top: var(--space-2);
+      right: var(--space-2);
+    }
+    /* Recolhida, ele é o primeiro ícone da coluna. */
+    :host(.recolhida) .alternar {
+      top: 48px;
+      width: 40px;
     }
     .inicio {
       display: flex;
       align-items: center;
       gap: 10px;
       height: 32px;
-      min-width: 40px;
       padding: 0 11px;
       overflow: hidden;
       color: var(--text);
+    }
+    :host(.recolhida) .inicio {
+      width: 40px;
     }
     .marca {
       width: 18px;
@@ -191,6 +205,9 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
       flex-direction: column;
       gap: 2px;
       padding: var(--space-1) var(--space-2) var(--space-2);
+    }
+    :host(.recolhida) .corpo {
+      padding-top: 40px;
     }
     .item {
       display: flex;
@@ -347,6 +364,27 @@ export class Sidebar {
     ].filter((group) => group.projects.length);
     return groups.length === 1 && !waiting.length ? [{ ...groups[0]!, label: 'Projetos' }] : groups;
   });
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const injector = inject(Injector);
+    // O projeto que muda de grupo ganha um botão novo. O effect roda antes da troca e guarda quem tinha o foco.
+    effect(() => {
+      this.groups();
+      this.ws.archived();
+      const before = document.activeElement;
+      const id = before instanceof HTMLElement && host.contains(before) ? before.dataset['projectId'] : undefined;
+      if (!before || !id) return;
+      const preventScroll = !before.matches(':focus-visible');
+      afterNextRender(
+        () => {
+          if (before.isConnected) return;
+          host.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(id)}"]`)?.focus({ preventScroll });
+        },
+        { injector },
+      );
+    });
+  }
 
   /** Volta ao automático quando ele já dá o que a pessoa pediu; senão fixa aberta ou recolhida. */
   protected toggle(): void {
