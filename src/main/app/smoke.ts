@@ -464,6 +464,7 @@ async function tourThroughUi(
   await shot('configuracoes');
   const project = await createProject(js, services);
   await shot('reuniao');
+  await openPanel(js);
   await js(`document.querySelector('[data-testid="chat-provider"]').click()`);
   checks['menuProvedor'] = await js<boolean>(`document.querySelectorAll('[data-testid^="chat-provider-"] svg').length >= 3`);
   // A lista vem do CLI do provedor; sem ele instalado, fica só o padrão.
@@ -485,12 +486,13 @@ async function tourThroughUi(
     })()`);
   await openStage(2);
   await shot('requisitos');
-  // Com documento: ele à esquerda, a conversa à direita com 400px ou mais, e a sidebar recolhida sozinha em 1280.
+  // O painel começa fechado; aberto, o documento fica à esquerda e a conversa à direita com 400px ou mais.
+  await openPanel(js);
   const layout = () => js<SplitLayout>(`(${splitLayout})()`);
   report['layout1280'] = await layout();
   checks['documentoAEsquerda'] = isSideBySide(report['layout1280'] as SplitLayout);
   checks['sidebarAuto1280'] = (report['layout1280'] as SplitLayout).sidebar <= 60;
-  // Vazia, a conversa põe o composer no meio; com mensagem, ele fica no rodapé.
+  // Vazia, a conversa convida a começar; com mensagem, o composer fica no rodapé.
   checks['composerNoMeio'] = await js<boolean>(`document.querySelector('app-stage-chat').classList.contains('inicio')`);
   await layoutGestures(win, js, report, checks, shot);
   win.setContentSize(1920, 1080);
@@ -507,11 +509,14 @@ async function tourThroughUi(
     text: 'Escrevi a ata em `ata/ata.md`, com as três decisões e as duas pendências.',
   });
   await openStage(1);
-  await shot('conversa');
-  // A Ata ainda não tem documento: só a conversa, na área toda, e o ícone desligado.
+  // A Ata ainda não tem documento: a etapa vazia, com o "Gerar", e o painel fechado.
+  await js(`(${waitForInRenderer})('[data-testid="stage-generate"]').then(() => true)`);
   report['layoutSemDocumento'] = await layout();
-  checks['soConversa'] =
-    !(report['layoutSemDocumento'] as SplitLayout).document && (report['layoutSemDocumento'] as SplitLayout).toggleDisabled;
+  checks['etapaVazia'] =
+    !(report['layoutSemDocumento'] as SplitLayout).conversation && (report['layoutSemDocumento'] as SplitLayout).togglePressed === 'false';
+  await shot('etapa-vazia');
+  await openPanel(js);
+  await shot('conversa');
   checks['composerNoRodape'] = await js<boolean>(`(() => {
     const chat = document.querySelector('app-stage-chat');
     const composer = chat.querySelector('.composer').getBoundingClientRect();
@@ -523,6 +528,11 @@ async function tourThroughUi(
   await openStage(2);
   win.setContentSize(1100, 700);
   await shot('minima');
+  await openPanel(js);
+  await shot('minima-painel');
+  const narrow = await layout();
+  checks['cincoNomesComPainel'] =
+    isSideBySide(narrow) && (await js<boolean>(`[...document.querySelectorAll('.trilho .rotulo')].filter((el) => el.offsetWidth).length === 5`));
   // Fixa aberta pelo botão, mesmo abaixo de 1440px; o segundo clique volta ao automático.
   await js(`document.querySelector('[data-testid="toggle-sidebar"]').click()`);
   await shot('sidebar-fixa');
@@ -549,11 +559,8 @@ interface SplitLayout {
   conversation: { left: number; right: number; width: number } | null;
   sidebar: number;
   divider: { x: number; y: number } | null;
-  toggleDisabled: boolean;
   togglePressed: string | null;
-  docTogglePressed: string | null;
   saved: string | null;
-  focus: string | null;
   viewport: number;
 }
 
@@ -572,22 +579,28 @@ const splitLayout = `() => {
     conversation: box('[data-testid="conversation-column"]'),
     sidebar: Math.round(document.querySelector('app-sidebar').getBoundingClientRect().width),
     divider: divider ? { x: Math.round(divider.left + divider.width / 2), y: Math.round(divider.top + divider.height / 2) } : null,
-    toggleDisabled: !!toggle?.disabled,
     togglePressed: toggle?.getAttribute('aria-pressed') ?? null,
-    docTogglePressed: document.querySelector('[data-testid="toggle-document"]')?.getAttribute('aria-pressed') ?? null,
     saved: localStorage.getItem('lintel.conversa'),
-    focus: localStorage.getItem('lintel.foco'),
     viewport: innerWidth,
   };
 }`;
+
+/** O painel fecha a cada etapa aberta; aberto, fica como está. */
+async function openPanel(js: <T>(code: string) => Promise<T>): Promise<void> {
+  await js(`(async () => {
+    const toggle = await (${waitForInRenderer})('[data-testid="toggle-conversation"]');
+    if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click();
+    await new Promise((r) => setTimeout(r, 300));
+  })()`);
+}
 
 function isSideBySide(layout: SplitLayout): boolean {
   return !!layout.document && !!layout.conversation && layout.document.right <= layout.conversation.left && layout.conversation.width >= 400;
 }
 
 /**
- * O ícone e o Ctrl+\ escondem e mostram a conversa; arrastar o divisor (eventos de mouse de
- * verdade) até a borda recolhe a conversa, e um clique na alça traz de volta.
+ * O ícone, o Ctrl+\ e o Ctrl+J escondem e mostram o painel; arrastar o divisor (eventos de mouse de
+ * verdade) até a borda fecha, e o campo embaixo do documento traz de volta.
  */
 async function layoutGestures(
   win: BrowserWindow,
@@ -617,17 +630,18 @@ async function layoutGestures(
   const shown = await layout();
   checks['iconeMostra'] = isSideBySide(shown) && shown.togglePressed === 'true';
 
-  // O outro ícone faz o mesmo com o documento, e o lado escondido fica salvo para a próxima sessão.
-  await js(`document.querySelector('[data-testid="toggle-document"]').click()`);
+  // Ctrl+J também fecha e abre, com o campo focado, e o que estava escrito continua lá.
+  const ctrlJ = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', ctrlKey: true, bubbles: true }))`;
+  await js(`(() => { const el = document.querySelector('[data-testid="chat-input"]'); el.value = 'rascunho'; el.dispatchEvent(new Event('input')); })()`);
+  await js(ctrlJ);
   await wait();
-  const onlyChat = await layout();
-  await shot('so-conversa');
-  checks['iconeDocumentoEsconde'] = !onlyChat.document && !!onlyChat.conversation && onlyChat.docTogglePressed === 'false';
-  checks['focoLembrado'] = onlyChat.focus === 'conversa';
-  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '|', code: 'Backslash', ctrlKey: true, shiftKey: true, bubbles: true }))`);
+  checks['ctrlJFecha'] = !(await layout()).conversation;
+  await shot('painel-fechado');
+  await js(ctrlJ);
   await wait();
-  const back = await layout();
-  checks['atalhoDocumentoMostra'] = isSideBySide(back) && back.docTogglePressed === 'true' && back.focus === 'ambos';
+  checks['ctrlJAbreNoCampo'] = await js<boolean>(`document.activeElement.matches('[data-testid="chat-input"]')`);
+  checks['rascunhoFica'] = await js<boolean>(`document.querySelector('[data-testid="chat-input"]').value === 'rascunho'`);
+  await js(`(() => { const el = document.querySelector('[data-testid="chat-input"]'); el.value = ''; el.dispatchEvent(new Event('input')); })()`);
 
   const drag = async (from: { x: number; y: number }, toX: number) => {
     win.webContents.sendInputEvent({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
@@ -645,14 +659,11 @@ async function layoutGestures(
   await drag(wider.divider ?? shown.divider, (width ?? 1280) - 40);
   const collapsed = await layout();
   await shot('conversa-recolhida');
-  checks['arrastoRecolhe'] = !collapsed.conversation && !!collapsed.divider;
-  if (collapsed.divider) {
-    win.webContents.sendInputEvent({ type: 'mouseDown', x: collapsed.divider.x, y: collapsed.divider.y, button: 'left', clickCount: 1 });
-    win.webContents.sendInputEvent({ type: 'mouseUp', x: collapsed.divider.x, y: collapsed.divider.y, button: 'left', clickCount: 1 });
-    await wait();
-  }
-  checks['alcaTraz'] = isSideBySide(await layout());
-  // Duplo clique volta aos 44%.
+  checks['arrastoRecolhe'] = !collapsed.conversation && !collapsed.divider;
+  await js(`document.querySelector('[data-testid="dock-ask"]').click()`);
+  await wait();
+  checks['campoTraz'] = isSideBySide(await layout());
+  // Duplo clique volta à largura padrão.
   await js(`document.querySelector('[data-testid="divider"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await wait();
   const reset = await layout();
@@ -1294,13 +1305,15 @@ const meetingItems = `async () => {
 /** Colunas e barras que não podem estourar na largura; abre a paleta pelo atalho. */
 const layoutAtMinimum = `async () => {
   await new Promise((r) => setTimeout(r, 300));
+  document.querySelector('[data-testid="toggle-conversation"]').click();
+  await new Promise((r) => setTimeout(r, 300));
   const boxes = [
     'html',
     'app-sidebar',
     '[data-testid="document-column"]',
     '[data-testid="conversation-column"]',
-    '.documento .barra',
-    '.conversa .barra',
+    'app-project-view header.barra',
+    '[data-testid="conversation-column"] .abas',
     '.composer',
   ];
   const overflow = boxes.filter((sel) => {

@@ -154,6 +154,19 @@ const REVIEW_ASKS: Record<StageId, string[]> = {
 /** A skill com que a etapa começa, quando não tem o nome dela. As ADRs vêm antes e chamam o roadmap. */
 const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto', roadmap: 'adr' };
 
+/** O que o projeto precisa saber da conversa quando o painel dela está fechado. */
+export interface ChatActivity {
+  provider: ProviderId;
+  /** A execução em curso, com o nome curto de quem escreve. */
+  run: { id: string; name: string } | null;
+  /** O título do erro que pede atenção, ou null. */
+  error: string | null;
+  /** Dá para pedir de novo dali mesmo. */
+  retry: boolean;
+  /** O aviso de envio espera resposta: ele mora dentro do painel. */
+  consent: boolean;
+}
+
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
   selector: 'app-stage-chat',
@@ -266,6 +279,13 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
           Trocar para o {{ providerLabel(provider()) }} começa uma sessão nova, com um repasse da conversa até aqui.
         </p>
       }
+      @if (start()) {
+        <div class="sugestoes">
+          @for (ask of hint().asks; track ask) {
+            <button class="sugestao" [class.mono]="ask.startsWith('/')" (click)="suggest(ask)">{{ ask }}</button>
+          }
+        </div>
+      }
       <div class="composer">
         @if (recordingHere()) {
           <app-rec-strip (opened)="ws.open(projectId(), 'reunioes')" />
@@ -303,13 +323,6 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
           }
         </div>
       </div>
-      @if (start()) {
-        <div class="sugestoes">
-          @for (ask of hint().asks; track ask) {
-            <button class="sugestao" [class.mono]="ask.startsWith('/')" (click)="suggest(ask)">{{ ask }}</button>
-          }
-        </div>
-      }
     </div>
 
     @if (consentFor(); as pending) {
@@ -323,24 +336,23 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
       flex: 1;
       min-height: 0;
     }
-    /* Conversa vazia: título, composer e sugestões no meio da coluna, um pouco acima do centro. */
-    :host(.inicio) {
-      justify-content: center;
-      padding-bottom: 8vh;
-    }
     .rolagem {
       flex: 1;
       overflow-y: auto;
     }
+    /* Conversa vazia: título e sugestões encostados no composer, embaixo. */
     :host(.inicio) .rolagem {
-      flex: none;
-      overflow: visible;
+      display: flex;
+      flex-direction: column;
+    }
+    :host(.inicio) .rolagem .coluna {
+      margin-top: auto;
     }
     .coluna {
       width: 100%;
       max-width: 720px;
       margin: 0 auto;
-      padding: 28px 40px 0;
+      padding: 24px 20px 0;
       display: flex;
       flex-direction: column;
       gap: 20px;
@@ -408,14 +420,15 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
     }
     .sugestoes {
       display: flex;
-      flex-direction: column;
-      margin-top: var(--space-1);
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-bottom: var(--space-1);
     }
     .sugestao {
-      height: 36px;
+      min-height: 32px;
       padding: 0 var(--space-3);
-      border: 0;
-      border-top: 1px solid var(--hair);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
@@ -428,19 +441,13 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
     .sugestao.mono {
       font: var(--font-mono);
     }
-    .sugestao:first-child {
-      border-top-color: transparent;
-    }
     .sugestao:hover {
       background: var(--hover);
       color: var(--text);
     }
     .rodape {
-      padding: var(--space-3) 28px 22px;
+      padding: var(--space-3) var(--space-4) var(--space-4);
       gap: var(--space-2);
-    }
-    :host(.inicio) .rodape {
-      padding-top: 20px;
     }
     .alerta {
       display: flex;
@@ -541,6 +548,7 @@ export class StageChat {
   readonly codeLinked = input(false);
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
+  readonly activityChange = output<ChatActivity>();
 
   protected readonly icons = icons;
   protected readonly thread = signal<ThreadView | null>(null);
@@ -587,6 +595,18 @@ export class StageChat {
     if (!thread || thread.activeRun || thread.projectId !== projectId || thread.stage !== stage) return null;
     const last = thread.messages.at(-1);
     return last?.role === 'erro' && thread.messages.some((m) => m.role === 'voce') ? last : null;
+  });
+  protected readonly activity = computed<ChatActivity>(() => {
+    const run = this.thread()?.activeRun;
+    const failed = this.retryable();
+    const failure = this.shownFailure();
+    return {
+      provider: this.provider(),
+      run: run ? { id: run.id, name: this.shortName(run.provider) } : null,
+      error: failure?.title ?? (failed ? `O ${this.shortName(failed.provider)} não terminou o pedido` : null),
+      retry: !!failed && !failure,
+      consent: !!this.consentFor(),
+    };
   });
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
@@ -670,11 +690,9 @@ export class StageChat {
       this.thread();
       this.draft();
       this.failure();
-      requestAnimationFrame(() => {
-        const el = this.scroller().nativeElement;
-        el.scrollTop = el.scrollHeight;
-      });
+      requestAnimationFrame(() => this.reveal());
     });
+    effect(() => this.activityChange.emit(this.activity()));
 
     const stop = this.api.workflow.onEvent((event) => this.onEvent(event));
     this.destroyRef.onDestroy(() => {
@@ -686,6 +704,22 @@ export class StageChat {
   /** Instalado, falta só logar: o comando de instalar sai da lista. */
   protected loginSteps(status: ProviderStatus) {
     return status.installed ? status.commands.filter((c) => c.label !== 'Instalar') : status.commands;
+  }
+
+  /** Vai para o fim da conversa. Com o painel fechado não há o que rolar: quem abre chama de novo. */
+  reveal(): void {
+    const el = this.scroller().nativeElement;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  focusComposer(): void {
+    this.entrada().nativeElement.focus();
+  }
+
+  /** "Gerar" da etapa vazia: o pedido vai escrito para o composer, sem apagar rascunho; quem envia é a pessoa. */
+  startStage(): void {
+    if (this.text().trim()) this.focusComposer();
+    else this.suggest(HINTS[this.stage()].asks[0]!);
   }
 
   /** Sugestão do estado vazio: vai para o composer, para a pessoa ajustar antes de enviar. */
@@ -738,7 +772,7 @@ export class StageChat {
   }
 
   /** Pede de novo a última mensagem da pessoa, pelo mesmo caminho do envio; o campo não muda. */
-  protected async retryRun(): Promise<void> {
+  async retryRun(): Promise<void> {
     if (!this.retryable() || this.sending() || this.consentFor()) return;
     const asked = lastAsked(this.thread()!)!;
     const provider = this.provider();
@@ -748,7 +782,7 @@ export class StageChat {
     await this.submit(input, null, false);
   }
 
-  protected async cancel(runId: string): Promise<void> {
+  async cancel(runId: string): Promise<void> {
     await this.attempt(
       { title: 'Não deu para cancelar a execução', hint: '', composer: false, retry: () => this.cancel(runId) },
       () => this.api.workflow.cancel(runId),

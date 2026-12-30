@@ -202,10 +202,10 @@ ata, requisitos, ADRs) e conversar com uma IA sobre ele. Quatro regras:
 4. **Denso, mas respirando.** Densidade de ferramenta (linhas de 30px, texto
    de 14px) com espaçamento em múltiplos de 4px.
 
-Layout de três colunas: sidebar de projetos à esquerda, documento da etapa
-(transcrição, ata, requisitos, diagrama) no meio, com largura de leitura, e a
-conversa da etapa à direita. O documento é o que a pessoa revisa; a conversa é
-como ela pede mudanças. Etapa sem documento: a conversa ocupa a área toda.
+Sidebar de projetos à esquerda e o documento da etapa (transcrição, ata,
+requisitos, diagrama) na área toda, com largura de leitura. O documento é o que
+a pessoa revisa; a conversa é como ela pede mudanças e mora num painel à
+direita, fechado até ela pedir.
 
 O tema escuro é o padrão.
 
@@ -275,36 +275,27 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   recolhe sozinha para 56px (símbolo, busca, novo projeto e os anéis dos
   projetos). O botão da sidebar fixa a escolha: aberta ou recolhida fica
   gravada até a pessoa voltar ao automático.
-- **Documento | conversa.** A conversa fica à direita com 44% da área (sem a
-  sidebar) e nunca menos de 400px; o documento fica com o resto, no mínimo
-  360px, e o texto dele numa folha de no máximo 720px, centrada.
+- **Documento e painel.** O painel à direita começa fechado a cada etapa
+  aberta. Abre pelo campo embaixo do documento, pelo botão no fim da barra de
+  título ou por Ctrl+J (Ctrl+\ também vale); fecha pelo mesmo botão, pelo "×",
+  por Esc com o foco dentro dele ou pelo mesmo atalho. Os atalhos não agem com
+  diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
+  montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
+  de abas de 56px no alto, por ora só "Conversa". O aviso de envio ao provedor
+  abre o painel sozinho.
 - **Divisor** de 1px entre os dois, com área de pegar de 8px. Arrastar muda a
-  largura e ela fica gravada (fração da área); duplo clique volta aos 44%;
-  setas com o divisor em foco movem 32px. Arrastar a menos de 200px de uma
-  borda esconde aquele lado; o divisor vira uma alça de 8px na borda, e um
-  clique nela traz o lado de volta.
-- **Dois botões de painel** sempre visíveis no fim da barra de título, com o
-  mesmo contorno de painel: o primeiro enche o lado esquerdo quando o
-  documento está aberto (Ctrl+Shift+\), o segundo enche a faixa da direita
-  quando a conversa está aberta (Ctrl+\). Vazado é fechado; o atalho aparece
-  no tooltip. Esconder um lado com o outro já escondido troca os dois, para a
-  tela nunca ficar vazia. O lado escondido fica gravado entre sessões, como a
-  largura. Os dois ficam desativados quando a etapa não tem documento.
-- O layout só se divide quando chega o primeiro documento da etapa, uma vez,
-  no fim da execução do agente: nunca muda enquanto ele escreve. A etapa
-  Reunião sempre abre dividida (a lista de gravações é o documento dela).
+  largura do painel (o documento fica com no mínimo 360px) e ela fica gravada
+  (fração da área); duplo clique volta aos 400px; setas com o divisor em foco
+  movem 32px. Arrastar até menos de 200px da borda direita fecha o painel.
 - Grade de 4px; espaçamentos usados: 4, 8, 12, 16, 24, 32.
-- **Barra de título de 44px**, dividida pelas mesmas colunas da janela:
-  1. sobre a sidebar: símbolo e o botão de recolher;
-  2. sobre o documento: título do projeto e o trilho das etapas com os cinco
-     nomes; abaixo de 540px de barra, só o da etapa na tela
-     (a última etapa aparece como "Roadmap");
-  3. sobre a conversa: quando gravando, a forma de onda ao vivo e o timer em
-     mono `danger`; o menu do projeto, o botão de painel e os controles de
-     janela do Windows.
-  Quando um lado está escondido, a barra segue a coluna que sobrou. Sem
-  pílulas grandes, sem seletor segmentado de modo nem texto de status
-  sobrando. Recolher um lado não move o título nem os ícones. No topo da folha,
+- **Barra de título de 44px**, de uma peça só sobre o documento e o painel:
+  título do projeto e o trilho das etapas com os cinco nomes (abaixo de 600px
+  de barra, só o da etapa na tela; a última aparece como "Roadmap"); no fim,
+  quando gravando, a forma de onda ao vivo e o timer em mono `danger`, o menu
+  do projeto, o botão do painel e os controles de janela do Windows. O botão é
+  um contorno de painel, com a faixa cheia quando aberto; fechado e com um
+  pedido que falhou, leva um ponto `warning`. Sem pílulas grandes, sem seletor
+  segmentado de modo nem texto de status sobrando. No topo da folha,
   "Consultar" abre as duas etapas anteriores sem sair da atual, com "Voltar a
   Requisitos" à direita: não repete o trilho.
 - Ctrl+K abre a paleta de comandos para projetos, threads e ações.
@@ -388,7 +379,19 @@ fazer.
   seu sinal, sem filete entre eles. Aprovada: visto; na tela: ponto `accent`
   com o nome em `selected`; esperando você: ponto `warning`; por fazer: ponto
   vazado.
-- **Conversa vazia:** o título e as sugestões seguem o estado da etapa. Sem
+- **Campo embaixo do documento:** com o painel fechado, uma caixa `raised` de
+  até 520×46px, centrada no rodapé do documento, sem cobrir a revisão nem as
+  versões: o símbolo do provedor, "Peça uma mudança nos requisitos" (conforme a
+  etapa) e "Ctrl J". Clicar abre o painel com o cursor no composer. Com uma
+  execução em curso vira "O Claude está escrevendo…" com "Acompanhar" e
+  "Parar"; com um pedido que falhou, alerta `warning`, "Ver" e "Tentar de
+  novo".
+- **Etapa sem documento:** no centro, o número da etapa num círculo, o nome,
+  uma frase e, nas etapas que o agente gera, o botão primário "Gerar …", que
+  abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não
+  há campo embaixo, salvo execução ou erro.
+- **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
+  e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
   Requisitos?"); aprovada, avisa que uma mudança pede nova aprovação.
 - **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à

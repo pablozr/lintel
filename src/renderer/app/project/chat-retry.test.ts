@@ -341,3 +341,30 @@ it('não repete a execução antiga se a conversa andou sem a tela saber', async
   expect(workflow.send).toHaveBeenCalledTimes(1);
   expect(chat['thread']()?.messages.at(-1)?.text).toBe('Feito.');
 });
+
+it('avisa o painel fechado: nada a dizer, pedido rodando e pedido que falhou', () => {
+  const { chat } = setup();
+  expect(chat['activity']()).toMatchObject({ run: null, error: null });
+  chat['thread'].set(view([said('1', 'voce', 'Gere a ata')], { activeRun: { ...running!, provider: 'claude' } }));
+  expect(chat['activity']()).toMatchObject({ run: { id: 'r2' }, error: null });
+  chat['thread'].set(failed());
+  expect(chat['activity']()).toMatchObject({ run: null, error: 'O Claude não terminou o pedido', retry: true });
+});
+
+it('avisa o painel fechado de um envio que não saiu', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['activity']()).toMatchObject({ error: 'Não deu para enviar o pedido', retry: false });
+});
+
+it.each([
+  ['', 'Gere a ata da última reunião'],
+  ['um pedido pela metade', 'um pedido pela metade'],
+])('o "Gerar" da etapa vazia não apaga o rascunho: campo com "%s"', (draft, expected) => {
+  const { chat } = setup();
+  chat['text'].set(draft);
+  chat.startStage();
+  expect(chat['text']()).toBe(expected);
+});

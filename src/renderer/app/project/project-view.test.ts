@@ -1,0 +1,162 @@
+/// <reference lib="dom" />
+import '@angular/compiler';
+import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { LINTEL_API } from '../core/api';
+import { Confirm } from '../core/confirm';
+import { Workspace } from '../core/workspace';
+import { MeetingNav } from '../meetings/meeting-nav';
+import { Recorder } from '../meetings/recorder';
+import { ProjectView } from './project-view';
+
+// Só os comandos: sem janela, sem efeitos, e o "depois de desenhar" roda na hora.
+vi.mock('@angular/core', async (original) => ({
+  ...await original<typeof import('@angular/core')>(),
+  effect: vi.fn(),
+  afterNextRender: (run: () => void) => run(),
+}));
+
+const saved = new Map<string, string>();
+let modal: object | null = null;
+
+beforeEach(() => {
+  saved.clear();
+  modal = null;
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => saved.get(k) ?? null,
+    setItem: (k: string, v: string) => void saved.set(k, v),
+    removeItem: (k: string) => void saved.delete(k),
+  });
+  vi.stubGlobal('document', { querySelector: () => modal, activeElement: null });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+});
+afterEach(() => void vi.unstubAllGlobals());
+
+function setup() {
+  const stage = signal<'requisitos' | 'ata'>('requisitos');
+  const question = signal<object | null>(null);
+  const project = signal({ id: 'A', stages: [{ id: 'ata' }, { id: 'requisitos' }] });
+  const injector = Injector.create({ providers: [
+    { provide: LINTEL_API, useValue: {} },
+    { provide: Workspace, useValue: { openProject: project, view: () => ({ kind: 'projeto', stage: stage() }) } },
+    { provide: Confirm, useValue: { question } },
+    { provide: MeetingNav, useValue: { reading: signal(null) } },
+    { provide: Recorder, useValue: { state: () => 'parado', projectId: () => null } },
+    { provide: ElementRef, useValue: { nativeElement: {} } },
+  ] });
+  const view = runInInjectionContext(injector, () => new ProjectView());
+  const chat = { focusComposer: vi.fn(), sendReview: vi.fn(async () => {}), reveal: vi.fn() };
+  Object.assign(view, { chat: signal(chat), painel: signal(undefined), doca: signal(undefined) });
+  return { view, chat, stage, question };
+}
+
+function press(view: ProjectView, key: string, extra: Partial<KeyboardEvent> = {}) {
+  const event = { key, code: key === 'j' ? 'KeyJ' : 'Backslash', ctrlKey: true, altKey: false, shiftKey: false, repeat: false, preventDefault: vi.fn(), ...extra };
+  view['shortcut'](event as unknown as KeyboardEvent);
+  return event;
+}
+
+it.each(['conversa', 'documento', 'ambos', 'lixo {', ''])('o painel começa fechado, mesmo com "%s" gravado em lintel.foco', (old) => {
+  saved.set('lintel.foco', old);
+  expect(setup().view['open']()).toBe(false);
+});
+
+it('Ctrl+J abre na conversa, com o campo focado, e fecha', () => {
+  const { view, chat } = setup();
+  press(view, 'j');
+  expect(view['open']()).toBe(true);
+  expect(chat.focusComposer).toHaveBeenCalledTimes(1);
+  press(view, 'J');
+  expect(view['open']()).toBe(false);
+});
+
+it('Ctrl+\\ continua abrindo e fechando', () => {
+  const { view } = setup();
+  press(view, '\\');
+  expect(view['open']()).toBe(true);
+  press(view, '\\');
+  expect(view['open']()).toBe(false);
+});
+
+it('tecla presa, Ctrl+Shift+J e AltGr não mexem no painel', () => {
+  const { view } = setup();
+  press(view, 'j', { repeat: true });
+  press(view, 'J', { shiftKey: true });
+  press(view, 'j', { altKey: true });
+  press(view, 'j', { ctrlKey: false });
+  expect(view['open']()).toBe(false);
+});
+
+it('com pergunta de confirmação, diálogo ou busca abertos, o atalho não age por trás', () => {
+  const { view, question } = setup();
+  question.set({ title: 'Arquivar?' });
+  press(view, 'j');
+  question.set(null);
+  modal = {};
+  press(view, 'j');
+  press(view, '\\');
+  expect(view['open']()).toBe(false);
+});
+
+it('abrir outra etapa volta a fechar o painel', () => {
+  const { view, stage } = setup();
+  press(view, 'j');
+  expect(view['open']()).toBe(true);
+  stage.set('ata');
+  expect(view['open']()).toBe(false);
+});
+
+it('a revisão do documento abre o painel e sai pela conversa', () => {
+  const { view, chat } = setup();
+  view['sendReview']('Ajuste o RF-01');
+  expect(view['open']()).toBe(true);
+  expect(chat.sendReview).toHaveBeenCalledWith('Ajuste o RF-01');
+});
+
+it('o painel tem 400px, ou a largura que a pessoa deixou, sem apertar o documento', () => {
+  const narrow = setup().view;
+  narrow['areaWidth'].set(1200);
+  expect(narrow['panelWidth']()).toBe(400);
+
+  saved.set('lintel.conversa', '0.5');
+  const wide = setup().view;
+  wide['areaWidth'].set(1200);
+  expect(wide['panelWidth']()).toBe(600);
+  wide['areaWidth'].set(850);
+  expect(wide['panelWidth']()).toBe(425);
+});
+
+it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um seletor aberto nele', () => {
+  const { view } = setup();
+  let picker: object | null = null;
+  Object.assign(view, { painel: signal({ nativeElement: { querySelector: () => picker, contains: () => false } }) });
+  const escape = (inDialog: boolean) =>
+    view['escape']({ defaultPrevented: false, target: { closest: () => (inDialog ? {} : null) } } as unknown as Event);
+  view['open'].set(true);
+  escape(true);
+  picker = {};
+  escape(false);
+  expect(view['open']()).toBe(true);
+  picker = null;
+  escape(false);
+  expect(view['open']()).toBe(false);
+});
+
+it.each(['abc', '-1', '7', 'Infinity', ''])('largura gravada "%s" não vale: o painel abre com 400px', (saved_) => {
+  saved.set('lintel.conversa', saved_);
+  const { view } = setup();
+  view['areaWidth'].set(1200);
+  expect(view['panelWidth']()).toBe(400);
+});
+
+it('fechar com o foco dentro do painel devolve o foco: ao campo embaixo, ou ao botão da barra se não há campo', () => {
+  const focused: string[] = [];
+  const button = (name: string) => ({ focus: () => void focused.push(name) });
+  const host = { querySelector: () => button('barra') };
+  const { view } = setup();
+  Object.assign(view, { host: { nativeElement: host }, painel: signal({ nativeElement: { contains: () => true } }) });
+  view['closePanel']();
+  Object.assign(view, { doca: signal({ nativeElement: { querySelector: () => button('doca') } }) });
+  view['closePanel']();
+  expect(focused).toEqual(['barra', 'doca']);
+});
