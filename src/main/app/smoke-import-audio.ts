@@ -7,7 +7,6 @@ import type { BrowserWindow } from 'electron';
 import { SAMPLE_RATE } from '../../shared/contracts';
 import { DialogRecordingFile } from '../modules/meetings';
 import { createDecoderWindow, DECODER_URL } from './audio-decoder-window';
-import { checkTimeGaps } from './smoke-import-gaps';
 import { smokeUi } from './smoke-ui';
 
 type Js = <T>(code: string) => Promise<T>;
@@ -192,6 +191,8 @@ export async function importAudioThroughUi(
 
   try {
     await probeDecoderWindow(source, report, checks);
+    // Só aqui: a mediabunny é de desenvolvimento e não vai no app instalado, que não abriria com o import no topo.
+    const { checkTimeGaps } = await import('./smoke-import-gaps');
     await checkTimeGaps(source, (mimeType) => js<Recording>(record(mimeType, 3, true, false)), report, checks);
     checks['textoRecusado'] = (await refused('texto.mp3', Buffer.from('isto não é áudio '.repeat(200)))).includes('Não reconheci');
     const silent = await js<Recording>(record('video/mp4', 2, false, true));
