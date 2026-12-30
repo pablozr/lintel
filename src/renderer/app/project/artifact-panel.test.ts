@@ -61,7 +61,7 @@ function restoring() {
   const run = async (action: () => Promise<void>) => action().then(() => true, (e: Error) => (errors.push(e.message), false));
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { projects } },
-    { provide: Workspace, useValue: { run, refresh: vi.fn(async () => {}) } },
+    { provide: Workspace, useValue: { run, refresh: vi.fn(async () => {}), error: signal(null) } },
     { provide: MeetingNav, useValue: { reading: signal(null) } },
     ...[Appearance, ElementRef, Recorder].map((provide) => ({ provide, useValue: {} })),
   ] });
@@ -106,5 +106,12 @@ it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', asyn
   expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toBeNull();
+  // A versão foi gravada e só a leitura falhou: a lista e a situação da etapa são as novas, e o aviso não nega a gravação.
+  api.projects.open.mockClear();
+  panel.versions.set([]);
+  projects.documents.mockRejectedValueOnce(new Error('EBUSY'));
+  await panel.restore(version('requisitos-a'));
+  expect(ws.error()).toMatch(/^A versão voltou, mas não deu para reler o documento\./);
+  expect([panel.versions().length, panel.busy()]).toEqual([3, false]);
   expect(api.projects.open).toHaveBeenCalledWith('A');
 });

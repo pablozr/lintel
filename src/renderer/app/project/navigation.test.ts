@@ -41,7 +41,7 @@ function setup() {
   const projects = { restore: () => result.promise, documents: async () => [{ path: 'ata.md' }] };
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { workflow, projects } },
-    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), refresh: vi.fn() } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action().then(() => true), refresh: vi.fn() } },
     { provide: Models, useValue: { choice: () => ({}) } },
     ...[Appearance, Recorder, MeetingNav, ElementRef].map((provide) => ({ provide, useValue: {} })),
   ] });
