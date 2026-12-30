@@ -25,6 +25,6 @@ O modelo erra palavras e troca falantes. O erro segue para a ata, os requisitos 
 
 ## Consequências
 - Só dá para trocar para um falante que já está na reunião.
-- A correção vale para uma fala. O mesmo erro em dez falas pede dez correções; o vocabulário do projeto trata disso.
+- A correção vale para uma fala. Para o mesmo erro em várias falas, "Trocar palavra" grava uma correção por fala, num commit só; nas próximas reuniões, o vocabulário do projeto trata disso.
 - Quem edita `transcricao.json` à mão continua perdendo a edição ao transcrever de novo.
 - A ata ainda não aprovada não ganha aviso, porque só uma etapa aprovada fica desatualizada.
