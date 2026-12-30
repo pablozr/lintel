@@ -41,12 +41,20 @@ describe('mask', () => {
     ['0,33334444,Ana', '0,TELEFONE_OCULTO_1,Ana'],
     ['id,fone\n0,1133334444\n1,987654321', 'id,fone\n0,TELEFONE_OCULTO_1\n1,TELEFONE_OCULTO_2'],
     ['\ufeff0,1133334444', '\ufeff0,TELEFONE_OCULTO_1'],
+    ['nota\ufeff0,33334444', 'nota\ufeff0,TELEFONE_OCULTO_1'],
     ['1.234,33334444', '1.234,TELEFONE_OCULTO_1'],
     ['taxa 0,5511987654321', 'taxa 0,TELEFONE_OCULTO_1'],
     ['taxa 0,011987654321', 'taxa 0,TELEFONE_OCULTO_1'],
     ['11987654321,30', 'TELEFONE_OCULTO_1,30'],
     ['1133334444,30', 'TELEFONE_OCULTO_1,30'],
     ['98765-4321,98765-4322', 'TELEFONE_OCULTO_1,TELEFONE_OCULTO_2'],
+    ['Ana,R$ 1.234,1133334444', 'Ana,R$ 1.234,TELEFONE_OCULTO_1'],
+    ['R$ 1.234,1133334444', 'R$ 1.234,TELEFONE_OCULTO_1'],
+    ['Ana, 1.234,1133334444', 'Ana, 1.234,TELEFONE_OCULTO_1'],
+    ['Ana,-1.234,1133334444', 'Ana,-1.234,TELEFONE_OCULTO_1'],
+    ['Ana,US$ 0,33334444', 'Ana,US$ 0,TELEFONE_OCULTO_1'],
+    ['Ana,Valor 1.234,1133334444', 'Ana,Valor 1.234,TELEFONE_OCULTO_1'],
+    ['id,fone\n  0,1133334444\n- 0,1133334445', 'id,fone\n  0,TELEFONE_OCULTO_1\n- 0,TELEFONE_OCULTO_2'],
     ['7,Bia,52998224725,1133334444,2026-12-29', '7,Bia,CPF_OCULTO_1,TELEFONE_OCULTO_1,2026-12-29'],
   ])('em CSV, esconde %s', (text, expected) => {
     const redactor = new Redactor([]);
@@ -70,6 +78,10 @@ describe('mask', () => {
     ['ana arroba empresa ponto com-(11) 98765-4321', 'EMAIL_OCULTO_1'],
     ['ana@x.com_bia@x.com', 'EMAIL_OCULTO_1'],
     ['Grupo 11 98765-4321', 'TELEFONE_OCULTO_1'],
+    // Um dígito encostado viraria parte do número do marcador, e a volta traria outro dado.
+    ['ana@x.com1', 'EMAIL_OCULTO_1'],
+    ['ana@x.com1b2, ana@x.com', 'EMAIL_OCULTO_1, EMAIL_OCULTO_2'],
+    ['ana@x.com1bia@x.com', 'EMAIL_OCULTO_1'],
   ])('não deixa sobra quando dois dados se tocam em %s', (text, expected) => {
     const redactor = new Redactor(['Ana Souza', 'Grupo 11']);
     expect(redactor.mask(text)).toBe(expected);
@@ -110,6 +122,82 @@ describe('nomes', () => {
     const redactor = new Redactor(['João Dias']);
     expect(redactor.mask(text)).toBe('O PESSOA_OCULTA_1B falou.');
     expect(redactor.unmask(redactor.mask(text))).toBe(text);
+  });
+
+  it.each([
+    ['김민준', '김민준 falou', 'PESSOA_OCULTA_1 falou'],
+    ['김민준', '저는김민준입니다', '저는PESSOA_OCULTA_1입니다'],
+    ['김민준', '김민준'.normalize('NFD'), 'PESSOA_OCULTA_1B'],
+    ['김 민준', '민준은 김 민준', 'PESSOA_OCULTA_1B은 PESSOA_OCULTA_1'],
+    ['Kim 민준', 'Kim 민준씨', 'PESSOA_OCULTA_1씨'],
+    ['王小明', '我是王小明。', '我是PESSOA_OCULTA_1。'],
+    ['さとう', 'さとうさん', 'PESSOA_OCULTA_1さん'],
+    ['김민준', '김민준2와 김민준', 'PESSOA_OCULTA_1B와 PESSOA_OCULTA_1'],
+    ['김민준', '김민준は김민준', 'PESSOA_OCULTA_1はPESSOA_OCULTA_1'],
+    ['김 민준', '김민준은', 'PESSOA_OCULTA_1B은'],
+    ['김민준', '김 민준은', 'PESSOA_OCULTA_1B은'],
+    ['山田太郎', '山田\u3000太郎です', 'PESSOA_OCULTA_1Bです'],
+    ['林 明', '林  明 falou', 'PESSOA_OCULTA_1B falou'],
+    ['林 明', '林\t明 falou', 'PESSOA_OCULTA_1B falou'],
+    ['王 小明', '王 - 小明 falou', 'PESSOA_OCULTA_1B falou'],
+    ['ピーター佐藤', 'ピーター 佐藤です', 'PESSOA_OCULTA_1Bです'],
+    ['ピーター 林', 'ピーター林です', 'PESSOA_OCULTA_1Bです'],
+    ['ジョン・スミス', 'ジョン スミスです', 'PESSOA_OCULTA_1Bです'],
+    ['J・K・ローリング', 'J・K・ローリングです', 'PESSOA_OCULTA_1です'],
+    ['Li・明', 'Li・明です', 'PESSOA_OCULTA_1です'],
+    ['Li・Bo Wang', 'Li・Bo disse', 'PESSOA_OCULTA_1B disse'],
+    ['J・K・ローリング Rowling', 'J・K・ローリングです', 'PESSOA_OCULTA_1Bです'],
+    ['Müller Müller', 'Müller disse', 'PESSOA_OCULTA_1B disse'],
+    ['约翰·史密斯', '史密斯说', 'PESSOA_OCULTA_1B说'],
+    ['约翰·史密斯', '约翰 史密斯说', 'PESSOA_OCULTA_1B说'],
+    ['约翰‧史密斯', '约翰·史密斯说', 'PESSOA_OCULTA_1B说'],
+    ['ジョン･スミス', 'スミスです', 'PESSOA_OCULTA_1Bです'],
+  ])('escrita sem espaço entre palavras: com %s na lista, %s', (name, text, expected) => {
+    const redactor = new Redactor([name]);
+    expect(redactor.mask(text)).toBe(expected);
+    expect(redactor.unmask(expected)).toBe(text);
+  });
+
+  it.each([
+    [['João Pedro', 'Pedro Sá'], 'Presentes: João · Pedro Sá, Rui'],
+    [['João Pedro', 'Pedro Lima'], 'Presentes: joão · pedro lima, Rui'],
+    [['ピーター さとう', 'さとう 々'], 'Presentes: ピーター・さとう 々, Rui'],
+    [['𠮷野 𠮷', '𠮷 明'], 'Presentes: 𠮷野 𠮷 明, Rui'],
+  ])('com %j na lista, o segundo nome que começa dentro do primeiro não sobra em %s', (names, text) => {
+    const redactor = new Redactor(names);
+    expect(redactor.mask(text)).toMatch(/^Presentes: PESSOA_OCULTA_\d[A-Z]*, Rui$/);
+    expect(redactor.unmask(redactor.mask(text))).toBe(text);
+  });
+
+  it.each([
+    [['Ana', 'Ana·Bia Lima'], 'ana - bia foram', 'PESSOA_OCULTA_1B - bia foram'],
+    [['Ana', 'Ana·Bia Lima'], 'Ana·Bia foi', 'PESSOA_OCULTA_2B foi'],
+    [['João•Pedro'], 'João•Pedro foi', 'PESSOA_OCULTA_1 foi'],
+    [['João Pedro'], 'João • Pedro foi', 'PESSOA_OCULTA_1B foi'],
+    [['Ana•Souza'], 'Souza foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li··Bo'], 'Li··Bo foi', 'PESSOA_OCULTA_1 foi'],
+    [['王··明'], '王··明 foi', 'PESSOA_OCULTA_1 foi'],
+    [['Ana•• Bia'], 'ana - • bia foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li· Bo'], 'Li· foi', 'PESSOA_OCULTA_1B foi'],
+    [['Ana Li·'], 'Li· foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li·· Bo'], 'Li··\nBo', 'PESSOA_OCULTA_1B\nBo'],
+    [['Ana das· Neves'], 'Das· foi', 'PESSOA_OCULTA_1B foi'],
+    [['Li· Bo'], 'Li o texto', 'Li o texto'],
+  ])('com %j na lista, o ponto no meio do nome não deixa passar %s', (names, text, expected) => {
+    const redactor = new Redactor(names);
+    expect(redactor.mask(text)).toBe(expected);
+    expect(redactor.unmask(expected)).toBe(text);
+  });
+
+  it('com as duas grafias na lista, a parte do nome também é escondida', () => {
+    for (const names of [['山田 太郎', '山田太郎'], ['山田太郎', '山田 太郎']]) expect(new Redactor(names).mask('山田さん')).not.toContain('山田');
+  });
+
+  it('dois nomes coreanos colados voltam iguais', () => {
+    const redactor = new Redactor(['김민준', '이서연']);
+    const masked = redactor.mask('김민준이서연');
+    expect(masked).toBe('PESSOA_OCULTA_1B');
+    expect(redactor.unmask(masked)).toBe('김민준이서연');
   });
 
   it('parte de duas pessoas ganha um número só dela', () => {
@@ -156,6 +244,16 @@ describe('maskFile', () => {
   it('nas correções, tira o texto original, onde o nome pode estar errado e fora da lista', () => {
     const json = JSON.stringify({ correcoes: [{ textoOriginal: 'Fala com a Mariama', texto: 'Fala com a Mariana' }] });
     expect(JSON.parse(new Redactor(['Mariana']).maskFile('reunioes/x/correcoes.json', json))).toEqual({ correcoes: [{ texto: 'Fala com a PESSOA_OCULTA_1' }] });
+  });
+
+  it.each(['correcoes', 'transcricao'])('%s.json que não abre não vai: não há como tirar só a parte que sobra', (name) => {
+    const masked = new Redactor([]).maskFile(`reunioes/x/${name}.json`, '{"correcoes":[{"textoOriginal":"Fala com a Mariama"}');
+    expect(masked).not.toContain('Mariama');
+    expect(JSON.parse(masked)).toHaveProperty('erro');
+  });
+
+  it('outro JSON que não abre continua indo com os dados trocados', () => {
+    expect(new Redactor(['Ana']).maskFile('x.json', '{"nome":"Ana"')).toBe('{"nome":"PESSOA_OCULTA_1"');
   });
 
   it('na transcrição, tira as palavras e não troca números do JSON', () => {

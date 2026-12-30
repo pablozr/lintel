@@ -1,5 +1,6 @@
-import { artifactsChannels, type ConstitutionRule, type CoverageDecision, type DiagramFormat } from '../../../shared/contracts';
+import { artifactsChannels, type ConstitutionRule, type CoverageDecision, type DiagramFormat, type PdfTemplate } from '../../../shared/contracts';
 import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
+import { toPositions } from './domain/positions';
 import type { ArtifactsDeps } from './ports';
 import { buildNextAgenda, loadAgenda, markAgendaItem } from './usecases/agenda';
 import { decideCoverage } from './usecases/decide-coverage';
@@ -14,15 +15,25 @@ import { loadCoverage } from './usecases/load-coverage';
 import { loadRequirementsChange } from './usecases/load-requirements-change';
 import { loadRoadmap } from './usecases/load-roadmap';
 import { planIssueExport, startIssueExport } from './usecases/plan-issue-export';
+import { chooseLogo } from './usecases/choose-logo';
+import { loadPdfTemplate } from './usecases/load-pdf-template';
+import { resetPdfTemplate } from './usecases/reset-pdf-template';
 import { saveConstitution } from './usecases/save-constitution';
+import { saveDiagramPositions } from './usecases/save-diagram-positions';
+import { savePdfTemplate } from './usecases/save-pdf-template';
 import { withdrawChange } from './usecases/withdraw-change';
 
 export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): void {
   ipc.handle(artifactsChannels.exportPdf, (_e, id, stage, path) =>
     exportPdf(deps, expectString(id, 'id'), toStage(stage), expectString(path, 'documento')),
   );
-  ipc.handle(artifactsChannels.architecture, async (_e, id) =>
-    loadArchitecture(deps, (await deps.stages.stage(expectString(id, 'id'), 'arquitetura')).dir),
+  ipc.handle(artifactsChannels.architecture, async (_e, id) => {
+    const project = expectString(id, 'id');
+    const view = await loadArchitecture(deps, (await deps.stages.stage(project, 'arquitetura')).dir);
+    return { ...view, agentActive: deps.agentActive(project) };
+  });
+  ipc.handle(artifactsChannels.saveDiagramPositions, (_e, id, positions, commit) =>
+    saveDiagramPositions(deps, expectString(id, 'id'), toPositions(positions), commit === true),
   );
   ipc.handle(artifactsChannels.saveConstitution, (_e, id, rules) => saveConstitution(deps, expectString(id, 'id'), toRules(rules)));
   ipc.handle(artifactsChannels.exportDiagram, (_e, id, format, data) => {
@@ -54,6 +65,21 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
     if (!Number.isInteger(version)) throw new TypeError('Versão inválida.');
     return exportIssues(deps, expectString(id, 'id'), expectString(repository, 'repositório'), version as number);
   });
+  ipc.handle(artifactsChannels.pdfTemplate, (_e, id) => loadPdfTemplate(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.chooseLogo, () => chooseLogo(deps));
+  ipc.handle(artifactsChannels.savePdfTemplate, (_e, id, template, newLogo) =>
+    savePdfTemplate(deps, expectString(id, 'id'), toTemplate(template), newLogo === null ? null : expectString(newLogo, 'logotipo')),
+  );
+  ipc.handle(artifactsChannels.resetPdfTemplate, (_e, id) => resetPdfTemplate(deps, expectString(id, 'id')));
+}
+
+/** Só a forma; o conteúdo passa pelo mesmo validador do YAML ao salvar. */
+function toTemplate(value: unknown): PdfTemplate {
+  const template = value as Partial<PdfTemplate> | null;
+  const texts = [template?.company, template?.color, template?.footer, ...(template?.sections ?? []).flatMap((s) => [s?.title, s?.name])];
+  if (!template || !Array.isArray(template.sections) || texts.some((t) => typeof t !== 'string')) throw new TypeError('Modelo inválido.');
+  if (template.logo !== null && typeof template.logo !== 'string') throw new TypeError('Modelo inválido.');
+  return template as PdfTemplate;
 }
 
 function toSpeeches(value: unknown): { meeting: string; time: string }[] {

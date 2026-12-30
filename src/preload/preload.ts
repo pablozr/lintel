@@ -103,6 +103,8 @@ const api: LintelApi = {
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),
     architecture: (projectId) => ipcRenderer.invoke(artifactsChannels.architecture, projectId),
+    saveDiagramPositions: (projectId, positions, commit) =>
+      ipcRenderer.invoke(artifactsChannels.saveDiagramPositions, projectId, positions, commit),
     saveConstitution: (projectId, rules) => ipcRenderer.invoke(artifactsChannels.saveConstitution, projectId, rules),
     exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
     roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
@@ -119,6 +121,10 @@ const api: LintelApi = {
     startIssueExport: (projectId) => ipcRenderer.invoke(artifactsChannels.startIssueExport, projectId),
     planIssueExport: (projectId, repository) => ipcRenderer.invoke(artifactsChannels.planIssueExport, projectId, repository),
     exportIssues: (projectId, repository, version) => ipcRenderer.invoke(artifactsChannels.exportIssues, projectId, repository, version),
+    pdfTemplate: (projectId) => ipcRenderer.invoke(artifactsChannels.pdfTemplate, projectId),
+    chooseLogo: () => ipcRenderer.invoke(artifactsChannels.chooseLogo),
+    savePdfTemplate: (projectId, template, newLogo) => ipcRenderer.invoke(artifactsChannels.savePdfTemplate, projectId, template, newLogo),
+    resetPdfTemplate: (projectId) => ipcRenderer.invoke(artifactsChannels.resetPdfTemplate, projectId),
   },
   mini: {
     open: () => ipcRenderer.invoke(miniChannels.open),

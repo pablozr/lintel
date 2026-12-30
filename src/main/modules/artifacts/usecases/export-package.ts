@@ -4,6 +4,7 @@ import type { ArtifactsDeps } from '../ports';
 import { assertPng } from './export-diagram';
 import { exportFileName, printDocument } from './export-pdf';
 import { inspectRoadmap, roadmapDocuments } from './load-roadmap';
+import { readPdfTemplate } from './read-pdf-template';
 
 /**
  * O pacote para os devs: requisitos em PDF, diagrama, roadmap, ADRs e AGENTS.md num zip que se
@@ -20,6 +21,9 @@ export async function exportPackage(deps: ArtifactsDeps, projectId: string, png:
     ...(found.roadmap ? [] : [ROADMAP_FILES.source]),
   ];
   if (missing.length) throw new Error(`Falta para o pacote, ou não pôde ser lido: ${missing.join(', ')}.`);
+
+  // Um modelo com erro avisa antes de a pessoa escolher onde salvar.
+  await readPdfTemplate(deps, dir);
 
   const target = await deps.pdf.choose(exportFileName(projectName, 'pacote', versions.length, 'zip'));
   if (!target) return null;

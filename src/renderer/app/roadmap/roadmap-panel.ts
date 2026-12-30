@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { AdrState, RoadmapMode, RoadmapView } from '../../../shared/contracts';
 import type { Diagram } from '../../../shared/diagram';
+import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, meetingName } from '../core/format';
 import { icons } from '../core/icons';
@@ -183,7 +184,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
       }
     }
     @if (packing(); as diagram) {
-      <div class="oculto" inert aria-hidden="true"><app-diagram-view [diagram]="diagram" [whole]="true" (drawn)="drawn($event)" /></div>
+      <div class="oculto" inert aria-hidden="true"><app-diagram-view [diagram]="diagram" [positions]="packPositions()" [whole]="true" (drawn)="drawn($event)" /></div>
     }
   `,
   styles: `
@@ -390,6 +391,7 @@ export class RoadmapPanel {
   protected readonly saved = signal('');
   /** O diagrama sendo desenhado para o pacote. */
   protected readonly packing = signal<Diagram | null>(null);
+  protected readonly packPositions = signal<DiagramPositions>(noPositions());
   private readonly drawing = viewChild(DiagramView);
 
   constructor() {
@@ -439,9 +441,11 @@ export class RoadmapPanel {
     this.busy.set(true);
     this.saved.set('');
     await this.ws.run(async () => {
-      const { diagram } = await this.api.artifacts.architecture(id);
+      const { diagram, positions } = await this.api.artifacts.architecture(id);
       if (!diagram) throw new Error('O pacote leva o diagrama da arquitetura, e ele falta ou não pôde ser lido.');
-      if (id === this.projectId()) this.packing.set(diagram);
+      if (id !== this.projectId()) return;
+      this.packPositions.set(positions);
+      this.packing.set(diagram);
     });
     if (!this.packing()) this.busy.set(false);
   }

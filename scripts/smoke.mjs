@@ -7,6 +7,7 @@
 // `npm run smoke -- tour` passa pelas telas; com LINTEL_SMOKE_SCREENSHOT=<pasta>, captura cada uma.
 // `npm run smoke -- aprovar` aprova os requisitos pela tela e confere a tag e a etapa desatualizada.
 // `npm run smoke -- arquitetura` escreve uma regra, desenha um diagrama de exemplo e o exporta nos três formatos.
+// `npm run smoke -- diagrama` arrasta caixas com o mouse, reabre, troca o .mmd e volta ao automático.
 // `npm run smoke -- roadmap` vai de uma ADR ao áudio da reunião e baixa o pacote; LINTEL_SMOKE_SAMPLE=<pasta> usa um projeto pronto.
 // `npm run smoke -- copia` copia o projeto e as vozes pela tela, some com os originais, restaura e compara por hash.
 // `npm run smoke -- clone` aprova, clona a pasta por um remoto local e abre o clone pela tela, sem o áudio.
@@ -16,6 +17,7 @@
 // `npm run smoke -- cobertura` descarta uma fala sem requisito, volta atrás, pede outra ao agente e abre o áudio dela.
 // `npm run smoke -- pauta` monta a pauta da próxima reunião, vê uma pergunta respondida, marca uma pendência e copia.
 // `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
+// `npm run smoke -- modelo` configura o modelo do PDF pela tela e confere o PDF com ele e sem ele.
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
 // `npm run smoke -- importar` importa pela tela um VTT fictício no formato de cada serviço e confere tempos e nomes.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).

@@ -9,6 +9,15 @@ export interface ArtifactFiles {
   /** Os nomes dos arquivos logo abaixo da pasta; vazio se ela não existe. */
   list(dir: string, folder: string): Promise<string[]>;
   remove(dir: string, path: string): Promise<void>;
+  /**
+   * Recusa a pasta que é link, que nem pasta é, que tem link em qualquer nível ou que está escrita com
+   * outras maiúsculas. Um link traria arquivos de fora para o commit. Pasta que não existe passa.
+   */
+  assertPlainFolder(dir: string, folder: string): Promise<void>;
+  /** Null se não existe. Recusa link e o que sai da pasta do projeto, e arquivo maior que o limite. */
+  readBytes(dir: string, path: string, maxBytes: number): Promise<Uint8Array | null>;
+  /** Recusa gravar através de um link que saia da pasta do projeto. */
+  writeBytes(dir: string, path: string, bytes: Uint8Array): Promise<void>;
   /** Sem filtro, inclui toda reunião com transcrição (a cobertura precisa saber se há alguma). */
   meetingSegments(dir: string, names?: ReadonlySet<string>): Promise<MeetingSegments>;
 }
@@ -25,10 +34,14 @@ export interface PdfPrinter {
 }
 
 export interface ArtifactCommits {
-  /** Um commit só com estes caminhos, para o que a pessoa muda pelo app. */
+  /** Um commit só com estes caminhos, para o que a pessoa muda pelo app. O resto do stage fica. */
   commit(dir: string, paths: readonly string[], message: string): Promise<void>;
   /** O texto do arquivo naquele commit, ou null se ele não existia. */
   read(dir: string, hash: string, path: string): Promise<string | null>;
+  /** Os arquivos da pasta que o git versiona. */
+  tracked(dir: string, folder: string): Promise<string[]>;
+  /** Quais destes caminhos o `.gitignore` cobre; com `/` no fim, é uma pasta. */
+  ignored(dir: string, paths: readonly string[]): Promise<string[]>;
 }
 
 /** Onde o arquivo exportado vai: o usuário escolhe o arquivo, e ele é gravado lá. */
@@ -65,6 +78,11 @@ export interface IssueTracker {
   update(url: string, change: IssueChange): Promise<void>;
 }
 
+/** O seletor de imagem do sistema; null se a pessoa cancelou. */
+export interface ImagePicker {
+  choose(maxBytes: number): Promise<Uint8Array | null>;
+}
+
 export interface ArtifactsDeps {
   files: ArtifactFiles;
   stages: StageSource;
@@ -73,5 +91,8 @@ export interface ArtifactsDeps {
   zip(entries: readonly ZipEntry[]): Uint8Array;
   commits: ArtifactCommits;
   issues: IssueTracker;
+  /** Há uma execução do agente na fila ou rodando no projeto. */
+  agentActive(projectId: string): boolean;
   clock: { now(): string };
+  images: ImagePicker;
 }

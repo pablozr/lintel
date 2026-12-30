@@ -7,6 +7,9 @@ function deps(chosen: string | null) {
   const printed: { html: string; footer: string }[] = [];
   const value: ArtifactsDeps = {
     files: {
+      assertPlainFolder: async () => undefined,
+      readBytes: async () => null,
+      writeBytes: async () => undefined,
       read: async (_dir, path) => (path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null),
       write: async () => undefined,
       list: async () => [],
@@ -31,8 +34,10 @@ function deps(chosen: string | null) {
     },
     pdf: { choose: async () => chosen, write: async (path, bytes) => void written.push({ path, bytes }) },
     zip: () => new Uint8Array(),
-    commits: { commit: async () => undefined, read: async (_dir, hash, path) => hash === 'h2' && path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null },
+    commits: { tracked: async () => [], ignored: async () => [], commit: async () => undefined, read: async (_dir, hash, path) => hash === 'h2' && path === 'requisitos/requisitos.md' ? '# Requisitos\n\nTexto.' : null },
     issues: {} as ArtifactsDeps['issues'],
+    images: { choose: async () => null },
+    agentActive: () => false,
     clock: { now: () => '2026-12-18T10:00:00' },
   };
   return { value, written, printed };

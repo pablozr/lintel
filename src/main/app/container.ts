@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
 import { STAGES, workflowChannels, type RunEvent } from '../../shared/contracts';
 import { stagePaths } from '../../shared/stage-paths';
 import {
+  DialogImagePicker,
   DialogPdfTarget,
   ElectronPdfPrinter,
   FsArtifactFiles,
@@ -107,6 +108,7 @@ export interface ServicesOptions {
   diarizer?: Diarizer;
   /** Troca o "Salvar como" do PDF, que o smoke também não clica. */
   pdfTarget?: PdfTarget;
+  images?: ArtifactsDeps['images'];
   /** Troca o GitHub por um falso: o smoke não cria issue de verdade. */
   issues?: IssueTracker;
   /** Troca os seletores de arquivo da cópia das vozes, pelo mesmo motivo. */
@@ -172,7 +174,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     zip,
     commits: new GitArtifactCommits(),
     issues: options.issues ?? new GhIssues(),
+    agentActive: (projectId) => projects.agentActive(projectId),
     clock: { now: () => new Date().toISOString() },
+    images: options.images ?? new DialogImagePicker(),
   };
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
