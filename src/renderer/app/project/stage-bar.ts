@@ -3,12 +3,20 @@ import type { StageApproval, StageId, StageStatus } from '../../../shared/contra
 import { formatDate } from '../core/format';
 import { icons } from '../core/icons';
 
+const NAMES: Record<StageId, string> = {
+  reunioes: 'a Reunião',
+  ata: 'a Ata',
+  requisitos: 'os Requisitos',
+  arquitetura: 'a Arquitetura',
+  roadmap: 'o Roadmap',
+};
+
 /** A etapa que vem depois de cada uma, com o artigo: o nome dela na frase e o que o agente gera. */
 const NEXT: Record<StageId, { name: string; artifact: string } | null> = {
-  reunioes: { name: 'a Ata', artifact: 'a ata' },
-  ata: { name: 'os Requisitos', artifact: 'os requisitos' },
-  requisitos: { name: 'a Arquitetura', artifact: 'a arquitetura' },
-  arquitetura: { name: 'o Roadmap', artifact: 'o roadmap' },
+  reunioes: { name: NAMES.ata, artifact: 'a ata' },
+  ata: { name: NAMES.requisitos, artifact: 'os requisitos' },
+  requisitos: { name: NAMES.arquitetura, artifact: 'a arquitetura' },
+  arquitetura: { name: NAMES.roadmap, artifact: 'o roadmap' },
   roadmap: null,
 };
 
@@ -31,6 +39,8 @@ export type BarView = {
   strong: string;
   rest: string;
   approve: { disabled: boolean; primary: boolean } | null;
+  /** A pergunta do campo diz a etapa: a consultada pode não ser a aberta no trilho. */
+  ask: string;
   retry: boolean;
 };
 
@@ -44,7 +54,7 @@ export function barView(state: BarState): BarView | null {
     rest = '',
     approve: BarView['approve'] = null,
     retry = false,
-  ): BarView => ({ tone, strong, rest, approve, retry });
+  ): BarView => ({ tone, strong, rest, approve, ask: `Quem aprovou ${NAMES[state.stage]}?`, retry });
 
   if (state.verification) {
     const strong = {
@@ -75,12 +85,22 @@ export function barView(state: BarState): BarView | null {
   selector: 'app-stage-bar',
   template: `
     <header class="acao" data-testid="approval" [class.feita]="view().tone === 'feita'" [class.velha]="view().tone === 'velha'">
-      @if (approving() && view().tone === 'revisar' && view().approve) {
+      @let asking = approving() && view().tone === 'revisar' && view().approve;
+      <!-- Sempre montado, e só vazio com o campo aberto: o leitor de tela anuncia mudança, não elemento novo. -->
+      <p class="diz" aria-live="polite">
+        @if (!asking) {
+          @if (view().tone === 'feita' || view().tone === 'velha') {
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="view().tone === 'feita' ? icons.check : icons.alert" /></svg>
+          }
+          <span><b>{{ view().strong }}</b><span class="resto">{{ view().rest }}</span></span>
+        }
+      </p>
+      @if (asking) {
         <input
           class="input"
           data-testid="approver-input"
-          placeholder="Quem aprovou? Enter confirma"
-          aria-label="Quem aprovou"
+          [placeholder]="view().ask + ' Enter confirma'"
+          [attr.aria-label]="view().ask"
           [disabled]="busy()"
           (keydown.enter)="approve.emit(approver.value)"
           (keydown.escape)="approving.set(false)"
@@ -89,12 +109,6 @@ export function barView(state: BarState): BarView | null {
         <button class="btn btn-ghost" (click)="approving.set(false)">Cancelar</button>
         <button class="btn btn-primary" [disabled]="busy()" (click)="approve.emit(approver.value)">Aprovar</button>
       } @else {
-        <p class="diz" aria-live="polite">
-          @if (view().tone === 'feita' || view().tone === 'velha') {
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="view().tone === 'feita' ? icons.check : icons.alert" /></svg>
-          }
-          <span><b>{{ view().strong }}</b><span class="resto">{{ view().rest }}</span></span>
-        </p>
         <div class="acoes">
           @if (versions()) {
             <button class="btn btn-ghost numero" [title]="'Ver o histórico · atualizada ' + updated()" (click)="history.emit()">
@@ -150,6 +164,9 @@ export function barView(state: BarState): BarView | null {
       color: var(--text-muted);
       overflow-wrap: anywhere;
     }
+    .diz:empty {
+      position: absolute;
+    }
     b {
       font-weight: 600;
       color: var(--text);
@@ -166,6 +183,8 @@ export function barView(state: BarState): BarView | null {
     }
     .acoes {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
       gap: 6px;
       margin-left: auto;

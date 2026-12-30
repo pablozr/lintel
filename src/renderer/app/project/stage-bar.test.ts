@@ -75,3 +75,8 @@ it('gravando uma reunião, a Reunião fica sem barra; as outras etapas não muda
   expect(barView(state({ stage: 'reunioes', next: 'nao-iniciada', recording: true }))).toBeNull();
   expect(barView(state({ recording: true }))).not.toBeNull();
 });
+
+it('o campo pergunta pela etapa da barra, que pode ser uma consultada', () => {
+  expect(barView(state({ stage: 'ata' }))?.ask).toBe('Quem aprovou a Ata?');
+  expect(barView(state({ stage: 'roadmap', next: undefined }))?.ask).toBe('Quem aprovou o Roadmap?');
+});
