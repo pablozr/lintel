@@ -1,10 +1,11 @@
 import { join } from 'node:path';
 import type { ImportedTranscript } from '../../../../shared/contracts';
-import { commitMessage, meetingFolder, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
+import { commitMessage, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { meetingKey } from '../domain/speakers';
 import { transcriptFiles, transcriptJson, transcriptMarkdown } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
 import { listMeetings } from './list-meetings';
+import { reserveMeetingFolder } from './reserve-meeting-folder';
 
 /** Cria a reunião do VTT escolhido: sem áudio, já transcrita, na data que a pessoa confirmou. */
 export async function importTranscript(deps: MeetingsDeps, projectId: string, startedAt: string): Promise<ImportedTranscript> {
@@ -17,8 +18,7 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
 
   const projectDir = deps.projectDir(projectId);
   const meetingsDir = join(projectDir, MEETINGS_FOLDER);
-  const id = meetingFolder(start, await deps.files.folders(meetingsDir));
-  const dir = join(meetingsDir, id);
+  const { id, dir } = await reserveMeetingFolder(deps, meetingsDir, start);
   const durationSec = Math.ceil(transcript.segments.reduce((end, s) => Math.max(end, s.endMs), 0) / 1000);
   const meta: MeetingMeta = {
     id,

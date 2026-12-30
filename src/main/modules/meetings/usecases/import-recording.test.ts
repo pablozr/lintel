@@ -9,9 +9,11 @@ import { meetingKey } from '../domain/speakers';
 import type { MeetingsDeps } from '../ports';
 import { chooseRecording } from './choose-recording';
 import { cancelRecordingImport, importRecording } from './import-recording';
+import { importTranscript } from './import-transcript';
 import { listMeetings } from './list-meetings';
 import { meetingInProgress } from './meeting-in-progress';
 import { recoverRecordings } from './recover-recordings';
+import { startRecording } from './start-recording';
 
 const START = new Date(2026, 11, 20, 14, 30);
 const ID = '2026-12-20-1430';
@@ -92,6 +94,12 @@ describe('importar gravação', () => {
     deps.voices.saveClusters(meetingKey(root, ID), [{ speaker: 'mic:0', channel: 'microfone', model: 'm', centroid: [1] }]);
     await run();
     expect(deps.voices.clusters(meetingKey(root, ID))).toEqual([]);
+  });
+
+  it('avisa do arquivo que parece incompleto, e deixa importar', async () => {
+    deps.recordingFile = { choose: async () => ({ name: 'a.wav', modifiedAt: START.toISOString(), path: 'C:/a.wav', truncated: true }) };
+    expect(await chooseRecording(deps, 'p')).toMatchObject({ warning: expect.stringMatching(/parece incompleto/) });
+    await expect(importRecording(deps, 'p', START.toISOString())).resolves.toMatchObject({ warning: null });
   });
 
   it('usa outra pasta quando o minuto já tem reunião', async () => {
@@ -264,6 +272,71 @@ describe('importar gravação', () => {
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    ['gravação', () => startRecording(deps, { projectId: 'p', mode: 'presencial', headphones: false, micLabel: '' })],
+    ['transcrição importada', () => importTranscript(deps, 'p', START.toISOString())],
+  ])('%s do mesmo minuto não divide a pasta, e cancelar não a apaga', async (_name, other) => {
+    deps.benchmark = { get: () => null, set: () => undefined };
+    deps.pendingImports.set('p', { model: 'importada', segments: [{ speaker: 'Ana', track: 'sistema', startMs: 0, endMs: 1000, text: 'oi', words: [] }], names: {} } as never);
+    // As duas listam as pastas antes de qualquer uma criar a sua.
+    const list = files.folders.bind(files);
+    let listed = 0;
+    let release!: () => void;
+    const both = new Promise<void>((resolve) => (release = resolve));
+    files.folders = async (dir) => {
+      const taken = await list(dir);
+      if (++listed === 2) release();
+      if (listed <= 2) await both;
+      return taken;
+    };
+    let created!: () => void;
+    const otherCreated = new Promise<void>((resolve) => (created = resolve));
+    decode = async (_path, onPcm, signal) => {
+      await onPcm(SECOND);
+      await otherCreated;
+      void cancelRecordingImport(deps);
+      signal.throwIfAborted();
+      return { seconds: 1 };
+    };
+    await chooseRecording(deps, 'p');
+    const importing = importRecording(deps, 'p', START.toISOString());
+    await other();
+    created();
+    expect(await importing).toBeNull();
+    for (const recording of deps.recordings.values()) for (const writer of Object.values(recording.writers)) await writer.close();
+
+    expect(folders()).toHaveLength(1);
+    expect(existsSync(join(meetingsDir(), folders()[0]!, 'meta.yaml'))).toBe(true);
+  });
+
+  it('uma sobra que não apaga não para a recuperação, e sai na próxima abertura', async () => {
+    const stuck = join(meetingsDir(), ID);
+    mkdirSync(stuck, { recursive: true });
+    writeFileSync(join(stuck, 'importacao.part'), '');
+    writeFileSync(join(stuck, 'mic.wav'), new Uint8Array(1000));
+    const next = join(meetingsDir(), `${ID}-2`);
+    await files.writeMeta(next, {
+      id: `${ID}-2`, mode: 'presencial', headphones: false, micLabel: '', startedAt: START.toISOString(),
+      endedAt: null, durationSec: 0, interrupted: false,
+    });
+    writeFileSync(join(next, 'mic.wav'), new Uint8Array(44 + 32_000));
+    // O mic.wav preso por outro programa: nem ele nem a pasta saem, mas o resto dela pode sair.
+    const { removeFile, removeFolder } = files;
+    const busy = () => Promise.reject(Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }));
+    files.removeFile = (path) => (path === join(stuck, 'mic.wav') ? busy() : removeFile(path));
+    files.removeFolder = async (dir) => {
+      if (dir !== stuck) return removeFolder(dir);
+      rmSync(join(stuck, 'importacao.part'), { force: true });
+      return busy();
+    };
+
+    expect(await recoverRecordings(deps)).toEqual([`${ID}-2`]);
+    expect((await listMeetings(deps, 'p')).map((m) => m.id)).toEqual([`${ID}-2`]);
+    Object.assign(files, { removeFile, removeFolder });
+    await recoverRecordings(deps);
+    expect(folders()).toEqual([`${ID}-2`]);
   });
 
   it('o app fechado no meio: a próxima abertura tira a sobra', async () => {

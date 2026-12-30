@@ -13,5 +13,7 @@ export async function chooseRecording(deps: MeetingsDeps, projectId: string): Pr
   const { seconds } = await deps.audioDecoding.probe(file.path);
   if (seconds !== null && seconds > MAX_RECORDING_SECONDS) throw recordingError('longo');
   deps.pendingRecordings.set(projectId, { path: file.path, seconds });
-  return { fileName: file.name, modifiedAt: file.modifiedAt };
+  const chosen = { fileName: file.name, modifiedAt: file.modifiedAt };
+  if (!file.truncated) return chosen;
+  return { ...chosen, warning: 'O arquivo parece incompleto: ele declara mais áudio do que tem. Dá para importar, mas o fim pode faltar.' };
 }

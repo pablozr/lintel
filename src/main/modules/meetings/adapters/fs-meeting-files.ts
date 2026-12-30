@@ -70,6 +70,18 @@ export class FsMeetingFiles implements MeetingFiles {
     await writeFile(join(dir, meetingFiles.meta), stringify(meta));
   }
 
+  async createFolder(dir: string): Promise<boolean> {
+    await mkdir(dirname(dir), { recursive: true });
+    try {
+      // Sem `recursive`, o `mkdir` recusa a pasta que já existe: conferir e criar é um passo só.
+      await mkdir(dir);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+      throw error;
+    }
+  }
+
   async openTrack(path: string): Promise<TrackWriter> {
     await mkdir(dirname(path), { recursive: true });
     const handle = await open(path, 'w+');

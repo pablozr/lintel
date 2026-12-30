@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, tracksFor } from '../domain/meeting';
 import { durationSec } from '../domain/wav';
 import type { MeetingsDeps } from '../ports';
+import { discardImport } from './import-recording';
 
 /**
  * Ao abrir o app: uma reunião sem `endedAt` é uma gravação que caiu no meio. O cabeçalho dos WAVs
@@ -24,21 +25,26 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
         return { folder, dir, meta };
       }));
       for (const { folder, dir, meta } of entries) {
-        if (await cleanUpImport(deps, dir)) continue;
-        if (!meta || meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
-        // Uma gravação que caiu aqui deixou as trilhas. Sem nenhuma, a ficha veio pelo git de outra máquina.
-        if (!(await deps.files.audioTracks(dir)).length) continue;
-        let micBytes = 0;
-        for (const track of tracksFor(meta.mode)) {
-          const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));
-          if (track === 'mic') micBytes = bytes ?? 0;
+        // Uma pasta presa (antivírus, arquivo aberto) não para as outras: fica para a próxima abertura.
+        try {
+          if (await cleanUpImport(deps, dir)) continue;
+          if (!meta || meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
+          // Uma gravação que caiu aqui deixou as trilhas. Sem nenhuma, a ficha veio pelo git de outra máquina.
+          if (!(await deps.files.audioTracks(dir)).length) continue;
+          let micBytes = 0;
+          for (const track of tracksFor(meta.mode)) {
+            const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));
+            if (track === 'mic') micBytes = bytes ?? 0;
+          }
+          const seconds = durationSec(micBytes);
+          const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
+          await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
+          await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
+          deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
+          recovered.push(meta.id);
+        } catch (error) {
+          console.error(`Não foi possível recuperar a reunião ${folder}:`, error);
         }
-        const seconds = durationSec(micBytes);
-        const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
-        await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
-        await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
-        deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
-        recovered.push(meta.id);
       }
     }
   }
@@ -53,6 +59,6 @@ async function cleanUpImport(deps: MeetingsDeps, dir: string): Promise<boolean> 
     await deps.files.removeFile(marker);
     return false;
   }
-  await deps.files.removeFolder(dir);
+  await discardImport(deps, dir);
   return true;
 }

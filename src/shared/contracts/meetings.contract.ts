@@ -292,6 +292,8 @@ export interface ChosenTranscript {
   fileName: string;
   /** A data de modificação do arquivo, o valor inicial da data da reunião. */
   modifiedAt: string;
+  /** O que há de estranho no arquivo, sem impedir a importação. */
+  warning?: string;
 }
 
 export interface MeetingsApi {

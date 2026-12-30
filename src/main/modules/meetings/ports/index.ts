@@ -23,6 +23,8 @@ export interface MeetingFiles {
   /** Na recuperação, pode omitir fichas já encerradas. */
   readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
   writeMeta(dir: string, meta: MeetingMeta): Promise<void>;
+  /** Cria a pasta só se ela ainda não existe. False se já existia. */
+  createFolder(dir: string): Promise<boolean>;
   /** Cria a pasta e a trilha do zero, só com o cabeçalho. */
   openTrack(path: string): Promise<TrackWriter>;
   /** Acerta o cabeçalho pelo tamanho do arquivo. Devolve os bytes de áudio, ou null se a trilha não existe. */
@@ -56,7 +58,7 @@ export interface TranscriptFile {
 /** O áudio ou vídeo que a pessoa escolhe no seletor do sistema. O caminho não sai do processo principal. */
 export interface RecordingFile {
   /** Null se ela cancelar. */
-  choose(): Promise<{ name: string; modifiedAt: string; path: string } | null>;
+  choose(): Promise<{ name: string; modifiedAt: string; path: string; truncated?: boolean } | null>;
 }
 
 /** Lê um áudio ou vídeo e o entrega como as trilhas do app: PCM 16 bits mono (ADR-0046). */

@@ -16,6 +16,9 @@ export function localDateTime(iso: string): string {
     <dialog #dialog class="dialogo" data-testid="import-dialog" aria-labelledby="importar-titulo" (cancel)="$event.preventDefault(); close()" (close)="reopen()">
       <h2 class="titulo" id="importar-titulo">{{ kind() === 'vtt' ? 'Importar transcrição' : 'Importar gravação' }}</h2>
       <p>{{ chosen().fileName }}</p>
+      @if (chosen().warning; as warning) {
+        <p class="aviso" role="status" data-testid="import-warning">{{ warning }}</p>
+      }
       <label class="campo">
         <span>Quando foi a reunião</span>
         <input class="input" type="datetime-local" data-testid="import-date" [disabled]="busy()" [value]="when()" (input)="when.set($any($event.target).value)" />
@@ -70,7 +73,11 @@ export function localDateTime(iso: string): string {
     .campo .input {
       width: auto;
     }
-    p:not(.erro) {
+    .aviso {
+      margin: var(--space-3) 0 0;
+      color: var(--warning);
+    }
+    p:not(.erro, .aviso) {
       margin: 0;
       color: var(--text-muted);
       overflow-wrap: anywhere;

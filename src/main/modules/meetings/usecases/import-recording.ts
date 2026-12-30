@@ -1,11 +1,12 @@
 import { join } from 'node:path';
 import { SAMPLE_RATE, type ImportedTranscript } from '../../../../shared/contracts';
 import { bytesNeeded, incomplete, MAX_RECORDING_SECONDS, recordingError } from '../domain/audio-import';
-import { commitMessage, meetingFiles, meetingFolder, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
+import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { meetingKey } from '../domain/speakers';
 import { durationSec } from '../domain/wav';
 import type { MeetingsDeps, TrackWriter } from '../ports';
 import { listMeetings } from './list-meetings';
+import { reserveMeetingFolder } from './reserve-meeting-folder';
 
 /**
  * Cria a reunião da gravação escolhida, com uma trilha só (`mic.wav`, modo presencial: várias vozes,
@@ -66,8 +67,7 @@ async function writeMeeting(
     if (free !== null && free < bytesNeeded(seconds)) throw recordingError('disco');
   }
   signal.throwIfAborted();
-  const id = meetingFolder(start, await deps.files.folders(meetingsDir));
-  const dir = join(meetingsDir, id);
+  const { id, dir } = await reserveMeetingFolder(deps, meetingsDir, start);
   let writer: TrackWriter | null = null;
   try {
     await deps.files.writeText(join(dir, meetingFiles.importing), '');
@@ -111,9 +111,15 @@ async function writeMeeting(
   } catch (error) {
     await writer?.close().catch(() => undefined);
     // Se apagar falhar, a marca fica e a próxima abertura tenta de novo.
-    await deps.files.removeFolder(dir).catch(() => undefined);
+    await discardImport(deps, dir).catch(() => undefined);
     throw error;
   }
+}
+
+/** Apaga o que uma importação gravou. O áudio sai primeiro: se ele estiver preso, a marca continua lá. */
+export async function discardImport(deps: MeetingsDeps, dir: string): Promise<void> {
+  await deps.files.removeFile(join(dir, meetingFiles.track('mic')));
+  await deps.files.removeFolder(dir);
 }
 
 /** A reunião já existe: nada daqui para a frente vira erro, para ela não ser importada duas vezes. */

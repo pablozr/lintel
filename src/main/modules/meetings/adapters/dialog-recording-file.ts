@@ -4,6 +4,7 @@ import { dialog } from 'electron';
 import { dialogParent } from '../../../platform/dialog-parent';
 import { RECORDING_EXTENSIONS } from '../domain/audio-import';
 import type { RecordingFile } from '../ports';
+import { wavTruncated } from './wav-truncated';
 
 async function ask(): Promise<string | null> {
   const parent = dialogParent();
@@ -25,6 +26,6 @@ export class DialogRecordingFile implements RecordingFile {
     if (!path) return null;
     const info = await stat(path);
     if (!info.isFile()) throw new Error('Escolha um arquivo de áudio ou vídeo.');
-    return { name: basename(path), modifiedAt: info.mtime.toISOString(), path };
+    return { name: basename(path), modifiedAt: info.mtime.toISOString(), path, truncated: await wavTruncated(path) };
   }
 }
