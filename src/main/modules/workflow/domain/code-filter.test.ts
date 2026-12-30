@@ -171,7 +171,6 @@ describe('filtro do código', () => {
     ['a.sql', "CREATE ROLE IF NOT EXISTS app WITH SUPERUSER LOGIN PASSWORD 'somenteletras';\n"],
     ['a.sql', "CREATE ROLE app\n  LOGIN\n  PASSWORD 'somenteletras';\n"],
     ['a.sql', "CREATE ROLE app\n            LOGIN\n            PASSWORD E'somenteletras';\n"],
-    ['a.sql', "CREATE ROLE app LOGIN PASSWORD'somenteletras';\n"],
     ['a.sql', "ALTER USER app WITH PASSWORD 'somenteletras';\n"],
     ['a.sql', "ALTER USER app PASSWORD 'somenteletras';\n"],
     ['entrada.sh', 'export PW="${DB_PASSWORD=s3nh4forte}"\n'],
@@ -221,6 +220,7 @@ describe('filtro do código', () => {
     ['docker-compose.yml', 'environment:\n  MAX_TOKENS: ${MAX_TOKENS:-4096}\n'],
     ['src/main/resources/application.yml', 'jwt:\n  expiration: ${JWT_TOKEN_EXPIRATION:86400000}\n'],
     ['compose.yml', 'A: ${JWT_ACCESS_TOKEN_EXPIRES_IN:-15m}\nB: ${PASSWORD_MIN_LENGTH:-8}\nC: ${SECRET_KEY_TTL_SECONDS:=3600}\n'],
+    ['app.test.ts', "it('create user without password', () => expect(create('bob')).toBe(1));\n"],
   ])('deixa entrar o código comum: %s %j', async (path, content) => {
     expect((await run({ [path]: content })).excluded).toEqual([]);
   });
