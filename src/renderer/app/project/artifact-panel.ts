@@ -49,8 +49,14 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
         [updated]="versions()[0] ? formatDate(versions()[0]!.date) : ''"
         [exported]="exported()"
         [exportable]="!overview()"
+        [delivery]="!!delivery()?.hasPhases()"
+        [packing]="!!delivery()?.busy()"
+        [packaged]="delivery()?.saved() || null"
+        [pdfNote]="overview() ? 'O índice do roadmap' : 'O documento aberto'"
+        (exportPackage)="delivery()?.pack()"
+        (issues)="showIssues()"
         (approve)="approve($event)"
-        (exportPdf)="exportPdf(doc()!.path)"
+        (exportPdf)="exportPdf(pdfPath())"
         (retry)="ws.refresh(projectId())"
         (history)="history.emit()"
       >
@@ -69,7 +75,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       </app-meetings-panel>
     } @else {
       <div class="rolagem" [class.desenhando]="!texto() && archView() === 'diagrama' && !!doc()">
-        <div class="folha">
+        <div class="folha" [class.larga]="overview() && !!doc()">
           <ng-container [ngTemplateOutlet]="corpo" />
         </div>
       </div>
@@ -84,7 +90,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
-          <h2 class="doc-title" [class.fora]="!texto()" [title]="d.path">{{ overview() ? stageLabel() : d.title }}</h2>
+          <h2 class="doc-title" [class.fora]="!texto()" [title]="d.path">{{ overview() ? overviewTitle() : d.title }}</h2>
           @if (viewed() === 'arquitetura') {
             <app-architecture-panel class="dados" [shown]="archView()" [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
           }
@@ -105,9 +111,10 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
               }
             </select>
           }
-          @if (overview()) {
-            <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="requirement.emit($event)" (file)="openFile($event)" (time)="openTime($event)" />
-          } @else {
+          @if (viewed() === 'roadmap') {
+            <app-roadmap-panel [shown]="overview()" [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="requirement.emit($event)" (file)="openFile($event)" (time)="openTime($event)" />
+          }
+          @if (!overview()) {
             <app-markdown-view
               [class.fora]="!texto()"
               [blocks]="d.blocks"
@@ -197,6 +204,18 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
+    }
+    .folha.larga {
+      max-width: 1040px;
+    }
+    /* No Roadmap o documento já abre pela visão geral: trocar de arquivo é o caminho secundário. */
+    .larga .arquivo {
+      width: auto;
+      max-width: 180px;
+      height: 28px;
+      border-color: var(--hair);
+      background-color: transparent;
+      color: var(--text-muted);
     }
     .doc-title {
       margin-bottom: var(--space-6);
@@ -625,6 +644,26 @@ export class ArtifactPanel {
   changeWithdrawn(): void {
     this.reload();
     void this.ws.refresh(this.projectId());
+  }
+
+  /** O título da visão geral é o do índice (`Roadmap de <projeto>`), quando ele existe. */
+  protected readonly overviewTitle = computed(() => {
+    const index = this.docs().find((d) => d.path === 'README.md');
+    return (index && documentTitle(parseMarkdown(index.content))) || this.stageLabel();
+  });
+
+  /** O Roadmap na tela, que entrega o pacote e as issues. */
+  private readonly roadmap = viewChild(RoadmapPanel);
+  protected readonly delivery = computed(() => (this.viewed() === 'roadmap' && this.doc() ? this.roadmap() : undefined));
+
+  /** A visão geral não é um arquivo: o PDF dela é o índice, e se ele faltar é melhor o erro que outro documento. */
+  protected pdfPath(): string {
+    return this.overview() ? 'README.md' : this.doc()!.path;
+  }
+
+  protected showIssues(): void {
+    this.selected.set(null);
+    this.roadmap()?.showIssues();
   }
 
   protected async exportPdf(path: string): Promise<void> {
