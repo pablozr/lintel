@@ -223,6 +223,26 @@ describe('openProject', () => {
     expect((await openProject(deps, id)).stages[1]?.status).toBe('aprovada');
   });
 
+  it('documento gerado e nunca aprovado espera você, menos na Reunião, que não tem aprovação', async () => {
+    const { id, dir } = await createProject(deps, { name: 'Portal' });
+    const statuses = async () => (await openProject(deps, id)).stages.map((s) => s.status);
+    const hasDocument = vi.spyOn(deps.store, 'hasDocument').mockImplementation((async (_dir: string, paths: string[]) => ['reunioes', 'ata'].includes(paths[0]!)) as never);
+    // Só o commit da criação: o agente ainda está escrevendo, e não há versão para aprovar.
+    expect(await statuses()).toEqual(Array(5).fill('nao-iniciada'));
+    await deps.store.saveMeta(dir, deps.store.dirs.get(dir)!.meta, 'ata: gera');
+    expect(await statuses()).toEqual(['nao-iniciada', 'esperando-voce', 'nao-iniciada', 'nao-iniciada', 'nao-iniciada']);
+    // As ADRs vêm antes das fases: sozinhas, não são o roadmap a revisar.
+    expect(hasDocument.mock.calls.map((call) => (call as unknown[])[1])).toContainEqual(['roadmap']);
+    hasDocument.mockResolvedValue(false);
+    expect(await statuses()).toEqual(Array(5).fill('nao-iniciada'));
+    // Uma pasta que não dá para ler não impede de abrir o projeto.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    hasDocument.mockRejectedValue(new Error('EPERM'));
+    expect(await statuses()).toEqual(Array(5).fill('nao-iniciada'));
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it('dois projetos abertos juntos não trocam o estado um do outro, e sem aprovação não consulta mudança', async () => {
     const a = await createProject(deps, { name: 'A' });
     const b = await createProject(deps, { name: 'B' });
