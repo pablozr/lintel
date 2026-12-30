@@ -1,10 +1,11 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked } from '@angular/core';
 import type { CoverageDecision, CoverageGap, CoverageView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import type { TimeRef } from '../project/markdown-view';
+import { holdFocus, PendingState } from './pending-state';
 
 /** As falas com um pedido que nenhum requisito atende: a pessoa pede o requisito ou descarta (ADR-0036). */
 @Component({
@@ -12,14 +13,13 @@ import type { TimeRef } from '../project/markdown-view';
   template: `
     @if (view(); as v) {
       @if (v.ready) {
-        <details class="dobra" data-testid="coverage" [open]="open()" (toggle)="open.set($any($event.target).open)">
-          <summary>
-            <span class="titulo">Falas sem requisito</span>
+        <section data-testid="coverage" aria-label="Falas da reunião sem requisito">
+          <h3 tabindex="-1">
+            Falas da reunião sem requisito
             @if (v.searched) {
-              <span class="caption" data-testid="coverage-count">{{ v.gaps.length || 'nenhuma' }}</span>
+              <span data-testid="coverage-count">{{ v.gaps.length || 'nenhuma' }}</span>
             }
-            <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
-          </summary>
+          </h3>
 
           @if (v.problems.length) {
             <ul class="problemas" data-testid="coverage-problems">
@@ -28,10 +28,22 @@ import type { TimeRef } from '../project/markdown-view';
               }
             </ul>
           }
+          @if (state.failed(); as f) {
+            <div class="erro" role="alert" data-testid="pending-error">
+              <span>{{ f.text }}</span>
+              <button class="btn" [disabled]="state.busy()" (click)="f.retry()">Tentar de novo</button>
+            </div>
+          }
+          @if (last(); as gap) {
+            <div class="linha fraco" role="status">
+              <span>“{{ gap.request }}” saiu da lista.</span>
+              <button class="btn btn-ghost" data-testid="coverage-undo-last" [disabled]="state.busy()" (click)="decide([gap], null)">Desfazer</button>
+            </div>
+          }
 
           @for (gap of v.gaps; track key(gap)) {
-            <div class="fala" data-testid="coverage-gap">
-              <p class="pedido">{{ gap.request }}</p>
+            <div class="item" data-testid="coverage-gap">
+              <p class="titulo-item">{{ gap.request }}</p>
               <p class="fraco">
                 “{{ gap.quote }}”
                 <span class="quem">
@@ -42,14 +54,14 @@ import type { TimeRef } from '../project/markdown-view';
                 </span>
               </p>
               <div class="acoes">
-                <label>
-                  <input type="checkbox" data-testid="coverage-pick" [checked]="picked().has(key(gap))" [disabled]="busy()" (change)="toggle(gap)" />
+                <label class="btn">
+                  <input type="checkbox" data-testid="coverage-pick" [checked]="picked().has(key(gap))" [disabled]="state.busy()" (change)="toggle(gap)" />
                   {{ gap.asked ? 'Pedir de novo' : 'Criar requisito' }}
                 </label>
+                <button class="btn btn-ghost" data-testid="coverage-dismiss" [disabled]="state.busy()" (click)="decide([gap], 'nao')">Não é requisito</button>
                 @if (gap.asked) {
                   <span class="caption" data-testid="coverage-asked">já pedido ao agente</span>
                 }
-                <button class="btn btn-ghost" data-testid="coverage-dismiss" [disabled]="busy()" (click)="decide([gap], 'nao')">Não é requisito</button>
               </div>
             </div>
           }
@@ -62,11 +74,11 @@ import type { TimeRef } from '../project/markdown-view';
                 Nenhuma fala por decidir.
               }
             </p>
-            <button class="btn btn-ghost" data-testid="coverage-search" [disabled]="!canAsk() || busy()" (click)="search()">
+            <button class="btn btn-ghost" data-testid="coverage-search" [disabled]="!canAsk() || state.busy()" (click)="search()">
               {{ v.searched ? 'Procurar de novo' : 'Procurar' }}
             </button>
             @if (chosen().length; as count) {
-              <button class="btn btn-primary" data-testid="coverage-ask" [disabled]="!canAsk() || busy()" (click)="create()">
+              <button class="btn btn-primary" data-testid="coverage-ask" [disabled]="!canAsk() || state.busy()" (click)="create()">
                 {{ count === 1 ? 'Pedir 1 requisito' : 'Pedir ' + count + ' requisitos' }}
               </button>
             }
@@ -76,89 +88,21 @@ import type { TimeRef } from '../project/markdown-view';
             <details class="descartadas">
               <summary class="caption">Descartadas · {{ v.dismissed.length }}</summary>
               @for (gap of v.dismissed; track key(gap)) {
-                <div class="descartada" data-testid="coverage-dismissed">
+                <div class="linha" data-testid="coverage-dismissed">
                   <span class="fraco" [title]="gap.quote">{{ gap.request }}</span>
-                  <button class="btn btn-ghost" data-testid="coverage-undo" [disabled]="busy()" (click)="decide([gap], null)">Voltar à lista</button>
+                  <button class="btn btn-ghost" data-testid="coverage-undo" [disabled]="state.busy()" (click)="decide([gap], null)">Voltar à lista</button>
                 </div>
               }
             </details>
           }
-        </details>
+        </section>
       }
     }
   `,
-  styleUrl: './speech.css',
+  styleUrls: ['./speech.css', './pending.css'],
   styles: `
-    :host {
-      display: block;
-    }
-    :host:has(.dobra) {
-      margin-bottom: var(--space-2);
-    }
-    p,
-    ul {
+    label input {
       margin: 0;
-      font: var(--font-body);
-    }
-    .fraco {
-      color: var(--text-muted);
-    }
-    .problemas li {
-      margin-left: 18px;
-    }
-    .problemas {
-      padding-bottom: var(--space-3);
-      color: var(--warning);
-      font: var(--font-ui);
-    }
-    .fala {
-      padding: var(--space-3) 0 var(--space-2);
-      border-top: 1px solid var(--hair);
-    }
-    .pedido {
-      margin-bottom: var(--space-1);
-      font-weight: 500;
-    }
-    .acoes,
-    .pe,
-    .descartada {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-    }
-    .acoes {
-      margin-top: var(--space-1);
-      font: var(--font-ui);
-    }
-    .acoes label {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      cursor: pointer;
-    }
-    .acoes input {
-      margin: 0;
-    }
-    .acoes .btn {
-      margin: 0 -10px 0 auto;
-    }
-    .pe {
-      padding: var(--space-2) 0;
-      border-top: 1px solid var(--hair);
-    }
-    .pe .btn:not(.btn-primary):last-child {
-      margin-right: -10px;
-    }
-    .pe p,
-    .descartada span {
-      flex: 1;
-    }
-    .pe .btn,
-    .descartada .btn {
-      flex: none;
-    }
-    .descartadas {
-      padding-bottom: var(--space-2);
     }
     .descartadas summary {
       min-height: 32px;
@@ -170,6 +114,9 @@ import type { TimeRef } from '../project/markdown-view';
 export class CoveragePanel {
   private readonly api = inject(LINTEL_API);
   private readonly ws = inject(Workspace);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly state = new PendingState();
   protected readonly icons = icons;
   protected readonly meetingName = meetingName;
   protected readonly seconds = clockSeconds;
@@ -183,33 +130,48 @@ export class CoveragePanel {
   readonly ask = output<string>();
   /** Pediram um trecho de reunião. */
   readonly time = output<TimeRef>();
+  /** Uma fala foi decidida: quem lista as pendências em outro lugar relê. */
+  readonly decided = output<void>();
 
   protected readonly view = signal<CoverageView | null>(null);
-  protected readonly open = signal(false);
-  protected readonly busy = signal(false);
   /** As falas marcadas para virar requisito, num pedido só: a conversa roda uma execução por vez. */
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
   protected readonly chosen = computed(() => this.view()?.gaps.filter((gap) => this.picked().has(this.key(gap))) ?? []);
+  /** A última descartada, com o "Desfazer" à mão. */
+  protected readonly last = signal<CoverageGap | null>(null);
+  /** Falas por decidir. */
+  readonly pending = computed(() => (this.view()?.ready ? this.view()!.gaps.length : 0));
+  /** Lido, sem nada por decidir e sem aviso na tela. */
+  readonly clear = computed(() => {
+    const v = this.view();
+    return !!v && !(v.ready && (v.gaps.length || v.problems.length));
+  });
 
   constructor() {
     effect(() => {
-      this.projectId();
+      const id = this.projectId();
       untracked(() => {
+        this.state.reset(id);
         this.view.set(null);
         this.picked.set(new Set());
-        this.open.set(false);
+        this.last.set(null);
       });
     });
     effect(() => {
-      const id = this.projectId();
+      this.projectId();
       this.revision();
-      untracked(() => {
-        void this.ws.run(async () => {
-          const view = await this.api.artifacts.coverage(id);
-          if (id === this.projectId()) this.view.set(view);
-        });
-      });
+      untracked(() => void this.load());
     });
+  }
+
+  protected load(): Promise<unknown> {
+    const id = this.projectId();
+    return this.ws.run(() =>
+      this.state.load(
+        () => this.api.artifacts.coverage(id),
+        (view) => id === this.projectId() && this.view.set(view),
+      ),
+    );
   }
 
   protected key(gap: CoverageGap): string {
@@ -229,8 +191,12 @@ export class CoveragePanel {
   }
 
   protected async create(): Promise<void> {
+    // O "Tentar de novo" pode vir com outra conversa aberta.
+    if (!this.canAsk()) return;
     const gaps = this.chosen();
-    if (!(await this.decide(gaps, 'criar'))) return;
+    if (!gaps.length || !(await this.decide(gaps, 'criar', () => this.create()))) return;
+    // Trocou de etapa durante a gravação: as falas seguem marcadas para pedir na volta.
+    if (!this.canAsk()) return;
     this.picked.set(new Set());
     const lines = gaps.map((gap) => `- ${gap.speaker}, reunião ${gap.meeting} ${gap.time}: ${gap.request}`);
     this.ask.emit(
@@ -239,17 +205,27 @@ export class CoveragePanel {
   }
 
   /** Grava a decisão e mostra a lista nova. Devolve se deu certo. */
-  protected async decide(gaps: readonly CoverageGap[], decision: CoverageDecision | null): Promise<boolean> {
+  protected async decide(
+    gaps: readonly CoverageGap[],
+    decision: CoverageDecision | null,
+    retry: () => unknown = () => this.decide(gaps, decision),
+  ): Promise<boolean> {
     const id = this.projectId();
+    const restore = holdFocus(this.host.nativeElement, this.injector, '[data-testid="coverage-dismiss"]', '[data-testid="coverage-undo-last"]', 'h3');
     let done = false;
-    this.busy.set(true);
-    await this.ws.run(async () => {
-      const view = await this.api.artifacts.decideCoverage(id, gaps.map(({ meeting, time }) => ({ meeting, time })), decision);
-      if (id !== this.projectId()) return;
-      this.view.set(view);
-      done = true;
-    });
-    this.busy.set(false);
+    await this.state.save(
+      'gravar a decisão',
+      () => this.api.artifacts.decideCoverage(id, gaps.map(({ meeting, time }) => ({ meeting, time })), decision),
+      (view) => {
+        if (id !== this.projectId()) return;
+        this.view.set(view);
+        this.last.set(decision === 'nao' ? gaps[0]! : null);
+        this.decided.emit();
+        done = true;
+      },
+      retry,
+    );
+    restore();
     return done;
   }
 }

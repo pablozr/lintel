@@ -1,10 +1,11 @@
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked } from '@angular/core';
 import type { RequirementChange, RequirementSnapshot, RequirementsChangeView, SpeechQuote } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, formatDate, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import type { TimeRef } from '../project/markdown-view';
+import { holdFocus, PendingState } from './pending-state';
 
 /** O que mudou desde a versão aprovada, para mandar ao cliente e aprovar de uma vez (ADR-0037). */
 @Component({
@@ -12,30 +13,28 @@ import type { TimeRef } from '../project/markdown-view';
   template: `
     @if (view(); as v) {
       @if (v.approved && (v.problem || v.items.length || v.others.length)) {
-        <details class="dobra" data-testid="change" [open]="open()" (toggle)="open.set($any($event.target).open)">
-          <summary>
-            <span class="titulo">Mudança para aprovar</span>
-            <span class="caption" data-testid="change-count">{{ v.items.length === 1 ? '1 requisito' : v.items.length + ' requisitos' }}</span>
-            <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
-          </summary>
+        <section data-testid="change" aria-label="Mudança para aprovar">
+          <h3 tabindex="-1">
+            Mudança para aprovar
+            @if (v.items.length; as count) {
+              <span data-testid="change-count">{{ count === 1 ? '1 requisito' : count + ' requisitos' }}</span>
+            }
+          </h3>
 
           @if (v.problem) {
             <p class="problema">{{ v.problem }}</p>
+          }
+          @if (state.failed(); as f) {
+            <div class="erro" role="alert" data-testid="pending-error">
+              <span>{{ f.text }}</span>
+              <button class="btn" [disabled]="state.busy() || locked()" (click)="f.retry()">Tentar de novo</button>
+            </div>
           }
           @for (item of v.items; track item.id) {
             <div class="item" data-testid="change-item">
               <div class="cabeca">
                 <span class="id">{{ item.id }}</span>
                 <span class="caption">{{ kind(item) }}</span>
-                <button
-                  class="btn btn-ghost"
-                  data-testid="change-withdraw"
-                  title="O item volta à versão aprovada; os outros ficam"
-                  [disabled]="busy() || locked()"
-                  (click)="withdraw(item.id)"
-                >
-                  Tirar da mudança
-                </button>
               </div>
               @if (onlySpeech(item)) {
                 <p>{{ item.after?.text }}</p>
@@ -89,6 +88,17 @@ import type { TimeRef } from '../project/markdown-view';
               } @else {
                 <p class="fala problema" data-testid="change-no-speech">Nenhuma fala nova explica esta mudança.</p>
               }
+              <div class="acoes">
+                <button
+                  class="btn"
+                  data-testid="change-withdraw"
+                  title="O item volta à versão aprovada; os outros ficam"
+                  [disabled]="state.busy() || locked()"
+                  (click)="withdraw(item.id)"
+                >
+                  Tirar da mudança
+                </button>
+              </div>
             </div>
           }
           @if (v.others.length) {
@@ -107,50 +117,23 @@ import type { TimeRef } from '../project/markdown-view';
                   Comparado com a versão aprovada por {{ v.approved.by }}, {{ formatDate(v.approved.date) }}. O cliente aprova tudo junto: se ele recusar um item, tire-o e exporte de novo.
                 }
               </p>
-              <button class="btn btn-ghost" data-testid="change-export" [disabled]="busy() || locked()" (click)="exportPdf()">Exportar PDF da mudança</button>
+              <button class="btn btn-ghost" data-testid="change-export" [disabled]="state.busy() || locked()" (click)="exportPdf()">Exportar PDF da mudança</button>
             </div>
           }
-        </details>
+        </section>
       }
     }
   `,
-  styleUrl: './speech.css',
+  styleUrls: ['./speech.css', './pending.css'],
   styles: `
-    :host {
-      display: block;
-    }
-    :host:has(.dobra) {
-      margin-bottom: var(--space-2);
-    }
-    p,
-    dl,
-    dd,
-    ul {
-      margin: 0;
-      font: var(--font-body);
-    }
     ul {
       padding-left: 18px;
     }
-    .fraco {
-      color: var(--text-muted);
-    }
-    .problema {
-      color: var(--warning);
-      font: var(--font-ui);
-    }
-    .item {
-      padding: var(--space-2) 0 var(--space-3);
-      border-top: 1px solid var(--hair);
-    }
-    .cabeca,
-    .pe {
+    .cabeca {
       display: flex;
       align-items: center;
       gap: var(--space-3);
-    }
-    .cabeca .btn {
-      margin: 0 -10px 0 auto;
+      margin-bottom: var(--space-1);
     }
     .id {
       font: 500 12px/18px var(--font-mono);
@@ -176,25 +159,17 @@ import type { TimeRef } from '../project/markdown-view';
       border-top: 1px solid var(--hair);
       font: var(--font-ui);
     }
-    .pe {
-      padding: var(--space-2) 0;
-      border-top: 1px solid var(--hair);
-    }
-    .pe .btn:not(.btn-primary):last-child {
-      margin-right: -10px;
-    }
     .pe p {
-      flex: 1;
       font: var(--font-ui);
-    }
-    .pe .btn {
-      flex: none;
     }
   `,
 })
 export class ChangePanel {
   private readonly api = inject(LINTEL_API);
   private readonly ws = inject(Workspace);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly state = new PendingState();
   protected readonly icons = icons;
   protected readonly formatDate = formatDate;
   protected readonly seconds = clockSeconds;
@@ -210,16 +185,21 @@ export class ChangePanel {
   readonly time = output<TimeRef>();
 
   protected readonly view = signal<RequirementsChangeView | null>(null);
-  protected readonly open = signal(true);
-  protected readonly busy = signal(false);
   protected readonly saved = signal<string | null>(null);
+  /** Requisitos por aprovar; uma mudança que não é de item (ou um arquivo com problema) conta como um. */
+  readonly pending = computed(() => {
+    const v = this.view();
+    return v?.approved && (v.problem || v.items.length || v.others.length) ? v.items.length || 1 : 0;
+  });
+  /** Lido, sem nada por decidir e sem aviso na tela. */
+  readonly clear = computed(() => !!this.view() && !this.pending());
 
   constructor() {
     effect(() => {
-      this.projectId();
+      const id = this.projectId();
       untracked(() => {
+        this.state.reset(id);
         this.view.set(null);
-        this.open.set(true);
       });
     });
     effect(() => {
@@ -227,10 +207,12 @@ export class ChangePanel {
       this.revision();
       untracked(() => {
         this.saved.set(null);
-        void this.ws.run(async () => {
-          const view = await this.api.artifacts.requirementsChange(id);
-          if (id === this.projectId()) this.view.set(view);
-        });
+        void this.ws.run(() =>
+          this.state.load(
+            () => this.api.artifacts.requirementsChange(id),
+            (view) => id === this.projectId() && this.view.set(view),
+          ),
+        );
       });
     });
   }
@@ -253,26 +235,33 @@ export class ChangePanel {
   }
 
   protected async withdraw(itemId: string): Promise<void> {
+    if (this.locked()) return;
     const id = this.projectId();
-    this.busy.set(true);
+    const restore = holdFocus(this.host.nativeElement, this.injector, '[data-testid="change-withdraw"]', 'h3');
     this.saved.set(null);
-    await this.ws.run(async () => {
-      const view = await this.api.artifacts.withdrawChange(id, itemId);
-      if (id !== this.projectId()) return;
-      this.view.set(view);
-      this.changed.emit();
-    });
-    this.busy.set(false);
+    await this.state.save(
+      'tirar o item da mudança',
+      () => this.api.artifacts.withdrawChange(id, itemId),
+      (view) => {
+        if (id !== this.projectId()) return;
+        this.view.set(view);
+        this.changed.emit();
+      },
+      () => this.withdraw(itemId),
+    );
+    restore();
   }
 
   protected async exportPdf(): Promise<void> {
+    if (this.locked()) return;
     const id = this.projectId();
-    this.busy.set(true);
     this.saved.set(null);
-    await this.ws.run(async () => {
-      const file = await this.api.artifacts.exportRequirementsChange(id);
-      if (id === this.projectId()) this.saved.set(file);
-    });
-    this.busy.set(false);
+    await this.state.save(
+      'exportar o PDF',
+      () => this.api.artifacts.exportRequirementsChange(id),
+      (file) => id === this.projectId() && this.saved.set(file),
+      () => this.exportPdf(),
+      false,
+    );
   }
 }

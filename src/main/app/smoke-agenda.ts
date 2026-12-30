@@ -120,7 +120,7 @@ export async function agendaThroughUi(
   const files = { files: new FsArtifactFiles() };
   /** A tela relê a pauta assim que o arquivo muda, antes do commit: espera o app terminar. */
   const idle = () => js(`(${waitForInRenderer})('[data-testid="agenda-build"]:not(:disabled)', 30000).then(() => true)`);
-  const openStage = () => reopen('requisitos', '[data-testid="agenda"]', true);
+  const openStage = () => reopen('requisitos', '[data-testid="agenda"]');
   const lastCommit = () => spawnSync('git', ['log', '-1', '--name-only', '--format='], { cwd: dir, encoding: 'utf8' }).stdout.trim();
 
   win.setContentSize(1440, 900);

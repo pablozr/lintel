@@ -1,0 +1,72 @@
+:host {
+  display: block;
+}
+:host:has(section) {
+  margin-bottom: var(--space-6);
+}
+h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  padding-bottom: var(--space-2);
+  color: var(--text-muted);
+  font: var(--font-caption);
+}
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  font: var(--font-body);
+}
+.fraco {
+  color: var(--text-muted);
+}
+.problema,
+.problemas {
+  padding: 0 0 var(--space-3);
+  color: var(--warning);
+  font: var(--font-ui);
+}
+.problemas li {
+  margin-left: 18px;
+}
+.item {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--hair);
+}
+.titulo-item {
+  margin-bottom: var(--space-1);
+  font-weight: 500;
+}
+.acoes,
+.pe,
+.linha,
+.erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.acoes {
+  margin-top: var(--space-2);
+  font: var(--font-ui);
+}
+.pe {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hair);
+}
+.pe p,
+.linha span {
+  flex: 1;
+  min-width: 160px;
+}
+.erro {
+  padding: var(--space-2) 0;
+  color: var(--danger);
+  font: var(--font-ui);
+}
+.erro span {
+  flex: 1;
+}

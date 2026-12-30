@@ -36,6 +36,12 @@ export function smokeUi(win: BrowserWindow, js: Js, waitFor: string) {
       document.querySelectorAll('.trilho .passo')[via - 1].click();
       await waitFor('.trilho .passo:nth-of-type(' + via + ')[aria-current]', 10000);
       document.querySelectorAll('.trilho .passo')[${stage === 'requisitos' ? 2 : 4}].click();
+      if (${/"(coverage|agenda)"/.test(selector)}) {
+        // As seções dos requisitos moram na aba Pendências do painel.
+        const toggle = await waitFor('[data-testid="toggle-conversation"][aria-pressed="false"]', 10000);
+        toggle.click();
+        (await waitFor('[data-testid="tab-pending"]', 20000)).click();
+      }
       const panel = await waitFor(${JSON.stringify(selector)}, 20000);
       if (${expand}) panel.open = true;
     })()`);

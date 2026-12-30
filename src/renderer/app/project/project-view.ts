@@ -20,8 +20,12 @@ import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
+import { AgendaPanel } from '../requirements/agenda-panel';
+import { ChangePanel } from '../requirements/change-panel';
+import { CoveragePanel } from '../requirements/coverage-panel';
 import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
+import type { TimeRef } from './markdown-view';
 import { BackupDialog } from './backup-dialog';
 import { RedactionDialog } from './redaction-dialog';
 import { CodeDialog } from './code-dialog';
@@ -38,6 +42,8 @@ const COLLAPSE_AT = 200;
 /** Passo das setas no divisor focado. */
 const KEY_STEP = 32;
 
+type Tab = 'conversa' | 'pendencias';
+
 /** O convite do campo embaixo do documento. */
 const ASK: Record<StageId, string> = {
   reunioes: 'Pergunte sobre as reuniões',
@@ -53,7 +59,7 @@ const ASK: Record<StageId, string> = {
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog],
+  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -156,6 +162,8 @@ const ASK: Record<StageId, string> = {
               [revision]="revision()"
               (reviewed)="sendReview($event)"
               (generate)="startStage()"
+              [pending]="notice()"
+              (resolvePending)="openPending()"
             />
             @if (docked(); as a) {
               <div class="doca" data-testid="dock" #doca>
@@ -213,8 +221,36 @@ const ASK: Record<StageId, string> = {
           #painel
         >
           <div class="abas">
-            <div role="tablist" aria-label="Painel">
-              <button class="aba" role="tab" id="aba-conversa" aria-controls="painel-conversa" aria-selected="true">Conversa</button>
+            <div role="tablist" aria-label="Painel" (keydown)="switchTab($event)">
+              <button
+                class="aba"
+                role="tab"
+                id="aba-conversa"
+                aria-controls="painel-conversa"
+                [attr.aria-selected]="tab() === 'conversa'"
+                [attr.tabindex]="tab() === 'conversa' ? 0 : -1"
+                (click)="showTab('conversa')"
+              >
+                Conversa
+              </button>
+              @if (requirements()) {
+                <button
+                  class="aba"
+                  role="tab"
+                  id="aba-pendencias"
+                  data-testid="tab-pending"
+                  aria-controls="painel-pendencias"
+                  [attr.aria-selected]="tab() === 'pendencias'"
+                  [attr.tabindex]="tab() === 'pendencias' ? 0 : -1"
+                  [attr.aria-label]="count() ? 'Pendências, ' + count() + ' por resolver' : 'Pendências'"
+                  (click)="showTab('pendencias')"
+                >
+                  Pendências
+                  @if (count()) {
+                    <small data-testid="pending-count">{{ count() }}</small>
+                  }
+                </button>
+              }
             </div>
             <span class="espaco"></span>
             <button class="btn btn-ghost icone" data-testid="panel-close" title="Fechar (Esc)" aria-label="Fechar o painel" (click)="closePanel()">
@@ -222,7 +258,22 @@ const ASK: Record<StageId, string> = {
             </button>
           </div>
           @if (viewed(); as s) {
-            <app-stage-chat role="tabpanel" id="painel-conversa" aria-labelledby="aba-conversa" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" (activityChange)="activity.set($event)" />
+            <app-stage-chat role="tabpanel" id="painel-conversa" aria-labelledby="aba-conversa" [class.fora]="tab() !== 'conversa'" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" (activityChange)="activity.set($event)" />
+          }
+          <!-- Montado com o documento, mesmo atrás da Conversa: é dele a contagem do aviso e da aba. -->
+          @if (requirements(); as r) {
+            <div class="pendencias" role="tabpanel" id="painel-pendencias" aria-labelledby="aba-pendencias" [class.fora]="tab() !== 'pendencias'">
+              @if (nothingPending()) {
+                <div class="nada" data-testid="pending-empty">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.check" /></svg>
+                  <strong>Nada pendente</strong>
+                  <span>O que precisar de você aparece aqui.</span>
+                </div>
+              }
+              <app-change-panel [projectId]="p.id" [revision]="r.versions" [locked]="requirementsBusy()" (changed)="changeWithdrawn()" (time)="openTime($event)" />
+              <app-coverage-panel [projectId]="p.id" [revision]="r.versions" [canAsk]="viewed()?.id === 'requisitos'" (ask)="sendReview($event)" (decided)="refreshAgenda()" (time)="openTime($event)" />
+              <app-agenda-panel [projectId]="p.id" [revision]="r.versions" (time)="openTime($event)" />
+            </div>
           }
         </aside>
       </div>
@@ -268,9 +319,20 @@ const ASK: Record<StageId, string> = {
       min-width: 0;
     }
     app-artifact-panel,
-    app-stage-chat {
+    app-stage-chat,
+    .pendencias {
       flex: 1;
       min-height: 0;
+    }
+    .pendencias {
+      overflow-y: auto;
+      padding: var(--space-4) var(--space-4) var(--space-6);
+    }
+    .aba small {
+      margin-left: 5px;
+      color: var(--text-muted);
+      font: var(--font-caption);
+      font-variant-numeric: tabular-nums;
     }
     /* O campo embaixo do documento ocupa o próprio espaço: nunca cobre a revisão nem as versões. */
     .doca {
@@ -551,6 +613,9 @@ export class ProjectView {
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly chat = viewChild(StageChat);
   private readonly panel = viewChild(ArtifactPanel);
+  private readonly change = viewChild(ChangePanel);
+  private readonly coverage = viewChild(CoveragePanel);
+  private readonly agenda = viewChild(AgendaPanel);
 
   /** Largura que a pessoa escolheu, como fração da área; null é o padrão. */
   private readonly share = signal(readShare());
@@ -584,8 +649,35 @@ export class ProjectView {
     if (share === null || !area) return PANEL_MIN;
     return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
   });
+  protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
+  /** Como o `open`, volta à Conversa a cada etapa aberta. */
+  private readonly chosenTab = linkedSignal({ source: this.key, computation: (): Tab => 'conversa' });
+  /** Sem a aba Pendências (etapa sem documento de requisitos), quem está na frente é a Conversa. */
+  protected readonly tab = computed((): Tab => (this.requirements() ? this.chosenTab() : 'conversa'));
+  /** O agente está mexendo nos requisitos. */
+  protected readonly requirementsBusy = computed(() => this.project()?.stages.find((s) => s.id === 'requisitos')?.status === 'rodando');
+  private readonly counts = computed(() =>
+    this.requirements()
+      ? [this.change()?.pending() ?? 0, this.coverage()?.pending() ?? 0, this.agenda()?.pending() ?? 0]
+      : [0, 0, 0],
+  );
+  protected readonly count = computed(() => this.counts().reduce((sum, n) => sum + n, 0));
+  /** Só depois das três leituras: antes, "Nada pendente" seria um palpite. */
+  protected readonly nothingPending = computed(() => [this.change(), this.coverage(), this.agenda()].every((section) => section?.clear()));
+  /** O aviso no alto do documento: com o painel fechado, ou noutra aba, as pendências não ficam escondidas. */
+  protected readonly notice = computed(() => {
+    if (!this.count() || (this.open() && this.tab() === 'pendencias')) return null;
+    const [change, coverage, agenda] = this.counts();
+    const parts = [
+      change && (change === 1 ? '1 requisito para aprovar' : `${change} requisitos para aprovar`),
+      coverage && (coverage === 1 ? '1 fala sem requisito' : `${coverage} falas sem requisito`),
+      agenda && (agenda === 1 ? '1 pergunta ou pendência em aberto' : `${agenda} perguntas e pendências em aberto`),
+    ].filter((part): part is string => !!part);
+    return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`;
+  });
   protected readonly toggleTitle = computed(() => {
-    if (this.open()) return 'Fechar o painel (Ctrl+J)';
+    // Com Pendências à frente, o Ctrl+J traz a Conversa em vez de fechar.
+    if (this.open()) return this.tab() === 'conversa' ? 'Fechar o painel (Ctrl+J)' : 'Fechar o painel';
     const error = this.activity()?.error;
     return error ? `Abrir o painel (Ctrl+J): ${error}` : 'Abrir o painel (Ctrl+J)';
   });
@@ -608,7 +700,8 @@ export class ProjectView {
     effect(() => {
       if (!this.activity()?.consent) return;
       untracked(() => {
-        if (this.open()) return;
+        if (this.open() && this.tab() === 'conversa') return;
+        this.chosenTab.set('conversa');
         this.open.set(true);
         // O aviso abriu com o painel escondido, onde não recebe foco.
         this.whenDrawn(() => this.painel()?.nativeElement.querySelector<HTMLElement>('dialog[open] .btn')?.focus());
@@ -656,7 +749,7 @@ export class ProjectView {
     event.preventDefault();
     // Com uma pergunta, um diálogo ou a busca na frente, nada muda atrás.
     if (this.confirm.question() || document.querySelector('dialog[open], [data-testid="palette"]')) return;
-    if (this.open()) this.closePanel();
+    if (this.open() && this.tab() === 'conversa') this.closePanel();
     else this.openPanel();
   }
 
@@ -666,12 +759,51 @@ export class ProjectView {
   }
 
   protected openPanel(): void {
+    this.chosenTab.set('conversa');
     this.open.set(true);
     // Só dá para focar e rolar depois que o painel aparece.
     this.whenDrawn(() => {
       this.chat()?.reveal();
       this.chat()?.focusComposer();
     });
+  }
+
+  /** "Resolver", no aviso do documento. */
+  protected openPending(): void {
+    this.open.set(true);
+    this.showTab('pendencias');
+    this.whenDrawn(() => this.focusTab('pendencias'));
+  }
+
+  protected showTab(tab: Tab): void {
+    this.chosenTab.set(tab);
+    if (tab === 'pendencias') this.refreshAgenda();
+    // Escondida, a conversa perde a rolagem.
+    else this.whenDrawn(() => this.chat()?.reveal());
+  }
+
+  protected switchTab(event: KeyboardEvent): void {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || !this.requirements()) return;
+    event.preventDefault();
+    const next: Tab = event.key === 'Home' ? 'conversa' : event.key === 'End' || this.tab() === 'conversa' ? 'pendencias' : 'conversa';
+    this.showTab(next);
+    this.focusTab(next);
+  }
+
+  private focusTab(tab: Tab): void {
+    this.painel()?.nativeElement.querySelector<HTMLElement>(`#aba-${tab}`)?.focus();
+  }
+
+  protected refreshAgenda(): void {
+    void this.agenda()?.refresh();
+  }
+
+  protected changeWithdrawn(): void {
+    this.panel()?.changeWithdrawn();
+  }
+
+  protected openTime(ref: TimeRef): void {
+    this.panel()?.openTime(ref);
   }
 
   protected closePanel(): void {
@@ -701,6 +833,7 @@ export class ProjectView {
   }
 
   protected startStage(): void {
+    this.chosenTab.set('conversa');
     this.open.set(true);
     this.whenDrawn(() => this.chat()?.startStage());
   }
@@ -845,6 +978,7 @@ export class ProjectView {
 
   /** A revisão em lote do documento vai para a conversa, e o painel abre para mostrá-la. */
   protected sendReview(text: string): void {
+    this.chosenTab.set('conversa');
     this.open.set(true);
     this.whenDrawn(() => void this.chat()?.sendReview(text));
   }

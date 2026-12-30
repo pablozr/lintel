@@ -7,6 +7,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -24,12 +25,10 @@ import { CurrentStatePanel } from '../diagram/current-state-panel';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
-import { ChangePanel } from '../requirements/change-panel';
-import { AgendaPanel } from '../requirements/agenda-panel';
-import { CoveragePanel } from '../requirements/coverage-panel';
 import { Recorder } from '../meetings/recorder';
 import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
+import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
 import { VersionDiff } from './version-diff';
 
@@ -39,7 +38,7 @@ const SOURCES = 2;
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, as reuniões na Reunião e as versões. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [AgendaPanel, ArchitecturePanel, ChangePanel, CoveragePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView, VersionDiff],
+  imports: [ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView, VersionDiff],
   template: `
     @if (bar(); as view) {
       <app-stage-bar
@@ -90,10 +89,12 @@ const SOURCES = 2;
           @if (shown() === 'arquitetura') {
             <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
           }
-          @if (shown() === 'requisitos') {
-            <app-change-panel [projectId]="projectId()" [revision]="versions()" [locked]="status() === 'rodando'" (changed)="changeWithdrawn()" (time)="openTime($event)" />
-            <app-coverage-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (time)="openTime($event)" />
-            <app-agenda-panel [projectId]="projectId()" [revision]="versions()" (time)="openTime($event)" />
+          @if (shown() === 'requisitos' && pending(); as text) {
+            <div class="aviso" data-testid="pending-notice">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.alert" /></svg>
+              <span>{{ text }}</span>
+              <button class="btn" (click)="resolvePending.emit()">Resolver</button>
+            </div>
           }
           @if (docs().length > 1) {
             <select class="input arquivo" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
@@ -275,6 +276,26 @@ const SOURCES = 2;
     .dados {
       margin-bottom: 40px;
     }
+    .aviso {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
+      padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+      border-radius: var(--radius-lg);
+      background: var(--hover);
+      font: var(--font-ui);
+    }
+    .aviso .icon {
+      flex: none;
+      color: var(--warning);
+    }
+    .aviso span {
+      flex: 1;
+    }
+    .aviso .btn {
+      flex: none;
+    }
     .arquivo {
       margin-bottom: var(--space-4);
     }
@@ -407,6 +428,9 @@ export class ArtifactPanel {
   readonly viewed = input.required<StageId>();
   /** Sobe quando a etapa pode ter mudado no disco (uma execução terminou). */
   readonly revision = input(0);
+  /** O que há por resolver nos requisitos, quando a aba Pendências não está na tela. */
+  readonly pending = input<string | null>(null);
+  readonly resolvePending = output<void>();
 
   protected readonly shown = signal<StageId>('reunioes');
   protected readonly docs = signal<StageDocument[]>([]);
@@ -507,6 +531,19 @@ export class ArtifactPanel {
     return null;
   });
 
+  /** Onde a aba Pendências existe. */
+  readonly requirements = linkedSignal<Parameters<typeof requirementsShown>[0], RequirementsShown | null>({
+    source: () => ({
+      key: `${this.projectId()}/${this.viewed()}`,
+      viewed: this.viewed(),
+      shown: this.shown(),
+      loaded: this.loaded(),
+      hasDocument: !!this.doc(),
+      versions: this.versions(),
+    }),
+    computation: (state, previous) => requirementsShown(state, previous?.value ?? null),
+  });
+
   /** O requisito a mostrar quando o documento dos requisitos chegar. */
   private wanted: string | null = null;
 
@@ -549,7 +586,7 @@ export class ArtifactPanel {
   }
 
   /** Um tempo do documento: o da reunião citada antes dele (origem de requisito) ou o da reunião do documento. */
-  protected openTime(ref: TimeRef): void {
+  openTime(ref: TimeRef): void {
     const meetingId = ref.meeting ?? this.notesOf();
     if (meetingId) this.nav.open(this.projectId(), meetingId, ref.seconds);
   }
@@ -693,7 +730,7 @@ export class ArtifactPanel {
   }
 
   /** Um item saiu da mudança: há uma versão nova do documento, e o estado da etapa pode ter mudado. */
-  protected changeWithdrawn(): void {
+  changeWithdrawn(): void {
     this.reload();
     void this.ws.refresh(this.projectId());
   }

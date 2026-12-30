@@ -57,7 +57,7 @@ export async function coverageThroughUi(
   };
   const git = new GitRepo(dir);
   const files = { files: new FsArtifactFiles() };
-  const openStage = () => reopen('requisitos', '[data-testid="coverage"]', true);
+  const openStage = () => reopen('requisitos', '[data-testid="coverage"]');
   const decided = () => readFileSync(join(dir, 'projeto', 'falas-sem-requisito.yaml'), 'utf8');
 
   win.setContentSize(1440, 900);

@@ -1,10 +1,11 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked } from '@angular/core';
 import type { AgendaItemView, AgendaKind, AgendaView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, formatDate, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import type { TimeRef } from '../project/markdown-view';
+import { holdFocus, PendingState } from './pending-state';
 
 const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pendência', fala: 'Fala sem requisito' };
 
@@ -13,14 +14,13 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
   selector: 'app-agenda-panel',
   template: `
     @if (view(); as v) {
-      <details class="dobra" data-testid="agenda" [open]="open()" (toggle)="toggled($any($event.target).open)">
-        <summary>
-          <span class="titulo">Próxima reunião</span>
+      <section data-testid="agenda" aria-label="Próxima reunião">
+        <h3 tabindex="-1">
+          Próxima reunião
           @if (v.built) {
-            <span class="caption" data-testid="agenda-count">{{ pending() || 'nada em aberto' }}</span>
+            <span data-testid="agenda-count">{{ open() || 'nada em aberto' }}</span>
           }
-          <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
-        </summary>
+        </h3>
 
         @if (v.problems.length) {
           <ul class="problemas" data-testid="agenda-problems">
@@ -41,9 +41,16 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
           </p>
         }
 
+        @if (state.failed(); as f) {
+          <div class="erro" role="alert" data-testid="pending-error">
+            <span>{{ f.text }}</span>
+            <button class="btn" [disabled]="state.busy()" (click)="f.retry()">Tentar de novo</button>
+          </div>
+        }
+
         @for (item of v.items; track item.key) {
-          <div class="fala" data-testid="agenda-item" [attr.data-status]="item.status">
-            <p class="texto" [class.feito]="done(item)">{{ item.text }}</p>
+          <div class="item" data-testid="agenda-item" [attr.data-status]="item.status">
+            <p class="titulo-item texto" [class.feito]="done(item)">{{ item.text }}</p>
             <p class="fraco">
               <span class="quem">
                 @if (item.origin; as origin) {
@@ -61,10 +68,10 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
               </span>
             </p>
             <div class="acoes">
-              <span class="caption" data-testid="agenda-status">{{ kinds[item.kind] }} · {{ statusLabel(item) }}</span>
-              <button class="btn btn-ghost" data-testid="agenda-mark" [disabled]="busy()" (click)="mark(item)">
+              <button class="btn" data-testid="agenda-mark" [disabled]="state.busy()" (click)="mark(item)">
                 {{ done(item) ? 'Reabrir' : 'Marcar como resolvido' }}
               </button>
+              <span class="caption" data-testid="agenda-status">{{ kinds[item.kind] }} · {{ statusLabel(item) }}</span>
             </div>
           </div>
         }
@@ -87,91 +94,34 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
               <span role="status" data-testid="agenda-saved" [title]="file">PDF salvo.</span>
             }
           </p>
-          <button class="btn btn-ghost" data-testid="agenda-build" [disabled]="v.broken || busy()" (click)="build()">
+          <button class="btn btn-ghost" data-testid="agenda-build" [disabled]="v.broken || state.busy()" (click)="build()">
             {{ v.built ? 'Montar de novo' : 'Montar pauta' }}
           </button>
           @if (v.markdown; as markdown) {
-            <button class="btn btn-ghost" data-testid="agenda-copy" [disabled]="busy()" (click)="copy(markdown)">Copiar pauta</button>
-            <button class="btn btn-ghost" data-testid="agenda-export" [disabled]="busy() || !pending()" (click)="exportPdf()">Exportar PDF</button>
+            <button class="btn btn-ghost" data-testid="agenda-copy" [disabled]="state.busy()" (click)="copy(markdown)">Copiar pauta</button>
+            <button class="btn btn-ghost" data-testid="agenda-export" [disabled]="state.busy() || !open()" (click)="exportPdf()">Exportar PDF</button>
           }
         </div>
-      </details>
+      </section>
     }
   `,
-  styleUrl: './speech.css',
+  styleUrls: ['./speech.css', './pending.css'],
   styles: `
-    :host {
-      display: block;
-    }
-    :host:has(.dobra) {
-      margin-bottom: var(--space-6);
-    }
-    p,
-    ul {
-      margin: 0;
-      font: var(--font-body);
-    }
-    .fraco {
-      color: var(--text-muted);
-    }
-    .problemas li {
-      margin-left: 18px;
-    }
-    .problemas {
-      padding-bottom: var(--space-3);
-      color: var(--warning);
-      font: var(--font-ui);
-    }
     .estado {
       padding-bottom: var(--space-3);
-    }
-    .fala {
-      padding: var(--space-3) 0 var(--space-2);
-      border-top: 1px solid var(--hair);
-    }
-    .texto {
-      margin-bottom: var(--space-1);
-      font-weight: 500;
     }
     .feito {
       color: var(--text-muted);
       text-decoration: line-through;
-    }
-    .acoes,
-    .pe {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-    }
-    .pe {
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-    .acoes {
-      justify-content: space-between;
-      margin-top: var(--space-1);
-    }
-    .acoes .btn {
-      margin: 0 -10px 0 auto;
-    }
-    .pe {
-      padding: var(--space-2) 0;
-      border-top: 1px solid var(--hair);
-    }
-    .pe .btn:not(.btn-primary):last-child {
-      margin-right: -10px;
-    }
-    .pe p {
-      flex: 1;
-    }
-    .pe .btn {
-      flex: none;
     }
   `,
 })
 export class AgendaPanel {
   private readonly api = inject(LINTEL_API);
   private readonly ws = inject(Workspace);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly state = new PendingState();
   protected readonly icons = icons;
   protected readonly kinds = KINDS;
   protected readonly meetingName = meetingName;
@@ -185,19 +135,22 @@ export class AgendaPanel {
   readonly time = output<TimeRef>();
 
   protected readonly view = signal<AgendaView | null>(null);
-  protected readonly open = signal(false);
-  protected readonly busy = signal(false);
   protected readonly copied = signal(false);
   /** Onde o último PDF da pauta foi salvo. */
   protected readonly saved = signal<string | null>(null);
-  protected readonly pending = computed(() => this.view()?.items.filter((item) => !this.done(item)).length ?? 0);
+  /** Perguntas e pendências por resolver: as falas já contam na cobertura. */
+  readonly pending = computed(() => this.view()?.items.filter((item) => item.kind !== 'fala' && !this.done(item)).length ?? 0);
+  /** Lido, sem nada por decidir e sem aviso na tela. */
+  readonly clear = computed(() => !!this.view() && !this.pending() && !this.view()!.problems.length);
+  /** O que ainda entra no PDF. */
+  protected readonly open = computed(() => this.view()?.items.filter((item) => !this.done(item)).length ?? 0);
 
   constructor() {
     effect(() => {
-      this.projectId();
+      const id = this.projectId();
       untracked(() => {
+        this.state.reset(id);
         this.view.set(null);
-        this.open.set(false);
         this.copied.set(false);
         this.saved.set(null);
       });
@@ -205,7 +158,7 @@ export class AgendaPanel {
     effect(() => {
       this.projectId();
       this.revision();
-      untracked(() => void this.show((id) => this.api.artifacts.agenda(id)));
+      untracked(() => void this.refresh());
     });
   }
 
@@ -220,19 +173,24 @@ export class AgendaPanel {
     return item.status === 'desconhecido' ? 'Situação desconhecida' : 'Em aberto';
   }
 
-  /** Decidir uma fala não muda as versões: relê ao abrir. */
-  protected toggled(open: boolean): void {
-    if (open === this.open()) return;
-    this.open.set(open);
-    if (open) void this.show((id) => this.api.artifacts.agenda(id));
+  /** Decidir uma fala não muda as versões: quem abre a aba ou decide pede a releitura. */
+  refresh(): Promise<unknown> {
+    const id = this.projectId();
+    return this.ws.run(() =>
+      this.state.load(
+        () => this.api.artifacts.agenda(id),
+        (view) => id === this.projectId() && this.view.set(view),
+      ),
+    );
   }
 
-  protected build(): Promise<void> {
-    return this.change((id) => this.api.artifacts.buildAgenda(id));
+  protected build(): Promise<unknown> {
+    return this.change('montar a pauta', (id) => this.api.artifacts.buildAgenda(id), () => this.build());
   }
 
-  protected mark(item: AgendaItemView): Promise<void> {
-    return this.change((id) => this.api.artifacts.markAgendaItem(id, item.key, !this.done(item)));
+  protected mark(item: AgendaItemView): Promise<unknown> {
+    const done = !this.done(item);
+    return this.change('gravar a marcação', (id) => this.api.artifacts.markAgendaItem(id, item.key, done), () => this.mark(item));
   }
 
   protected async copy(markdown: string): Promise<void> {
@@ -244,29 +202,23 @@ export class AgendaPanel {
 
   protected async exportPdf(): Promise<void> {
     const id = this.projectId();
-    this.busy.set(true);
     this.copied.set(false);
     this.saved.set(null);
-    await this.ws.run(async () => {
-      const file = await this.api.artifacts.exportAgendaPdf(id);
-      if (id === this.projectId()) this.saved.set(file);
-    });
-    this.busy.set(false);
+    await this.state.save(
+      'exportar o PDF',
+      () => this.api.artifacts.exportAgendaPdf(id),
+      (file) => id === this.projectId() && this.saved.set(file),
+      () => this.exportPdf(),
+      false,
+    );
   }
 
-  private async change(call: (projectId: string) => Promise<AgendaView>): Promise<void> {
-    this.busy.set(true);
-    this.copied.set(false);
-    this.saved.set(null);
-    await this.show(call);
-    this.busy.set(false);
-  }
-
-  private async show(call: (projectId: string) => Promise<AgendaView>): Promise<void> {
+  private async change(what: string, call: (projectId: string) => Promise<AgendaView>, retry: () => unknown): Promise<void> {
     const id = this.projectId();
-    await this.ws.run(async () => {
-      const view = await call(id);
-      if (id === this.projectId()) this.view.set(view);
-    });
+    const restore = holdFocus(this.host.nativeElement, this.injector, '[data-testid="agenda-mark"]', 'h3');
+    this.copied.set(false);
+    this.saved.set(null);
+    await this.state.save(what, () => call(id), (view) => id === this.projectId() && this.view.set(view), retry);
+    restore();
   }
 }

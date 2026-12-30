@@ -479,6 +479,22 @@ input[type='checkbox'] {
   padding-inline: var(--space-4);
 }
 
+/* Aba Pendências sem nada por resolver. */
+.nada {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-6) 0 var(--space-8);
+  color: var(--text-muted);
+  font: var(--font-ui);
+  text-align: center;
+}
+.nada strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
 /* Escolha entre poucas opções. */
 .seg {
   display: inline-flex;
