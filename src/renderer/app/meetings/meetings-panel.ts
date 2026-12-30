@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked } from '@angular/core';
 import {
   type AudioRetention,
@@ -37,7 +38,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
  */
 @Component({
   selector: 'app-meetings-panel',
-  imports: [AudioRetentionDialog, ImportMenu, ImportTranscriptDialog],
+  imports: [NgTemplateOutlet, AudioRetentionDialog, ImportMenu, ImportTranscriptDialog],
   host: { '(document:click)': 'dismissMenu($event)', '(keydown.escape)': 'closeMenu($event)' },
   template: `
     <div class="conteiner">
@@ -170,18 +171,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                 </label>
               }
 
-              <div class="medidores">
-                <div class="medidor">
-                  <span class="caption">Microfone</span>
-                  <span class="barra"><span [style.width.%]="micLevel()"></span></span>
-                </div>
-                @if (mode() !== 'presencial') {
-                  <div class="medidor">
-                    <span class="caption">Sistema</span>
-                    <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
-                  </div>
-                }
-              </div>
+              <ng-container [ngTemplateOutlet]="medidores" />
 
               <div class="acoes">
                 <button class="btn btn-ghost" (click)="cancel()">Cancelar</button>
@@ -212,18 +202,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                   {{ state() === 'parando' ? 'Parando…' : 'Parar' }}
                 </button>
               </div>
-              <div class="medidores">
-                <div class="medidor">
-                  <span class="caption">Microfone</span>
-                  <span class="barra"><span [style.width.%]="micLevel()"></span></span>
-                </div>
-                @if (mode() !== 'presencial') {
-                  <div class="medidor">
-                    <span class="caption">Sistema</span>
-                    <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
-                  </div>
-                }
-              </div>
+              <ng-container [ngTemplateOutlet]="medidores" />
               <input
                 class="input"
                 data-testid="rec-note"
@@ -286,6 +265,21 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
         </div>
       </div>
     </div>
+
+    <ng-template #medidores>
+      <div class="medidores">
+        <div class="medidor">
+          <span class="caption">Microfone</span>
+          <span class="barra"><span [style.width.%]="micLevel()"></span></span>
+        </div>
+        @if (mode() !== 'presencial') {
+          <div class="medidor">
+            <span class="caption">Sistema</span>
+            <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
+          </div>
+        }
+      </div>
+    </ng-template>
 
     @if (retentionOpen()) {
       <app-audio-retention-dialog
@@ -612,9 +606,6 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
       flex-wrap: wrap;
       gap: var(--space-1);
     }
-    .selos:empty {
-      display: none;
-    }
     .andamento {
       height: 3px;
       margin-top: var(--space-1);
@@ -636,12 +627,11 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
       top: 36px;
       right: var(--space-1);
     }
-    .menu[hidden] {
-      display: none;
-    }
     .refazer {
       margin: 0 0 var(--space-1);
     }
+    .selos:empty,
+    .menu[hidden],
     .fora {
       display: none;
     }

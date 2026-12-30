@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import '@angular/compiler';
 import { execFileSync } from 'node:child_process';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';

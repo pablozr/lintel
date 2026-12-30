@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import '@angular/compiler';
 import { signal } from '@angular/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AudioRetention, MeetingSummary, TranscriptState } from '../../../shared/contracts';
