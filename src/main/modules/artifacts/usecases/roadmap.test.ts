@@ -78,6 +78,8 @@ function project(files: Record<string, string>) {
       write: async (_dir, path, text) => void disk.set(path, text),
       list: async (_dir, folder) => [...disk.keys()].filter((p) => p.startsWith(`${folder}/`)).map((p) => p.slice(folder.length + 1)),
       remove: async (_dir, path) => void disk.delete(path),
+      readBytes: async () => null,
+      writeBytes: async () => undefined,
       meetingSegments: async () => new Map([['2026-12-10-1400', [{ clock: '12:34', speaker: 'Marina', text: 'O cliente pede pelo site.' }]]]),
     },
     stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions: [{ hash: 'h', date: '', message: '' }] }) },

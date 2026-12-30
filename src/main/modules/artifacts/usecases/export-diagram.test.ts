@@ -12,6 +12,8 @@ function deps() {
       write: async (_dir, path, text) => void disk.set(path, text),
       list: async () => [],
       remove: async () => undefined,
+      readBytes: async () => null,
+      writeBytes: async () => undefined,
       meetingSegments: async () => new Map(),
     },
     stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Portal <X>', versions: [{ hash: 'h', date: '', message: '' }] }) },

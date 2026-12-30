@@ -11,6 +11,8 @@ function deps(chosen: string | null) {
       write: async () => undefined,
       list: async () => [],
       remove: async () => undefined,
+      readBytes: async () => null,
+      writeBytes: async () => undefined,
       meetingSegments: async () => new Map(),
     },
     stages: {

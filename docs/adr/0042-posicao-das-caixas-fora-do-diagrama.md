@@ -17,7 +17,7 @@ O layout automático resolve quase tudo, mas quem apresenta o diagrama quer arru
 - Enquanto a pessoa não voltar ao automático, a tela e a exportação preferem a direção em que ela arrumou, mesmo que a outra coubesse melhor.
 - O arquivo é gravado logo depois de soltar. O commit acontece quando a pessoa sai do diagrama (outra etapa ou outro projeto), um por visita.
 - **Com o agente trabalhando no projeto, não dá para mover.** O que aparece fora do escopo durante uma execução é desfeito e contado como erro do agente, e um cancelamento desfaz tudo o que não foi commitado. O que foi movido antes entra no commit que abre a execução.
-- Um arquivo que não passa na validação vira um aviso na tela, o desenho volta ao automático e o arquivo não é sobrescrito.
+- Um arquivo que não passa na validação, não pode ser lido ou está atrás de um link para fora do projeto vira um aviso na tela, o desenho volta ao automático e o arquivo não é sobrescrito.
 
 ## Alternativas consideradas
 - Guardar a posição em comentários do `.mmd`: cada arraste criaria uma versão da Arquitetura e derrubaria a aprovação, e o agente apagaria os comentários ao reescrever o arquivo.
@@ -31,4 +31,4 @@ O layout automático resolve quase tudo, mas quem apresenta o diagrama quer arru
 - Uma caixa posta longe estica o grupo e o quadro.
 - Depois de mudanças grandes, a posição absoluta pode ficar estranha perto do resto. "Arrumar automaticamente" resolve.
 - Cada direção tem as próprias posições, e grupo recolhido não se arrasta.
-- Se o app fechar com o diagrama aberto, o arquivo fica salvo sem commit até a próxima saída da tela ou execução.
+- Se o app fechar com o diagrama aberto, o arquivo fica salvo sem commit até a próxima saída da tela ou execução. Um movimento feito menos de 300 ms antes de fechar pode se perder.

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -72,6 +72,26 @@ describe('saveDiagramPositions com git de verdade', () => {
     expect(view.positionsProblem).toContain(POSITIONS_FILE);
     await expect(saveDiagramPositions(deps, 'p', moved, true)).rejects.toThrow(POSITIONS_FILE);
     expect(await files.read(dir, POSITIONS_FILE)).toBe('{ "versao": 1, "LR":');
+  });
+
+  it('falha de leitura bloqueia mover, em vez de valer como arquivo vazio', async () => {
+    // Uma pasta no lugar do arquivo: existe, mas não dá para ler.
+    await mkdir(join(dir, POSITIONS_FILE), { recursive: true });
+    expect((await loadArchitecture({ files }, dir)).positionsProblem).toContain('Não deu para ler');
+    await expect(saveDiagramPositions(deps, 'p', moved, false)).rejects.toThrow('Não deu para ler');
+  });
+
+  it('não lê nem grava por um link que sai do projeto', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'lintel-fora-'));
+    try {
+      await symlink(outside, join(dir, 'diagrama'), 'junction');
+      await expect(saveDiagramPositions(deps, 'p', moved, true)).rejects.toThrow('link');
+      expect(await readdir(outside)).toEqual([]);
+      await writeFile(join(outside, 'posicoes.json'), '{"versao":1,"LR":{},"TB":{}}');
+      expect((await loadArchitecture({ files }, dir)).positionsProblem).toContain('link');
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 
   it('guarda qualquer id que o diagrama aceita', async () => {
