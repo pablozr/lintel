@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AdrOrigin, AdrState, Architecture, ProjectAdr, RoadmapMode } from '../../../../shared/contracts';
+import { repeatedRules, rulesField, rulesMarkdown, type DependencyRule } from './dependency-rules';
 import { originRef, quoteLookup, type QuoteLookup, type MeetingSegments, type RequirementItem, type Requirements } from './requirements';
 import { fileSlug } from './slug';
 import { ids, readYaml, text } from './yaml-source';
@@ -22,6 +23,7 @@ export interface Adr {
   decision: string;
   alternatives: { option: string; rejected: string }[];
   consequences: string[];
+  rules: DependencyRule[];
 }
 
 export interface AdrSet {
@@ -55,6 +57,7 @@ const ADRS = z.object(
             .array(z.object({ opcao: text('opcao'), porque: text('porque') }), 'falta a lista alternativas')
             .min(1, 'cite ao menos uma alternativa'),
           consequencias: z.array(text('o texto da consequência'), 'falta a lista consequencias').min(1, 'cite ao menos uma consequência'),
+          regras: rulesField,
         }),
         'falta a lista adrs',
       )
@@ -81,6 +84,7 @@ export function readAdrs(source: string): { set: AdrSet | null; errors: string[]
         decision: a.decisao,
         alternatives: a.alternativas.map((x) => ({ option: x.opcao, rejected: x.porque })),
         consequences: a.consequencias,
+        rules: a.regras,
       })),
     },
   };
@@ -97,6 +101,7 @@ export function checkAdrs({ mode, adrs }: AdrSet, architecture: Architecture | n
     const add = (message: string) => problems.push(`ADR ${adr.number}: ${message}`);
     if (seen.has(adr.number)) add('número repetido.');
     seen.add(adr.number);
+    for (const { from, forbidden } of repeatedRules(adr.rules)) add(`regra repetida: ${from} e ${forbidden}.`);
     if (adr.state === 'substituida') {
       if (!adr.replacedBy) add('substituída, mas sem substituida_por.');
       else if (adr.replacedBy === adr.number) add('não pode substituir a si mesma.');
@@ -213,6 +218,7 @@ export function adrMarkdown(adr: Adr, trace: ProjectAdr, paths: ReadonlyMap<stri
     '',
     ...adr.consequences.map((c) => `- ${oneLine(c)}`),
     '',
+    ...rulesMarkdown(adr),
     '## Origem',
     '',
     `${adr.decisions.length === 1 ? 'Decisão' : 'Decisões'} ${adr.decisions.join(', ')} da arquitetura.`,
