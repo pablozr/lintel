@@ -48,7 +48,7 @@ it('produz os mesmos resultados da leitura integral com nenhuma, uma ou todas as
     const deps = {
       files,
       stages: { stage: async () => ({ dir, projectName: 'Loja', versions }) },
-      commits: { read: async () => '{}', commit: async () => undefined },
+      commits: { tracked: async () => [], ignored: async () => [], read: async () => '{}', commit: async () => undefined },
     };
     for (const n of [0, 1, count]) {
       const funcionais = Array.from({ length: n }, (_, i) => ({

@@ -54,6 +54,8 @@ beforeEach(() => {
   deps = {
     stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions }) },
     files: {
+      readBytes: async () => null,
+      assertPlainFolder: async () => undefined,
       read: async (_dir: string, path: string) => disk.get(path) ?? null,
       write: async (_dir: string, path: string, text: string) => void disk.set(path, text),
       meetingSegments: async () => meetings,
