@@ -5,7 +5,9 @@ import {
   effect,
   ElementRef,
   inject,
+  input,
   linkedSignal,
+  output,
   signal,
   untracked,
   viewChild,
@@ -26,7 +28,7 @@ import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { lineAt } from './line-at';
-import { MeetingNav } from './meeting-nav';
+import { MeetingNav, type MeetingReading } from './meeting-nav';
 import { clock } from './recorder';
 import { ReplaceWordsDialog, type ReplaceStart, type Replacement } from './replace-words-dialog';
 
@@ -88,7 +90,7 @@ interface NameRow {
             · {{ d.notes.length }} {{ d.notes.length === 1 ? 'nota' : 'notas' }}
           }
         </p>
-        @if (d.lines.length) {
+        @if (d.lines.length && !readOnly()) {
           <button
             class="btn btn-ghost trocar"
             data-testid="replace-open"
@@ -101,6 +103,13 @@ interface NameRow {
         }
       }
     </header>
+
+    @if (failure(); as text) {
+      <div class="falha" role="alert">
+        <p>Não deu para ler a transcrição. {{ text }}</p>
+        <button class="btn" data-testid="transcript-retry" [disabled]="retryBlocked()" [title]="retryBlocked() ? 'Salve ou cancele o que está editando' : ''" (click)="retry()">Tentar de novo</button>
+      </div>
+    }
 
     @if (nameRows(); as rows) {
       <section class="nomes" data-testid="speaker-names" aria-labelledby="nomes-titulo">
@@ -170,7 +179,7 @@ interface NameRow {
           } @else {
             <section class="turno" [class.tocando]="isCurrentTurn(item)">
               <p class="turno-topo">
-                @if (nameable().has(item.speaker)) {
+                @if (!readOnly() && nameable().has(item.speaker)) {
                   <button class="falante falante-btn" title="Dar nome" (click)="openNames(item.speaker)">{{ labels().get(item.speaker) }}</button>
                 } @else {
                   <span class="falante">{{ labels().get(item.speaker) }}</span>
@@ -183,7 +192,7 @@ interface NameRow {
                 @for (f of item.falas; track f.index) {
                   @if (editing(); as e) {
                     @if (e.index === f.index) {
-                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="closeEditor()">
+                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); closeEditor()">
                         <textarea
                           #correcao
                           class="input"
@@ -236,9 +245,9 @@ interface NameRow {
                     } @else {
                       {{ f.line.text }}
                     }</span
-                  ><span class="lapis"
+                  >@if (!readOnly()) {<span class="lapis"
                     ><button class="btn btn-ghost icone" data-testid="line-edit" title="Corrigir a fala" aria-label="Corrigir a fala" (click)="openEditor(f.index)">
-                      <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg></button></span></span
+                      <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg></button></span>}</span
                   >{{ ' ' }}
                 }
               </div>
@@ -594,6 +603,11 @@ interface NameRow {
       padding: 0;
       font-size: 11px;
     }
+    .falha {
+      padding: var(--space-4) var(--space-5);
+      color: var(--danger);
+      overflow-wrap: anywhere;
+    }
     .vazio {
       margin: 0;
     }
@@ -711,6 +725,7 @@ export class TranscriptView {
   private readonly api = inject(LINTEL_API);
   private readonly ws = inject(Workspace);
   private readonly appearance = inject(Appearance);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly nav = inject(MeetingNav);
   protected readonly icons = icons;
   protected readonly clock = clock;
@@ -722,6 +737,12 @@ export class TranscriptView {
     const reading = this.nav.reading();
     const loaded = this.loaded();
     return reading && loaded?.key === keyOf(reading.projectId, reading.meetingId) ? loaded : null;
+  });
+  /** A falha fica aqui: o aviso do app é apagado pela próxima ação. Só vale para o pedido que falhou. */
+  private readonly failed = signal<{ seq: number; message: string } | null>(null);
+  protected readonly failure = computed(() => {
+    const failed = this.failed();
+    return failed && failed.seq === this.nav.reading()?.seq ? failed.message : null;
   });
   protected readonly hasAudio = computed(() => (this.data()?.meeting.audio.length ?? 0) > 0);
   protected readonly items = computed(() => itemsOf(this.data()?.lines ?? [], this.data()?.notes ?? []));
@@ -749,7 +770,7 @@ export class TranscriptView {
   protected readonly nameRows = computed((): NameRow[] | null => {
     const d = this.data();
     const open = d?.speakers.filter((s) => s.nameable) ?? [];
-    if (!d || !open.length) return null;
+    if (!d || !open.length || this.readOnly()) return null;
     const waiting = open.some((s) => !s.name) && this.dismissed() !== d.key;
     if (!this.editingNames() && !waiting) return null;
     return open.map((speaker) => ({
@@ -780,6 +801,8 @@ export class TranscriptView {
     const saved = this.savedNames();
     return this.editing() !== null || this.replacing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
   });
+  /** Só com a transcrição na tela: sem ela, não há onde salvar nem cancelar. */
+  protected readonly retryBlocked = computed(() => this.data() !== null && this.unsaved());
   protected readonly speakerOptions = computed(() => {
     const d = this.data();
     const original = d?.lines[this.editing()?.index ?? -1]?.original?.speaker;
@@ -818,8 +841,16 @@ export class TranscriptView {
   private dragging = false;
   private resume = false;
   private handledSeq = 0;
+  /** Falso quando ela está montada fora da vista (painel fechado, outra aba): o áudio não segue tocando. */
+  readonly active = input(true);
+  /** Na aba Fontes: lê e ouve, sem nada que grave. */
+  readonly readOnly = input(false);
+  readonly retried = output<void>();
 
   constructor() {
+    effect(() => {
+      if (!this.active()) this.audio?.pause();
+    });
     // Lê a reunião pedida: a ficha (data, modo, se ainda tem áudio), as falas e as notas.
     effect(() => {
       const reading = this.nav.reading();
@@ -835,16 +866,9 @@ export class TranscriptView {
         untracked(() => this.ws.error.set('A transcrição mudou no disco. Salve ou cancele o que está editando para ver a fala.'));
         return;
       }
-      untracked(() => this.cited.set(null));
-      void this.ws.run(async () => {
-        const data = await this.nav.load(reading, this.api.meetings);
-        // A pessoa pode ter começado a editar durante a leitura: o efeito cuida quando ela terminar.
-        if (!data || (this.data()?.key === key && this.unsaved())) return;
-        this.editingNames.set(false);
-        this.editing.set(null);
-        this.replacing.set(null);
-        this.offered.set(null);
-        this.loaded.set({ key, seq: reading.seq, ...data });
+      untracked(() => {
+        this.cited.set(null);
+        void this.read(reading);
       });
     });
 
@@ -899,7 +923,7 @@ export class TranscriptView {
         this.seek(line ? line.start : reading.at!);
         if (index !== null)
           falas.find((f) => f.nativeElement.dataset['index'] === String(index))?.nativeElement.scrollIntoView({ block: 'center' });
-        this.start();
+        if (reading.seq !== this.nav.played) this.start(reading.seq);
       });
     });
 
@@ -921,6 +945,33 @@ export class TranscriptView {
     });
 
     inject(DestroyRef).onDestroy(() => this.stopTicking());
+  }
+
+  private async read(reading: MeetingReading): Promise<void> {
+    const key = keyOf(reading.projectId, reading.meetingId);
+    this.ws.error.set(null);
+    this.failed.set(null);
+    try {
+      const data = await this.nav.load(reading, this.api.meetings);
+      // A pessoa pode ter começado a editar durante a leitura: o efeito cuida quando ela terminar.
+      if (!data || (this.data()?.key === key && this.unsaved())) return;
+      this.editingNames.set(false);
+      this.editing.set(null);
+      this.replacing.set(null);
+      this.offered.set(null);
+      this.loaded.set({ key, seq: reading.seq, ...data });
+    } catch (error) {
+      this.failed.set({ seq: reading.seq, message: errorMessage(error) });
+    }
+  }
+
+  protected retry(): void {
+    const reading = this.nav.reading();
+    if (!reading) return;
+    // O botão some ao ser clicado: sem isto o foco sai do painel e o Esc não o fecha.
+    this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]')?.focus();
+    this.retried.emit();
+    void this.read(reading);
   }
 
   protected title(meeting: MeetingSummary): string {
@@ -1154,8 +1205,16 @@ export class TranscriptView {
     this.time.set(t);
   }
 
-  private start(): void {
-    void this.audio?.play().catch((error: unknown) => this.ws.error.set(errorMessage(error)));
+  /** `cited` é o pedido do trecho: só conta como tocado quando o áudio começa mesmo. */
+  private start(cited?: number): void {
+    // Fora da vista não toca: a leitura que termina depois de fechar o painel chega até aqui.
+    if (!this.active()) return;
+    void this.audio?.play().then(() => {
+      if (cited) this.nav.played = cited;
+    }).catch((error: unknown) => {
+      // Pausar logo depois de pedir o play (trocar de aba) rejeita a promessa sem nada ter falhado.
+      if ((error as Error).name !== 'AbortError') this.ws.error.set(errorMessage(error));
+    });
   }
 
   /** O `timeupdate` vem a cada ~250 ms; a cada quadro, a cabeça e as palavras andam lisas. */

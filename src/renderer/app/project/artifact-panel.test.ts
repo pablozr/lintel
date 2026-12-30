@@ -29,29 +29,26 @@ async function settle(): Promise<void> {
   }
 }
 
-it('a transcrição lida antes não cobre a etapa em que o projeto abre na volta', async () => {
+it('um trecho pedido em outra etapa não tira o documento da tela; na Reunião, a transcrição é o documento', async () => {
   const nav = new MeetingNav();
   const injector = Injector.create({ providers: [
-    { provide: LINTEL_API, useValue: { projects: { documents: async () => [], history: async () => [] } } },
+    { provide: LINTEL_API, useValue: { projects: { documents: async () => [{ path: 'r.md', content: '# R' }], history: async () => [] } } },
     { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action() } },
     { provide: MeetingNav, useValue: nav },
     ...[Appearance, ElementRef, Recorder].map((provide) => ({ provide, useValue: {} })),
   ] });
   const panel = runInInjectionContext(injector, () => new ArtifactPanel());
-  const projectId = signal('A');
   const viewed = signal<StageId>('requisitos');
-  Object.assign(panel, { projectId, viewed, revision: signal(0), approver: signal(undefined) });
+  Object.assign(panel, { projectId: signal('A'), viewed, revision: signal(0), approver: signal(undefined) });
   await settle();
 
   nav.open('A', '2026-12-20-1400');
   await settle();
-  expect(panel['shown']()).toBe('reunioes');
+  expect([panel['viewed'](), panel['reading'](), panel['doc']()?.title]).toEqual(['requisitos', null, 'R']);
 
-  for (const id of ['B', 'A']) {
-    projectId.set(id);
-    await settle();
-    expect(panel['shown']()).toBe('requisitos');
-  }
+  viewed.set('reunioes');
+  await settle();
+  expect(panel['reading']()?.meetingId).toBe('2026-12-20-1400');
 });
 
 function restoring() {
@@ -122,15 +119,4 @@ it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', asyn
   projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
-});
-
-it('consultando outra etapa, as versões e a restauração são as dela', async () => {
-  const { panel, projects, version } = restoring();
-  await settle();
-  panel.shown.set('ata');
-  await settle();
-  expect(panel.versions().map((v) => v.hash)).toEqual(['ata-b', 'ata-a']);
-  await panel.restore(version('ata-a'));
-  expect(projects.restore).toHaveBeenCalledWith('A', 'ata', 'ata-a');
-  expect(panel.versions()).toHaveLength(3);
 });

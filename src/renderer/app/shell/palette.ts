@@ -355,8 +355,8 @@ export class Palette {
   }
 
   private openLine(hit: SearchHit): void {
-    this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text);
-    void this.ws.open(hit.projectId, 'reunioes');
+    // A etapa antes do trecho: pedido com outra na tela, ele abriria as Fontes dela por um instante.
+    void this.ws.open(hit.projectId, 'reunioes').then(() => this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text));
   }
 
   protected setSpeaker(value: string): void {

@@ -52,7 +52,6 @@ function setup() {
   Object.assign(chat, { projectId, stage });
   const panel = runInInjectionContext(injector, () => new ArtifactPanel());
   Object.assign(panel, { projectId, viewed: stage });
-  panel['shown'].set('ata');
   chat['text'].set('Dados de A');
   return { projectId, stage, chat, panel, send, providers, accepted, status, result, thread, switched, injector: injector as Injector & { destroy(): void } };
 }
@@ -106,20 +105,20 @@ it('consultar outra etapa preserva a revisão sem enviá-la', () => {
 });
 
 it('não mostra a versão restaurada no painel de outra etapa', async () => {
-  const { panel, result } = setup();
-  const pending = panel['restore']({ hash: 'antiga' } as StageVersion);
-  panel['shown'].set('requisitos');
+  const { panel, stage, result } = setup();
+  const pending = panel.restore({ hash: 'antiga' } as StageVersion);
+  stage.set('requisitos');
   result.resolve([{ hash: 'restaurada' }]);
   await pending;
   expect(panel['docs']()).toEqual([]);
-  expect(panel['versions']()).toEqual([]);
+  expect(panel.versions()).toEqual([]);
 });
 
 it('resolve links com os documentos da etapa atual, inclusive depois de recarregar', () => {
-  const { panel } = setup();
+  const { panel, stage } = setup();
   const readme = { path: 'README.md', content: '# Índice' };
   const adr = { path: 'adr/0001-x.md', content: '# Decisão' };
-  panel['shown'].set('roadmap');
+  stage.set('roadmap');
   panel['docs'].set([readme, adr]);
   const resolve = panel['resolve'];
   expect(resolve('../adr/0001-x.md')).toBe(adr.path);
@@ -129,7 +128,7 @@ it('resolve links com os documentos da etapa atual, inclusive depois de recarreg
   expect(resolve('../adr/0001-x.md')).toBeNull();
   panel['docs'].set([readme, adr]);
   panel['selected'].set(null);
-  panel['shown'].set('ata');
+  stage.set('ata');
   expect(resolve('../adr/0001-x.md')).toBeNull();
   expect(resolve('adr/0001-x.md')).toBe(adr.path);
 });
@@ -272,7 +271,6 @@ function withDocument(recording: { projectId: string; state: string }) {
   const { panel, stage, injector } = setup();
   const ws = Object.assign(injector.get(Workspace), { verification: () => null, approve: vi.fn(async () => true) });
   stage.set('reunioes');
-  panel['shown'].set('reunioes');
   Object.assign(panel, {
     stages: signal([{ id: 'reunioes', label: 'Reunião', status: 'esperando-voce' }]),
     nav: { reading: () => null },

@@ -15,13 +15,15 @@ export interface MeetingReading {
 
 /**
  * Leva a um trecho da reunião de qualquer lugar do app: a lista de reuniões, o tempo de uma nota
- * e, na fase 4, a origem de um requisito. O painel do artefato abre na aba Reunião com a
- * transcrição naquele ponto, a fala citada marcada e o áudio tocando dali.
+ * e, na fase 4, a origem de um requisito. A transcrição abre naquele ponto, com a fala citada
+ * marcada e o áudio tocando dali: nas Fontes do painel, ou como documento na etapa Reunião.
  */
 @Injectable({ providedIn: 'root' })
 export class MeetingNav {
   readonly reading = signal<MeetingReading | null>(null);
   private seq = 0;
+  /** O último pedido que tocou: outra transcrição que monte depois não o toca de novo. */
+  played = 0;
   /** Avisos de importação ainda não firmes na tela do projeto deles. */
   private readonly importWarnings = new Map<string, string>();
 

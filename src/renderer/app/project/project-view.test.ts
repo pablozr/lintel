@@ -33,9 +33,9 @@ beforeEach(() => {
 afterEach(() => void vi.unstubAllGlobals());
 
 function setup() {
-  const stage = signal<'requisitos' | 'ata'>('requisitos');
+  const stage = signal<'requisitos' | 'ata' | 'reunioes'>('requisitos');
   const question = signal<object | null>(null);
-  const project = signal({ id: 'A', stages: [{ id: 'ata' }, { id: 'requisitos' }] });
+  const project = signal({ id: 'A', stages: [{ id: 'ata' }, { id: 'requisitos' }, { id: 'reunioes' }] });
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: {} },
     { provide: Workspace, useValue: { openProject: project, view: () => ({ kind: 'projeto', stage: stage() }) } },
@@ -238,10 +238,10 @@ it('o aviso de consentimento surgindo com Pendências à frente traz a Conversa'
   expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
 });
 
-it('o painel tem três abas com pendências, duas sem; as setas dão a volta', () => {
-  expect(setup().view['tabs']()).toEqual(['conversa', 'historico']);
+it('o painel tem quatro abas com pendências, três sem; as setas dão a volta', () => {
+  expect(setup().view['tabs']()).toEqual(['conversa', 'fontes', 'historico']);
   const { view } = withPending();
-  expect(view['tabs']()).toEqual(['conversa', 'pendencias', 'historico']);
+  expect(view['tabs']()).toEqual(['conversa', 'pendencias', 'fontes', 'historico']);
   const arrow = (key: string) => view['switchTab']({ key, preventDefault: vi.fn() } as unknown as KeyboardEvent);
   arrow('ArrowLeft');
   expect(view['tab']()).toBe('historico');
@@ -249,6 +249,18 @@ it('o painel tem três abas com pendências, duas sem; as setas dão a volta', (
   arrow('End');
   arrow('ArrowRight');
   expect(view['tab']()).toBe('conversa');
+});
+
+it('um trecho pedido abre as Fontes, menos na Reunião, onde ele é o documento', () => {
+  const { view, stage } = setup();
+  const reading = { projectId: 'A', meetingId: 'm', at: 1, text: null, seq: 1 };
+  view['readingArrived']({ ...reading, projectId: 'B' });
+  expect(view['open']()).toBe(false);
+  view['readingArrived'](reading);
+  expect([view['open'](), view['tab']()]).toEqual([true, 'fontes']);
+  stage.set('reunioes');
+  view['readingArrived'](reading);
+  expect(view['open']()).toBe(false);
 });
 
 it('"Versão N" abre o Histórico, e Ctrl+J dali volta à Conversa', () => {

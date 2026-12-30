@@ -282,16 +282,24 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
   montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
   de abas de 56px no alto: "Conversa", "Pendências" (só nos Requisitos com
-  documento) e "Histórico"; setas, Home e End trocam de aba. Botão, atalho e campo embaixo do documento abrem na Conversa. O
+  documento), "Fontes" e "Histórico"; setas, Home e End trocam de aba. Botão, atalho e campo embaixo do documento abrem na Conversa. O
   aviso de envio ao provedor abre o painel sozinho (ou traz a Conversa para a
   frente), com o foco no aviso. Por Esc, um seletor aberto dentro do painel
   fecha antes dele.
-- **Histórico.** As versões da etapa do documento na tela, da mais nova para a
-  mais antiga, com um ponto (cheio na atual); consultando outra etapa, a lista é
-  a dela e diz de quem é. Clicar numa abre ali o que ela mudou (o que entrou em
-  `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores, "Voltar para
-  esta versão", que grava uma versão nova; com o agente trabalhando no projeto,
-  o botão fica desligado e o motivo vem embaixo. Sem versão, "Nenhuma versão ainda.".
+- **Fontes.** De onde o documento veio, só para ler: ele não sai da tela. Um
+  controle segmentado escolhe a Reunião ou uma das duas etapas anteriores, e
+  abre na mais próxima. A fonte tem título de 18px e a situação da aprovação em
+  `caption`. Um tempo citado ou um requisito citado pela arquitetura abre a aba
+  já no trecho. Na Reunião não há fonte anterior, e a transcrição é o próprio
+  documento. A transcrição aberta aqui é para ler e ouvir: corrigir fala, trocar
+  palavra e dar nome ficam na etapa Reunião. O áudio para quando a aba sai da
+  vista.
+- **Histórico.** As versões da etapa aberta, da mais nova para a mais antiga,
+  com um ponto (cheio na atual). Clicar numa abre ali o que ela mudou (o que
+  entrou em `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores,
+  "Voltar para esta versão", que grava uma versão nova; com o agente trabalhando
+  no projeto, o botão fica desligado e o motivo vem embaixo. Sem versão,
+  "Nenhuma versão ainda.".
 - **Pendências.** Três seções em lista, separadas por filete: mudança para
   aprovar, falas sem requisito e pauta da próxima reunião. A aba leva a soma do
   que espera uma decisão; sem nada, fica sem número e a lista diz "Nada
@@ -310,9 +318,7 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   do projeto, o botão do painel e os controles de janela do Windows. O botão é
   um contorno de painel, com a faixa cheia quando aberto; fechado e com um
   pedido que falhou, leva um ponto `warning`. Sem pílulas grandes, sem seletor
-  segmentado de modo nem texto de status sobrando. No topo da folha,
-  "Consultar" abre as duas etapas anteriores sem sair da atual, com "Voltar a
-  Requisitos" à direita: não repete o trilho.
+  segmentado de modo nem texto de status sobrando.
 - Ctrl+K abre a paleta de comandos para projetos, threads e ações.
 
 ## Elevation & Depth
