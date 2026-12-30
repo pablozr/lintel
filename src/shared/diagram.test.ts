@@ -57,3 +57,36 @@ describe('parseDiagram', () => {
     expect(messages(source).join('\n')).toMatch(expected);
   });
 });
+
+describe('grupo dentro de grupo', () => {
+  const NESTED = `flowchart LR
+subgraph a["A"]
+  subgraph b["B"]
+    x["X"]:::service
+  end
+  y["Y"]:::service
+end`;
+
+  it('guarda o grupo de cima e o nó fica no de dentro', () => {
+    const { diagram, errors } = parseDiagram(NESTED);
+    expect(errors).toEqual([]);
+    expect(diagram.groups).toEqual([{ id: 'a', label: 'A' }, { id: 'b', label: 'B', parent: 'a' }]);
+    expect(diagram.nodes.map((n) => n.group)).toEqual(['b', 'a']);
+  });
+
+  it('um grupo só com subgrupos não é vazio; o subgrupo sem nó é', () => {
+    expect(messages('flowchart LR\nsubgraph a["A"]\nsubgraph b["B"]\nx["X"]:::db\nend\nend')).toEqual([]);
+    expect(messages('flowchart LR\nsubgraph a["A"]\nsubgraph b["B"]\nend\nx["X"]:::db\nend').join()).toMatch(/subgraph "b" está vazio/);
+  });
+
+  it('recusa um terceiro nível, com a linha, e segue lendo', () => {
+    const { diagram, errors } = parseDiagram('flowchart LR\nsubgraph a["A"]\nsubgraph b["B"]\nsubgraph c["C"]\nx["X"]:::db\nend\nend\nend');
+    expect(errors.map((e) => e.line)).toEqual([4]);
+    expect(diagram.groups.map((g) => g.id)).toEqual(['a', 'b']);
+    expect(diagram.nodes[0]!.group).toBe('b');
+  });
+
+  it('acusa o subgrupo que ficou sem "end"', () => {
+    expect(messages('flowchart LR\nsubgraph a["A"]\nsubgraph b["B"]\nx["X"]:::db\nend').join()).toMatch(/2: O subgraph não foi fechado/);
+  });
+});
