@@ -30,3 +30,8 @@ export { meetingInProgress } from './usecases/meeting-in-progress';
 export { readMeetingAudio } from './usecases/read-meeting-audio';
 export { recoverRecordings } from './usecases/recover-recordings';
 export { TRANSCRIBE_JOB, transcribeMeeting } from './usecases/transcribe-meeting';
+export { fsMeetingSignature } from './adapters/fs-meeting-signature';
+export { SqliteSearchIndex } from './adapters/sqlite-search-index';
+export type { SearchDeps } from './ports/search';
+export { registerSearchIpc } from './search.ipc';
+export { syncSearchIndex } from './usecases/sync-search-index';

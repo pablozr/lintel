@@ -3,6 +3,7 @@ import type { ArtifactsApi } from './artifacts.contract';
 import type { JobsApi } from './jobs.contract';
 import type { MeetingsApi } from './meetings.contract';
 import type { ProjectsApi } from './projects.contract';
+import type { SearchApi } from './search.contract';
 import type { SettingsApi } from './settings.contract';
 import type { WorkflowApi } from './workflow.contract';
 
@@ -11,6 +12,7 @@ export * from './artifacts.contract';
 export * from './jobs.contract';
 export * from './meetings.contract';
 export * from './projects.contract';
+export * from './search.contract';
 export * from './settings.contract';
 export * from './workflow.contract';
 
@@ -23,4 +25,5 @@ export interface LintelApi {
   workflow: WorkflowApi;
   meetings: MeetingsApi;
   artifacts: ArtifactsApi;
+  search: SearchApi;
 }
