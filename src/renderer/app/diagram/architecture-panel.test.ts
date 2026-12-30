@@ -48,3 +48,34 @@ it.each(['esperando o temporizador', 'já a caminho do disco'])('load com uma po
   await vi.waitFor(() => expect(p.view()).not.toBeNull());
   expect(p.positions()).toEqual(at(9));
 });
+
+const architecture = {
+  components: [{ node: 'api', role: 'Recebe os pedidos.', requirements: ['RF-01'] }],
+  chokepoints: [{ node: 'api', risk: 'r', mitigation: 'm', decisions: ['D-02'] }],
+  decisions: [{ id: 'D-01', nodes: ['banco'] }, { id: 'D-02', nodes: [] }, { id: 'D-03', nodes: ['api'] }],
+};
+
+function choosing(data: unknown) {
+  const state = {
+    view: signal({ architecture: data, requirements: [], diagram: { nodes: [{ id: 'api', label: 'API' }] } }),
+    selected: signal<string | null>(null),
+  };
+  return { ...state, item: () => ArchitecturePanel.prototype['describeItem'].call(state) };
+}
+
+it('o item escolhido leva o papel, os chokepoints e só as decisões dele', () => {
+  const p = choosing(architecture);
+  expect(p.item()).toBeNull();
+  p.selected.set('api');
+  const item = p.item()!;
+  expect([item.node.label, item.component?.role, item.chokepoints.length, item.decisions.map((d) => d.id)]).toEqual(['API', 'Recebe os pedidos.', 1, ['D-02', 'D-03']]);
+});
+
+it('sem arquitetura válida, ou com o nó fora do diagrama, não há detalhe', () => {
+  const none = choosing(null);
+  none.selected.set('api');
+  expect(none.item()).toBeNull();
+  const gone = choosing(architecture);
+  gone.selected.set('sumiu');
+  expect(gone.item()).toBeNull();
+});

@@ -120,3 +120,18 @@ it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', asyn
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
 });
+
+it('a Arquitetura abre no Diagrama, e volta a ele ao trocar de etapa ou de projeto', async () => {
+  const { panel } = restoring();
+  const viewed = signal<StageId>('arquitetura');
+  const projectId = signal('A');
+  Object.assign(panel, { projectId, viewed });
+  expect(panel['archView']()).toBe('diagrama');
+  panel['archView'].set('texto');
+  viewed.set('requisitos');
+  viewed.set('arquitetura');
+  expect(panel['archView']()).toBe('diagrama');
+  panel['archView'].set('decisoes');
+  projectId.set('B');
+  expect(panel['archView']()).toBe('diagrama');
+});

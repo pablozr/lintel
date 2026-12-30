@@ -11,6 +11,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import type { StageDocument, StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
@@ -31,6 +32,13 @@ import { MarkdownView, type TimeRef } from './markdown-view';
 import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
 
+type ArchView = 'diagrama' | 'decisoes' | 'texto';
+const ARCH_VIEWS: { id: ArchView; label: string }[] = [
+  { id: 'diagrama', label: 'Diagrama' },
+  { id: 'decisoes', label: 'Decisões' },
+  { id: 'texto', label: 'Texto' },
+];
+
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
@@ -49,9 +57,17 @@ import { barView, StageBar } from './stage-bar';
         (exportPdf)="exportPdf(doc()!.path)"
         (retry)="ws.refresh(projectId())"
         (history)="history.emit()"
-      />
+      >
+        @if (viewed() === 'arquitetura') {
+          <div class="seg" role="group" aria-label="Vista">
+            @for (option of archViews; track option.id) {
+              <button type="button" [attr.data-testid]="'arch-view-' + option.id" [attr.aria-pressed]="archView() === option.id" (click)="archView.set(option.id)">{{ option.label }}</button>
+            }
+          </div>
+        }
+      </app-stage-bar>
     }
-    <div class="rolagem">
+    <div class="rolagem" [class.desenhando]="!texto() && archView() === 'diagrama' && !!doc()">
       <div class="folha">
       @if (reading()) {
         <app-transcript-view />
@@ -61,14 +77,14 @@ import { barView, StageBar } from './stage-bar';
       }
 
       @if (viewed() === 'arquitetura') {
-        <app-current-state [projectId]="projectId()" [revision]="versions()" [primary]="!doc()" />
+        <app-current-state [class.fora]="!!doc() && !texto()" [projectId]="projectId()" [revision]="versions()" [primary]="!doc()" />
       }
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
-          <h2 class="doc-title" [title]="d.path">{{ overview() ? stageLabel() : d.title }}</h2>
+          <h2 class="doc-title" [class.fora]="!texto()" [title]="d.path">{{ overview() ? stageLabel() : d.title }}</h2>
           @if (viewed() === 'arquitetura') {
-            <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
+            <app-architecture-panel class="dados" [shown]="archView()" [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
           }
           @if (viewed() === 'requisitos' && pending(); as text) {
             <div class="aviso" data-testid="pending-notice">
@@ -78,7 +94,7 @@ import { barView, StageBar } from './stage-bar';
             </div>
           }
           @if (docs().length > 1) {
-            <select class="input arquivo" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
+            <select class="input arquivo" [class.fora]="!texto()" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
               @if (viewed() === 'roadmap') {
                 <option value="" [selected]="overview()">Visão geral</option>
               }
@@ -91,6 +107,7 @@ import { barView, StageBar } from './stage-bar';
             <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="requirement.emit($event)" (file)="openFile($event)" (time)="openTime($event)" />
           } @else {
             <app-markdown-view
+              [class.fora]="!texto()"
               [blocks]="d.blocks"
               [times]="!!notesOf() || viewed() === 'requisitos' || viewed() === 'roadmap'"
               [resolve]="resolve"
@@ -185,6 +202,57 @@ import { barView, StageBar } from './stage-bar';
     }
     .dados {
       margin-bottom: 40px;
+    }
+    .fora {
+      display: none;
+    }
+    /* O diagrama ocupa a área toda, sem a coluna de leitura. */
+    .desenhando {
+      display: flex;
+      flex-direction: column;
+    }
+    .desenhando .folha {
+      flex: 1 0 auto;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      gap: 0;
+    }
+    .desenhando .doc,
+    .desenhando .dados {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      margin: 0;
+    }
+    .seg {
+      display: flex;
+      flex: none;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--radius-lg);
+      background: var(--hover);
+    }
+    .seg button {
+      height: 26px;
+      padding: 0 var(--space-3);
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-muted);
+      font: var(--font-ui);
+      cursor: pointer;
+    }
+    .seg button:hover {
+      color: var(--text);
+    }
+    .seg button[aria-pressed='true'] {
+      background: var(--raised);
+      box-shadow: var(--shadow-low);
+      color: var(--text);
     }
     .aviso {
       display: flex;
@@ -365,6 +433,25 @@ export class ArtifactPanel {
       busy: this.busy(),
     });
   });
+
+  protected readonly archViews = ARCH_VIEWS;
+  /** A vista da Arquitetura: volta ao Diagrama a cada etapa ou projeto aberto. */
+  readonly archView = linkedSignal({
+    source: () => [this.projectId(), this.viewed()],
+    computation: (): ArchView => 'diagrama',
+  });
+  /** O texto do documento está na tela: sempre, menos nas outras vistas da Arquitetura. */
+  protected readonly texto = computed(() => this.viewed() !== 'arquitetura' || this.archView() === 'texto');
+  private readonly architecture = viewChild(ArchitecturePanel);
+  readonly item = computed(() => this.architecture()?.item() ?? null);
+
+  textOf(id: string): string {
+    return this.architecture()?.textOf(id) ?? '';
+  }
+
+  closeItem(refocus = false): void {
+    this.architecture()?.closeItem(refocus);
+  }
 
   /** O número da etapa no trilho, para a etapa vazia. */
   protected readonly order = computed(() => this.stages().findIndex((s) => s.id === this.viewed()) + 1);

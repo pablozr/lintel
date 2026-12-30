@@ -86,6 +86,7 @@ export function barView(state: BarState): BarView | null {
   template: `
     <header class="acao" data-testid="approval" [class.feita]="view().tone === 'feita'" [class.velha]="view().tone === 'velha'">
       @let asking = approving() && view().tone === 'revisar' && view().approve;
+      <ng-content />
       <!-- Sempre montado, e só vazio com o campo aberto: o leitor de tela anuncia mudança, não elemento novo. -->
       <p class="diz" aria-live="polite">
         @if (!asking) {

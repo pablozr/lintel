@@ -215,9 +215,8 @@ export async function architectureThroughUi(
     document.querySelectorAll('.trilho .passo')[3].click();
     await waitFor('[data-node="banco"]');
     const frame = document.querySelector('.quadro');
-    return {
+    const drawing = {
       nos: document.querySelectorAll('[data-testid="diagram-node"]').length,
-      decisoes: document.querySelectorAll('[data-testid="decision"]').length,
       problemas: document.querySelector('[data-testid="architecture-problems"]')?.textContent ?? '',
       letra: document.querySelector('.no text').getBoundingClientRect().height,
       altura: frame.clientHeight,
@@ -227,6 +226,13 @@ export async function architectureThroughUi(
         return [...no.querySelectorAll('text')].every((t) => t.getBoundingClientRect().right <= box.right);
       }),
     };
+    // As decisões do sistema ficam na vista delas.
+    document.querySelector('[data-testid="arch-view-decisoes"]').click();
+    await waitFor('[data-testid="decision"]');
+    const decisoes = document.querySelectorAll('[data-testid="decision"]').length;
+    document.querySelector('[data-testid="arch-view-diagrama"]').click();
+    await new Promise((r) => setTimeout(r, 200));
+    return { ...drawing, decisoes };
   })()`);
   report['desenho'] = drawn;
   // A regra C-01 ainda não tem a linha "como é respeitada": é o único ponto a corrigir.
