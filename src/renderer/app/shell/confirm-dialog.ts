@@ -20,6 +20,11 @@ import { Confirm } from '../core/confirm';
     .dialogo {
       width: 420px;
     }
+    /* Nome comprido sem espaço quebra em vez de ser cortado. */
+    h2,
+    p {
+      overflow-wrap: anywhere;
+    }
   `,
 })
 export class ConfirmDialog {
