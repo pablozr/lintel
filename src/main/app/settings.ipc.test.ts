@@ -24,11 +24,13 @@ function setup() {
     appearance: { theme: 'sistema', materials: true },
     whisper: null,
     denoise: false,
+    detectCalls: false,
   });
   const applied: ThemeChoice[] = [];
-  registerSettingsIpc(ipc, { settings, applyTheme: (t) => applied.push(t), chooseFolder: async () => null });
+  const detected: boolean[] = [];
+  registerSettingsIpc(ipc, { settings, applyTheme: (t) => applied.push(t), detectCalls: (on) => detected.push(on), chooseFolder: async () => null });
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)?.({}, ...args);
-  return { settings, applied, invoke };
+  return { settings, applied, detected, invoke };
 }
 
 describe('registerSettingsIpc', () => {
@@ -38,6 +40,7 @@ describe('registerSettingsIpc', () => {
       defaultRoot: 'C:/Lintel',
       appearance: { theme: 'claro', materials: false },
       denoise: false,
+      detectCalls: false,
     });
     expect(settings.get().appearance).toEqual({ theme: 'claro', materials: false });
     expect(applied).toEqual(['claro']);
@@ -54,5 +57,15 @@ describe('registerSettingsIpc', () => {
     expect(invoke(settingsChannels.setDenoise, true)).toMatchObject({ denoise: true });
     expect(settings.get().denoise).toBe(true);
     expect(() => invoke(settingsChannels.setDenoise, 'sim')).toThrow('Redução de ruído inválida.');
+  });
+
+  it('o aviso de chamada vem desligado, liga na hora e recusa o que não é booleano', () => {
+    const { settings, detected, invoke } = setup();
+    expect(invoke(settingsChannels.get)).toMatchObject({ detectCalls: false });
+    expect(invoke(settingsChannels.setDetectCalls, true)).toMatchObject({ detectCalls: true });
+    expect(settings.get().detectCalls).toBe(true);
+    expect(detected).toEqual([true]);
+    expect(() => invoke(settingsChannels.setDetectCalls, 'sim')).toThrow('Aviso de chamada inválido.');
+    expect(detected).toEqual([true]);
   });
 });

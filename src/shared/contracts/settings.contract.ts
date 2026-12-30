@@ -4,6 +4,7 @@ export const settingsChannels = {
   chooseFolder: 'settings:choose-folder',
   setAppearance: 'settings:set-appearance',
   setDenoise: 'settings:set-denoise',
+  setDetectCalls: 'settings:set-detect-calls',
 } as const;
 
 /** Tema da janela: o do Windows ou um fixo. */
@@ -21,6 +22,8 @@ export interface Settings {
   appearance: Appearance;
   /** Redução de ruído (GTCRN) antes da separação de falantes. Desligada até o eval mostrar ganho (fase 3b). */
   denoise: boolean;
+  /** Avisa quando uma chamada começa, olhando quem usa o microfone (ADR-0045). Desligado de início. */
+  detectCalls: boolean;
 }
 
 export interface SettingsApi {
@@ -30,4 +33,5 @@ export interface SettingsApi {
   chooseFolder(): Promise<string | null>;
   setAppearance(appearance: Appearance): Promise<Settings>;
   setDenoise(on: boolean): Promise<Settings>;
+  setDetectCalls(on: boolean): Promise<Settings>;
 }

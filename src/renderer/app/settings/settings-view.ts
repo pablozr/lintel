@@ -90,6 +90,27 @@ const MODE_LABEL = {
         </button>
       </div>
 
+      <h2 id="cfg-chamadas">Chamadas</h2>
+      <div class="linha">
+        <div class="info">
+          <span class="ui">Avisar quando uma chamada começar</span>
+          <span class="caption">
+            O Lintel olha só qual programa está usando o microfone. Nada sai deste computador, e nada é gravado sem você pedir. O
+            navegador conta por causa do Meet, então um ditado nele também avisa.
+          </span>
+        </div>
+        <button
+          class="interruptor"
+          role="switch"
+          data-testid="detect-calls-toggle"
+          aria-label="Avisar quando uma chamada começar"
+          [attr.aria-checked]="detectCalls()"
+          (click)="toggleDetectCalls()"
+        >
+          <span></span>
+        </button>
+      </div>
+
       <h2 id="cfg-falantes">Falantes</h2>
       <div class="linha">
         <div class="info">
@@ -373,6 +394,7 @@ export class SettingsView {
   protected readonly sections = [
     { id: 'cfg-aparencia', label: 'Aparência' },
     { id: 'cfg-projetos', label: 'Projetos' },
+    { id: 'cfg-chamadas', label: 'Chamadas' },
     { id: 'cfg-falantes', label: 'Falantes' },
     { id: 'cfg-provedores', label: 'Provedores' },
     { id: 'cfg-etapas', label: 'Provedor por etapa' },
@@ -402,6 +424,7 @@ export class SettingsView {
   protected readonly checking = signal(false);
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
   protected readonly denoise = signal(false);
+  protected readonly detectCalls = signal(false);
   protected readonly restoring = signal(false);
   protected readonly password = signal('');
   protected readonly voicesBusy = signal(false);
@@ -412,6 +435,7 @@ export class SettingsView {
     void this.api.settings.get().then((s) => {
       this.root.set(s.defaultRoot);
       this.denoise.set(s.denoise);
+      this.detectCalls.set(s.detectCalls);
     });
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
@@ -490,6 +514,10 @@ export class SettingsView {
 
   protected async toggleDenoise(): Promise<void> {
     await this.ws.run(async () => this.denoise.set((await this.api.settings.setDenoise(!this.denoise())).denoise));
+  }
+
+  protected async toggleDetectCalls(): Promise<void> {
+    await this.ws.run(async () => this.detectCalls.set((await this.api.settings.setDetectCalls(!this.detectCalls())).detectCalls));
   }
 
   protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {

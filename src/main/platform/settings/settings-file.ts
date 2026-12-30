@@ -28,6 +28,8 @@ export interface AppSettings {
   whisper: WhisperBenchmark | null;
   /** Redução de ruído antes da separação de falantes (fase 3b). */
   denoise: boolean;
+  /** Avisa quando um programa de chamada começa a usar o microfone (ADR-0045). */
+  detectCalls: boolean;
 }
 
 /**
@@ -61,7 +63,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, detectCalls } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -74,6 +76,7 @@ export class SettingsFile {
         ...readAppearance(appearance),
         ...readWhisper(whisper),
         ...(typeof denoise === 'boolean' ? { denoise } : {}),
+        ...(typeof detectCalls === 'boolean' ? { detectCalls } : {}),
       };
     } catch {
       return {};

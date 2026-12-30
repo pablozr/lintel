@@ -6,13 +6,15 @@ export interface SettingsIpcDeps {
   settings: SettingsFile;
   /** Troca o tema da janela na hora. */
   applyTheme(theme: ThemeChoice): void;
+  /** Liga ou desliga o aviso de chamada na hora. */
+  detectCalls(on: boolean): void;
   chooseFolder(): Promise<string | null>;
 }
 
 export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): void {
   const view = (): Settings => {
-    const { defaultRoot, appearance, denoise } = deps.settings.get();
-    return { defaultRoot, appearance, denoise };
+    const { defaultRoot, appearance, denoise, detectCalls } = deps.settings.get();
+    return { defaultRoot, appearance, denoise, detectCalls };
   };
   ipc.handle(settingsChannels.get, view);
   ipc.handle(settingsChannels.setDefaultRoot, (_e, path) => {
@@ -32,6 +34,12 @@ export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): vo
   ipc.handle(settingsChannels.setDenoise, (_e, on) => {
     if (typeof on !== 'boolean') throw new TypeError('Redução de ruído inválida.');
     deps.settings.update({ denoise: on });
+    return view();
+  });
+  ipc.handle(settingsChannels.setDetectCalls, (_e, on) => {
+    if (typeof on !== 'boolean') throw new TypeError('Aviso de chamada inválido.');
+    deps.settings.update({ detectCalls: on });
+    deps.detectCalls(on);
     return view();
   });
 }
