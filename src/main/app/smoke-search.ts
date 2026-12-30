@@ -67,13 +67,24 @@ export async function searchThroughUi(
   checks['guardaCorrecao'] = await js<boolean>(`document.querySelector('[data-testid="line-text"]')?.value === 'Texto ainda não salvo'`);
   await js(`document.querySelector('[data-testid="line-text"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   checks['releu'] = await until(`document.querySelector('[data-testid="transcript-line"].citada')?.textContent.includes('reajuste')`);
+
+  // O mesmo vale para um nome digitado e não salvo.
+  await click('.falante-btn');
+  await set('input[data-speaker="sistema:0"]', 'Heloísa', 'input');
+  rewrite(project.dir, 'E a multa fica para agosto.');
+  await key({ key: 'k', ctrlKey: true });
+  await set('[data-testid="palette"] input[aria-label="Buscar"]', 'multa', 'input');
+  await until(`${hits}.length === 1`);
+  await key({ key: 'Enter' });
+  await until(`document.body.textContent.includes('Salve ou cancele o que está editando')`);
+  checks['guardaNome'] = await js<boolean>(`document.querySelector('input[data-speaker="sistema:0"]')?.value === 'Heloísa'`);
 }
 
-function rewrite(dir: string): void {
+function rewrite(dir: string, last = 'E o reajuste fica para junho.'): void {
   const files = meeting(MARCH, [
     line(0, 'Bom dia, pessoal. Vamos começar pelo preço.'),
     line(TARGET * 1000, SPOKEN),
-    { ...line(TARGET * 1000, 'E o reajuste fica para junho.'), falante: 'sistema:1' },
+    { ...line(TARGET * 1000, last), falante: 'sistema:1' },
   ]);
   for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
 }

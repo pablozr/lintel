@@ -209,8 +209,9 @@ describe('searchMeetings', () => {
     meeting(projects[0]!.dir, '2026-05-02-1000', '2026-05-02T10:00:00', said);
     const onDisk = () =>
       [file, `${file}-wal`].some((path) => existsSync(path) && readFileSync(path, 'latin1').toLowerCase().includes('segredinho'));
-    const exec = vi.spyOn(db, 'exec');
-    const checkpoints = () => exec.mock.calls.filter(([sql]) => sql.includes('wal_checkpoint')).length;
+    await search({});
+    const prepare = vi.spyOn(db, 'prepare');
+    const checkpoints = () => prepare.mock.calls.filter(([sql]) => sql.includes('wal_checkpoint')).length;
     expect(await texts({ text: 'segredinho' })).toHaveLength(2);
     expect(checkpoints()).toBe(0);
     for (const id of ['2026-05-01-1000', '2026-05-02-1000'])
@@ -222,7 +223,7 @@ describe('searchMeetings', () => {
     expect(checkpoints()).toBe(1);
   });
 
-  it('zera ao abrir o texto que uma queda deixou no diário de escrita', async () => {
+  it('a primeira limpeza depois de abrir zera o texto que uma queda deixou no diário de escrita', async () => {
     const file = join(root, 'lintel.sqlite');
     db.close();
     db = openDatabase(file);
@@ -232,8 +233,41 @@ describe('searchMeetings', () => {
     index.remove(key);
     const onDisk = () => readFileSync(`${file}-wal`, 'latin1').toLowerCase().includes('segredinho');
     expect(onDisk()).toBe(true);
-    new SqliteSearchIndex(db);
+    new SqliteSearchIndex(db).flush();
     expect(onDisk()).toBe(false);
+  });
+
+  it('um leitor de fora só adia a limpeza do diário de escrita', async () => {
+    const file = join(root, 'lintel.sqlite');
+    db.close();
+    db = openDatabase(file);
+    deps = { ...deps, index: new SqliteSearchIndex(db) };
+    const id = '2026-05-01-1000';
+    const folder = meeting(projects[0]!.dir, id, '2026-05-01T10:00:00', [['voce', 'Segredinho.']]);
+    await search({ text: 'segredinho' });
+    const reader = openDatabase(file);
+    reader.exec('BEGIN');
+    reader.prepare('SELECT count(*) FROM search_lines').get();
+    rmSync(folder, { recursive: true });
+    expect(await texts({ text: 'segredinho' })).toEqual([]);
+    reader.exec('COMMIT');
+    reader.close();
+    await search({ text: 'nada' });
+    expect([file, `${file}-wal`].some((path) => readFileSync(path, 'latin1').toLowerCase().includes('segredinho'))).toBe(false);
+  });
+
+  it('a limpeza que falha, com o disco cheio, não impede o app de abrir nem a busca', async () => {
+    const failing = (sql: string) => {
+      if (sql.includes('wal_checkpoint')) throw new Error('database or disk is full');
+    };
+    const { exec, prepare } = db;
+    vi.spyOn(db, 'exec').mockImplementation((sql) => (failing(sql), exec.call(db, sql)));
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => (failing(sql), prepare.call(db, sql)));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    deps = { ...deps, index: new SqliteSearchIndex(db) };
+    expect(await texts({ text: 'desconto' })).toHaveLength(2);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('acha acento decomposto e termo com pontuação', async () => {

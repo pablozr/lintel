@@ -6,14 +6,12 @@ const match = (terms: readonly string[]) => terms.map((term) => `"${term.replace
 
 /** As tabelas `search_meetings` e `search_lines`, com o FTS5 `search_text` sobre as falas. */
 export class SqliteSearchIndex implements SearchIndex {
-  /** Apagou fala desde o último `flush`: o texto antigo ainda está no WAL. */
-  private erased = false;
+  /** O texto apagado ainda pode estar no WAL. Começa assim porque uma queda pode ter vindo antes do `flush`. */
+  private erased = true;
 
   constructor(private readonly db: Database) {
     // Fala apagada não pode continuar legível nas páginas livres do arquivo.
     db.exec('PRAGMA secure_delete = ON');
-    // Uma queda antes do `flush` deixou o texto apagado no WAL.
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   meetings(): IndexedMeeting[] {
@@ -41,8 +39,13 @@ export class SqliteSearchIndex implements SearchIndex {
 
   flush(): void {
     if (!this.erased) return;
-    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    this.erased = false;
+    try {
+      // Com outro programa lendo o banco, o SQLite não limpa nem dá erro: devolve `busy`, e fica para a próxima.
+      this.erased = this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] !== 0;
+    } catch (error) {
+      // A limpeza que falha não pode levar a busca junto.
+      console.error('Limpar o texto apagado da busca:', error);
+    }
   }
 
   find({ terms, speaker, from, until, limit }: SearchCriteria): FoundLine[] {
