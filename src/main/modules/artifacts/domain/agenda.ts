@@ -252,7 +252,10 @@ export function buildAgenda(previous: Agenda | null, found: readonly AgendaItem[
   // A origem gravada pode ter ficado velha ou vazia. Se o item foi lido agora apontando uma fala, vale
   // a de agora; sem fala, a gravada fica.
   const heard = new Map(found.flatMap((i) => (i.origin?.time ? [[i.key, i.origin] as const] : [])));
-  const refresh = (item: AgendaItem) => ({ ...item, origin: heard.get(item.key) ?? item.origin });
+  // A mesma pendência em outra ata tem outra chave. Quem está sem fala a acha pelo texto, como ali em cima.
+  const said = new Map(found.flatMap((i) => (i.kind === 'pendencia' && i.origin?.time ? [[i.text.toLowerCase(), i.origin] as const] : [])));
+  const sameText = (item: AgendaItem) => (item.kind === 'pendencia' && !item.origin?.time ? said.get(item.text.toLowerCase()) : undefined);
+  const refresh = (item: AgendaItem) => ({ ...item, origin: heard.get(item.key) ?? sameText(item) ?? item.origin });
   const items = all.map(refresh);
   return { date, lastMeeting, items: items.slice(0, AGENDA_LIMIT), left: items.slice(AGENDA_LIMIT), settled: settled.map(refresh), resolved: [...resolved] };
 }

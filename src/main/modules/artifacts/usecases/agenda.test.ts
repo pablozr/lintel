@@ -437,3 +437,21 @@ it.runIf(process.platform === 'win32')('no Windows, com a pauta presa de verdade
   await short();
   expect((await build()).items.map((i) => i.text)).not.toContain('Ver o contrato com o contador.');
 });
+
+it('a pendência gravada sem fala ganha a da mesma pendência numa ata nova', async () => {
+  await build();
+  const key = await keyOf('Ver o contrato');
+  await markAgendaItem(deps, 'p', key, false);
+  await transcript(M2);
+  await write(`ata/${M2}.md`, '## Pendências\n\n- **P1.** Ver o contrato com o contador. `00:40`\n');
+  const view = await build();
+  expect(view.items.find((i) => i.key === key)).toMatchObject({ manual: true, origin: spoken('00:40', M2) });
+  expect(view.items.filter((i) => i.text.startsWith('Ver o contrato'))).toHaveLength(1);
+});
+
+it('a pendência que já tem fala fica com a da primeira reunião', async () => {
+  await build();
+  await transcript(M2);
+  await write(`ata/${M2}.md`, '## Pendências\n\n- **P1.** Levantar o volume de pedidos. Responsável: Marina. Prazo: sexta. `00:40`\n');
+  expect(originOf(await build(), 'Levantar')).toEqual(spoken('01:05'));
+});
