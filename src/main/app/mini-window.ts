@@ -21,6 +21,8 @@ export function setupMiniWindow(main: BrowserWindow, devServerUrl: string | unde
       mini.showInactive();
     } else {
       mini = create(main, devServerUrl);
+      // Tela caída não volta: destruída, o botão cria outra. A gravação é da principal e segue.
+      mini.webContents.on('render-process-gone', close);
       mini.on('closed', () => {
         mini = null;
         send(main, miniChannels.visibility, false);
