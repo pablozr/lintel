@@ -41,15 +41,20 @@ export class FirstSteps {
   async load(): Promise<void> {
     this.loaded.set(true);
     if (this.closed()) return;
-    await Promise.all([this.check(), this.readModels()]);
+    await Promise.all([this.readProviders(), this.readModels()]);
     this.finish();
   }
 
   /** Confere os logins de novo: a pessoa instala e entra pelo terminal, fora do app. */
   async check(): Promise<void> {
     if (this.checking()) return;
+    this.ws.error.set(null);
+    await this.readProviders();
+  }
+
+  private async readProviders(): Promise<void> {
     this.checking.set(true);
-    await this.ws.run(async () => {
+    await this.quietly(async () => {
       const providers = await this.api.workflow.providers();
       await this.useConnected(providers);
       this.providers.set(providers);
@@ -83,8 +88,17 @@ export class FirstSteps {
     this.closed.set(true);
   }
 
+  /** Fora do `ws.run`: a conferência ao abrir apagaria o erro de quem carregou os projetos. */
+  private async quietly(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.ws.error.update((shown) => shown ?? errorMessage(error));
+    }
+  }
+
   private async readModels(): Promise<void> {
-    await this.ws.run(async () => this.models.set(await this.api.meetings.models()));
+    await this.quietly(async () => this.models.set(await this.api.meetings.models()));
     if (this.models()?.state === 'baixando') void this.poll();
   }
 

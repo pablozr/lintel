@@ -128,3 +128,10 @@ it('escreve o tamanho em GB ou MB', () => {
   expect(downloadSize(891_000_000)).toBe('0,9 GB');
   expect(downloadSize(45_000_000)).toBe('45 MB');
 });
+
+it('o erro ao carregar os projetos continua na tela depois de conferir os primeiros passos', async () => {
+  const { ws, steps } = await setup({ providers: [provider('claude', true, true)] });
+  ws.error.set('disco preso'); // o que `ws.load()` deixa quando `projects.list` falha
+  await steps.load();
+  expect(ws.error()).toBe('disco preso');
+});

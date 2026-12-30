@@ -121,6 +121,8 @@ export class PdfTemplateDialog {
   protected readonly preview = signal<string | null>(null);
   protected readonly sections = signal<SectionRow[]>([]);
   private documentSections: string[] = [];
+  /** O projeto do modelo na tela: outro pode abrir por trás antes de salvar. */
+  private loaded: ProjectSummary | null = null;
   protected readonly error = signal<string | null>(null);
 
   constructor() {
@@ -162,6 +164,7 @@ export class PdfTemplateDialog {
   }
 
   protected async save(): Promise<void> {
+    const { id } = this.loaded ?? this.project();
     const template: PdfTemplate = {
       company: this.company().trim(),
       color: this.color().trim(),
@@ -170,12 +173,12 @@ export class PdfTemplateDialog {
       logo: this.logo(),
       sections: sectionsToSave(this.sections(), this.documentSections),
     };
-    await this.run(() => this.api.artifacts.savePdfTemplate(this.project().id, template, this.newLogo()));
+    await this.run(() => this.api.artifacts.savePdfTemplate(id, template, this.newLogo()));
   }
 
   protected async reset(): Promise<void> {
     // Outro projeto pode abrir antes da resposta: vale o da pergunta.
-    const { id, name } = this.project();
+    const { id, name } = this.loaded ?? this.project();
     if (!(await this.confirm.ask({ title: `Voltar "${name}" ao padrão?`, text: 'Apaga o modelo do PDF deste projeto. O que havia fica no histórico do git.', action: 'Voltar ao padrão', danger: true }))) return;
     await this.run(() => this.api.artifacts.resetPdfTemplate(id));
   }
@@ -193,8 +196,10 @@ export class PdfTemplateDialog {
   }
 
   private async load(): Promise<void> {
+    const project = this.project();
     try {
-      const view = await this.api.artifacts.pdfTemplate(this.project().id);
+      const view = await this.api.artifacts.pdfTemplate(project.id);
+      this.loaded = project;
       const { template } = view;
       this.company.set(template.company);
       this.color.set(template.color);

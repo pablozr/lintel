@@ -25,3 +25,21 @@ it('voltar ao padrão vale para o projeto da pergunta, mesmo se outro abrir ante
 
   expect(resetPdfTemplate).toHaveBeenCalledExactlyOnceWith('A');
 });
+
+it('salvar grava no projeto em que o modelo foi carregado, mesmo se outro abrir antes', async () => {
+  const savePdfTemplate = vi.fn().mockResolvedValue(undefined);
+  const view = { template: { company: 'Empresa A', color: '', footer: '', cover: true, logo: null, sections: [] }, documentSections: [], logo: null, saved: true, problem: null, locked: false };
+  const injector = Injector.create({
+    providers: [{ provide: LINTEL_API, useValue: { artifacts: { savePdfTemplate, pdfTemplate: async () => view } } }, { provide: Confirm }],
+  });
+  const dialog = runInInjectionContext(injector, () => new PdfTemplateDialog());
+  const project = signal({ id: 'A' });
+  Object.defineProperty(dialog, 'project', { value: project });
+  const actions = dialog as unknown as { load(): Promise<void>; save(): Promise<void> };
+
+  await actions.load();
+  project.set({ id: 'B' });
+  await actions.save();
+
+  expect(savePdfTemplate).toHaveBeenCalledExactlyOnceWith('A', expect.objectContaining({ company: 'Empresa A' }), null);
+});
