@@ -10,6 +10,8 @@ export interface ProjectWorkspace {
   commitStaged(dir: string, message: string): Promise<string | null>;
   /** Commit de tudo o que estiver pendente. */
   commitAll(dir: string, message: string): Promise<string | null>;
+  /** O texto de um arquivo comum da pasta, ou null se não houver um nesse caminho. */
+  readText(dir: string, path: string): Promise<string | null>;
   /** Arquivos versionados dentro das pastas dadas. */
   listFiles(dir: string, folders: readonly string[]): Promise<string[]>;
   /** Faz o git ignorar esses caminhos só nesta máquina, sem mexer no `.gitignore` do projeto. */

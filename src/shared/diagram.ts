@@ -7,6 +7,8 @@
  *     subgraph nuvem["Nuvem"]
  *       api["API"]:::service
  *     end
+ *
+ * Um subgraph pode conter outros, num nível só (ADR-0048).
  *     web -->|"HTTPS"| api
  *     class api chokepoint
  */
@@ -27,6 +29,8 @@ export interface DiagramNode {
 export interface DiagramGroup {
   id: string;
   label: string;
+  /** O grupo de fora, só quando este está dentro de outro (ADR-0048). */
+  parent?: string;
 }
 
 export interface DiagramEdge {
@@ -63,7 +67,8 @@ export function parseDiagram(source: string): { diagram: Diagram; errors: Diagra
   const marks: { id: string; line: number }[] = [];
   const ids = new Set<string>();
   let header = false;
-  let group: { id: string; line: number } | null = null;
+  /** Os subgraphs abertos, o de fora primeiro. */
+  const open: { id: string; line: number }[] = [];
 
   const declare = (id: string, line: number): boolean => {
     if (ids.has(id)) {
@@ -89,14 +94,19 @@ export function parseDiagram(source: string): { diagram: Diagram; errors: Diagra
     const subgraph = SUBGRAPH.exec(text);
     if (subgraph) {
       const id = subgraph[1]!;
-      if (group) errors.push({ line, message: 'Um subgraph não pode ficar dentro de outro.' });
-      if (declare(id, line)) diagram.groups.push({ id, label: label(subgraph[2], subgraph[3]) });
-      group = { id, line };
+      if (open.length >= 2) {
+        errors.push({ line, message: 'Os grupos vão até dois níveis: um subgraph dentro de outro, e não mais.' });
+        // O "end" dele ainda precisa fechar alguma coisa; os nós ficam no grupo de dentro.
+        open.push({ id: open[1]!.id, line });
+        return;
+      }
+      const parent = open[0]?.id;
+      if (declare(id, line)) diagram.groups.push({ id, label: label(subgraph[2], subgraph[3]), ...(parent === undefined ? {} : { parent }) });
+      open.push({ id, line });
       return;
     }
     if (text === 'end') {
-      if (!group) errors.push({ line, message: '"end" sem um subgraph aberto.' });
-      group = null;
+      if (!open.pop()) errors.push({ line, message: '"end" sem um subgraph aberto.' });
       return;
     }
     const node = NODE.exec(text);
@@ -114,7 +124,7 @@ export function parseDiagram(source: string): { diagram: Diagram; errors: Diagra
           label: name,
           kind: isKind ? (kind as NodeKind) : 'service',
           chokepoint: kind === 'chokepoint',
-          group: group?.id ?? null,
+          group: open.at(-1)?.id ?? null,
         });
       return;
     }
@@ -133,7 +143,7 @@ export function parseDiagram(source: string): { diagram: Diagram; errors: Diagra
     errors.push({ line, message: explain(text) });
   });
 
-  if (group) errors.push({ line: (group as { line: number }).line, message: 'O subgraph não foi fechado com "end".' });
+  for (const { line } of open) errors.push({ line, message: 'O subgraph não foi fechado com "end".' });
   const nodes = new Map(diagram.nodes.map((n) => [n.id, n]));
   for (const { line, ...edge } of edges) {
     const missing = [edge.from, edge.to].filter((id) => !nodes.has(id));
@@ -147,6 +157,7 @@ export function parseDiagram(source: string): { diagram: Diagram; errors: Diagra
     else errors.push({ line, message: `A classe chokepoint cita "${id}", que não é um nó declarado.` });
   }
   const filled = new Set(diagram.nodes.map((n) => n.group));
+  for (const g of diagram.groups) if (g.parent !== undefined && filled.has(g.id)) filled.add(g.parent);
   for (const g of diagram.groups) if (!filled.has(g.id)) errors.push({ line: null, message: `O subgraph "${g.id}" está vazio.` });
   if (!diagram.nodes.length) errors.push({ line: null, message: 'O diagrama não tem nenhum nó.' });
   errors.sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity));

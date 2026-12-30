@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain, nativeTheme, screen, type IpcMainInvokeEvent } from 'electron';
 import { miniChannels } from '../../shared/contracts';
+import { appWindows } from '../platform/ipc';
 import { registerMiniIpc } from './mini.ipc';
 import { lockNavigation, rendererUrl, secureWebPreferences, showMainWindow } from './window';
 
@@ -39,7 +40,7 @@ export function setupMiniWindow(main: BrowserWindow, devServerUrl: string | unde
   main.webContents.on('render-process-gone', close);
 
   const sender = (event: unknown) => (event as IpcMainInvokeEvent).sender;
-  registerMiniIpc(ipcMain, {
+  registerMiniIpc(appWindows.guard(ipcMain), {
     isMain: (event) => !main.isDestroyed() && sender(event) === main.webContents,
     isMini: (event) => !!mini && !mini.isDestroyed() && sender(event) === mini.webContents,
     open,
@@ -72,6 +73,7 @@ function create(main: BrowserWindow, devServerUrl: string | undefined): BrowserW
   });
   // Acima também de chamada em tela cheia.
   win.setAlwaysOnTop(true, 'screen-saver');
+  appWindows.add(win.webContents);
   lockNavigation(win, devServerUrl);
   // Sem roubar o foco da chamada.
   win.once('ready-to-show', () => win.showInactive());

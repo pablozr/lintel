@@ -1,15 +1,19 @@
 import { app, nativeTheme } from 'electron';
 import { join } from 'node:path';
+import { benchOptions, benchUso } from './app/bench-uso';
 import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
 import { serveMeetingAudio } from './app/meeting-audio-protocol';
 import { setupMiniWindow } from './app/mini-window';
 import { registerSchemes, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
+import { cancelRecordingImport } from './modules/meetings';
 import { applyTheme, createMainWindow, showMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
 const smoke = process.env['LINTEL_SMOKE'] === '1';
+// O `npm run bench:uso` mede o app como ele é: sem tirar o freio do Chromium em segundo plano.
+const bench = smoke && process.env['LINTEL_SMOKE_STEP'] === 'bench-uso';
 
 // Pasta de dados separada, para o smoke e o dev não mexerem nos projetos de verdade.
 const userData = process.env['LINTEL_USER_DATA'];
@@ -18,15 +22,20 @@ if (userData) app.setPath('userData', userData);
 registerSchemes();
 
 if (smoke) {
-  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware.
-  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+  // Microfone falso (um bipe) e permissão sem diálogo, para o smoke gravar sem hardware. No passo
+  // importar-audio não: a permissão sem diálogo passa por cima da recusa que ele confere na janela que decodifica.
+  if (process.env['LINTEL_SMOKE_STEP'] !== 'importar-audio') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
   // O passo deriva mede a gravação como ela é: microfone de verdade e janela em segundo plano sem proteção.
   if (process.env['LINTEL_SMOKE_STEP'] !== 'deriva') {
     app.commandLine.appendSwitch('use-fake-device-for-media-stream');
     // Com a janela atrás de outra, o Chromium para de pintar e a captura repete o quadro antigo.
     app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-    app.commandLine.appendSwitch('disable-renderer-backgrounding');
-    app.commandLine.appendSwitch('disable-background-timer-throttling');
+    // A janela coberta por outra não pinta, e a medida esperaria o quadro que não vem.
+    if (bench) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+    else {
+      app.commandLine.appendSwitch('disable-renderer-backgrounding');
+      app.commandLine.appendSwitch('disable-background-timer-throttling');
+    }
   }
 }
 
@@ -38,7 +47,8 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     // As notificações do Windows saem com o nome do app, também em dev.
     app.setAppUserModelId('io.github.pablozr.lintel');
-    const services = createServices(smoke ? smokeOptions : {});
+    const options = bench ? benchOptions() : smoke ? smokeOptions : {};
+    const services = createServices(options);
     applyTheme(services.settings.get().appearance.theme);
     // LINTEL_SMOKE_THEME=light|dark força o tema, para capturar as duas telas no smoke.
     const theme = smoke ? process.env['LINTEL_SMOKE_THEME'] : undefined;
@@ -52,14 +62,26 @@ if (!app.requestSingleInstanceLock()) {
     });
     serveRenderer(join(__dirname, '../renderer/browser'));
     serveMeetingAudio(services.meetings);
-    registerIpc(services, smoke ? smokeOptions : {});
+    registerIpc(services, options);
     await startServices(services);
     const win = createMainWindow(devServerUrl);
     setupMiniWindow(win, devServerUrl);
     confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
-    if (smoke) runSmokeCheck(win, services);
+    // Sem a tela que pediu (fechada, recarregada ou caída), a importação para; a janela oculta dela
+    // também não deixa o app vivo depois do X.
+    const stopImport = () => void cancelRecordingImport(services.meetings);
+    stopImporting = () => cancelRecordingImport(services.meetings);
+    win.on('closed', stopImport);
+    win.webContents.on('render-process-gone', stopImport);
+    win.webContents.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) stopImport();
+    });
+    if (bench) benchUso(services);
+    else if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();
   });
 
-  app.on('window-all-closed', () => app.quit());
+  // Fechado no meio de uma importação, o app só sai depois que ela apagou o que tinha gravado.
+  let stopImporting = (): Promise<void> => Promise.resolve();
+  app.on('window-all-closed', () => void stopImporting().finally(() => app.quit()));
 }

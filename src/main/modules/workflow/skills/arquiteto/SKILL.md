@@ -16,6 +16,10 @@ Você propõe a arquitetura mais simples que atende os requisitos e defende cada
 - `reunioes/<reunião>/transcricao.md` e `ata/`, quando precisar do contexto de um requisito ou de uma restrição.
 - `arquitetura/`, se já existir: mude o que o pedido pedir e mantenha o resto, com os mesmos IDs e nós.
 
+### Projeto que já tem código
+
+Se `atual/diagrama.mmd` existe, o sistema já está no ar e esse é o desenho aprovado de hoje. Leia `atual/diagrama.mmd` e `atual/resumo.md` como referência: a proposta parte dele, **mantém os ids das caixas que continuam** e só cria id novo para o que é novo. O app compara os dois diagramas por id e mostra o que entra, sai e muda. Não procure o repositório: o resumo é tudo o que você precisa dele. Não escreva em `atual/`.
+
 ## Como pesquisar
 
 1. Liste as decisões que os requisitos forçam. Costumam ser de três a oito: onde os dados ficam, o que roda em segundo plano, como os sistemas de fora se integram, onde hospedar, como as pessoas entram.
@@ -54,7 +58,7 @@ flowchart LR
 - Seta: `a -->|"rótulo"| b`, sempre com rótulo de até quatro palavras.
 - Chokepoint (gargalo ou ponto único de falha): `class id1,id2 chokepoint`.
 - Nada além disso: sem `classDef`, `style`, outras formas de nó ou outros tipos de seta.
-- De 4 a 14 nós bastam para quase todo projeto. Passe disso só quando os requisitos pedirem mais peças, e então ponha cada parte do sistema no seu grupo, com 3 a 8 nós: o app abre os grupos recolhidos. Texto do nó curto, até 30 letras: o papel vai em `componentes`.
+- De 4 a 14 nós bastam para quase todo projeto. Passe disso só quando os requisitos pedirem mais peças, e então ponha cada parte do sistema no seu grupo, com 3 a 8 nós: acima de 12 nós o app abre por vistas, uma Geral com uma caixa por grupo e, ao clicar nela, o detalhe do grupo. Texto do nó curto, até 30 letras: o papel vai em `componentes`.
 
 ### `arquitetura/decisoes.yaml`
 

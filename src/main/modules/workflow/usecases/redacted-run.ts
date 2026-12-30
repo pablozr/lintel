@@ -12,6 +12,8 @@ export class RedactedRun {
     readonly fingerprint: string,
     /** A cópia em que o agente trabalha. */
     readonly dir: string,
+    /** Os nomes que o projeto esconde. */
+    readonly names: readonly string[],
   ) {}
 
   /** Null se o projeto não oculta dados. */
@@ -20,7 +22,7 @@ export class RedactedRun {
     if (!names) return null;
     const fingerprint = redactionFingerprint(names);
     const redactor = new Redactor(names, deps.redaction.entries(projectId));
-    return new RedactedRun(deps, projectId, redactor, fingerprint, deps.redactedCopy.dir(projectId, fingerprint, stage));
+    return new RedactedRun(deps, projectId, redactor, fingerprint, deps.redactedCopy.dir(projectId, fingerprint, stage), names);
   }
 
   /** Deixa a cópia igual ao projeto. Retomando, ela já tem o que o agente fez e fica como está. */
@@ -33,6 +35,11 @@ export class RedactedRun {
     await this.deps.workspace.ignoreLocally(this.dir, PROVIDER_FOLDERS);
     await this.deps.workspace.commitAll(this.dir, 'cópia do projeto');
     return leftOut;
+  }
+
+  /** O caminho e o conteúdo de um arquivo com marcadores. */
+  mask(path: string, content: string): { path: string; content: string } {
+    return { path: this.redactor.mask(path), content: this.redactor.maskFile(path, content) };
   }
 
   /** O pedido com marcadores. A explicação deles vai no fim, porque o começo pode ser o comando da skill. */
@@ -68,16 +75,18 @@ export class RedactedRun {
   }
 
   /** Leva ao projeto o que o agente mudou na pasta da etapa. Devolve o que não pôde ir. */
-  async bringBack(projectDir: string, scope: readonly string[]): Promise<string[]> {
-    const changed = await this.deps.workspace.changedFiles(this.dir);
+  async bringBack(projectDir: string, scope: readonly string[], from = this.dir): Promise<string[]> {
+    const changed = await this.deps.workspace.changedFiles(from);
     // O que a pessoa editou enquanto o agente trabalhava vira versão antes, para não se perder.
     await this.deps.workspace.commitAll(projectDir, manualEditsCommitMessage);
     const refused: string[] = [];
+    const files: { from: string; to: string }[] = [];
     for (const path of changed) {
       const target = normalizePath(this.unmask(path));
       if (!isInScope(target, scope) || isReducedInCopy(target)) refused.push(target);
-      else await this.deps.redactedCopy.bringBack(`${this.dir}/${path}`, `${projectDir}/${target}`, (text) => this.unmask(text));
+      else files.push({ from: `${from}/${path}`, to: `${projectDir}/${target}` });
     }
+    await this.deps.redactedCopy.bringBack(files, (text) => this.unmask(text));
     return refused;
   }
 

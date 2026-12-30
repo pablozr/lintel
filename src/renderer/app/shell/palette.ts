@@ -1,12 +1,13 @@
 import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
-import type { SearchHit } from '../../../shared/contracts';
+import type { ProjectSummary, SearchHit } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
-import { errorMessage, formatDate } from '../core/format';
+import { errorMessage, formatDate, progressLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { LineSearch } from '../meetings/line-search';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { clock } from '../meetings/recorder';
+import { StageRing } from './stage-ring';
 
 interface Entry {
   group: string;
@@ -16,6 +17,8 @@ interface Entry {
   run: () => void;
   /** Uma fala achada: ocupa duas linhas. */
   hit?: SearchHit;
+  /** Um projeto: mostra o anel e a etapa, como na sidebar. */
+  project?: ProjectSummary;
 }
 
 /** Ignora acento e caixa na busca. */
@@ -26,6 +29,7 @@ function fold(text: string): string {
 /** Paleta Ctrl+K: projetos, etapas do projeto aberto, as ações do app e as falas das reuniões. */
 @Component({
   selector: 'app-palette',
+  imports: [StageRing],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
     @if (ws.paletteOpen()) {
@@ -76,7 +80,11 @@ function fold(text: string): string {
               (pointerenter)="index.set(i)"
               (click)="choose(entry)"
             >
-              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
+              @if (entry.project; as project) {
+                <app-stage-ring [project]="project" />
+              } @else {
+                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
+              }
               @if (entry.hit; as hit) {
                 <span class="fala" data-testid="search-hit">
                   <span class="quem">
@@ -87,7 +95,7 @@ function fold(text: string): string {
                 </span>
               } @else {
                 <span class="rotulo">{{ entry.label }}</span>
-                <span class="dica">{{ entry.hint }}</span>
+                <span class="dica">{{ entry.hint || (entry.project ? progress(entry.project) : '') }}</span>
               }
             </li>
           } @empty {
@@ -129,8 +137,8 @@ function fold(text: string): string {
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      height: 48px;
-      padding: 0 var(--space-4);
+      height: 52px;
+      padding: 0 20px;
       border-bottom: 1px solid var(--hair);
       color: var(--text-subtle);
     }
@@ -139,7 +147,7 @@ function fold(text: string): string {
       border: 0;
       outline: 0;
       background: transparent;
-      font: var(--font-body);
+      font: 400 15px/22px var(--font-sans);
       color: var(--text);
     }
     .campo input::placeholder {
@@ -162,7 +170,6 @@ function fold(text: string): string {
     .filtros .input {
       width: auto;
       max-width: 160px;
-      border-color: var(--border-strong);
     }
     .resultados {
       margin: 0;
@@ -186,9 +193,8 @@ function fold(text: string): string {
       gap: var(--space-1);
     }
     .grupo {
-      padding: 10px var(--space-2) var(--space-1);
-      font: 500 11px/14px var(--font-sans);
-      letter-spacing: 0.02em;
+      padding: 14px var(--space-3) var(--space-1);
+      font: var(--font-caption);
       color: var(--text-subtle);
     }
     [role='option'] {
@@ -197,10 +203,17 @@ function fold(text: string): string {
       gap: var(--space-2);
       height: 34px;
       padding: 0 var(--space-2);
-      border-radius: 7px;
+      border-radius: var(--radius-md);
       font: var(--font-ui);
       color: var(--text-muted);
       cursor: pointer;
+    }
+    [role='option']:has(app-stage-ring) {
+      height: 40px;
+    }
+    /* Ícone e anel dividem a mesma coluna: os nomes começam todos no mesmo ponto. */
+    [role='option'] > .icon {
+      margin: 0 6px;
     }
     [role='option'].ativo {
       --text-subtle: var(--text-muted);
@@ -266,6 +279,7 @@ export class Palette {
   private readonly nav = inject(MeetingNav);
   protected readonly search = new LineSearch(inject(LINTEL_API).search, (error) => this.ws.error.set(errorMessage(error)));
   protected readonly clock = clock;
+  protected readonly progress = progressLabel;
   protected readonly date = formatDate;
   private readonly filtering = computed(() => !!(this.speaker() || this.from() || this.to()));
   protected readonly searching = computed(() => this.search.pending() && (this.filtering() || !!this.query().trim()));
@@ -286,6 +300,7 @@ export class Palette {
       label: project.name,
       hint: project.archived ? 'arquivado' : '',
       icon: 'folder',
+      project,
       run: () => void this.ws.open(project.id),
     }));
     const actions: Entry[] = [

@@ -252,7 +252,6 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'proposta', aceita: 'a
     }
     .modo input {
       margin: 4px 0 0;
-      accent-color: var(--accent);
     }
     .modo strong {
       display: block;

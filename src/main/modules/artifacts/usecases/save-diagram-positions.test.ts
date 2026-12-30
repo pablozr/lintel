@@ -59,6 +59,49 @@ describe('saveDiagramPositions com git de verdade', () => {
     expect((await git.log()).length).toBe(2);
   });
 
+  it('commit que falha diz o que ficou salvo, sem o erro cru do git nem apagar o lock', async () => {
+    const lock = join(dir, '.git', 'index.lock');
+    await writeFile(lock, '');
+    const error = await saveDiagramPositions(deps, 'p', moved, true).then(() => null, (e: Error) => e);
+    expect(error?.message).toContain(`salvo em ${POSITIONS_FILE}`);
+    expect(error?.message).toContain('commit');
+    expect(error?.message).toContain('index.lock');
+    expect(error?.message).not.toMatch(/fatal|Unable to create/);
+    expect(await readFile(lock, 'utf8')).toBe('');
+    expect(await files.read(dir, POSITIONS_FILE)).not.toBeNull();
+    expect((await git.log()).length).toBe(1);
+  });
+
+  it('um index.lock que some logo não atrapalha o commit', async () => {
+    let tries = 0;
+    const commits = new GitArtifactCommits();
+    const lock = join(dir, '.git', 'index.lock');
+    await writeFile(lock, '');
+    const flaky = {
+      ...deps,
+      commits: Object.assign(Object.create(commits) as GitArtifactCommits, {
+        commit: async (...args: Parameters<GitArtifactCommits['commit']>) => {
+          // Outro programa solta o lock entre a primeira tentativa e a segunda.
+          if (++tries === 2) await rm(lock);
+          return commits.commit(...args);
+        },
+      }),
+    };
+    await saveDiagramPositions(flaky, 'p', moved, true);
+    expect(tries).toBe(2);
+    expect((await git.log()).length).toBe(2);
+  });
+
+  it.each([
+    ["fatal: Unable to create 'C:/p/.git/index.lock': File exists.", 3],
+    ['error: pre-commit hook failed', 1],
+  ])('tenta de novo só quando o git está ocupado: %s', async (message, expected) => {
+    let tries = 0;
+    const commits = { commit: async () => (tries++, Promise.reject(new Error(message))) };
+    await expect(saveDiagramPositions({ ...deps, commits: commits as never }, 'p', moved, true)).rejects.toThrow(/salvo em .*commit/);
+    expect(tries).toBe(expected);
+  });
+
   it('com o agente trabalhando, não grava nem faz commit', async () => {
     active = true;
     await expect(saveDiagramPositions(deps, 'p', moved, false)).rejects.toThrow('agente');

@@ -1,5 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog } from 'electron';
 import { dialogParent } from '../../../platform/dialog-parent';
 import type { PdfPrinter, PdfTarget } from '../ports';
@@ -16,7 +17,8 @@ export class ElectronPdfPrinter implements PdfPrinter {
     try {
       const page = join(folder, 'documento.html');
       await writeFile(page, html, 'utf8');
-      await win.loadFile(page);
+      // E não por `loadFile`: ele não escapa o `%`, e um `%41` no caminho viraria `A`.
+      await win.loadURL(pathToFileURL(page).href);
       return await win.webContents.printToPDF({
         pageSize: 'A4',
         printBackground: true,
@@ -27,7 +29,8 @@ export class ElectronPdfPrinter implements PdfPrinter {
       });
     } finally {
       win.destroy();
-      await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+      // A pasta presa (antivírus, EBUSY) não pode custar o PDF pronto nem tomar o lugar do erro da impressão.
+      await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch((error: unknown) => console.warn(`Ficou uma pasta temporária: ${folder}`, error));
     }
   }
 }

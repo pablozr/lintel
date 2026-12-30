@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -94,6 +94,47 @@ describe('modelo do PDF num projeto com git', () => {
     const count = (await commits()).length;
     await resetPdfTemplate(deps, 'p1');
     expect((await commits()).length).toBe(count);
+  });
+
+  it.each(['Documento.yaml', 'DOCUMENTO.YAML'])('voltar ao padrão também tira %s, do disco e do git', async (name) => {
+    mkdirSync(join(dir, 'modelo'));
+    writeFileSync(join(dir, 'modelo', name), 'empresa: ACME\n');
+    writeFileSync(join(dir, 'modelo', 'marca.png'), PNG);
+    await resetPdfTemplate(deps, 'p1');
+    expect(existsSync(join(dir, TEMPLATE_FILE))).toBe(false);
+    expect(existsSync(join(dir, 'modelo', 'marca.png'))).toBe(true);
+    expect((await simpleGit(dir).raw(['ls-files', 'modelo'])).trim()).toBe('modelo/marca.png');
+    expect((await simpleGit(dir).status()).isClean()).toBe(true);
+  });
+
+  it('voltar ao padrão tira o modelo renomeado só na caixa depois do commit', async () => {
+    await savePdfTemplate(deps, 'p1', template(), null);
+    renameSync(join(dir, TEMPLATE_FILE), join(dir, 'modelo', 'Documento.yaml'));
+    await resetPdfTemplate(deps, 'p1');
+    expect((await simpleGit(dir).raw(['ls-files', 'modelo'])).trim()).toBe('');
+    expect((await simpleGit(dir).status()).isClean()).toBe(true);
+  });
+
+  it('voltar ao padrão tira as duas caixas do git quando o Linux gravou as duas', async () => {
+    const git = simpleGit(dir);
+    mkdirSync(join(dir, 'modelo'));
+    writeFileSync(join(dir, 'modelo', 'Documento.yaml'), 'empresa: ACME\n');
+    const blob = (await git.raw(['hash-object', '-w', 'modelo/Documento.yaml'])).trim();
+    await git.addConfig('core.ignorecase', 'false');
+    for (const name of ['documento.yaml', 'Documento.yaml']) await git.raw(['update-index', '--add', '--cacheinfo', `100644,${blob},modelo/${name}`]);
+    await git.commit('modelo do Linux');
+    await git.addConfig('core.ignorecase', 'true');
+    await resetPdfTemplate(deps, 'p1');
+    expect((await git.raw(['ls-files', 'modelo'])).trim()).toBe('');
+    expect((await git.status()).isClean()).toBe(true);
+  });
+
+  it('não apaga um Documento.yaml que o git ignora', async () => {
+    mkdirSync(join(dir, 'modelo'));
+    writeFileSync(join(dir, 'modelo', 'Documento.yaml'), 'empresa: ACME\n');
+    writeFileSync(join(dir, '.gitignore'), 'modelo/documento.yaml\n', { flag: 'a' });
+    await expect(resetPdfTemplate(deps, 'p1')).rejects.toThrow('ignora');
+    expect(existsSync(join(dir, TEMPLATE_FILE))).toBe(true);
   });
 
   it('o modelo muda o PDF sem mudar os requisitos, a versão nem o commit citado', async () => {

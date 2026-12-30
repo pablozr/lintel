@@ -77,6 +77,15 @@ it('descartar tira da lista num commit só da decisão, e continua valendo quand
   expect(times((await decideCoverage(deps, 'p', [speech('00:40')], null)).gaps)).toEqual(['00:40', '1:01:05']);
 });
 
+it('repetir a decisão depois de um commit que falhou tenta o commit de novo', async () => {
+  const { commit } = deps.commits;
+  deps.commits.commit = async () => Promise.reject(new Error('index.lock'));
+  await expect(decideCoverage(deps, 'p', [speech('00:40')], 'nao')).rejects.toThrow('index.lock');
+  deps.commits.commit = commit;
+  await decideCoverage(deps, 'p', [speech('00:40')], 'nao');
+  expect(commits).toEqual([[DECISIONS]]);
+});
+
 it('a fala pedida fica marcada até um item novo citá-la', async () => {
   expect((await decideCoverage(deps, 'p', [speech('00:40')], 'criar')).gaps.map((g) => g.asked)).toEqual([true, false]);
   disk.set('requisitos/requisitos.yaml', REQUIREMENTS + item('RF-02', '00:40'));

@@ -1,6 +1,7 @@
 /* Tokens do DESIGN.md. Mudou um valor lá? Atualize aqui também. */
 :root {
   color-scheme: light dark;
+  accent-color: var(--accent);
 
   /* Inter e JetBrains Mono vêm empacotadas (@fontsource-variable, licença OFL): o app não baixa fonte. */
   --font-sans: 'Inter Variable', Inter, system-ui, 'Segoe UI', sans-serif;
@@ -272,6 +273,10 @@ select option {
   border-color: transparent;
   background: var(--accent-hover);
 }
+/* Apaga ou desfaz o que não volta por aqui. */
+.btn.perigo {
+  color: var(--danger);
+}
 .btn-ghost {
   height: 28px;
   padding: 0 var(--space-2);
@@ -310,14 +315,14 @@ select option {
   height: 32px;
   width: 100%;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background-color: var(--raised);
   font: var(--font-ui);
   transition: border-color var(--motion-fast) var(--motion-easing);
 }
-.input:hover {
-  border-color: var(--border-strong);
+.input:hover:not(:disabled) {
+  border-color: var(--text-subtle);
 }
 .input:focus {
   outline: 0;
@@ -326,6 +331,20 @@ select option {
 }
 .input::placeholder {
   color: var(--text-subtle);
+}
+.input:disabled,
+.interruptor:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+textarea.input {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: 20px;
+  resize: vertical;
+}
+input[type='checkbox'] {
+  margin: 0;
 }
 
 /* Rótulo de seção: mono maiúsculo 11px com tracking +4%. */
@@ -351,6 +370,11 @@ select option {
   margin: 0;
   font: var(--font-caption);
   color: var(--danger);
+}
+
+/* Aviso de risco: o que a pessoa precisa ler antes de seguir. */
+.atencao {
+  color: var(--warning);
 }
 
 /* Títulos de documento e de tela. */
@@ -416,6 +440,45 @@ select option {
   background: var(--hover);
 }
 
+/* Ferramenta do app no meio de um documento: um painel que abre, para não se confundir com o texto. */
+.dobra {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+}
+.dobra > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: 9px;
+  list-style: none;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--motion-easing);
+}
+.dobra > summary:hover {
+  background: var(--hover);
+}
+.dobra > summary:focus-visible {
+  outline-offset: -2px;
+}
+.dobra > summary > .titulo {
+  flex: 1;
+  font: 500 14px/20px var(--font-sans);
+}
+.dobra > summary > .seta {
+  color: var(--text-subtle);
+  transition: transform var(--motion-fast) var(--motion-easing);
+}
+.dobra[open] > summary > .seta {
+  transform: rotate(180deg);
+}
+/* A classe repetida vence o padding de cada painel: o filete vai de ponta a ponta, o texto não. */
+.dobra.dobra > :not(summary) {
+  padding-inline: var(--space-4);
+}
+
 /* Escolha entre poucas opções. */
 .seg {
   display: inline-flex;
@@ -472,4 +535,66 @@ select option {
 }
 .interruptor[aria-checked='true'] span {
   transform: translateX(14px);
+}
+
+/* Diálogo. O :where() deixa a especificidade baixa: a classe de cada diálogo sempre vence. */
+.dialogo {
+  width: 480px;
+  max-width: calc(100vw - 64px);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  container-type: scroll-state;
+  scroll-padding-bottom: 80px;
+}
+/* Com lista ou várias colunas. */
+.dialogo.largo {
+  width: 560px;
+}
+/* O foco cai no diálogo ao abrir e quando o botão some; o contorno é para os controles. */
+.dialogo:focus-visible {
+  outline: 0;
+}
+.dialogo::backdrop {
+  background: var(--scrim);
+}
+:where(.dialogo) > .titulo {
+  margin: 0 0 var(--space-3);
+  font: 600 18px/24px var(--font-sans);
+  letter-spacing: -0.01em;
+}
+:where(.dialogo) p {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+}
+:where(.dialogo) .campo {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  font: var(--font-ui);
+}
+:where(.dialogo) .erro {
+  margin-top: var(--space-3);
+}
+/* As ações ficam à vista num diálogo mais alto que a janela. O sticky conta a partir de
+   dentro do padding do diálogo, por isso o bottom negativo. */
+:where(.dialogo) > .acoes {
+  position: sticky;
+  bottom: calc(-1 * var(--space-6));
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-6) calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  padding: 0 var(--space-6) var(--space-6);
+  background: var(--raised);
+}
+@container scroll-state(scrollable: bottom) {
+  :where(.dialogo) > .acoes {
+    box-shadow:
+      0 -16px var(--raised),
+      0 -17px var(--border);
+  }
 }

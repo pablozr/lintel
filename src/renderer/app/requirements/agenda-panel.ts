@@ -8,12 +8,12 @@ import type { TimeRef } from '../project/markdown-view';
 
 const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pendência', fala: 'Fala sem requisito' };
 
-/** A pauta da próxima reunião: monta, mostra o que já foi respondido e copia (ADR-0043). */
+/** A pauta da próxima reunião: monta, mostra o que já foi respondido, copia e exporta (ADR-0043). */
 @Component({
   selector: 'app-agenda-panel',
   template: `
     @if (view(); as v) {
-      <details class="painel" data-testid="agenda" [open]="open()" (toggle)="toggled($any($event.target).open)">
+      <details class="dobra" data-testid="agenda" [open]="open()" (toggle)="toggled($any($event.target).open)">
         <summary>
           <span class="titulo">Próxima reunião</span>
           @if (v.built) {
@@ -83,12 +83,16 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
             @if (copied()) {
               <span role="status">Pauta copiada.</span>
             }
+            @if (saved(); as file) {
+              <span role="status" data-testid="agenda-saved" [title]="file">PDF salvo.</span>
+            }
           </p>
           <button class="btn btn-ghost" data-testid="agenda-build" [disabled]="v.broken || busy()" (click)="build()">
             {{ v.built ? 'Montar de novo' : 'Montar pauta' }}
           </button>
           @if (v.markdown; as markdown) {
             <button class="btn btn-ghost" data-testid="agenda-copy" [disabled]="busy()" (click)="copy(markdown)">Copiar pauta</button>
+            <button class="btn btn-ghost" data-testid="agenda-export" [disabled]="busy() || !pending()" (click)="exportPdf()">Exportar PDF</button>
           }
         </div>
       </details>
@@ -99,31 +103,8 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
     :host {
       display: block;
     }
-    :host:has(.painel) {
+    :host:has(.dobra) {
       margin-bottom: var(--space-6);
-    }
-    .painel {
-      border-top: 1px solid var(--hair);
-      border-bottom: 1px solid var(--hair);
-    }
-    summary {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      min-height: 44px;
-      list-style: none;
-      cursor: pointer;
-    }
-    .titulo {
-      flex: 1;
-      font: 500 14px/20px var(--font-sans);
-    }
-    .seta {
-      color: var(--text-subtle);
-      transition: transform var(--motion-fast) var(--motion-easing);
-    }
-    [open] > summary .seta {
-      transform: rotate(180deg);
     }
     p,
     ul {
@@ -133,8 +114,11 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
     .fraco {
       color: var(--text-muted);
     }
+    .problemas li {
+      margin-left: 18px;
+    }
     .problemas {
-      padding: 0 0 var(--space-3) 18px;
+      padding-bottom: var(--space-3);
       color: var(--warning);
       font: var(--font-ui);
     }
@@ -159,6 +143,10 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
       align-items: center;
       gap: var(--space-3);
     }
+    .pe {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
     .acoes {
       justify-content: space-between;
       margin-top: var(--space-1);
@@ -169,6 +157,9 @@ const KINDS: Record<AgendaKind, string> = { pergunta: 'Pergunta', pendencia: 'Pe
     .pe {
       padding: var(--space-2) 0;
       border-top: 1px solid var(--hair);
+    }
+    .pe .btn:not(.btn-primary):last-child {
+      margin-right: -10px;
     }
     .pe p {
       flex: 1;
@@ -197,6 +188,8 @@ export class AgendaPanel {
   protected readonly open = signal(false);
   protected readonly busy = signal(false);
   protected readonly copied = signal(false);
+  /** Onde o último PDF da pauta foi salvo. */
+  protected readonly saved = signal<string | null>(null);
   protected readonly pending = computed(() => this.view()?.items.filter((item) => !this.done(item)).length ?? 0);
 
   constructor() {
@@ -206,6 +199,7 @@ export class AgendaPanel {
         this.view.set(null);
         this.open.set(false);
         this.copied.set(false);
+        this.saved.set(null);
       });
     });
     effect(() => {
@@ -248,9 +242,22 @@ export class AgendaPanel {
     });
   }
 
+  protected async exportPdf(): Promise<void> {
+    const id = this.projectId();
+    this.busy.set(true);
+    this.copied.set(false);
+    this.saved.set(null);
+    await this.ws.run(async () => {
+      const file = await this.api.artifacts.exportAgendaPdf(id);
+      if (id === this.projectId()) this.saved.set(file);
+    });
+    this.busy.set(false);
+  }
+
   private async change(call: (projectId: string) => Promise<AgendaView>): Promise<void> {
     this.busy.set(true);
     this.copied.set(false);
+    this.saved.set(null);
     await this.show(call);
     this.busy.set(false);
   }

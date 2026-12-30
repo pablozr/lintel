@@ -15,6 +15,7 @@ export const artifactsChannels = {
   agenda: 'artifacts:agenda',
   buildAgenda: 'artifacts:build-agenda',
   markAgendaItem: 'artifacts:mark-agenda-item',
+  exportAgendaPdf: 'artifacts:export-agenda-pdf',
   requirementsChange: 'artifacts:requirements-change',
   exportRequirementsChange: 'artifacts:export-requirements-change',
   withdrawChange: 'artifacts:withdraw-change',
@@ -333,9 +334,10 @@ export interface ArtifactsApi {
   saveConstitution(projectId: string, rules: ConstitutionRule[]): Promise<ConstitutionRule[]>;
   /**
    * Grava o diagrama que a tela desenhou (ADR-0012) no arquivo que o usuário escolher: o texto do
-   * SVG, para `svg` e `pdf`, ou os bytes da imagem, para `png`. Null se ele cancelou.
+   * SVG, para `svg` e `pdf`, ou os bytes da imagem, para `png`. `view` é o nome da vista que está na
+   * tela (ADR-0048), vazio no diagrama inteiro. Null se ele cancelou.
    */
-  exportDiagram(projectId: string, format: DiagramFormat, data: string | Uint8Array): Promise<string | null>;
+  exportDiagram(projectId: string, format: DiagramFormat, data: string | Uint8Array, view?: string): Promise<string | null>;
   /** As fases, as ADRs e o que a checagem acha delas. */
   roadmap(projectId: string): Promise<RoadmapView>;
   /**
@@ -354,6 +356,8 @@ export interface ArtifactsApi {
   buildAgenda(projectId: string): Promise<AgendaView>;
   /** Marca ou desmarca um item à mão. */
   markAgendaItem(projectId: string, key: string, done: boolean): Promise<AgendaView>;
+  /** Exporta a pauta em PDF, só com o que está em aberto. Devolve onde gravou, ou null se a pessoa cancelou. */
+  exportAgendaPdf(projectId: string): Promise<string | null>;
   /** O que mudou nos requisitos desde a última versão aprovada. */
   requirementsChange(projectId: string): Promise<RequirementsChangeView>;
   /** Exporta um PDF só com a mudança. Devolve onde gravou, ou null se a pessoa cancelou. */

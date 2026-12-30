@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import type { MeetingSummary, StartRecordingInput, Track } from '../../../../shared/contracts';
-import { meetingFiles, meetingFolder, MEETINGS_FOLDER, toSummary, tracksFor, type MeetingMeta } from '../domain/meeting';
+import { meetingFiles, MEETINGS_FOLDER, toSummary, tracksFor, type MeetingMeta } from '../domain/meeting';
 import type { MeetingsDeps, TrackWriter } from '../ports';
+import { reserveMeetingFolder } from './reserve-meeting-folder';
 
 /** Cria `reunioes/<id>/` com a ficha e as trilhas vazias. Os pedaços chegam depois, por `appendAudioChunk`. */
 export async function startRecording(deps: MeetingsDeps, input: StartRecordingInput): Promise<MeetingSummary> {
@@ -9,8 +10,7 @@ export async function startRecording(deps: MeetingsDeps, input: StartRecordingIn
   const projectDir = deps.projectDir(input.projectId);
   const meetingsDir = join(projectDir, MEETINGS_FOLDER);
   const start = deps.clock.now();
-  const id = meetingFolder(start, await deps.files.folders(meetingsDir));
-  const dir = join(meetingsDir, id);
+  const { id, dir } = await reserveMeetingFolder(deps, meetingsDir, start);
   const meta: MeetingMeta = {
     id,
     mode: input.mode,

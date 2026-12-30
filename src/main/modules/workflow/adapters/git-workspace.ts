@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GitRepo } from '../../../platform/git';
 import type { ProjectWorkspace } from '../ports';
@@ -22,6 +22,12 @@ export class GitWorkspace implements ProjectWorkspace {
 
   commitAll(dir: string, message: string): Promise<string | null> {
     return new GitRepo(dir).commitAll(message);
+  }
+
+  async readText(dir: string, path: string): Promise<string | null> {
+    const file = join(dir, path);
+    const info = await lstat(file).catch(() => null);
+    return info?.isFile() ? readFile(file, 'utf8') : null;
   }
 
   listFiles(dir: string, folders: readonly string[]): Promise<string[]> {

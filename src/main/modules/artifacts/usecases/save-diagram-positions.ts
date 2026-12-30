@@ -25,5 +25,27 @@ export async function saveDiagramPositions(
     return;
   }
   if (changed) await deps.files.writeBytes(dir, POSITIONS_FILE, new TextEncoder().encode(text));
-  if (commit && !nothingToKeep) await deps.commits.commit(dir, [POSITIONS_FILE], 'diagrama: guarda o lugar das caixas');
+  if (commit && !nothingToKeep) await commitPositions(deps.commits, dir);
+}
+
+/** Quanto esperar o `index.lock` de outro programa antes de cada nova tentativa. */
+const LOCK_WAITS_MS = [200, 600];
+
+/** O arquivo já está gravado quando isto roda: a falha precisa dizer o que ficou e o que falta. */
+async function commitPositions(commits: ArtifactsDeps['commits'], dir: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await commits.commit(dir, [POSITIONS_FILE], 'diagrama: guarda o lugar das caixas');
+    } catch (error) {
+      const locked = error instanceof Error && error.message.includes('index.lock');
+      const wait = locked ? LOCK_WAITS_MS[attempt] : undefined;
+      if (wait === undefined) {
+        const why = locked
+          ? 'O git está ocupado (.git/index.lock): feche o que estiver usando o repositório. Se nada estiver, o arquivo pode ter sobrado de um git interrompido.'
+          : 'Confira o git do projeto (um hook, por exemplo).';
+        throw new Error(`O lugar das caixas foi salvo em ${POSITIONS_FILE}, mas falta o commit no git. ${why}`, { cause: error });
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }

@@ -15,16 +15,17 @@ export async function exportDiagram(
   projectId: string,
   format: DiagramFormat,
   data: string | Uint8Array,
+  view = '',
 ): Promise<string | null> {
   if (format === 'png') assertPng(data);
   else if (typeof data !== 'string' || !data.startsWith('<svg')) throw new Error('O diagrama não é um SVG.');
 
   const { projectName, versions } = await deps.stages.stage(projectId, 'arquitetura');
-  const target = await deps.pdf.choose(exportFileName(projectName, 'diagrama', versions.length, format));
+  const target = await deps.pdf.choose(exportFileName(projectName, `diagrama ${view.slice(0, 60)}`.trim(), versions.length, format));
   if (!target) return null;
   let bytes: Uint8Array;
   if (typeof data !== 'string') bytes = data;
-  else if (format === 'pdf') bytes = await deps.printer.print(diagramHtml(projectName, data), '<span></span>');
+  else if (format === 'pdf') bytes = await deps.printer.print(diagramHtml(projectName, data, view), '<span></span>');
   else bytes = new TextEncoder().encode(data);
   await deps.pdf.write(target, bytes);
   return target;

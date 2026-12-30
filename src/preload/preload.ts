@@ -8,6 +8,7 @@ import {
   projectsChannels,
   settingsChannels,
   workflowChannels,
+  codeChannels,
   type LintelApi,
   type RunEvent,
 } from '../shared/contracts';
@@ -75,6 +76,14 @@ const api: LintelApi = {
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
   },
+  code: {
+    get: (projectId) => ipcRenderer.invoke(codeChannels.get, projectId),
+    link: (projectId) => ipcRenderer.invoke(codeChannels.link, projectId),
+    unlink: (projectId) => ipcRenderer.invoke(codeChannels.unlink, projectId),
+    acceptConsent: (projectId, provider) => ipcRenderer.invoke(codeChannels.acceptConsent, projectId, provider),
+    state: (projectId) => ipcRenderer.invoke(codeChannels.state, projectId),
+    approve: (projectId, by) => ipcRenderer.invoke(codeChannels.approve, projectId, by),
+  },
   search: {
     meetings: (input) => ipcRenderer.invoke(searchChannels.meetings, input),
   },
@@ -104,6 +113,10 @@ const api: LintelApi = {
     addExample: (projectId) => ipcRenderer.invoke(meetingsChannels.addExample, projectId),
     chooseTranscript: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseTranscript, projectId),
     importTranscript: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importTranscript, projectId, startedAt),
+    chooseRecording: (projectId) => ipcRenderer.invoke(meetingsChannels.chooseRecording, projectId),
+    importRecording: (projectId, startedAt) => ipcRenderer.invoke(meetingsChannels.importRecording, projectId, startedAt),
+    cancelImport: () => ipcRenderer.invoke(meetingsChannels.cancelImport),
+    onImportProgress: (listener) => on(meetingsChannels.importProgress, listener),
   },
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),
@@ -111,7 +124,8 @@ const api: LintelApi = {
     saveDiagramPositions: (projectId, positions, commit) =>
       ipcRenderer.invoke(artifactsChannels.saveDiagramPositions, projectId, positions, commit),
     saveConstitution: (projectId, rules) => ipcRenderer.invoke(artifactsChannels.saveConstitution, projectId, rules),
-    exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
+    exportDiagram: (projectId, format, data, view) =>
+      ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data, view),
     roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
     exportPackage: (projectId, png) => ipcRenderer.invoke(artifactsChannels.exportPackage, projectId, png),
     glossaryTerms: (projectId) => ipcRenderer.invoke(artifactsChannels.glossaryTerms, projectId),
@@ -120,6 +134,7 @@ const api: LintelApi = {
     agenda: (projectId) => ipcRenderer.invoke(artifactsChannels.agenda, projectId),
     buildAgenda: (projectId) => ipcRenderer.invoke(artifactsChannels.buildAgenda, projectId),
     markAgendaItem: (projectId, key, done) => ipcRenderer.invoke(artifactsChannels.markAgendaItem, projectId, key, done),
+    exportAgendaPdf: (projectId) => ipcRenderer.invoke(artifactsChannels.exportAgendaPdf, projectId),
     requirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.requirementsChange, projectId),
     exportRequirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.exportRequirementsChange, projectId),
     withdrawChange: (projectId, itemId) => ipcRenderer.invoke(artifactsChannels.withdrawChange, projectId, itemId),

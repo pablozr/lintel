@@ -34,4 +34,11 @@ export interface ProjectStore {
   approve(dir: string, paths: readonly string[], tag: string, message: string): Promise<void>;
   /** Algum commit depois de `hash` mexeu nesses caminhos. */
   changedSince(dir: string, hash: string, paths: readonly string[]): Promise<boolean>;
+  // O estado atual de um projeto que já tem código não é uma etapa (ADR-0049).
+  /** As tags `atual-aprovado-vN`. */
+  stateApprovals(dir: string): Promise<Omit<ApprovalTag, 'stage'>[]>;
+  /** Há mudança nos caminhos que ainda não é versão. */
+  hasPending(dir: string, paths: readonly string[]): Promise<boolean>;
+  /** Grava como versão o que mudou nos caminhos. */
+  commitPending(dir: string, paths: readonly string[], message: string): Promise<void>;
 }
