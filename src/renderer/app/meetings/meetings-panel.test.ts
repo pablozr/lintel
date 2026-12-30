@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { signal } from '@angular/core';
 import { expect, it, vi } from 'vitest';
 import type { AudioRetention, MeetingSummary, TranscriptState } from '../../../shared/contracts';
+import { MeetingNav } from './meeting-nav';
 import { MeetingsPanel } from './meetings-panel';
 
 function meeting(id: string, state: TranscriptState | null = 'pronta'): MeetingSummary {
@@ -51,6 +52,69 @@ it('mantém o aviso de não importar de novo quando a lista falha outra vez', as
   await MeetingsPanel.prototype['imported'].call(state, { meetings: [], warning: 'Não importe de novo.' });
   expect(p.error()).toBe('Não importe de novo.');
   expect(p.meetings()).toHaveLength(1);
+});
+
+// Troca de projeto (ou de etapa) com a lista ainda sendo relida depois de importar.
+function importing() {
+  const p = panel([meeting('a')], []);
+  let project = 'projeto';
+  let release = (): void => undefined;
+  const state = {
+    ...p,
+    nav: new MeetingNav(),
+    importing: signal(null),
+    visit: { pending: Promise.resolve(), nextFull: 0 },
+    projectId: () => project,
+    destroyed: false,
+    refresh: () => new Promise<void>((resolve) => (release = resolve)),
+  };
+  return {
+    ...state,
+    imported: () => MeetingsPanel.prototype['imported'].call(state, { meetings: [], warning: 'Não importe de novo.' }),
+    /** O que o efeito do `projectId` faz numa visita nova. */
+    go(to: string) {
+      project = to;
+      state.visit = { pending: Promise.resolve(), nextFull: 0 };
+      p.error.set(state.nav.takeImportWarning(to));
+    },
+    leaveScreen: () => {
+      state.destroyed = true;
+      state.visit = { pending: Promise.resolve(), nextFull: 0 };
+    },
+    release: () => release(),
+  };
+}
+
+it('o aviso não aparece no outro projeto e volta quando a pessoa volta ao dele', async () => {
+  const p = importing();
+  const done = p.imported();
+  p.go('outro');
+  p.release();
+  await done;
+  expect(p.error()).toBeNull();
+  p.go('projeto');
+  expect(p.error()).toBe('Não importe de novo.');
+  p.go('projeto');
+  expect(p.error()).toBeNull();
+});
+
+it('ir a outro projeto e voltar antes de a lista chegar não perde o aviso', async () => {
+  const p = importing();
+  const done = p.imported();
+  p.go('outro');
+  p.go('projeto');
+  p.release();
+  await done;
+  expect(p.error()).toBe('Não importe de novo.');
+});
+
+it('sair da tela durante a releitura guarda o aviso para a próxima visita', async () => {
+  const p = importing();
+  const done = p.imported();
+  p.leaveScreen();
+  p.release();
+  await done;
+  expect(p.nav.takeImportWarning('projeto')).toBe('Não importe de novo.');
 });
 
 it('ignora reuniões novas, removidas, sem transcrição e com falha', async () => {

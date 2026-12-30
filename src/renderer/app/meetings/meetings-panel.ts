@@ -518,9 +518,11 @@ export class MeetingsPanel {
 
   private poll: ReturnType<typeof setTimeout> | undefined;
   private visit = { pending: Promise.resolve(), nextFull: 0 };
+  private destroyed = false;
 
   constructor() {
     inject(DestroyRef).onDestroy(this.rec.onStopped((id) => void this.afterStop(id)));
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect((cleanup) => {
       const projectId = this.projectId();
       untracked(() => {
@@ -528,7 +530,7 @@ export class MeetingsPanel {
         this.retention.set({ days: null, expired: [] });
         this.retentionOpen.set(false);
         this.importing.set(null);
-        this.error.set(null);
+        this.error.set(this.nav.takeImportWarning(projectId));
         void this.refresh(projectId);
       });
       cleanup(() => {
@@ -659,13 +661,17 @@ export class MeetingsPanel {
   }
 
   protected async imported({ meetings, warning }: ImportedTranscript): Promise<void> {
-    const visit = this.visit;
+    const projectId = this.projectId();
     this.importing.set(null);
     this.error.set(warning);
     if (meetings.length) this.meetings.set(meetings);
-    await this.refresh(this.projectId());
+    await this.refresh(projectId);
     // Se a lista falhou de novo, o erro dela não pode tomar o lugar do aviso de não importar outra vez.
-    if (warning && visit === this.visit) this.error.set(warning);
+    // Em outro projeto, ou já fora da tela, o aviso espera a pessoa voltar ao dele.
+    if (warning) {
+      if (!this.destroyed && this.projectId() === projectId) this.error.set(warning);
+      else this.nav.keepImportWarning(projectId, warning);
+    }
     this.stopped.emit();
   }
 
