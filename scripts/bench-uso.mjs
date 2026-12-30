@@ -239,6 +239,7 @@ async function measure(app, work) {
   const blocks = await app.bench('unwatch()');
   const long = await app.js('return b.takeLong();');
   const counters = await app.bench('counters()');
+  if (args.trace) console.log('    IPC ms:', Object.entries(counters.ms).sort((a, b) => b[1] - a[1]).map(([c, ms]) => c + '=' + ms + 'x' + counters.ipc[c]).join(' '));
   const d = (name) => after.metrics[name] - before.metrics[name];
   return {
     ...extra,
@@ -254,6 +255,7 @@ async function measure(app, work) {
     'recálculos de estilo': d('RecalcStyleCount'),
     'chamadas IPC': Object.values(counters.ipc).reduce((a, n) => a + n, 0),
     'eventos IPC para a tela': counters.sends,
+    'chamada IPC mais lenta ms': Math.max(0, ...Object.values(counters.ms)),
   };
 }
 
@@ -600,7 +602,7 @@ async function memory(app) {
     await openMain(app, 0);
     await app.page.send('HeapProfiler.collectGarbage');
     await app.page.send('HeapProfiler.collectGarbage');
-    await app.main.eval('globalThis.gc?.()');
+    await app.main.send('HeapProfiler.collectGarbage');
     await sleep(1000);
     const heap = await app.page.send('Runtime.getHeapUsage');
     const dom = await app.page.send('Memory.getDOMCounters');

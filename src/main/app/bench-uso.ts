@@ -23,6 +23,7 @@ const reply = (i: number) =>
 export function benchUso(services: Services): void {
   let ipcCalls: Record<string, number> = {};
   let sends = 0;
+  let ipcTimes: Record<string, number> = {};
   let blocks: number[] = [];
   let watcher: ReturnType<typeof setInterval> | null = null;
 
@@ -31,7 +32,9 @@ export function benchUso(services: Services): void {
   for (const [channel, handler] of handlers)
     handlers.set(channel, (...args) => {
       ipcCalls[channel] = (ipcCalls[channel] ?? 0) + 1;
-      return handler(...args);
+      const started = performance.now();
+      const took = () => (ipcTimes[channel] = Math.max(ipcTimes[channel] ?? 0, Math.round(performance.now() - started)));
+      return Promise.resolve(handler(...args)).finally(took);
     });
   const emit = services.workflow.emit;
   services.workflow.emit = (event) => {
@@ -106,9 +109,10 @@ export function benchUso(services: Services): void {
         watcher = null;
         return blocks;
       },
-      counters(): { ipc: Record<string, number>; sends: number } {
-        const result = { ipc: ipcCalls, sends };
+      counters(): { ipc: Record<string, number>; sends: number; ms: Record<string, number> } {
+        const result = { ipc: ipcCalls, sends, ms: ipcTimes };
         ipcCalls = {};
+        ipcTimes = {};
         sends = 0;
         return result;
       },
@@ -124,7 +128,10 @@ export function benchUso(services: Services): void {
         decoy.focus();
       },
       minimize: () => main().minimize(),
-      restore: () => main().restore(),
+      restore: () => {
+        main().restore();
+        main().show();
+      },
       quit: () => app.exit(0),
     },
   });
