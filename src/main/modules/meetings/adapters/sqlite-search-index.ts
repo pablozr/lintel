@@ -6,6 +6,9 @@ const match = (terms: readonly string[]) => terms.map((term) => `"${term.replace
 
 /** As tabelas `search_meetings` e `search_lines`, com o FTS5 `search_text` sobre as falas. */
 export class SqliteSearchIndex implements SearchIndex {
+  /** O texto apagado ainda pode estar no WAL. Começa assim porque uma queda pode ter vindo antes do `flush`. */
+  private erased = true;
+
   constructor(private readonly db: Database) {
     // Fala apagada não pode continuar legível nas páginas livres do arquivo.
     db.exec('PRAGMA secure_delete = ON');
@@ -19,7 +22,7 @@ export class SqliteSearchIndex implements SearchIndex {
 
   replace(meeting: IndexedMeeting, content: MeetingLines): void {
     this.transaction(() => {
-      this.delete(meeting);
+      if (this.delete(meeting)) this.erased = true;
       const { lastInsertRowid } = this.db
         .prepare('INSERT INTO search_meetings (project_id, meeting_id, signature, started_at) VALUES (?, ?, ?, ?)')
         .run(meeting.projectId, meeting.meetingId, meeting.signature, content.startedAt);
@@ -29,8 +32,20 @@ export class SqliteSearchIndex implements SearchIndex {
   }
 
   remove(meeting: MeetingKey): void {
-    this.transaction(() => this.delete(meeting));
-    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    this.transaction(() => {
+      if (this.delete(meeting)) this.erased = true;
+    });
+  }
+
+  flush(): void {
+    if (!this.erased) return;
+    try {
+      // Com outro programa lendo o banco, o SQLite não limpa nem dá erro: devolve `busy`, e fica para a próxima.
+      this.erased = this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] !== 0;
+    } catch (error) {
+      // A limpeza que falha não pode levar a busca junto.
+      console.error('Limpar o texto apagado da busca:', error);
+    }
   }
 
   find({ terms, speaker, from, until, limit }: SearchCriteria): FoundLine[] {
@@ -57,12 +72,14 @@ export class SqliteSearchIndex implements SearchIndex {
     return rows.map((row) => row['speaker'] as string).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }
 
-  private delete({ projectId, meetingId }: MeetingKey): void {
+  /** Se havia falas. */
+  private delete({ projectId, meetingId }: MeetingKey): boolean {
     const where = 'project_id = ? AND meeting_id = ?';
-    this.db
+    const { changes } = this.db
       .prepare(`DELETE FROM search_lines WHERE meeting IN (SELECT id FROM search_meetings WHERE ${where})`)
       .run(projectId, meetingId);
     this.db.prepare(`DELETE FROM search_meetings WHERE ${where}`).run(projectId, meetingId);
+    return Number(changes) > 0;
   }
 
   private transaction(work: () => void): void {

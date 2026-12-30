@@ -235,6 +235,10 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** montar a pauta a partir das perguntas abertas, das pendências e das falas sem requisito.
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
+- **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
+  - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Fica de fora: a pauta em PDF.
 
 ### Modelo de documento configurável
 
@@ -283,6 +287,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** arrastar caixas e guardar a posição.
 - **Pronto quando:** a posição sobrevive a uma nova versão do arquiteto, para as caixas que continuam existindo, e o `.mmd` segue válido no GitHub.
 - **Toca:** ADR-0012: a posição precisa morar fora do Mermaid.
+- **Pronto em 2026-12-29** ([ADR-0042](../adr/0042-posicao-das-caixas-fora-do-diagrama.md)): arrastar (ou Alt+setas) move a caixa, e a posição fica em `diagrama/posicoes.json`. Evidência: `npm run smoke -- diagrama` arrasta com eventos de mouse, recarrega o app, troca o `.mmd` por um com uma caixa a mais e uma a menos e confere que a caixa movida continua no lugar; um teste com git de verdade confere que mover não cria versão nem mexe na aprovação da Arquitetura e que o `.mmd` fica byte a byte igual. Não medido: a abertura do `.mmd` no GitHub (o arquivo não muda), projetos com dezenas de caixas movidas, tela sensível ao toque e leitor de tela de verdade.
 
 ### Diagramas de sequência e de dados
 
@@ -322,6 +327,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** o agente que escreve o código consultar requisitos, decisões e falas. MCP é o protocolo que os agentes usam para acessar ferramentas.
 - **Pronto quando:** o Claude Code responde "por que escolhemos X?" citando a ADR e a fala. O servidor é só leitura, vem desligado e só expõe os projetos que a pessoa marcar.
 - **Atenção:** o conteúdo pode sair para o provedor do agente; vale o aviso da ADR-0017.
+- **Pronto em 2026-12-29** ([ADR-0044](../adr/0044-servidor-mcp-local-so-de-leitura.md)): em "Configurações › Acesso de outros agentes". Evidência:
+  - `npm run smoke -- mcp` libera o projeto pela tela, roda no Electron o comando copiado, recebe a ADR com a reunião e o mm:ss da fala, desmarca e confere o bloqueio.
+  - `test/mcp-stdio.test.ts` fala com o processo empacotado por um cliente MCP; `mcp.test.ts` cobre liberação, ocultação, limites, links para fora e a prova de que a pasta e o banco não mudam.
+  - Com `electron-builder --win dir`, o `Lintel.exe` respondeu com o script dentro do asar.
+  - Não testado: o Claude Code respondendo à pergunta (o teste usa um cliente MCP, sem modelo), o app instalado pelo instalador e a atualização com o servidor aberto.
 
 ### Agentes pelo protocolo ACP
 

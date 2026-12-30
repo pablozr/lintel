@@ -16,6 +16,7 @@ export { WebRtcEchoCanceller } from './adapters/webrtc-echo-canceller';
 export { WhisperTranscriber } from './adapters/whisper-transcriber';
 export { planWork, type MachineInfo } from './domain/machine';
 export { MEETINGS_FOLDER } from './domain/meeting';
+export { matchesTerms, searchTerms } from './domain/search';
 export {
   quotableSegments,
   readTranscriptJson,

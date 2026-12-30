@@ -30,6 +30,30 @@ export interface AppSettings {
   denoise: boolean;
   /** Avisa quando um programa de chamada começa a usar o microfone (ADR-0045). */
   detectCalls: boolean;
+  /** Os projetos que um agente de fora pode ler por MCP (ADR-0044). Só aqui, nunca na pasta do projeto. */
+  agentAccess: AgentAccess;
+}
+
+export interface AgentAccess {
+  projects: string[];
+  /** Quando a pessoa aceitou o aviso de que o texto vai ao provedor do outro agente. */
+  acceptedAt: string | null;
+}
+
+/** Na dúvida, nada liberado: sem o aceite ou com um formato estranho, a lista sai vazia. */
+export function readAgentAccess(value: unknown): AgentAccess {
+  const { projects, acceptedAt } = (value ?? {}) as Record<string, unknown>;
+  if (typeof acceptedAt !== 'string' || !acceptedAt || !Array.isArray(projects)) return { projects: [], acceptedAt: null };
+  return { projects: projects.filter((id): id is string => typeof id === 'string' && id !== ''), acceptedAt };
+}
+
+/** Os ids liberados, lidos do disco agora: o servidor MCP é outro processo e não usa o cache do app. */
+export function readSharedProjects(file: string): string[] {
+  try {
+    return readAgentAccess((JSON.parse(readFileSync(file, 'utf8')) as { agentAccess?: unknown }).agentAccess).projects;
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -63,7 +87,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, detectCalls } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, detectCalls, agentAccess } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -77,6 +101,7 @@ export class SettingsFile {
         ...readWhisper(whisper),
         ...(typeof denoise === 'boolean' ? { denoise } : {}),
         ...(typeof detectCalls === 'boolean' ? { detectCalls } : {}),
+        agentAccess: readAgentAccess(agentAccess),
       };
     } catch {
       return {};

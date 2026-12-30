@@ -5,6 +5,9 @@ export const settingsChannels = {
   setAppearance: 'settings:set-appearance',
   setDenoise: 'settings:set-denoise',
   setDetectCalls: 'settings:set-detect-calls',
+  agentAccess: 'settings:agent-access',
+  acceptAgentNotice: 'settings:accept-agent-notice',
+  setAgentAccess: 'settings:set-agent-access',
 } as const;
 
 /** Tema da janela: o do Windows ou um fixo. */
@@ -26,6 +29,20 @@ export interface Settings {
   detectCalls: boolean;
 }
 
+/** O que outros agentes podem ler pelo servidor MCP (ADR-0044). */
+export interface AgentAccessView {
+  noticeAccepted: boolean;
+  /** O comando que liga o Claude Code ao servidor. */
+  command: string;
+  projects: {
+    id: string;
+    name: string;
+    shared: boolean;
+    /** Se o projeto oculta dados pessoais; null quando a pasta não pôde ser lida. */
+    redacting: boolean | null;
+  }[];
+}
+
 export interface SettingsApi {
   get(): Promise<Settings>;
   setDefaultRoot(path: string): Promise<Settings>;
@@ -34,4 +51,7 @@ export interface SettingsApi {
   setAppearance(appearance: Appearance): Promise<Settings>;
   setDenoise(on: boolean): Promise<Settings>;
   setDetectCalls(on: boolean): Promise<Settings>;
+  agentAccess(): Promise<AgentAccessView>;
+  acceptAgentNotice(): Promise<AgentAccessView>;
+  setAgentAccess(projectId: string, shared: boolean): Promise<AgentAccessView>;
 }

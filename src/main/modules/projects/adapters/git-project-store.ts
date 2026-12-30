@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { appendFile, lstat, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { parse, stringify } from 'yaml';
+import { stringify } from 'yaml';
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
 import { GitRepo } from '../../../platform/git';
 import { approverOf, parseApprovalTag, type ApprovalTag } from '../domain/approval';
-import { commitMessage, PROJECT_FOLDERS, toAudioDays, toHiddenNames, toVocabulary, type ProjectMeta } from '../domain/project';
+import { commitMessage, parseProjectMeta, PROJECT_FOLDERS, type ProjectMeta } from '../domain/project';
 import type { ProjectStore } from '../ports';
 
 const META_FILE = 'projeto.yaml';
@@ -50,28 +50,10 @@ export class GitProjectStore implements ProjectStore {
   }
 
   async read(dir: string): Promise<ProjectMeta | null> {
-    let raw: unknown;
-    try {
-      raw = parse(await readFile(join(dir, META_FILE), 'utf8'));
-    } catch {
-      return null;
-    }
-    if (!raw || typeof raw !== 'object') return null;
-    const { id, nome, criadoEm, arquivado, apagarAudioAposDias, ocultarDados, vocabulario } = raw as Record<string, unknown>;
-    if (typeof id !== 'string' || typeof nome !== 'string' || !id || !nome) return null;
-    await ignorePartialAudio(dir);
-    const audioDays = toAudioDays(apagarAudioAposDias);
-    const hiddenNames = toHiddenNames(ocultarDados);
-    const vocabulary = toVocabulary(vocabulario);
-    return {
-      id,
-      name: nome,
-      createdAt: typeof criadoEm === 'string' ? criadoEm : criadoEm instanceof Date ? criadoEm.toISOString() : '',
-      archived: arquivado === true,
-      ...(audioDays ? { audioDays } : {}),
-      ...(hiddenNames ? { hiddenNames } : {}),
-      ...(vocabulary ? { vocabulary } : {}),
-    };
+    const source = await readFile(join(dir, META_FILE), 'utf8').catch(() => null);
+    const meta = source === null ? null : parseProjectMeta(source);
+    if (meta) await ignorePartialAudio(dir);
+    return meta;
   }
 
   async hasFullHistory(dir: string): Promise<boolean> {

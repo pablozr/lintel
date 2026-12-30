@@ -45,6 +45,8 @@ export interface SearchIndex {
   /** Troca tudo o que havia desta reunião. */
   replace(meeting: IndexedMeeting, content: MeetingLines): void;
   remove(meeting: MeetingKey): void;
+  /** Tira do disco o texto que `replace` e `remove` apagaram. Uma vez, no fim da sincronização. */
+  flush(): void;
   find(criteria: SearchCriteria): FoundLine[];
   speakers(): string[];
 }

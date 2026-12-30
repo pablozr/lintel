@@ -95,6 +95,11 @@ export async function miniThroughUi(
   await until('fechar com Alt+F4', () => minis().length === 0);
   await openMini();
 
+  // A tela da mini cai: a janela some, a gravação segue e o botão cria outra.
+  minis()[0]!.webContents.forcefullyCrashRenderer();
+  await until('fechar a mini caída', () => minis().length === 0);
+  await openMini();
+
   // Em outra etapa o painel de reuniões nem está montado, e a principal ainda fica minimizada.
   await js(`document.querySelectorAll('.trilho .passo')[1].click()`);
   await until('sair da Reunião', () => js<boolean>(`!document.querySelector('app-meetings-panel')`));

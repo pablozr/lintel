@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import type { MiniState } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
@@ -22,12 +22,15 @@ import { clock, meter } from './recorder';
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.x" /></svg>
       </button>
     </header>
-    <div class="niveis">
-      <span class="caption">Mic</span>
-      <span class="barra" data-testid="mini-mic"><span [style.width.%]="level(state()?.mic)"></span></span>
-      <span class="caption">Sistema</span>
-      <span class="barra" data-testid="mini-system"><span [style.width.%]="level(state()?.sistema)"></span></span>
-    </div>
+    <!-- Com a falha e o aviso juntos, os níveis (já parados) dão lugar à segunda linha. -->
+    @if (messages().length < 2) {
+      <div class="niveis">
+        <span class="caption">Mic</span>
+        <span class="barra" data-testid="mini-mic"><span [style.width.%]="level(state()?.mic)"></span></span>
+        <span class="caption">Sistema</span>
+        <span class="barra" data-testid="mini-system"><span [style.width.%]="level(state()?.sistema)"></span></span>
+      </div>
+    }
     <div class="linha">
       <input
         #field
@@ -44,7 +47,11 @@ import { clock, meter } from './recorder';
         {{ state()?.stopping ? 'Parando…' : 'Parar' }}
       </button>
     </div>
-    <p class="caption" role="status" data-testid="mini-status" [class.falha]="error()" [title]="error() ?? ''">{{ error() ?? status() }}</p>
+    <div role="status" data-testid="mini-status">
+      @for (message of messages(); track message.text) {
+        <p class="caption" [class.falha]="message.failed" [title]="message.text">{{ message.text }}</p>
+      }
+    </div>
   `,
   styles: `
     :host {
@@ -115,6 +122,10 @@ export class MiniRecording {
   protected readonly status = signal('');
   /** Fica na tela mesmo depois do fim: em chamada, a janela principal não está à vista. */
   protected readonly error = signal<string | null>(null);
+  /** A falha da gravação não esconde o que houve com a nota. */
+  protected readonly messages = computed(() =>
+    [{ text: this.error(), failed: true }, { text: this.status(), failed: false }].filter((m) => !!m.text),
+  );
   /** O que está no campo e ainda não virou nota. */
   protected readonly draft = signal('');
   private sent: { notes: number; at: number; field: HTMLInputElement; text: string } | null = null;

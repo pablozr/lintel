@@ -16,6 +16,7 @@ const defaults: AppSettings = {
   whisper: null,
   denoise: false,
   detectCalls: false,
+  agentAccess: { projects: [], acceptedAt: null },
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));

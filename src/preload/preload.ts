@@ -50,6 +50,9 @@ const api: LintelApi = {
     setAppearance: (appearance) => ipcRenderer.invoke(settingsChannels.setAppearance, appearance),
     setDenoise: (on) => ipcRenderer.invoke(settingsChannels.setDenoise, on),
     setDetectCalls: (on) => ipcRenderer.invoke(settingsChannels.setDetectCalls, on),
+    agentAccess: () => ipcRenderer.invoke(settingsChannels.agentAccess),
+    acceptAgentNotice: () => ipcRenderer.invoke(settingsChannels.acceptAgentNotice),
+    setAgentAccess: (projectId, shared) => ipcRenderer.invoke(settingsChannels.setAgentAccess, projectId, shared),
   },
   jobs: {
     list: () => ipcRenderer.invoke(jobsChannels.list),
@@ -104,6 +107,8 @@ const api: LintelApi = {
   artifacts: {
     exportPdf: (projectId, stage, path) => ipcRenderer.invoke(artifactsChannels.exportPdf, projectId, stage, path),
     architecture: (projectId) => ipcRenderer.invoke(artifactsChannels.architecture, projectId),
+    saveDiagramPositions: (projectId, positions, commit) =>
+      ipcRenderer.invoke(artifactsChannels.saveDiagramPositions, projectId, positions, commit),
     saveConstitution: (projectId, rules) => ipcRenderer.invoke(artifactsChannels.saveConstitution, projectId, rules),
     exportDiagram: (projectId, format, data) => ipcRenderer.invoke(artifactsChannels.exportDiagram, projectId, format, data),
     roadmap: (projectId) => ipcRenderer.invoke(artifactsChannels.roadmap, projectId),
@@ -111,6 +116,9 @@ const api: LintelApi = {
     glossaryTerms: (projectId) => ipcRenderer.invoke(artifactsChannels.glossaryTerms, projectId),
     coverage: (projectId) => ipcRenderer.invoke(artifactsChannels.coverage, projectId),
     decideCoverage: (projectId, speeches, decision) => ipcRenderer.invoke(artifactsChannels.decideCoverage, projectId, speeches, decision),
+    agenda: (projectId) => ipcRenderer.invoke(artifactsChannels.agenda, projectId),
+    buildAgenda: (projectId) => ipcRenderer.invoke(artifactsChannels.buildAgenda, projectId),
+    markAgendaItem: (projectId, key, done) => ipcRenderer.invoke(artifactsChannels.markAgendaItem, projectId, key, done),
     requirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.requirementsChange, projectId),
     exportRequirementsChange: (projectId) => ipcRenderer.invoke(artifactsChannels.exportRequirementsChange, projectId),
     withdrawChange: (projectId, itemId) => ipcRenderer.invoke(artifactsChannels.withdrawChange, projectId, itemId),

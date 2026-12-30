@@ -1,6 +1,7 @@
 // Empacota o main e o preload com esbuild. `--watch` recompila ao salvar.
 import { cpSync, rmSync } from 'node:fs';
 import { context } from 'esbuild';
+import { mcpBuild } from './mcp-build.mjs';
 
 const watch = process.argv.includes('--watch');
 
@@ -23,8 +24,9 @@ const builds = [
     outfile: `dist/main/${name}-worker.js`,
     packages: 'external',
   })),
+  { ...shared, ...mcpBuild },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
-  { ...shared, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload/preload.js' },
+  ...['preload', 'mini-preload'].map((name) => ({ ...shared, entryPoints: [`src/preload/${name}.ts`], outfile: `dist/preload/${name}.js` })),
 ];
 
 // As skills são markdown lido em runtime (ADR-0007): vão ao lado do main.js. No watch, rode o build de novo ao editar uma.
@@ -35,7 +37,7 @@ cpSync('src/main/modules/workflow/skills', 'dist/main/skills', { recursive: true
 if (watch && process.send) {
   const pending = new Set(builds);
   for (const options of builds) {
-    options.plugins = [{
+    options.plugins = [...(options.plugins ?? []), {
       name: 'dev-ready',
       setup(build) {
         build.onEnd(({ errors }) => {

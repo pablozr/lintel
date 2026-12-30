@@ -52,9 +52,11 @@ import {
   type TranscriptFile,
   type VoiceBackupFile,
 } from '../modules/meetings';
+import { claudeCommand } from '../modules/mcp';
 import {
   FsProjectBackup,
   getRedaction,
+  listProjects,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -142,6 +144,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     whisper: null,
     denoise: false,
     detectCalls: false,
+    agentAccess: { projects: [], acceptedAt: null },
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -185,9 +188,9 @@ export function createServices(options: ServicesOptions = {}): Services {
     zip,
     commits: new GitArtifactCommits(),
     issues: options.issues ?? new GhIssues(),
+    agentActive: (projectId) => projects.agentActive(projectId),
     clock: { now: () => new Date().toISOString() },
     images: options.images ?? new DialogImagePicker(),
-    agentActive: (projectId) => projects.agentActive(projectId),
   };
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
@@ -298,7 +301,9 @@ export function createServices(options: ServicesOptions = {}): Services {
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
 export async function startServices(services: Services): Promise<void> {
-  if (services.projects.index.count() === 0) await rebuildIndex(services.projects);
+  // Falhar aqui não pode impedir o app de abrir.
+  if (services.projects.index.count() === 0)
+    await rebuildIndex(services.projects).catch((error: unknown) => console.error('Reconstruir o índice:', error));
   services.jobs.resume();
   services.transcripts.resume();
   services.calls.set(services.settings.get().detectCalls);
@@ -316,6 +321,19 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
     settings: services.settings,
     applyTheme,
     detectCalls: (on) => services.calls.set(on),
+    projects: () =>
+      Promise.all(
+        listProjects(services.projects).map(async ({ id, name }) => ({
+          id,
+          name,
+          redacting: await getRedaction(services.projects, id).then(
+            (names) => names !== null,
+            () => null,
+          ),
+        })),
+      ),
+    agentCommand: () =>
+      claudeCommand({ executable: process.execPath, script: join(__dirname, 'mcp-server.js'), userData: app.getPath('userData') }),
     chooseFolder:
       options.chooseFolder ??
       (async () => {

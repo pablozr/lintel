@@ -53,6 +53,40 @@ export async function searchThroughUi(
   report['tempo'] = await js<string>(`document.querySelector('[data-testid="transcript"]')?.dataset.time`);
   checks['paletaFechou'] = await js<boolean>(`!document.querySelector('[data-testid="palette"]')`);
   await shot('busca-aberta');
+
+  // O arquivo muda com a reunião aberta, e ganha outra voz no mesmo instante: a busca relê e marca a certa.
+  rewrite(project.dir);
+  // Uma correção aberta não se perde: a releitura espera a pessoa salvar ou cancelar.
+  await click('[data-testid="line-edit"]');
+  await set('[data-testid="line-text"]', 'Texto ainda não salvo', 'input');
+  await key({ key: 'k', ctrlKey: true });
+  await set('[data-testid="palette"] input[aria-label="Buscar"]', 'reajuste', 'input');
+  checks['achaNova'] = await until(`${hits}.length === 1`);
+  await key({ key: 'Enter' });
+  checks['avisaCorrecao'] = await until(`document.body.textContent.includes('Salve ou cancele o que está editando')`);
+  checks['guardaCorrecao'] = await js<boolean>(`document.querySelector('[data-testid="line-text"]')?.value === 'Texto ainda não salvo'`);
+  await js(`document.querySelector('[data-testid="line-text"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  checks['releu'] = await until(`document.querySelector('[data-testid="transcript-line"].citada')?.textContent.includes('reajuste')`);
+
+  // O mesmo vale para um nome digitado e não salvo.
+  await click('.falante-btn');
+  await set('input[data-speaker="sistema:0"]', 'Heloísa', 'input');
+  rewrite(project.dir, 'E a multa fica para agosto.');
+  await key({ key: 'k', ctrlKey: true });
+  await set('[data-testid="palette"] input[aria-label="Buscar"]', 'multa', 'input');
+  await until(`${hits}.length === 1`);
+  await key({ key: 'Enter' });
+  await until(`document.body.textContent.includes('Salve ou cancele o que está editando')`);
+  checks['guardaNome'] = await js<boolean>(`document.querySelector('input[data-speaker="sistema:0"]')?.value === 'Heloísa'`);
+}
+
+function rewrite(dir: string, last = 'E o reajuste fica para junho.'): void {
+  const files = meeting(MARCH, [
+    line(0, 'Bom dia, pessoal. Vamos começar pelo preço.'),
+    line(TARGET * 1000, SPOKEN),
+    { ...line(TARGET * 1000, last), falante: 'sistema:1' },
+  ]);
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(dir, path), text);
 }
 
 function seed(dir: string): void {

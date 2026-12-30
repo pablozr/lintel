@@ -1,6 +1,8 @@
 import { artifactsChannels, type ConstitutionRule, type CoverageDecision, type DiagramFormat, type PdfTemplate } from '../../../shared/contracts';
 import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
+import { toPositions } from './domain/positions';
 import type { ArtifactsDeps } from './ports';
+import { buildNextAgenda, loadAgenda, markAgendaItem } from './usecases/agenda';
 import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportIssues } from './usecases/export-issues';
@@ -17,6 +19,7 @@ import { chooseLogo } from './usecases/choose-logo';
 import { loadPdfTemplate } from './usecases/load-pdf-template';
 import { resetPdfTemplate } from './usecases/reset-pdf-template';
 import { saveConstitution } from './usecases/save-constitution';
+import { saveDiagramPositions } from './usecases/save-diagram-positions';
 import { savePdfTemplate } from './usecases/save-pdf-template';
 import { withdrawChange } from './usecases/withdraw-change';
 
@@ -24,8 +27,13 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   ipc.handle(artifactsChannels.exportPdf, (_e, id, stage, path) =>
     exportPdf(deps, expectString(id, 'id'), toStage(stage), expectString(path, 'documento')),
   );
-  ipc.handle(artifactsChannels.architecture, async (_e, id) =>
-    loadArchitecture(deps, (await deps.stages.stage(expectString(id, 'id'), 'arquitetura')).dir),
+  ipc.handle(artifactsChannels.architecture, async (_e, id) => {
+    const project = expectString(id, 'id');
+    const view = await loadArchitecture(deps, (await deps.stages.stage(project, 'arquitetura')).dir);
+    return { ...view, agentActive: deps.agentActive(project) };
+  });
+  ipc.handle(artifactsChannels.saveDiagramPositions, (_e, id, positions, commit) =>
+    saveDiagramPositions(deps, expectString(id, 'id'), toPositions(positions), commit === true),
   );
   ipc.handle(artifactsChannels.saveConstitution, (_e, id, rules) => saveConstitution(deps, expectString(id, 'id'), toRules(rules)));
   ipc.handle(artifactsChannels.exportDiagram, (_e, id, format, data) => {
@@ -42,6 +50,12 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   ipc.handle(artifactsChannels.decideCoverage, (_e, id, speeches, decision) =>
     decideCoverage(deps, expectString(id, 'id'), toSpeeches(speeches), toDecision(decision)),
   );
+  ipc.handle(artifactsChannels.agenda, async (_e, id) => loadAgenda(deps, (await deps.stages.stage(expectString(id, 'id'), 'requisitos')).dir));
+  ipc.handle(artifactsChannels.buildAgenda, (_e, id) => buildNextAgenda(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.markAgendaItem, (_e, id, key, done) => {
+    if (typeof done !== 'boolean') throw new TypeError('Marca inválida.');
+    return markAgendaItem(deps, expectString(id, 'id'), expectString(key, 'item'), done);
+  });
   ipc.handle(artifactsChannels.requirementsChange, (_e, id) => loadRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.exportRequirementsChange, (_e, id) => exportRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.withdrawChange, (_e, id, item) => withdrawChange(deps, expectString(id, 'id'), expectString(item, 'item')));

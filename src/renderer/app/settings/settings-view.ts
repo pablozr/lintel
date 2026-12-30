@@ -1,6 +1,7 @@
 import { Component, ElementRef, inject, signal } from '@angular/core';
 import {
   STAGES,
+  type AgentAccessView,
   type ProviderId,
   type ProviderStatus,
   type SavedVoiceInfo,
@@ -257,6 +258,58 @@ const MODE_LABEL = {
         }
       }
 
+      <h2 id="cfg-agentes">Acesso de outros agentes</h2>
+      <p class="caption texto">
+        Um agente de fora do app, como o Claude Code em outro repositório, consulta requisitos, decisões e falas dos projetos ligados aqui. Ele só
+        lê. O texto das reuniões vai para o provedor de IA desse agente; o áudio não.
+      </p>
+      @if (access(); as a) {
+        @if (!a.noticeAccepted) {
+          <div class="linha">
+            <div class="info">
+              <span class="caption">Para liberar o primeiro projeto, aceite este aviso. Confira nas configurações da conta do provedor se ele usa as conversas para treino.</span>
+            </div>
+            <button class="btn" data-testid="agent-notice-accept" (click)="acceptAgentNotice()">Aceitar aviso</button>
+          </div>
+        }
+        @for (p of a.projects; track p.id) {
+          <div class="linha" data-testid="agent-project">
+            <div class="info">
+              <span class="ui">{{ p.name }}</span>
+              @if (p.redacting === false) {
+                <span class="caption alerta" data-testid="agent-not-redacting">Não oculta dados pessoais: nomes, CPF e telefone saem como estão.</span>
+              } @else if (p.redacting === null) {
+                <span class="caption alerta">A pasta não pôde ser lida: nada sai deste projeto.</span>
+              } @else {
+                <span class="caption">Dados pessoais saem como marcadores.</span>
+              }
+            </div>
+            <button
+              class="interruptor"
+              role="switch"
+              data-testid="agent-share-toggle"
+              [attr.data-project]="p.id"
+              [attr.aria-label]="'Liberar ' + p.name"
+              [attr.aria-checked]="p.shared"
+              [disabled]="!a.noticeAccepted"
+              (click)="setAgentAccess(p.id, !p.shared)"
+            >
+              <span></span>
+            </button>
+          </div>
+        } @empty {
+          <p class="caption vazio">Nenhum projeto ainda.</p>
+        }
+        <div class="linha">
+          <div class="info">
+            <span class="ui">Claude Code</span>
+            <span class="caption">Cole no terminal uma vez. Vale com o Lintel aberto ou fechado.</span>
+            <span class="mono comando quebra" data-testid="agent-command">{{ a.command }}</span>
+          </div>
+          <button class="btn" data-testid="agent-copy-command" (click)="copyAgentCommand(a.command)">{{ copied() ? 'Copiado' : 'Copiar comando' }}</button>
+        </div>
+      }
+
       @if (ws.error(); as error) {
         <p class="erro">{{ error }}</p>
       }
@@ -383,6 +436,15 @@ const MODE_LABEL = {
     .senha {
       width: 160px;
     }
+    .texto {
+      margin: 0 0 var(--space-3);
+    }
+    .alerta {
+      color: var(--warning);
+    }
+    .quebra {
+      overflow-wrap: anywhere;
+    }
     .vazio {
       margin: 0;
       padding: var(--space-3) 0;
@@ -398,6 +460,7 @@ export class SettingsView {
     { id: 'cfg-falantes', label: 'Falantes' },
     { id: 'cfg-provedores', label: 'Provedores' },
     { id: 'cfg-etapas', label: 'Provedor por etapa' },
+    { id: 'cfg-agentes', label: 'Outros agentes' },
   ] as const;
   protected readonly section = signal<string>('cfg-aparencia');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -429,6 +492,8 @@ export class SettingsView {
   protected readonly password = signal('');
   protected readonly voicesBusy = signal(false);
   protected readonly voicesNote = signal('');
+  protected readonly access = signal<AgentAccessView | null>(null);
+  protected readonly copied = signal(false);
   protected readonly channelLabel: Record<VoiceChannel, string> = { microfone: 'Pelo microfone', sistema: 'Pela chamada' };
 
   constructor() {
@@ -440,13 +505,14 @@ export class SettingsView {
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
     void this.loadProviders();
+    void this.ws.run(async () => this.access.set(await this.api.settings.agentAccess()));
   }
 
   /** A seção da vez é a última cujo título já passou do topo; no fim da rolagem, a última. */
   protected trackSection(): void {
     const el = this.host.nativeElement;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
-      this.section.set('cfg-etapas');
+      this.section.set('cfg-agentes');
       return;
     }
     const top = el.getBoundingClientRect().top + 96;
@@ -518,6 +584,21 @@ export class SettingsView {
 
   protected async toggleDetectCalls(): Promise<void> {
     await this.ws.run(async () => this.detectCalls.set((await this.api.settings.setDetectCalls(!this.detectCalls())).detectCalls));
+  }
+
+  protected async acceptAgentNotice(): Promise<void> {
+    await this.ws.run(async () => this.access.set(await this.api.settings.acceptAgentNotice()));
+  }
+
+  protected async setAgentAccess(projectId: string, shared: boolean): Promise<void> {
+    await this.ws.run(async () => this.access.set(await this.api.settings.setAgentAccess(projectId, shared)));
+  }
+
+  protected async copyAgentCommand(command: string): Promise<void> {
+    await this.ws.run(async () => {
+      await navigator.clipboard.writeText(command);
+      this.copied.set(true);
+    });
   }
 
   protected async deleteVoice(voice: SavedVoiceInfo): Promise<void> {

@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
 import { initialStageStatuses, type ProjectMeta } from '../domain/project';
 import type { ProjectsDeps } from '../ports';
@@ -193,6 +193,22 @@ describe('índice SQLite com as pastas', () => {
     expect(listProjects(deps)).toEqual(before);
   });
 
+  it('um projeto com o .git/info estragado não impede os outros de voltarem', async () => {
+    const deps = projectDeps({ ids: { newId: () => crypto.randomUUID() } });
+    const broken = await createProject(deps, { name: 'Estragado' });
+    await createProject(deps, { name: 'Inteiro' });
+    // Só num projeto antigo, sem a linha do áudio parcial, o app escreve em `.git/info`.
+    writeFileSync(join(broken.dir, '.gitignore'), '*.wav\n');
+    rmSync(join(broken.dir, '.git', 'info'), { recursive: true, force: true });
+    writeFileSync(join(broken.dir, '.git', 'info'), 'não é pasta');
+    db.exec('DELETE FROM projects');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await rebuildIndex(deps)).toBe(1);
+    expect(listProjects(deps).map((p) => p.name)).toEqual(['Inteiro']);
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
   it('guarda o prazo do áudio na ficha, mantém ao renomear e trata valor estranho como nunca', async () => {
     const deps = projectDeps();
     const { dir } = await createProject(deps, { name: 'Alfa' });
@@ -289,6 +305,11 @@ describe('aprovação por tag', () => {
     expect(last?.message).toBe('requisitos/requisitos.md: muda');
     expect(last?.approval).toMatchObject({ version: 1, by: 'Marina (Financeiro)' });
     await expect(approveStage(deps, 'p1', 'requisitos', 'Marina')).rejects.toThrow('já está aprovada (v1)');
+
+    // A pauta da próxima reunião fica fora das etapas (ADR-0043): gravá-la não derruba a aprovação.
+    mkdirSync(join(project.dir, 'projeto'), { recursive: true });
+    await save('projeto/pauta.yaml', 'itens: []\n');
+    expect(await status('requisitos')).toBe('aprovada');
 
     await save('ata/ata.md', '# Ata corrigida');
     expect(await status('requisitos')).toBe('desatualizada');
