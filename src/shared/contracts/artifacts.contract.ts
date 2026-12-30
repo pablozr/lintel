@@ -19,7 +19,37 @@ export const artifactsChannels = {
   planIssueExport: 'artifacts:plan-issue-export',
   exportIssues: 'artifacts:export-issues',
   saveDiagramPositions: 'artifacts:save-diagram-positions',
+  pdfTemplate: 'artifacts:pdf-template',
+  chooseLogo: 'artifacts:choose-logo',
+  savePdfTemplate: 'artifacts:save-pdf-template',
+  resetPdfTemplate: 'artifacts:reset-pdf-template',
 } as const;
+
+/** O modelo de documento da empresa, para o PDF de requisitos (ADR-0041). */
+export interface PdfTemplate {
+  company: string;
+  /** `#rrggbb`, ou vazio. */
+  color: string;
+  footer: string;
+  cover: boolean;
+  /** O nome do arquivo em `modelo/`, ou null. */
+  logo: string | null;
+  /** Na ordem em que aparecem; o que não está aqui vem depois, na ordem do documento. */
+  sections: { title: string; name: string; hidden: boolean }[];
+}
+
+export interface PdfTemplateView {
+  template: PdfTemplate;
+  /** Os títulos das seções do `requisitos.md` de agora. */
+  documentSections: string[];
+  /** O logotipo salvo, como data URI. */
+  logo: string | null;
+  /** Há um modelo salvo no projeto. */
+  saved: boolean;
+  problem: string | null;
+  /** O `documento.yaml` não pôde ser lido: salvar apagaria o que foi escrito à mão. */
+  locked: boolean;
+}
 
 /** Uma regra da constituição: vale para todas as decisões do arquiteto (fase 5). */
 export interface ConstitutionRule {
@@ -290,4 +320,11 @@ export interface ArtifactsApi {
   planIssueExport(projectId: string, repository: string): Promise<IssueExportPlan>;
   /** Cria e atualiza as issues; recusa se a versão aprovada não é mais a da lista. */
   exportIssues(projectId: string, repository: string, version: number): Promise<IssueExportResult>;
+  pdfTemplate(projectId: string): Promise<PdfTemplateView>;
+  /** Abre o seletor e devolve a imagem escolhida como data URI, ou null se a pessoa cancelou. */
+  chooseLogo(): Promise<string | null>;
+  /** Grava `modelo/`, com um commit. `newLogo` é o que `chooseLogo` devolveu. */
+  savePdfTemplate(projectId: string, template: PdfTemplate, newLogo: string | null): Promise<void>;
+  /** Apaga o modelo do app, com um commit: o PDF volta ao padrão. */
+  resetPdfTemplate(projectId: string): Promise<void>;
 }

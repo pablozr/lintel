@@ -104,7 +104,8 @@ O dono do projeto pôs a segurança em primeiro; o resto da ordem é sugestão. 
   - Eval da ata, 3 execuções cada: [96% oculto](../../evals/reports/2026-12-25-ata-oculto.md) contra [98% sem ocultar](../../evals/reports/2026-12-25-ata.md), o pior em 93% nos dois e invenção 0. A diferença é um item a menos numa execução, o relatório em PDF, que também falta sem ocultar. São poucas execuções para dizer que é igual, e o juiz foi o próprio Claude.
   - Não medido: Codex e OpenCode.
 - **Corrigido em 2026-12-29:** CPF e telefone entre vírgulas de um CSV, nome que se sobrepõe a um e-mail ditado e celular como `(11) 92019-2020` apareciam no texto enviado (`redaction.test.ts`).
-- **O que ainda passa:** número por extenso, nome fora da lista ou transcrito errado.
+- **Corrigido depois, na mesma data:** telefone na última coluna de um CSV, depois de um valor sem centavos (`Ana,R$ 1.234,1133334444`); nome em coreano, chinês ou japonês, com qualquer dos pontos usados entre as partes (`・`, `･`, `·`, `‧`); transcrição ou correções em JSON estragado, que iam com o texto que a cópia deve tirar. Um e-mail colado a um número voltava errado ao documento.
+- **O que ainda passa:** número por extenso, número colado a uma letra (`fone1133334444`), nome fora da lista ou transcrito errado, sobrenome de um caractere sozinho (`王先生`, com `王 小明` na lista), parte de um nome escrito sem separador na lista (`小明`, com `王小明`), nome latino com partícula colada (`Souza는`), e telefone fixo ou celular sem DDD com a forma de casas decimais depois de um texto com espaço (`taxa 0,33334444`, `Ana, Valor 1.234,1133334444`).
 
 ### Decisão em aberto: aviso de gravação
 
@@ -239,6 +240,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** usar o formato da empresa (seções, capa, logotipo) no PDF de requisitos.
 - **Pronto quando:** um modelo guardado na pasta do projeto muda o PDF, e o eval de requisitos passa sem alteração, porque só a apresentação muda.
 - **Toca:** ADR-0016.
+- **Pronto em 2026-12-29** ([ADR-0041](../adr/0041-modelo-do-pdf-na-pasta-do-projeto.md)): em "Mais ações › Modelo do PDF". Evidência:
+  - `npm run smoke -- modelo` exporta sem modelo, aprova, configura pela tela, exporta de novo, tira a capa e volta ao padrão.
+  - `pdf-template.test.ts`, com git de verdade: salvar o modelo não muda a versão nem a aprovação de Requisitos, e `requisitos.yaml` e `requisitos.md` ficam iguais. O commit não leva o que já estava no `git add`, e o que o git ignora não é apagado nem sobrescrito.
+  - Sem modelo, o HTML do PDF é o de antes, byte a byte (`document-template.test.ts`).
+  - Não medido: o eval de requisitos não foi rodado, porque nada do que vai ao agente mudou. O smoke troca o seletor de arquivos do sistema por um de mentira.
 
 ### Ata sem internet
 

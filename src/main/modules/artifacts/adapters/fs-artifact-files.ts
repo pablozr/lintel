@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { MEETINGS_FOLDER, quotableSegments, transcriptFiles } from '../../meetings';
 import type { MeetingSegments, QuotedSegment } from '../domain/requirements';
@@ -30,7 +30,18 @@ export class FsArtifactFiles implements ArtifactFiles {
   }
 
   async remove(dir: string, path: string): Promise<void> {
+    await assertInside(dir, dirname(path));
     await rm(join(dir, path));
+  }
+
+  async assertPlainFolder(dir: string, folder: string): Promise<void> {
+    // No Windows, `Modelo` abre como `modelo`, mas o git e a cópia do agente veem outro caminho.
+    const wrong = (await readdir(dir)).find((name) => name !== folder && name.toLowerCase() === folder.toLowerCase());
+    if (wrong) throw new Error(`A pasta ${wrong} precisa se chamar ${folder}, em minúsculas.`);
+    const info = await lstatOrNull(join(dir, folder));
+    if (!info) return;
+    if (!info.isDirectory()) throw new Error(`${folder} é um link para outro lugar, ou não é uma pasta. Use uma pasta dentro do projeto.`);
+    await assertNoLinks(dir, folder);
   }
 
   async readBytes(dir: string, path: string, maxBytes: number): Promise<Uint8Array | null> {
@@ -72,6 +83,17 @@ function lstatOrNull(path: string) {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
+}
+
+/** Percorre a pasta sem seguir link: o `git add` dela levaria o que está do outro lado. */
+async function assertNoLinks(dir: string, folder: string): Promise<void> {
+  for (const name of await readdir(join(dir, folder))) {
+    const path = `${folder}/${name}`;
+    // `lstat`, e não o tipo do `readdir`: este chama de link também o arquivo só na nuvem (OneDrive).
+    const info = await lstat(join(dir, path));
+    if (info.isSymbolicLink()) throw new Error(`${path} é um link para outro lugar. Use uma pasta dentro do projeto.`);
+    if (info.isDirectory()) await assertNoLinks(dir, path);
+  }
 }
 
 /** Um link ou junção no caminho levaria a leitura ou a gravação para fora do projeto. */
