@@ -111,13 +111,15 @@ function rememberedSkill(projectId: string, stage: StageId, runId: string | null
 const sameRequest = (a: SendMessageInput, b: SendMessageInput) =>
   a.text.trim() === b.text.trim() && a.skill === b.skill && a.provider === b.provider && a.model === b.model && a.effort === b.effort;
 
+const joined = (...parts: string[]) => parts.filter((part) => part.trim()).join('\n\n');
+
 const lastAsked = (thread: ThreadView) => thread.messages?.filter((m) => m.role === 'voce').at(-1);
 
 /** O que pedir em cada etapa, para a conversa vazia não começar em branco. */
 const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = {
   reunioes: {
     title: 'Comece pela reunião',
-    text: 'Grave no painel ao lado, ou peça para ler as notas que você já tem.',
+    text: 'Grave aqui ao lado, ou peça para ler as notas que você já tem.',
     asks: ['Resuma as notas da última reunião', 'Liste o que ficou sem resposta'],
   },
   ata: {
@@ -153,6 +155,19 @@ const REVIEW_ASKS: Record<StageId, string[]> = {
 
 /** A skill com que a etapa começa, quando não tem o nome dela. As ADRs vêm antes e chamam o roadmap. */
 const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto', roadmap: 'adr' };
+
+/** O que o projeto precisa saber da conversa quando o painel dela está fechado. */
+export interface ChatActivity {
+  provider: ProviderId;
+  /** A execução em curso, com o nome curto de quem escreve. */
+  run: { id: string; name: string } | null;
+  /** O título do erro que pede atenção, ou null. */
+  error: string | null;
+  /** Dá para pedir de novo dali mesmo. */
+  retry: boolean;
+  /** O aviso de envio espera resposta: ele mora dentro do painel. */
+  consent: boolean;
+}
 
 /** O chat de uma etapa: mensagens gravadas, o stream da execução e o composer. */
 @Component({
@@ -266,6 +281,19 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
           Trocar para o {{ providerLabel(provider()) }} começa uma sessão nova, com um repasse da conversa até aqui.
         </p>
       }
+      @if (start()) {
+        <div class="sugestoes">
+          @for (ask of hint().asks; track ask) {
+            <button class="sugestao" [class.mono]="ask.startsWith('/')" (click)="suggest(ask)">{{ ask }}</button>
+          }
+        </div>
+      }
+      @if (kept()) {
+        <p class="caption guardado" data-testid="chat-kept">
+          Seu rascunho volta depois do envio.
+          <button class="link" (click)="bringBack()">Trazer agora</button>
+        </p>
+      }
       <div class="composer">
         @if (recordingHere()) {
           <app-rec-strip (opened)="ws.open(projectId(), 'reunioes')" />
@@ -303,13 +331,6 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
           }
         </div>
       </div>
-      @if (start()) {
-        <div class="sugestoes">
-          @for (ask of hint().asks; track ask) {
-            <button class="sugestao" [class.mono]="ask.startsWith('/')" (click)="suggest(ask)">{{ ask }}</button>
-          }
-        </div>
-      }
     </div>
 
     @if (consentFor(); as pending) {
@@ -323,24 +344,23 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
       flex: 1;
       min-height: 0;
     }
-    /* Conversa vazia: título, composer e sugestões no meio da coluna, um pouco acima do centro. */
-    :host(.inicio) {
-      justify-content: center;
-      padding-bottom: 8vh;
-    }
     .rolagem {
       flex: 1;
       overflow-y: auto;
     }
+    /* Conversa vazia: título e sugestões encostados no composer, embaixo. */
     :host(.inicio) .rolagem {
-      flex: none;
-      overflow: visible;
+      display: flex;
+      flex-direction: column;
+    }
+    :host(.inicio) .rolagem .coluna {
+      margin-top: auto;
     }
     .coluna {
       width: 100%;
       max-width: 720px;
       margin: 0 auto;
-      padding: 28px 40px 0;
+      padding: 24px 20px 0;
       display: flex;
       flex-direction: column;
       gap: 20px;
@@ -408,14 +428,15 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
     }
     .sugestoes {
       display: flex;
-      flex-direction: column;
-      margin-top: var(--space-1);
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-bottom: var(--space-1);
     }
     .sugestao {
-      height: 36px;
+      min-height: 32px;
       padding: 0 var(--space-3);
-      border: 0;
-      border-top: 1px solid var(--hair);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
       background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
@@ -428,19 +449,13 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
     .sugestao.mono {
       font: var(--font-mono);
     }
-    .sugestao:first-child {
-      border-top-color: transparent;
-    }
     .sugestao:hover {
       background: var(--hover);
       color: var(--text);
     }
     .rodape {
-      padding: var(--space-3) 28px 22px;
+      padding: var(--space-3) var(--space-4) var(--space-4);
       gap: var(--space-2);
-    }
-    :host(.inicio) .rodape {
-      padding-top: 20px;
     }
     .alerta {
       display: flex;
@@ -461,7 +476,10 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
       color: var(--text);
       user-select: all;
     }
-    .alerta .link {
+    .guardado {
+      margin: 0;
+    }
+    .link {
       flex: none;
       padding: 0;
       border: 0;
@@ -470,7 +488,7 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
       font: inherit;
       cursor: pointer;
     }
-    .alerta .link:hover {
+    .link:hover {
       text-decoration: underline;
     }
     .composer {
@@ -541,6 +559,7 @@ export class StageChat {
   readonly codeLinked = input(false);
   /** Uma execução terminou: a etapa pode ter versão nova. */
   readonly finished = output();
+  readonly activityChange = output<ChatActivity>();
 
   protected readonly icons = icons;
   protected readonly thread = signal<ThreadView | null>(null);
@@ -570,6 +589,8 @@ export class StageChat {
   }
   private readonly destroyRef = inject(DestroyRef);
   protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
+  /** O rascunho que deu lugar à revisão no campo: volta quando ela sai. */
+  protected readonly kept = linkedSignal({ source: this.destination, computation: () => '' });
   protected readonly draft = signal<Draft | null>(null);
   protected readonly consentFor = signal<{ status: ProviderStatus; input: SendMessageInput; original: string | null } | null>(null);
   protected readonly sending = linkedSignal({ source: this.destination, computation: () => false });
@@ -587,6 +608,18 @@ export class StageChat {
     if (!thread || thread.activeRun || thread.projectId !== projectId || thread.stage !== stage) return null;
     const last = thread.messages.at(-1);
     return last?.role === 'erro' && thread.messages.some((m) => m.role === 'voce') ? last : null;
+  });
+  protected readonly activity = computed<ChatActivity>(() => {
+    const run = this.thread()?.activeRun;
+    const failed = this.retryable();
+    const failure = this.shownFailure();
+    return {
+      provider: this.provider(),
+      run: run ? { id: run.id, name: this.shortName(run.provider) } : null,
+      error: failure?.title ?? (failed ? `O ${this.shortName(failed.provider)} não terminou o pedido` : null),
+      retry: !!failed && !failure,
+      consent: !!this.consentFor(),
+    };
   });
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
@@ -613,7 +646,7 @@ export class StageChat {
   protected readonly hint = computed(() => {
     const stage = this.stage();
     if (stage === 'reunioes' && this.recordingHere())
-      return { title: 'Gravando a reunião', text: 'Pare no painel ao lado quando terminar; as notas e a ata partem da transcrição.', asks: [] };
+      return { title: 'Gravando a reunião', text: 'Pare a gravação quando terminar; as notas e a ata partem da transcrição.', asks: [] };
     if (!this.hasDocument()) return HINTS[stage];
     const asks = REVIEW_ASKS[stage];
     if (stage === 'reunioes') return { title: 'Pergunte sobre a reunião', text: 'O agente lê as notas e a transcrição deste projeto.', asks };
@@ -670,11 +703,9 @@ export class StageChat {
       this.thread();
       this.draft();
       this.failure();
-      requestAnimationFrame(() => {
-        const el = this.scroller().nativeElement;
-        el.scrollTop = el.scrollHeight;
-      });
+      requestAnimationFrame(() => this.reveal());
     });
+    effect(() => this.activityChange.emit(this.activity()));
 
     const stop = this.api.workflow.onEvent((event) => this.onEvent(event));
     this.destroyRef.onDestroy(() => {
@@ -688,12 +719,36 @@ export class StageChat {
     return status.installed ? status.commands.filter((c) => c.label !== 'Instalar') : status.commands;
   }
 
+  /** Vai para o fim da conversa. Com o painel fechado não há o que rolar: quem abre chama de novo. */
+  reveal(): void {
+    const el = this.scroller().nativeElement;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  focusComposer(): void {
+    this.entrada().nativeElement.focus();
+  }
+
+  /** "Gerar" da etapa vazia: o pedido vai escrito para o composer, sem apagar rascunho; quem envia é a pessoa. */
+  startStage(): void {
+    if (this.text().trim()) this.focusComposer();
+    else this.suggest(HINTS[this.stage()].asks[0]!);
+  }
+
   /** Sugestão do estado vazio: vai para o composer, para a pessoa ajustar antes de enviar. */
   protected suggest(ask: string): void {
-    this.text.set(ask);
-    const el = this.entrada().nativeElement;
-    el.value = ask;
-    el.focus();
+    this.write(ask);
+    this.focusComposer();
+  }
+
+  private write(text: string): void {
+    this.text.set(text);
+    this.entrada().nativeElement.value = text;
+  }
+
+  protected bringBack(): void {
+    this.suggest(joined(this.text(), this.kept()));
+    this.kept.set('');
   }
 
   /** O nome do modelo, como no chip do composer. Antes da lista chegar, o nome do provedor. */
@@ -713,11 +768,16 @@ export class StageChat {
   }
 
   /**
-   * A revisão em lote do documento: entra no composer e sai como uma mensagem sua. Com uma execução
-   * em andamento, ela espera no composer.
+   * A revisão em lote do documento: entra no composer e sai como uma mensagem sua; o rascunho que
+   * estava lá volta depois. Com um pedido em andamento, ela espera no composer, embaixo do que já havia.
    */
   async sendReview(text: string): Promise<void> {
+    const busy = this.sending() || this.consentFor() || this.thread()?.activeRun;
+    // A barra só chama a skill no começo do campo: esse pedido nunca vai para baixo de outro texto.
+    if (busy && !text.startsWith('/')) return this.suggest(joined(this.text(), text));
+    this.kept.set(joined(this.kept(), this.text()));
     this.suggest(text);
+    if (busy) return;
     await this.send();
   }
 
@@ -738,7 +798,7 @@ export class StageChat {
   }
 
   /** Pede de novo a última mensagem da pessoa, pelo mesmo caminho do envio; o campo não muda. */
-  protected async retryRun(): Promise<void> {
+  async retryRun(): Promise<void> {
     if (!this.retryable() || this.sending() || this.consentFor()) return;
     const asked = lastAsked(this.thread()!)!;
     const provider = this.provider();
@@ -748,7 +808,7 @@ export class StageChat {
     await this.submit(input, null, false);
   }
 
-  protected async cancel(runId: string): Promise<void> {
+  async cancel(runId: string): Promise<void> {
     await this.attempt(
       { title: 'Não deu para cancelar a execução', hint: '', composer: false, retry: () => this.cancel(runId) },
       () => this.api.workflow.cancel(runId),
@@ -822,7 +882,10 @@ export class StageChat {
 
   private delivered(thread: ThreadView, input: SendMessageInput, original: string | null): void {
     this.settle(() => this.thread.set(thread));
-    if (this.text() === original) this.text.set('');
+    if (this.text() === original) {
+      this.write(this.kept());
+      this.kept.set('');
+    }
     if (this.provider() === input.provider) this.chosen.set(null);
     const run = thread.activeRun;
     if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));

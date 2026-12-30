@@ -1,11 +1,12 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
+  Injector,
   linkedSignal,
   signal,
   untracked,
@@ -16,6 +17,7 @@ import { Confirm } from '../core/confirm';
 import { LINTEL_API } from '../core/api';
 import { needsYou, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
+import { providerIcons } from '../core/provider-icons';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { clock, Recorder } from '../meetings/recorder';
@@ -25,30 +27,33 @@ import { RedactionDialog } from './redaction-dialog';
 import { CodeDialog } from './code-dialog';
 import { PdfTemplateDialog } from './pdf-template-dialog';
 import { VocabularyDialog } from './vocabulary-dialog';
-import { StageChat } from './stage-chat';
+import { type ChatActivity, StageChat } from './stage-chat';
 
 const SHARE_KEY = 'lintel.conversa';
-/** O lado escondido, lembrado entre sessões. */
-const FOCUS_KEY = 'lintel.foco';
-/** A conversa ocupa 44% da área por padrão, nunca menos de 400px; o documento fica com o resto. */
-const DEFAULT_SHARE = 0.44;
-const CONVERSATION_MIN = 400;
+/** O painel tem 400px; a pessoa pode alargar, sem deixar o documento com menos que o mínimo dele. */
+const PANEL_MIN = 400;
 const DOCUMENT_MIN = 360;
-/** Arrastar o divisor até deixar um lado com menos que isto recolhe esse lado. */
+/** Arrastar o divisor até deixar o painel com menos que isto fecha o painel. */
 const COLLAPSE_AT = 200;
 /** Passo das setas no divisor focado. */
 const KEY_STEP = 32;
 
-/** Os dois lados, ou um deles sozinho (o outro vira uma alça fina na borda). */
-type Focus = 'ambos' | 'documento' | 'conversa';
+/** O convite do campo embaixo do documento. */
+const ASK: Record<StageId, string> = {
+  reunioes: 'Pergunte sobre as reuniões',
+  ata: 'Peça uma mudança na ata',
+  requisitos: 'Peça uma mudança nos requisitos',
+  arquitetura: 'Peça uma mudança na arquitetura',
+  roadmap: 'Peça uma mudança no roadmap',
+};
 
 /**
- * Projeto aberto: o documento da etapa à esquerda e a conversa à direita, com um divisor entre os
- * dois. Uma etapa sem documento é só conversa; ela se divide quando o primeiro documento chega.
+ * Projeto aberto: o documento da etapa na tela inteira e, à direita, o painel com a conversa. Ele
+ * começa fechado; o campo embaixo do documento, o botão da barra e o Ctrl+J abrem.
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, NgTemplateOutlet],
+  imports: [StageChat, ArtifactPanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -56,7 +61,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
   },
   template: `
     @if (project(); as p) {
-      <ng-template #identidade>
+      <header class="barra-app barra arrastar">
         @if (renaming()) {
           <input
             class="input titulo-input"
@@ -84,9 +89,6 @@ type Focus = 'ambos' | 'documento' | 'conversa';
             </button>
           }
         </nav>
-      </ng-template>
-
-      <ng-template #acoes>
         <span class="espaco"></span>
         @if (recording()) {
           <button class="ao-vivo" data-testid="rec-titlebar" title="Voltar para a gravação" (click)="openRecording()">
@@ -126,90 +128,104 @@ type Focus = 'ambos' | 'documento' | 'conversa';
         }
         <button
           class="btn btn-ghost icone painel-btn"
-          data-testid="toggle-document"
-          [title]="documentTitle()"
-          [attr.aria-label]="documentTitle()"
-          [attr.aria-pressed]="documentShown()"
-          [disabled]="!split()"
-          (click)="toggleDocument()"
-        >
-          <svg viewBox="0 0 24 24">
-            @if (documentShown()) {
-              <path class="faixa" [attr.d]="icons.panelMain" />
-            }
-            <path [attr.d]="icons.panel" />
-          </svg>
-        </button>
-        <button
-          class="btn btn-ghost icone painel-btn"
           data-testid="toggle-conversation"
           [title]="toggleTitle()"
           [attr.aria-label]="toggleTitle()"
-          [attr.aria-pressed]="conversationShown()"
-          [disabled]="!split()"
-          (click)="toggleConversation()"
+          [attr.aria-pressed]="open()"
+          (click)="toggle()"
         >
           <svg viewBox="0 0 24 24">
-            @if (conversationShown()) {
+            @if (open()) {
               <path class="faixa" [attr.d]="icons.panelPane" />
             }
             <path [attr.d]="icons.panel" />
           </svg>
+          @if (!open() && activity()?.error) {
+            <span class="sinal" data-testid="panel-signal" aria-hidden="true"></span>
+          }
         </button>
-      </ng-template>
+      </header>
 
-      @if (split()) {
-        <section class="documento" data-testid="document-column" [class.fora]="focus() === 'conversa'">
-          <header class="barra-app barra arrastar" [class.ultima]="focus() === 'documento'" [class.antes-alca]="focus() === 'documento'">
-            <ng-container [ngTemplateOutlet]="identidade" />
-            @if (focus() === 'documento') {
-              <ng-container [ngTemplateOutlet]="acoes" />
-            }
-          </header>
+      <div class="corpo">
+        <section class="documento encaixe" data-testid="document-column">
           @if (viewed(); as s) {
             <app-artifact-panel
-              class="encaixe"
               [projectId]="p.id"
               [stages]="p.stages"
               [viewed]="s.id"
               [revision]="revision()"
               (reviewed)="sendReview($event)"
+              (generate)="startStage()"
             />
+            @if (docked(); as a) {
+              <div class="doca" data-testid="dock" #doca>
+                @if (a.run; as run) {
+                  <div class="campo-doca estado" role="status">
+                    <span class="texto">{{ a.error ? a.error + '.' : 'O ' + run.name + ' está escrevendo…' }}</span>
+                    <button class="btn btn-ghost" data-testid="dock-open" (click)="openPanel()">Acompanhar</button>
+                    <button class="btn" data-testid="dock-stop" (click)="stopRun(run.id)">Parar</button>
+                  </div>
+                } @else if (a.error) {
+                  <div class="campo-doca estado" role="alert">
+                    <svg class="icon alerta" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.alert" /></svg>
+                    <span class="texto">{{ a.error }}.</span>
+                    <button class="btn btn-ghost" data-testid="dock-open" (click)="openPanel()">Ver</button>
+                    @if (a.retry) {
+                      <button class="btn" data-testid="dock-retry" (click)="retry()">Tentar de novo</button>
+                    }
+                  </div>
+                } @else {
+                  <button class="campo-doca pedir" data-testid="dock-ask" (click)="openPanel()">
+                    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true" [style.color]="logo(a).color">
+                      <path [attr.d]="logo(a).path" [attr.fill-rule]="logo(a).rule" />
+                    </svg>
+                    <span class="texto">{{ ask[s.id] }}</span>
+                    <kbd>Ctrl J</kbd>
+                  </button>
+                }
+              </div>
+            }
           }
         </section>
-        <div
-          class="divisor"
-          data-testid="divider"
-          role="separator"
-          tabindex="0"
-          aria-orientation="vertical"
-          aria-label="Divisor entre o documento e a conversa"
-          [attr.aria-valuenow]="focus() === 'ambos' ? conversationWidth() : null"
-          [class.recolhido]="focus() !== 'ambos'"
-          [title]="dividerTitle()"
-          (pointerdown)="startDrag($event)"
-          (dblclick)="resetWidth()"
-          (keydown)="nudge($event)"
-        ></div>
-      }
-
-      <section
-        class="conversa"
-        data-testid="conversation-column"
-        [class.fora]="split() && focus() === 'documento'"
-        [class.lado]="split() && focus() === 'ambos'"
-        [style.width.px]="split() && focus() === 'ambos' ? conversationWidth() : null"
-      >
-        <header class="barra-app barra arrastar ultima" [class.apos-alca]="split() && focus() === 'conversa'">
-          @if (!split() || focus() === 'conversa') {
-            <ng-container [ngTemplateOutlet]="identidade" />
-          }
-          <ng-container [ngTemplateOutlet]="acoes" />
-        </header>
-        @if (viewed(); as s) {
-          <app-stage-chat [class.encaixe]="!split()" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" />
+        @if (open()) {
+          <div
+            class="divisor"
+            data-testid="divider"
+            role="separator"
+            tabindex="0"
+            aria-orientation="vertical"
+            aria-label="Largura do painel"
+            [attr.aria-valuenow]="panelWidth()"
+            title="Arraste para ajustar; duplo clique volta ao padrão"
+            (pointerdown)="startDrag($event)"
+            (dblclick)="resetWidth()"
+            (keydown)="nudge($event)"
+          ></div>
         }
-      </section>
+        <!-- Fechado, some da tela mas continua montado: o rascunho e a execução moram na conversa. -->
+        <aside
+          class="painel"
+          data-testid="conversation-column"
+          aria-label="Painel"
+          [class.fora]="!open()"
+          [style.width.px]="panelWidth()"
+          (keydown.escape)="escape($event)"
+          #painel
+        >
+          <div class="abas">
+            <div role="tablist" aria-label="Painel">
+              <button class="aba" role="tab" id="aba-conversa" aria-controls="painel-conversa" aria-selected="true">Conversa</button>
+            </div>
+            <span class="espaco"></span>
+            <button class="btn btn-ghost icone" data-testid="panel-close" title="Fechar (Esc)" aria-label="Fechar o painel" (click)="closePanel()">
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.x" /></svg>
+            </button>
+          </div>
+          @if (viewed(); as s) {
+            <app-stage-chat role="tabpanel" id="painel-conversa" aria-labelledby="aba-conversa" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" (activityChange)="activity.set($event)" />
+          }
+        </aside>
+      </div>
       @if (linkingCode()) {
         <app-code-dialog [project]="p" (closed)="codeClosed(p.id)" />
       }
@@ -230,6 +246,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
   styles: `
     :host {
       display: flex;
+      flex-direction: column;
       flex: 1;
       min-width: 0;
       min-height: 0;
@@ -238,27 +255,115 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       cursor: col-resize;
       user-select: none;
     }
-    .documento,
-    .conversa {
+    .corpo {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+    }
+    .documento {
+      background: var(--surface);
       display: flex;
       flex-direction: column;
       flex: 1;
       min-width: 0;
-    }
-    .conversa.lado {
-      flex: none;
-    }
-    .fora {
-      display: none;
     }
     app-artifact-panel,
     app-stage-chat {
       flex: 1;
       min-height: 0;
     }
-    app-stage-chat {
-      border-top: 1px solid var(--hair);
+    /* O campo embaixo do documento ocupa o próprio espaço: nunca cobre a revisão nem as versões. */
+    .doca {
+      display: flex;
+      justify-content: center;
+      padding: var(--space-2) var(--space-6) var(--space-4);
+    }
+    .campo-doca {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      max-width: 520px;
+      min-height: 46px;
+      padding: 0 var(--space-4);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      background: var(--raised);
+      box-shadow: var(--shadow-low);
+      color: var(--text-muted);
+      font: var(--font-ui);
+      text-align: left;
+    }
+    .campo-doca.estado {
+      padding-right: var(--space-2);
+    }
+    .pedir {
+      cursor: pointer;
+    }
+    .pedir:hover {
+      border-color: var(--border-strong);
+    }
+    .campo-doca .texto {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .campo-doca .logo {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+    }
+    .campo-doca .alerta {
+      color: var(--warning);
+    }
+    .campo-doca kbd {
+      color: var(--text-subtle);
+      font: var(--font-mono);
+    }
+    .painel {
+      display: flex;
+      flex-direction: column;
+      flex: none;
+      min-width: 0;
       background: var(--canvas);
+      animation: surgir 180ms var(--motion-easing);
+    }
+    .fora {
+      display: none;
+    }
+    .abas {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 56px;
+      flex: none;
+      padding: 0 var(--space-3);
+      border-bottom: 1px solid var(--hair);
+    }
+    .abas [role='tablist'] {
+      display: flex;
+      align-self: stretch;
+      gap: var(--space-1);
+    }
+    .aba {
+      position: relative;
+      padding: 0 var(--space-2);
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: var(--font-ui);
+      cursor: pointer;
+    }
+    .aba[aria-selected='true']::after {
+      content: '';
+      position: absolute;
+      left: var(--space-2);
+      right: var(--space-2);
+      bottom: -1px;
+      height: 2px;
+      background: var(--text);
     }
     /* A largura da própria barra decide se o trilho mostra os nomes; o z-index mantém o menu por cima da coluna. */
     .barra {
@@ -266,26 +371,14 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       z-index: 3;
       container-type: inline-size;
       gap: var(--space-1);
-      padding: 0 var(--space-3) 0 20px;
+      padding: 0 calc(var(--controles) + var(--space-2)) 0 20px;
     }
-    /* A barra da última coluna visível fica embaixo dos controles do Windows. */
-    .barra.ultima {
-      padding-right: calc(var(--controles) + var(--space-2));
-    }
-    /* A alça do lado recolhido ocupa 8px: a barra desconta, e o título e os ícones não andam ao recolher. */
-    .barra.apos-alca {
-      padding-left: 12px;
-    }
-    .barra.antes-alca {
-      padding-right: var(--controles);
-    }
-    /* Um filete de 1px abaixo da barra, com 9px de pega; recolhido, vira uma alça fina na borda que traz o lado de volta. */
+    /* Um filete de 1px entre o documento e o painel, com 9px de pega. */
     .divisor {
       position: relative;
       z-index: 2;
       flex: none;
       width: 1px;
-      margin-top: 44px;
       background: var(--hair);
       outline-offset: -1px;
     }
@@ -302,32 +395,20 @@ type Focus = 'ambos' | 'documento' | 'conversa';
     :host(.arrastando) .divisor {
       background: var(--border-strong);
     }
-    .divisor.recolhido {
-      width: 8px;
-      background: var(--canvas);
-      box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair);
+    .painel-btn {
+      position: relative;
     }
-    .divisor.recolhido::before {
-      left: 0;
-      right: 0;
-      cursor: pointer;
-    }
-    .divisor.recolhido::after {
-      content: '';
+    .sinal {
       position: absolute;
-      top: 50%;
-      left: 2px;
-      width: 4px;
-      height: 32px;
-      margin-top: -16px;
-      border-radius: 2px;
-      background: var(--border-strong);
-      opacity: 0.6;
-    }
-    .divisor.recolhido:hover {
-      background: var(--hover);
+      top: 4px;
+      right: 4px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--warning);
     }
     .painel-btn[aria-pressed='true'] {
+      background: var(--selected);
       color: var(--text);
     }
     .painel-btn .faixa {
@@ -402,7 +483,7 @@ type Focus = 'ambos' | 'documento' | 'conversa';
       transform: rotate(-45deg);
     }
     /* Sem largura para os cinco nomes, fica só o da etapa na tela. */
-    @container (max-width: 540px) {
+    @container (max-width: 600px) {
       .passo:not([aria-current]) .rotulo {
         display: none;
       }
@@ -471,11 +552,16 @@ export class ProjectView {
   private readonly chat = viewChild(StageChat);
   private readonly panel = viewChild(ArtifactPanel);
 
-  protected readonly focus = signal<Focus>(readFocus());
-  /** Fração da área que a conversa ocupa, lembrada entre sessões. */
+  /** Largura que a pessoa escolheu, como fração da área; null é o padrão. */
   private readonly share = signal(readShare());
   private readonly areaWidth = signal(0);
   protected readonly dragging = signal(false);
+  private readonly injector = inject(Injector);
+  private readonly painel = viewChild<ElementRef<HTMLElement>>('painel');
+  private readonly doca = viewChild<ElementRef<HTMLElement>>('doca');
+  protected readonly ask = ASK;
+  /** O que a conversa contou de si, para o painel fechado mostrar. */
+  protected readonly activity = signal<ChatActivity | null>(null);
 
   protected readonly project = this.ws.openProject;
   /** Só o id: o objeto do projeto é outro a cada releitura. */
@@ -490,44 +576,51 @@ export class ProjectView {
   private readonly withDocument = signal<ReadonlyMap<string, boolean>>(new Map());
   private readonly key = computed(() => `${this.project()?.id}/${this.viewed()?.id}`);
   protected readonly hasDocument = computed(() => this.withDocument().get(this.key()) ?? false);
-  /**
-   * Documento e conversa lado a lado. Sempre na Reunião (o painel dela grava), na Arquitetura (as regras
-   * vêm antes) e no Roadmap (o modo vem antes); nas outras, quando há documento ou pediram um trecho de
-   * reunião. Enquanto a etapa nova carrega, fica o que estava, para a troca de etapa não piscar.
-   */
-  protected readonly split = linkedSignal<{ forced: boolean; known: boolean | undefined }, boolean>({
-    source: () => ({
-      forced: this.viewed()?.id === 'reunioes' || this.viewed()?.id === 'arquitetura' || this.viewed()?.id === 'roadmap' || this.nav.reading()?.projectId === this.project()?.id,
-      known: this.withDocument().get(this.key()),
-    }),
-    computation: (s, previous) => s.forced || (s.known ?? previous?.value ?? false),
-  });
-  protected readonly conversationShown = computed(() => !this.split() || this.focus() !== 'documento');
-  protected readonly documentShown = computed(() => this.split() && this.focus() !== 'conversa');
-  protected readonly conversationWidth = computed(() => {
+  /** Fechado a cada etapa aberta. */
+  protected readonly open = linkedSignal({ source: this.key, computation: () => false });
+  protected readonly panelWidth = computed(() => {
     const area = this.areaWidth();
-    return Math.round(Math.max(CONVERSATION_MIN, Math.min(this.share() * area, area - DOCUMENT_MIN)));
+    const share = this.share();
+    if (share === null || !area) return PANEL_MIN;
+    return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
   });
   protected readonly toggleTitle = computed(() => {
-    if (!this.split()) return 'A etapa ainda não tem documento: a conversa ocupa a tela';
-    return this.conversationShown() ? 'Esconder conversa (Ctrl+\\)' : 'Mostrar conversa (Ctrl+\\)';
+    if (this.open()) return 'Fechar o painel (Ctrl+J)';
+    const error = this.activity()?.error;
+    return error ? `Abrir o painel (Ctrl+J): ${error}` : 'Abrir o painel (Ctrl+J)';
   });
-  protected readonly documentTitle = computed(() => {
-    if (!this.split()) return 'A etapa ainda não tem documento';
-    return this.documentShown() ? 'Esconder documento (Ctrl+Shift+\\)' : 'Mostrar documento (Ctrl+Shift+\\)';
-  });
-  protected readonly dividerTitle = computed(() => {
-    if (this.focus() === 'documento') return 'Mostrar conversa';
-    if (this.focus() === 'conversa') return 'Mostrar documento';
-    return 'Arraste para ajustar; duplo clique volta ao padrão';
+  /**
+   * O que o campo embaixo do documento mostra, com o painel fechado. Etapa sem documento tem o "Gerar"
+   * no lugar dele, a não ser que um pedido esteja rodando ou tenha falhado. A Reunião gravando já tem
+   * os controles dela na tela.
+   */
+  protected readonly docked = computed(() => {
+    const activity = this.activity();
+    if (this.open() || !activity) return null;
+    if (activity.run || activity.error) return activity;
+    if (this.viewed()?.id === 'reunioes') return this.recording() ? null : activity;
+    return this.hasDocument() ? activity : null;
   });
 
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
-    effect(() => localStorage.setItem(FOCUS_KEY, this.focus()));
-    // Pediram um trecho de reunião: o documento escondido volta para mostrar a transcrição.
+    // O aviso de envio mora no painel: fechado, a pessoa não o veria.
     effect(() => {
-      if (this.nav.reading() && untracked(this.focus) === 'conversa') this.focus.set('ambos');
+      if (!this.activity()?.consent) return;
+      untracked(() => {
+        if (this.open()) return;
+        this.open.set(true);
+        // O aviso abriu com o painel escondido, onde não recebe foco.
+        this.whenDrawn(() => this.painel()?.nativeElement.querySelector<HTMLElement>('dialog[open] .btn')?.focus());
+      });
+    });
+    // O campo embaixo troca de botões sozinho (parou, terminou, falhou): o foco de teclado segue nele.
+    effect(() => {
+      this.docked();
+      if (!this.doca()?.nativeElement.contains(document.activeElement)) return;
+      this.whenDrawn(() => {
+        if (document.activeElement === document.body) this.focusOutside();
+      });
     });
     effect(() => {
       const projectId = this.openId();
@@ -555,27 +648,77 @@ export class ProjectView {
     return stage.id === this.viewed()?.id ? 'vista' : '';
   }
 
-  /**
-   * Os ícones da barra (Ctrl+\ e Ctrl+Shift+\) escondem ou mostram cada um o seu lado. Esconder um
-   * lado com o outro já escondido troca qual fica na tela, para nunca sobrar a tela vazia.
-   */
-  protected toggleConversation(): void {
-    if (this.split()) this.focus.set(this.focus() === 'documento' ? 'ambos' : 'documento');
-  }
-
-  protected toggleDocument(): void {
-    if (this.split()) this.focus.set(this.focus() === 'conversa' ? 'ambos' : 'conversa');
-  }
-
+  /** Ctrl+J, o botão da barra e o Ctrl+\ de sempre: abre na conversa, com o campo focado, ou fecha. */
   protected shortcut(event: KeyboardEvent): void {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
     const backslash = event.code === 'Backslash' || event.code === 'IntlBackslash' || event.key === '\\';
-    if (!event.ctrlKey || event.altKey || !backslash) return;
+    if (!backslash && event.key.toLowerCase() !== 'j') return;
     event.preventDefault();
-    if (event.shiftKey) this.toggleDocument();
-    else this.toggleConversation();
+    // Com uma pergunta, um diálogo ou a busca na frente, nada muda atrás.
+    if (this.confirm.question() || document.querySelector('dialog[open], [data-testid="palette"]')) return;
+    if (this.open()) this.closePanel();
+    else this.openPanel();
   }
 
-  /** Arrastar ajusta a largura; até a borda recolhe aquele lado. Um clique na alça recolhida traz o lado de volta. */
+  protected toggle(): void {
+    if (this.open()) this.closePanel();
+    else this.openPanel();
+  }
+
+  protected openPanel(): void {
+    this.open.set(true);
+    // Só dá para focar e rolar depois que o painel aparece.
+    this.whenDrawn(() => {
+      this.chat()?.reveal();
+      this.chat()?.focusComposer();
+    });
+  }
+
+  protected closePanel(): void {
+    const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
+    this.open.set(false);
+    // O foco não pode sumir junto com o painel.
+    if (!inside) return;
+    this.whenDrawn(() => this.focusOutside());
+  }
+
+  /** Sem o campo embaixo (etapa sem documento), o foco vai para o botão da barra. */
+  private focusOutside(): void {
+    const next = this.doca()?.nativeElement.querySelector('button')
+      ?? this.host.nativeElement.querySelector<HTMLElement>('[data-testid="toggle-conversation"]');
+    next?.focus();
+  }
+
+  /** Esc fecha o painel, a não ser que seja de um diálogo ou de um seletor aberto dentro dele. */
+  protected escape(event: Event): void {
+    if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
+    if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+    this.closePanel();
+  }
+
+  private whenDrawn(run: () => void): void {
+    afterNextRender(run, { injector: this.injector });
+  }
+
+  protected startStage(): void {
+    this.open.set(true);
+    this.whenDrawn(() => this.chat()?.startStage());
+  }
+
+  protected retry(): void {
+    this.openPanel();
+    void this.chat()?.retryRun();
+  }
+
+  protected stopRun(runId: string): void {
+    void this.chat()?.cancel(runId);
+  }
+
+  protected logo(activity: ChatActivity) {
+    return providerIcons[activity.provider];
+  }
+
+  /** Arrastar ajusta a largura do painel; até a borda, fecha. */
   protected startDrag(event: PointerEvent): void {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -584,25 +727,22 @@ export class ProjectView {
     const box = this.host.nativeElement.getBoundingClientRect();
     const startX = event.clientX;
     let moved = false;
+    let narrow = false;
     const move = (e: PointerEvent) => {
       if (!moved && Math.abs(e.clientX - startX) < 3) return;
       moved = true;
       this.dragging.set(true);
-      const conversation = box.right - e.clientX;
-      if (e.clientX - box.left < COLLAPSE_AT) this.focus.set('conversa');
-      else if (conversation < COLLAPSE_AT) this.focus.set('documento');
-      else {
-        this.focus.set('ambos');
-        this.share.set(conversation / box.width);
-      }
+      const width = box.right - e.clientX;
+      narrow = width < COLLAPSE_AT;
+      if (!narrow) this.share.set(width / box.width);
     };
     const end = () => {
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', end);
       handle.removeEventListener('pointercancel', end);
       this.dragging.set(false);
-      if (moved) this.saveShare();
-      else if (this.focus() !== 'ambos') this.focus.set('ambos');
+      if (narrow) this.closePanel();
+      else if (moved) this.saveShare();
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', end);
@@ -610,21 +750,16 @@ export class ProjectView {
   }
 
   protected resetWidth(): void {
-    this.focus.set('ambos');
-    this.share.set(DEFAULT_SHARE);
+    this.share.set(null);
     localStorage.removeItem(SHARE_KEY);
   }
 
-  /** Setas no divisor focado: a conversa cresce para a esquerda e encolhe para a direita. */
+  /** Setas no divisor focado: o painel cresce para a esquerda e encolhe para a direita. */
   protected nudge(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && this.focus() !== 'ambos') {
-      this.focus.set('ambos');
-      return;
-    }
     const step = event.key === 'ArrowLeft' ? KEY_STEP : event.key === 'ArrowRight' ? -KEY_STEP : 0;
-    if (!step || this.focus() !== 'ambos' || !this.areaWidth()) return;
+    if (!step || !this.areaWidth()) return;
     event.preventDefault();
-    this.share.set((this.conversationWidth() + step) / this.areaWidth());
+    this.share.set((this.panelWidth() + step) / this.areaWidth());
     this.saveShare();
   }
 
@@ -637,7 +772,6 @@ export class ProjectView {
   protected openRecording(): void {
     const id = this.rec.projectId();
     if (!id) return;
-    if (this.focus() === 'conversa') this.focus.set('ambos');
     void this.ws.open(id, 'reunioes');
   }
 
@@ -704,15 +838,15 @@ export class ProjectView {
   private saveShare(): void {
     const area = this.areaWidth();
     if (!area) return;
-    const share = this.conversationWidth() / area;
+    const share = this.panelWidth() / area;
     this.share.set(share);
     localStorage.setItem(SHARE_KEY, share.toFixed(4));
   }
 
-  /** A revisão em lote do documento vai para a conversa, que volta à tela se estava escondida. */
+  /** A revisão em lote do documento vai para a conversa, e o painel abre para mostrá-la. */
   protected sendReview(text: string): void {
-    if (this.focus() === 'documento') this.focus.set('ambos');
-    void this.chat()?.sendReview(text);
+    this.open.set(true);
+    this.whenDrawn(() => void this.chat()?.sendReview(text));
   }
 
   /** Uma execução terminou: o documento e o estado das etapas podem ter mudado. */
@@ -731,12 +865,7 @@ export class ProjectView {
   }
 }
 
-function readFocus(): Focus {
-  const saved = localStorage.getItem(FOCUS_KEY);
-  return saved === 'documento' || saved === 'conversa' ? saved : 'ambos';
-}
-
-function readShare(): number {
+function readShare(): number | null {
   const saved = Number(localStorage.getItem(SHARE_KEY));
-  return saved > 0 && saved < 1 ? saved : DEFAULT_SHARE;
+  return saved > 0 && saved < 1 ? saved : null;
 }

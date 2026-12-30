@@ -122,8 +122,14 @@ const SOURCES = 2;
         </article>
       } @else if (loaded() && shown() !== 'reunioes') {
         <div class="vazio">
-          <h2 class="titulo-vazio">{{ stageLabel() }} ainda sem documento</h2>
-          <p>Peça na conversa ao lado; o que o agente escrever aparece aqui.</p>
+          <span class="ordem" aria-hidden="true">{{ order() }}</span>
+          <h2 class="titulo-vazio">{{ stageLabel() }}</h2>
+          <p>Ainda sem documento. O que o agente escrever aparece aqui.</p>
+          @if (reviewable()) {
+            <button class="btn btn-primary" data-testid="stage-generate" (click)="generate.emit()">
+              Gerar {{ shown() === 'roadmap' ? 'roadmap' : stageLabel().toLowerCase() }}
+            </button>
+          }
         </div>
         @if (shown() === 'roadmap') {
           <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" />
@@ -273,14 +279,31 @@ const SOURCES = 2;
       margin-bottom: var(--space-4);
     }
     .vazio {
-      margin-top: 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: clamp(40px, 20vh, 220px);
       color: var(--text-muted);
+      text-align: center;
+    }
+    .ordem {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      margin-bottom: var(--space-4);
+      border-radius: 50%;
+      background: var(--hover);
+      font: var(--font-ui);
     }
     .vazio h2 {
       color: var(--text);
     }
     .vazio p {
       margin: var(--space-2) 0 0;
+    }
+    .vazio .btn {
+      margin-top: var(--space-6);
     }
     .revisao {
       flex: none;
@@ -416,6 +439,8 @@ export class ArtifactPanel {
   });
   /** Uma mensagem pronta (a revisão, o pedido do roadmap) para a conversa da etapa enviar. */
   readonly reviewed = output<string>();
+  /** "Gerar" da etapa sem documento: quem escreve o pedido é a conversa. */
+  readonly generate = output<void>();
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
   protected readonly status = computed(() => this.stages().find((s) => s.id === this.shown())?.status);
@@ -450,6 +475,8 @@ export class ArtifactPanel {
     return stages.slice(Math.max(0, index - SOURCES), Math.max(0, index));
   });
   protected readonly viewedLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
+  /** O número da etapa no trilho, para a etapa vazia. */
+  protected readonly order = computed(() => this.stages().findIndex((s) => s.id === this.shown()) + 1);
   protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.shown())?.label ?? '');
   /** O Roadmap abre pela visão geral (fases e ADRs); os documentos vêm quando se escolhe um. */
   protected readonly overview = computed(() => this.shown() === 'roadmap' && !this.docs().some((d) => d.path === this.selected()));

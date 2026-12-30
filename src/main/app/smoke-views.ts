@@ -217,6 +217,13 @@ export async function viewsThroughUi(
   /** Um clique no que não recebe foco: o foco fica no <body>. */
   const pressNothing = (selector: string) =>
     js(`document.activeElement?.blur(); document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+  /** A conversa mora no painel, fechado a cada etapa aberta e pelo Esc de dentro dele. */
+  const openPanel = () =>
+    js(`(async () => {
+      const toggle = document.querySelector('[data-testid="toggle-conversation"]');
+      if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click();
+      await new Promise((r) => setTimeout(r, 200));
+    })()`);
   const renamed = source().replace('["Cobrança"]', '["Faturamento"]');
 
   await open('pagamentos');
@@ -226,6 +233,7 @@ export async function viewsThroughUi(
   checks['escSemFoco'] = (await seen()).name === 'Geral';
 
   await open('pagamentos');
+  await openPanel();
   await js(`document.querySelector('app-stage-chat textarea').focus()`);
   await key('Escape');
   const typing = (await seen()).name;
@@ -242,6 +250,7 @@ export async function viewsThroughUi(
 
   // E com o foco no chat: anuncia, mas não tira a pessoa de onde está.
   await open('financeiro');
+  await openPanel();
   await js(`document.querySelector('app-stage-chat textarea').focus()`);
   await rewrite(renamed, '[data-node="pagamentos"]');
   checks['focoFicaNoChat'] = (await announced()) === 'Vista Geral.' && (await js<boolean>(`document.activeElement.matches('app-stage-chat textarea')`));
