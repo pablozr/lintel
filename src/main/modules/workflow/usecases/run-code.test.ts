@@ -443,6 +443,24 @@ describe('estado atual', () => {
     expect(existsSync(join(copies, runId))).toBe(false);
   });
 
+  it('avisa no chat quando cancelar a leitura dá erro, sem esconder o erro', async () => {
+    const controller = new AbortController();
+    deps.code.links.set = (_id, next) => void (link = next);
+    deps.queue.cancel = async () => {
+      throw new Error('fila indisponível');
+    };
+    let started: () => void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    script = () => (started(), [{ type: 'esperar-cancelar' }]);
+    const sent = send('estado-atual', 'claude', controller);
+    await running;
+    await expect(unlinkCode(deps, 'p1')).rejects.toThrow('fila indisponível');
+    expect(link).toBeNull();
+    expect(texts()).toContain('não deu para interromper');
+    controller.abort('cancelar');
+    await sent;
+  });
+
   describe('com a fila real', () => {
     let links: Record<string, CodeLink | null>;
     let reading: Promise<void>;

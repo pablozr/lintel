@@ -28,6 +28,15 @@ it.each([
   ['valor reserva de os.environ no Python', 'app.py', `key = os.environ.get("SECRET_KEY") or "Pq7!xR2mZ9"\n`],
   ['valor reserva com índice', 'src/auth.ts', `const k = process.env['API_KEY'] || 'Pq7!xR2mZ9';\n`],
   ['Kubernetes com valor entre aspas e letras', 'k8s/api.yaml', '- name: DB_SENHA\n  value: "segredoforte"\n'],
+  ['valor reserva do compose', 'docker-compose.yml', 'environment:\n  POSTGRES_PASSWORD: ${DB_PASSWORD:-Pq7xR2mZ9}\n'],
+  ['valor reserva do Spring', 'src/main/resources/application.yml', 'spring:\n  datasource:\n    password: ${DB_PASSWORD:Pq7xR2mZ9}\n'],
+  ['reserva com hífen', 'run.sh', 'mysql -p${DB_PASSWORD-Pq7xR2mZ9}\n'],
+  ['reserva sob chave sensível', 'compose.yml', 'POSTGRES_PASSWORD: "${PG:-Pq7xR2mZ9}"\n'],
+  ['reserva depois de !', 'src/a.ts', 'const k = process.env.JWT_SECRET! || "Pq7xR2mZ9";\n'],
+  ['Terraform', 'main.tf', '{ name = "DB_PASSWORD", value = "Pq7xR2mZ9" }\n'],
+  ['Kubernetes com comentário', 'k8s/api.yaml', '- name: DB_PASSWORD # banco\n  value: Pq7xR2mZ9\n'],
+  ['CREATE USER', 'db/init.sql', "CREATE USER app PASSWORD 'Pq7xR2mZ9';\n"],
+  ['id-token que não é permissão', 'ci.yml', 'id-token: write-Pq7xR2mZ9\n'],
   ['JSON em várias linhas', 'task.json', '{\n  "name": "API_TOKEN",\n  "value": "Pq7xR2mZ9"\n}\n'],
 ])('segredo no conteúdo fica fora: %s', async (_, path, content) => {
   const { files } = await filterCode([{ mode: '100644', path }], async () => Buffer.from(content));

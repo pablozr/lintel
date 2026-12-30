@@ -487,6 +487,8 @@ export class ProjectView {
   protected readonly dragging = signal(false);
 
   protected readonly project = this.ws.openProject;
+  /** Só o id: o objeto do projeto é outro a cada releitura. */
+  private readonly openId = computed(() => this.project()?.id);
   protected readonly viewed = computed(() => {
     const view = this.ws.view();
     return view.kind === 'projeto' ? this.project()?.stages.find((s) => s.id === view.stage) : undefined;
@@ -537,7 +539,7 @@ export class ProjectView {
       if (this.nav.reading() && untracked(this.focus) === 'conversa') this.focus.set('ambos');
     });
     effect(() => {
-      const projectId = this.project()?.id;
+      const projectId = this.openId();
       untracked(() => {
         this.codeLinked.set(false);
         if (projectId) void this.checkCode(projectId);

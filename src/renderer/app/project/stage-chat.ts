@@ -208,7 +208,7 @@ const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto',
         ></textarea>
         <div class="controles">
           <app-model-picker [provider]="provider()" [providers]="providers()" (picked)="chosen.set($event.provider)" />
-          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="skill.set($event)" />
+          <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="pickSkill($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
             <button class="btn" data-testid="chat-cancel" (click)="cancel(run.id)">
@@ -461,12 +461,20 @@ export class StageChat {
     const linked = this.codeLinked();
     return this.skills().filter((s) => (!s.stages || s.stages.includes(stage)) && (linked || s.name !== CURRENT_STATE_SKILL));
   });
-  /** A skill do composer: ao trocar de etapa, volta à da etapa, senão `eco`. */
-  protected readonly skill = linkedSignal<string>(() => {
-    const main = MAIN_SKILL[this.stage()] ?? this.stage();
-    return this.stageSkills().some((s) => s.name === main) ? main : 'eco';
-  });
   private readonly destination = computed(() => ({ projectId: this.projectId(), stage: this.stage() }));
+  /** O que a pessoa escolheu no seletor, até trocar de etapa ou de projeto. */
+  private readonly pickedSkill = linkedSignal<object, string | null>({ source: this.destination, computation: () => null });
+  /** A skill do composer: a escolhida, se ainda existe na lista; senão a da etapa, senão `eco`. */
+  protected readonly skill = computed(() => {
+    const names = this.stageSkills().map((s) => s.name);
+    const picked = this.pickedSkill();
+    if (picked && names.includes(picked)) return picked;
+    const main = MAIN_SKILL[this.stage()] ?? this.stage();
+    return names.includes(main) ? main : 'eco';
+  });
+  protected pickSkill(name: string): void {
+    this.pickedSkill.set(name);
+  }
   private readonly destroyRef = inject(DestroyRef);
   protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
   protected readonly draft = signal<Draft | null>(null);

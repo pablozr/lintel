@@ -197,6 +197,11 @@ describe('filtro do código', () => {
     ['a.md', 'O usuário é identified by "id" no token. Grant with password "opcional".\n'],
     ['docker-compose.yml', 'environment:\n  - "POSTGRES_PASSWORD=${DB_PASSWORD}"\n  - "POSTGRES_PASSWORD_FILE=/run/secrets/db"\n'],
     ['a.ts', "put('.env', 'SENHA=1\\n');\n"],
+    ['compose.yml', 'POSTGRES_PASSWORD: ${DB_PASSWORD}\nA_PASSWORD: ${A_PASSWORD:-}\nB_PASSWORD: ${B_PASSWORD:?defina-a-senha-1}\n'],
+    ['compose.yml', 'POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}\nTOKEN: ${TOKEN-example}\nSECRET: ${SECRET:-${OUTRA}}\nDB_HOST: ${DB_HOST:-db-1.local}\n'],
+    ['application.yml', 'password: ${DB_PASSWORD:}\n'],
+    ['application.yml', 'jwt-secret: ${app.jwt-secret-key}\npassword: ${spring.datasource.db-password-v2}\ntoken: ${api-token-v2.prod}\n'],
+    ['a.ts', 'const s = `${password}: ${password.length - 10}`;\n'],
   ])('deixa entrar o código comum: %s %j', async (path, content) => {
     expect((await run({ [path]: content })).excluded).toEqual([]);
   });
@@ -205,6 +210,7 @@ describe('filtro do código', () => {
     'eyJ-', '-eyJaaaaaaaaaaaa', 'http://a:', 'password', 'password = ', "token: '", ';pwd=', '\n', ' ', '-', 'a.', '-----BEGIN ', 'secret_', 'x.password',
     'senha: ', 'pass', 'password"', 'password>', 'password: a', 'ENV pass ', '--------password', 'Bearer ', 'token ="',
     'token || ', 'name: password\n', '"password", "value"', '- "password=', 'setPassword(', 'identified by ', 'with password ', 'id-token: ', 'password" ]', 'chave_api',
+    '${password:-', 'password: ${a:', 'secret! || ', 'name = "password", ', '- name: password # ', 'create user a password ', 'id-token: write ',
   ])('não engasga com 200 KB de %j', async (piece) => {
     const started = Date.now();
     await run({ 'a.yaml': piece.repeat(Math.ceil(200_000 / piece.length)).slice(0, 200_000) });

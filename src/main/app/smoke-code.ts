@@ -135,6 +135,19 @@ export async function existingCodeThroughUi(
     await (${waitForInRenderer})('[data-testid="current-state"]');
   })()`);
 
+  // Reler o projeto (clicar na etapa aberta, uma execução que termina) não troca a skill escolhida.
+  checks['skillEscolhidaFica'] = await js<boolean>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    await sleep(2000);
+    (await waitFor('[data-testid="chat-skill"]')).click();
+    (await waitFor('[data-testid="chat-skill-estado-atual"]')).click();
+    await sleep(200);
+    document.querySelectorAll('.trilho .passo')[3].click();
+    await sleep(2000);
+    return document.querySelector('[data-testid="chat-skill"]').textContent.trim() === '/estado-atual';
+  })()`);
+
   const refused = await ask('arquiteto', 'Proponha a arquitetura');
   report['semEstadoAtual'] = refused.errors;
   checks['arquitetoEsperaEstadoAtual'] = refused.errors.join(' ').includes('estado atual');

@@ -102,10 +102,12 @@ const BARE = after(
 /** `ENV DB_PASSWORD valor`, a forma sem `=` do Dockerfile. */
 const DOCKER = after(`[ \\t]{1,8}([^\\s"'=]{3,200})[ \\t]{0,8}(?=\\r?\\n|$)`);
 /** O valor reserva: `process.env.JWT_SECRET || "…"`, `?? "…"`, `or "…"`. */
-const FALLBACK = after(`["'\`]?[\\])]?[ \\t]{0,8}(?:\\|\\||\\?\\?|or[ \\t])[ \\t]{0,8}${VALUE}`);
+const FALLBACK = after(`["'\`]?[\\])]?!?[ \\t]{0,8}(?:\\|\\||\\?\\?|or[ \\t])[ \\t]{0,8}${VALUE}`);
 /** `name: DB_PASSWORD` seguido de `value: …`, como no Kubernetes e em definições de tarefa. */
-const SIBLING = after(`["']?[ \\t]{0,8},?\\s{0,40}["']?value["']?[ \\t]{0,8}:[ \\t]{0,8}["']?([^\\s"',}#]{3,200})`);
-const NAMED = /name["']?[ \t]{0,8}:[ \t]{0,8}["']?[\w.-]{0,60}$/i;
+const SIBLING = after(`["']?(?:[ \\t]{1,8}#[^\\n]{0,200})?[ \\t]{0,8},?\\s{0,40}["']?value["']?[ \\t]{0,8}:[ \\t]{0,8}["']?([^\\s"',}#]{3,200})`);
+/** O mesmo par com `=`, como no Terraform: o valor precisa estar entre aspas. */
+const SIBLING_EQUALS = after(`["']?[ \\t]{0,8},?\\s{0,40}value[ \\t]{0,8}=[ \\t]{0,8}${VALUE}`);
+const NAMED = /name["']?[ \t]{0,8}[:=][ \t]{0,8}["']?[\w.-]{0,60}$/i;
 /** `setPassword("…")`, `.password("…")`. */
 const SETTER = after(`[ \\t]{0,8}\\([ \\t]{0,8}${VALUE}`);
 const SETTER_HEAD = /(?:\.|(?:^|[^a-z])(?:set|with)_?)\w{0,40}$/i;
@@ -113,9 +115,9 @@ const SETTER_HEAD = /(?:\.|(?:^|[^a-z])(?:set|with)_?)\w{0,40}$/i;
 const ITEM = after(`=([^\\s"'\`]{3,200})["']`);
 const ITEM_HEAD = /(?:^[ \t]{0,40}(?:-[ \t]{1,4})?|[[,][ \t]{0,8})["'][\w.]{0,60}$/;
 /** Senha escrita num comando SQL: `IDENTIFIED BY '…'`, `WITH PASSWORD '…'`. */
-const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password)[ \t]{1,8}'([^'\n]{3,200})'/gi;
+const SQL = /\b(?:identified[ \t]{1,8}(?:with[ \t]{1,8}\w{1,30}[ \t]{1,8})?by(?:[ \t]{1,8}password)?|with[ \t]{1,8}(?:login[ \t]{1,8})?(?:encrypted[ \t]{1,8})?password|create[ \t]{1,8}user[ \t]{1,8}["\w.-]{1,60}[ \t]{1,8}password)[ \t]{1,8}'([^'\n]{3,200})'/gi;
 /** No GitHub Actions, `id-token: write` é uma permissão. */
-const PERMISSION = /[ \t]{0,8}:[ \t]{0,8}(?:read|write|none)\b/iy;
+const PERMISSION = /[ \t]{0,8}:[ \t]{0,8}(?:read|write|none)(?=[ \t]{0,40}(?:\r?\n|$)|[ \t]{1,40}#)/iy;
 /** O que pode vir antes do nome numa linha de configuração. */
 const LINE_HEAD = /^[ \t-]{0,40}(?:(?:export|env|arg|set)[ \t]{1,4})?[\w.-]{0,60}$/i;
 const CALL_HEAD = /\([ \t]{0,8}["'`][\w.-]{0,60}$/;
@@ -144,12 +146,28 @@ const isItemValue = (value: string, settings: boolean) => value.length >= 3 && (
 
 const literal = (value: string) => !PLACEHOLDER.test(value) && !LABEL.test(value);
 
+/**
+ * O valor reserva dentro de `${…}`: `${VAR:-x}` e `${VAR-x}` no shell e no compose, `${var:x}` no Spring.
+ * O `-` sozinho só vale depois de nome em maiúsculas: `${app.jwt-secret-key}` não traz reserva.
+ */
+const RESERVE =
+  /\$\{([\w.-]{1,80}?)(?::-|(?<=\$\{[A-Z_][A-Z0-9_]{0,79})-|:(?![-?+=]))["']?([^}\s"'$][^}\s"']{0,199})["']?\}/g;
+/** O nome da variável ou o da chave que recebe o `${…}` é sensível. */
+const SENSITIVE_VARIABLE = new RegExp(`(?<!com|by)(?:${NAME.source})(?!port)`, 'i');
+const SENSITIVE_KEY = new RegExp(`(?:${NAME.source})${REST}["']?[ \\t]{0,8}[:=][ \\t]{0,8}["']?$`, 'i');
+
 export function hasSecret(content: string, path: string): boolean {
   if (KNOWN.some((pattern) => pattern.test(content))) return true;
   for (const match of content.matchAll(CONNECTION)) if (literal(match[1]!)) return true;
   // Num `.sql` o comando é para valer; fora dele, um texto em inglês pode ter a mesma cara.
   for (const match of content.matchAll(SQL)) if (literal(match[1]!) && (/\.sql$/i.test(path) || looksSecret(match[1]!))) return true;
   const settings = SETTINGS.test(path);
+  for (const match of content.matchAll(RESERVE)) {
+    const [, variable, value] = match as unknown as [string, string, string];
+    const key = content.slice(Math.max(0, match.index - HEAD), match.index);
+    if (!SENSITIVE_VARIABLE.test(variable) && !SENSITIVE_KEY.test(key)) continue;
+    if (literal(value) && isItemValue(value, settings)) return true;
+  }
   for (const match of content.matchAll(NAME)) if (assigned(content, match.index, match[0], settings)) return true;
   return false;
 }
@@ -173,7 +191,7 @@ function assigned(content: string, at: number, name: string, settings: boolean):
   const before = content.slice(Math.max(0, at - HEAD), at);
   PERMISSION.lastIndex = end;
   if (before.toLowerCase().endsWith('id-') && PERMISSION.test(content)) return false;
-  if (NAMED.test(before) && accepts(SIBLING, (value) => settings || looksSecret(value))) return true;
+  if (NAMED.test(before) && (accepts(SIBLING, (value) => settings || looksSecret(value)) || accepts(SIBLING_EQUALS, looksSecret))) return true;
   if (SETTER_HEAD.test(before) && accepts(SETTER, looksSecret)) return true;
   if (ITEM_HEAD.test(before.slice(before.lastIndexOf('\n') + 1)) && accepts(ITEM, (value) => isItemValue(withoutBreak(value), settings))) return true;
   // Entre vírgulas também há nomes de campo (`get('password', 'email')`): só o comprimento não basta.

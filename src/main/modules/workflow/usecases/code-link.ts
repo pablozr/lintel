@@ -59,10 +59,13 @@ export async function unlinkCode(deps: WorkflowDeps, projectId: string): Promise
 async function stopReading(deps: WorkflowDeps, projectId: string, why: string): Promise<void> {
   const run = deps.chat.activeRun(projectId, 'arquitetura');
   if (run?.skill !== CURRENT_STATE_SKILL) return;
-  await cancelRun(deps, run.id);
-  // O cancelamento pode chegar tarde: o aviso diz o que aconteceu, não o que se pediu.
-  const notice = `${why}${stopOutcome(deps.chat.getRun(run.id)?.state)}`;
-  deps.chat.addMessage(projectId, run.stage, chatMessage('sistema', run.provider, notice, run.id, run.model));
+  try {
+    await cancelRun(deps, run.id);
+  } finally {
+    // O cancelamento pode chegar tarde ou falhar: o aviso diz o que aconteceu, não o que se pediu.
+    const notice = `${why}${stopOutcome(deps.chat.getRun(run.id)?.state)}`;
+    deps.chat.addMessage(projectId, run.stage, chatMessage('sistema', run.provider, notice, run.id, run.model));
+  }
 }
 
 function stopOutcome(state: RunState | undefined): string {
