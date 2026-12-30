@@ -16,6 +16,7 @@ const defaults: AppSettings = {
   whisper: null,
   denoise: false,
   agentAccess: { projects: [], acceptedAt: null },
+  codeLinks: {},
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));
@@ -70,5 +71,22 @@ describe('SettingsFile', () => {
     const file = join(dir, 'settings.json');
     writeFileSync(file, '{ quebrado');
     expect(new SettingsFile(file, defaults).get()).toEqual(defaults);
+  });
+
+  it('da ligação com um repositório, só volta o que tem caminho e aceite bem formado', () => {
+    const file = join(dir, 'settings.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        codeLinks: {
+          p1: { path: 'C:\\codigo\\loja', consents: { claude: { acceptedAt: '2026-12-30', version: 1 }, codex: 'sim' } },
+          p2: { consents: {} },
+          p3: 'C:\\x',
+        },
+      }),
+    );
+    expect(new SettingsFile(file, defaults).get().codeLinks).toEqual({
+      p1: { path: 'C:\\codigo\\loja', consents: { claude: { acceptedAt: '2026-12-30', version: 1 } } },
+    });
   });
 });

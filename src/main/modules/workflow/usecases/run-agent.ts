@@ -1,3 +1,4 @@
+import { CURRENT_STATE_SKILL } from '../../../../shared/current-state';
 import { STAGES, type ChatMessage, type RunEventKind, type RunState, type Thinking, type ToolCall } from '../../../../shared/contracts';
 import { buildHandoff } from '../domain/handoff';
 import { stageSources } from '../domain/review-loop';
@@ -8,8 +9,9 @@ import {
   runCommitMessage,
   type RunRecord,
 } from '../domain/run';
-import { normalizePath, PROVIDER_FOLDERS, splitByScope, WRITE_SCOPES } from '../domain/write-scope';
+import { normalizePath, PROVIDER_FOLDERS, runScope, splitByScope } from '../domain/write-scope';
 import type { NewMessage, RunContext, WorkflowDeps } from '../ports';
+import { CodeRun } from './code-run';
 import { continueReview } from './continue-review';
 import { RedactedRun } from './redacted-run';
 
@@ -24,6 +26,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
   const run = deps.chat.getRun(runId);
   if (!run || !ACTIVE_RUN_STATES.includes(run.state)) return;
   const thread = new RunThread(deps, run);
+  let code: CodeRun | null = null;
 
   try {
     const session = deps.chat.getSession(run.sessionId);
@@ -31,31 +34,39 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     if (!session || !skill) return thread.finish('erro', `Execução sem ${session ? 'skill' : 'sessão'}.`);
     if (skill.stages && !skill.stages.includes(run.stage)) return thread.finish('erro', 'A skill não pertence a esta etapa.');
     const dir = deps.projectDir(run.projectId);
-    const scope = WRITE_SCOPES[run.stage];
+    const scope = runScope(run.stage, run.skill);
+    const readsCode = run.skill === CURRENT_STATE_SKILL;
     thread.setState('rodando');
 
     // A ata é o primeiro documento com aprovação. Reuniões fornecem a gravação original.
     const source = STAGES[STAGES.findIndex((s) => s.id === run.stage) - 1];
-    if (source && source.id !== 'reunioes' && !(await deps.approved(dir, source.id)))
+    // O estado atual descreve o que já existe: não parte dos Requisitos (ADR-0049).
+    if (!readsCode && source && source.id !== 'reunioes' && !(await deps.approved(dir, source.id)))
       return thread.finish('erro', `Aprove a versão atual de ${source.label} antes de iniciar esta etapa.`);
+    if (run.skill === 'arquiteto' && deps.code.links.get(run.projectId) && !(await deps.code.approvals.get(dir))?.upToDate)
+      return thread.finish('erro', 'Este projeto tem um repositório ligado: aprove a versão atual do estado atual antes de propor a arquitetura.');
 
     // Com dados ocultos, o agente trabalha numa cópia da pasta em que eles viraram marcadores (ADR-0033).
     const redacted = await RedactedRun.open(deps, run);
-    const work = redacted?.dir ?? dir;
     // Uma sessão que começou com outra lista (ou sem ela) não continua: lembraria do que agora é oculto.
     const sameSession = !session.providerSessionId || session.redaction === (redacted?.fingerprint ?? null);
 
     // Retomando depois de o app fechar, o que está na pasta é da própria execução.
-    const reopened = (sameSession && ctx.checkpoint?.providerSession) || null;
+    // A pasta do código é apagada no fim de cada execução: não há o que retomar.
+    const reopened = (!readsCode && sameSession && ctx.checkpoint?.providerSession) || null;
     await deps.workspace.ignoreLocally(dir, PROVIDER_FOLDERS);
     if (!reopened) await deps.workspace.commitAll(dir, manualEditsCommitMessage);
-    const leftOut = (await redacted?.prepare(dir, !!reopened)) ?? [];
+    if (readsCode) code = await CodeRun.open(deps, run, redacted);
+    const work = code ? await code.prepare(dir) : (redacted?.dir ?? dir);
+    const leftOut = code ? [] : ((await redacted?.prepare(dir, !!reopened)) ?? []);
+    if (code) thread.notice(code.sent);
 
-    const resume = reopened ?? (sameSession ? session.providerSessionId : null);
+    const resume = reopened ?? (!readsCode && sameSession ? session.providerSessionId : null);
     if (!resume && leftOut.length) thread.notice(`Com os dados pessoais ocultos, estes arquivos não foram para o agente, porque não são texto: ${leftOut.join(', ')}`);
     let prompt = run.request;
     let loadSkill = !resume;
-    if (reopened) prompt = RESUME_PROMPT;
+    if (code) prompt = code.prompt(run.request);
+    else if (reopened) prompt = RESUME_PROMPT;
     else if (resume) {
       // Execuções automáticas não têm mensagem do usuário, por isso vale a última mensagem de qualquer autor.
       const previousId = deps.chat.previousRunId(run.projectId, run.stage, run.id);
@@ -92,6 +103,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       });
       for await (const event of redacted ? redacted.reveal(events) : events) {
         if (event.type === 'sessao') {
+          // A sessão do estado atual nasce numa pasta temporária: a conversa da etapa fica como estava.
+          if (readsCode) continue;
           if (session.providerSessionId !== event.session) {
             deps.chat.setProviderSession(session.id, event.session, redacted?.fingerprint ?? null);
             session.providerSessionId = event.session;
@@ -122,11 +135,11 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     }
 
     // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
-    const refused = (await redacted?.bringBack(dir, scope)) ?? [];
+    const refused = code ? await code.bringBack(dir, scope) : ((await redacted?.bringBack(dir, scope)) ?? []);
 
     // O que o agente mudou; depois a checagem da etapa gera os arquivos derivados (o requisitos.md).
     const changedByAgent = await deps.workspace.changedFiles(dir);
-    const checks = await deps.checks.afterRun(run.stage, dir, run.skill);
+    const checks = code ? await code.check(dir) : await deps.checks.afterRun(run.stage, dir, run.skill);
 
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
     const { inside, outside: strayed } = splitByScope(await deps.workspace.changedFiles(dir), scope);
@@ -150,6 +163,9 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));
   } catch (error) {
     thread.finish('erro', errorText(error));
+  } finally {
+    // Também em erro, cancelamento e pausa: a cópia do código não sobrevive à execução.
+    await code?.dispose();
   }
 }
 

@@ -30,6 +30,13 @@ export interface AppSettings {
   denoise: boolean;
   /** Os projetos que um agente de fora pode ler por MCP (ADR-0044). Só aqui, nunca na pasta do projeto. */
   agentAccess: AgentAccess;
+  /** A pasta do repositório ligado a cada projeto nesta máquina, com os aceites (ADR-0049). */
+  codeLinks: Record<string, CodeLinkSetting>;
+}
+
+export interface CodeLinkSetting {
+  path: string;
+  consents: AppSettings['consents'];
 }
 
 export interface AgentAccess {
@@ -85,7 +92,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, agentAccess } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, agentAccess, codeLinks } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -99,6 +106,7 @@ export class SettingsFile {
         ...readWhisper(whisper),
         ...(typeof denoise === 'boolean' ? { denoise } : {}),
         agentAccess: readAgentAccess(agentAccess),
+        codeLinks: readCodeLinks(codeLinks),
       };
     } catch {
       return {};
@@ -127,6 +135,14 @@ function readConsents(value: unknown): AppSettings['consents'] {
     if (typeof acceptedAt === 'string' && typeof version === 'number') result[id] = { acceptedAt, version };
   }
   return result;
+}
+
+function readCodeLinks(value: unknown): AppSettings['codeLinks'] {
+  const entries = Object.entries(asObject(value)).flatMap(([id, raw]) => {
+    const { path, consents } = asObject(raw);
+    return typeof path === 'string' && path ? [[id, { path, consents: readConsents(consents) }] as const] : [];
+  });
+  return Object.fromEntries(entries);
 }
 
 function readRecording(value: unknown): Partial<Pick<AppSettings, 'recording'>> {

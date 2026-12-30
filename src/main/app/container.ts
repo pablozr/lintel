@@ -53,6 +53,8 @@ import {
   FsProjectBackup,
   getRedaction,
   listProjects,
+  approveCurrentState,
+  currentStateApproval,
   GitProjectStore,
   loadProject,
   rebuildIndex,
@@ -65,7 +67,10 @@ import {
   AGENT_JOB,
   ClaudeAgent,
   CodexAgent,
+  GitCodeSource,
   GitRedactedCopy,
+  registerCodeIpc,
+  TempCodeWorkspace,
   GitWorkspace,
   OpencodeAgent,
   registerWorkflowIpc,
@@ -85,6 +90,12 @@ import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
 import { registerSettingsIpc } from './settings.ipc';
 import { applyTheme, showMainWindow } from './window';
+
+async function pickFolder(dialogOptions: Electron.OpenDialogOptions): Promise<string | null> {
+  const win = dialogParent();
+  const result = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+}
 
 export interface Services {
   db: Database;
@@ -134,6 +145,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     whisper: null,
     denoise: false,
     agentAccess: { projects: [], acceptedAt: null },
+    codeLinks: {},
   });
   const projectIndex = new SqliteProjectIndex(db);
   const projects: ProjectsDeps = {
@@ -208,6 +220,25 @@ export function createServices(options: ServicesOptions = {}): Services {
     checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
     redaction: new SqliteRedactionStore(db, (projectId) => getRedaction(projects, projectId)),
     redactedCopy: new GitRedactedCopy(join(userData, 'ocultos')),
+    code: {
+      links: {
+        get: (projectId) => settings.get().codeLinks[projectId] ?? null,
+        set: (projectId, link) => {
+          const codeLinks = settings.get().codeLinks;
+          if (link) codeLinks[projectId] = link;
+          else delete codeLinks[projectId];
+          settings.update({ codeLinks });
+        },
+      },
+      source: new GitCodeSource(),
+      workspace: new TempCodeWorkspace(join(userData, 'codigo')),
+      approvals: {
+        get: (dir) => currentStateApproval(projects, dir),
+        approve: (dir, by) => approveCurrentState(projects, dir, by),
+      },
+      chooseFolder: options.chooseFolder ?? (() => pickFolder({ properties: ['openDirectory'] })),
+      privateDirs: () => [userData],
+    },
     queue: {
       enqueue: (runId) => jobs.enqueue(AGENT_JOB, { runId }),
       cancel: (jobId) => jobs.cancelJob(jobId),
@@ -279,6 +310,8 @@ export async function startServices(services: Services): Promise<void> {
   // Falhar aqui não pode impedir o app de abrir.
   if (services.projects.index.count() === 0)
     await rebuildIndex(services.projects).catch((error: unknown) => console.error('Reconstruir o índice:', error));
+  // A cópia do repositório que sobrou de um app que caiu some antes de qualquer execução voltar.
+  await services.workflow.code.workspace.removeAll().catch((error: unknown) => console.error('Apagar cópias de código:', error));
   services.jobs.resume();
   services.transcripts.resume();
   // Indexa em segundo plano, para a primeira busca não esperar a leitura de todas as reuniões.
@@ -309,15 +342,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
       claudeCommand({ executable: process.execPath, script: join(__dirname, 'mcp-server.js'), userData: app.getPath('userData') }),
     chooseFolder:
       options.chooseFolder ??
-      (async () => {
-        const win = dialogParent();
-        const dialogOptions: Electron.OpenDialogOptions = {
-          properties: ['openDirectory', 'createDirectory'],
-          defaultPath: services.settings.get().defaultRoot,
-        };
-        const result = win ? await dialog.showOpenDialog(win, dialogOptions) : await dialog.showOpenDialog(dialogOptions);
-        return result.canceled ? null : (result.filePaths[0] ?? null);
-      }),
+      (() => pickFolder({ properties: ['openDirectory', 'createDirectory'], defaultPath: services.settings.get().defaultRoot })),
   });
   registerJobsIpc(ipcMain, {
     list: () => services.jobs.list(),
@@ -328,6 +353,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
     },
   });
   registerWorkflowIpc(ipcMain, services.workflow);
+  registerCodeIpc(ipcMain, services.workflow);
   registerMeetingsIpc(ipcMain, services.meetings);
   registerSearchIpc(ipcMain, services.search);
   registerArtifactsIpc(ipcMain, services.artifacts);

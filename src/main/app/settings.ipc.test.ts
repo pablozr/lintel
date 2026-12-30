@@ -24,7 +24,7 @@ function setup() {
     appearance: { theme: 'sistema', materials: true },
     whisper: null,
     denoise: false,
-    agentAccess: { projects: [], acceptedAt: null },
+    agentAccess: { projects: [], acceptedAt: null }, codeLinks: {}
   });
   const applied: ThemeChoice[] = [];
   registerSettingsIpc(ipc, {
