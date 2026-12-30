@@ -121,7 +121,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
   - `npm run smoke -- corrigir` troca uma palavra e um falante pela tela e confere o original guardado, o tempo igual, o commit e a ata aprovada desatualizada.
   - `corrections.test.ts` e `meetings.test.ts` transcrevem de novo com falas cortadas em outro ponto e falantes renumerados, com um transcritor de mentira.
   - Não medido: transcrever de novo uma reunião real corrigida.
-- **Fica de fora:** trocar para alguém que a separação não achou e corrigir o mesmo erro em todas as falas de uma vez.
+- **Trocar em todas as falas, pronto em 2026-12-29:** "Trocar palavra", no topo da reunião, mostra cada fala antes e depois, com caixa para desmarcar; cada uma vira uma correção normal e o lote é um commit. Corrigir uma palavra numa fala oferece a mesma troca nas outras. Evidência:
+  - `npm run smoke -- corrigir` aceita a oferta, abre a caixa, desmarca uma fala, troca em duas e confere o commit único.
+  - `replace-words.test.ts` (palavra inteira, maiúsculas, acento) e `correct-everywhere.test.ts` (original preservado, tudo ou nada, falha no meio, clique duplo, reaplicação).
+  - Limites: hífen, apóstrofo, ponto e vírgula separam palavras, então "guarda" casa em "guarda-chuva" e "1" em "1.000"; a prévia deixa desmarcar. Um substituto que contém o termo repete o trecho na fala que já estava certa.
+  - Não medido: a prévia numa reunião real de horas, e transcrever de novo depois de uma troca em lote.
+- **Fica de fora:** trocar para alguém que a separação não achou, trocar o falante em várias falas e corrigir em várias reuniões de uma vez.
 
 ### Vocabulário do projeto
 

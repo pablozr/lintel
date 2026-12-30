@@ -90,6 +90,37 @@ export async function correctionThroughUi(
   await click('[data-testid="line-restore"]');
   checks['voltouAoOriginal'] = await until(`document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('çape')`);
   checks['soFicouUmaCorrecao'] = (JSON.parse(file('correcoes.json')) as { correcoes: unknown[] }).correcoes.length === 1;
+
+  // Corrigir uma palavra numa fala oferece a mesma troca na outra que a tem.
+  const texts = () => (JSON.parse(file('transcricao.json')) as { segmentos: { texto: string }[] }).segmentos.map((s) => s.texto);
+  const confirmLabel = (label: string) => until(`document.querySelector('[data-testid="replace-confirm"]')?.textContent.includes('${label}')`);
+  await until(`!document.querySelector('[data-testid="line-editor"]')`);
+  await edit(3);
+  await set('[data-testid="line-text"]', 'Combinado, a gente começa pela NF.', 'input');
+  // "nota fiscal." virou "NF.": a oferta é da expressão, sem o ponto.
+  await click('[data-testid="line-save"]');
+  checks['ofereceTrocarNasOutras'] = await until(`document.querySelector('[data-testid="replace-offer"]')?.textContent.includes('em mais 1 fala')`);
+  await shot('corrigir-oferta');
+  await click('[data-testid="replace-offer-open"]');
+  checks['ofertaNaoTrocaSozinha'] = (await confirmLabel('em 1 fala')) && texts()[1] === WRONG;
+  await click('[data-testid="replace-confirm"]');
+  checks['trocouPelaOferta'] = await until(`!document.querySelector('[data-testid="replace-dialog"]') && document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('A NF vem')`);
+
+  // Pela ação do painel: a prévia mostra cada fala, e dá para desmarcar.
+  const commits = (await git.log()).length;
+  await click('[data-testid="replace-open"]');
+  await set('[data-testid="replace-term"]', 'nf', 'input');
+  await set('[data-testid="replace-with"]', 'nota', 'input');
+  const both = await confirmLabel('em 2 falas');
+  await js(`document.querySelector('[data-testid="replace-item"] input').click()`);
+  checks['desmarcaUmaFala'] = both && (await confirmLabel('em 1 fala'));
+  await js(`document.querySelector('[data-testid="replace-item"] input').click()`);
+  await confirmLabel('em 2 falas');
+  await shot('corrigir-todas');
+  await click('[data-testid="replace-confirm"]');
+  await until(`!document.querySelector('[data-testid="replace-dialog"]')`);
+  checks['trocouEmTodas'] = texts()[1] === 'A nota vem do çape, e o boleto vem do banco.' && texts()[3] === 'Combinado, a gente começa pela nota.';
+  checks['umCommitPeloLote'] = (await git.log()).length === commits + 1;
 }
 
 function seed(dir: string): void {

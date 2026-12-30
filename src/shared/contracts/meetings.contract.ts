@@ -13,6 +13,7 @@ export const meetingsChannels = {
   waveform: 'meetings:waveform',
   nameSpeakers: 'meetings:name-speakers',
   correctLine: 'meetings:correct-line',
+  correctEverywhere: 'meetings:correct-everywhere',
   voices: 'meetings:voices',
   deleteVoice: 'meetings:delete-voice',
   backUpVoices: 'meetings:back-up-voices',
@@ -226,6 +227,18 @@ export interface CorrectLineInput {
   speaker: TranscriptSpeaker;
 }
 
+/** A troca de uma palavra ou expressão em várias falas, como a pessoa confirmou na prévia. */
+export interface CorrectEverywhereInput {
+  projectId: string;
+  meetingId: string;
+  /** Texto a procurar, como palavra inteira. */
+  term: string;
+  replacement: string;
+  caseSensitive: boolean;
+  /** As falas marcadas: a posição em `MeetingTranscript.lines` e o texto que a tela mostrava. */
+  lines: { line: number; current: string }[];
+}
+
 /** O que voltou de uma cópia das vozes. `kept`: já havia aqui uma voz igual ou mais nova da pessoa. */
 export interface RestoredVoices {
   restored: number;
@@ -298,6 +311,8 @@ export interface MeetingsApi {
   nameSpeakers(input: NameSpeakersInput): Promise<MeetingTranscript>;
   /** Corrige uma fala, guarda o original à parte e devolve a transcrição corrigida. */
   correctLine(input: CorrectLineInput): Promise<MeetingTranscript>;
+  /** Troca uma palavra nas falas escolhidas: uma correção por fala e um commit só. */
+  correctEverywhere(input: CorrectEverywhereInput): Promise<MeetingTranscript>;
   /** As vozes salvas, para gerenciar nas configurações. */
   voices(): Promise<SavedVoiceInfo[]>;
   deleteVoice(voiceId: string): Promise<SavedVoiceInfo[]>;
