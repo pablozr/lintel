@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import type { ProjectSummary, StageId } from '../../../shared/contracts';
 import { LINTEL_API } from './api';
-import { currentStage, errorMessage } from './format';
+import { errorMessage, landingStage } from './format';
 
 export type View = { kind: 'inicio' } | { kind: 'configuracoes' } | { kind: 'projeto'; id: string; stage: StageId };
 const SLOW_READ_MS = 15_000;
@@ -63,7 +63,7 @@ export class Workspace {
       const project = await this.api.projects.open(id);
       if (!current()) return;
       this.acceptVerifiedProject(project);
-      this.view.set({ kind: 'projeto', id, stage: stage ?? currentStage(project.stages)?.id ?? 'reunioes' });
+      this.view.set({ kind: 'projeto', id, stage: stage ?? landingStage(project.stages) });
     } catch (error) {
       if (!current()) return;
       if (this.verification()) this.setVerification('failed');
