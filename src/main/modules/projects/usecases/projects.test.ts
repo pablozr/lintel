@@ -235,6 +235,12 @@ describe('openProject', () => {
     expect(hasDocument.mock.calls.map((call) => (call as unknown[])[1])).toContainEqual(['roadmap']);
     hasDocument.mockResolvedValue(false);
     expect(await statuses()).toEqual(Array(5).fill('nao-iniciada'));
+    // Uma pasta que não dá para ler não impede de abrir o projeto.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    hasDocument.mockRejectedValue(new Error('EPERM'));
+    expect(await statuses()).toEqual(Array(5).fill('nao-iniciada'));
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('dois projetos abertos juntos não trocam o estado um do outro, e sem aprovação não consulta mudança', async () => {

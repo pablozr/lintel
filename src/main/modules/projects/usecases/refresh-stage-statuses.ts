@@ -36,11 +36,11 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
  * primeiro commit só traz o .gitkeep: antes do segundo, o agente ainda está escrevendo.
  */
 async function toReview(store: ProjectStore, dir: string, { id, folder }: StageInfo): Promise<boolean> {
-  if (id === 'reunioes' || !(await store.hasDocument(dir, [folder]))) return false;
+  if (id === 'reunioes') return false;
   try {
-    return (await store.history(dir, [folder])).length > 1;
+    return (await store.hasDocument(dir, [folder])) && (await store.history(dir, [folder])).length > 1;
   } catch (error) {
-    // Um histórico estragado não pode impedir de abrir o projeto e ler o documento.
+    // Uma pasta ou um histórico ilegível não pode impedir de abrir o projeto.
     console.error(`Ler as versões da etapa: ${dir}`, error);
     return false;
   }

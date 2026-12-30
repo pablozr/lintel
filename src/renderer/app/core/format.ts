@@ -66,8 +66,7 @@ const WITH_ARTICLE: Record<StageId, string> = {
 };
 
 /**
- * A Reunião não tem aprovação, então não conta para o que falta. Um documento gerado e nunca
- * aprovado não aparece no estado da etapa: "falta" serve a ele e ao que ainda não foi gerado.
+ * A Reunião não tem aprovação, então não conta para o que falta.
  */
 export function standing(stages: StageSummary[]): Standing {
   const waiting = stages.find((s) => needsYou(s.status));
