@@ -1,6 +1,7 @@
 import {
   meetingsChannels,
   type AudioChunk,
+  type CorrectEverywhereInput,
   type CorrectLineInput,
   type MeetingMode,
   type MeetingNote,
@@ -8,6 +9,7 @@ import {
   type RecordingPrefs,
   type StartRecordingInput,
 } from '../../../shared/contracts';
+import { MAX_LINE_LENGTH } from '../../../shared/replace-words';
 import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { MeetingsDeps } from './ports';
 import { chooseRecording } from './usecases/choose-recording';
@@ -17,6 +19,7 @@ import { importTranscript } from './usecases/import-transcript';
 import { addExampleMeeting } from './usecases/add-example-meeting';
 import { appendAudioChunk } from './usecases/append-audio-chunk';
 import { backUpVoices } from './usecases/back-up-voices';
+import { correctEverywhere } from './usecases/correct-everywhere';
 import { correctLine } from './usecases/correct-line';
 import { deleteExpiredAudio } from './usecases/delete-expired-audio';
 import { deleteMeetingAudio } from './usecases/delete-meeting-audio';
@@ -68,6 +71,7 @@ export function registerMeetingsIpc(ipc: IpcRegistry, deps: MeetingsDeps): void 
   );
   ipc.handle(meetingsChannels.nameSpeakers, (_e, input) => nameSpeakers(deps, toNames(input)));
   ipc.handle(meetingsChannels.correctLine, (_e, input) => correctLine(deps, toCorrection(input)));
+  ipc.handle(meetingsChannels.correctEverywhere, (_e, input) => correctEverywhere(deps, toReplacement(input)));
   ipc.handle(meetingsChannels.voices, () => listVoices(deps));
   ipc.handle(meetingsChannels.deleteVoice, (_e, voiceId) => deleteVoice(deps, expectString(voiceId, 'voz')));
   ipc.handle(meetingsChannels.backUpVoices, (_e, password) => backUpVoices(deps, expectString(password, 'senha')));
@@ -141,6 +145,26 @@ function toCorrection(value: unknown): CorrectLineInput {
     current,
     text,
     speaker: expectString(speaker, 'falante'),
+  };
+}
+
+function toReplacement(value: unknown): CorrectEverywhereInput {
+  const { projectId, meetingId, term, replacement, caseSensitive, lines } = (value ?? {}) as Record<string, unknown>;
+  const invalid = () => new TypeError('Troca inválida.');
+  if (typeof term !== 'string' || typeof replacement !== 'string' || typeof caseSensitive !== 'boolean' || !Array.isArray(lines))
+    throw invalid();
+  if (term.length > MAX_LINE_LENGTH || replacement.length > MAX_LINE_LENGTH) throw invalid();
+  return {
+    projectId: expectString(projectId, 'projeto'),
+    meetingId: expectString(meetingId, 'reunião'),
+    term,
+    replacement,
+    caseSensitive,
+    lines: lines.map((item: unknown) => {
+      const { line, current } = (item ?? {}) as Record<string, unknown>;
+      if (!Number.isInteger(line) || (line as number) < 0 || typeof current !== 'string') throw invalid();
+      return { line: line as number, current };
+    }),
   };
 }
 

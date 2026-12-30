@@ -4,6 +4,7 @@ import { ARCHITECTURE_FILES, checkArchitecture, readArchitecture, requirementTex
 import { CONSTITUTION_FILE, readConstitution } from '../domain/constitution';
 import { readRequirements, REQUIREMENTS_FILES } from '../domain/requirements';
 import type { ArtifactsDeps } from '../ports';
+import { readDiagramPositions } from './read-diagram-positions';
 
 /** Lê a arquitetura do projeto e confere tudo. Sem nenhum arquivo ainda, não há problema a apontar. */
 export async function loadArchitecture(deps: Pick<ArtifactsDeps, 'files'>, dir: string): Promise<ArchitectureView> {
@@ -14,7 +15,11 @@ export async function loadArchitecture(deps: Pick<ArtifactsDeps, 'files'>, dir: 
   );
   const requirements = requisitos == null ? null : readRequirements(requisitos).requirements;
   const constitution = readConstitution(constituicao ?? null);
+  const { positions, problem } = await readDiagramPositions(deps, dir);
   const view: ArchitectureView = {
+    positions,
+    positionsProblem: problem,
+    agentActive: false,
     diagram: null,
     architecture: null,
     constitution,

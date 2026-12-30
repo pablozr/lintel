@@ -15,6 +15,8 @@ const defaults: AppSettings = {
   appearance: { theme: 'sistema', materials: true },
   whisper: null,
   denoise: false,
+  detectCalls: false,
+  agentAccess: { projects: [], acceptedAt: null },
 };
 
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-settings-'))));
@@ -46,6 +48,14 @@ describe('SettingsFile', () => {
       consents: { claude: { acceptedAt: '2026-12-17', version: 1 } },
       appearance: { theme: 'escuro', materials: false },
     });
+  });
+
+  it('só liga o aviso de chamada com um booleano', () => {
+    const file = join(dir, 'settings.json');
+    writeFileSync(file, JSON.stringify({ detectCalls: 'sim' }));
+    expect(new SettingsFile(file, defaults).get().detectCalls).toBe(false);
+    writeFileSync(file, JSON.stringify({ detectCalls: true }));
+    expect(new SettingsFile(file, defaults).get().detectCalls).toBe(true);
   });
 
   it('ignora um tema desconhecido', () => {

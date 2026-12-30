@@ -19,6 +19,7 @@ import {
   type TranscriptSpeaker,
   type TranscriptSpeakerInfo,
 } from '../../../shared/contracts';
+import { changedTerm, linesToReplace } from '../../../shared/replace-words';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { errorMessage, formatDate } from '../core/format';
@@ -27,6 +28,7 @@ import { Workspace } from '../core/workspace';
 import { lineAt } from './line-at';
 import { MeetingNav } from './meeting-nav';
 import { clock } from './recorder';
+import { ReplaceWordsDialog, type ReplaceStart, type Replacement } from './replace-words-dialog';
 
 const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
 const RATES = [1, 1.25, 1.5, 2];
@@ -65,6 +67,7 @@ interface NameRow {
  */
 @Component({
   selector: 'app-transcript-view',
+  imports: [ReplaceWordsDialog],
   host: {
     'data-testid': 'transcript',
     '[attr.data-state]': "playing() ? 'tocando' : 'parado'",
@@ -85,6 +88,17 @@ interface NameRow {
             · {{ d.notes.length }} {{ d.notes.length === 1 ? 'nota' : 'notas' }}
           }
         </p>
+        @if (d.lines.length) {
+          <button
+            class="btn btn-ghost trocar"
+            data-testid="replace-open"
+            [disabled]="saving() || unsaved()"
+            [title]="unsaved() ? 'Salve ou cancele o que está editando' : 'Trocar uma palavra em todas as falas'"
+            (click)="openReplace({ term: '', replacement: '', skip: null })"
+          >
+            Trocar palavra
+          </button>
+        }
       }
     </header>
 
@@ -191,7 +205,7 @@ interface NameRow {
                             }
                           </select>
                           @if (f.line.original; as original) {
-                            <button type="button" class="btn btn-ghost" data-testid="line-restore" [title]="'O modelo escreveu: ' + original.text" [disabled]="saving()" (click)="editLine(original); saveLine()">
+                            <button type="button" class="btn btn-ghost" data-testid="line-restore" [title]="'O modelo escreveu: ' + original.text" [disabled]="saving()" (click)="editLine(original); saveLine(false)">
                               Voltar ao original
                             </button>
                           }
@@ -234,6 +248,28 @@ interface NameRow {
           <p class="caption vazio">{{ emptyLabel(d.meeting) }}</p>
         }
       </div>
+
+      @if (offer(); as o) {
+        <div class="oferta" [class.acima]="hasAudio()" data-testid="replace-offer" role="status">
+          <span>Trocar “{{ o.term }}” por “{{ o.replacement }}” em mais {{ o.count === 1 ? '1 fala' : o.count + ' falas' }}?</span>
+          <button class="btn btn-ghost" (click)="offered.set(null)">Agora não</button>
+          <button class="btn" data-testid="replace-offer-open" [disabled]="saving() || unsaved()" (click)="openReplace(o)">Ver falas</button>
+        </div>
+      }
+
+      @if (replacing(); as r) {
+        @if (r.key === d.key) {
+          <app-replace-words-dialog
+            [lines]="d.lines"
+            [labels]="labels()"
+            [start]="r"
+            [busy]="saving()"
+            [error]="replaceError()"
+            (confirmed)="replaceEverywhere($event)"
+            (closed)="replacing.set(null)"
+          />
+        }
+      }
 
       @if (hasAudio()) {
         <div class="faixa">
@@ -288,6 +324,31 @@ interface NameRow {
       align-items: flex-start;
       padding-bottom: var(--space-4);
       border-bottom: 1px solid var(--hair);
+    }
+    .trocar {
+      margin: var(--space-2) 0 0 calc(var(--space-2) * -1);
+    }
+    .oferta {
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--raised);
+      box-shadow: var(--shadow-low);
+    }
+    .oferta.acima {
+      bottom: 52px;
+    }
+    .oferta span {
+      flex: 1;
+      min-width: 160px;
     }
     .voltar {
       margin: 0 0 var(--space-3) calc(var(--space-2) * -1);
@@ -701,10 +762,23 @@ export class TranscriptView {
 
   /** A fala aberta para corrigir. */
   protected readonly editing = signal<{ index: number; text: string; speaker: TranscriptSpeaker } | null>(null);
+  /** A caixa de trocar palavra, aberta na reunião de `key`. */
+  protected readonly replacing = signal<(ReplaceStart & { key: string }) | null>(null);
+  protected readonly replaceError = signal<string | null>(null);
+  /** A troca de uma fala que dá para repetir nas outras. Só abre a caixa; quem troca é a pessoa. */
+  protected readonly offered = signal<(ReplaceStart & { key: string }) | null>(null);
+  protected readonly offer = computed(() => {
+    const d = this.data();
+    const offered = this.offered();
+    if (!d || offered?.key !== d.key) return null;
+    const texts = d.lines.map((l) => l.text);
+    const count = linesToReplace(texts, offered.term, offered.replacement, false).filter((c) => c.line !== offered.skip).length;
+    return count ? { ...offered, count } : null;
+  });
   /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
-  private readonly unsaved = computed(() => {
+  protected readonly unsaved = computed(() => {
     const saved = this.savedNames();
-    return this.editing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
+    return this.editing() !== null || this.replacing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
   });
   protected readonly speakerOptions = computed(() => {
     const d = this.data();
@@ -768,6 +842,8 @@ export class TranscriptView {
         if (!data || (this.data()?.key === key && this.unsaved())) return;
         this.editingNames.set(false);
         this.editing.set(null);
+        this.replacing.set(null);
+        this.offered.set(null);
         this.loaded.set({ key, seq: reading.seq, ...data });
       });
     });
@@ -917,6 +993,7 @@ export class TranscriptView {
   protected openEditor(index: number): void {
     const line = this.data()?.lines[index];
     if (!line || this.saving()) return;
+    this.offered.set(null);
     this.editing.set({ index, text: line.text, speaker: line.speaker });
     requestAnimationFrame(() => this.lineInput()?.nativeElement.focus());
   }
@@ -936,7 +1013,37 @@ export class TranscriptView {
     );
   }
 
-  protected saveLine(): void {
+  protected openReplace({ term, replacement, skip }: ReplaceStart): void {
+    const d = this.data();
+    if (!d || this.saving() || this.unsaved()) return;
+    this.offered.set(null);
+    this.replaceError.set(null);
+    this.replacing.set({ key: d.key, term, replacement, skip });
+  }
+
+  protected replaceEverywhere(change: Replacement): void {
+    const reading = this.nav.reading();
+    const d = this.data();
+    if (!reading || !d || this.saving()) return;
+    const { projectId, meetingId } = reading;
+    this.saving.set(true);
+    this.replaceError.set(null);
+    this.api.meetings
+      .correctEverywhere({ projectId, meetingId, ...change })
+      .then((transcript) => {
+        // A pessoa pode ter aberto outra reunião enquanto gravava.
+        if (this.data()?.key === d.key) {
+          this.loaded.set({ ...d, ...transcript });
+          this.replacing.set(null);
+        }
+        void this.ws.refresh(projectId);
+      })
+      // O erro aparece dentro da caixa: o aviso do app ficaria atrás dela.
+      .catch((error: unknown) => this.replaceError.set(errorMessage(error)))
+      .finally(() => this.saving.set(false));
+  }
+
+  protected saveLine(offer = true): void {
     const reading = this.nav.reading();
     const d = this.data();
     const e = this.editing();
@@ -957,6 +1064,8 @@ export class TranscriptView {
         if (this.data()?.key === d.key) {
           this.loaded.set({ ...d, ...transcript });
           this.closeEditor();
+          const change = offer ? changedTerm(d.lines[e.index]!.text, e.text) : null;
+          this.offered.set(change && { ...change, key: d.key, skip: e.index });
         }
         // As etapas aprovadas a partir desta reunião ficaram desatualizadas.
         void this.ws.refresh(projectId);

@@ -1,0 +1,29 @@
+# 0043. A pauta da próxima reunião sai dos arquivos, sem agente, e fica fora das etapas
+
+Estado: aceita
+Data: 2026-12-29
+
+Complementa as ADRs 0016 e 0036.
+
+## Contexto
+Antes de voltar ao cliente, a pessoa junta o que ficou em aberto. Tudo já está em arquivo: as perguntas em `requisitos.yaml`, as pendências na ata e as falas sem requisito. Depois da reunião seguinte, ela quer saber o que foi respondido.
+
+## Decisão
+- O código monta a pauta, sem chamar agente, com três fontes: `perguntas`, `## Pendências` da ata mais recente e as falas sem requisito ainda sem decisão. Linha de pendência fora do formato entra como está.
+- Cada item mostra a origem, conferida na transcrição, ou "sem fala de origem".
+- "Montar pauta" grava uma foto em `projeto/pauta.yaml`, num commit só dela. A pasta `projeto/` não está no escopo de escrita de etapa nenhuma (ADR-0020), então o agente não grava ali e nenhuma aprovação cai.
+- A situação é calculada na leitura, e só quando há reunião transcrita mais nova que a da foto: pergunta que saiu do yaml conta como respondida, e fala que ganhou um item ou foi descartada, como resolvida. A pergunta é comparada por ID e texto, porque o ID pode ser reaproveitado.
+- Sem `requisitos.yaml` legível, a situação é desconhecida, nunca respondida. O mesmo vale para a pergunta que falta quando `perguntas` está ausente ou nulo, ou tem entrada sem ID ou texto. Só uma lista legível, mesmo vazia, responde por ela.
+- A fala que o cálculo deu por resolvida fica guardada no yaml e volta à pauta se o descarte for desfeito ou o item sair dos requisitos. O que a pessoa marcou como resolvido não volta pela mesma fonte. A pendência repetida na ata nova também não volta na primeira montagem depois da marca. Mais tarde, a mesma linha numa ata nova é uma cobrança nova e entra: esconder para sempre poderia perder um item em aberto.
+- Pendência não se confere por código: a pessoa marca. A marca à mão vale para qualquer item e vence o cálculo.
+- Montar de novo leva o que está em aberto e tira o resolvido, mesmo sem reunião nova. O que passa de 15 itens fica guardado no yaml. Com `pauta.yaml` quebrado, o app não grava por cima.
+
+## Alternativas consideradas
+- Pedir a pauta a um agente: gasta assinatura e pode criar item que ninguém disse.
+- Não gravar foto e listar o que está em aberto agora: não haveria como dizer o que a reunião seguinte respondeu.
+- Guardar a situação no yaml: ficaria velha a cada mudança nos requisitos.
+
+## Consequências
+- Uma pergunta só reescrita pelo agente conta como respondida, e a nova redação entra ao montar de novo.
+- "Respondida" quer dizer que saiu dos requisitos, não que alguém conferiu a resposta na fala.
+- Pendência fica na pauta, ata após ata, até a pessoa marcar.

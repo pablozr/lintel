@@ -17,6 +17,7 @@ export { WebRtcEchoCanceller } from './adapters/webrtc-echo-canceller';
 export { WhisperTranscriber } from './adapters/whisper-transcriber';
 export { planWork, type MachineInfo } from './domain/machine';
 export { MEETINGS_FOLDER } from './domain/meeting';
+export { matchesTerms, searchTerms } from './domain/search';
 export {
   quotableSegments,
   readTranscriptJson,
@@ -38,3 +39,6 @@ export { SqliteSearchIndex } from './adapters/sqlite-search-index';
 export type { SearchDeps } from './ports/search';
 export { registerSearchIpc } from './search.ipc';
 export { syncSearchIndex } from './usecases/sync-search-index';
+export { regMicrophoneReader } from './adapters/reg-microphone';
+export type { MicrophoneUsageReader } from './ports/call-detection';
+export { watchCalls, type CallWatcher } from './usecases/watch-calls';

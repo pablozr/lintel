@@ -8,6 +8,7 @@ export { SkillFiles } from './adapters/skill-files';
 export { SqliteChatStore } from './adapters/sqlite-chat-store';
 export { SqliteRedactionStore } from './adapters/sqlite-redaction-store';
 export type { AgentPort, ConsentRecord, RunCheckpoint, WorkflowDeps, WorkflowPrefs } from './ports';
+export { Redactor, type RedactionEntry } from './domain/redaction';
 export { runAgent } from './usecases/run-agent';
 export { sendMessage } from './usecases/send-message';
 export { registerWorkflowIpc } from './workflow.ipc';

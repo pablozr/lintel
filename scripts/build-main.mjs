@@ -1,6 +1,7 @@
 // Empacota o main e o preload com esbuild. `--watch` recompila ao salvar.
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { context } from 'esbuild';
+import { mcpBuild } from './mcp-build.mjs';
 
 const watch = process.argv.includes('--watch');
 
@@ -23,6 +24,7 @@ const builds = [
     outfile: `dist/main/${name}-worker.js`,
     packages: 'external',
   })),
+  { ...shared, ...mcpBuild },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
   ...['preload', 'mini-preload'].map((name) => ({ ...shared, entryPoints: [`src/preload/${name}.ts`], outfile: `dist/preload/${name}.js` })),
   // A janela que decodifica arquivos importados (ADR-0046). `browser`: a mediabunny não pode vir com a parte de Node.
@@ -47,7 +49,7 @@ writeFileSync(
 if (watch && process.send) {
   const pending = new Set(builds);
   for (const options of builds) {
-    options.plugins = [{
+    options.plugins = [...(options.plugins ?? []), {
       name: 'dev-ready',
       setup(build) {
         build.onEnd(({ errors }) => {

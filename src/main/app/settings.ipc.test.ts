@@ -24,11 +24,21 @@ function setup() {
     appearance: { theme: 'sistema', materials: true },
     whisper: null,
     denoise: false,
+    detectCalls: false,
+    agentAccess: { projects: [], acceptedAt: null },
   });
   const applied: ThemeChoice[] = [];
-  registerSettingsIpc(ipc, { settings, applyTheme: (t) => applied.push(t), chooseFolder: async () => null });
+  const detected: boolean[] = [];
+  registerSettingsIpc(ipc, {
+    settings,
+    applyTheme: (t) => applied.push(t),
+    detectCalls: (on) => detected.push(on),
+    chooseFolder: async () => null,
+    projects: async () => [{ id: 'p1', name: 'Loja', redacting: false }],
+    agentCommand: () => 'comando',
+  });
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)?.({}, ...args);
-  return { settings, applied, invoke };
+  return { settings, applied, detected, invoke };
 }
 
 describe('registerSettingsIpc', () => {
@@ -38,6 +48,7 @@ describe('registerSettingsIpc', () => {
       defaultRoot: 'C:/Lintel',
       appearance: { theme: 'claro', materials: false },
       denoise: false,
+      detectCalls: false,
     });
     expect(settings.get().appearance).toEqual({ theme: 'claro', materials: false });
     expect(applied).toEqual(['claro']);
@@ -54,5 +65,34 @@ describe('registerSettingsIpc', () => {
     expect(invoke(settingsChannels.setDenoise, true)).toMatchObject({ denoise: true });
     expect(settings.get().denoise).toBe(true);
     expect(() => invoke(settingsChannels.setDenoise, 'sim')).toThrow('Redução de ruído inválida.');
+  });
+
+  it('o aviso de chamada vem desligado, liga na hora e recusa o que não é booleano', () => {
+    const { settings, detected, invoke } = setup();
+    expect(invoke(settingsChannels.get)).toMatchObject({ detectCalls: false });
+    expect(invoke(settingsChannels.setDetectCalls, true)).toMatchObject({ detectCalls: true });
+    expect(settings.get().detectCalls).toBe(true);
+    expect(detected).toEqual([true]);
+    expect(() => invoke(settingsChannels.setDetectCalls, 'sim')).toThrow('Aviso de chamada inválido.');
+    expect(detected).toEqual([true]);
+  });
+
+  it('só libera um projeto que existe e depois de o aviso ser aceito', async () => {
+    const { settings, invoke } = setup();
+    expect(await invoke(settingsChannels.agentAccess)).toEqual({
+      noticeAccepted: false,
+      command: 'comando',
+      projects: [{ id: 'p1', name: 'Loja', redacting: false, shared: false }],
+    });
+    await expect(invoke(settingsChannels.setAgentAccess, 'p1', true)).rejects.toThrow('Aceite o aviso');
+    await invoke(settingsChannels.acceptAgentNotice);
+    await expect(invoke(settingsChannels.setAgentAccess, 'outro', true)).rejects.toThrow('Projeto não encontrado.');
+    await expect(invoke(settingsChannels.setAgentAccess, 'p1', 'sim')).rejects.toThrow('Liberação inválida.');
+    expect(settings.get().agentAccess.projects).toEqual([]);
+
+    await invoke(settingsChannels.setAgentAccess, 'p1', true);
+    expect(settings.get().agentAccess.projects).toEqual(['p1']);
+    await invoke(settingsChannels.setAgentAccess, 'p1', false);
+    expect(settings.get().agentAccess.projects).toEqual([]);
   });
 });

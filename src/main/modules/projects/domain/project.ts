@@ -1,3 +1,4 @@
+import { parse } from 'yaml';
 import { STAGES, type StageId, type StageStatus } from '../../../../shared/contracts';
 
 /** O que fica no `projeto.yaml`. É a parte do projeto que vale (ADR-0008). */
@@ -66,6 +67,31 @@ export function toHiddenNames(value: unknown): string[] | undefined {
   const names = (value as { nomes?: unknown }).nomes;
   const texts = Array.isArray(names) ? names.filter((name) => typeof name === 'string') : [];
   return normalizeHiddenNames(texts.flatMap((name) => name.split(FORBIDDEN_IN_NAME)).filter((name) => name.trim().length > 1));
+}
+
+/** O `projeto.yaml` lido, ou null se ele não é um projeto. Não toca no disco: quem só lê usa esta. */
+export function parseProjectMeta(source: string): ProjectMeta | null {
+  let raw: unknown;
+  try {
+    raw = parse(source);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const { id, nome, criadoEm, arquivado, apagarAudioAposDias, ocultarDados, vocabulario } = raw as Record<string, unknown>;
+  if (typeof id !== 'string' || typeof nome !== 'string' || !id || !nome) return null;
+  const audioDays = toAudioDays(apagarAudioAposDias);
+  const hiddenNames = toHiddenNames(ocultarDados);
+  const vocabulary = toVocabulary(vocabulario);
+  return {
+    id,
+    name: nome,
+    createdAt: typeof criadoEm === 'string' ? criadoEm : criadoEm instanceof Date ? criadoEm.toISOString() : '',
+    archived: arquivado === true,
+    ...(audioDays ? { audioDays } : {}),
+    ...(hiddenNames ? { hiddenNames } : {}),
+    ...(vocabulary ? { vocabulary } : {}),
+  };
 }
 
 export const MAX_VOCABULARY = 100;

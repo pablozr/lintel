@@ -45,6 +45,7 @@ if (!app.requestSingleInstanceLock()) {
     const theme = smoke ? process.env['LINTEL_SMOKE_THEME'] : undefined;
     if (theme === 'light' || theme === 'dark') nativeTheme.themeSource = theme;
     app.on('will-quit', () => {
+      services.calls.set(false);
       // Sem pausar: o job fica como `rodando` e retoma do checkpoint ao abrir, como numa queda.
       void services.jobs.discard();
       void services.transcripts.discard();
