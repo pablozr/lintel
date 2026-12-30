@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked } from '@angular/core';
 import type { CoverageDecision, CoverageGap, CoverageView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, meetingName } from '../core/format';
@@ -144,10 +144,14 @@ export class CoveragePanel {
   /** Lido, sem nada por decidir e sem aviso na tela. */
   readonly clear = computed(() => {
     const v = this.view();
-    return !!v && !(v.ready && (v.gaps.length || v.problems.length));
+    return !!v && !(v.ready && (v.gaps.length || v.problems.length || this.state.failed()));
   });
 
+  /** Saiu da etapa: a seção foi desmontada, mas uma gravação pode estar a caminho. */
+  private gone = false;
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     effect(() => {
       const id = this.projectId();
       untracked(() => {
@@ -194,9 +198,17 @@ export class CoveragePanel {
     // O "Tentar de novo" pode vir com outra conversa aberta.
     if (!this.canAsk()) return;
     const gaps = this.chosen();
-    if (!gaps.length || !(await this.decide(gaps, 'criar', () => this.create()))) return;
-    // Trocou de etapa durante a gravação: as falas seguem marcadas para pedir na volta.
-    if (!this.canAsk()) return;
+    // "Tentar de novo" depois de desmarcar tudo: não há mais o que tentar.
+    if (!gaps.length) return this.state.failed.set(null);
+    const id = this.projectId();
+    let left = false;
+    // Saiu da etapa durante a gravação: o pedido não chega ao agente, então a fala não pode ficar como já pedida.
+    const undoIfLeft = async (view: CoverageView): Promise<CoverageView> => {
+      left = this.gone || id !== this.projectId() || !this.canAsk();
+      const fresh = gaps.filter((gap) => !gap.asked);
+      return left && fresh.length ? this.write(id, fresh, null) : view;
+    };
+    if (!(await this.decide(gaps, 'criar', () => this.create(), undoIfLeft)) || left) return;
     this.picked.set(new Set());
     const lines = gaps.map((gap) => `- ${gap.speaker}, reunião ${gap.meeting} ${gap.time}: ${gap.request}`);
     this.ask.emit(
@@ -209,15 +221,16 @@ export class CoveragePanel {
     gaps: readonly CoverageGap[],
     decision: CoverageDecision | null,
     retry: () => unknown = () => this.decide(gaps, decision),
+    then: (view: CoverageView) => Promise<CoverageView> = async (view) => view,
   ): Promise<boolean> {
     const id = this.projectId();
     const restore = holdFocus(this.host.nativeElement, this.injector, '[data-testid="coverage-dismiss"]', '[data-testid="coverage-undo-last"]', 'h3');
     let done = false;
     await this.state.save(
       'gravar a decisão',
-      () => this.api.artifacts.decideCoverage(id, gaps.map(({ meeting, time }) => ({ meeting, time })), decision),
+      async () => then(await this.write(id, gaps, decision)),
       (view) => {
-        if (id !== this.projectId()) return;
+        if (this.gone || id !== this.projectId()) return;
         this.view.set(view);
         this.last.set(decision === 'nao' ? gaps[0]! : null);
         this.decided.emit();
@@ -227,5 +240,9 @@ export class CoveragePanel {
     );
     restore();
     return done;
+  }
+
+  private write(id: string, gaps: readonly CoverageGap[], decision: CoverageDecision | null): Promise<CoverageView> {
+    return this.api.artifacts.decideCoverage(id, gaps.map(({ meeting, time }) => ({ meeting, time })), decision);
   }
 }

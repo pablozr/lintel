@@ -84,6 +84,14 @@ export async function coverageThroughUi(
   await click('[data-testid="coverage-undo"]');
   checks['voltou'] = await settles('coverage-gap', 2);
 
+  // Sair da etapa no mesmo instante do pedido: ele não chega ao agente, e a fala não pode voltar como já pedida.
+  const commits = () => Number(spawnSync('git', ['rev-list', '--count', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout);
+  const before = commits();
+  await click('[data-testid="coverage-pick"]');
+  await js(`(${waitForInRenderer})('[data-testid="coverage-ask"]').then((ask) => { ask.click(); document.querySelectorAll('.trilho .passo')[1].click(); })`);
+  await openStage();
+  checks['saiuSemPedir'] = (await settles('coverage-gap', 2)) && (await count('coverage-asked')) === 0 && !decided().includes('decisao: criar') && commits() === before + 2;
+
   await click('[data-testid="coverage-pick"]');
   await click('[data-testid="coverage-ask"]');
   checks['pediu'] = (await settles('coverage-asked', 1)) && decided().includes('decisao: criar');
