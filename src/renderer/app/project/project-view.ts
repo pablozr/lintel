@@ -12,7 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { StageId, StageSummary } from '../../../shared/contracts';
+import type { StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { Confirm } from '../core/confirm';
 import { LINTEL_API } from '../core/api';
 import { needsYou, statusLabel } from '../core/format';
@@ -27,12 +27,13 @@ import { clock, Recorder } from '../meetings/recorder';
 import { ArtifactPanel } from './artifact-panel';
 import type { TimeRef } from './markdown-view';
 import { BackupDialog } from './backup-dialog';
-import { HistoryTab } from './history-tab';
 import { RedactionDialog } from './redaction-dialog';
 import { CodeDialog } from './code-dialog';
 import { PdfTemplateDialog } from './pdf-template-dialog';
 import { VocabularyDialog } from './vocabulary-dialog';
 import { type ChatActivity, StageChat } from './stage-chat';
+import { HistoryTab } from './history-tab';
+import { SourcesTab } from './sources-tab';
 
 const SHARE_KEY = 'lintel.conversa';
 /** O painel tem 400px; a pessoa pode alargar, sem deixar o documento com menos que o mínimo dele. */
@@ -43,8 +44,8 @@ const COLLAPSE_AT = 200;
 /** Passo das setas no divisor focado. */
 const KEY_STEP = 32;
 
-type Tab = 'conversa' | 'pendencias' | 'historico';
-const TAB_LABEL: Record<Tab, string> = { conversa: 'Conversa', pendencias: 'Pendências', historico: 'Histórico' };
+type Tab = 'conversa' | 'pendencias' | 'fontes' | 'historico';
+const TAB_LABEL: Record<Tab, string> = { conversa: 'Conversa', pendencias: 'Pendências', fontes: 'Fontes', historico: 'Histórico' };
 
 /** O convite do campo embaixo do documento. */
 const ASK: Record<StageId, string> = {
@@ -56,12 +57,12 @@ const ASK: Record<StageId, string> = {
 };
 
 /**
- * Projeto aberto: o documento da etapa na tela inteira e, à direita, o painel com a conversa. Ele
- * começa fechado; o campo embaixo do documento, o botão da barra e o Ctrl+J abrem.
+ * Projeto aberto: o documento da etapa na tela inteira e, à direita, o painel com a conversa, as
+ * pendências, as fontes e o histórico. Ele começa fechado; o campo embaixo do documento, o botão da barra e o Ctrl+J abrem.
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, HistoryTab, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog],
+  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -167,6 +168,7 @@ const ASK: Record<StageId, string> = {
               [pending]="notice()"
               (resolvePending)="openPending()"
               (history)="openTab('historico')"
+              (requirement)="openSource($event)"
             />
             @if (docked(); as a) {
               <div class="doca" data-testid="dock" #doca>
@@ -250,22 +252,9 @@ const ASK: Record<StageId, string> = {
             </button>
           </div>
           @if (viewed(); as s) {
+            <app-sources-tab role="tabpanel" id="painel-fontes" aria-labelledby="aba-fontes" [class.fora]="tab() !== 'fontes'" [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" [active]="open() && tab() === 'fontes'" />
+            <app-history-tab role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" [class.fora]="tab() !== 'historico'" [projectId]="p.id" [stage]="s.id" [versions]="panel()?.versions() ?? []" [loaded]="panel()?.loaded() ?? false" [busy]="panel()?.busy() ?? false" (restore)="restore($event)" />
             <app-stage-chat role="tabpanel" id="painel-conversa" aria-labelledby="aba-conversa" [class.fora]="tab() !== 'conversa'" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" (activityChange)="activity.set($event)" />
-          }
-          @if (panel(); as doc) {
-            <app-history-tab
-              role="tabpanel"
-              id="painel-historico"
-              aria-labelledby="aba-historico"
-              [class.fora]="tab() !== 'historico'"
-              [projectId]="p.id"
-              [stage]="doc.shown()"
-              [consulting]="doc.shown() === viewed()?.id ? null : stageLabel(doc.shown())"
-              [versions]="doc.versions()"
-              [loaded]="doc.loaded()"
-              [busy]="doc.busy()"
-              (restore)="doc.restore($event)"
-            />
           }
           <!-- Montado com o documento, mesmo atrás da Conversa: é dele a contagem do aviso e da aba. -->
           @if (requirements(); as r) {
@@ -423,6 +412,7 @@ const ASK: Record<StageId, string> = {
       background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
+      white-space: nowrap;
       cursor: pointer;
     }
     .aba:hover,
@@ -608,6 +598,7 @@ export class ProjectView {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = icons;
   protected readonly statusLabel = statusLabel;
+  protected readonly tabLabel = TAB_LABEL;
   protected readonly clock = clock;
 
   protected readonly renaming = signal(false);
@@ -624,6 +615,7 @@ export class ProjectView {
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly chat = viewChild(StageChat);
   protected readonly panel = viewChild(ArtifactPanel);
+  private readonly sources = viewChild(SourcesTab);
   private readonly change = viewChild(ChangePanel);
   private readonly coverage = viewChild(CoveragePanel);
   private readonly agenda = viewChild(AgendaPanel);
@@ -663,9 +655,8 @@ export class ProjectView {
   protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
   /** Como o `open`, volta à Conversa a cada etapa aberta. */
   private readonly chosenTab = linkedSignal({ source: this.key, computation: (): Tab => 'conversa' });
-  protected readonly tabLabel = TAB_LABEL;
-  /** Pendências só existe com documento de requisitos. */
-  protected readonly tabs = computed((): Tab[] => (this.requirements() ? ['conversa', 'pendencias', 'historico'] : ['conversa', 'historico']));
+  /** Pendências só existe onde há documento de requisitos. */
+  protected readonly tabs = computed((): Tab[] => ['conversa', ...(this.requirements() ? ['pendencias' as const] : []), 'fontes', 'historico']);
   /** Se a aba escolhida deixa de existir, quem está na frente é a Conversa. */
   protected readonly tab = computed((): Tab => (this.tabs().includes(this.chosenTab()) ? this.chosenTab() : 'conversa'));
   /** O agente está mexendo nos requisitos. */
@@ -710,6 +701,14 @@ export class ProjectView {
 
   constructor() {
     effect(() => this.nameInput()?.nativeElement.select());
+    // Um trecho pedido (uma nota, a origem de um requisito, a busca) abre as Fontes.
+    let seen = this.nav.reading()?.seq;
+    effect(() => {
+      const reading = this.nav.reading();
+      if (!reading || reading.seq === seen) return;
+      seen = reading.seq;
+      untracked(() => this.readingArrived(reading));
+    });
     // O aviso de envio mora no painel: fechado, a pessoa não o veria.
     effect(() => {
       if (!this.activity()?.consent) return;
@@ -794,8 +793,25 @@ export class ProjectView {
     this.whenDrawn(() => this.focusTab(tab));
   }
 
-  protected stageLabel(id: StageId): string {
-    return this.project()?.stages.find((s) => s.id === id)?.label ?? '';
+  /** O requisito citado pelo documento aparece nas Fontes, sem tirar o documento da tela. */
+  protected openSource(requirement: string): void {
+    this.openTab('fontes');
+    this.sources()?.showRequirement(requirement);
+  }
+
+  /** Na Reunião a transcrição é o próprio documento; nas outras etapas ela abre nas Fontes. */
+  private readingArrived(reading: NonNullable<ReturnType<MeetingNav['reading']>>): void {
+    if (reading.projectId !== this.openId() || this.viewed()?.id === 'reunioes') return;
+    const focused = globalThis.document?.activeElement ?? null;
+    // O foco só acompanha se estava no painel (o que o tinha pode sumir) ou em lugar nenhum.
+    const follow = !focused || focused === document.body || !!this.painel()?.nativeElement.contains(focused);
+    this.open.set(true);
+    this.chosenTab.set('fontes');
+    if (follow) this.whenDrawn(() => this.focusTab('fontes'));
+  }
+
+  protected restore(version: StageVersion): void {
+    void this.panel()?.restore(version);
   }
 
   protected showTab(tab: Tab): void {
@@ -921,9 +937,7 @@ export class ProjectView {
     this.saveShare();
   }
 
-  /** Clicar na etapa que já está aberta volta ao documento dela, se o painel mostra outra coisa. */
   protected openStage(projectId: string, stage: StageId): void {
-    if (stage === this.viewed()?.id) this.panel()?.back();
     void this.ws.open(projectId, stage);
   }
 

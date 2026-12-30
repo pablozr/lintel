@@ -284,8 +284,8 @@ export async function architectureThroughUi(
   const requirement = await js<string>(`(async () => {
     const waitFor = ${waitForInRenderer};
     document.querySelector('[data-testid="architecture-details"] .id').click();
-    for (let i = 0; i < 100 && document.querySelector('.doc-title')?.textContent !== 'Requisitos'; i++) await new Promise((r) => setTimeout(r, 50));
-    return document.querySelector('.doc-title').textContent;
+    for (let i = 0; i < 100 && document.querySelector('.fonte-titulo')?.textContent !== 'Requisitos'; i++) await new Promise((r) => setTimeout(r, 50));
+    return document.querySelector('.fonte-titulo').textContent;
   })()`);
   report['requisito'] = requirement;
   checks['abreRequisito'] = requirement === 'Requisitos';
@@ -316,7 +316,7 @@ export async function architectureThroughUi(
     const waitFor = ${waitForInRenderer};
     const nodes = () => document.querySelectorAll('[data-testid="diagram-node"]').length;
     const until = async (n) => { for (let i = 0; i < 200 && nodes() !== n; i++) await new Promise((r) => setTimeout(r, 50)); return nodes(); };
-    // A etapa já é a Arquitetura, com os requisitos em consulta: sai e volta para reler os arquivos.
+    // A etapa já é a Arquitetura, com os requisitos nas Fontes: sai e volta para reler os arquivos.
     document.querySelectorAll('.trilho .passo')[2].click();
     await new Promise((r) => setTimeout(r, 500));
     document.querySelectorAll('.trilho .passo')[3].click();

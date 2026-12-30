@@ -6,16 +6,13 @@ export interface RequirementsShown {
   readonly versions: unknown;
 }
 
-/**
- * A aba existe onde o documento dos requisitos está na tela. Na etapa Requisitos ela fica enquanto a
- * pessoa ouve um trecho ou consulta outra etapa: as seções guardam marcações e erros.
- */
+/** A aba existe na etapa Requisitos, com o documento dela na tela. */
 export function requirementsShown(
-  state: { key: string; viewed: string; shown: string; loaded: boolean; hasDocument: boolean; versions: unknown },
+  state: { key: string; viewed: string; loaded: boolean; hasDocument: boolean; versions: unknown },
   previous: RequirementsShown | null,
 ): RequirementsShown | null {
   const kept = previous?.key === state.key ? previous : null;
-  if (state.shown !== 'requisitos') return state.viewed === 'requisitos' ? kept : null;
+  if (state.viewed !== 'requisitos') return null;
   if (state.hasDocument) return { key: state.key, versions: state.versions };
   return state.loaded ? null : kept;
 }

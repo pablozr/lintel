@@ -31,9 +31,6 @@ import { MarkdownView, type TimeRef } from './markdown-view';
 import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
 
-/** Quantas etapas anteriores ficam à mão para consulta. */
-const SOURCES = 2;
-
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
@@ -56,37 +53,24 @@ const SOURCES = 2;
     }
     <div class="rolagem">
       <div class="folha">
-      @if (sources().length) {
-        <nav class="consulta" aria-label="Consultar etapas anteriores">
-          <span>Consultar</span>
-          @for (source of sources(); track source.id) {
-            <button [class.ativa]="source.id === shown()" [attr.aria-pressed]="source.id === shown()" (click)="shown.set(source.id)">
-              {{ source.label }}
-            </button>
-          }
-          @if (shown() !== viewed()) {
-            <button class="volta" (click)="shown.set(viewed())">Voltar a {{ viewedLabel() }}</button>
-          }
-        </nav>
-      }
       @if (reading()) {
         <app-transcript-view />
       } @else {
-      @if (shown() === 'reunioes') {
+      @if (viewed() === 'reunioes') {
         <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
       }
 
-      @if (shown() === 'arquitetura') {
+      @if (viewed() === 'arquitetura') {
         <app-current-state [projectId]="projectId()" [revision]="versions()" [primary]="!doc()" />
       }
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
           <h2 class="doc-title" [title]="d.path">{{ overview() ? stageLabel() : d.title }}</h2>
-          @if (shown() === 'arquitetura') {
-            <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
+          @if (viewed() === 'arquitetura') {
+            <app-architecture-panel class="dados" [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
           }
-          @if (shown() === 'requisitos' && pending(); as text) {
+          @if (viewed() === 'requisitos' && pending(); as text) {
             <div class="aviso" data-testid="pending-notice">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.alert" /></svg>
               <span>{{ text }}</span>
@@ -95,7 +79,7 @@ const SOURCES = 2;
           }
           @if (docs().length > 1) {
             <select class="input arquivo" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
-              @if (shown() === 'roadmap') {
+              @if (viewed() === 'roadmap') {
                 <option value="" [selected]="overview()">Visão geral</option>
               }
               @for (option of docs(); track option.path) {
@@ -104,11 +88,11 @@ const SOURCES = 2;
             </select>
           }
           @if (overview()) {
-            <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="openRequirement($event)" (file)="openFile($event)" (time)="openTime($event)" />
+            <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="requirement.emit($event)" (file)="openFile($event)" (time)="openTime($event)" />
           } @else {
             <app-markdown-view
               [blocks]="d.blocks"
-              [times]="!!notesOf() || shown() === 'requisitos' || shown() === 'roadmap'"
+              [times]="!!notesOf() || viewed() === 'requisitos' || viewed() === 'roadmap'"
               [resolve]="resolve"
               (document)="openDocument($event)"
               [comments]="reviewable()"
@@ -118,22 +102,22 @@ const SOURCES = 2;
             />
           }
         </article>
-      } @else if (loaded() && shown() !== 'reunioes') {
+      } @else if (loaded() && viewed() !== 'reunioes') {
         <div class="vazio">
           <span class="ordem" aria-hidden="true">{{ order() }}</span>
           <h2 class="titulo-vazio">{{ stageLabel() }}</h2>
           <p>Ainda sem documento. O que o agente escrever aparece aqui.</p>
           @if (reviewable()) {
             <button class="btn btn-primary" data-testid="stage-generate" (click)="generate.emit()">
-              Gerar {{ shown() === 'roadmap' ? 'roadmap' : stageLabel().toLowerCase() }}
+              Gerar {{ viewed() === 'roadmap' ? 'roadmap' : stageLabel().toLowerCase() }}
             </button>
           }
         </div>
-        @if (shown() === 'roadmap') {
+        @if (viewed() === 'roadmap') {
           <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" />
         }
-        @if (shown() === 'arquitetura') {
-          <app-architecture-panel [projectId]="projectId()" [revision]="versions()" (requirement)="openRequirement($event)" />
+        @if (viewed() === 'arquitetura') {
+          <app-architecture-panel [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
         }
       }
       }
@@ -182,43 +166,6 @@ const SOURCES = 2;
       flex-direction: column;
       min-height: 0;
       background: var(--surface);
-    }
-    .consulta {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-      min-width: 0;
-      font: var(--font-caption);
-      font-weight: 400;
-      color: var(--text-subtle);
-    }
-    .consulta > span {
-      margin-right: var(--space-1);
-    }
-    .consulta button {
-      height: 26px;
-      padding: 0 var(--space-2);
-      border: 0;
-      border-radius: var(--radius-md);
-      background: transparent;
-      color: var(--text-muted);
-      font: var(--font-caption);
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .consulta button:hover {
-      color: var(--text);
-      --text-subtle: var(--text-muted);
-      background: var(--hover);
-    }
-    .consulta .volta {
-      margin-left: auto;
-      margin-right: -8px;
-    }
-    .consulta button.ativa {
-      color: var(--text);
-      --text-subtle: var(--text-muted);
-      background: var(--selected);
     }
     .rolagem {
       flex: 1;
@@ -358,8 +305,6 @@ export class ArtifactPanel {
   readonly pending = input<string | null>(null);
   readonly resolvePending = output<void>();
 
-  /** A etapa do documento na tela: a aberta, ou a que se consulta. O Histórico é dela. */
-  readonly shown = signal<StageId>('reunioes');
   protected readonly docs = signal<StageDocument[]>([]);
   /** Antes da primeira leitura não se sabe se a etapa tem documento: dizer que não tem faria a tela piscar. */
   readonly loaded = signal(false);
@@ -377,24 +322,26 @@ export class ArtifactPanel {
    * app está aberto e saem quando a revisão é enviada.
    */
   private readonly reviews = signal<ReadonlyMap<string, readonly ReviewComment[]>>(new Map());
-  private readonly reviewKey = computed(() => `${this.projectId()}/${this.shown()}`);
+  private readonly reviewKey = computed(() => `${this.projectId()}/${this.viewed()}`);
   protected readonly review = computed(() => this.reviews().get(this.reviewKey()) ?? []);
   protected readonly reviewReady = computed(() => this.review().some((c) => c.note.trim()));
   /** Só a etapa aberta na conversa recebe revisão: é o agente dela que vai ajustar o documento. */
-  protected readonly reviewable = computed(() => this.shown() === this.viewed() && this.shown() !== 'reunioes');
+  protected readonly reviewable = computed(() => this.viewed() !== 'reunioes');
   protected readonly marked = computed(() => {
     const path = this.doc()?.path;
     return this.review().flatMap((c) => (c.path === path ? [c.block] : []));
   });
   /** Uma mensagem pronta (a revisão, o pedido do roadmap) para a conversa da etapa enviar. */
   readonly reviewed = output<string>();
-  /** "Gerar" da etapa sem documento: quem escreve o pedido é a conversa. */
-  readonly generate = output<void>();
   /** "Versão N" na barra: o Histórico mora no painel à direita. */
   readonly history = output<void>();
+  /** Um requisito citado pelo documento: ele é mostrado nas Fontes. */
+  readonly requirement = output<string>();
+  /** "Gerar" da etapa sem documento: quem escreve o pedido é a conversa. */
+  readonly generate = output<void>();
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
-  protected readonly status = computed(() => this.stages().find((s) => s.id === this.shown())?.status);
+  protected readonly status = computed(() => this.stages().find((s) => s.id === this.viewed())?.status);
   protected readonly approval = computed(() => {
     if (this.ws.verification()) return null;
     const status = this.status();
@@ -407,9 +354,9 @@ export class ArtifactPanel {
     const stages = this.stages();
     const recording = this.recorder.state();
     return barView({
-      stage: this.shown(),
+      stage: this.viewed(),
       status: this.status(),
-      next: stages[stages.findIndex((s) => s.id === this.shown()) + 1]?.status,
+      next: stages[stages.findIndex((s) => s.id === this.viewed()) + 1]?.status,
       hasDocument: true,
       approval: this.approval(),
       verification: this.ws.verification(),
@@ -419,18 +366,11 @@ export class ArtifactPanel {
     });
   });
 
-  /** As etapas logo antes da aberta, para consultar sem sair dela. */
-  protected readonly sources = computed(() => {
-    const stages = this.stages();
-    const index = stages.findIndex((s) => s.id === this.viewed());
-    return stages.slice(Math.max(0, index - SOURCES), Math.max(0, index));
-  });
-  protected readonly viewedLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
   /** O número da etapa no trilho, para a etapa vazia. */
-  protected readonly order = computed(() => this.stages().findIndex((s) => s.id === this.shown()) + 1);
-  protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.shown())?.label ?? '');
+  protected readonly order = computed(() => this.stages().findIndex((s) => s.id === this.viewed()) + 1);
+  protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
   /** O Roadmap abre pela visão geral (fases e ADRs); os documentos vêm quando se escolhe um. */
-  protected readonly overview = computed(() => this.shown() === 'roadmap' && !this.docs().some((d) => d.path === this.selected()));
+  protected readonly overview = computed(() => this.viewed() === 'roadmap' && !this.docs().some((d) => d.path === this.selected()));
   protected readonly doc = computed(() => {
     const docs = this.docs();
     const doc = docs.find((d) => d.path === this.selected()) ?? docs[0];
@@ -444,7 +384,7 @@ export class ArtifactPanel {
   /** Uma reunião aberta para ler neste projeto: a transcrição toma o lugar da lista. */
   protected readonly reading = computed(() => {
     const reading = this.nav.reading();
-    return reading?.projectId === this.projectId() && this.shown() === 'reunioes' ? reading : null;
+    return reading?.projectId === this.projectId() && this.viewed() === 'reunioes' ? reading : null;
   });
   /**
    * A reunião do documento aberto, cujos tempos levam ao trecho do áudio: as notas
@@ -453,8 +393,8 @@ export class ArtifactPanel {
   protected readonly notesOf = computed(() => {
     const path = this.doc()?.path;
     if (!path) return null;
-    if (this.shown() === 'reunioes') return /^([^/]+)\/notas\.md$/.exec(path)?.[1] ?? null;
-    if (this.shown() === 'ata') return /^(\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?)\.md$/.exec(path)?.[1] ?? null;
+    if (this.viewed() === 'reunioes') return /^([^/]+)\/notas\.md$/.exec(path)?.[1] ?? null;
+    if (this.viewed() === 'ata') return /^(\d{4}-\d{2}-\d{2}-\d{4}(?:-\d+)?)\.md$/.exec(path)?.[1] ?? null;
     return null;
   });
 
@@ -463,7 +403,6 @@ export class ArtifactPanel {
     source: () => ({
       key: `${this.projectId()}/${this.viewed()}`,
       viewed: this.viewed(),
-      shown: this.shown(),
       loaded: this.loaded(),
       hasDocument: !!this.doc(),
       versions: this.versions(),
@@ -471,23 +410,10 @@ export class ArtifactPanel {
     computation: (state, previous) => requirementsShown(state, previous?.value ?? null),
   });
 
-  /** O requisito a mostrar quando o documento dos requisitos chegar. */
-  private wanted: string | null = null;
-
   constructor() {
-    // Pediram um trecho de reunião (uma nota, a origem de um requisito): o painel vai para a Reunião.
-    effect(() => {
-      if (this.nav.reading()?.projectId === this.projectId()) untracked(() => this.shown.set('reunioes'));
-    });
-    // Depois do de cima: ao voltar a um projeto, a leitura antiga não cobre a etapa em que ele abre.
     effect(() => {
       this.projectId();
-      const viewed = this.viewed();
-      untracked(() => this.shown.set(viewed));
-    });
-    effect(() => {
-      this.projectId();
-      this.shown();
+      this.viewed();
       untracked(() => {
         this.approving.set(false);
         this.exported.set(null);
@@ -499,15 +425,10 @@ export class ArtifactPanel {
     });
     effect(() => {
       this.projectId();
-      this.shown();
+      this.viewed();
       this.revision();
       untracked(() => this.reload());
     });
-  }
-
-  /** De volta ao documento da etapa aberta, de uma consulta. */
-  back(): void {
-    this.shown.set(this.viewed());
   }
 
   /** Um tempo do documento: o da reunião citada antes dele (origem de requisito) ou o da reunião do documento. */
@@ -516,12 +437,12 @@ export class ArtifactPanel {
     if (meetingId) this.nav.open(this.projectId(), meetingId, ref.seconds);
   }
 
-  private readonly pathsByFile = computed(() => documentPathsByFile(this.shown(), this.docs()));
+  private readonly pathsByFile = computed(() => documentPathsByFile(this.viewed(), this.docs()));
 
   /** O documento a que um link do documento aberto leva, se for um desta etapa. */
   protected readonly resolve = (href: string): string | null => {
     const from = this.doc()?.path;
-    return from ? linkedDocument(this.shown(), from, href, this.pathsByFile()) : null;
+    return from ? linkedDocument(this.viewed(), from, href, this.pathsByFile()) : null;
   };
 
   /** Fase e ADR pelo título do documento: o nome do arquivo perde acento, maiúscula e hífen. */
@@ -543,39 +464,17 @@ export class ArtifactPanel {
 
   protected reload(): void {
     const id = this.projectId();
-    const stage = this.shown();
+    const stage = this.viewed();
     void this.ws.run(async () => {
       const [docs, versions] = await Promise.all([
         this.api.projects.documents(id, stage),
         this.api.projects.history(id, stage),
       ]);
-      if (id !== this.projectId() || stage !== this.shown()) return;
+      if (id !== this.projectId() || stage !== this.viewed()) return;
       this.docs.set(docs);
       this.loaded.set(true);
       this.versions.set(versions);
-      if (stage === 'requisitos') this.revealWanted();
     });
-  }
-
-  /** Da decisão ao requisito que ela atende; a origem dele leva ao trecho da reunião (ADR-0016). */
-  protected openRequirement(id: string): void {
-    this.wanted = id;
-    this.shown.set('requisitos');
-  }
-
-  private revealWanted(): void {
-    const id = this.wanted;
-    this.wanted = null;
-    if (!id) return;
-    afterNextRender(
-      () => {
-        const items = this.host.nativeElement.querySelectorAll<HTMLElement>('app-markdown-view :is(li, p)');
-        const item = [...items].find((el) => new RegExp(`^\\W*${id}\\b`).test(el.textContent ?? ''));
-        item?.scrollIntoView({ block: 'center' });
-        item?.animate([{ background: 'var(--mark)' }, { background: 'transparent' }], { duration: 1600, easing: 'ease-out' });
-      },
-      { injector: this.injector },
-    );
   }
 
   /** Comentar um bloco abre o campo dele na revisão; o bloco já comentado só ganha o foco. */
@@ -620,18 +519,18 @@ export class ArtifactPanel {
     });
   }
 
-  /** Grava uma versão nova com o conteúdo da antiga, e relê o documento, as versões e a etapa. */
+  /** Volta a etapa a uma versão, gravando uma nova. O segundo clique, com a primeira em voo, não grava. */
   async restore(version: StageVersion): Promise<void> {
     if (this.busy()) return;
     const id = this.projectId();
-    const stage = this.shown();
+    const stage = this.viewed();
     this.busy.set(true);
     const restored = await this.ws.run(async () => {
       try {
         const versions = await this.api.projects.restore(id, stage, version.hash);
-        if (id !== this.projectId() || stage !== this.shown()) return;
+        if (id !== this.projectId() || stage !== this.viewed()) return;
         const docs = await this.api.projects.documents(id, stage);
-        if (id !== this.projectId() || stage !== this.shown()) return;
+        if (id !== this.projectId() || stage !== this.viewed()) return;
         this.versions.set(versions);
         this.docs.set(docs);
       } catch (error) {
@@ -651,12 +550,12 @@ export class ArtifactPanel {
 
   protected async exportPdf(path: string): Promise<void> {
     const id = this.projectId();
-    const stage = this.shown();
+    const stage = this.viewed();
     this.busy.set(true);
     this.exported.set(null);
     await this.ws.run(async () => {
       const file = await this.api.artifacts.exportPdf(id, stage, path);
-      if (id === this.projectId() && stage === this.shown()) this.exported.set(file);
+      if (id === this.projectId() && stage === this.viewed()) this.exported.set(file);
     });
     this.busy.set(false);
   }
@@ -664,7 +563,7 @@ export class ArtifactPanel {
   protected async approve(by: string): Promise<void> {
     if (!by.trim()) return;
     const id = this.projectId();
-    const stage = this.shown();
+    const stage = this.viewed();
     this.busy.set(true);
     if (await this.ws.approve(id, stage, by)) {
       this.approving.set(false);

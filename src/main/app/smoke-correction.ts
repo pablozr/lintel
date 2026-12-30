@@ -77,11 +77,12 @@ export async function correctionThroughUi(
   await step(1);
   checks['ataDesatualizada'] = await until(`document.querySelector('[data-testid="approval"]')?.textContent.includes('Uma etapa anterior mudou')`);
   await shot('corrigir-ata');
-  // Consultar outra etapa e clicar na atual volta ao documento dela.
-  await js(`document.querySelector('.consulta button').click()`);
-  const consulting = await until(`!!document.querySelector('.consulta .volta')`);
-  await step(1);
-  checks['voltaAoDocumento'] = consulting && (await until(`!document.querySelector('.consulta .volta')`));
+  // Ver uma fonte não tira o documento da etapa da tela.
+  await click('[data-testid="toggle-conversation"]');
+  await click('#aba-fontes');
+  const consulting = await until(`!!document.querySelector('#painel-fontes [data-testid="source-meeting"]')`);
+  checks['voltaAoDocumento'] = consulting && (await until(`!!document.querySelector('[data-testid="artifact-doc"]')`));
+  await click('[data-testid="panel-close"]');
 
   await step(0);
   // A reunião continua aberta na etapa.

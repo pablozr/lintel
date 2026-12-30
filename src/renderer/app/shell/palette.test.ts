@@ -100,3 +100,14 @@ it('Esc fecha e devolve o foco a quem abriu', () => {
   expect(opener.focus).toHaveBeenCalledWith({ preventScroll: true });
   expect(state.returnTo).toBeNull();
 });
+
+it('a fala achada abre depois da etapa Reunião: antes disso, outra etapa a mostraria nas Fontes', async () => {
+  let arrived!: () => void;
+  const open = vi.fn(() => new Promise<void>((resolve) => (arrived = resolve)));
+  const state = { ws: { open }, nav: { open: vi.fn() } };
+  Palette.prototype['openLine'].call(state as never, { projectId: 'A', meetingId: 'm', start: 5, text: 'oi' } as never);
+  expect([open.mock.calls[0], state.nav.open.mock.calls]).toEqual([['A', 'reunioes'], []]);
+  arrived();
+  await Promise.resolve();
+  expect(state.nav.open).toHaveBeenCalledWith('A', 'm', 5, 'oi');
+});

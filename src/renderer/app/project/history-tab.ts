@@ -5,14 +5,11 @@ import { formatDate, humanizeMeetingIds } from '../core/format';
 import { Workspace } from '../core/workspace';
 import { VersionDiff } from './version-diff';
 
-/** As versões da etapa do documento na tela, na aba Histórico: o que cada uma mudou e a volta a uma delas. */
+/** As versões da etapa aberta, na aba Histórico: o que cada uma mudou e a volta a uma delas. */
 @Component({
   selector: 'app-history-tab',
   imports: [VersionDiff],
   template: `
-    @if (consulting(); as label) {
-      <p class="caption consulta" data-testid="history-consulting">Versões de {{ label }}, a etapa em consulta.</p>
-    }
     <ol>
       @for (version of versions(); track version.hash; let first = $first; let i = $index) {
         <li data-testid="stage-version">
@@ -72,10 +69,6 @@ import { VersionDiff } from './version-diff';
       min-height: 0;
       overflow-y: auto;
       padding: 22px 20px;
-    }
-    .consulta {
-      margin: 0 0 var(--space-3);
-      color: var(--text-muted);
     }
     ol {
       margin: 0;
@@ -163,8 +156,6 @@ export class HistoryTab {
 
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
-  /** O nome da etapa, quando ela só está em consulta. */
-  readonly consulting = input<string | null>(null);
   readonly versions = input.required<StageVersion[]>();
   /** Antes da primeira leitura, "Nenhuma versão" seria um palpite. */
   readonly loaded = input(false);

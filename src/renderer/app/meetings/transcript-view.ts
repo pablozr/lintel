@@ -5,6 +5,7 @@ import {
   effect,
   ElementRef,
   inject,
+  input,
   linkedSignal,
   signal,
   untracked,
@@ -183,7 +184,7 @@ interface NameRow {
                 @for (f of item.falas; track f.index) {
                   @if (editing(); as e) {
                     @if (e.index === f.index) {
-                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="closeEditor()">
+                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); closeEditor()">
                         <textarea
                           #correcao
                           class="input"
@@ -818,8 +819,13 @@ export class TranscriptView {
   private dragging = false;
   private resume = false;
   private handledSeq = 0;
+  /** Falso quando ela está montada fora da vista (painel fechado, outra aba): o áudio não segue tocando. */
+  readonly active = input(true);
 
   constructor() {
+    effect(() => {
+      if (!this.active()) this.audio?.pause();
+    });
     // Lê a reunião pedida: a ficha (data, modo, se ainda tem áudio), as falas e as notas.
     effect(() => {
       const reading = this.nav.reading();
@@ -1155,7 +1161,12 @@ export class TranscriptView {
   }
 
   private start(): void {
-    void this.audio?.play().catch((error: unknown) => this.ws.error.set(errorMessage(error)));
+    // Fora da vista não toca: a leitura que termina depois de fechar o painel chega até aqui.
+    if (!this.active()) return;
+    void this.audio?.play().catch((error: unknown) => {
+      // Pausar logo depois de pedir o play (trocar de aba) rejeita a promessa sem nada ter falhado.
+      if ((error as Error).name !== 'AbortError') this.ws.error.set(errorMessage(error));
+    });
   }
 
   /** O `timeupdate` vem a cada ~250 ms; a cada quadro, a cabeça e as palavras andam lisas. */

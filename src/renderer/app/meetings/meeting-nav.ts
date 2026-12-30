@@ -15,8 +15,8 @@ export interface MeetingReading {
 
 /**
  * Leva a um trecho da reunião de qualquer lugar do app: a lista de reuniões, o tempo de uma nota
- * e, na fase 4, a origem de um requisito. O painel do artefato abre na aba Reunião com a
- * transcrição naquele ponto, a fala citada marcada e o áudio tocando dali.
+ * e, na fase 4, a origem de um requisito. A transcrição abre naquele ponto, com a fala citada
+ * marcada e o áudio tocando dali: nas Fontes do painel, ou como documento na etapa Reunião.
  */
 @Injectable({ providedIn: 'root' })
 export class MeetingNav {
