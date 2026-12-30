@@ -97,39 +97,31 @@ export function replaceTerm(text: string, term: string, replacement: string, cas
   return splice(text, findTerm(text, term, caseSensitive), replacement);
 }
 
-/** As falas que mudam com a troca. `after` já vem com os espaços arrumados. */
+/** As falas que mudam com a troca, sem contar espaços. `after` já vem com eles arrumados. */
 export function linesToReplace(lines: readonly string[], term: string, replacement: string, caseSensitive: boolean): LineReplacement[] {
   return lines.flatMap((before, line) => {
     const matches = findTerm(before, term, caseSensitive);
-    const replaced = splice(before, matches, replacement);
-    return replaced === before ? [] : [{ line, before, after: tidyLine(replaced), count: matches.length }];
+    const after = tidyLine(splice(before, matches, tidyLine(replacement)));
+    return !matches.length || after === tidyLine(before) ? [] : [{ line, before, after, count: matches.length }];
   });
 }
 
-/**
- * A palavra ou expressão que a pessoa trocou ao corrigir uma fala, para oferecer a mesma troca nas
- * outras. Null se ela mexeu em mais de um lugar, só pôs ou só tirou texto, ou reescreveu a fala.
- */
-export function changedTerm(before: string, after: string): { term: string; replacement: string } | null {
-  const old = tidyLine(before).split(' ');
-  const next = tidyLine(after).split(' ');
-  let head = 0;
-  while (head < old.length && head < next.length && old[head] === next[head]) head++;
-  let tail = 0;
-  while (tail < old.length - head && tail < next.length - head && old.at(-1 - tail) === next.at(-1 - tail)) tail++;
-  const removed = old.slice(head, old.length - tail);
-  const added = next.slice(head, next.length - tail);
+/** A pontuação de frase que cerca uma palavra. `#`, `+` e o ponto de ".NET" são parte dela. */
+const OPENING = /^["'“‘«([{¿¡…]/;
+const CLOSING = /["'”’»)\]}.,;:!?…]$/;
+
+/** A troca de um trecho por outro, sem a pontuação que ficou igual nas pontas. Null se não é troca de palavra. */
+function termChange(removed: readonly string[], added: readonly string[]): { term: string; replacement: string } | null {
   if (!removed.length || !added.length || removed.length > MAX_TERM_WORDS || added.length > MAX_TERM_WORDS) return null;
   // Um trecho comum no meio quer dizer duas correções separadas.
   if (removed.some((word) => added.includes(word))) return null;
   let term = removed.join(' ');
   let replacement = added.join(' ');
-  // A pontuação que ficou igual nas pontas não faz parte da palavra.
-  while (term && replacement && term[0] === replacement[0] && !WORD_CHAR.test(term[0]!)) {
+  while (term[0] === replacement[0] && OPENING.test(term)) {
     term = term.slice(1);
     replacement = replacement.slice(1);
   }
-  while (term && replacement && term.at(-1) === replacement.at(-1) && !WORD_CHAR.test(term.at(-1)!)) {
+  while (term.at(-1) === replacement.at(-1) && CLOSING.test(term)) {
     term = term.slice(0, -1);
     replacement = replacement.slice(0, -1);
   }
@@ -138,4 +130,32 @@ export function changedTerm(before: string, after: string): { term: string; repl
   // O mesmo acento escrito de outro jeito também não é troca.
   if (!bare(term) || !bare(replacement) || bare(term).normalize('NFC') === bare(replacement).normalize('NFC')) return null;
   return { term, replacement };
+}
+
+/**
+ * A palavra ou expressão que a pessoa trocou ao corrigir uma fala, para oferecer a mesma troca nas
+ * outras. Null se ela fez trocas diferentes, só pôs ou só tirou texto, ou reescreveu a fala.
+ */
+export function changedTerm(before: string, after: string): { term: string; replacement: string } | null {
+  const old = tidyLine(before).split(' ');
+  const next = tidyLine(after).split(' ');
+  if (old.length !== next.length) {
+    let head = 0;
+    while (head < old.length && head < next.length && old[head] === next[head]) head++;
+    let tail = 0;
+    while (tail < old.length - head && tail < next.length - head && old.at(-1 - tail) === next.at(-1 - tail)) tail++;
+    return termChange(old.slice(head, old.length - tail), next.slice(head, next.length - tail));
+  }
+  // Com o mesmo número de palavras, a mesma troca pode aparecer em vários pontos da fala.
+  let found: { term: string; replacement: string } | null = null;
+  for (let i = 0; i < old.length; i++) {
+    if (old[i] === next[i]) continue;
+    const start = i;
+    while (i < old.length && old[i] !== next[i]) i++;
+    const change = termChange(old.slice(start, i), next.slice(start, i));
+    if (!change) return null;
+    if (found && (found.term.toLowerCase() !== change.term.toLowerCase() || found.replacement !== change.replacement)) return null;
+    found ??= change;
+  }
+  return found;
 }

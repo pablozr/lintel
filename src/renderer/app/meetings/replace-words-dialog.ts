@@ -195,7 +195,7 @@ export class ReplaceWordsDialog {
     if (!items.length) return 'Nada muda: nenhuma fala tem essa palavra, ou ela já está assim.';
     const count = items.reduce((sum, i) => sum + i.count, 0);
     const found = `${count} ${count === 1 ? 'ocorrência' : 'ocorrências'} em ${items.length} ${items.length === 1 ? 'fala' : 'falas'}.`;
-    return this.replacement() ? found : `${found} Com "Por" vazio, o trecho é apagado.`;
+    return this.replacement().trim() ? found : `${found} Com "Por" vazio, o trecho é apagado.`;
   });
 
   constructor() {

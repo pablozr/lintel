@@ -78,6 +78,11 @@ describe('falas afetadas', () => {
     expect(linesToReplace(['sap'], 'SAP', 'SAP', false)).toHaveLength(1);
   });
 
+  it('espaço nas pontas do substituto não entra na fala nem conta como mudança', () => {
+    expect(linesToReplace(['o çape, caiu'], 'çape', ' SAP ', false)[0]?.after).toBe('o SAP, caiu');
+    expect(linesToReplace(['caiu o SAP', 'o  SAP  caiu'], 'sap', 'SAP ', false)).toEqual([]);
+  });
+
   it('apagar a palavra junta os espaços que sobraram', () => {
     expect(linesToReplace(['é tipo assim'], 'tipo', '', false)[0]?.after).toBe('é assim');
   });
@@ -88,6 +93,17 @@ describe('o que a pessoa corrigiu numa fala', () => {
     expect(changedTerm('A nota vem do çape, hoje.', 'A nota vem do SAP, hoje.')).toEqual({ term: 'çape', replacement: 'SAP' });
     expect(changedTerm('pela nota física.', 'pela NF-e.')).toEqual({ term: 'nota física', replacement: 'NF-e' });
     expect(changedTerm('o sap', 'o SAP')).toEqual({ term: 'sap', replacement: 'SAP' });
+  });
+
+  it('mantém o símbolo que faz parte da palavra', () => {
+    expect(changedTerm('usa c# hoje', 'usa C# hoje')).toEqual({ term: 'c#', replacement: 'C#' });
+    expect(changedTerm('usa "c++".', 'usa "C++".')).toEqual({ term: 'c++', replacement: 'C++' });
+    expect(changedTerm('em .net, hoje', 'em .NET, hoje')).toEqual({ term: '.net', replacement: '.NET' });
+  });
+
+  it('oferece quando a mesma troca foi feita em vários pontos da fala', () => {
+    expect(changedTerm('o sap e o Sap.', 'o SAP e o SAP.')).toEqual({ term: 'sap', replacement: 'SAP' });
+    expect(changedTerm('o sap e o erp', 'o SAP e o ERP')).toBeNull();
   });
 
   it('não oferece quando mudou mais de um lugar, só entrou ou só saiu texto, ou nada mudou', () => {
