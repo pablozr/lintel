@@ -67,6 +67,8 @@ async function connect(url) {
   };
   const send = (method, params = {}) =>
     new Promise((ok, fail) => {
+      // Fechada, o `send` do WebSocket descarta em silêncio e o pedido nunca voltaria.
+      if (ws.readyState !== WebSocket.OPEN) return fail(new Error('o app fechou a conexão'));
       pending.set(++id, { ok, fail });
       ws.send(JSON.stringify({ id, method, params }));
     });

@@ -20,7 +20,19 @@ const PARAGRAPH = 'A equipe confirmou o prazo do portal e pediu o relatório de 
 const reply = (i: number) =>
   `## Resumo ${i}\n\n${PARAGRAPH.repeat(2)}\n\n- **Decisão:** manter o portal.\n- *Pendência:* revisar o contrato ${i}.\n- Prazo em \`2026-03-${String((i % 28) + 1).padStart(2, '0')}\`.\n\n\`\`\`ts\nconst total = pedidos.reduce((soma, p) => soma + p.valor, 0);\n\`\`\`\n\n${PARAGRAPH}`;
 
+/** Também no login e nos modelos: abrir um projeto não pode chamar o CLI de verdade. */
+const fakeAgent = (provider: AgentPort['provider'], run: AgentPort['run']): AgentPort => ({
+  provider,
+  run,
+  checkLogin: async () => ({ installed: true, loggedIn: true, mode: 'assinatura', detail: 'falso' }),
+  listModels: async () => [{ id: null, label: 'Padrão', description: 'Falso', efforts: [] }],
+});
+
 export function benchUso(services: Services): void {
+  for (const provider of ['claude', 'codex', 'opencode'] as const)
+    services.workflow.agents[provider] = fakeAgent(provider, async function* (): AsyncIterable<AgentEvent> {
+      yield { type: 'fim' };
+    });
   let ipcCalls: Record<string, number> = {};
   let sends = 0;
   let ipcTimes: Record<string, number> = {};
@@ -70,25 +82,19 @@ export function benchUso(services: Services): void {
       /** O próximo envio responde com `perSecond` pedaços por segundo durante `seconds`. */
       stream(seconds: number, perSecond: number): void {
         const text = Array.from({ length: 200 }, (_, i) => reply(i)).join('\n\n');
-        const agent: AgentPort = {
-          provider: 'claude',
-          async *run(input): AsyncIterable<AgentEvent> {
-            yield { type: 'sessao', session: input.resume ?? 'bench' };
-            const started = Date.now();
-            let sent = 0;
-            let at = 0;
-            while (!input.signal.aborted && Date.now() - started < seconds * 1000) {
-              // O relógio do Windows acorda a cada 15 ms: manda o que ficou devendo de uma vez.
-              const due = Math.floor(((Date.now() - started) / 1000) * perSecond);
-              for (; sent < due; sent++, at += 12) yield { type: 'texto', text: text.slice(at % text.length, (at % text.length) + 12) };
-              await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-            yield { type: 'fim' };
-          },
-          checkLogin: async () => ({ installed: true, loggedIn: true, mode: 'assinatura', detail: 'falso' }),
-          listModels: async () => [{ id: null, label: 'Padrão', description: 'Falso', efforts: [] }],
-        };
-        services.workflow.agents.claude = agent;
+        services.workflow.agents.claude = fakeAgent('claude', async function* (input): AsyncIterable<AgentEvent> {
+          yield { type: 'sessao', session: input.resume ?? 'bench' };
+          const started = Date.now();
+          let sent = 0;
+          let at = 0;
+          while (!input.signal.aborted && Date.now() - started < seconds * 1000) {
+            // O relógio do Windows acorda a cada 15 ms: manda o que ficou devendo de uma vez.
+            const due = Math.floor(((Date.now() - started) / 1000) * perSecond);
+            for (; sent < due; sent++, at += 12) yield { type: 'texto', text: text.slice(at % text.length, (at % text.length) + 12) };
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+          yield { type: 'fim' };
+        });
       },
       detectCalls(on: boolean): void {
         services.calls.set(on);
