@@ -133,22 +133,31 @@ function isBlockStart(line: string): boolean {
   return [HEADING, BULLET, NUMBERED, FENCE, RULE, QUOTE].some((re) => re.test(line));
 }
 
-const INLINE = /`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
+/** O que o app escapa ao gravar uma fala no `transcricao.md`. */
+const ESCAPED = /\\([\\[`#>~\-+*_=.)])|&(lt|amp);/g;
+const INLINE = /(\\[\\[`#>~\-+*_=.)])|`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
 
 export function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
+  const plain = (raw: string) => raw.replace(ESCAPED, (_, char?: string, entity?: string) => char ?? (entity === 'lt' ? '<' : '&'));
+  const add = (raw: string) => {
+    const previous = parts.at(-1);
+    if (previous?.kind === 'text') previous.text += plain(raw);
+    else parts.push({ kind: 'text', text: plain(raw) });
+  };
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
-    if (match.index > last) parts.push({ kind: 'text', text: text.slice(last, match.index) });
-    const [, code, link, href, mark, strong, strongU, em, emU] = match;
-    if (code !== undefined) parts.push({ kind: 'code', text: code });
-    else if (link !== undefined) parts.push({ kind: 'link', text: link, href });
-    else if (mark !== undefined) parts.push({ kind: 'mark', text: mark });
-    else if ((strong ?? strongU) !== undefined) parts.push({ kind: 'strong', text: strong ?? strongU ?? '' });
-    else parts.push({ kind: 'em', text: em ?? emU ?? '' });
+    if (match.index > last) add(text.slice(last, match.index));
+    const [, escaped, code, link, href, mark, strong, strongU, em, emU] = match;
+    if (escaped !== undefined) add(escaped);
+    else if (code !== undefined) parts.push({ kind: 'code', text: code });
+    else if (link !== undefined) parts.push({ kind: 'link', text: plain(link), href });
+    else if (mark !== undefined) parts.push({ kind: 'mark', text: plain(mark) });
+    else if ((strong ?? strongU) !== undefined) parts.push({ kind: 'strong', text: plain(strong ?? strongU ?? '') });
+    else parts.push({ kind: 'em', text: plain(em ?? emU ?? '') });
     last = match.index + match[0].length;
   }
-  if (last < text.length) parts.push({ kind: 'text', text: text.slice(last) });
+  if (last < text.length) add(text.slice(last));
   return parts;
 }
 

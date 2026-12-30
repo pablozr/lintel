@@ -92,6 +92,8 @@ beforeEach(() => {
     diarizer,
     voices,
     voiceVault: { seal: unused, open: unused },
+    transcriptFile: { choose: async () => null },
+    pendingImports: new Map(),
     voiceFile: { chooseTarget: unused, chooseSource: unused, write: unused, read: unused },
     echo,
     machine: async () => machine,
