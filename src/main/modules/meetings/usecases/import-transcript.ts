@@ -50,5 +50,10 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
     // A reunião já existe: tratar como falha faria a pessoa importar de novo e ter duas.
     warning = `A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${error instanceof Error ? error.message : ''}`.trim();
   }
-  return { meetings: await listMeetings(deps, projectId), warning };
+  // A importação já deu certo: se a lista falhar, a tela a relê, e nunca vira erro.
+  const meetings = await listMeetings(deps, projectId).catch(() => {
+    warning ??= 'A reunião foi importada. Não importe de novo: se ela ainda não aparecer, abra o projeto outra vez.';
+    return [];
+  });
+  return { meetings, warning };
 }

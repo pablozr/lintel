@@ -31,8 +31,8 @@ export function showMainWindow(): void {
   mainWindow?.focus();
 }
 
-export function secureWebPreferences(): Electron.WebPreferences {
-  return { preload: join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true };
+export function secureWebPreferences(preload = 'preload.js'): Electron.WebPreferences {
+  return { preload: join(__dirname, '../preload', preload), contextIsolation: true, nodeIntegration: false, sandbox: true };
 }
 
 export function rendererUrl(devServerUrl: string | undefined): string {

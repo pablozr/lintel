@@ -21,6 +21,8 @@ export function setupMiniWindow(main: BrowserWindow, devServerUrl: string | unde
       mini.showInactive();
     } else {
       mini = create(main, devServerUrl);
+      // Tela caída não volta: destruída, o botão cria outra. A gravação é da principal e segue.
+      mini.webContents.on('render-process-gone', close);
       mini.on('closed', () => {
         mini = null;
         send(main, miniChannels.visibility, false);
@@ -65,7 +67,8 @@ function create(main: BrowserWindow, devServerUrl: string | undefined): BrowserW
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d0e0f' : '#ebe9e2',
     title: 'Lintel: gravando',
     show: false,
-    webPreferences: secureWebPreferences(),
+    // Só os canais que a mini usa.
+    webPreferences: secureWebPreferences('mini-preload.js'),
   });
   // Acima também de chamada em tela cheia.
   win.setAlwaysOnTop(true, 'screen-saver');

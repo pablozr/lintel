@@ -41,6 +41,8 @@ type Item =
 
 interface Loaded {
   key: string;
+  /** O pedido que leu o arquivo. */
+  seq: number;
   meeting: MeetingSummary;
   lines: TranscriptLine[];
   notes: MeetingNote[];
@@ -675,13 +677,14 @@ export class TranscriptView {
   private readonly dismissed = signal<string | null>(null);
   protected readonly saving = signal(false);
   /** O que está nos campos; um nome certo pela voz já vem preenchido (ADR-0015). */
-  protected readonly drafts = linkedSignal(() =>
+  private readonly savedNames = computed(() =>
     Object.fromEntries(
       (this.data()?.speakers ?? [])
         .filter((s) => s.nameable)
         .map((s) => [s.id, s.name ?? (s.suggestion?.sure ? s.suggestion.name : '')]),
     ),
   );
+  protected readonly drafts = linkedSignal(() => this.savedNames());
   protected readonly nameRows = computed((): NameRow[] | null => {
     const d = this.data();
     const open = d?.speakers.filter((s) => s.nameable) ?? [];
@@ -698,6 +701,11 @@ export class TranscriptView {
 
   /** A fala aberta para corrigir. */
   protected readonly editing = signal<{ index: number; text: string; speaker: TranscriptSpeaker } | null>(null);
+  /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
+  private readonly unsaved = computed(() => {
+    const saved = this.savedNames();
+    return this.editing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
+  });
   protected readonly speakerOptions = computed(() => {
     const d = this.data();
     const original = d?.lines[this.editing()?.index ?? -1]?.original?.speaker;
@@ -743,14 +751,24 @@ export class TranscriptView {
       const reading = this.nav.reading();
       if (!reading) return;
       const key = keyOf(reading.projectId, reading.meetingId);
-      if (untracked(this.loaded)?.key === key) return;
+      const open = untracked(this.loaded);
+      // A fala que a busca achou não está na transcrição aberta: o arquivo mudou, e ela é lida de novo.
+      if (open?.key === key && (reading.text === null || lineAt(open.lines, reading.at!, reading.text) !== null)) return;
+      // Cada pedido relê uma vez só.
+      if (open?.key === key && open.seq === reading.seq) return;
+      // Quando a pessoa salva ou cancela, este efeito roda de novo e relê.
+      if (open?.key === key && this.unsaved()) {
+        untracked(() => this.ws.error.set('A transcrição mudou no disco. Salve ou cancele o que está editando para ver a fala.'));
+        return;
+      }
       untracked(() => this.cited.set(null));
       void this.ws.run(async () => {
         const data = await this.nav.load(reading, this.api.meetings);
-        if (!data) return;
+        // A pessoa pode ter começado a editar durante a leitura: o efeito cuida quando ela terminar.
+        if (!data || (this.data()?.key === key && this.unsaved())) return;
         this.editingNames.set(false);
         this.editing.set(null);
-        this.loaded.set({ key, ...data });
+        this.loaded.set({ key, seq: reading.seq, ...data });
       });
     });
 
@@ -794,9 +812,11 @@ export class TranscriptView {
       const falas = this.falas();
       if (!reading || !d || reading.seq === this.handledSeq) return;
       if (d.lines.length && !falas.length) return;
+      const index = reading.at === null ? null : lineAt(d.lines, reading.at, reading.text);
+      // Ainda é a transcrição antiga: espera a releitura.
+      if (reading.text !== null && index === null && d.seq !== reading.seq) return;
       this.handledSeq = reading.seq;
       if (reading.at === null) return;
-      const index = lineAt(d.lines, reading.at);
       untracked(() => {
         this.cited.set(index);
         const line = index === null ? null : d.lines[index];

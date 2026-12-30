@@ -10,7 +10,10 @@ const queue = new WeakMap<SearchIndex, Promise<void>>();
  * Uma sincronização de cada vez, e quem chega depois espera outra inteira.
  */
 export function syncSearchIndex(deps: SearchDeps): Promise<void> {
-  const next = (queue.get(deps.index) ?? Promise.resolve()).catch(() => undefined).then(() => sync(deps));
+  const next = (queue.get(deps.index) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => sync(deps))
+    .finally(() => deps.index.flush());
   queue.set(deps.index, next);
   return next;
 }

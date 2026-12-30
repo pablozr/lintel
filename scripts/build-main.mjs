@@ -26,7 +26,7 @@ const builds = [
   })),
   { ...shared, ...mcpBuild },
   // O preload roda com sandbox: só pode dar require em 'electron', então tudo vai junto no bundle.
-  { ...shared, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload/preload.js' },
+  ...['preload', 'mini-preload'].map((name) => ({ ...shared, entryPoints: [`src/preload/${name}.ts`], outfile: `dist/preload/${name}.js` })),
 ];
 
 // As skills são markdown lido em runtime (ADR-0007): vão ao lado do main.js. No watch, rode o build de novo ao editar uma.

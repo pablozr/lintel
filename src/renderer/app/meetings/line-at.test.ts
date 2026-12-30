@@ -29,6 +29,16 @@ describe('lineAt', () => {
     expect(lineAt(both, 12)).toBe(0);
   });
 
+  it('duas vozes no mesmo instante: o texto da busca escolhe a fala, e texto que sumiu não marca nenhuma', () => {
+    const both = [
+      { start: 12, end: 14, text: 'Concordo.' },
+      { start: 12, end: 14, text: ' Não concordo. ' },
+    ];
+    expect(lineAt(both, 12, 'Não concordo.')).toBe(1);
+    expect(lineAt(both, 12, 'Frase de antes.')).toBeNull();
+    expect(lineAt([], 12, 'Concordo.')).toBeNull();
+  });
+
   it('antes de todas é a primeira, e sem falas não há nenhuma', () => {
     expect(lineAt(lines, 2)).toBe(0);
     expect(lineAt([], 2)).toBeNull();
