@@ -313,9 +313,10 @@ export class ArchitecturePanel {
   protected load(): void {
     const id = this.projectId();
     void this.ws.run(async () => {
+      // Contado antes da espera: uma caixa movida durante a gravação não está no arquivo que vai ser lido.
+      const moves = this.moves;
       // Ler antes de a última posição ser gravada traria a caixa de volta.
       await this.saver.write();
-      const moves = this.moves;
       const view = await this.api.artifacts.architecture(id);
       if (id !== this.projectId()) return;
       // O mesmo diagrama continua o mesmo objeto: não desenha de novo nem recolhe os grupos.
