@@ -354,6 +354,12 @@ fazer.
   aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
   lado. Aberta e recolhida usam o mesmo anel na mesma coluna: ao
   recolher, só o texto some.
+- **Configurações:** índice de 236px em `canvas` e uma seção por vez em
+  `surface`, com 640px no máximo. Cada seção abre com título de 22px e uma
+  frase; os ajustes do mesmo assunto ficam num painel `raised` de 10px, com
+  filete entre as linhas: o nome e a explicação à esquerda, o controle à
+  direita. O painel agrupa o que se decide junto; numa coluna de linhas iguais,
+  a pessoa lia tudo para achar uma opção. O tema se escolhe pela amostra.
 - **Trilho de etapas:** cinco nomes ligados por um filete na barra de título,
   cada um com o seu sinal. Aprovada: visto; na tela: ponto `accent` com o nome
   em `selected`; esperando você: ponto `warning`; por fazer: ponto vazado.
