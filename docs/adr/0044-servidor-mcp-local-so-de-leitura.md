@@ -25,6 +25,8 @@ O agente que escreve o código, em outro repositório, precisa saber o que foi p
 ## Consequências
 - O texto consultado sai da máquina pelo provedor do agente externo; o app não controla o que ele faz com isso.
 - O comando aponta para o executável instalado: mudar a pasta de instalação pede copiar de novo. Um servidor aberto usa o executável enquanto o agente estiver rodando, o que pode atrapalhar a atualização do app.
+- A leitura pode deixar `lintel.sqlite-wal` e `lintel.sqlite-shm`, os arquivos auxiliares do SQLite, na pasta de dados. O conteúdo do banco não muda.
+- Os avisos do Node são calados no servidor: o da biblioteca de YAML cita a linha do arquivo sem máscara.
 - Um marcador criado só na consulta pode mudar de número entre chamadas.
 - Restaurar ou clonar na mesma máquina um projeto que já tinha sido liberado (mesmo id) mantém a liberação.
 - Cada chamada relê as pastas do projeto; o custo cresce com o número de reuniões.

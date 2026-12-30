@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openAppData } from './adapters/app-data-session';
+import { claudeCommand } from './domain/command';
 import { appData, projectFiles, snapshot, transcript, writeFiles } from './mcp.fixture';
 import { MAX_LIMIT, MAX_TEXT, NOT_SHARED, UNREADABLE } from './domain/result';
 import type { AccessSession } from './ports';
@@ -179,6 +180,62 @@ describe('consultas de outros agentes', () => {
     expect(found.total).toBe(0);
     expect(found.avisos.join(' ')).toContain('aponta para fora');
     expect((await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'fora' }))).total).toBe(0);
+  });
+
+  it('lê enquanto o app está gravando no banco', async () => {
+    const { run, userData } = setup();
+    const db = new DatabaseSync(join(userData, 'lintel.sqlite'));
+    db.exec('BEGIN IMMEDIATE; DELETE FROM projects');
+    expect((await run((s) => searchRequirements(s, { projeto: 'loja' }))).total).toBe(1);
+    db.exec('ROLLBACK');
+    db.close();
+  });
+
+  it('uma pasta que sumiu não esconde os outros projetos', async () => {
+    const { run, dirs } = setup(undefined, ['loja', 'segredo']);
+    rmSync(dirs.get('segredo')!, { recursive: true });
+    const listed = await run(listSharedProjects);
+    expect(listed.projetos).toMatchObject([{ id: 'loja' }]);
+    expect(listed.avisos).toHaveLength(1);
+    await expect(run((s) => searchRequirements(s, { projeto: 'segredo' }))).rejects.toThrow(UNREADABLE);
+  });
+
+  it('um projeto novo, só com a ficha, responde vazio', async () => {
+    const { run } = setup({ 'projeto.yaml': projectFiles('loja', 'Loja')['projeto.yaml']! });
+    for (const tool of tools('loja')) await expect(run(tool)).resolves.toMatchObject({ total: 0 });
+  });
+
+  it('a máscara não estraga o id da segunda reunião do mesmo minuto', async () => {
+    const files = projectFiles('loja', 'Loja', { ocultarDados: { nomes: ['Helena'] } });
+    files['reunioes/2026-12-20-1400-2/transcricao.json'] = transcript([[3_725_000, 'Pix de novo.']]);
+    const { run } = setup(files);
+    const found = await run((s) => searchSpeeches(s, { projeto: 'loja', busca: 'novo' }));
+    expect(found.resultados).toMatchObject([{ reuniao: '2026-12-20-1400-2', mmss: expect.stringMatching(/^[\d:]+$/) }]);
+  });
+
+  it('um YAML que se multiplica por referências vira aviso', async () => {
+    const levels = Array.from({ length: 12 }, (_, i) => `a${i + 1}: &a${i + 1} [${Array(9).fill(`*a${i}`).join(', ')}]`);
+    const { run, dir } = setup();
+    writeFiles(dir, { 'requisitos/requisitos.yaml': ['a0: &a0 [x]', ...levels].join('\n') });
+    expect(await run((s) => searchRequirements(s, { projeto: 'loja' }))).toMatchObject({ total: 0, avisos: [expect.stringContaining('YAML')] });
+  });
+
+  it('o nome oculto não sai por um id nem por um campo que falta', async () => {
+    const files = projectFiles('loja', 'Loja', { ocultarDados: { nomes: ['Helena'] } });
+    files['requisitos/requisitos.yaml'] = files['requisitos/requisitos.yaml']!.replace('id: RF-01', 'id: RF-Helena');
+    files['adr/adrs.yaml'] = 'modo: completo\nadrs:\n  - numero: Helena\n';
+    const { run } = setup(files);
+    const text = JSON.stringify(await Promise.all(tools('loja').map((tool) => run(tool))));
+    expect(text).not.toMatch(/helena/i);
+    expect(text).toContain('PESSOA_OCULTA_1');
+  });
+
+  it('o comando protege um caminho que o PowerShell mudaria', () => {
+    const paths = { executable: 'C:\\Program Files\\Lintel.exe', script: 'C:\\app\\mcp-server.js' };
+    expect(claudeCommand({ ...paths, userData: 'C:\\Ana Prado\\lintel' })).toBe(
+      'claude mcp add --env ELECTRON_RUN_AS_NODE=1 --env "LINTEL_USER_DATA=C:\\Ana Prado\\lintel" --scope user lintel "C:\\Program Files\\Lintel.exe" "C:\\app\\mcp-server.js"',
+    );
+    expect(claudeCommand({ ...paths, userData: "C:\\D'Ávila $teste\\lintel" })).toContain("--env 'LINTEL_USER_DATA=C:\\D''Ávila $teste\\lintel' --scope");
   });
 
   it('limita a quantidade e o tamanho e avisa que cortou', async () => {
