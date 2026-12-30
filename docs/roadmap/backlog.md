@@ -233,6 +233,10 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** montar a pauta a partir das perguntas abertas, das pendências e das falas sem requisito.
 - **Pronto quando:** a pauta sai em uma página, cada item com a origem, e na reunião seguinte o app marca o que foi respondido.
+- **Pronto em 2026-12-29** ([ADR-0043](../adr/0043-pauta-da-proxima-reuniao-sem-ia.md)): o painel "Próxima reunião", na etapa de requisitos, monta a pauta sem agente, mostra a origem de cada item, marca o que a reunião seguinte resolveu e copia em Markdown. `npm run smoke -- pauta` faz o caminho inteiro pela tela.
+  - Evidência: no smoke, a pauta saiu com duas perguntas, uma pendência e uma fala; depois de uma segunda reunião, a pergunta do celular apareceu como respondida, a pendência foi marcada à mão e o texto copiado trouxe só o que estava em aberto. Testes com git em `usecases/agenda.test.ts`.
+  - Não medido: se 15 itens cabem numa página ao colar fora do app, e a leitura de pendências em atas escritas por um agente de verdade.
+  - Fica de fora: a pauta em PDF.
 
 ### Modelo de documento configurável
 

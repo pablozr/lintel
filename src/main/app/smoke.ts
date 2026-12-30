@@ -14,6 +14,7 @@ import { correctionThroughUi } from './smoke-correction';
 import { redactionThroughUi } from './smoke-redaction';
 import { changeThroughUi } from './smoke-change';
 import { cloneThroughUi } from './smoke-clone';
+import { agendaThroughUi } from './smoke-agenda';
 import { coverageThroughUi } from './smoke-coverage';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
@@ -57,7 +58,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'pauta' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -149,6 +150,9 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'cobertura') {
         const project = await createProject(js, services);
         await coverageThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'pauta') {
+        const project = await createProject(js, services);
+        await agendaThroughUi(win, js, waitForInRenderer, project, report, checks);
       } else if (step === 'mudanca') {
         const project = await createProject(js, services);
         await changeThroughUi(win, js, waitForInRenderer, project, services.artifacts.printer, report, checks);

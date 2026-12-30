@@ -11,6 +11,9 @@ export const artifactsChannels = {
   glossaryTerms: 'artifacts:glossary-terms',
   coverage: 'artifacts:coverage',
   decideCoverage: 'artifacts:decide-coverage',
+  agenda: 'artifacts:agenda',
+  buildAgenda: 'artifacts:build-agenda',
+  markAgendaItem: 'artifacts:mark-agenda-item',
   requirementsChange: 'artifacts:requirements-change',
   exportRequirementsChange: 'artifacts:export-requirements-change',
   withdrawChange: 'artifacts:withdraw-change',
@@ -163,6 +166,42 @@ export interface CoverageView {
   problems: string[];
 }
 
+export type AgendaKind = 'pergunta' | 'pendencia' | 'fala';
+
+/** `time` null: o item é desta reunião, mas sem fala apontada. */
+export interface AgendaOrigin {
+  meeting: string;
+  time: string | null;
+  speaker: string | null;
+}
+
+export interface AgendaItemView {
+  kind: AgendaKind;
+  key: string;
+  text: string;
+  origin: AgendaOrigin | null;
+  /** `desconhecido`: o arquivo que diria a situação não pôde ser lido. */
+  status: 'aberto' | 'respondido' | 'resolvido' | 'desconhecido';
+  /** A pessoa marcou à mão. */
+  manual: boolean;
+}
+
+/** A pauta da próxima reunião (ADR-0043). */
+export interface AgendaView {
+  /** Null se ninguém montou, ou com o arquivo quebrado. */
+  built: { date: string; lastMeeting: string | null } | null;
+  /** O pauta.yaml está com erro: o app não grava por cima. */
+  broken: boolean;
+  /** A reunião mais nova que a pauta, se chegou uma: só então a situação é calculada. */
+  newMeeting: string | null;
+  items: AgendaItemView[];
+  /** Quantos itens ficaram de fora da página. */
+  left: number;
+  problems: string[];
+  /** A pauta para copiar, só com o que está em aberto. */
+  markdown: string | null;
+}
+
 /** Uma fala da reunião, com o que foi dito. */
 export interface SpeechQuote {
   meeting: string;
@@ -268,6 +307,11 @@ export interface ArtifactsApi {
   coverage(projectId: string): Promise<CoverageView>;
   /** Grava a decisão sobre estas falas, com um commit; `null` desfaz. Devolve a lista nova. */
   decideCoverage(projectId: string, speeches: { meeting: string; time: string }[], decision: CoverageDecision | null): Promise<CoverageView>;
+  agenda(projectId: string): Promise<AgendaView>;
+  /** Monta (ou remonta) a pauta e grava em projeto/pauta.yaml, com um commit. */
+  buildAgenda(projectId: string): Promise<AgendaView>;
+  /** Marca ou desmarca um item à mão. */
+  markAgendaItem(projectId: string, key: string, done: boolean): Promise<AgendaView>;
   /** O que mudou nos requisitos desde a última versão aprovada. */
   requirementsChange(projectId: string): Promise<RequirementsChangeView>;
   /** Exporta um PDF só com a mudança. Devolve onde gravou, ou null se a pessoa cancelou. */

@@ -1,6 +1,7 @@
 import { artifactsChannels, type ConstitutionRule, type CoverageDecision, type DiagramFormat } from '../../../shared/contracts';
 import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
 import type { ArtifactsDeps } from './ports';
+import { buildNextAgenda, loadAgenda, markAgendaItem } from './usecases/agenda';
 import { decideCoverage } from './usecases/decide-coverage';
 import { exportDiagram } from './usecases/export-diagram';
 import { exportIssues } from './usecases/export-issues';
@@ -38,6 +39,12 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   ipc.handle(artifactsChannels.decideCoverage, (_e, id, speeches, decision) =>
     decideCoverage(deps, expectString(id, 'id'), toSpeeches(speeches), toDecision(decision)),
   );
+  ipc.handle(artifactsChannels.agenda, async (_e, id) => loadAgenda(deps, (await deps.stages.stage(expectString(id, 'id'), 'requisitos')).dir));
+  ipc.handle(artifactsChannels.buildAgenda, (_e, id) => buildNextAgenda(deps, expectString(id, 'id')));
+  ipc.handle(artifactsChannels.markAgendaItem, (_e, id, key, done) => {
+    if (typeof done !== 'boolean') throw new TypeError('Marca inválida.');
+    return markAgendaItem(deps, expectString(id, 'id'), expectString(key, 'item'), done);
+  });
   ipc.handle(artifactsChannels.requirementsChange, (_e, id) => loadRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.exportRequirementsChange, (_e, id) => exportRequirementsChange(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.withdrawChange, (_e, id, item) => withdrawChange(deps, expectString(id, 'id'), expectString(item, 'item')));
