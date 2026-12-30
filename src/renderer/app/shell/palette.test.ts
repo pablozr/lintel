@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { MeetingNav } from '../meetings/meeting-nav';
 import { Palette } from './palette';
 import { byGroup, emptyText, matches, pieces } from './palette-text';
 
@@ -104,10 +105,27 @@ it('Esc fecha e devolve o foco a quem abriu', () => {
 it('a fala achada abre depois da etapa Reunião: antes disso, outra etapa a mostraria nas Fontes', async () => {
   let arrived!: () => void;
   const open = vi.fn(() => new Promise<void>((resolve) => (arrived = resolve)));
-  const state = { ws: { open }, nav: { open: vi.fn() } };
+  const nav = new MeetingNav();
+  const reading = vi.spyOn(nav, 'open');
+  const state = { ws: { open }, nav };
   Palette.prototype['openLine'].call(state as never, { projectId: 'A', meetingId: 'm', start: 5, text: 'oi' } as never);
-  expect([open.mock.calls[0], state.nav.open.mock.calls]).toEqual([['A', 'reunioes'], []]);
+  expect([open.mock.calls[0], reading.mock.calls]).toEqual([['A', 'reunioes'], []]);
   arrived();
   await Promise.resolve();
-  expect(state.nav.open).toHaveBeenCalledWith('A', 'm', 5, 'oi');
+  expect(reading).toHaveBeenCalledWith('A', 'm', 5, 'oi');
+});
+
+it('com uma correção por salvar, a fala achada só troca de projeto depois de a pessoa aceitar perder', async () => {
+  const open = vi.fn(() => Promise.resolve());
+  const nav = new MeetingNav();
+  nav.open('A', 'm');
+  const choose = () => Palette.prototype['openLine'].call({ ws: { open }, nav } as never, { projectId: 'B', meetingId: 'n', start: 5, text: 'oi' } as never);
+  nav.guard = () => Promise.resolve(false);
+  choose();
+  await Promise.resolve();
+  expect([open.mock.calls, nav.reading()?.meetingId]).toEqual([[], 'm']);
+  nav.guard = () => Promise.resolve(true);
+  choose();
+  await vi.waitFor(() => expect(nav.reading()?.meetingId).toBe('n'));
+  expect(open).toHaveBeenCalledTimes(1);
 });
