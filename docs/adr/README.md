@@ -44,6 +44,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0038](0038-exportar-fases-para-o-github-issues.md) | O roadmap aprovado vai para o GitHub Issues pelo `gh`, e o marcador na issue evita duplicar (complementa a 0013 e a 0016) | aceita |
 | [0039](0039-busca-nas-falas-com-indice-recriavel.md) | A busca nas falas usa um índice FTS5 recriável, acertado com as pastas antes de cada busca | aceita |
 | [0041](0041-modelo-do-pdf-na-pasta-do-projeto.md) | O modelo do PDF mora na pasta do projeto e só muda a apresentação (complementa a 0008, a 0011, a 0016, a 0020 e a 0037) | aceita |
+| [0045](0045-avisar-chamada-pelo-uso-do-microfone.md) | O aviso de chamada vem do registro de uso do microfone, desligado de início, e nunca grava sozinho | aceita |
 
 ## Modelo
 

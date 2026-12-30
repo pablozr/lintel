@@ -143,6 +143,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Objetivo:** avisar "parece que você entrou numa reunião, gravar?". Nunca gravar sozinho.
 - **Pronto quando:** em dez chamadas reais de Teams e Meet, o aviso aparece em até 15 s em pelo menos nove, e não aparece num dia de uso sem chamada.
 - **Caminho:** o Windows registra qual programa está usando o microfone (`CapabilityAccessManager\ConsentStore\microphone`) (3º). É indício, não prova: gravador de voz também aparece lá.
+- **Feito em 2026-12-29, sem a medição em chamadas reais:** interruptor "Avisar quando uma chamada começar" em Configurações › Chamadas, desligado de início (ADR-0045). `npm run smoke -- chamada`, com registro e notificação falsos, ligou pela tela, entrou numa chamada, piscou o microfone e recebeu um aviso só; desligado, não consultou. Testes: `npm test`, 1023 passaram. O leitor de verdade consultou o registro desta máquina (163 ms) com o microfone livre. **Não medido:** as dez chamadas reais de Teams e Meet, o dia sem chamada, o clique na notificação e o "em uso" de um programa de chamada no registro real.
 
 ### Mini janela de gravação
 

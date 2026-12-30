@@ -1,0 +1,27 @@
+# 0045. Avisar que uma chamada começou pelo registro de uso do microfone
+
+Estado: aceita
+Data: 2026-12-29
+
+## Contexto
+A pessoa entra na reunião e esquece de gravar. O app não tem como perguntar ao Teams ou ao Meet se há chamada, mas o Windows registra qual programa está com o microfone em `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone`: `LastUsedTimeStop` igual a 0, com `LastUsedTimeStart` preenchido, é uso em curso. É um indício, não uma prova, e o formato não é uma API documentada.
+
+## Decisão
+- Consultar a chave com `reg.exe query /s`, pelo caminho completo do System32, sem shell, a cada 10 s, com prazo de 5 s e nunca duas consultas ao mesmo tempo. Só leitura.
+- A opção vem desligada. Desligada, nada é consultado.
+- Só contam programas de chamada conhecidos, comparados pelo nome inteiro do executável ou da família do pacote: Teams, Zoom, Webex, Slack, Discord, WhatsApp e os navegadores.
+- Um aviso por chamada: avisa na passagem de livre para em uso. O microfone precisa ficar 30 s livre para o próximo uso ser outra chamada, o que cobre reconexão e troca de fone.
+- O que já estava em uso quando a vigia começou fica de fora até parar. Um "em uso" de mais de 12 horas é sobra de queda.
+- Enquanto o Lintel grava, não avisa. O aviso é a notificação do Windows, e clicar abre o app. O app nunca grava sozinho.
+
+## Alternativas consideradas
+- Módulo nativo para as sessões de áudio (WASAPI): mais preciso, mas traz compilação e empacotamento por uma pergunta que pode ser ignorada.
+- Olhar os processos ou o título das janelas: um Teams aberto não é uma chamada, e o título muda com o idioma.
+- Ouvir o microfone e procurar voz: o app passaria a escutar sem ninguém pedir.
+
+## Consequências
+- Sem dependência nova. Se o Windows mudar a chave ou uma política a bloquear, o aviso deixa de aparecer, sem erro na tela e com uma linha no log.
+- Um navegador usando o microfone por outro motivo (ditado, busca por voz) também avisa.
+- Programa de chamada fora da lista não avisa até entrar nela.
+- Sair de uma reunião e entrar em outra em menos de 30 s dá um aviso só.
+- Se o Windows cair com o microfone em uso, o registro pode ficar "em uso": a próxima chamada desse programa pode passar sem aviso.
