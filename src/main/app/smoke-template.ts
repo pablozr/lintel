@@ -53,7 +53,7 @@ export async function templateThroughUi(
   checks: Record<string, boolean>,
 ): Promise<void> {
   const { dir } = project;
-  const { shot, click, has, approve, reopen, dialog, shots } = smokeUi(win, js, waitForInRenderer);
+  const { shot, click, has, text, approve, reopen, dialog, shots } = smokeUi(win, js, waitForInRenderer);
   const git = new GitRepo(dir);
   const read = (path: string) => readFileSync(join(dir, path), 'utf8');
   win.setContentSize(1440, 900);
@@ -134,8 +134,9 @@ export async function templateThroughUi(
   checks['semCapa'] = compact.html.includes('<header class="topo">') && compact.html.includes('Aprovado por Marina') && compact.html.includes('<dt>Commit</dt>');
 
   await template.open();
-  await js(`window.confirm = () => true; true`);
   await click('[data-testid="template-reset"]');
+  checks['perguntaCitaOProjeto'] = (await text('[data-testid="confirm-dialog"][open]')).includes('Projeto do smoke');
+  await click('[data-testid="confirm-yes"]');
   for (let i = 0; i < 100 && (await js<boolean>(`!!document.querySelector('[data-testid="template-dialog"]')`)); i++)
     await new Promise((resolve) => setTimeout(resolve, 100));
   const back = await exportPdf('padrao');

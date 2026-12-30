@@ -1,14 +1,16 @@
 import { Component, type ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { PdfTemplate, ProjectSummary } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
+import { Confirm } from '../core/confirm';
 import { errorMessage } from '../core/format';
+import { icons } from '../core/icons';
 import { sectionRows, sectionsToSave, type SectionRow } from './pdf-template-sections';
 
 /** O formato da empresa no PDF de requisitos (ADR-0041). */
 @Component({
   selector: 'app-pdf-template-dialog',
   template: `
-    <dialog #dialog class="dialogo" data-testid="template-dialog" aria-labelledby="modelo-titulo" (cancel)="$event.preventDefault(); closed.emit()">
+    <dialog #dialog class="dialogo largo" data-testid="template-dialog" aria-labelledby="modelo-titulo" (cancel)="$event.preventDefault(); closed.emit()">
       <h2 class="titulo" id="modelo-titulo">Modelo do PDF</h2>
       <p>Deixa o PDF de requisitos com a cara da empresa. O texto dos requisitos não muda.</p>
       <div class="linha">
@@ -17,7 +19,7 @@ import { sectionRows, sectionsToSave, type SectionRow } from './pdf-template-sec
           <input class="input" data-testid="template-company" maxlength="80" [disabled]="off()" [value]="company()" (input)="company.set($any($event.target).value)" />
         </label>
         <label class="campo">
-          <span>Cor (#rrggbb)</span>
+          <span>Cor</span>
           <span class="cor">
             <input class="input" data-testid="template-color" maxlength="7" placeholder="#1a5fb4" spellcheck="false" [disabled]="off()" [value]="color()" (input)="color.set($any($event.target).value)" />
             <input type="color" aria-label="Escolher a cor" [disabled]="off()" [value]="color() || '#1a1a1a'" (input)="color.set($any($event.target).value)" />
@@ -50,8 +52,12 @@ import { sectionRows, sectionsToSave, type SectionRow } from './pdf-template-sec
         <legend>Seções do documento</legend>
         @for (section of sections(); track section.title; let i = $index, first = $first, last = $last) {
           <div class="secao" data-testid="template-section">
-            <button class="btn btn-ghost" [attr.aria-label]="'Subir ' + section.title" [disabled]="first" (click)="move(i, -1)">↑</button>
-            <button class="btn btn-ghost" [attr.aria-label]="'Descer ' + section.title" [disabled]="last" (click)="move(i, 1)">↓</button>
+            <button class="btn btn-ghost icone" title="Subir" [attr.aria-label]="'Subir ' + section.title" [disabled]="first" (click)="move(i, -1)">
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.arrowUp" /></svg>
+            </button>
+            <button class="btn btn-ghost icone" title="Descer" [attr.aria-label]="'Descer ' + section.title" [disabled]="last" (click)="move(i, 1)">
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.arrowDown" /></svg>
+            </button>
             <input class="input" maxlength="120" [attr.aria-label]="'Nome no PDF para ' + section.title" [title]="section.title" [placeholder]="section.title" [value]="section.name" (input)="change(i, { name: $any($event.target).value })" />
             <label class="marca">
               <input type="checkbox" [attr.aria-label]="'Ocultar ' + section.title" [checked]="section.hidden" (change)="change(i, { hidden: $any($event.target).checked })" />
@@ -75,22 +81,21 @@ import { sectionRows, sectionsToSave, type SectionRow } from './pdf-template-sec
       </div>
     </dialog>
   `,
-  styleUrl: './project-dialog.css',
   styles: `
-    .dialogo { width: 560px; }
     .linha { display: flex; gap: var(--space-4); }
     .empresa { flex: 1; }
-    .campo { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
     .cor, .logo, .secao, .marca { display: flex; align-items: center; gap: var(--space-2); }
     .cor .input { width: 110px; }
+    .cor [type='color'] { width: 32px; height: 32px; padding: 3px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--raised); }
+    .cor ::-webkit-color-swatch-wrapper { padding: 0; }
+    .cor ::-webkit-color-swatch { border: 0; border-radius: var(--radius-sm); }
     .logo img { max-width: 160px; max-height: 40px; }
-    .marca { margin-top: var(--space-3); }
+    .marca { margin-top: var(--space-4); font: var(--font-ui); }
     fieldset { margin: var(--space-4) 0 0; padding: 0; border: 0; }
-    legend { padding: 0; }
+    legend { padding: 0; font: var(--font-ui); }
     .secao { margin: var(--space-2) 0; }
     .secao .input { flex: 1; min-width: 0; }
     .secao .marca { margin: 0; }
-    .erro { margin-top: var(--space-3); }
     .voltar { margin-right: auto; }
   `,
 })
@@ -98,7 +103,9 @@ export class PdfTemplateDialog {
   readonly project = input.required<ProjectSummary>();
   readonly closed = output();
 
+  protected readonly icons = icons;
   private readonly api = inject(LINTEL_API);
+  private readonly confirm = inject(Confirm);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   /** Ocupado também até ler o modelo: salvar antes disso apagaria o que há nele. */
   protected readonly busy = signal(true);
@@ -167,8 +174,10 @@ export class PdfTemplateDialog {
   }
 
   protected async reset(): Promise<void> {
-    if (!window.confirm('Voltar ao padrão apaga o modelo deste projeto. O que havia fica no histórico do git.')) return;
-    await this.run(() => this.api.artifacts.resetPdfTemplate(this.project().id));
+    // Outro projeto pode abrir antes da resposta: vale o da pergunta.
+    const { id, name } = this.project();
+    if (!(await this.confirm.ask({ title: `Voltar "${name}" ao padrão?`, text: 'Apaga o modelo do PDF deste projeto. O que havia fica no histórico do git.', action: 'Voltar ao padrão', danger: true }))) return;
+    await this.run(() => this.api.artifacts.resetPdfTemplate(id));
   }
 
   private async run(action: () => Promise<void>): Promise<void> {

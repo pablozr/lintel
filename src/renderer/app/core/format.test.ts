@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown } from '../../../shared/markdown';
-import { documentLabel, formatDate, humanDate, humanizeMeetingIds, meetingBefore, meetingName, meetingStart } from './format';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, meetingBefore, meetingName, meetingStart } from './format';
+
+describe('initial', () => {
+  it('não corta emoji nem acento', () => {
+    expect(initial('Loja')).toBe('L');
+    expect(initial('🚀 Foguete')).toBe('🚀');
+    expect(initial('👩‍💻 Time')).toBe('👩‍💻');
+    expect(initial('🇧🇷 Brasil')).toBe('🇧🇷');
+    expect(initial('E\u0301poca')).toBe('E\u0301');
+  });
+
+  it('ignora espaço no começo e troca o nome vazio por um ponto', () => {
+    expect(initial('  ata')).toBe('a');
+    expect(initial('   ')).toBe('·');
+  });
+});
 
 describe('meetingBefore', () => {
   it('acha a reunião citada antes do tempo na origem de um requisito', () => {

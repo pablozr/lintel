@@ -8,7 +8,7 @@ import { icons } from '../core/icons';
 @Component({
   selector: 'app-code-dialog',
   template: `
-    <dialog #dialog class="dialogo" data-testid="code-dialog" aria-labelledby="codigo-titulo" (cancel)="$event.preventDefault(); closed.emit()">
+    <dialog #dialog class="dialogo largo" data-testid="code-dialog" aria-labelledby="codigo-titulo" (cancel)="$event.preventDefault(); closed.emit()">
       <h2 class="titulo" id="codigo-titulo">Repositório ligado</h2>
       @if (view(); as v) {
         @if (!v.path) {
@@ -91,11 +91,7 @@ import { icons } from '../core/icons';
       </div>
     </dialog>
   `,
-  styleUrl: './project-dialog.css',
   styles: `
-    .dialogo {
-      width: 560px;
-    }
     h3 {
       margin: var(--space-4) 0 var(--space-2);
       font: 600 13px/20px var(--font-sans);

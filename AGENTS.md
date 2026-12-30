@@ -37,4 +37,5 @@ App desktop para Windows (Electron + Angular + Node/TypeScript). Ele grava reuni
 - Eval: `docs/evals/README.md`
 - Guias técnicos: `docs/guias/` (comece por `diarizacao.md` antes da fase 3a)
 - Pesquisa de mercado e referências open source: `docs/pesquisa/mercado.md` (veja a licença antes de copiar código)
+- Referências de design e sinais de "cara de IA": `docs/pesquisa/design.md`
 - Design da interface: `DESIGN.md` (tokens, componentes e regras). Toda tela nova segue esse arquivo; cor ou tamanho fora dos tokens precisa de motivo. Prévia e design system em `design/`.

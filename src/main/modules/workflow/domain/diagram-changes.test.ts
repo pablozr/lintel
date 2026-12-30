@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseDiagram } from '../../../../shared/diagram';
 import { diagramChanges } from './diagram-changes';
@@ -53,4 +55,10 @@ describe('diagramChanges', () => {
       { from: 'a', to: 'b', label: 'apaga', change: 'muda', details: ['rótulo: "grava; lê" → "apaga"'] },
     ]);
   });
+});
+
+it('o exemplo de diagrama da skill estado-atual passa no leitor do app', () => {
+  const skill = readFileSync(join(__dirname, '..', 'skills', 'estado-atual', 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n');
+  const example = /```\n(flowchart LR\n[\s\S]*?)```/.exec(skill)![1]!;
+  expect(parseDiagram(example).errors).toEqual([]);
 });

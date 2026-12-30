@@ -20,8 +20,10 @@
 // `npm run smoke -- pauta` monta a pauta da próxima reunião, vê uma pergunta respondida, marca uma pendência e copia.
 // `npm run smoke -- mudanca` aprova os requisitos, muda dois numa segunda reunião, tira um, exporta o PDF e aprova o resto.
 // `npm run smoke -- modelo` configura o modelo do PDF pela tela e confere o PDF com ele e sem ele.
+// `npm run smoke -- foco` recolhe a barra, muda um projeto de grupo e pergunta antes de arquivar só com o teclado, e confere o foco.
 // `npm run smoke -- issues` aprova o roadmap e o leva a um GitHub falso, duas vezes, sem duplicar.
 // `npm run smoke -- importar` importa pela tela um VTT fictício no formato de cada serviço e confere tempos e nomes.
+// `npm run smoke -- importar-audio` gera um WAV, um m4a e um mp4, importa pela tela com a decodificação de verdade e cancela um longo.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.

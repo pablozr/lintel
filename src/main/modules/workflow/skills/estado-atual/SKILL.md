@@ -27,11 +27,9 @@ O mesmo subconjunto do Mermaid da arquitetura:
 ```
 flowchart LR
   web["Site"]:::client
-  api["API"]:::service
-  db["Banco"]:::db
   subgraph servidor["Servidor"]
-    api
-    db
+    api["API"]:::service
+    db["Banco"]:::db
   end
   web -->|"HTTPS"| api
   api -->|"SQL"| db

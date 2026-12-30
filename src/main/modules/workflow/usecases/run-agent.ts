@@ -10,10 +10,16 @@ import {
   type RunRecord,
 } from '../domain/run';
 import { normalizePath, PROVIDER_FOLDERS, runScope, splitByScope } from '../domain/write-scope';
-import type { NewMessage, RunContext, WorkflowDeps } from '../ports';
+import type { NewMessage, RunContext, StageCheckResult, WorkflowDeps } from '../ports';
 import { CodeRun } from './code-run';
 import { continueReview } from './continue-review';
 import { RedactedRun } from './redacted-run';
+
+/** O que saiu da pasta da etapa e o git não conseguiu desfazer. */
+interface UndoFailure {
+  paths: string[];
+  reason: string;
+}
 
 /** Diff guardado na mensagem. Acima disso ele é cortado: o commit tem o resto. */
 const MAX_DIFF_CHARS = 200_000;
@@ -156,27 +162,59 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
     const refused = code ? await code.bringBack(dir, scope) : ((await redacted?.bringBack(dir, scope)) ?? []);
 
-    // O que o agente mudou; depois a checagem da etapa gera os arquivos derivados (o requisitos.md).
-    const changedByAgent = await deps.workspace.changedFiles(dir);
-    const checks = code ? await code.check(dir) : await deps.checks.afterRun(run.stage, dir, run.skill);
-
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
-    const { inside, outside: strayed } = splitByScope(await deps.workspace.changedFiles(dir), scope);
-    if (strayed.length) await deps.workspace.discard(dir, strayed);
-    const outside = [...refused, ...strayed];
+    const strayed = new Set<string>();
+    const discardStrayed = async () => {
+      const changed = await deps.workspace.changedFiles(dir);
+      const { inside, outside } = splitByScope(changed, scope);
+      for (const path of outside) strayed.add(path);
+      let stuck: UndoFailure | null = null;
+      if (outside.length)
+        await deps.workspace.discard(dir, outside).catch((error: unknown) => {
+          stuck = { paths: outside, reason: errorText(error) };
+        });
+      return { changed, inside, stuck: stuck as UndoFailure | null };
+    };
+
+    // Antes da checagem: se ela falhar, o que saiu do escopo já não está no disco.
+    const { changed: changedByAgent, stuck: firstStuck } = await discardStrayed();
+    let checks: StageCheckResult | null = null;
+    let checkError = '';
+    try {
+      checks = code ? await code.check(dir) : await deps.checks.afterRun(run.stage, dir, run.skill);
+    } catch (error) {
+      checkError = errorText(error);
+    }
+
+    // De novo: a checagem gera arquivos derivados, e um processo atrasado pode ter escrito mais.
+    // O que a primeira passada não desfez é tentado outra vez.
+    const { inside, stuck } = await discardStrayed().catch((error: unknown) => ({
+      inside: [] as string[],
+      // Sem saber como a pasta ficou, o que a primeira passada não desfez segue por conferir.
+      stuck: { paths: firstStuck?.paths ?? [], reason: errorText(error) },
+    }));
+    const outside = [...refused, ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
+    const violations: string[] = [];
+    if (outside.length) violations.push(`A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`);
+    if (blocked.size) violations.push(`A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
+    if (!checks || stuck) {
+      const failures: string[] = [];
+      const kept = inside.length ? 'as mudanças da etapa ficaram na pasta, sem commit' : '';
+      if (!checks) failures.push(`A checagem da etapa falhou${kept && `, e ${kept}`}: ${checkError}`);
+      else if (kept) failures.push(`Por isso ${kept}.`);
+      if (stuck) {
+        const where = stuck.paths.length ? ` Confira: ${stuck.paths.join(', ')}.` : '';
+        failures.unshift(`O desfazer do que saiu da pasta da etapa não terminou.${where} ${stuck.reason}`);
+      }
+      return thread.finish('erro', [...failures, ...violations].join('\n'));
+    }
     if (inside.length) {
       const diff = await deps.workspace.stage(dir, inside);
       const folder = scope[0]?.replace(/\/$/, '') ?? run.stage;
       const commit = await deps.workspace.commitStaged(dir, runCommitMessage(folder, run.skill, run.provider));
       thread.changes(inside, diff, commit);
     }
-    if (outside.length)
-      return thread.finish(
-        'erro',
-        `A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`,
-      );
-    if (blocked.size)
-      return thread.finish('erro', `A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
+    if (violations.length) return thread.finish('erro', violations[0]!);
     thread.finish('pronto');
     const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));

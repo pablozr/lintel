@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ProjectSummary, StageId } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
+import { Confirm } from '../core/confirm';
 import { Models } from '../core/models';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
@@ -62,6 +63,7 @@ async function setup(stageId: StageId) {
     { provide: MeetingNav, useValue: { reading: signal(null) } },
     { provide: ElementRef, useValue: { nativeElement: {} } },
     { provide: Appearance, useValue: {} },
+    { provide: Confirm, useValue: {} },
   ] });
   const ws = injector.get(Workspace);
   ws.projects.set([summary('A'), summary('B')]);
