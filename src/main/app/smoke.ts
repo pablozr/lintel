@@ -391,14 +391,15 @@ async function approveThroughUi(
   // de uso aceito, ela para no aviso, com a revisão no composer; o smoke não roda o agente.
   const marked = await js<number>(`(${reviewInRenderer})()`);
   if (shots && win) writeFileSync(join(shots, 'aprovar-revisao.png'), (await win.webContents.capturePage()).toPNG());
-  const reviewed = await js<{ composer: string; consent: boolean; trayGone: boolean }>(`(${sendReviewInRenderer})()`);
+  const reviewed = await js<{ composer: string; consent: boolean; focused: boolean; after: string; trayGone: boolean }>(`(${sendReviewInRenderer})()`);
   report['revisao'] = { marked, ...reviewed };
   checks['revisaoEmLote'] =
     marked === 2 &&
     reviewed.composer.startsWith('Revisão em Requisitos: 2 comentários.') &&
     reviewed.composer.includes('Sobre "RF-01":\n   Separe em dois requisitos.') &&
     reviewed.composer.includes('Sobre "O sistema deve emitir o boleto e o pix.":\n   Diga o prazo.') &&
-    reviewed.consent && reviewed.trayGone;
+    reviewed.consent && reviewed.focused && reviewed.trayGone;
+  checks['rascunhoVoltaDaRevisao'] = reviewed.after === reviewed.composer + '\n\nrascunho';
   checks['diffEntreVersoes'] =
     diff.added.some((t) => t.includes('boleto e o pix')) && diff.removed.some((t) => t.includes('o boleto.')) && diff.closed;
 }
@@ -993,10 +994,16 @@ const reviewInRenderer = `async () => {
   return document.querySelectorAll('app-markdown-view .bloco.marcado').length;
 }`;
 
-/** "Enviar revisão": a mensagem vai ao composer da conversa e para no aviso de uso. */
+/**
+ * "Enviar revisão" com um rascunho no composer: a mensagem entra no lugar dele e para no aviso de
+ * uso, com o foco no aviso. Cancelado o aviso, "Trazer agora" junta o rascunho à revisão.
+ */
 const sendReviewInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const input = document.querySelector('[data-testid="chat-input"]');
+  input.value = 'rascunho';
+  input.dispatchEvent(new Event('input'));
   (await waitFor('[data-testid="review-send"]')).click();
   const started = Date.now();
   let consent = false;
@@ -1004,9 +1011,18 @@ const sendReviewInRenderer = `async () => {
     consent = !!document.querySelector('[data-testid="consent-dialog"][open]');
     await sleep(50);
   }
+  await sleep(200);
+  const composer = input.value;
+  const dialog = document.querySelector('[data-testid="consent-dialog"]');
+  const focused = !!dialog?.contains(document.activeElement);
+  dialog?.querySelector('.btn-ghost, .btn:not(.btn-primary)')?.click();
+  (await waitFor('[data-testid="chat-kept"] button')).click();
+  await sleep(100);
   return {
-    composer: document.querySelector('[data-testid="chat-input"]').value,
+    composer,
     consent,
+    focused,
+    after: input.value,
     trayGone: !document.querySelector('[data-testid="review"]'),
   };
 }`;

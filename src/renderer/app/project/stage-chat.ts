@@ -111,13 +111,15 @@ function rememberedSkill(projectId: string, stage: StageId, runId: string | null
 const sameRequest = (a: SendMessageInput, b: SendMessageInput) =>
   a.text.trim() === b.text.trim() && a.skill === b.skill && a.provider === b.provider && a.model === b.model && a.effort === b.effort;
 
+const joined = (...parts: string[]) => parts.filter((part) => part.trim()).join('\n\n');
+
 const lastAsked = (thread: ThreadView) => thread.messages?.filter((m) => m.role === 'voce').at(-1);
 
 /** O que pedir em cada etapa, para a conversa vazia não começar em branco. */
 const HINTS: Record<StageId, { title: string; text: string; asks: string[] }> = {
   reunioes: {
     title: 'Comece pela reunião',
-    text: 'Grave no painel ao lado, ou peça para ler as notas que você já tem.',
+    text: 'Grave aqui ao lado, ou peça para ler as notas que você já tem.',
     asks: ['Resuma as notas da última reunião', 'Liste o que ficou sem resposta'],
   },
   ata: {
@@ -285,6 +287,12 @@ export interface ChatActivity {
             <button class="sugestao" [class.mono]="ask.startsWith('/')" (click)="suggest(ask)">{{ ask }}</button>
           }
         </div>
+      }
+      @if (kept()) {
+        <p class="caption guardado" data-testid="chat-kept">
+          Seu rascunho volta depois do envio.
+          <button class="link" (click)="bringBack()">Trazer agora</button>
+        </p>
       }
       <div class="composer">
         @if (recordingHere()) {
@@ -468,7 +476,10 @@ export interface ChatActivity {
       color: var(--text);
       user-select: all;
     }
-    .alerta .link {
+    .guardado {
+      margin: 0;
+    }
+    .link {
       flex: none;
       padding: 0;
       border: 0;
@@ -477,7 +488,7 @@ export interface ChatActivity {
       font: inherit;
       cursor: pointer;
     }
-    .alerta .link:hover {
+    .link:hover {
       text-decoration: underline;
     }
     .composer {
@@ -578,6 +589,8 @@ export class StageChat {
   }
   private readonly destroyRef = inject(DestroyRef);
   protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
+  /** O rascunho que deu lugar à revisão no campo: volta quando ela sai. */
+  protected readonly kept = linkedSignal({ source: this.destination, computation: () => '' });
   protected readonly draft = signal<Draft | null>(null);
   protected readonly consentFor = signal<{ status: ProviderStatus; input: SendMessageInput; original: string | null } | null>(null);
   protected readonly sending = linkedSignal({ source: this.destination, computation: () => false });
@@ -633,7 +646,7 @@ export class StageChat {
   protected readonly hint = computed(() => {
     const stage = this.stage();
     if (stage === 'reunioes' && this.recordingHere())
-      return { title: 'Gravando a reunião', text: 'Pare no painel ao lado quando terminar; as notas e a ata partem da transcrição.', asks: [] };
+      return { title: 'Gravando a reunião', text: 'Pare a gravação quando terminar; as notas e a ata partem da transcrição.', asks: [] };
     if (!this.hasDocument()) return HINTS[stage];
     const asks = REVIEW_ASKS[stage];
     if (stage === 'reunioes') return { title: 'Pergunte sobre a reunião', text: 'O agente lê as notas e a transcrição deste projeto.', asks };
@@ -724,10 +737,18 @@ export class StageChat {
 
   /** Sugestão do estado vazio: vai para o composer, para a pessoa ajustar antes de enviar. */
   protected suggest(ask: string): void {
-    this.text.set(ask);
-    const el = this.entrada().nativeElement;
-    el.value = ask;
-    el.focus();
+    this.write(ask);
+    this.focusComposer();
+  }
+
+  private write(text: string): void {
+    this.text.set(text);
+    this.entrada().nativeElement.value = text;
+  }
+
+  protected bringBack(): void {
+    this.suggest(joined(this.text(), this.kept()));
+    this.kept.set('');
   }
 
   /** O nome do modelo, como no chip do composer. Antes da lista chegar, o nome do provedor. */
@@ -747,10 +768,12 @@ export class StageChat {
   }
 
   /**
-   * A revisão em lote do documento: entra no composer e sai como uma mensagem sua. Com uma execução
-   * em andamento, ela espera no composer.
+   * A revisão em lote do documento: entra no composer e sai como uma mensagem sua; o rascunho que
+   * estava lá volta depois. Com um pedido em andamento, ela espera no composer, embaixo do que já havia.
    */
   async sendReview(text: string): Promise<void> {
+    if (this.sending() || this.consentFor() || this.thread()?.activeRun) return this.suggest(joined(this.text(), text));
+    this.kept.set(joined(this.kept(), this.text()));
     this.suggest(text);
     await this.send();
   }
@@ -856,7 +879,10 @@ export class StageChat {
 
   private delivered(thread: ThreadView, input: SendMessageInput, original: string | null): void {
     this.settle(() => this.thread.set(thread));
-    if (this.text() === original) this.text.set('');
+    if (this.text() === original) {
+      this.write(this.kept());
+      this.kept.set('');
+    }
     if (this.provider() === input.provider) this.chosen.set(null);
     const run = thread.activeRun;
     if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));

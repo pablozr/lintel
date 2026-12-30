@@ -282,7 +282,7 @@ const SOURCES = 2;
       display: flex;
       flex-direction: column;
       align-items: center;
-      margin-top: 72px;
+      margin-top: clamp(40px, 20vh, 220px);
       color: var(--text-muted);
       text-align: center;
     }

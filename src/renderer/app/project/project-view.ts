@@ -161,7 +161,7 @@ const ASK: Record<StageId, string> = {
               <div class="doca" data-testid="dock" #doca>
                 @if (a.run; as run) {
                   <div class="campo-doca estado" role="status">
-                    <span class="texto">O {{ run.name }} está escrevendo…</span>
+                    <span class="texto">{{ a.error ? a.error + '.' : 'O ' + run.name + ' está escrevendo…' }}</span>
                     <button class="btn btn-ghost" data-testid="dock-open" (click)="openPanel()">Acompanhar</button>
                     <button class="btn" data-testid="dock-stop" (click)="stopRun(run.id)">Parar</button>
                   </div>
@@ -408,6 +408,7 @@ const ASK: Record<StageId, string> = {
       background: var(--warning);
     }
     .painel-btn[aria-pressed='true'] {
+      background: var(--selected);
       color: var(--text);
     }
     .painel-btn .faixa {
@@ -605,7 +606,21 @@ export class ProjectView {
     effect(() => this.nameInput()?.nativeElement.select());
     // O aviso de envio mora no painel: fechado, a pessoa não o veria.
     effect(() => {
-      if (this.activity()?.consent) untracked(() => this.open.set(true));
+      if (!this.activity()?.consent) return;
+      untracked(() => {
+        if (this.open()) return;
+        this.open.set(true);
+        // O aviso abriu com o painel escondido, onde não recebe foco.
+        this.whenDrawn(() => this.painel()?.nativeElement.querySelector<HTMLElement>('dialog[open] .btn')?.focus());
+      });
+    });
+    // O campo embaixo troca de botões sozinho (parou, terminou, falhou): o foco de teclado segue nele.
+    effect(() => {
+      this.docked();
+      if (!this.doca()?.nativeElement.contains(document.activeElement)) return;
+      this.whenDrawn(() => {
+        if (document.activeElement === document.body) this.focusOutside();
+      });
     });
     effect(() => {
       const projectId = this.openId();
@@ -664,18 +679,20 @@ export class ProjectView {
     this.open.set(false);
     // O foco não pode sumir junto com o painel.
     if (!inside) return;
-    this.whenDrawn(() => {
-      // Sem o campo embaixo (etapa sem documento), o foco vai para o botão da barra.
-      const next = this.doca()?.nativeElement.querySelector('button')
-        ?? this.host.nativeElement.querySelector<HTMLElement>('[data-testid="toggle-conversation"]');
-      next?.focus();
-    });
+    this.whenDrawn(() => this.focusOutside());
+  }
+
+  /** Sem o campo embaixo (etapa sem documento), o foco vai para o botão da barra. */
+  private focusOutside(): void {
+    const next = this.doca()?.nativeElement.querySelector('button')
+      ?? this.host.nativeElement.querySelector<HTMLElement>('[data-testid="toggle-conversation"]');
+    next?.focus();
   }
 
   /** Esc fecha o painel, a não ser que seja de um diálogo ou de um seletor aberto dentro dele. */
   protected escape(event: Event): void {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
-    if (this.painel()?.nativeElement.querySelector('[aria-expanded="true"]')) return;
+    if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
     this.closePanel();
   }
 
@@ -829,7 +846,7 @@ export class ProjectView {
   /** A revisão em lote do documento vai para a conversa, e o painel abre para mostrá-la. */
   protected sendReview(text: string): void {
     this.open.set(true);
-    void this.chat()?.sendReview(text);
+    this.whenDrawn(() => void this.chat()?.sendReview(text));
   }
 
   /** Uma execução terminou: o documento e o estado das etapas podem ter mudado. */

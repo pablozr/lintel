@@ -368,3 +368,45 @@ it.each([
   chat.startStage();
   expect(chat['text']()).toBe(expected);
 });
+
+it('enviar a revisão manda só ela e devolve o rascunho ao campo', async () => {
+  const { chat, workflow } = setup();
+  chat['text'].set('RASCUNHO');
+  await chat.sendReview('revisão do bloco');
+  expect(workflow.send.mock.calls.map(([input]) => input.text)).toEqual(['revisão do bloco']);
+  expect(chat['text']()).toBe('RASCUNHO');
+  expect(chat['kept']()).toBe('');
+});
+
+it('a revisão que não sai fica no campo, e o rascunho volta quando ela sair', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('RASCUNHO');
+  await chat.sendReview('revisão do bloco');
+  expect(chat['text']()).toBe('revisão do bloco');
+  expect(chat['kept']()).toBe('RASCUNHO');
+  await retry(chat);
+  expect(workflow.send.mock.lastCall![0].text).toBe('revisão do bloco');
+  expect(chat['text']()).toBe('RASCUNHO');
+});
+
+it('recusado o aviso de envio, a revisão e o rascunho continuam ao alcance', async () => {
+  const { chat, workflow, status } = setup();
+  Object.assign(status, { consentAcceptedAt: null });
+  chat['text'].set('RASCUNHO');
+  await chat.sendReview('revisão do bloco');
+  chat['consentFor'].set(null);
+  chat['bringBack']();
+  expect(chat['text']()).toBe('revisão do bloco\n\nRASCUNHO');
+  expect(chat['kept']()).toBe('');
+  expect(workflow.send).not.toHaveBeenCalled();
+});
+
+it('com o agente trabalhando, cada revisão entra embaixo do que já estava no campo', async () => {
+  const { chat, workflow } = setup(view([], { activeRun: running }));
+  chat['text'].set('RASCUNHO');
+  await chat.sendReview('primeira');
+  await chat.sendReview('segunda');
+  expect(chat['text']()).toBe('RASCUNHO\n\nprimeira\n\nsegunda');
+  expect(workflow.send).not.toHaveBeenCalled();
+});

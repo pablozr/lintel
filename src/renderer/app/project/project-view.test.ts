@@ -129,7 +129,9 @@ it('o painel tem 400px, ou a largura que a pessoa deixou, sem apertar o document
 it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um seletor aberto nele', () => {
   const { view } = setup();
   let picker: object | null = null;
-  Object.assign(view, { painel: signal({ nativeElement: { querySelector: () => picker, contains: () => false } }) });
+  // O botão do raciocínio também tem aria-expanded, mas sem popup: aberto, não segura o Esc.
+  const querySelector = (selector: string) => (selector.includes('[aria-haspopup]') ? picker : {});
+  Object.assign(view, { painel: signal({ nativeElement: { querySelector, contains: () => false } }) });
   const escape = (inDialog: boolean) =>
     view['escape']({ defaultPrevented: false, target: { closest: () => (inDialog ? {} : null) } } as unknown as Event);
   view['open'].set(true);

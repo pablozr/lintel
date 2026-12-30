@@ -282,7 +282,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
   montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
   de abas de 56px no alto, por ora só "Conversa". O aviso de envio ao provedor
-  abre o painel sozinho.
+  abre o painel sozinho, com o foco no aviso. Por Esc, um seletor aberto dentro
+  do painel fecha antes dele.
 - **Divisor** de 1px entre os dois, com área de pegar de 8px. Arrastar muda a
   largura do painel (o documento fica com no mínimo 360px) e ela fica gravada
   (fração da área); duplo clique volta aos 400px; setas com o divisor em foco
@@ -384,8 +385,12 @@ fazer.
   versões: o símbolo do provedor, "Peça uma mudança nos requisitos" (conforme a
   etapa) e "Ctrl J". Clicar abre o painel com o cursor no composer. Com uma
   execução em curso vira "O Claude está escrevendo…" com "Acompanhar" e
-  "Parar"; com um pedido que falhou, alerta `warning`, "Ver" e "Tentar de
-  novo".
+  "Parar" (se parar falhar, o erro entra no lugar da frase); com um pedido que
+  falhou, alerta `warning`, "Ver" e "Tentar de novo".
+- **Rascunho e revisão:** "Enviar revisão" não apaga o que estava sendo escrito
+  na conversa. O rascunho sai do composer, uma linha acima dele avisa que volta
+  depois do envio, com "Trazer agora", e ele volta quando a revisão sai. Com um
+  pedido em andamento, a revisão entra embaixo do rascunho e espera o envio.
 - **Etapa sem documento:** no centro, o número da etapa num círculo, o nome,
   uma frase e, nas etapas que o agente gera, o botão primário "Gerar …", que
   abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não
