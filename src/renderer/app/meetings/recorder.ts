@@ -82,6 +82,25 @@ export class Recorder {
   /** Envios ao main em ordem; parar espera o último. */
   private sending: Promise<void> = Promise.resolve();
   private stopped: ((samples: number) => void) | null = null;
+  // Chamadas diretas em vez de `effect`: com a janela minimizada o Angular pode atrasar a tela.
+  private readonly changeListeners = new Set<() => void>();
+  private readonly stopListeners = new Set<(projectId: string) => void>();
+
+  /** Tempo, nível, nota ou estado da gravação mudou. */
+  onChange(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
+  /** Uma gravação terminou, mandada parar de qualquer lugar. */
+  onStopped(listener: (projectId: string) => void): () => void {
+    this.stopListeners.add(listener);
+    return () => this.stopListeners.delete(listener);
+  }
+
+  private changed(): void {
+    for (const listener of this.changeListeners) listener();
+  }
 
   /** Microfones disponíveis. Os nomes só aparecem depois da primeira permissão. */
   async microphones(): Promise<MediaDeviceInfo[]> {
@@ -160,12 +179,14 @@ export class Recorder {
     this.projectId.set(projectId);
     this.state.set('gravando');
     this.node.port.postMessage({ type: 'gravar' });
+    this.changed();
   }
 
   /** Marca a nota no tempo atual da gravação. */
   addNote(text: string): void {
     if (this.state() !== 'gravando' || !text.trim()) return;
     this.notes.update((notes) => [...notes, { at: Math.floor(this.elapsed()), text: text.trim() }]);
+    this.changed();
   }
 
   async stop(): Promise<MeetingSummary | null> {
@@ -173,6 +194,8 @@ export class Recorder {
     const meeting = this.meeting();
     if (this.state() !== 'gravando' || !this.node || !meeting) return null;
     this.state.set('parando');
+    this.changed();
+    const projectId = this.projectId();
     await new Promise<number>((resolve) => {
       this.stopped = resolve;
       this.node?.port.postMessage({ type: 'parar' });
@@ -183,12 +206,15 @@ export class Recorder {
       return await this.api.meetings.stop({ meetingId: meeting.id, notes });
     } catch (error) {
       this.error.set(errorMessage(error));
+      this.changed();
       return null;
     } finally {
       this.meeting.set(null);
       this.projectId.set(null);
       this.notes.set([]);
       this.state.set('fechado');
+      this.changed();
+      if (projectId) for (const listener of this.stopListeners) listener(projectId);
     }
   }
 
@@ -240,7 +266,10 @@ export class Recorder {
       const level = meter(Math.max(levels.mic, levels.sistema));
       this.wave.update((wave) => [...wave.slice(1), level]);
       this.trace.update((trace) => [...trace.slice(1), level]);
-      if (this.state() === 'gravando') this.elapsed.set((message.samples ?? 0) / SAMPLE_RATE);
+      if (this.state() === 'gravando') {
+        this.elapsed.set((message.samples ?? 0) / SAMPLE_RATE);
+        this.changed();
+      }
     } else if (message.type === 'pedaco') {
       const meeting = this.meeting();
       if (!meeting) return;
@@ -259,6 +288,7 @@ export class Recorder {
         })
         .catch((error: unknown) => {
           this.error.set(`Não deu para gravar no disco: ${errorMessage(error)}`);
+          this.changed();
         });
     } else if (message.type === 'parou') {
       this.stopped?.(message.samples ?? 0);

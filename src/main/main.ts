@@ -1,11 +1,12 @@
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
 import { serveMeetingAudio } from './app/meeting-audio-protocol';
+import { setupMiniWindow } from './app/mini-window';
 import { registerSchemes, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
-import { applyTheme, createMainWindow } from './app/window';
+import { applyTheme, createMainWindow, showMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
 const smoke = process.env['LINTEL_SMOKE'] === '1';
@@ -32,11 +33,7 @@ if (smoke) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const [win] = BrowserWindow.getAllWindows();
-    if (win?.isMinimized()) win.restore();
-    win?.focus();
-  });
+  app.on('second-instance', () => showMainWindow());
 
   void app.whenReady().then(async () => {
     // As notificações do Windows saem com o nome do app, também em dev.
@@ -57,6 +54,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc(services, smoke ? smokeOptions : {});
     await startServices(services);
     const win = createMainWindow(devServerUrl);
+    setupMiniWindow(win, devServerUrl);
     confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
     if (smoke) runSmokeCheck(win, services);
     else startAutoUpdate();

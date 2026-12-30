@@ -1,10 +1,11 @@
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { BrowserWindow, dialog } from 'electron';
+import { dialog } from 'electron';
+import { dialogParent } from '../../../platform/dialog-parent';
 import type { TranscriptFile } from '../ports';
 
 async function ask(): Promise<string | null> {
-  const parent = BrowserWindow.getFocusedWindow();
+  const parent = dialogParent();
   const options: Electron.OpenDialogOptions = {
     title: 'Importar transcrição',
     filters: [{ name: 'Transcrição VTT', extensions: ['vtt'] }],

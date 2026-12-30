@@ -74,13 +74,14 @@ import {
   type WorkflowDeps,
 } from '../modules/workflow';
 import { openDatabase, type Database } from '../platform/db';
+import { dialogParent } from '../platform/dialog-parent';
 import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
 import { registerAppIpc } from './app.ipc';
 import { registerJobsIpc } from './jobs.ipc';
 import { registerSettingsIpc } from './settings.ipc';
-import { applyTheme } from './window';
+import { applyTheme, showMainWindow } from './window';
 
 export interface Services {
   db: Database;
@@ -252,9 +253,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       if (!Notification.isSupported()) return;
       const notification = new Notification({ title, body });
       notification.on('click', () => {
-        const [win] = BrowserWindow.getAllWindows();
-        if (win?.isMinimized()) win.restore();
-        win?.focus();
+        showMainWindow();
       });
       notification.show();
     },
@@ -289,7 +288,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
     chooseFolder:
       options.chooseFolder ??
       (async () => {
-        const win = BrowserWindow.getFocusedWindow();
+        const win = dialogParent();
         const dialogOptions: Electron.OpenDialogOptions = {
           properties: ['openDirectory', 'createDirectory'],
           defaultPath: services.settings.get().defaultRoot,

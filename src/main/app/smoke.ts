@@ -1,3 +1,4 @@
+import { miniThroughUi } from './smoke-mini';
 import { approvePrevious } from './smoke-fixture';
 import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -56,7 +57,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'busca' | 'mini';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -106,6 +107,10 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         checks['paleta'] = layout.palette;
       } else if (step === 'tour') {
         await tourThroughUi(win, js, services, report, checks);
+      } else if (step === 'mini') {
+        const project = await createProject(js, services);
+        const record = () => js(`(${recordInRenderer})(${JSON.stringify({ seconds: 2, stop: false })})`);
+        await miniThroughUi(win, js, waitForInRenderer, record, project.dir, report, checks);
       } else if (step === 'diarizacao-queda') {
         await diarizeCrashDuringRecording(js, services, report, checks);
       } else if (step === 'deriva') {
