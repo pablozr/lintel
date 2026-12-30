@@ -134,3 +134,25 @@ it('recusa sem pauta, com a pauta quebrada e sem item em aberto', async () => {
   await expect(run()).rejects.toThrow('nenhum item em aberto');
   expect(names).toEqual([]);
 });
+
+it('o que muda ou some durante o seletor não entra no PDF', async () => {
+  await agenda(item('pergunta', 'Qual o prazo?'));
+  await write('modelo/documento.yaml', 'empresa: Acme\n');
+  deps.pdf.choose = async () => {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    return 'C:/out/pauta.pdf';
+  };
+  expect(await run()).toBe('C:/out/pauta.pdf');
+  expect(html()).toContain('<li>Qual o prazo? (sem fala de origem)</li>');
+  expect(html()).toContain('Acme');
+  expect(written).toHaveLength(1);
+});
+
+it('impressão que falha é erro, e nada é gravado', async () => {
+  await agenda(item('pergunta', 'Qual?'));
+  deps.printer.print = async () => {
+    throw new Error('Printing failed');
+  };
+  await expect(run()).rejects.toThrow('Printing failed');
+  expect(written).toEqual([]);
+});
