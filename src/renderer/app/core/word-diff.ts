@@ -6,16 +6,16 @@ export interface Segment {
   changed: boolean;
 }
 
-/** Palavra (com acento, hífen e apóstrofo) ou número (com ponto e vírgula); o resto, sinal por sinal. */
-const TOKEN = /\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}\p{N}]+(?:[-'’][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu;
+/** Emoji inteiro (bandeira, tom de pele, família), número (com ponto e vírgula) ou palavra (com acento, hífen e apóstrofo); o resto, sinal por sinal. */
+const TOKEN = /\p{RI}{2}|\p{ExtPict}[\p{EMod}\uFE0F]*(?:\u200D\p{ExtPict}[\p{EMod}\uFE0F]*)*|\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}\p{N}]+(?:[-'’][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu;
 const WORD = /^[\p{L}\p{M}\p{N}]/u;
 /** Duas linhas são a mesma frase quando as palavras em comum são ao menos metade das duas (Dice). */
 const SIMILAR = 0.5;
 /** Acima disto a linha não é comparada por palavra. */
 const MAX_LINE = 2_000;
-/** Células de comparação por tela: esgotadas, as linhas seguintes ficam no diff por linha. */
+/** Células de comparação por tela: o trecho que não cabe no que sobrou fica no diff por linha. */
 const BUDGET = 2_000_000;
-/** O custo mínimo de tentar um par, para muitas linhas curtas também gastarem o orçamento. */
+/** O custo fixo de cada par, para muitas linhas curtas também gastarem o orçamento. */
 const PAIR_COST = 100;
 
 interface Token {
@@ -88,9 +88,30 @@ function segments({ text, tokens }: Line, kept: boolean[]): Segment[] | null {
   return out;
 }
 
+/** As posições das linhas que não existem do outro lado. A idêntica não mudou, mesmo fora de lugar. */
+function withoutTwin(lines: readonly string[], others: readonly string[]): number[] {
+  const key = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ');
+  const twins = new Map<string, number>();
+  for (const other of others) twins.set(key(other), (twins.get(key(other)) ?? 0) + 1);
+  return lines.flatMap((line, i) => {
+    const left = twins.get(key(line)) ?? 0;
+    twins.set(key(line), left - 1);
+    return left > 0 ? [] : [i];
+  });
+}
+
+/** Quanto duas linhas têm em comum, de 0 a 1 (Dice). Abaixo do limiar não são a mesma frase: 0. */
+function similarity(a: Line | null, b: Line | null): number {
+  const total = (a?.words ?? 0) + (b?.words ?? 0);
+  // Tamanhos diferentes demais não chegam ao limiar: nem compara.
+  if (!a || !b || !total || (2 * Math.min(a.words, b.words)) / total < SIMILAR) return 0;
+  const score = (2 * common(a.tokens, b.tokens).words) / total;
+  return score >= SIMILAR ? score : 0;
+}
+
 /**
- * Pareia cada linha que saiu com a mais parecida das que entraram depois do último par, e marca as
- * palavras que mudaram. Sem par, sem mudança ou acima dos limites, a posição fica null.
+ * Pareia as linhas que saíram com as que entraram, na ordem e com a maior semelhança somada, e marca
+ * as palavras que mudaram. Sem par, sem mudança ou acima dos limites, a posição fica null.
  */
 export function pairWords(
   removed: readonly string[],
@@ -101,28 +122,33 @@ export function pairWords(
     removed: removed.map((): Segment[] | null => null),
     added: added.map((): Segment[] | null => null),
   };
-  const cache: (Line | null | undefined)[] = [];
-  let next = 0;
-  for (let i = 0; i < removed.length && next < added.length && budget.left > 0; i++) {
-    const before = read(removed[i]!);
-    if (!before?.words) continue;
-    let best: { j: number; score: number; after: Line; kept: ReturnType<typeof common> } | null = null;
-    for (let j = next; j < added.length && budget.left > 0 && best?.score !== 1; j++) {
-      const after = cache[j] === undefined ? (cache[j] = read(added[j]!)) : cache[j];
-      budget.left -= PAIR_COST;
-      if (!after?.words) continue;
-      const total = before.words + after.words;
-      // Tamanhos diferentes demais não chegam ao limiar: nem compara.
-      if ((2 * Math.min(before.words, after.words)) / total < SIMILAR) continue;
-      budget.left -= before.tokens.length * after.tokens.length;
-      const kept = common(before.tokens, after.tokens);
-      const score = (2 * kept.words) / total;
-      if (score >= SIMILAR && score > (best?.score ?? 0)) best = { j, score, after, kept };
+  if (!removed.length || !added.length) return out;
+  const from = withoutTwin(removed, added);
+  const to = withoutTwin(added, removed);
+  const fixed = from.length * to.length * PAIR_COST;
+  if (!fixed || fixed > budget.left) return out;
+  const before = from.map((i) => read(removed[i]!));
+  const after = to.map((j) => read(added[j]!));
+  const size = (lines: (Line | null)[]) => lines.reduce((sum, line) => sum + (line?.tokens.length ?? 0), 0);
+  const cost = fixed + size(before) * size(after);
+  if (cost > budget.left) return out;
+  budget.left -= cost;
+
+  const scores = before.map((a) => after.map((b) => similarity(a, b)));
+  // best[i][j]: a maior soma possível só com as linhas de i e de j em diante.
+  const best = Array.from({ length: before.length + 1 }, () => new Float64Array(after.length + 1));
+  for (let i = before.length - 1; i >= 0; i--)
+    for (let j = after.length - 1; j >= 0; j--)
+      best[i]![j] = Math.max(best[i + 1]![j]!, best[i]![j + 1]!, scores[i]![j]! && scores[i]![j]! + best[i + 1]![j + 1]!);
+  for (let i = 0, j = 0; i < before.length && j < after.length; ) {
+    if (best[i]![j] === best[i + 1]![j]) i++;
+    else if (best[i]![j] === best[i]![j + 1]) j++;
+    else {
+      const [a, b] = [before[i]!, after[j]!];
+      const kept = common(a.tokens, b.tokens);
+      out.removed[from[i++]!] = segments(a, kept.a);
+      out.added[to[j++]!] = segments(b, kept.b);
     }
-    if (!best) continue;
-    out.removed[i] = segments(before, best.kept.a);
-    out.added[best.j] = segments(best.after, best.kept.b);
-    next = best.j + 1;
   }
   return out;
 }

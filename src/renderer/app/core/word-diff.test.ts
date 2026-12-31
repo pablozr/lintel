@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffLine } from '../../../shared/contracts';
-import { markDiff, pairWords, type Segment } from './word-diff';
+import { markDiff, newBudget, pairWords, type Segment } from './word-diff';
 
 const changed = (segments: Segment[] | null | undefined) => segments?.filter((s) => s.changed).map((s) => s.text) ?? [];
 const joined = (segments: Segment[] | null | undefined) => segments?.map((s) => s.text).join('');
@@ -52,6 +52,45 @@ describe('pairWords', () => {
     expect(changed(added[1])).toEqual(['48']);
   });
 
+  it('item removido não faz os que ficaram parecerem mudados, nem com a ordem trocada', () => {
+    const criterion = (state: string, shown: string) => `Dado um boleto ${state}, quando o cliente abre o portal, então o sistema mostra o ${shown}.`;
+    const [a, b, c] = [criterion('vencido', 'valor com juros'), criterion('pago', 'recibo'), criterion('cancelado', 'motivo')];
+    expect(pairWords([a, b, c], [b, c])).toEqual({ removed: [null, null, null], added: [null, null] });
+    expect(pairWords([a, b], [b, a])).toEqual({ removed: [null, null], added: [null, null] });
+    const { removed, added } = pairWords([a, b, c], [b, criterion('cancelado', 'motivo do cancelamento')]);
+    expect(removed).toEqual([null, null, null]);
+    expect([added[0], changed(added[1])]).toEqual([null, ['do cancelamento']]);
+  });
+
+  it('entre várias parecidas, fica o conjunto de pares mais parecido, sem cruzar', () => {
+    const email = 'O sistema deve enviar o boleto por e-mail ao cliente.';
+    const sms = 'O sistema deve enviar o boleto por SMS ao gerente.';
+    const regional = 'O sistema deve enviar o boleto por SMS ao gerente regional.';
+    const two = pairWords([email, sms], [regional]);
+    expect(two.removed).toEqual([null, null]);
+    expect(changed(two.added[0])).toEqual(['regional']);
+    // A primeira candidata também passa do limiar, mas a segunda é mais parecida.
+    const other = pairWords([sms], [email.replace('cliente', 'fornecedor'), regional]);
+    expect([other.added[0], changed(other.added[1])]).toEqual([null, ['regional']]);
+    // Trocadas de lugar: só um dos pares cabe na ordem.
+    const crossed = pairWords(['O prazo do boleto é de 24 horas.', 'A multa do atraso é de 2 reais.'], ['A multa do atraso é de 3 reais.', 'O prazo do boleto é de 48 horas.']);
+    expect(crossed.added.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('os pedaços juntos são o texto original, com espaço duplo, tab, acento decomposto e emoji', () => {
+    const before = ' O  aviso\tnão vai 👍🏽 ao cliente hoje  '.normalize('NFD');
+    const after = ' O  aviso\tjá vai 👍🏿 ao  cliente amanhã  '.normalize('NFD');
+    const { removed, added } = pair(before, after);
+    expect(joined(removed)).toBe(before);
+    expect(joined(added)).toBe(after);
+  });
+
+  it('emoji composto é marcado inteiro', () => {
+    expect(changed(pair('Mostrar 👍🏽 no aviso final.', 'Mostrar 👍🏿 no aviso final.').added)).toEqual(['👍🏿']);
+    expect(changed(pair('Mostrar 👨‍👩‍👧 no aviso final.', 'Mostrar 👨‍👩‍👦 no aviso final.').added)).toEqual(['👨‍👩‍👦']);
+    expect(changed(pair('Mostrar 🇧🇷 no aviso final.', 'Mostrar 🇧🇪 no aviso final.').added)).toEqual(['🇧🇪']);
+  });
+
   it('texto com HTML é só texto', () => {
     const { added } = pair('Mostrar o nome do cliente.', 'Mostrar o <img src=x onerror=alert(1)> nome do cliente.');
     expect(joined(added)).toBe('Mostrar o <img src=x onerror=alert(1)> nome do cliente.');
@@ -64,8 +103,19 @@ describe('pairWords', () => {
     const start = performance.now();
     const { added } = pairWords(many, many.map((line) => line.replace('guardar', 'apagar')));
     expect(performance.now() - start).toBeLessThan(1_500);
-    expect(changed(added[0])).toEqual(['apagar']);
-    expect(added.at(-1)).toBeNull();
+    expect(added.every((line) => line === null)).toBe(true);
+  });
+
+  it('o limite é um só para a tela: o trecho que não cabe no que sobrou fica por linha', () => {
+    const before = ['O prazo é de 24 horas.'];
+    const after = ['O prazo é de 48 horas.'];
+    const budget = newBudget();
+    const full = budget.left;
+    expect(pairWords(before, after, budget).added[0]).not.toBeNull();
+    // Um par: o custo fixo e 7 × 7 sinais.
+    expect(full - budget.left).toBe(149);
+    expect(pairWords(before, after, { left: 149 }).added[0]).not.toBeNull();
+    expect(pairWords(before, after, { left: 148 }).added[0]).toBeNull();
   });
 });
 
