@@ -5,9 +5,21 @@ import type { MeetingsDeps, TrackWriter } from '../ports';
 import { openCaptions, whisperDraft } from './live-captions';
 import { reserveMeetingFolder } from './reserve-meeting-folder';
 
+/** A gravação só entra em `recordings` depois de várias esperas: até lá, é isto que recusa outro começo. */
+const starting = new WeakSet<MeetingsDeps>();
+
 /** Cria `reunioes/<id>/` com a ficha e as trilhas vazias. Os pedaços chegam depois, por `appendAudioChunk`. */
 export async function startRecording(deps: MeetingsDeps, input: StartRecordingInput): Promise<MeetingSummary> {
-  if (deps.recordings.size > 0) throw new Error('Já há uma gravação em andamento. Pare a atual antes de começar outra.');
+  if (deps.recordings.size > 0 || starting.has(deps)) throw new Error('Já há uma gravação em andamento. Pare a atual antes de começar outra.');
+  starting.add(deps);
+  try {
+    return await createRecording(deps, input);
+  } finally {
+    starting.delete(deps);
+  }
+}
+
+async function createRecording(deps: MeetingsDeps, input: StartRecordingInput): Promise<MeetingSummary> {
   const projectDir = deps.projectDir(input.projectId);
   const meetingsDir = join(projectDir, MEETINGS_FOLDER);
   const start = deps.clock.now();

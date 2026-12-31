@@ -131,6 +131,22 @@ const start = (mode: 'online' | 'presencial' = 'online', headphones = true) =>
 
 const header = (path: string) => headerDataBytes(new Uint8Array(readFileSync(path).subarray(0, 44)));
 
+describe('começo da gravação', () => {
+  it('dois pedidos quase juntos abrem uma gravação só', async () => {
+    const results = await Promise.allSettled([start(), start()]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(results[1]).toMatchObject({ reason: { message: expect.stringContaining('Já há uma gravação') } });
+    expect(deps.recordings.size).toBe(1);
+    expect(await listMeetings(deps, 'p')).toHaveLength(1);
+  });
+
+  it('um começo que falhou não impede o seguinte', async () => {
+    vi.spyOn(deps.files, 'openTrack').mockRejectedValueOnce(new Error('disco cheio'));
+    await expect(start()).rejects.toThrow('disco cheio');
+    await expect(start()).resolves.toMatchObject({ mode: 'online' });
+  });
+});
+
 describe('ficha de uma reunião', () => {
   it('lê só a pasta escolhida, com o mesmo estado da lista, mesmo depois de apagar o áudio', async () => {
     const { id } = await start();
