@@ -396,6 +396,13 @@ interface NameRow {
       padding: var(--space-4) 0 var(--space-6);
       container-type: inline-size;
     }
+    /* Fora da vista o turno não é desenhado (2 h são mais de mil). Vai no turno, e não na fala:
+       content-visibility não age em caixa inline. A margem deixa o lápis e o anel de foco saírem dele. */
+    .turno {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 48px;
+      overflow-clip-margin: var(--space-6);
+    }
     .turno-topo {
       display: flex;
       align-items: baseline;
@@ -965,8 +972,8 @@ export class TranscriptView {
         this.cited.set(index);
         const line = index === null ? null : d.lines[index];
         this.seek(line ? line.start : reading.at!);
-        if (index !== null)
-          falas.find((f) => f.nativeElement.dataset['index'] === String(index))?.nativeElement.scrollIntoView({ block: 'center' });
+        const fala = falas.find((f) => f.nativeElement.dataset['index'] === String(index));
+        if (fala) center(fala.nativeElement);
         if (reading.seq !== this.nav.played) this.start(reading.seq);
       });
     });
@@ -1315,6 +1322,15 @@ export class TranscriptView {
     cancelAnimationFrame(this.frame);
     if (this.audio) this.time.set(this.audio.currentTime);
   }
+}
+
+/**
+ * Os turnos fora da vista têm só altura estimada (content-visibility): quando os vizinhos do
+ * destino são desenhados, ele sai do lugar. Por isso centraliza de novo nos quadros seguintes.
+ */
+function center(element: HTMLElement, frames = 3): void {
+  element.scrollIntoView({ block: 'center' });
+  if (frames > 1) requestAnimationFrame(() => center(element, frames - 1));
 }
 
 function keyOf(projectId: string, meetingId: string): string {
