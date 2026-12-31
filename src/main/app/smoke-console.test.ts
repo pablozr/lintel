@@ -27,6 +27,25 @@ it('junta os erros das janelas abertas e das novas, sem os avisos', () => {
   vi.restoreAllMocks();
 });
 
+it('a queda do processo da tela conta, menos a da mini no passo que a derruba', () => {
+  vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  const collect = (step: string, url: string, reason = 'crashed') => {
+    const win = Object.assign(new EventEmitter(), { getURL: () => url });
+    const errors = watchConsole(new EventEmitter() as unknown as App, [win as unknown as WebContents], step);
+    win.emit('render-process-gone', {}, { reason, exitCode: 1 });
+    return errors;
+  };
+
+  const page = 'app://renderer/index.html';
+  expect(collect('janela', page)).toEqual([`o processo da tela caiu (crashed, código 1): ${page}`]);
+  expect(collect('janela', `${page}#mini`)).toHaveLength(1);
+  expect(collect('mini', page)).toHaveLength(1);
+  expect(collect('mini', `${page}#mini`)).toEqual([]);
+  expect(collect('mini', `${page}#mini`, 'oom')).toHaveLength(1);
+  expect(collect('janela', page, 'clean-exit')).toEqual([]);
+  vi.restoreAllMocks();
+});
+
 it('a exceção vale só no passo dela e só para a mensagem dela', () => {
   vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   const expected = [{ step: 'mini', message: /^falha de propósito/, reason: 'teste' }];

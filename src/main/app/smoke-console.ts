@@ -20,11 +20,17 @@ export const EXPECTED: ExpectedError[] = [
     message: /^ERROR Error: ResizeObserver loop completed with undelivered notifications\. \(app:\/\/renderer\/[\w-]+\.js:\d+\)$/,
     reason: 'defeito conhecido do diagrama',
   })),
+  {
+    step: 'mini',
+    message: /^o processo da tela caiu \((crashed|killed), código -?\d+\): \S+#mini$/,
+    reason: 'o passo derruba a mini para conferir que a gravação segue',
+  },
 ];
 
 /**
  * Junta os erros do console de todas as janelas, as já abertas e as que vierem (mini, PDF, a que
  * decodifica): erro não tratado e `console.error` chegam com o nível `error`. Avisos não contam.
+ * A queda do processo da tela também entra: ela não passa pelo console.
  */
 export function watchConsole(
   app: Pick<App, 'on'>,
@@ -44,6 +50,9 @@ export function watchConsole(
       if (level === 'error') add(`${message} (${sourceId}:${lineNumber})`);
     });
     contents.on('preload-error', (_event, path, error) => add(`preload ${path}: ${error.message}`));
+    contents.on('render-process-gone', (_event, { reason, exitCode }) => {
+      if (reason !== 'clean-exit') add(`o processo da tela caiu (${reason}, código ${exitCode}): ${contents.getURL()}`);
+    });
   };
   opened.forEach(watch);
   app.on('web-contents-created', (_event, contents) => watch(contents));
