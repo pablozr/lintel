@@ -81,7 +81,7 @@ export class Recorder {
   private streams: MediaStream[] = [];
   private opening = 0;
   /** O main está criando a gravação: o áudio aberto já é dela. */
-  private starting = false;
+  readonly starting = signal(false);
   private hasSystem = false;
   /** Envios ao main em ordem; parar espera o último. */
   private sending: Promise<void> = Promise.resolve();
@@ -117,7 +117,7 @@ export class Recorder {
    * exige gesto do usuário, por isso ele vem antes de qualquer outra espera.
    */
   async open(micId: string | null, mode: MeetingMode): Promise<void> {
-    if (this.starting) return;
+    if (this.starting()) return;
     const opening = ++this.opening;
     await this.release();
     if (opening !== this.opening) return;
@@ -175,7 +175,7 @@ export class Recorder {
     this.error.set(null);
     // Um segundo clique antes da resposta abriria outra gravação.
     this.state.set('preparando');
-    this.starting = true;
+    this.starting.set(true);
     try {
       this.meeting.set(await this.api.meetings.start({ projectId, mode, headphones, micLabel }));
     } catch (error) {
@@ -183,7 +183,7 @@ export class Recorder {
       this.state.set('pronto');
       return;
     } finally {
-      this.starting = false;
+      this.starting.set(false);
     }
     this.elapsed.set(0);
     this.leak.set(false);
@@ -233,7 +233,7 @@ export class Recorder {
 
   /** Fecha a preparação sem gravar. */
   async close(): Promise<void> {
-    if (this.starting) return;
+    if (this.starting()) return;
     const closing = ++this.opening;
     await this.release();
     if (closing !== this.opening) return;

@@ -740,6 +740,7 @@ async function recordThroughUi(
     checks['erroMantemPreparacao'] = setup['kept'] === true && String(setup['message']).includes('negado');
     checks['setasTrocamModo'] = setup['arrow'] === 'Presencial';
     checks['focoNaPreparacao'] = setup['focused'] === true;
+    checks['sairFechaPreparacao'] = setup['closed'] === true;
     await shot('gravar-preparar');
     await js(`document.querySelector('[data-testid="rec-cancel"]').click()`);
   }
@@ -1174,11 +1175,17 @@ const setupInRenderer = `async () => {
   press('ArrowRight');
   await waitFor('[data-testid="rec-mode-presencial"][aria-checked="true"]');
   const arrow = document.activeElement.querySelector('b')?.textContent.trim();
-  press('ArrowLeft');
+  await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
+  document.querySelectorAll('.trilho .passo')[1].click();
+  await new Promise((r) => setTimeout(r, 500));
+  document.querySelectorAll('.trilho .passo')[0].click();
+  const again = await waitFor('[data-testid="new-recording"]');
+  const closed = !document.querySelector('[data-testid="rec-setup"]');
+  again.click();
   await waitFor('[data-testid="rec-mode-online"][aria-checked="true"]');
   await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
   await new Promise((r) => setTimeout(r, 1500));
-  return { message, kept, focused, arrow };
+  return { message, kept, focused, arrow, closed };
 }`;
 
 const recordInRenderer = `async ({ seconds, stop }) => {

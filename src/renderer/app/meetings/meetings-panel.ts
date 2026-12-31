@@ -159,11 +159,11 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
               <div class="fontes">
                 <label class="linha">
                   <b>Microfone</b>
-                  <select class="input" data-testid="rec-mic" [value]="micId() ?? ''" (change)="setMic($any($event.target).value)">
-                    <option value="">Padrão do Windows</option>
+                  <select class="input" data-testid="rec-mic" [disabled]="rec.starting()" (change)="setMic($any($event.target).value)">
+                    <option value="" [selected]="!micId()">Padrão do Windows</option>
                     @for (mic of mics(); track mic.deviceId) {
                       @if (mic.deviceId !== 'default') {
-                        <option [value]="mic.deviceId">{{ mic.label || 'Microfone' }}</option>
+                        <option [value]="mic.deviceId" [selected]="mic.deviceId === micId()">{{ mic.label || 'Microfone' }}</option>
                       }
                     }
                   </select>
@@ -298,7 +298,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
           <span class="barra"><span [style.width.%]="micLevel()"></span></span>
           <span class="som">{{ heard().mic ? 'Ouvindo' : 'Sem som' }}</span>
         </div>
-        @if (mode() !== 'presencial') {
+        @if ((rec.meeting()?.mode ?? mode()) !== 'presencial') {
           <div class="medidor">
             <span>A chamada</span>
             <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
@@ -809,7 +809,7 @@ export class MeetingsPanel {
   protected readonly notes = computed(() => [...this.rec.notes()].reverse());
   /** Se cada fonte deu sinal nos últimos segundos. */
   protected readonly heard = signal({ mic: false, sistema: false });
-  private readonly lastSound = { mic: -Infinity, sistema: -Infinity };
+  private lastSound = { mic: -Infinity, sistema: -Infinity };
   /** A preparação continua na tela quando o áudio não abre: é nela que se troca o microfone. */
   protected readonly setup = computed(() => ['preparando', 'pronto'].includes(this.state()) || (this.state() === 'fechado' && this.rec.openFailed()));
 
@@ -840,14 +840,14 @@ export class MeetingsPanel {
       const id = this.reading()?.meetingId ?? null;
       untracked(() => this.followFocus(id));
     });
-    // A falha de abrir é desta visita: na próxima, a preparação começa limpa.
-    inject(DestroyRef).onDestroy(() => this.rec.openFailed() && void this.rec.close());
     effect(() => {
       const state = this.state();
       untracked(() => this.followState(state));
     });
     effect(() => {
       const levels = this.rec.levels();
+      const open = ['pronto', 'gravando', 'parando'].includes(this.state()) || this.rec.starting();
+      if (!open) this.lastSound = { mic: -Infinity, sistema: -Infinity };
       const now = performance.now();
       if (meter(levels.mic)) this.lastSound.mic = now;
       if (meter(levels.sistema)) this.lastSound.sistema = now;
@@ -864,6 +864,8 @@ export class MeetingsPanel {
         clearTimeout(this.poll);
         // Uma resposta antiga não pertence nem a uma nova visita ao mesmo projeto.
         this.visit = { pending: Promise.resolve(), nextFull: 0 };
+        // Esquecida aberta, a preparação deixaria o microfone ligado e voltaria com outro modo na tela.
+        if (untracked(this.setup)) void this.rec.close();
       });
     });
   }
@@ -884,10 +886,13 @@ export class MeetingsPanel {
   private followState(state: RecorderState): void {
     const last = this.lastState;
     this.lastState = state;
-    if (!last || last === state) return;
+    if (last && last !== state) this.focusNext();
+  }
+
+  private focusNext(): void {
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
-      const next = this.setup() ? '[data-testid="rec-setup"] [aria-checked="true"]' : state === 'gravando' ? '[data-testid="rec-note"]' : '[data-testid="new-recording"]';
+      const next = this.setup() ? '[data-testid="rec-setup"] [aria-checked="true"]' : this.state() === 'gravando' ? '[data-testid="rec-note"]' : '[data-testid="new-recording"]';
       this.host.nativeElement.querySelector<HTMLElement>(next)?.focus();
     });
   }
@@ -1089,7 +1094,9 @@ export class MeetingsPanel {
   /** Do clique em "Nova gravação" (ou num modo do convite): abre as fontes com as preferências da última vez. */
   protected async prepare(chosen?: MeetingMode): Promise<void> {
     this.error.set(null);
+    const visit = this.visit;
     const prefs = await this.api.meetings.prefs();
+    if (visit !== this.visit) return;
     const mode = chosen ?? prefs.mode;
     this.mode.set(mode);
     this.micId.set(prefs.micId);
@@ -1100,6 +1107,7 @@ export class MeetingsPanel {
   }
 
   protected async setMode(mode: MeetingMode): Promise<void> {
+    if (this.rec.starting()) return;
     const before = this.mode();
     this.mode.set(mode);
     // O loopback só abre se o modo pede e não estava aberto; o contrário só desliga a trilha.
@@ -1109,7 +1117,7 @@ export class MeetingsPanel {
   /** Setas nas opções, como em qualquer grupo de rádio. */
   protected stepMode(event: KeyboardEvent): void {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (!step) return;
+    if (!step || this.rec.starting()) return;
     event.preventDefault();
     const next = (MODES.findIndex((m) => m.id === this.mode()) + step + MODES.length) % MODES.length;
     ((event.currentTarget as HTMLElement).children[next] as HTMLElement).focus();
@@ -1119,18 +1127,21 @@ export class MeetingsPanel {
   protected async setMic(id: string): Promise<void> {
     this.micId.set(id || null);
     await this.rec.open(this.micId(), this.mode());
+    this.mics.set(await this.rec.microphones());
   }
 
   protected async cancel(): Promise<void> {
     await this.rec.close();
+    this.focusNext();
   }
 
   protected async start(): Promise<void> {
     const mode = this.mode();
     const headphones = mode !== 'presencial' && this.headphones();
     const micLabel = this.mics().find((m) => m.deviceId === this.micId())?.label ?? 'Padrão do Windows';
-    await this.api.meetings.prefs({ mode, micId: this.micId(), headphones: this.headphones() });
-    await this.rec.start(this.projectId(), mode, headphones, micLabel);
+    // Sem esperar as preferências: até a gravação começar, sair da tela fecharia o áudio.
+    const started = this.rec.start(this.projectId(), mode, headphones, micLabel);
+    await Promise.all([started, this.api.meetings.prefs({ mode, micId: this.micId(), headphones: this.headphones() })]);
   }
 
   protected addNote(field: HTMLInputElement): void {
