@@ -778,7 +778,11 @@ export class StageChat {
     const destination = this.destination();
     await this.loading;
     if (this.destroyRef.destroyed || destination !== this.destination() || this.thread()?.activeRun) return;
-    const ask = update ? UPDATE_ASKS[destination.stage] : HINTS[destination.stage].asks[0]!;
+    const first = HINTS[destination.stage].asks[0]!;
+    const again = UPDATE_ASKS[destination.stage];
+    const ask = update ? again : first;
+    // Um pedido automático que não saiu dá lugar ao novo: ele não é rascunho da pessoa.
+    if ([first, again].includes(this.text())) this.text.set('');
     if (this.thread()) return this.sendReview(ask);
     this.kept.set(joined(this.kept(), this.text()));
     this.suggest(ask);
@@ -903,6 +907,8 @@ export class StageChat {
     await this.attempt({ title: 'Não deu para enviar o pedido', ...failed }, async () => {
       if (accept) this.providers.set(await this.api.workflow.acceptConsent(input.provider));
       else await this.loadProviders();
+      // Quem saiu e voltou espera a conversa: sem ela, uma resposta perdida não teria como ser reconhecida.
+      for (let seen: unknown; seen !== this.loading; ) await (seen = this.loading);
       if (!current() || this.thread()?.activeRun) return;
       const status = this.providers().find((p) => p.id === input.provider);
       if (!status) return;

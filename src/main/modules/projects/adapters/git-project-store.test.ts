@@ -356,6 +356,8 @@ describe('etapa para trás da anterior', () => {
     expect(await now()).toEqual(['esperando-voce', false]);
     await save('requisitos/requisitos.md', '# v2');
     expect(pick(await approveStage(deps, 'p1', 'requisitos', 'Marina'))).toEqual(['esperando-voce', true]);
+    // Renomear não muda o que falta fazer: a barra continua avisando que o agente vai começar.
+    expect(pick(await renameProject(deps, 'p1', 'Novo nome'))).toEqual(['esperando-voce', true]);
     // Aprovar a versão velha não a deixa em dia.
     expect(pick(await approveStage(deps, 'p1', 'arquitetura', 'Marina'))).toEqual(['desatualizada', false]);
     await save('arquitetura/arquitetura.md', '# sobre v2');

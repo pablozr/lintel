@@ -585,3 +585,45 @@ it('resposta perdida com a pessoa em outra etapa: ao voltar, o pedido entregue n
   expect([chat['text'](), chat['sending']()]).toEqual(['', false]);
   expect(workflow.send).toHaveBeenCalledTimes(1);
 });
+
+it('pedido automático recusado no aviso não vira rascunho quando a etapa começa de novo', async () => {
+  const { chat, workflow, status } = setup();
+  status.consentAcceptedAt = '';
+  chat['text'].set('RASCUNHO');
+  await chat.generate(false);
+  chat['consentFor'].set(null);
+  expect([chat['text'](), chat['kept']()]).toEqual(['Gere a ata da última reunião', 'RASCUNHO']);
+  // Desta vez a etapa já tem documento, então o pedido automático é outro.
+  await chat.generate(true);
+  await chat['accept']();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(workflow.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Atualize a ata com o que mudou nas reuniões' }));
+  expect([chat['text'](), chat['kept']()]).toEqual(['RASCUNHO', '']);
+});
+
+it('sair e voltar durante o aceite: espera a conversa carregar, e a resposta perdida não repete o pedido', async () => {
+  const { chat, workflow, stage, status } = setup();
+  await ready(chat);
+  status.consentAcceptedAt = '';
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  let accepted!: () => void;
+  workflow.acceptConsent.mockReturnValueOnce(
+    new Promise((resolve) => (accepted = () => resolve([{ ...status, consentAcceptedAt: '2026-12-30' }]))),
+  );
+  const sent = chat['accept']();
+  stage.set('requisitos');
+  stage.set('ata');
+  chat['thread'].set(null);
+  let loaded!: () => void;
+  chat['loading'] = new Promise<void>((resolve) => (loaded = () => (chat['thread'].set(view()), resolve())));
+  accepted();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(workflow.send).not.toHaveBeenCalled();
+  workflow.send.mockRejectedValueOnce(new Error('resposta perdida'));
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata')], { activeRun: running }));
+  loaded();
+  await sent;
+  expect(chat['text']()).toBe('');
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
