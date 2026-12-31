@@ -60,6 +60,8 @@ export class Recorder {
   /** Segundos gravados, contados pelas amostras (o mesmo relógio das trilhas). */
   readonly elapsed = signal(0);
   readonly error = signal<string | null>(null);
+  /** O último `open` falhou: `error` diz por quê, e a pessoa pode trocar a fonte e tentar de novo. */
+  readonly openFailed = signal(false);
   /** De fone, o microfone está captando o som da chamada: o main achou vazamento (ADR-0019). */
   readonly leak = signal(false);
   /** O rascunho ao vivo da gravação em curso, quando o benchmark liberou (ADR-0009). Some ao parar. */
@@ -78,6 +80,8 @@ export class Recorder {
   private node: AudioWorkletNode | null = null;
   private streams: MediaStream[] = [];
   private opening = 0;
+  /** O main está criando a gravação: o áudio aberto já é dela. */
+  private starting = false;
   private hasSystem = false;
   /** Envios ao main em ordem; parar espera o último. */
   private sending: Promise<void> = Promise.resolve();
@@ -113,11 +117,13 @@ export class Recorder {
    * exige gesto do usuário, por isso ele vem antes de qualquer outra espera.
    */
   async open(micId: string | null, mode: MeetingMode): Promise<void> {
+    if (this.starting) return;
     const opening = ++this.opening;
     await this.release();
     if (opening !== this.opening) return;
     this.state.set('preparando');
     this.error.set(null);
+    this.openFailed.set(false);
     try {
       const system = mode === 'presencial' ? null : await this.systemStream();
       if (system && !this.keepStream(system, opening)) return;
@@ -160,17 +166,24 @@ export class Recorder {
       if (opening !== this.opening) return;
       this.state.set('fechado');
       this.error.set(captureError(error));
+      this.openFailed.set(true);
     }
   }
 
   async start(projectId: string, mode: MeetingMode, headphones: boolean, micLabel: string): Promise<void> {
     if (this.state() !== 'pronto' || !this.node) return;
     this.error.set(null);
+    // Um segundo clique antes da resposta abriria outra gravação.
+    this.state.set('preparando');
+    this.starting = true;
     try {
       this.meeting.set(await this.api.meetings.start({ projectId, mode, headphones, micLabel }));
     } catch (error) {
       this.error.set(errorMessage(error));
+      this.state.set('pronto');
       return;
+    } finally {
+      this.starting = false;
     }
     this.elapsed.set(0);
     this.leak.set(false);
@@ -220,9 +233,13 @@ export class Recorder {
 
   /** Fecha a preparação sem gravar. */
   async close(): Promise<void> {
+    if (this.starting) return;
     const closing = ++this.opening;
     await this.release();
-    if (closing === this.opening) this.state.set('fechado');
+    if (closing !== this.opening) return;
+    this.state.set('fechado');
+    if (this.openFailed()) this.error.set(null);
+    this.openFailed.set(false);
   }
 
   /** A permissão pode chegar depois de fechar a preparação ou trocar de microfone. */

@@ -225,7 +225,7 @@ petróleo é a única cor de ação.
 | `border` | Divisórias de 1px. Bordas separam; sombra só em coisa que flutua. |
 | `border-strong` | Borda de input e de controle (3:1 sobre `surface`). |
 | `text` / `text-muted` / `text-subtle` | Três níveis de texto, ≥4.5:1 nos quatro fundos. Sobre `hover` ou `selected`, use `text-muted` para cima: ali o `text-subtle` cai abaixo disso. |
-| `accent` / `on-accent` | Botão primário, etapa atual, anel de foco. |
+| `accent` / `on-accent` | Botão primário, etapa atual, anel de foco, som ao vivo na gravação. |
 | `accent-subtle` / `accent-ink` | Fundo e texto de seleção leve e da etapa atual. |
 | `mark` / `mark-ink` | Fala citada da reunião (o "24 horas antes, no mínimo" dentro de um requisito). |
 | `success` / `warning` / `danger` / `info` | Estado: aprovado, desatualizado, erro e gravação, aviso neutro. Nunca decorativo. |
@@ -475,9 +475,17 @@ fazer.
   Cada item traz a data, duração e modo, os selos e, enquanto transcreve, a
   porcentagem com a barra; a aberta fica em `selected`. "Transcrever" e "Apagar
   áudio" ficam no menu "…"; "Tentar de novo" fica à vista quando a transcrição
-  falha. Com menos de 720px na etapa, lista e transcrição se alternam, e só aí
-  há "Reuniões" (voltar) no alto da transcrição. Preparar e gravar ficam na
-  coluna da direita.
+  falha. Com menos de 720px na etapa, lista e transcrição se alternam. "Voltar",
+  no alto da transcrição, aparece em qualquer largura: leva à lista na estreita
+  e ao documento da etapa na larga. Preparar e gravar ficam na coluna da direita.
+- **Preparar a gravação:** "Como é a reunião?" com os três modos em cartões, o
+  escolhido com contorno `accent`; embaixo, microfone, "Estou de fone" e um
+  medidor em segmentos por fonte, que diz "Ouvindo" ou "Sem som". Se o áudio
+  não abre, a preparação continua na tela com o erro no alto e "Tentar de novo".
+- **Gravando:** ponto `danger`, o tempo em 56px, a onda em `accent` e "Parar e
+  transcrever" como único primário. Depois, "Suas notas" (a mais nova em cima)
+  e "Ao vivo", com o rascunho. A faixa em cima do composer segue as mesmas
+  cores.
 - **Transcrição:** título, "Trocar palavra" e o player no alto; o player
   acompanha a rolagem. Uma linha por fala: falante em `body-strong` e timestamp
   mono, numa calha à esquerda quando há largura, texto em `body`. Notas

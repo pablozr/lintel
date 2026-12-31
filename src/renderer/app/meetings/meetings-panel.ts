@@ -16,18 +16,20 @@ import { AudioRetentionDialog } from './audio-retention-dialog';
 import { ImportMenu, type ImportKind } from './import-menu';
 import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { byMonth } from './meeting-groups';
-import { clock, meter, Recorder } from './recorder';
+import { clock, meter, Recorder, type RecorderState } from './recorder';
 import { MeetingNav } from './meeting-nav';
 
-const MODES: { id: MeetingMode; label: string; hint: string }[] = [
-  { id: 'online', label: 'Online', hint: 'Você no microfone, os outros pelo som do computador' },
-  { id: 'presencial', label: 'Presencial', hint: 'Todos na mesma sala, só o microfone' },
-  { id: 'hibrida', label: 'Híbrida', hint: 'Gente na sala e gente na chamada' },
+const MODES: { id: MeetingMode; label: string; hint: string; icon: string }[] = [
+  { id: 'online', label: 'Online', hint: 'Você no microfone, os outros pelo som do computador.', icon: icons.client },
+  { id: 'presencial', label: 'Presencial', hint: 'Todo mundo na mesma sala, num microfone só.', icon: icons.mic },
+  { id: 'hibrida', label: 'Híbrida', hint: 'Parte na sala, parte na chamada.', icon: icons.comment },
 ];
 
 /** Estados que ainda precisam de atualização de progresso. */
 const BUSY: (TranscriptState | undefined)[] = ['na-fila', 'baixando', 'removendo-eco', 'medindo', 'transcrevendo', 'separando-falantes'];
 const POLL_MS = 2_000;
+/** Pausa entre frases não é falta de som: só depois disso o medidor diz "Sem som". */
+const QUIET_MS = 2_000;
 
 /** Estados com uma porcentagem que anda. */
 const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 'transcrevendo'];
@@ -130,103 +132,130 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
         }
         <div class="lado rolagem">
           <div class="folha">
-          @if (state() === 'preparando' || state() === 'pronto') {
-            <div class="cartao" data-testid="rec-setup">
-              <h2>Nova gravação</h2>
-              <div class="seg" role="radiogroup" aria-label="Modo">
+          @if (rec.error() ?? error(); as message) {
+            <p class="erro" data-testid="rec-error">{{ message }}</p>
+          }
+
+          @if (setup()) {
+            <section class="gravacao" data-testid="rec-setup">
+              <h2 class="titulo-vazio" id="como-e">Como é a reunião?</h2>
+              <p class="sub">O áudio e a transcrição ficam neste computador.</p>
+              <div class="opcoes" role="radiogroup" aria-labelledby="como-e" (keydown)="stepMode($event)">
                 @for (m of modes; track m.id) {
                   <button
                     role="radio"
                     [attr.aria-checked]="mode() === m.id"
+                    [tabindex]="mode() === m.id ? 0 : -1"
                     [attr.data-testid]="'rec-mode-' + m.id"
                     (click)="setMode(m.id)"
                   >
-                    {{ m.label }}
+                    <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="m.icon" /></svg>
+                    <b>{{ m.label }}</b>
+                    <span>{{ m.hint }}</span>
                   </button>
                 }
               </div>
-              <p class="caption dica">{{ modeHint() }}</p>
 
-              <label class="campo">
-                <span class="caption">Microfone</span>
-                <select class="input" data-testid="rec-mic" [value]="micId() ?? ''" (change)="setMic($any($event.target).value)">
-                  <option value="">Padrão do Windows</option>
-                  @for (mic of mics(); track mic.deviceId) {
-                    @if (mic.deviceId !== 'default') {
-                      <option [value]="mic.deviceId">{{ mic.label || 'Microfone' }}</option>
+              <div class="fontes">
+                <label class="linha">
+                  <b>Microfone</b>
+                  <select class="input" data-testid="rec-mic" [value]="micId() ?? ''" (change)="setMic($any($event.target).value)">
+                    <option value="">Padrão do Windows</option>
+                    @for (mic of mics(); track mic.deviceId) {
+                      @if (mic.deviceId !== 'default') {
+                        <option [value]="mic.deviceId">{{ mic.label || 'Microfone' }}</option>
+                      }
                     }
-                  }
-                </select>
-              </label>
-
-              @if (mode() !== 'presencial') {
-                <label class="marcar">
-                  <input
-                    type="checkbox"
-                    data-testid="rec-headphones"
-                    [checked]="headphones()"
-                    (change)="headphones.set($any($event.target).checked)"
-                  />
-                  Estou de fone
+                  </select>
                 </label>
-              }
-
-              <ng-container [ngTemplateOutlet]="medidores" />
+                @if (mode() !== 'presencial') {
+                  <div class="linha">
+                    <span id="de-fone"><b>Estou de fone</b><small>Evita que a voz dos outros entre duas vezes.</small></span>
+                    <button
+                      class="interruptor"
+                      role="switch"
+                      data-testid="rec-headphones"
+                      aria-labelledby="de-fone"
+                      [attr.aria-checked]="headphones()"
+                      (click)="headphones.set(!headphones())"
+                    >
+                      <span></span>
+                    </button>
+                  </div>
+                }
+                <div class="linha">
+                  <ng-container [ngTemplateOutlet]="medidores" />
+                </div>
+              </div>
 
               <div class="acoes">
-                <button class="btn btn-ghost" (click)="cancel()">Cancelar</button>
-                <button class="btn gravar" data-testid="rec-start" [disabled]="state() !== 'pronto'" (click)="start()">
-                  <span class="ponto-rec"></span>
-                  Gravar
-                </button>
+                <button class="btn btn-ghost" data-testid="rec-cancel" (click)="cancel()">Cancelar</button>
+                @if (rec.openFailed()) {
+                  <button class="btn btn-primary" data-testid="rec-retry" (click)="setMic(micId() ?? '')">Tentar de novo</button>
+                } @else {
+                  <button class="btn btn-primary" data-testid="rec-start" [disabled]="state() !== 'pronto'" (click)="start()">
+                    <span class="ponto-rec"></span>
+                    Começar a gravar
+                  </button>
+                }
               </div>
-            </div>
+            </section>
           }
 
           @if ((state() === 'gravando' || state() === 'parando') && rec.projectId() !== projectId()) {
-            <p class="caption">Há uma gravação em curso em outro projeto. Pare aquela antes de gravar aqui.</p>
+            <section class="gravacao" data-testid="rec-elsewhere">
+              <h3><span class="ponto-rec vivo"></span>Gravando em outro projeto</h3>
+              <p class="sub">Pare aquela gravação antes de começar uma aqui.</p>
+            </section>
           } @else if (state() === 'gravando' || state() === 'parando') {
-            <div class="cartao" data-testid="rec-live">
+            <section class="gravacao" data-testid="rec-live">
               <div class="palco">
-                <span class="timer" data-testid="rec-timer">{{ clock(rec.elapsed()) }}</span>
-                <span class="onda" aria-hidden="true">
-                  @for (bar of rec.wave(); track $index) {
-                    <i [style.height.%]="8 + bar * 0.92"></i>
+                <p class="estado"><span class="ponto-rec vivo"></span>{{ state() === 'parando' ? 'Salvando…' : 'Gravando' }}</p>
+                <p class="timer" data-testid="rec-timer">{{ clock(rec.elapsed()) }}</p>
+                <div class="onda" aria-hidden="true">
+                  @for (bar of rec.trace(); track $index) {
+                    <i [style.transform]="'scaleY(' + (0.08 + bar * 0.0092) + ')'"></i>
                   }
-                </span>
-                <button class="btn btn-ghost" data-testid="rec-mini" title="Acompanhar e anotar numa janela pequena, sempre visível" (click)="openMini()">
-                  Mini janela
-                </button>
-                <button class="btn" data-testid="rec-stop" [disabled]="state() === 'parando'" (click)="stop()">
-                  <svg viewBox="0 0 24 24"><path [attr.d]="icons.stop" /></svg>
-                  {{ state() === 'parando' ? 'Parando…' : 'Parar' }}
-                </button>
+                </div>
+                <div class="acoes">
+                  <button class="btn" data-testid="rec-mini" title="Acompanhar e anotar numa janela pequena, sempre visível" (click)="openMini()">
+                    Mini janela
+                  </button>
+                  <button class="btn btn-primary" data-testid="rec-stop" [disabled]="state() === 'parando'" (click)="stop()">
+                    <svg viewBox="0 0 24 24"><path [attr.d]="icons.stop" /></svg>
+                    {{ state() === 'parando' ? 'Parando…' : 'Parar e transcrever' }}
+                  </button>
+                </div>
               </div>
               <ng-container [ngTemplateOutlet]="medidores" />
-              <input
-                class="input"
-                data-testid="rec-note"
-                placeholder="Anotar (Enter marca o tempo)"
-                [disabled]="state() === 'parando'"
-                (keydown.enter)="addNote($any($event.target))"
-              />
               @if (rec.leak()) {
                 <p class="caption vazamento" data-testid="rec-leak">
                   O microfone está captando o som da chamada, mesmo de fone. O eco sai na transcrição.
                 </p>
               }
-              @for (note of rec.notes(); track $index) {
+
+              <h3 id="suas-notas">Suas notas</h3>
+              <input
+                class="input anotar"
+                data-testid="rec-note"
+                aria-labelledby="suas-notas"
+                placeholder="Anote algo e aperte Enter"
+                [disabled]="state() === 'parando'"
+                (keydown.enter)="addNote($any($event.target))"
+              />
+              @for (note of notes(); track $index) {
                 <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span><span>{{ note.text }}</span></p>
               }
               @if (draft().length) {
-                <div class="rascunho" data-testid="rec-draft">
-                  <span class="caption">Rascunho ao vivo: a transcrição final sai ao parar</span>
+                <div class="ao-vivo" data-testid="rec-draft">
+                  <h3>Ao vivo</h3>
+                  <p class="sub">Rascunho. A transcrição final sai quando você parar.</p>
                   @for (line of draft(); track line.at + (line.track ?? '')) {
-                    <p class="fala">
+                    <p class="nota fala">
                       <span class="mono tempo">{{ clock(line.at) }}</span>
                       <span>
                         @if (line.track) {
-                          <span class="falante">{{ line.track === 'mic' ? 'Você' : 'Outros' }}</span>
+                          <b>{{ line.track === 'mic' ? 'Você' : 'Outros' }}</b>
                         }
                         {{ line.text }}
                       </span>
@@ -234,14 +263,10 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                   }
                 </div>
               }
-            </div>
+            </section>
           }
 
-          @if (rec.error() ?? error(); as message) {
-            <p class="erro" data-testid="rec-error">{{ message }}</p>
-          }
-
-          @if (!meetings().length && state() === 'fechado') {
+          @if (!meetings().length && state() === 'fechado' && !setup()) {
             <div class="convite">
               <h2 class="titulo-vazio">Grave a primeira reunião</h2>
               <p>O áudio fica neste computador e vira transcrição, com quem falou e quando.</p>
@@ -257,7 +282,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
               </div>
             </div>
           }
-          @if (meetings().length && !reading() && state() === 'fechado') {
+          @if (meetings().length && !reading() && state() === 'fechado' && !setup()) {
             <p class="caption escolha">Escolha uma reunião na lista para ler a transcrição.</p>
           }
           <ng-content />
@@ -269,13 +294,15 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
     <ng-template #medidores>
       <div class="medidores">
         <div class="medidor">
-          <span class="caption">Microfone</span>
+          <span>Sua voz</span>
           <span class="barra"><span [style.width.%]="micLevel()"></span></span>
+          <span class="som">{{ heard().mic ? 'Ouvindo' : 'Sem som' }}</span>
         </div>
         @if (mode() !== 'presencial') {
           <div class="medidor">
-            <span class="caption">Sistema</span>
+            <span>A chamada</span>
             <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
+            <span class="som">{{ heard().sistema ? 'Ouvindo' : 'Sem som' }}</span>
           </div>
         }
       </div>
@@ -449,117 +476,208 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
     .modos b {
       color: var(--text);
     }
-    .cartao {
+    .gravacao {
+      width: 100%;
+      max-width: 576px;
+      margin: 0 auto;
+      padding-top: var(--space-6);
+    }
+    .gravacao h3 {
       display: flex;
-      flex-direction: column;
-      gap: var(--space-3);
-      padding: 20px;
+      align-items: center;
+      gap: var(--space-2);
+      margin: 40px 0 var(--space-2);
+      font: 600 15px/22px var(--font-sans);
+    }
+    .gravacao h3:first-child {
+      margin-top: 0;
+    }
+    .sub {
+      margin: var(--space-1) 0 0;
+      color: var(--text-muted);
+      text-wrap: pretty;
+    }
+    .opcoes {
+      display: grid;
+      gap: var(--space-2);
+      margin: 28px 0 var(--space-4);
+    }
+    .opcoes button {
+      display: grid;
+      align-content: start;
+      gap: 2px;
+      padding: var(--space-4);
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
       background: var(--raised);
-      box-shadow: var(--shadow-low);
+      color: var(--text);
+      font: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color var(--motion-fast) var(--motion-easing);
     }
-    .dica {
-      margin: 0;
+    .opcoes button:hover {
+      border-color: var(--border-strong);
     }
-    .palco {
+    .opcoes [aria-checked='true'],
+    .opcoes [aria-checked='true']:hover {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .opcoes .icon {
+      margin-bottom: var(--space-2);
+      color: var(--text-muted);
+    }
+    .opcoes [aria-checked='true'] .icon {
+      color: var(--accent);
+    }
+    .gravacao b {
+      font-weight: 600;
+    }
+    .opcoes span,
+    .linha small {
+      font: 400 13px/18px var(--font-sans);
+      color: var(--text-muted);
+    }
+    @container (min-width: 560px) {
+      .opcoes {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+    .fontes {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      background: var(--raised);
+    }
+    .linha {
       display: flex;
       align-items: center;
-      gap: 20px;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--space-4);
+      font: var(--font-ui);
     }
-    .timer {
-      font: 500 36px/40px var(--font-mono);
-      letter-spacing: -0.04em;
-      font-variant-numeric: tabular-nums;
+    .linha + .linha {
+      border-top: 1px solid var(--hair);
     }
-    .onda {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      height: 40px;
+    .linha small {
+      display: block;
+    }
+    .linha .input {
+      width: auto;
       min-width: 0;
-      overflow: hidden;
+      max-width: 320px;
     }
-    .onda i {
+    .medidores {
       flex: 1;
-      max-width: 4px;
-      min-height: 3px;
-      border-radius: 2px;
-      background: var(--danger);
-      transition: height var(--motion-fast) linear;
-    }
-    .campo {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-1);
-    }
-    .marcar {
-      display: flex;
-      align-items: center;
+      display: grid;
       gap: var(--space-2);
       font: var(--font-ui);
     }
-    .medidores {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-    }
     .medidor {
       display: grid;
-      grid-template-columns: 72px 1fr;
+      grid-template-columns: 76px 1fr 60px;
       align-items: center;
-      gap: var(--space-2);
+      gap: var(--space-3);
     }
+    /* Uma barra só, recortada em segmentos: 36 elementos por fonte custariam a cada nível. */
     .barra {
-      display: block;
-      height: 4px;
-      border-radius: var(--radius-sm);
+      height: 12px;
       background: var(--selected);
-      overflow: hidden;
+      mask-image: repeating-linear-gradient(to right, #000 0 7px, transparent 7px 10px);
     }
     .barra span {
       display: block;
       height: 100%;
-      background: var(--text-muted);
-      transition: width var(--motion-fast) linear;
+      background: var(--accent);
+    }
+    .som {
+      color: var(--text-muted);
+      text-align: right;
     }
     .acoes {
       display: flex;
       justify-content: flex-end;
       gap: var(--space-2);
+      margin-top: 20px;
     }
     .ponto-rec {
       width: 8px;
       height: 8px;
       flex: none;
       border-radius: 50%;
+      background: currentColor;
+    }
+    .ponto-rec.vivo {
       background: var(--danger);
+      animation: vivo 1.6s ease-in-out infinite;
     }
-    .btn .rec {
-      color: var(--danger);
+    @keyframes vivo {
+      50% {
+        opacity: 0.35;
+      }
     }
-    .nota,
-    .fala {
-      display: grid;
-      grid-template-columns: 52px 1fr;
+    .palco {
+      margin-bottom: var(--space-6);
+      text-align: center;
+    }
+    .palco .acoes {
+      justify-content: center;
+    }
+    .palco .btn-primary svg {
+      fill: currentColor;
+    }
+    .estado {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
       margin: 0;
-      font: var(--font-body);
+      font: var(--font-ui);
+    }
+    .timer {
+      margin: var(--space-1) 0 var(--space-3);
+      font: 600 56px/64px var(--font-sans);
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    /* As barras mais velhas apagam. */
+    .onda {
+      display: flex;
+      gap: 3px;
+      height: 44px;
+      mask-image: linear-gradient(to right, transparent, #000 40%);
+    }
+    .onda i {
+      flex: 1;
+      border-radius: 2px;
+      background: var(--accent);
     }
     .vazamento {
-      margin: 0;
+      margin: var(--space-3) 0 0;
       color: var(--warning);
     }
-    .rascunho {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-1);
+    .anotar {
+      width: 100%;
+      height: 40px;
+    }
+    .nota {
+      display: grid;
+      grid-template-columns: 56px 1fr;
+      margin: 0;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--hair);
+      font: var(--font-body);
+      overflow-wrap: anywhere;
+    }
+    .ao-vivo {
+      margin-top: 40px;
+    }
+    .nota:last-child {
+      border: 0;
     }
     .fala {
       color: var(--text-muted);
-    }
-    .falante {
-      font-weight: 600;
     }
     .tempo {
       color: var(--text-subtle);
@@ -676,7 +794,6 @@ export class MeetingsPanel {
   protected readonly retentionOpen = signal(false);
   protected readonly mics = signal<MediaDeviceInfo[]>([]);
   protected readonly mode = signal<MeetingMode>('online');
-  protected readonly modeHint = computed(() => MODES.find((m) => m.id === this.mode())?.hint ?? '');
   protected readonly micId = signal<string | null>(null);
   protected readonly headphones = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -688,6 +805,13 @@ export class MeetingsPanel {
   /** As últimas falas do rascunho: o cartão não cresce sem fim numa reunião longa. */
   protected readonly draft = computed(() => this.rec.draft().slice(-8));
   protected readonly sysLevel = computed(() => meter(this.rec.levels().sistema));
+  /** A mais nova em cima, junto do campo. */
+  protected readonly notes = computed(() => [...this.rec.notes()].reverse());
+  /** Se cada fonte deu sinal nos últimos segundos. */
+  protected readonly heard = signal({ mic: false, sistema: false });
+  private readonly lastSound = { mic: -Infinity, sistema: -Infinity };
+  /** A preparação continua na tela quando o áudio não abre: é nela que se troca o microfone. */
+  protected readonly setup = computed(() => ['preparando', 'pronto'].includes(this.state()) || (this.state() === 'fechado' && this.rec.openFailed()));
 
   /** A reunião aberta ao lado, se for deste projeto. */
   protected readonly reading = computed(() => {
@@ -701,6 +825,7 @@ export class MeetingsPanel {
   protected readonly menu = signal<string | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private lastRead: string | null = null;
+  private lastState: RecorderState | null = null;
 
   private poll: ReturnType<typeof setTimeout> | undefined;
   private visit = { pending: Promise.resolve(), nextFull: 0 };
@@ -714,6 +839,19 @@ export class MeetingsPanel {
     effect(() => {
       const id = this.reading()?.meetingId ?? null;
       untracked(() => this.followFocus(id));
+    });
+    // A falha de abrir é desta visita: na próxima, a preparação começa limpa.
+    inject(DestroyRef).onDestroy(() => this.rec.openFailed() && void this.rec.close());
+    effect(() => {
+      const state = this.state();
+      untracked(() => this.followState(state));
+    });
+    effect(() => {
+      const levels = this.rec.levels();
+      const now = performance.now();
+      if (meter(levels.mic)) this.lastSound.mic = now;
+      if (meter(levels.sistema)) this.lastSound.sistema = now;
+      this.heard.set({ mic: now - this.lastSound.mic < QUIET_MS, sistema: now - this.lastSound.sistema < QUIET_MS });
     });
     // Com a transcrição rolada, o que entra no alto ficaria fora da vista.
     effect(() => {
@@ -739,6 +877,18 @@ export class MeetingsPanel {
       const root = this.host.nativeElement;
       if (document.activeElement !== document.body) return;
       root.querySelector<HTMLElement>(id ? '[data-testid="transcript-back"]' : `[data-meeting="${last}"]`)?.focus();
+    });
+  }
+
+  /** O botão clicado some a cada passo da gravação: o foco vai para o que se usa em seguida. */
+  private followState(state: RecorderState): void {
+    const last = this.lastState;
+    this.lastState = state;
+    if (!last || last === state) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const next = this.setup() ? '[data-testid="rec-setup"] [aria-checked="true"]' : state === 'gravando' ? '[data-testid="rec-note"]' : '[data-testid="new-recording"]';
+      this.host.nativeElement.querySelector<HTMLElement>(next)?.focus();
     });
   }
 
@@ -954,6 +1104,16 @@ export class MeetingsPanel {
     this.mode.set(mode);
     // O loopback só abre se o modo pede e não estava aberto; o contrário só desliga a trilha.
     if ((before === 'presencial') !== (mode === 'presencial')) await this.rec.open(this.micId(), mode);
+  }
+
+  /** Setas nas opções, como em qualquer grupo de rádio. */
+  protected stepMode(event: KeyboardEvent): void {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (MODES.findIndex((m) => m.id === this.mode()) + step + MODES.length) % MODES.length;
+    ((event.currentTarget as HTMLElement).children[next] as HTMLElement).focus();
+    void this.setMode(MODES[next]!.id);
   }
 
   protected async setMic(id: string): Promise<void> {

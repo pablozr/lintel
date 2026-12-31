@@ -734,6 +734,15 @@ async function recordThroughUi(
     if (shots && win) writeFileSync(join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG());
   };
   // Aos 7 s a gravação de 8 s já tem nota e rascunho na tela.
+  if (step === 'gravar') {
+    const setup = await js<Record<string, unknown>>(`(${setupInRenderer})()`);
+    report['preparacao'] = setup;
+    checks['erroMantemPreparacao'] = setup['kept'] === true && String(setup['message']).includes('negado');
+    checks['setasTrocamModo'] = setup['arrow'] === 'Presencial';
+    checks['focoNaPreparacao'] = setup['focused'] === true;
+    await shot('gravar-preparar');
+    await js(`document.querySelector('[data-testid="rec-cancel"]').click()`);
+  }
   const live = step === 'gravar' && shots ? new Promise((resolve) => setTimeout(resolve, 7000)).then(() => shot('gravar-ao-vivo')) : null;
   const result = await js<RecordResult>(`(${recordInRenderer})(${JSON.stringify({ seconds: step === 'gravar' ? 8 : 3, stop: step === 'gravar' })})`);
   await live;
@@ -1144,6 +1153,34 @@ const openFirstProject = `async () => {
   await waitFor('[data-testid="new-recording"]');
 }`;
 
+/** Abre a preparação com o microfone negado, tenta de novo já liberado e troca de modo pelas setas. */
+const setupInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const selected = () => document.querySelector('[data-testid="rec-setup"] [aria-checked="true"]');
+  const media = navigator.mediaDevices;
+  media.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); };
+  const opener = await waitFor('[data-testid="new-recording"]');
+  opener.focus();
+  opener.click();
+  const retry = await waitFor('[data-testid="rec-retry"]', 20000);
+  const message = document.querySelector('[data-testid="rec-error"]')?.textContent.trim() ?? null;
+  const kept = !!document.querySelector('[data-testid="rec-setup"] [data-testid="rec-mic"]');
+  await new Promise((r) => setTimeout(r, 200));
+  const focused = document.activeElement === selected();
+  delete media.getUserMedia;
+  retry.click();
+  await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
+  const press = (key) => selected().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  press('ArrowRight');
+  await waitFor('[data-testid="rec-mode-presencial"][aria-checked="true"]');
+  const arrow = document.activeElement.querySelector('b')?.textContent.trim();
+  press('ArrowLeft');
+  await waitFor('[data-testid="rec-mode-online"][aria-checked="true"]');
+  await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
+  await new Promise((r) => setTimeout(r, 1500));
+  return { message, kept, focused, arrow };
+}`;
+
 const recordInRenderer = `async ({ seconds, stop }) => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1168,7 +1205,7 @@ const recordInRenderer = `async ({ seconds, stop }) => {
     await sleep(100);
   }
   const timer = document.querySelector('[data-testid="rec-timer"]').textContent.trim();
-  const notes = document.querySelectorAll('[data-testid="rec-live"] .nota').length;
+  const notes = document.querySelectorAll('[data-testid="rec-live"] .nota:not(.fala)').length;
   const draft = [...document.querySelectorAll('[data-testid="rec-draft"] .fala')].map((el) => el.textContent.replace(/\\s+/g, ' ').trim());
   if (!stop) return { timer, level, wave, notes, draft, items: 0, error: errorText() };
   document.querySelector('[data-testid="rec-stop"]').click();
