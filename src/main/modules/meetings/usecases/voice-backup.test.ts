@@ -38,8 +38,12 @@ describe('cópia das vozes', () => {
     here.voices.saveVoice(voice());
     expect(await backUpVoices(here, PASSWORD)).toBe('vozes 2026-12-25.lintelvozes');
     const text = Buffer.from([...files.values()][0]!).toString('utf8');
-    expect(text).not.toContain('Ana');
-    expect(text).not.toContain('centroid');
+    // Com o espaço, o nome não aparece por sorte no base64 cifrado, como 'Ana' já apareceu.
+    const data = Buffer.from(JSON.parse(text).dados, 'base64').toString('utf8');
+    for (const plain of [text, data]) {
+      expect(plain).not.toContain('Ana Souza');
+      expect(plain).not.toContain('centroid');
+    }
 
     const there = machine();
     expect(await restoreVoices(there, PASSWORD)).toMatchObject({ restored: 1, kept: 0, voices: [{ name: 'Ana Souza', meetings: 3 }] });
