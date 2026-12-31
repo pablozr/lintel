@@ -1,5 +1,6 @@
 import { miniThroughUi } from './smoke-mini';
 import { callThroughUi, smokeCalls } from './smoke-call';
+import { watchConsole } from './smoke-console';
 import { approvePrevious } from './smoke-fixture';
 import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -82,6 +83,7 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
   const step = (process.env['LINTEL_SMOKE_STEP'] ?? 'criar') as Step;
   // O teste clica por código: um clique de verdade na janela (quem está usando o PC) mudaria a tela no meio dele.
   win.setIgnoreMouseEvents(true);
+  const consoleErrors = watchConsole(app, [win.webContents], step);
   // Antes de a página carregar: ela confere os logins assim que abre.
   const logins = step === 'primeiros-passos' ? fakeLogins(services) : null;
   win.webContents.once('did-finish-load', async () => {
@@ -265,6 +267,10 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       await services.jobs.discard();
       report['jobCheckpoint'] = services.jobs.get(countJobId)?.checkpoint;
     }
+    // A mensagem vem do renderer por outro canal: dá tempo de a última chegar.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    checks['consoleSemErro'] = consoleErrors.length === 0;
+    if (consoleErrors.length) report['console'] = consoleErrors;
     const ok = Object.values(checks).every(Boolean);
     console.log(`LINTEL_SMOKE ${JSON.stringify({ ok, checks, ...report })}`);
     app.exit(ok ? 0 : 1);
