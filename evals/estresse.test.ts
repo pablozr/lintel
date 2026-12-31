@@ -64,15 +64,22 @@ it('passa com a lacuna achada e o cartão útil, numa chamada só, com as lentes
   expect(readFileSync(join(dir, 'reports/2026-12-31-estresse/claude-um-1.yaml'), 'utf8')).toContain('alvo: RF-01');
 });
 
-it('reprova com lacuna perdida, cartão inútil, ID inexistente ou cartões demais', async () => {
-  expect((await run(card(), [{ id: 'L1', veredito: 'nao' }, GOOD])).passed).toBe(false);
-  expect((await run(card(), [GAP, { id: 'C1', veredito: 'inutil', motivo: 'generico' }])).passed).toBe(false);
-  const unknown = await run(card() + card('RF-99'), [GAP, GOOD]);
-  expect(unknown.passed).toBe(false);
-  expect(unknown.report).toContain('RF-99');
-  const all = [1, 2, 3, 4, 5].map((n) => ({ ...GOOD, id: `C${n}` }));
-  expect((await run(card().repeat(5), [GAP, ...all])).passed).toBe(true);
-  expect((await run(card().repeat(6), [GAP, ...all])).passed).toBe(false);
+const five = [1, 2, 3, 4, 5].map((n) => ({ ...GOOD, id: `C${n}` }));
+
+// Um caso por teste: cada um cria projeto e repositório git, e juntos passavam do tempo com a máquina ocupada.
+it.each([
+  ['lacuna perdida', card(), [{ id: 'L1', veredito: 'nao' }, GOOD], false],
+  ['cartão inútil', card(), [GAP, { id: 'C1', veredito: 'inutil', motivo: 'generico' }], false],
+  ['cinco cartões', card().repeat(5), [GAP, ...five], true],
+  ['seis cartões', card().repeat(6), [GAP, ...five], false],
+])('com %s, a rodada passa ou reprova pela meta', async (_, cards, verdicts, passes) => {
+  expect((await run(cards, verdicts)).passed).toBe(passes);
+});
+
+it('reprova com ID inexistente e diz qual', async () => {
+  const { passed, report } = await run(card() + card('RF-99'), [GAP, GOOD]);
+  expect(passed).toBe(false);
+  expect(report).toContain('RF-99');
 });
 
 it('no caso sem lacuna, vale até um cartão, e sem cartão o juiz nem roda', async () => {
