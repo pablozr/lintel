@@ -422,11 +422,13 @@ export class ArtifactPanel implements OnInit {
   protected readonly bar = computed(() => {
     if (!this.doc() || this.reading()) return null;
     const stages = this.stages();
+    const at = stages.findIndex((s) => s.id === this.viewed());
     const recording = this.recorder.state();
     return barView({
       stage: this.viewed(),
       status: this.status(),
-      next: stages[stages.findIndex((s) => s.id === this.viewed()) + 1]?.status,
+      behind: !!stages[at]?.behind,
+      next: stages[at + 1],
       hasDocument: true,
       approval: this.approval(),
       verification: this.ws.verification(),

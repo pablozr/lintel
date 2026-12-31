@@ -334,6 +334,49 @@ describe('aprovação por tag', () => {
   });
 });
 
+describe('etapa para trás da anterior', () => {
+  it('requisitos v1, arquitetura gerada, requisitos v2: a arquitetura que espera você está para trás até ser atualizada', async () => {
+    const deps = projectDeps();
+    const project = await createProject(deps, { name: 'Portal' });
+    const git = simpleGit(project.dir);
+    const save = async (path: string, text: string) => {
+      writeFileSync(join(project.dir, path), text);
+      await git.add('-A');
+      await git.commit(`${path}: muda`);
+    };
+    const pick = (summary: { stages: { id: string; status: string; behind?: boolean }[] }) => {
+      const { status, behind } = summary.stages.find((s) => s.id === 'arquitetura')!;
+      return [status, !!behind];
+    };
+    const now = async () => pick(await openProject(deps, 'p1'));
+
+    await save('requisitos/requisitos.md', '# v1');
+    await approveStage(deps, 'p1', 'requisitos', 'Marina');
+    await save('arquitetura/arquitetura.md', '# sobre v1');
+    expect(await now()).toEqual(['esperando-voce', false]);
+    await save('requisitos/requisitos.md', '# v2');
+    expect(pick(await approveStage(deps, 'p1', 'requisitos', 'Marina'))).toEqual(['esperando-voce', true]);
+    // Aprovar a versão velha não a deixa em dia.
+    expect(pick(await approveStage(deps, 'p1', 'arquitetura', 'Marina'))).toEqual(['desatualizada', false]);
+    await save('arquitetura/arquitetura.md', '# sobre v2');
+    expect(await now()).toEqual(['esperando-voce', false]);
+    // Já aprovada uma vez, editada e outra vez para trás.
+    await save('ata/ata.md', '# Ata nova');
+    expect(await now()).toEqual(['esperando-voce', true]);
+    // As duas no mesmo commit: nenhuma é anterior à outra.
+    writeFileSync(join(project.dir, 'requisitos/requisitos.md'), '# v3');
+    await save('arquitetura/arquitetura.md', '# sobre v3');
+    expect(await now()).toEqual(['esperando-voce', false]);
+    // Sem conseguir comparar, o projeto ainda abre.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = vi.spyOn(deps.store, 'history').mockRejectedValue(new Error('git caiu'));
+    expect(await now()).toEqual(['esperando-voce', false]);
+    expect(quiet).toHaveBeenCalled();
+    broken.mockRestore();
+    quiet.mockRestore();
+  });
+});
+
 describe('diff entre versões', () => {
   it('compara a versão com a anterior da etapa, só nos documentos', async () => {
     const deps = projectDeps();

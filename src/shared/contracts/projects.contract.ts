@@ -47,6 +47,11 @@ export interface StageSummary {
   id: StageId;
   label: string;
   status: StageStatus;
+  /**
+   * O documento espera aprovação, mas foi feito antes da última mudança de uma etapa anterior. Não é
+   * um aviso (ADR-0034): só faz a aprovação da anterior pedir uma atualização. Vem ao abrir ou aprovar.
+   */
+  behind?: boolean;
 }
 
 export interface ProjectSummary {

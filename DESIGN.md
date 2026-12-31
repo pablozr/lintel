@@ -426,9 +426,11 @@ fazer.
   abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não
   há campo embaixo, salvo execução ou erro.
 - **Depois de aprovar:** a tela vai para a etapa seguinte na hora. Se ela falta
-  gerar ou ficou desatualizada, a conversa abre e o pedido sai sozinho; a barra
-  avisa antes ("Leia e aprove: o agente gera a arquitetura em seguida."). Se já
-  tem documento em dia, só a tela muda.
+  gerar, ficou desatualizada ou espera aprovação numa versão anterior à mudança,
+  a conversa abre e o pedido sai sozinho; a barra avisa antes ("Leia e aprove: o
+  agente gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
+  muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
+  rascunho do composer fica guardado em cada etapa.
 - **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
   e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em

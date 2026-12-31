@@ -15,7 +15,7 @@ import {
 import type { StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { Confirm } from '../core/confirm';
 import { LINTEL_API } from '../core/api';
-import { needsYou, statusLabel } from '../core/format';
+import { needsYou, pendingWork, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
 import { Workspace } from '../core/workspace';
@@ -925,16 +925,18 @@ export class ProjectView {
     const project = this.project();
     const at = project?.stages.findIndex((s) => s.id === stage) ?? -1;
     const next = at < 0 ? undefined : project!.stages[at + 1];
-    if (!next) return;
+    // Aprovou uma versão feita antes de a anterior mudar: ela já nasce desatualizada, e a barra diz isso.
+    if (!next || project!.stages[at]!.status !== 'aprovada') return;
+    const work = pendingWork(next);
     void this.ws.open(project!.id, next.id);
-    if (next.status !== 'nao-iniciada' && next.status !== 'desatualizada') {
+    if (!work) {
       // O campo que tinha o foco saiu da tela.
       this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('.trilho [aria-current]')?.focus());
       return;
     }
     this.chosenTab.set('conversa');
     this.open.set(true);
-    this.whenDrawn(() => void this.chat()?.generate(next.status === 'desatualizada'));
+    this.whenDrawn(() => void this.chat()?.generate(work === 'atualiza'));
   }
 
   protected retry(): void {

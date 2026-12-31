@@ -360,10 +360,14 @@ it('o item que some do arquivo e volta não tira a pessoa da Conversa', async ()
   expect(view['tab']()).toBe('conversa');
 });
 
-it.each([['nao-iniciada', false], ['desatualizada', true]])('aprovou e a seguinte está %s: troca de tela, abre a conversa e o agente começa', (status, update) => {
+it.each([
+  ['nao-iniciada', false, false],
+  ['desatualizada', false, true],
+  ['esperando-voce', true, true],
+])('aprovou e a seguinte está %s (para trás: %s): troca de tela, abre a conversa e o agente começa', (status, behind, update) => {
   const { view, chat, stage, project, open } = setup();
   stage.set('ata');
-  project.update((p) => ({ ...p, stages: p.stages.map((s) => (s.id === 'requisitos' ? { ...s, status } : s)) }));
+  project.update((p) => ({ ...p, stages: p.stages.map((s) => (s.id === 'requisitos' ? { ...s, status, behind } : { ...s, status: 'aprovada' })) }));
   view['advance']('ata');
   expect(open).toHaveBeenCalledWith('A', 'requisitos');
   expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
@@ -373,10 +377,19 @@ it.each([['nao-iniciada', false], ['desatualizada', true]])('aprovou e a seguint
 it.each(['esperando-voce', 'aprovada', 'rodando'])('aprovou e a seguinte está %s: só troca de tela', (status) => {
   const { view, chat, stage, project } = setup();
   stage.set('ata');
-  project.update((p) => ({ ...p, stages: p.stages.map((s) => ({ ...s, status })) }));
+  project.update((p) => ({ ...p, stages: p.stages.map((s) => ({ ...s, status: s.id === 'ata' ? 'aprovada' : status })) }));
   view['advance']('ata');
   expect(stage()).toBe('requisitos');
   expect(view['open']()).toBe(false);
+  expect(chat.generate).not.toHaveBeenCalled();
+});
+
+it('aprovou uma versão que já nasceu desatualizada: fica nela e nada começa', () => {
+  const { view, chat, stage, project, open } = setup();
+  stage.set('ata');
+  project.update((p) => ({ ...p, stages: p.stages.map((s) => ({ ...s, status: s.id === 'ata' ? 'desatualizada' : 'nao-iniciada' })) }));
+  view['advance']('ata');
+  expect(open).not.toHaveBeenCalled();
   expect(chat.generate).not.toHaveBeenCalled();
 });
 

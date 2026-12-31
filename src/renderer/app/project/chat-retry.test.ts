@@ -419,14 +419,19 @@ it('com o agente trabalhando, cada revisão entra embaixo do que já estava no c
   expect(workflow.send).not.toHaveBeenCalled();
 });
 
-const enter = (isComposing = false) => Object.assign(new Event('keydown'), { isComposing, preventDefault: vi.fn() });
+const enter = (isComposing = false, repeat = false) => Object.assign(new Event('keydown'), { isComposing, repeat, preventDefault: vi.fn() });
 
-it('Enter envia; o Enter que fecha um acento ou ideograma não', async () => {
+it('Enter envia; o Enter que fecha um acento ou ideograma e a tecla presa não', async () => {
   const { chat, workflow } = setup();
   chat['text'].set('Gere a ata');
   const composing = enter(true);
   chat['sendByKey'](composing);
   expect(composing.preventDefault).not.toHaveBeenCalled();
+  const held = enter(false, true);
+  chat['sendByKey'](held);
+  expect(held.preventDefault).toHaveBeenCalled();
+  await Promise.resolve();
+  expect(chat['sending']()).toBe(false);
   const event = enter();
   chat['sendByKey'](event);
   chat['sendByKey'](enter());
@@ -470,9 +475,11 @@ it('não começa sozinha se a pessoa saiu da etapa ou se já há execução', as
 it('sem conseguir carregar a conversa, o pedido fica escrito e nada é enviado', async () => {
   const { chat, workflow } = setup();
   chat['thread'].set(null);
+  chat['text'].set('RASCUNHO');
   await chat.generate(false);
   expect(workflow.send).not.toHaveBeenCalled();
   expect(chat['text']()).toBe('Gere a ata da última reunião');
+  expect(chat['kept']()).toBe('RASCUNHO');
 });
 
 it('sem o aviso do provedor aceito, começar sozinha para no aviso', async () => {
@@ -481,4 +488,100 @@ it('sem o aviso do provedor aceito, começar sozinha para no aviso', async () =>
   await chat.generate(false);
   expect(workflow.send).not.toHaveBeenCalled();
   expect(chat['consentFor']()).not.toBeNull();
+});
+
+it('trocar de etapa ou de projeto guarda o rascunho de cada uma, sem levar para a outra', () => {
+  const { chat, stage, projectId } = setup();
+  chat['text'].set('sobre a ata');
+  stage.set('requisitos');
+  expect(chat['text']()).toBe('');
+  chat['text'].set('sobre os requisitos');
+  projectId.set('B');
+  expect(chat['text']()).toBe('');
+  projectId.set('A');
+  expect(chat['text']()).toBe('sobre os requisitos');
+  stage.set('ata');
+  expect(chat['text']()).toBe('sobre a ata');
+});
+
+it('começar sozinha não apaga o rascunho que a etapa já tinha', async () => {
+  const { chat, workflow } = setup();
+  chat['text'].set('RASCUNHO');
+  await chat.generate(false);
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect([chat['text'](), chat['kept']()]).toEqual(['RASCUNHO', '']);
+});
+
+it('o pedido que saiu com a pessoa em outra etapa não volta para o campo, e o rascunho volta', async () => {
+  const { chat, workflow, stage } = setup();
+  let answer!: (thread: ThreadView) => void;
+  workflow.send.mockReturnValueOnce(new Promise<ThreadView>((resolve) => (answer = resolve)));
+  chat['text'].set('RASCUNHO');
+  const sent = chat.sendReview('revisão do bloco');
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  stage.set('requisitos');
+  answer(view([], { activeRun: running }));
+  await sent;
+  expect(chat['text']()).toBe('');
+  stage.set('ata');
+  expect([chat['text'](), chat['kept']()]).toEqual(['RASCUNHO', '']);
+});
+
+it('sair e voltar com o envio a caminho não deixa enviar o mesmo texto de novo', async () => {
+  const { chat, workflow, stage } = setup();
+  let answer!: (thread: ThreadView) => void;
+  workflow.send.mockReturnValueOnce(new Promise<ThreadView>((resolve) => (answer = resolve)));
+  chat['text'].set('Gere a ata');
+  const sent = chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  stage.set('requisitos');
+  expect([chat['text'](), chat['sending']()]).toEqual(['', false]);
+  stage.set('ata');
+  expect([chat['text'](), chat['sending']()]).toEqual(['Gere a ata', true]);
+  await chat['send']();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  answer(view([], { activeRun: running }));
+  await sent;
+  expect([chat['text'](), chat['sending']()]).toEqual(['', false]);
+});
+
+it('resposta perdida em duas etapas: ao voltar, o pedido que já chegou sai do campo de cada uma', async () => {
+  const { chat, workflow, stage } = setup();
+  await ready(chat);
+  const arrived = (at: StageId, text: string) => view([said('5', 'voce', text)], { stage: at });
+  workflow.send.mockRejectedValue(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu')).mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  stage.set('requisitos');
+  chat['thread'].set(view([], { stage: 'requisitos' }));
+  chat['text'].set('Gere os requisitos');
+  await chat['send']();
+  stage.set('ata');
+  workflow.thread.mockResolvedValueOnce(arrived('ata', 'Gere a ata'));
+  await chat['reload']('A', 'ata');
+  expect(chat['text']()).toBe('');
+  stage.set('requisitos');
+  workflow.thread.mockResolvedValueOnce(arrived('requisitos', 'Gere os requisitos'));
+  await chat['reload']('A', 'requisitos');
+  expect(chat['text']()).toBe('');
+});
+
+it('resposta perdida com a pessoa em outra etapa: ao voltar, o pedido entregue não fica no campo', async () => {
+  const { chat, workflow, stage } = setup();
+  let fail!: (error: Error) => void;
+  workflow.send.mockReturnValueOnce(new Promise<ThreadView>((_resolve, reject) => (fail = reject)));
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata')]));
+  chat['text'].set('Gere a ata');
+  const sent = chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  stage.set('requisitos');
+  chat['text'].set('outro rascunho');
+  fail(new Error('caiu'));
+  await sent;
+  expect(chat['text']()).toBe('outro rascunho');
+  stage.set('ata');
+  await chat['reload']('A', 'ata');
+  expect([chat['text'](), chat['sending']()]).toEqual(['', false]);
+  expect(workflow.send).toHaveBeenCalledTimes(1);
 });
