@@ -300,6 +300,12 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   "Voltar para esta versão", que grava uma versão nova; com o agente trabalhando
   no projeto, o botão fica desligado e o motivo vem embaixo. Sem versão,
   "Nenhuma versão ainda.".
+- **Palavras mudadas.** No Histórico e na mudança para aprovar, quando a linha
+  que saiu e a que entrou são a mesma frase (metade das palavras em comum), as
+  palavras mudadas ficam em `<del>` ou `<ins>` dentro dela: peso 600, riscadas
+  ou sublinhadas, sobre `selected` (no "Depois" da mudança, `accent-subtle`),
+  para não depender só de cor. A frase continua inteira para o leitor de tela.
+  Sem par, ou num documento longo demais, fica só a marca da linha.
 - **Pendências.** Três seções em lista, separadas por filete: mudança para
   aprovar, falas sem requisito e pauta da próxima reunião. A aba leva a soma do
   que espera uma decisão; sem nada, fica sem número e a lista diz "Nada

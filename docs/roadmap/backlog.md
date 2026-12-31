@@ -225,6 +225,11 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Base:** é como o [OpenSpec](https://github.com/Fission-AI/OpenSpec/blob/main/docs/getting-started.md) trabalha (ADDED, MODIFIED, REMOVED).
 - **Toca:** ADR-0005, ADR-0011 e ADR-0016.
 
+### Palavras mudadas na comparação
+
+- **Objetivo:** ver o que mudou dentro da frase, sem caçar a diferença.
+- **Pronto em 2026-12-31:** no Histórico e na mudança para aprovar, só as palavras mudadas ficam marcadas, em código próprio, sem dependência nova. `word-diff.test.ts` cobre palavra trocada, acento, inserção no meio, linha sem par, linhas idênticas, texto enorme e texto com HTML; `npm run smoke -- aprovar` e `-- mudanca` foram vistos nos temas claro e escuro. Não medido: leitor de tela de verdade.
+
 ### Contradição entre reuniões
 
 - **Objetivo:** avisar quando a reunião nova desmente uma decisão antiga ("era 30 dias, agora é 15").
