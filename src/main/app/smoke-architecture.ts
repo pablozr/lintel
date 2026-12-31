@@ -365,7 +365,22 @@ export async function architectureThroughUi(
   })()`);
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
+  // Os controles não cobrem o desenho: ficam fora do quadro, a 8px dele.
+  const controls = () => js<{ emCima: number; embaixo: number; topo: number; rodape: number }>(`(async () => {
+    await new Promise((r) => setTimeout(r, 400));
+    const box = (part) => document.querySelector('app-diagram-view ' + part).getBoundingClientRect();
+    return { emCima: box('.quadro').top - box('.topo').bottom, embaixo: box('.rodape').top - box('.quadro').bottom, topo: box('.topo').height, rodape: box('.rodape').height };
+  })()`);
+  const apart = (c: { emCima: number; embaixo: number }) => Math.abs(c.emCima - 8) < 1 && Math.abs(c.embaixo - 8) < 1;
+  const oneRow = await controls();
   await shot('escolhido-1100');
+  // Com o app em 150%, os de cima quebram em mais linhas, e o quadro encolhe junto.
+  win.webContents.setZoomFactor(1.5);
+  const wrapped = await controls();
+  await shot('controles-150');
+  report['folgaDosControles'] = { oneRow, wrapped };
+  checks['controlesForaDoQuadro'] = apart(oneRow) && oneRow.rodape > 0 && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
+  win.webContents.setZoomFactor(1);
   win.setContentSize(1440, 900);
   await js(`(async () => {
     await new Promise((r) => setTimeout(r, 400));
@@ -441,6 +456,32 @@ export async function architectureThroughUi(
   await shot('grande-aberto');
   await js(`document.querySelector('[data-node="pedidos"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await shot('grande-escolhido');
+  // Ampliado em 200%, com a vista de um grupo e o painel aberto, não cabe tudo: a tela rola até os botões de baixo.
+  win.setContentSize(1100, 700);
+  win.webContents.setZoomFactor(2);
+  const unreachable = await js<string[]>(`(async () => {
+    const pause = () => new Promise((r) => setTimeout(r, 800));
+    document.querySelector('[data-testid="view-all"]').click();
+    await pause();
+    document.querySelector('[data-node="dinheiro"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await pause();
+    const out = [];
+    if (!document.querySelector('[data-testid="view-back"]')) out.push('fora da vista de um grupo');
+    if (!document.querySelector('[data-testid="panel-close"]')) out.push('painel fechado');
+    const buttons = [...document.querySelectorAll('app-diagram-view.ampliado .rodape button')];
+    if (!buttons.length) out.push('nenhum botão');
+    for (const button of buttons) {
+      button.scrollIntoView({ block: 'nearest' });
+      const { left, top, width, height } = button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(left + width / 2, top + height / 2))) out.push(button.textContent.trim());
+    }
+    return out;
+  })()`);
+  await shot('ampliado-200');
+  win.webContents.setZoomFactor(1);
+  win.setContentSize(1440, 900);
+  report['foraDoAlcance'] = unreachable;
+  checks['rodapeAlcancavel'] = unreachable.length === 0;
   report['grande'] = large;
   checks['grande'] = JSON.stringify(large) === JSON.stringify({ recolhido: 12, umGrupoAberto: 14, aberto: 28 });
 

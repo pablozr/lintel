@@ -53,22 +53,13 @@ it('sem nada para sair, o Esc segue adiante', () => {
   expect(event.stopPropagation).not.toHaveBeenCalled();
 });
 
-/** `height` é o do espaço; o quadro fica com o que sobra das margens. */
-function fitting({ width, height, top = 34, bottom = 34 }: { width: number; height: number; top?: number; bottom?: number }) {
+/** O tamanho é o do quadro, já sem o que os controles ocupam. */
+function fitting({ width, height }: { width: number; height: number }) {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   const layout = { direction: 'LR', width: 1000, height: 500, nodes: [] };
-  const style: Record<string, string> = {};
-  const frame = {
-    offsetWidth: width,
-    get offsetHeight() {
-      return height - parseInt(style['marginTop'] ?? '0') - parseInt(style['marginBottom'] ?? '0');
-    },
-    style,
-  };
+  const frame = { offsetWidth: width, offsetHeight: height };
   const state = {
     frame: () => ({ nativeElement: frame }),
-    above: () => ({ nativeElement: { offsetHeight: top } }),
-    below: () => ({ nativeElement: { offsetHeight: bottom } }),
     layouts: [layout],
     full: () => true,
     expanded: () => false,
@@ -76,9 +67,7 @@ function fitting({ width, height, top = 34, bottom = 34 }: { width: number; heig
     arrangedLayouts: () => [layout],
     base: signal<unknown>(null),
     zoom: signal(0.9),
-    reserve: () => call('reserve', state),
     keepInView: vi.fn(),
-    style,
   };
   call('fit', state);
   return state;
@@ -94,13 +83,8 @@ it('na área toda, o zoom sai do tamanho do quadro, e um quadro mais estreito en
   expect(fitting({ width: 800, height: 700 }).zoom()).toBeCloseTo((800 - 34) / 1000);
 });
 
-it('o quadro deixa livre a altura real do que flutua em cima e embaixo', () => {
-  const one = fitting({ width: 1200, height: 514 });
-  expect(one.style).toEqual({ marginTop: '54px', marginBottom: '54px' });
-  expect(one.zoom()).toBeCloseTo((514 - 108 - 2) / 500);
-  const two = fitting({ width: 1200, height: 600, top: 80, bottom: 0 });
-  expect(two.style).toEqual({ marginTop: '100px', marginBottom: '12px' });
-  expect(two.zoom()).toBeCloseTo((600 - 112 - 2) / 500);
+it('na área toda, um quadro mais baixo também encolhe o desenho', () => {
+  expect(fitting({ width: 1200, height: 406 }).zoom()).toBeCloseTo((406 - 2) / 500);
 });
 
 it('com o agente trabalhando, a seta não move a caixa e diz o motivo', () => {
@@ -129,12 +113,14 @@ it('mover uma caixa com um grupo recolhido guarda o lugar das que estão dentro 
   expect(emit).toHaveBeenCalledWith({ LR: { api: at, loja: { x: 9, y: 9 } }, TB: { banco: at } });
 });
 
-it('o diagrama trocado com a vista escondida e o zoom mexido aparece ao voltar', async () => {
+/** O diagrama com os efeitos dele, num quadro de 1200×600; `resized` é o aviso do navegador. */
+function mounted() {
   vi.stubGlobal('requestAnimationFrame', () => 0);
+  const observed: unknown[] = [];
   let resized = (): void => undefined;
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: () => void) { resized = callback; }
-    observe() {}
+    observe(element: unknown) { observed.push(element); }
     disconnect() {}
   });
   effects.length = 0;
@@ -143,24 +129,26 @@ it('o diagrama trocado com a vista escondida e o zoom mexido aparece ao voltar',
     { provide: ElementRef, useValue: { nativeElement: {} } },
   ] });
   const diagram = runInInjectionContext(injector, () => new DiagramView());
-  const element = (width: number) => ({ offsetWidth: width, offsetHeight: 600, clientWidth: width, clientHeight: 600, scrollLeft: 0, scrollTop: 0, style: {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) });
-  const frame = element(1200);
+  const frame = { offsetWidth: 1200, offsetHeight: 600, clientWidth: 1200, clientHeight: 600, style: Object.freeze({}) };
   const layout = (id: string) => ({ direction: 'LR', width: 1000, height: 500, nodes: [{ node: { id }, x: 0, y: 0, width: 100, height: 50 }], groups: [], edges: [] });
-  let file = layout('antigo');
+  const file = { layout: layout('antigo') };
   Object.assign(diagram, {
     diagram: () => ({ nodes: [], groups: [], edges: [] }),
     frame: () => ({ nativeElement: frame }),
-    above: () => ({ nativeElement: element(100) }),
-    below: () => ({ nativeElement: element(100) }),
     full: () => true,
     follow: () => undefined,
     drawn: { emit: () => undefined },
-    getLayouts: async () => [file],
+    getLayouts: async () => [file.layout],
   });
   const redraw = async () => {
     for (const run of effects) run(() => undefined);
     await new Promise((resolve) => setTimeout(resolve));
   };
+  return { diagram, frame, file, layout, observed, redraw, resized: () => resized() };
+}
+
+it('o diagrama trocado com a vista escondida e o zoom mexido aparece ao voltar', async () => {
+  const { diagram, frame, file, layout, redraw, resized } = mounted();
   const onScreen = () => diagram['layout']()?.nodes.map((n) => n.node.id);
   await redraw();
   expect(onScreen()).toEqual(['antigo']);
@@ -168,9 +156,27 @@ it('o diagrama trocado com a vista escondida e o zoom mexido aparece ao voltar',
   diagram['scale'](1 / 1.2);
   frame.offsetWidth = 0;
   resized();
-  file = layout('novo');
+  file.layout = layout('novo');
   await redraw();
   frame.offsetWidth = 1200;
   resized();
   expect(onScreen()).toEqual(['novo']);
+});
+
+it('o quadro que muda de tamanho reencaixa o desenho sem escrever no próprio estilo', async () => {
+  // Escrever nele dentro do aviso muda o que se observa: é o "ResizeObserver loop". O estilo congelado acusa.
+  const { diagram, frame, observed, redraw, resized } = mounted();
+  await redraw();
+  expect(observed).toEqual([frame]);
+  expect(diagram['zoom']()).toBe(1);
+
+  // Os controles quebraram em duas linhas, e o quadro ficou mais baixo.
+  frame.offsetHeight = 402;
+  resized();
+  expect(diagram['zoom']()).toBeCloseTo(400 / 500);
+
+  diagram['scale'](1.2);
+  frame.offsetHeight = 600;
+  resized();
+  expect(diagram['zoom']()).toBeCloseTo((400 / 500) * 1.2);
 });
