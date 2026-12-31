@@ -40,3 +40,15 @@ it('erro fatal do processo rejeita uma vez, limpa o sinal e o próximo trabalho 
   children[1]!.emit('message', { done: true });
   await expect(next).resolves.toBeUndefined();
 });
+
+it('erro fatal depois de cancelar não vira exceção no main nem troca o motivo', async () => {
+  const abort = new AbortController();
+  const failed = new WebRtcEchoCanceller('echo-worker.js').cancel({} as EchoInput, () => {}, abort.signal);
+  const check = expect(failed).rejects.toThrow('cancelado');
+  children[0]!.emit('spawn');
+  abort.abort(new Error('cancelado'));
+  expect(() => children[0]!.emit('error', 'FatalError', 'v8', '{}')).not.toThrow();
+  children[0]!.emit('exit', 134);
+  await check;
+  expect(children[0]!.kill).toHaveBeenCalledTimes(1);
+});

@@ -59,3 +59,36 @@ it('erro fatal depois de parar o processo não vira exceção no main', async ()
   worker.stop();
   expect(() => die(children[0]!)).not.toThrow();
 });
+
+it('erro fatal antes de o processo abrir também recomeça o pedido', async () => {
+  fork.mockImplementationOnce(() => {
+    const child = new Child();
+    children.push(child);
+    queueMicrotask(() => die(child));
+    return child;
+  });
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const worker = createJobWorker('worker.js', names, new AbortController().signal);
+  const pending = worker.run({});
+  await tick();
+  children[1]!.emit('message', { done: 'ok' });
+  await expect(pending).resolves.toBe('ok');
+  expect(children[0]!.postMessage).not.toHaveBeenCalled();
+  worker.stop();
+  quiet.mockRestore();
+});
+
+it('cancelar entre o erro fatal e a saída encerra o pedido sem abrir outro processo', async () => {
+  const abort = new AbortController();
+  const worker = createJobWorker('worker.js', names, abort.signal);
+  const pending = worker.run({});
+  const check = expect(pending).rejects.toThrow('cancelado');
+  await tick();
+  children[0]!.emit('error', 'FatalError', 'v8', '{}');
+  abort.abort(new Error('cancelado'));
+  children[0]!.emit('exit', 134);
+  await check;
+  await tick();
+  expect(fork).toHaveBeenCalledTimes(1);
+  expect(children[0]!.eventNames()).toEqual([]);
+});
