@@ -61,7 +61,7 @@ import { clock, Recorder } from './recorder';
     }
     .tempo {
       flex: none;
-      color: var(--danger);
+      color: var(--text);
       font-variant-numeric: tabular-nums;
     }
     .onda {
@@ -79,12 +79,12 @@ import { clock, Recorder } from './recorder';
       max-width: 3px;
       min-width: 2px;
       border-radius: 1px;
-      background: var(--danger);
+      background: var(--accent);
       transition: height 90ms linear;
     }
     .rotulo {
       flex: none;
-      color: var(--text-subtle);
+      color: var(--text-muted);
     }
   `,
 })

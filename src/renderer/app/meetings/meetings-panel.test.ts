@@ -473,3 +473,34 @@ it('clicar em outra reunião na lista pergunta antes de perder o que a aberta te
   await Promise.resolve();
   expect(nav.reading()?.meetingId).toBe('b');
 });
+
+it('começar a gravar não espera as preferências: sair da tela nesse meio-tempo fecharia o áudio', () => {
+  const start = vi.fn(async () => {});
+  const state = {
+    api: { meetings: { prefs: () => new Promise(() => {}) } },
+    rec: { start },
+    projectId: () => 'projeto',
+    mode: () => 'online',
+    headphones: () => true,
+    micId: () => null,
+    mics: () => [],
+  };
+  void MeetingsPanel.prototype['start'].call(state as never);
+  expect(start).toHaveBeenCalledExactlyOnceWith('projeto', 'online', true, 'Padrão do Windows');
+});
+
+it('sair da tela antes de as preferências chegarem não abre o microfone', async () => {
+  let answer!: (prefs: unknown) => void;
+  const open = vi.fn();
+  const state = {
+    api: { meetings: { prefs: () => new Promise((resolve) => (answer = resolve)) } },
+    rec: { open },
+    error: signal(null),
+    visit: {},
+  };
+  const preparing = MeetingsPanel.prototype['prepare'].call(state as never);
+  state.visit = {};
+  answer({ mode: 'online', micId: null, headphones: false });
+  await preparing;
+  expect(open).not.toHaveBeenCalled();
+});
