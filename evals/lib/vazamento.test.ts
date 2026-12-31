@@ -32,7 +32,7 @@ function mentions(text: string, name: string): boolean {
 
 // Uma skill que cita gente do dataset aprende o caso, não a tarefa (docs/evals/README.md, "Sem overfitting").
 describe('vazamento do dataset', () => {
-  const files = [...skillFiles(join(root, 'src', 'main', 'modules', 'workflow', 'skills')), join(root, 'evals', 'juiz', 'SKILL.md')];
+  const files = [...skillFiles(join(root, 'src', 'main', 'modules', 'workflow', 'skills')), ...['juiz', 'juiz-estresse'].map((name) => join(root, 'evals', name, 'SKILL.md'))];
   const leaks = (names: string[]) =>
     files.flatMap((file) => {
       const text = readFileSync(file, 'utf8');
@@ -46,7 +46,7 @@ describe('vazamento do dataset', () => {
     expect(mentions('ÍRIS', 'Íris')).toBe(true);
   });
 
-  it('nenhuma skill do app nem a do juiz cita um participante dos casos', () => {
+  it('nenhuma skill do app nem as dos juízes citam um participante dos casos', () => {
     const names = participantNames(dataset);
     expect(files.length).toBeGreaterThan(1);
     expect(names.length).toBeGreaterThan(0);
