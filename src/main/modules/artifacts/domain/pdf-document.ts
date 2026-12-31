@@ -5,8 +5,8 @@ import { documentTitle, parseMarkdown, type Block, type Inline } from '../../../
 export interface PdfDocumentInput {
   projectName: string;
   stageLabel: string;
-  /** Markdown do documento da etapa. */
-  markdown: string;
+  /** Markdown do documento da etapa, ou os blocos já lidos (a mudança, com as palavras marcadas). */
+  markdown: string | Block[];
   /** Nome do arquivo, para o título quando o documento não começa por um `#`. */
   fallbackTitle: string;
   /** Número da versão da etapa: quantos commits mexeram na pasta dela. */
@@ -40,11 +40,19 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+function textHtml(text: string): string {
+  return escapeHtml(text).replace(/\n/g, '<br>');
+}
+
+function words({ tag, segments }: NonNullable<Inline['words']>): string {
+  return segments.map((s) => (s.changed ? `<${tag}>${textHtml(s.text)}</${tag}>` : textHtml(s.text))).join('');
+}
+
 /** `formal` troca o id de reunião pela data; sem ele, o texto sai como veio. */
 function inline(parts: Inline[], formal: boolean): string {
   return parts
     .map((part) => {
-      const text = escapeHtml(formal ? formalMeetingIds(part.text) : part.text).replace(/\n/g, '<br>');
+      const text = part.words ? words(part.words) : textHtml(formal ? formalMeetingIds(part.text) : part.text);
       if (part.kind === 'code') return `<code>${text}</code>`;
       if (part.kind === 'strong') return `<strong>${text}</strong>`;
       if (part.kind === 'em') return `<em>${text}</em>`;
@@ -138,6 +146,13 @@ const TOP_RULES = [
   '.topo dd { margin: 0; }',
 ];
 
+/** As palavras mudadas, como na tela: riscadas ou sublinhadas e em peso 600, para valer também em preto e branco. */
+const WORD_RULES = [
+  'del, ins { font-weight: 600; }',
+  'del { background: #ececeb; text-decoration: line-through; }',
+  'ins { background: #ddebe5; color: #155247; text-decoration: underline 1.2pt; text-underline-offset: 2pt; }',
+];
+
 /** Mais justo, para 15 itens e a marca caberem numa página. Vem depois do modelo, sem mexer em cor. */
 const COMPACT_RULES = [
   'body { font-size: 10pt; line-height: 1.4; }',
@@ -171,7 +186,8 @@ export function pdfFooter(input: Pick<PdfDocumentInput, 'projectName' | 'stageLa
  * aprovação) e o corpo. Todo texto passa por `escapeHtml`: ele vem de agentes.
  */
 export function pdfHtml(input: PdfDocumentInput): string {
-  const blocks = parseMarkdown(input.markdown);
+  const marked = typeof input.markdown !== 'string';
+  const blocks = typeof input.markdown === 'string' ? parseMarkdown(input.markdown) : input.markdown;
   const title = documentTitle(blocks);
   const { template } = input;
   const { html, omitted } = arrange(title ? blocks.slice(1) : blocks, template?.sections ?? [], (b) => block(b, !input.unversioned));
@@ -236,7 +252,7 @@ ${facts}
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }
   hr { border: 0; border-top: 1px solid #ddd; margin: 5mm 0; }
-${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}</style>
+${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}</style>
 </head>
 <body>
 ${front}

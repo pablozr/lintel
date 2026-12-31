@@ -1,6 +1,8 @@
 import { isMap, isSeq, parseDocument, type Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import type { RequirementChange, RequirementSnapshot, SpeechQuote, StageApproval } from '../../../../shared/contracts';
-import { formalDate } from './pdf-document';
+import { parseMarkdown, type Block, type Inline } from '../../../../shared/markdown';
+import { newBudget, pairWords, type Budget, type Segment } from '../../../../shared/word-diff';
+import { formalDate, formalMeetingIds } from './pdf-document';
 import { originRef, questionText, quoteLookup, SECTIONS, type QuoteLookup, type RemovedItem, type MeetingSegments, type Origin, type RequirementItem, type Requirements } from './requirements';
 
 /** A mudança entre a versão aprovada e a atual dos requisitos (ADR-0037). */
@@ -70,47 +72,94 @@ export function prepareChange(before: Requirements, after: Requirements) {
 }
 
 /** O documento que o cliente recebe: só a mudança, com antes, depois e a fala de cada item. */
-export function changeMarkdown(projectName: string, approved: StageApproval, change: RequirementsChange): string {
-  const out = [
-    `# Mudança nos requisitos de ${projectName}`,
-    '',
-    `Este documento mostra só o que muda na versão aprovada por ${approved.by} em ${formalDate(approved.date)}. O que não aparece aqui continua como foi aprovado.`,
-  ];
+export function changeBlocks(projectName: string, approved: StageApproval, change: RequirementsChange): Block[] {
+  const out = parseMarkdown(
+    `# Mudança nos requisitos de ${projectName}\n\nEste documento mostra só o que muda na versão aprovada por ${approved.by} em ${formalDate(approved.date)}. O que não aparece aqui continua como foi aprovado.`,
+  );
   const groups = [
     { title: 'O que muda', items: change.items.filter((i) => i.before && i.after) },
     { title: 'O que entra', items: change.items.filter((i) => !i.before) },
     { title: 'O que sai', items: change.items.filter((i) => !i.after) },
   ];
+  const budget = newBudget();
   for (const { title, items } of groups) {
     if (!items.length) continue;
-    out.push('', `## ${title}`);
-    for (const item of items) out.push('', `### ${item.id}`, '', ...itemLines(item));
+    out.push(...parseMarkdown(`## ${title}`));
+    for (const item of items) out.push(...parseMarkdown(`### ${item.id}`), ...itemBlocks(item, budget));
   }
-  if (change.others.length) out.push('', '## Glossário e perguntas em aberto', '', ...change.others.map((o) => `- ${o}`));
-  return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
+  if (change.others.length) out.push(...parseMarkdown(['## Glossário e perguntas em aberto', '', ...change.others.map((o) => `- ${o}`)].join('\n')));
+  return out;
 }
 
-function itemLines({ before, after, reason, speech }: RequirementChange): string[] {
-  const out: string[] = [];
+function itemBlocks({ before, after, reason, speech }: RequirementChange, budget: Budget): Block[] {
+  const out: Block[] = [];
+  const add = (markdown: string) => out.push(...parseMarkdown(markdown));
   if (before && after && before.text === after.text && same(before.criteria, after.criteria)) {
-    out.push(after.text, '', '_O texto não mudou, só a fala de origem._', '');
+    add(`${after.text}\n\n_O texto não mudou, só a fala de origem._`);
   } else {
     const criteria = !before || !after || !same(before.criteria, after.criteria);
-    if (before) out.push('**Antes**', '', ...snapshotLines(before, criteria && !!after));
-    if (after) out.push(before ? '**Depois**' : '**Novo**', '', ...snapshotLines(after, criteria));
-    if (before && after && !criteria) out.push('_Os critérios de aceite não mudam._', '');
+    const old = before && snapshotBlocks(before, criteria && !!after);
+    const now = after && snapshotBlocks(after, criteria);
+    if (old && now) {
+      markWords(old.text, now.text, budget);
+      markWords(old.criteria, now.criteria, budget);
+    }
+    const show = (label: string, { text, criteria: list }: SnapshotBlocks) => {
+      add(`**${label}**`);
+      out.push(...text);
+      if (list.length) add('Critérios de aceite:');
+      out.push(...list);
+    };
+    if (old) show('Antes', old);
+    if (now) show(old ? 'Depois' : 'Novo', now);
+    if (old && now && !criteria) add('_Os critérios de aceite não mudam._');
   }
-  if (reason) out.push(`**Motivo:** ${reason}`, '');
-  if (!speech) return [...out, '**Fala que motivou:** nenhuma fala nova explica esta mudança.'];
-  out.push(`**Fala que motivou:** ${originRef(speech)}`);
-  if (speech.quote) out.push('', `> ${speech.speaker}: "${speech.quote}"`);
+  if (reason) add(`**Motivo:** ${reason}`);
+  add(`**Fala que motivou:** ${speech ? originRef(speech) : 'nenhuma fala nova explica esta mudança.'}`);
+  if (speech?.quote) add(`> ${speech.speaker}: "${speech.quote}"`);
   return out;
 }
 
-function snapshotLines(item: RequirementSnapshot, criteria: boolean): string[] {
-  const out = [item.text, ''];
-  if (criteria && item.criteria.length) out.push('Critérios de aceite:', '', ...item.criteria.map((c) => `- ${c}`), '');
-  return out;
+interface SnapshotBlocks {
+  text: Block[];
+  criteria: Block[];
+}
+
+function snapshotBlocks(item: RequirementSnapshot, criteria: boolean): SnapshotBlocks {
+  return { text: parseMarkdown(item.text), criteria: criteria ? parseMarkdown(item.criteria.map((c) => `- ${c}`).join('\n')) : [] };
+}
+
+/** Marca nos blocos as palavras que mudaram. Compara o texto como ele sai no papel, para a marca não o alterar. */
+function markWords(before: Block[], after: Block[], budget: Budget): void {
+  const [old, now] = [textLines(before), textLines(after)];
+  const plain = (line: Inline[]) => line.map(printed).join('');
+  const { removed, added } = pairWords(old.map(plain), now.map(plain), budget);
+  old.forEach((line, i) => removed[i] && markLine(line, 'del', removed[i]));
+  now.forEach((line, i) => added[i] && markLine(line, 'ins', added[i]));
+}
+
+function textLines(blocks: Block[]): Inline[][] {
+  return blocks.flatMap((b) => (b.kind === 'list' ? b.items : 'inline' in b ? [b.inline] : []));
+}
+
+function printed(part: Inline): string {
+  return formalMeetingIds(part.text);
+}
+
+/** Reparte os pedaços da linha entre os trechos dela (texto, negrito, link), que continuam inteiros. */
+function markLine(line: Inline[], tag: 'del' | 'ins', segments: Segment[]): void {
+  let start = 0;
+  for (const part of line) {
+    const end = start + printed(part).length;
+    let at = 0;
+    const own = segments.flatMap(({ text, changed }) => {
+      const piece = text.slice(Math.max(0, start - at), Math.max(0, end - at));
+      at += text.length;
+      return piece ? [{ text: piece, changed }] : [];
+    });
+    part.words = { tag, segments: own };
+    start = end;
+  }
 }
 
 /**

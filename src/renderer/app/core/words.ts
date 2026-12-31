@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import type { Segment } from './word-diff';
+import type { Segment } from '../../../shared/word-diff';
 
 /**
  * Uma linha com as palavras que mudaram em `<del>` ou `<ins>`, sem separar a frase. O texto é dado do

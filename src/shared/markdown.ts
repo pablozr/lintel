@@ -5,11 +5,15 @@
  * que veio das notas do usuário (a ata cita as notas assim), para a tela mostrar em outra cor.
  */
 
+import type { Segment } from './word-diff';
+
 export interface Inline {
   kind: 'text' | 'code' | 'strong' | 'em' | 'mark' | 'link';
   text: string;
   /** O destino, só em `link`. Quem mostra decide se ele abre: o texto vem de agentes. */
   href?: string;
+  /** O mesmo texto em pedaços, com as palavras que saíram (`del`) ou entraram (`ins`). Só no PDF da mudança. */
+  words?: { tag: 'del' | 'ins'; segments: Segment[] };
 }
 
 export type Block =

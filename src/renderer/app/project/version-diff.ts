@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import type { DiffFile } from '../../../shared/contracts';
 import { documentLabel } from '../core/format';
-import { markDiff } from '../core/word-diff';
+import { markDiff } from '../../../shared/word-diff';
 import { Words } from '../core/words';
 
 const CHANGE_LABEL: Record<DiffFile['change'], string> = { novo: 'novo', mudou: 'mudou', apagado: 'apagado' };

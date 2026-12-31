@@ -1,4 +1,4 @@
-import type { DiffFile, DiffLine } from '../../../shared/contracts';
+import type { DiffFile, DiffLine } from './contracts';
 
 /** Um pedaço da linha; juntos, os pedaços são a linha como ela é. */
 export interface Segment {
