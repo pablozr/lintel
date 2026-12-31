@@ -418,3 +418,67 @@ it('com o agente trabalhando, cada revisão entra embaixo do que já estava no c
   expect(chat['text']()).toBe('RASCUNHO\n\nprimeira\n\nsegunda');
   expect(workflow.send).not.toHaveBeenCalled();
 });
+
+const enter = (isComposing = false) => Object.assign(new Event('keydown'), { isComposing, preventDefault: vi.fn() });
+
+it('Enter envia; o Enter que fecha um acento ou ideograma não', async () => {
+  const { chat, workflow } = setup();
+  chat['text'].set('Gere a ata');
+  const composing = enter(true);
+  chat['sendByKey'](composing);
+  expect(composing.preventDefault).not.toHaveBeenCalled();
+  const event = enter();
+  chat['sendByKey'](event);
+  chat['sendByKey'](enter());
+  await vi.waitFor(() => expect(chat['text']()).toBe(''));
+  expect(event.preventDefault).toHaveBeenCalled();
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
+
+it('etapa anterior aprovada: espera a conversa carregar e envia o pedido desta', async () => {
+  const { chat, workflow } = setup();
+  chat['thread'].set(null);
+  let loaded = () => {};
+  chat['loading'] = new Promise<void>((resolve) => { loaded = () => (chat['thread'].set(view()), resolve()); });
+  const generating = chat.generate(false);
+  await Promise.resolve();
+  expect(workflow.send).not.toHaveBeenCalled();
+  loaded();
+  await generating;
+  expect(workflow.send).toHaveBeenCalledWith(expect.objectContaining({ stage: 'ata', text: 'Gere a ata da última reunião' }));
+});
+
+it('a etapa que já tem documento recebe um pedido de atualização', async () => {
+  const { chat, workflow } = setup();
+  await chat.generate(true);
+  expect(workflow.send).toHaveBeenCalledWith(expect.objectContaining({ text: 'Atualize a ata com o que mudou nas reuniões' }));
+});
+
+it('não começa sozinha se a pessoa saiu da etapa ou se já há execução', async () => {
+  const left = setup();
+  const generating = left.chat.generate(false);
+  left.stage.set('requisitos');
+  await generating;
+  expect(left.workflow.send).not.toHaveBeenCalled();
+
+  const busy = setup(view([], { activeRun: running }));
+  await busy.chat.generate(false);
+  expect(busy.workflow.send).not.toHaveBeenCalled();
+  expect(busy.chat['text']()).toBe('');
+});
+
+it('sem conseguir carregar a conversa, o pedido fica escrito e nada é enviado', async () => {
+  const { chat, workflow } = setup();
+  chat['thread'].set(null);
+  await chat.generate(false);
+  expect(workflow.send).not.toHaveBeenCalled();
+  expect(chat['text']()).toBe('Gere a ata da última reunião');
+});
+
+it('sem o aviso do provedor aceito, começar sozinha para no aviso', async () => {
+  const { chat, workflow, status } = setup();
+  status.consentAcceptedAt = '';
+  await chat.generate(false);
+  expect(workflow.send).not.toHaveBeenCalled();
+  expect(chat['consentFor']()).not.toBeNull();
+});

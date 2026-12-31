@@ -367,11 +367,12 @@ async function approveThroughUi(
   await approvePrevious(js, project, 'requisitos');
   await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
 
-  const result = await js<{ approved: string; rail: string }>(`(${approveInRenderer})()`);
+  const result = await js<{ approved: string; rail: string; next: string }>(`(${approveInRenderer})()`);
   report['aprovar'] = result;
   checks['aprovadaNaTela'] = result.approved.includes('Aprovada por Marina (Financeiro)');
   checks['tag'] = (await git.annotatedTags('*')).some((t) => t.name === 'requisitos-aprovado-v1');
   checks['trilhoFeito'] = result.rail === 'feito';
+  checks['seguinteComeca'] = result.next === 'Proponha a arquitetura';
 
   const pdf = join(dirname(app.getPath('userData')), 'smoke.pdf');
   const saved = await js<string>(`(${exportPdfInRenderer})()`);
@@ -942,6 +943,10 @@ const approveInRenderer = `async () => {
   const input = await waitFor('[data-testid="approver-input"]');
   input.value = 'Marina (Financeiro)';
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  // Aprovar troca de etapa e já pede a arquitetura: aqui, para no aviso de envio.
+  await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
+  const next = await waitFor('[data-testid="consent-dialog"][open]').then(() => document.querySelector('[data-testid="chat-input"]').value, () => '');
+  document.querySelectorAll('.trilho .passo')[2].click();
   const started = Date.now();
   let approved = '';
   while (!approved.includes('Aprovada por') && Date.now() - started < 10000) {
@@ -952,7 +957,7 @@ const approveInRenderer = `async () => {
   document.querySelectorAll('.trilho .passo')[3].click();
   await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
   const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
-  return { approved, rail };
+  return { approved, rail, next };
 }`;
 
 const exportPdfInRenderer = `async () => {

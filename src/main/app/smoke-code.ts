@@ -251,6 +251,18 @@ export async function existingCodeThroughUi(
       return { off, reason, refused };
     })()`);
     await shot('codigo-historico-travado');
+    // Com a janela no mínimo e o botão de parar na tela, nada passa da borda do campo.
+    win.setContentSize(1100, 700);
+    await click('#aba-conversa');
+    checks['botoesCabemNoCampo'] = await js<boolean>(`(async () => {
+      const row = (await (${waitForInRenderer})('[data-testid="chat-cancel"]')).parentElement;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const edge = row.getBoundingClientRect().right;
+      return row.scrollWidth <= row.clientWidth && [...row.children].every((el) => el.getBoundingClientRect().right <= edge + 0.5);
+    })()`);
+    await shot('codigo-parar');
+    win.setContentSize(1440, 900);
+    await click('#aba-historico');
     blocked.back = await js<boolean>(`(async () => {
       document.querySelector('[data-testid="chat-cancel"]').click();
       await (${waitForInRenderer})('[data-testid="version-restore"]:not(:disabled)');

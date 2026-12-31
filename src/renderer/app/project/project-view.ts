@@ -166,6 +166,7 @@ const ASK: Record<StageId, string> = {
               [revision]="revision()"
               (reviewed)="sendReview($event)"
               (generate)="startStage()"
+              (approved)="advance($event)"
               [pending]="notice()"
               (resolvePending)="openPending()"
               (history)="openTab('historico')"
@@ -917,6 +918,23 @@ export class ProjectView {
     this.chosenTab.set('conversa');
     this.open.set(true);
     this.whenDrawn(() => this.chat()?.startStage());
+  }
+
+  /** Aprovou: a tela vai para a etapa seguinte e, se falta gerar ou atualizar, o agente já começa. */
+  protected advance(stage: StageId): void {
+    const project = this.project();
+    const at = project?.stages.findIndex((s) => s.id === stage) ?? -1;
+    const next = at < 0 ? undefined : project!.stages[at + 1];
+    if (!next) return;
+    void this.ws.open(project!.id, next.id);
+    if (next.status !== 'nao-iniciada' && next.status !== 'desatualizada') {
+      // O campo que tinha o foco saiu da tela.
+      this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('.trilho [aria-current]')?.focus());
+      return;
+    }
+    this.chosenTab.set('conversa');
+    this.open.set(true);
+    this.whenDrawn(() => void this.chat()?.generate(next.status === 'desatualizada'));
   }
 
   protected retry(): void {

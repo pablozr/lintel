@@ -25,7 +25,9 @@ const text = (over: Partial<BarState>) => {
 };
 
 it('para revisar: diz o próximo passo e oferece Aprovar em destaque', () => {
-  expect(text({})).toBe('Leia e aprove para seguir para a Arquitetura.');
+  expect(text({})).toBe('Leia e aprove: o agente gera a arquitetura em seguida.');
+  expect(text({ next: 'desatualizada' })).toBe('Leia e aprove: o agente atualiza a arquitetura em seguida.');
+  expect(text({ next: 'esperando-voce' })).toBe('Leia e aprove para seguir para a Arquitetura.');
   expect(barView(state())).toMatchObject({ tone: 'revisar', approve: { disabled: false, primary: true }, retry: false });
   expect(text({ stage: 'roadmap', next: undefined })).toBe('Leia e aprove para entregar aos devs.');
 });

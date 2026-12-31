@@ -186,3 +186,18 @@ it('perguntar pelos requisitos antes de o painel receber o projeto não quebra a
   await settle();
   expect(panel.requirements()).not.toBeNull();
 });
+
+it('aprovar avisa a tela uma vez, mesmo com Enter repetido; recusado, não avisa', async () => {
+  const { panel } = restoring();
+  const approve = vi.fn(async () => true);
+  Object.assign(panel['ws'], { approve });
+  const approved: StageId[] = [];
+  panel.approved.subscribe((stage) => approved.push(stage));
+  await Promise.all([panel['approve']('Ana'), panel['approve']('Ana'), panel['approve']('Ana')]);
+  expect(approve).toHaveBeenCalledTimes(1);
+  expect(approved).toEqual(['requisitos']);
+
+  approve.mockResolvedValue(false);
+  await panel['approve']('Ana');
+  expect(approved).toHaveLength(1);
+});

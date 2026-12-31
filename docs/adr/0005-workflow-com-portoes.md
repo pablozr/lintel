@@ -24,3 +24,6 @@ O processo é conhecido e linear: reunião, ata, requisitos, arquitetura, roadma
 
 ## Nota (2026-12-30)
 A ADR-0049 acrescenta um portão fora das etapas: o estado atual de um repositório ligado.
+
+## Nota (2026-12-31)
+Aprovar uma etapa agora também pede a geração da seguinte, quando ela falta gerar ou ficou desatualizada. O portão continua humano: nada é gerado antes da aprovação, e o que a etapa seguinte gerar espera a aprovação dela.

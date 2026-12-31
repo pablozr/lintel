@@ -78,6 +78,9 @@ export function barView(state: BarState): BarView | null {
     const comments = state.comments === 1 ? '1 comentário' : `${state.comments} comentários`;
     return view('revisar', `Há ${comments} por enviar.`, ' Envie antes de aprovar.', approve);
   }
+  // Aprovar já dispara a etapa seguinte: a barra avisa antes do clique.
+  const starts = state.next === 'nao-iniciada' ? 'gera' : state.next === 'desatualizada' ? 'atualiza' : null;
+  if (next && starts) return view('revisar', 'Leia e aprove', `: o agente ${starts} ${next.artifact} em seguida.`, approve);
   return view('revisar', 'Leia e aprove', next ? ` para seguir para ${next.name}.` : ' para entregar aos devs.', approve);
 }
 

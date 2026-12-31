@@ -153,6 +153,15 @@ const REVIEW_ASKS: Record<StageId, string[]> = {
   roadmap: ['Confira a ordem e as dependências das fases', 'Detalhe a primeira fase'],
 };
 
+/** O pedido que sai quando a etapa anterior é aprovada de novo e esta já tem documento. */
+const UPDATE_ASKS: Record<StageId, string> = {
+  reunioes: HINTS.reunioes.asks[0]!,
+  ata: 'Atualize a ata com o que mudou nas reuniões',
+  requisitos: 'Atualize os requisitos com o que mudou na ata aprovada',
+  arquitetura: 'Atualize a arquitetura com o que mudou nos requisitos aprovados',
+  roadmap: 'Atualize o roadmap com o que mudou na arquitetura aprovada',
+};
+
 /** A skill com que a etapa começa, quando não tem o nome dela. As ADRs vêm antes e chamam o roadmap. */
 const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto', roadmap: 'adr' };
 
@@ -306,27 +315,27 @@ export interface ChatActivity {
           placeholder="Peça uma mudança ou pergunte sobre a etapa…"
           [value]="text()"
           (input)="text.set($any($event.target).value)"
-          (keydown.control.enter)="send()"
+          (keydown.enter)="sendByKey($event)"
+          (keydown.control.enter)="sendByKey($event)"
         ></textarea>
         <div class="controles">
           <app-model-picker [provider]="provider()" [providers]="providers()" (picked)="chosen.set($event.provider)" />
           <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="pickSkill($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
-            <button class="btn" data-testid="chat-cancel" (click)="cancel(run.id)">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.stop" /></svg>
-              Cancelar
+            <button class="enviar parar" data-testid="chat-cancel" title="Parar" aria-label="Parar a execução" (click)="cancel(run.id)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.stop" /></svg>
             </button>
           } @else {
             <button
               class="enviar"
               data-testid="chat-send"
-              title="Enviar (Ctrl ↵)"
+              title="Enviar (Enter)"
               aria-label="Enviar"
               [disabled]="!text().trim() || sending()"
               (click)="send()"
             >
-              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.send" /></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.arrowUp" /></svg>
             </button>
           }
         </div>
@@ -522,15 +531,31 @@ export interface ChatActivity {
     }
     .enviar {
       display: grid;
+      flex: none;
       place-items: center;
       width: 30px;
       height: 30px;
+      padding: 0;
       border: 0;
-      border-radius: 8px;
+      border-radius: 50%;
       background: var(--text);
       color: var(--canvas);
       cursor: pointer;
       transition: opacity var(--motion-fast) var(--motion-easing);
+    }
+    .enviar svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .enviar.parar svg {
+      width: 11px;
+      height: 11px;
+      fill: currentColor;
     }
     .enviar:hover:not(:disabled) {
       opacity: 0.85;
@@ -625,6 +650,8 @@ export class StageChat {
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
   private readonly rodape = viewChild.required<ElementRef<HTMLElement>>('rodape');
   private providersLoad: Promise<void> | null = null;
+  /** A leitura da conversa da etapa aberta. */
+  private loading: Promise<void> = Promise.resolve();
   private readonly deltas = coalescer<Delta>((items) => this.applyDeltas(items), STREAM_FRAME_MS);
   /** Gravando a reunião deste projeto: a onda aparece em cima do composer, em qualquer etapa. */
   protected readonly recordingHere = computed(
@@ -690,7 +717,7 @@ export class StageChat {
         this.draft.set(null);
         this.chosen.set(null);
         this.consentFor.set(null);
-        void this.reload(projectId, stage);
+        this.loading = this.reload(projectId, stage);
       });
     });
 
@@ -733,6 +760,26 @@ export class StageChat {
   startStage(): void {
     if (this.text().trim()) this.focusComposer();
     else this.suggest(HINTS[this.stage()].asks[0]!);
+  }
+
+  /**
+   * A etapa anterior acabou de ser aprovada: o pedido desta sai sozinho, pelo mesmo caminho do envio.
+   * Sem a conversa carregada, ele só fica escrito no campo.
+   */
+  async generate(update: boolean): Promise<void> {
+    const destination = this.destination();
+    await this.loading;
+    if (this.destroyRef.destroyed || destination !== this.destination() || this.thread()?.activeRun) return;
+    const ask = update ? UPDATE_ASKS[destination.stage] : HINTS[destination.stage].asks[0]!;
+    if (this.thread()) await this.sendReview(ask);
+    else this.suggest(ask);
+  }
+
+  /** Enter envia e Shift+Enter quebra a linha. O Enter que fecha uma composição de texto não é envio. */
+  protected sendByKey(event: Event): void {
+    if ((event as KeyboardEvent).isComposing) return;
+    event.preventDefault();
+    void this.send();
   }
 
   /** Sugestão do estado vazio: vai para o composer, para a pessoa ajustar antes de enviar. */

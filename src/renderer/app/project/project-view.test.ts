@@ -36,19 +36,20 @@ afterEach(() => void vi.unstubAllGlobals());
 function setup() {
   const stage = signal<'requisitos' | 'ata' | 'reunioes'>('requisitos');
   const question = signal<object | null>(null);
-  const project = signal({ id: 'A', stages: [{ id: 'ata' }, { id: 'requisitos' }, { id: 'reunioes' }] });
+  const project = signal({ id: 'A', stages: [{ id: 'ata', status: '' }, { id: 'requisitos', status: '' }, { id: 'reunioes', status: '' }] });
+  const open = vi.fn(async (_id: string, next: 'requisitos' | 'ata' | 'reunioes') => stage.set(next));
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: {} },
-    { provide: Workspace, useValue: { openProject: project, view: () => ({ kind: 'projeto', stage: stage() }) } },
+    { provide: Workspace, useValue: { openProject: project, open, view: () => ({ kind: 'projeto', stage: stage() }) } },
     { provide: Confirm, useValue: { question } },
     { provide: MeetingNav, useValue: { reading: signal(null) } },
     { provide: Recorder, useValue: { state: () => 'parado', projectId: () => null } },
     { provide: ElementRef, useValue: { nativeElement: { querySelector: () => null } } },
   ] });
   const view = runInInjectionContext(injector, () => new ProjectView());
-  const chat = { focusComposer: vi.fn(), sendReview: vi.fn(async () => {}), reveal: vi.fn() };
+  const chat = { focusComposer: vi.fn(), sendReview: vi.fn(async () => {}), reveal: vi.fn(), generate: vi.fn(async () => {}) };
   Object.assign(view, { chat: signal(chat), painel: signal(undefined), doca: signal(undefined) });
-  return { view, chat, stage, question };
+  return { view, chat, stage, question, project, open };
 }
 
 function press(view: ProjectView, key: string, extra: Partial<KeyboardEvent> = {}) {
@@ -357,4 +358,30 @@ it('o item que some do arquivo e volta não tira a pessoa da Conversa', async ()
   file = drawn;
   await reload();
   expect(view['tab']()).toBe('conversa');
+});
+
+it.each([['nao-iniciada', false], ['desatualizada', true]])('aprovou e a seguinte está %s: troca de tela, abre a conversa e o agente começa', (status, update) => {
+  const { view, chat, stage, project, open } = setup();
+  stage.set('ata');
+  project.update((p) => ({ ...p, stages: p.stages.map((s) => (s.id === 'requisitos' ? { ...s, status } : s)) }));
+  view['advance']('ata');
+  expect(open).toHaveBeenCalledWith('A', 'requisitos');
+  expect([view['open'](), view['tab']()]).toEqual([true, 'conversa']);
+  expect(chat.generate).toHaveBeenCalledExactlyOnceWith(update);
+});
+
+it.each(['esperando-voce', 'aprovada', 'rodando'])('aprovou e a seguinte está %s: só troca de tela', (status) => {
+  const { view, chat, stage, project } = setup();
+  stage.set('ata');
+  project.update((p) => ({ ...p, stages: p.stages.map((s) => ({ ...s, status })) }));
+  view['advance']('ata');
+  expect(stage()).toBe('requisitos');
+  expect(view['open']()).toBe(false);
+  expect(chat.generate).not.toHaveBeenCalled();
+});
+
+it('aprovar a última etapa fica nela', () => {
+  const { view, open } = setup();
+  view['advance']('reunioes');
+  expect(open).not.toHaveBeenCalled();
 });

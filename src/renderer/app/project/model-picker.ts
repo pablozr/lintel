@@ -151,12 +151,14 @@ export interface ModelPick extends ModelChoice {
     :host {
       position: relative;
       display: inline-flex;
+      min-width: 0;
     }
     /* Um chip só, como no T3 Code: marca, modelo e o nível de raciocínio mais apagado. */
     .chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      min-width: 0;
       max-width: 280px;
       height: 28px;
       padding: 0 var(--space-2);

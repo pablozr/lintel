@@ -407,6 +407,8 @@ export class ArtifactPanel implements OnInit {
   readonly requirement = output<string>();
   /** "Gerar" da etapa sem documento: quem escreve o pedido é a conversa. */
   readonly generate = output<void>();
+  /** A etapa acabou de ser aprovada nesta tela. */
+  readonly approved = output<StageId>();
 
   /** O estado da etapa mostrada e a aprovação dela, que vale só na versão atual (ADR-0011). */
   protected readonly status = computed(() => this.stages().find((s) => s.id === this.viewed())?.status);
@@ -687,14 +689,16 @@ export class ArtifactPanel implements OnInit {
   }
 
   protected async approve(by: string): Promise<void> {
-    if (!by.trim()) return;
+    // Enter repetido no campo não aprova outra vez.
+    if (!by.trim() || this.busy()) return;
     const id = this.projectId();
     const stage = this.viewed();
     this.busy.set(true);
-    if (await this.ws.approve(id, stage, by)) {
-      this.approving.set(false);
-      this.reload();
-    }
+    const done = await this.ws.approve(id, stage, by);
     this.busy.set(false);
+    if (!done) return;
+    this.approving.set(false);
+    this.reload();
+    this.approved.emit(stage);
   }
 }
