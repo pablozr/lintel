@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { App, WebContents } from 'electron';
 import { expect, it, vi } from 'vitest';
-import { watchConsole } from './smoke-console';
+import { crashOnPurpose, watchConsole } from './smoke-console';
 
 const log = (contents: EventEmitter, level: string, message: string) =>
   contents.emit('console-message', { level, message, sourceId: 'app://lintel/main.js', lineNumber: 1 });
@@ -27,22 +27,21 @@ it('junta os erros das janelas abertas e das novas, sem os avisos', () => {
   vi.restoreAllMocks();
 });
 
-it('a queda do processo da tela conta, menos a da mini no passo que a derruba', () => {
+it('a queda do processo da tela conta; só a provocada pelo roteiro é perdoada, uma vez', () => {
   vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  const collect = (step: string, url: string, reason = 'crashed') => {
-    const win = Object.assign(new EventEmitter(), { getURL: () => url });
-    const errors = watchConsole(new EventEmitter() as unknown as App, [win as unknown as WebContents], step);
-    win.emit('render-process-gone', {}, { reason, exitCode: 1 });
-    return errors;
-  };
+  const gone = (win: EventEmitter, reason = 'crashed') => win.emit('render-process-gone', {}, { reason, exitCode: 1 });
+  const mini = Object.assign(new EventEmitter(), { getURL: () => 'app://renderer/#mini', forcefullyCrashRenderer: () => gone(mini) });
+  const errors = watchConsole(new EventEmitter() as unknown as App, [mini as unknown as WebContents], 'mini');
+  const crash = 'o processo da tela caiu (crashed, código 1): app://renderer/#mini';
 
-  const page = 'app://renderer/index.html';
-  expect(collect('janela', page)).toEqual([`o processo da tela caiu (crashed, código 1): ${page}`]);
-  expect(collect('janela', `${page}#mini`)).toHaveLength(1);
-  expect(collect('mini', page)).toHaveLength(1);
-  expect(collect('mini', `${page}#mini`)).toEqual([]);
-  expect(collect('mini', `${page}#mini`, 'oom')).toHaveLength(1);
-  expect(collect('janela', page, 'clean-exit')).toEqual([]);
+  gone(mini, 'clean-exit');
+  expect(errors).toEqual([]);
+  gone(mini);
+  expect(errors).toEqual([crash]);
+  crashOnPurpose(mini as unknown as WebContents);
+  expect(errors).toEqual([crash]);
+  gone(mini);
+  expect(errors).toEqual([crash, crash]);
   vi.restoreAllMocks();
 });
 

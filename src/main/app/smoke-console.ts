@@ -20,12 +20,15 @@ export const EXPECTED: ExpectedError[] = [
     message: /^ERROR Error: ResizeObserver loop completed with undelivered notifications\. \(app:\/\/renderer\/[\w-]+\.js:\d+\)$/,
     reason: 'defeito conhecido do diagrama',
   })),
-  {
-    step: 'mini',
-    message: /^o processo da tela caiu \((crashed|killed), código -?\d+\): \S+#mini$/,
-    reason: 'o passo derruba a mini para conferir que a gravação segue',
-  },
 ];
+
+const crashing = new WeakSet<WebContents>();
+
+/** Derruba o processo da tela de propósito. Só esta queda é perdoada: outra, antes ou depois, reprova o passo. */
+export function crashOnPurpose(contents: WebContents): void {
+  crashing.add(contents);
+  contents.forcefullyCrashRenderer();
+}
 
 /**
  * Junta os erros do console de todas as janelas, as já abertas e as que vierem (mini, PDF, a que
@@ -51,7 +54,8 @@ export function watchConsole(
     });
     contents.on('preload-error', (_event, path, error) => add(`preload ${path}: ${error.message}`));
     contents.on('render-process-gone', (_event, { reason, exitCode }) => {
-      if (reason !== 'clean-exit') add(`o processo da tela caiu (${reason}, código ${exitCode}): ${contents.getURL()}`);
+      if (crashing.delete(contents) || reason === 'clean-exit') return;
+      add(`o processo da tela caiu (${reason}, código ${exitCode}): ${contents.getURL()}`);
     });
   };
   opened.forEach(watch);

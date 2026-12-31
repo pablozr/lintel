@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, nativeTheme } from 'electron';
+import { crashOnPurpose } from './smoke-console';
 
 type Js = <T>(code: string) => Promise<T>;
 
@@ -96,7 +97,7 @@ export async function miniThroughUi(
   await openMini();
 
   // A tela da mini cai: a janela some, a gravação segue e o botão cria outra.
-  minis()[0]!.webContents.forcefullyCrashRenderer();
+  crashOnPurpose(minis()[0]!.webContents);
   await until('fechar a mini caída', () => minis().length === 0);
   await openMini();
 
