@@ -1,0 +1,21 @@
+cartoes:
+  - cenario: "Uma paciente de 70 anos responde ao lembrete com \"minha filha não pode me levar amanhã\" ou com um áudio, em vez de \"cancelo\". O sistema não entende, ninguém na clínica lê, a sessão continua marcada e ela leva falta achando que avisou."
+    alvo: RF-09
+    muda: "Se a recepção tratar essas respostas, o sistema precisa mostrá-las à Joana e ela assume essa tarefa no dia; se não, o lembrete precisa responder que não entendeu e dizer como cancelar, e a clínica aceita que alguns avisos se percam."
+    sugestao: "Pedir de novo \"confirmo\" ou \"cancelo\" e, se a segunda resposta também não servir, avisar a recepção."
+  - cenario: "No primeiro dia de uso, as sessões das próximas semanas ainda estão nos quatro cadernos. O link mostra esses horários como livres, um paciente marca às 9h com o Bruno e chegam duas pessoas; além disso, quem já usou 4 das 10 sessões da guia aparece com 10."
+    alvo: RF-03
+    muda: "Se tudo for passado para o sistema antes, alguém precisa digitar sessões futuras e guias já em uso, e a data de abertura do link depende disso; se a mudança for aos poucos, o link abre por fisioterapeuta ou só para datas ainda vazias."
+    sugestao: "Começar por um fisioterapeuta e abrir o link dele só depois de a recepção passar o caderno e as sessões já usadas de cada guia."
+  - cenario: "Seis meses depois, a maioria das pacientes mais velhas continua mandando mensagem para a Joana em vez de abrir o link. Ela responde, marca no sistema por elas e segue gastando as mesmas duas horas por dia, e a clínica conclui que o sistema não serviu."
+    alvo: projeto
+    muda: "Se a meta for a paciente marcar sozinha, entram no projeto um teste com pacientes reais antes do lançamento e alguém para ensinar o uso na clínica; se a meta for só aliviar a Joana, a prioridade passa a ser a marcação rápida pela recepção, e o link vira complemento."
+    sugestao: "Testar o protótipo com cinco pacientes dessa idade antes de construir e combinar quanto tempo da Joana o sistema precisa economizar."
+  - cenario: "Na quarta-feira o WhatsApp está fora do ar ou o número da paciente foi digitado errado, e o lembrete de quinta não chega. Como agora o envio é automático, a Joana não percebe; a paciente esquece a sessão, leva falta e pode perder o direito de marcar pelo link."
+    alvo: RF-07
+    muda: "Se a clínica quiser cobrir a falha, o sistema mostra à recepção quem ficou sem lembrete, a tempo de ela ligar; se o lembrete for só uma cortesia, a falta vale mesmo sem ele e os pacientes precisam saber disso."
+    sugestao: "Mostrar à recepção, ainda na véspera, a lista de lembretes não entregues, e manter a regra da falta."
+  - cenario: "Um dos fisioterapeutas sai da clínica e continua abrindo a agenda pelo próprio celular. Ele vê quem está em tratamento com os colegas e chama esses pacientes para o novo consultório; os requisitos só tratam da identificação do paciente, não da equipe."
+    alvo: projeto
+    muda: "Se cada um só puder ver o que é seu, a equipe precisa de acesso individual, com limites por função e alguém encarregado de cortá-lo na saída; se todos puderem ver tudo, basta o acesso individual e o corte na saída."
+    sugestao: "Dar acesso individual a cada pessoa, com o fisioterapeuta vendo só a própria agenda e a Marina responsável por cortar o acesso de quem sai."
