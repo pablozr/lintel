@@ -6,15 +6,19 @@ export interface Segment {
   changed: boolean;
 }
 
-/** Emoji inteiro (bandeira, tom de pele, família), número (com ponto e vírgula) ou palavra (com acento, hífen e apóstrofo); o resto, sinal por sinal. */
-const TOKEN = /\p{RI}{2}|\p{ExtPict}[\p{EMod}\uFE0F]*(?:\u200D\p{ExtPict}[\p{EMod}\uFE0F]*)*|\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}\p{N}]+(?:[-'’][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu;
+/** Emoji inteiro (tecla, bandeira, tom de pele, família), número (com ponto e vírgula) ou palavra (com acento, hífen e apóstrofo); o resto, sinal por sinal. */
+const TOKEN = /[\d#*]\uFE0F?\u20E3|\p{RI}{2}|\p{ExtPict}[\p{EMod}\uFE0F\u{E0020}-\u{E007F}]*(?:\u200D\p{ExtPict}[\p{EMod}\uFE0F]*)*|\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}\p{N}]+(?:[-'’][\p{L}\p{M}\p{N}]+)*|[^\s\p{L}\p{M}\p{N}]/gu;
 const WORD = /^[\p{L}\p{M}\p{N}]/u;
 /** Duas linhas são a mesma frase quando as palavras em comum são ao menos metade das duas (Dice). */
 const SIMILAR = 0.5;
 /** Acima disto a linha não é comparada por palavra. */
 const MAX_LINE = 2_000;
+/** Linhas de um trecho, dos dois lados: acima disto nem procura as idênticas. */
+const MAX_LINES = 10_000;
 /** Células de comparação por tela: o trecho que não cabe no que sobrou fica no diff por linha. */
 const BUDGET = 2_000_000;
+/** Expoente da semelhança na soma: um par quase igual vale mais que dois só parecidos. */
+const SHARPEN = 8;
 /** O custo fixo de cada par, para muitas linhas curtas também gastarem o orçamento. */
 const PAIR_COST = 100;
 
@@ -90,7 +94,7 @@ function segments({ text, tokens }: Line, kept: boolean[]): Segment[] | null {
 
 /** As posições das linhas que não existem do outro lado. A idêntica não mudou, mesmo fora de lugar. */
 function withoutTwin(lines: readonly string[], others: readonly string[]): number[] {
-  const key = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ');
+  const key = (text: string) => (text.length > MAX_LINE ? text : text.normalize('NFC').replace(/\s+/g, ' ').trim());
   const twins = new Map<string, number>();
   for (const other of others) twins.set(key(other), (twins.get(key(other)) ?? 0) + 1);
   return lines.flatMap((line, i) => {
@@ -100,17 +104,17 @@ function withoutTwin(lines: readonly string[], others: readonly string[]): numbe
   });
 }
 
-/** Quanto duas linhas têm em comum, de 0 a 1 (Dice). Abaixo do limiar não são a mesma frase: 0. */
+/** O peso do par, de 0 a 1, pelas palavras em comum (Dice). Abaixo do limiar não são a mesma frase: 0. */
 function similarity(a: Line | null, b: Line | null): number {
   const total = (a?.words ?? 0) + (b?.words ?? 0);
   // Tamanhos diferentes demais não chegam ao limiar: nem compara.
   if (!a || !b || !total || (2 * Math.min(a.words, b.words)) / total < SIMILAR) return 0;
   const score = (2 * common(a.tokens, b.tokens).words) / total;
-  return score >= SIMILAR ? score : 0;
+  return score >= SIMILAR ? score ** SHARPEN : 0;
 }
 
 /**
- * Pareia as linhas que saíram com as que entraram, na ordem e com a maior semelhança somada, e marca
+ * Pareia as linhas que saíram com as que entraram, na ordem e com o maior peso somado, e marca
  * as palavras que mudaram. Sem par, sem mudança ou acima dos limites, a posição fica null.
  */
 export function pairWords(
@@ -122,7 +126,7 @@ export function pairWords(
     removed: removed.map((): Segment[] | null => null),
     added: added.map((): Segment[] | null => null),
   };
-  if (!removed.length || !added.length) return out;
+  if (!removed.length || !added.length || removed.length + added.length > MAX_LINES) return out;
   const from = withoutTwin(removed, added);
   const to = withoutTwin(added, removed);
   const fixed = from.length * to.length * PAIR_COST;

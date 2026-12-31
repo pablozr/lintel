@@ -44,6 +44,8 @@ describe('pairWords', () => {
 
   it('metade das palavras em comum já é a mesma frase', () => {
     expect(changed(pair('enviar um e-mail hoje', 'enviar uma mensagem hoje').added)).toEqual(['uma mensagem']);
+    // 2 em comum de 4 e 5 palavras: pouco menos que a metade.
+    expect(pair('enviar um aviso hoje', 'apagar um pedido antigo hoje').added).toBeNull();
   });
 
   it('pareia cada linha com a mais parecida, na ordem', () => {
@@ -77,6 +79,53 @@ describe('pairWords', () => {
     expect(crossed.added.filter(Boolean)).toHaveLength(1);
   });
 
+  it('com linhas que não mudaram em volta, cada marca cai na linha certa dos dois lados', () => {
+    const [a, b] = ['O prazo do boleto é de 24 horas.', 'A multa do atraso é de 2 reais.'];
+    const edited = 'A multa do atraso é de 3 reais.';
+    const second = pairWords([a, b], [a, edited]);
+    expect([second.removed[0], second.added[0]]).toEqual([null, null]);
+    expect([joined(second.removed[1]), changed(second.removed[1])]).toEqual([b, ['2']]);
+    expect([joined(second.added[1]), changed(second.added[1])]).toEqual([edited, ['3']]);
+    // De duas cópias, só uma ficou: a outra é a que mudou.
+    const copies = pairWords([b, b], [b, edited]);
+    expect([copies.added[0], changed(copies.added[1])]).toEqual([null, ['3']]);
+    expect(copies.removed.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('acento composto de um lado e decomposto do outro: só a palavra trocada, e cada lado como foi escrito', () => {
+    const before = 'A emissão do cartão é automática após 24 horas.';
+    const after = before.replace('24', '48').normalize('NFD');
+    for (const [x, y] of [[before, after], [after, before]] as const) {
+      const { removed, added } = pair(x, y);
+      expect([joined(removed), joined(added)]).toEqual([x, y]);
+      expect([changed(removed), changed(added)].map((c) => c.length)).toEqual([1, 1]);
+    }
+  });
+
+  it.each([
+    ['acento decomposto', (text: string) => text.normalize('NFD')],
+    ['espaço dobrado', (text: string) => text.replaceAll(' ', '  ')],
+    ['recuo de lista', (text: string) => `  ${text}`],
+  ])('a linha que só mudou na escrita (%s) não disputa par com a que mudou', (_name, rewrite) => {
+    const [a, b] = ['A emissão é automática.', 'O prazo é de 24 horas.'];
+    const { removed, added } = pairWords([a, b], ['O prazo é de 48 horas.', rewrite(a)]);
+    expect([removed[0], changed(removed[1])]).toEqual([null, ['24']]);
+    expect([changed(added[0]), added[1]]).toEqual([['48'], null]);
+  });
+
+  it('a mais parecida ganha mesmo vindo antes, e um par quase igual vale mais que dois só parecidos', () => {
+    const early = pairWords(['O aviso vai por e-mail ao cliente hoje.'], ['O aviso vai por SMS ao cliente hoje.', 'O aviso vai por SMS ao gerente amanhã.']);
+    expect([changed(early.added[0]), early.added[1]]).toEqual([['SMS'], null]);
+
+    const criterion = (state: string, shown: string) => `Dado um boleto ${state}, quando o cliente abre o portal, então o sistema mostra o ${shown}.`;
+    const { removed, added } = pairWords(
+      [criterion('vencido', 'valor com juros'), criterion('pago', 'recibo em até 24 horas')],
+      [criterion('pago', 'recibo em até 48 horas'), criterion('cancelado', 'motivo')],
+    );
+    expect([removed[0], changed(removed[1])]).toEqual([null, ['24']]);
+    expect([changed(added[0]), added[1]]).toEqual([['48'], null]);
+  });
+
   it('os pedaços juntos são o texto original, com espaço duplo, tab, acento decomposto e emoji', () => {
     const before = ' O  aviso\tnão vai 👍🏽 ao cliente hoje  '.normalize('NFD');
     const after = ' O  aviso\tjá vai 👍🏿 ao  cliente amanhã  '.normalize('NFD');
@@ -89,6 +138,9 @@ describe('pairWords', () => {
     expect(changed(pair('Mostrar 👍🏽 no aviso final.', 'Mostrar 👍🏿 no aviso final.').added)).toEqual(['👍🏿']);
     expect(changed(pair('Mostrar 👨‍👩‍👧 no aviso final.', 'Mostrar 👨‍👩‍👦 no aviso final.').added)).toEqual(['👨‍👩‍👦']);
     expect(changed(pair('Mostrar 🇧🇷 no aviso final.', 'Mostrar 🇧🇪 no aviso final.').added)).toEqual(['🇧🇪']);
+    expect(changed(pair('Mostrar 1️⃣ no aviso final.', 'Mostrar 2️⃣ no aviso final.').added)).toEqual(['2️⃣']);
+    const [england, scotland] = ['gbeng', 'gbsct'].map((code) => `🏴${[...code].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')}\u{E007F}`);
+    expect(changed(pair(`Mostrar ${england} no aviso final.`, `Mostrar ${scotland} no aviso final.`).added)).toEqual([scotland]);
   });
 
   it('texto com HTML é só texto', () => {
@@ -99,10 +151,18 @@ describe('pairWords', () => {
   it('texto enorme cai no diff por linha, sem travar', () => {
     const long = 'palavra '.repeat(5_000);
     expect(pair(long, long + 'nova')).toEqual({ removed: null, added: null });
+    // Perto do limite de 2.000 letras ainda compara.
+    const near = 'palavra '.repeat(248);
+    expect(changed(pair(near + 'velha', near + 'nova').added)).toEqual(['nova']);
     const many = Array.from({ length: 3_000 }, (_, i) => `O sistema deve guardar o item ${i} do cadastro de clientes.`);
     const start = performance.now();
     const { added } = pairWords(many, many.map((line) => line.replace('guardar', 'apagar')));
     expect(performance.now() - start).toBeLessThan(1_500);
+    const huge = (verb: string) => Array.from({ length: 300_000 }, (_, i) => `${verb} o item ${i}`);
+    const [before, after] = [huge('guardar'), huge('apagar')];
+    const again = performance.now();
+    pairWords(before, after);
+    expect(performance.now() - again).toBeLessThan(500);
     expect(added.every((line) => line === null)).toBe(true);
   });
 
@@ -135,5 +195,18 @@ describe('markDiff', () => {
     expect(changed(marks.get(lines[0]!))).toEqual(['24']);
     expect(changed(marks.get(lines[1]!))).toEqual(['48']);
     expect(marks.size).toBe(2);
+  });
+
+  it('os arquivos dividem o mesmo limite: quando acaba, o resto fica por linha', () => {
+    const file = (path: string) => ({
+      path,
+      change: 'mudou' as const,
+      lines: ['guardar', 'apagar'].flatMap((verb, side) =>
+        Array.from({ length: 75 }, (_, i) => line(side ? 'entrou' : 'saiu', `O sistema deve ${verb} o item${i} hoje.`)),
+      ),
+    });
+    const files = [file('a.md'), file('b.md'), file('c.md')];
+    const marks = markDiff(files);
+    expect(files.map(({ lines }) => lines.filter((l) => marks.has(l)).length)).toEqual([150, 150, 0]);
   });
 });
