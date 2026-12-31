@@ -164,6 +164,8 @@ it.each(['timeout', 'cancelamento', 'saída'])('limpa a espera pelo fim do proce
     }
     expect(vi.getTimerCount()).toBe(0);
     expect(getEventListeners(controller.signal, 'abort')).toEqual([]);
+    // O ouvinte de `error` fica até o processo sair.
+    if (outcome !== 'saída') child.emit('exit', 0);
     expect(child.eventNames()).toEqual([]);
   } finally {
     vi.useRealTimers();

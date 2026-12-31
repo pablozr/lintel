@@ -40,6 +40,8 @@ export class WebRtcEchoCanceller implements EchoCanceller {
         else if ('done' in message) finish();
         else finish(new Error(`O cancelamento de eco falhou: ${message.error}`));
       });
+      // Sem quem ouça, o `error` do Electron (falta de memória no processo) vira exceção no main.
+      child.on('error', (type) => finish(new Error(`O cancelamento de eco parou no meio (erro fatal no processo: ${type}).`)));
       child.once('exit', (code) => finish(new Error(`O cancelamento de eco parou no meio (código ${code}).`)));
     });
   }
