@@ -174,6 +174,36 @@ it.each([
   expect(rec.state()).toBe('gravando');
 });
 
+it('sair da tela enquanto a gravação começa solta o microfone se o main recusar', async () => {
+  let refuse!: (error: Error) => void;
+  const start = () => new Promise((_, reject) => (refuse = reject));
+  const injector = Injector.create({ providers: [{ provide: LINTEL_API, useValue: { meetings: { start } } }] });
+  const rec = runInInjectionContext(injector, () => new Recorder());
+  const mic = vi.fn();
+  const open = () => {
+    rec['node'] = { port: { postMessage: () => {}, close: () => {} } } as unknown as AudioWorkletNode;
+    rec['streams'] = [{ getTracks: () => [{ stop: mic }] }] as unknown as MediaStream[];
+    rec.state.set('pronto');
+  };
+  open();
+  const starting = rec.start('p1', 'online', false, '');
+  await rec.close();
+  expect(mic).not.toHaveBeenCalled();
+  refuse(new Error('disco cheio'));
+  await starting;
+  expect(mic).toHaveBeenCalledOnce();
+  expect(rec.state()).toBe('fechado');
+  expect(rec.error()).toContain('disco cheio');
+
+  // O pedido de fechar não vale para a tentativa seguinte.
+  open();
+  const again = rec.start('p1', 'online', false, '');
+  refuse(new Error('disco cheio'));
+  await again;
+  expect(rec.state()).toBe('pronto');
+  expect(mic).toHaveBeenCalledOnce();
+});
+
 it('trocar de modo várias vezes seguidas deixa só a última captura aberta', async () => {
   const mics: ReturnType<typeof vi.fn>[] = [];
   vi.stubGlobal('AudioContext', class {

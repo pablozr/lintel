@@ -82,6 +82,8 @@ export class Recorder {
   private opening = 0;
   /** O main está criando a gravação: o áudio aberto já é dela. */
   readonly starting = signal(false);
+  /** Pediram para fechar enquanto o main respondia: se ele recusar, o áudio não fica aberto. */
+  private closeIfRefused = false;
   private hasSystem = false;
   /** Envios ao main em ordem; parar espera o último. */
   private sending: Promise<void> = Promise.resolve();
@@ -176,15 +178,17 @@ export class Recorder {
     // Um segundo clique antes da resposta abriria outra gravação.
     this.state.set('preparando');
     this.starting.set(true);
+    this.closeIfRefused = false;
     try {
       this.meeting.set(await this.api.meetings.start({ projectId, mode, headphones, micLabel }));
     } catch (error) {
       this.error.set(errorMessage(error));
       this.state.set('pronto');
-      return;
-    } finally {
       this.starting.set(false);
+      if (this.closeIfRefused) await this.close();
+      return;
     }
+    this.starting.set(false);
     this.elapsed.set(0);
     this.leak.set(false);
     this.draft.set([]);
@@ -231,9 +235,12 @@ export class Recorder {
     }
   }
 
-  /** Fecha a preparação sem gravar. */
+  /** Fecha a preparação sem gravar. Com a gravação começando, só fecha se o main a recusar. */
   async close(): Promise<void> {
-    if (this.starting()) return;
+    if (this.starting()) {
+      this.closeIfRefused = true;
+      return;
+    }
     const closing = ++this.opening;
     await this.release();
     if (closing !== this.opening) return;

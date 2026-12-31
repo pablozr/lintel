@@ -161,6 +161,9 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                   <b>Microfone</b>
                   <select class="input" data-testid="rec-mic" [disabled]="rec.starting()" (change)="setMic($any($event.target).value)">
                     <option value="" [selected]="!micId()">Padrão do Windows</option>
+                    @if (micMissing()) {
+                      <option [value]="micId()" selected>Microfone salvo (não encontrado)</option>
+                    }
                     @for (mic of mics(); track mic.deviceId) {
                       @if (mic.deviceId !== 'default') {
                         <option [value]="mic.deviceId" [selected]="mic.deviceId === micId()">{{ mic.label || 'Microfone' }}</option>
@@ -795,6 +798,10 @@ export class MeetingsPanel {
   protected readonly mics = signal<MediaDeviceInfo[]>([]);
   protected readonly mode = signal<MeetingMode>('online');
   protected readonly micId = signal<string | null>(null);
+  /** O microfone escolhido saiu da lista. Lista vazia sem falha é a que ainda não chegou. */
+  protected readonly micMissing = computed(
+    () => !!this.micId() && (this.mics().length > 0 || this.rec.openFailed()) && !this.mics().some((m) => m.deviceId === this.micId()),
+  );
   protected readonly headphones = signal(false);
   protected readonly error = signal<string | null>(null);
   /** O arquivo escolhido (VTT ou gravação), enquanto a pessoa confirma a data e a importação anda. */
@@ -1141,7 +1148,10 @@ export class MeetingsPanel {
     const micLabel = this.mics().find((m) => m.deviceId === this.micId())?.label ?? 'Padrão do Windows';
     // Sem esperar as preferências: até a gravação começar, sair da tela fecharia o áudio.
     const started = this.rec.start(this.projectId(), mode, headphones, micLabel);
-    await Promise.all([started, this.api.meetings.prefs({ mode, micId: this.micId(), headphones: this.headphones() })]);
+    const saved = this.api.meetings.prefs({ mode, micId: this.micId(), headphones: this.headphones() }).catch((error: unknown) => {
+      this.error.set(`Não deu para guardar estas escolhas para a próxima gravação: ${errorMessage(error)}`);
+    });
+    await Promise.all([started, saved]);
   }
 
   protected addNote(field: HTMLInputElement): void {

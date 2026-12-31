@@ -738,6 +738,7 @@ async function recordThroughUi(
     const setup = await js<Record<string, unknown>>(`(${setupInRenderer})()`);
     report['preparacao'] = setup;
     checks['erroMantemPreparacao'] = setup['kept'] === true && String(setup['message']).includes('negado');
+    checks['microfoneSalvoAusente'] = String(setup['missing']).includes('não encontrado') && !String(setup['mics']).includes('não encontrado');
     checks['setasTrocamModo'] = setup['arrow'] === 'Presencial';
     checks['focoNaPreparacao'] = setup['focused'] === true;
     checks['sairFechaPreparacao'] = setup['closed'] === true;
@@ -1159,6 +1160,8 @@ const setupInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const selected = () => document.querySelector('[data-testid="rec-setup"] [aria-checked="true"]');
   const media = navigator.mediaDevices;
+  const prefs = await window.api.meetings.prefs();
+  await window.api.meetings.prefs({ ...prefs, micId: 'desligado' });
   media.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError'); };
   const opener = await waitFor('[data-testid="new-recording"]');
   opener.focus();
@@ -1170,22 +1173,30 @@ const setupInRenderer = `async () => {
   const focused = document.activeElement === selected();
   delete media.getUserMedia;
   retry.click();
+  while (!document.querySelector('[data-testid="rec-error"]')?.textContent.includes('não encontrado')) await new Promise((r) => setTimeout(r, 50));
+  const mic = await waitFor('[data-testid="rec-mic"]');
+  await new Promise((r) => setTimeout(r, 200));
+  const missing = mic.selectedOptions[0].textContent.trim();
+  mic.value = '';
+  mic.dispatchEvent(new Event('change', { bubbles: true }));
   await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
   const press = (key) => selected().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
   press('ArrowRight');
   await waitFor('[data-testid="rec-mode-presencial"][aria-checked="true"]');
   const arrow = document.activeElement.querySelector('b')?.textContent.trim();
+  const mics = [...mic.options].map((option) => option.textContent.trim());
   await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
   document.querySelectorAll('.trilho .passo')[1].click();
   await new Promise((r) => setTimeout(r, 500));
   document.querySelectorAll('.trilho .passo')[0].click();
   const again = await waitFor('[data-testid="new-recording"]');
   const closed = !document.querySelector('[data-testid="rec-setup"]');
+  await window.api.meetings.prefs(prefs);
   again.click();
   await waitFor('[data-testid="rec-mode-online"][aria-checked="true"]');
   await waitFor('[data-testid="rec-start"]:not([disabled])', 20000);
   await new Promise((r) => setTimeout(r, 1500));
-  return { message, kept, focused, arrow, closed };
+  return { message, kept, focused, missing, mics, arrow, closed };
 }`;
 
 const recordInRenderer = `async ({ seconds, stop }) => {
