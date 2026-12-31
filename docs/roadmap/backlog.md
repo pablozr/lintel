@@ -229,6 +229,7 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 
 - **Objetivo:** ver o que mudou dentro da frase, sem caçar a diferença.
 - **Pronto em 2026-12-31:** no Histórico e na mudança para aprovar, só as palavras mudadas ficam marcadas, em código próprio, sem dependência nova. `word-diff.test.ts` cobre palavra trocada, acento, inserção no meio, linha sem par, linhas idênticas, texto enorme e texto com HTML; `npm run smoke -- aprovar` e `-- mudanca` foram vistos nos temas claro e escuro. Não medido: leitor de tela de verdade.
+- **PDF da mudança, em 2026-12-31:** marca as mesmas palavras, riscadas no "Antes" e sublinhadas no "Depois", com o mesmo algoritmo (`src/shared/word-diff.ts`). `requirements-change.test.ts` cobre texto e critérios, item sem par, texto acima do limite, HTML no requisito e marca dentro de negrito, link, código e id de reunião. Em `npm run smoke -- mudanca`, o PDF gerado foi visto em cor e em tons de cinza, e o texto extraído saiu sem espaço a mais. Não medido: impressão em papel, leitor de tela e um cliente de verdade lendo o PDF.
 
 ### Contradição entre reuniões
 

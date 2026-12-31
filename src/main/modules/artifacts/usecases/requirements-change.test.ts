@@ -127,11 +127,67 @@ it('mudança que cita a mesma fala de antes aparece sem fala que a explique', as
 
 it('o PDF leva só o que mudou, com antes, depois e a fala', async () => {
   expect(await exportRequirementsChange(deps, 'p')).toBe('loja-requisitos-mudanca-v3.pdf');
-  for (const part of ['Mudança nos requisitos de Loja', 'aprovada por Ana em 11 de dezembro de 2026', 'listar os pedidos.', 'listar os pedidos do mês.', 'Fala 00:10 de', 'Versão para aprovação'])
+  for (const part of ['Mudança nos requisitos de Loja', 'aprovada por Ana em 11 de dezembro de 2026', 'listar os pedidos.', 'listar os pedidos <ins>do mês</ins>.', 'Fala 00:10 de', 'Versão para aprovação'])
     expect(html).toContain(part);
   expect(html).not.toContain('RF-02');
   disk.set(SOURCE, APPROVED);
   await expect(exportRequirementsChange(deps, 'p')).rejects.toThrow('Nada mudou');
+});
+
+/** O corpo do PDF quando só o texto e o critério do RF-01 mudam de `before` para `after`. */
+async function changedBody(before: string, after: string, criteria: [string, string] = ['Funciona.', 'Funciona.']): Promise<string> {
+  const source = (text: string, criterion: string) =>
+    `projeto: Loja\nfuncionais:\n  - { id: RF-01, texto: ${JSON.stringify(text)}, criterios: [${JSON.stringify(criterion)}] }\n`;
+  deps.commits.read = async () => source(before, criteria[0]);
+  disk.set(SOURCE, source(after, criteria[1]));
+  await exportRequirementsChange(deps, 'p');
+  return html.slice(html.indexOf('<main>'));
+}
+
+it('o PDF risca o que saiu e sublinha o que entrou, no texto e nos critérios', async () => {
+  const body = await changedBody('Pedido acima de R$ 1.000 vai ao gerente.', 'Pedido acima de R$ 5.000 vai ao gerente.', [
+    'O gerente avisa em 24 horas.',
+    'O gerente avisa em 48 horas.',
+  ]);
+  expect(body).toContain('<p>Pedido acima de R$ <del>1.000</del> vai ao gerente.</p>');
+  expect(body).toContain('<p>Pedido acima de R$ <ins>5.000</ins> vai ao gerente.</p>');
+  expect(body).toContain('<li>O gerente avisa em <del>24</del> horas.</li>');
+  expect(body).toContain('<li>O gerente avisa em <ins>48</ins> horas.</li>');
+  // Sem depender só de cor: o papel pode sair em preto e branco.
+  expect(html).toMatch(/del \{[^}]*line-through/);
+  expect(html).toMatch(/ins \{[^}]*underline/);
+});
+
+it('no PDF, item que só entra ou só sai, frase sem par e texto acima do limite ficam sem marca', async () => {
+  await exportRequirementsChange(deps, 'p');
+  const body = html.slice(html.indexOf('<main>'));
+  expect(body.match(/<(del|ins)>.*?<\/\1>/g)).toEqual(['<ins>do mês</ins>']);
+  expect(await changedBody('Enviar o aviso por e-mail.', 'Guardar cada nota fiscal emitida.')).not.toMatch(/<(del|ins)>/);
+  const long = 'palavra '.repeat(300);
+  expect(await changedBody(`${long}velha`, `${long}nova`)).not.toMatch(/<(del|ins)>/);
+});
+
+it('no PDF, HTML no requisito continua texto, mesmo com a mudança no meio dele', async () => {
+  const body = await changedBody(
+    'Mostrar <script>alert("um")</script> & <b>nome</b> do cliente na tela.',
+    'Mostrar <script>alert("dois")</script> & <i>nome</i> do cliente na tela.',
+  );
+  expect(body).not.toMatch(/<\/?(script|b|i)>/);
+  expect(body).toContain('&#60;script&#62;alert(&#34;<del>um</del>&#34;)&#60;/script&#62; &#38; &#60;<del>b</del>&#62;nome');
+  expect(body).toContain('&#60;script&#62;alert(&#34;<ins>dois</ins>&#34;)&#60;/script&#62; &#38; &#60;<ins>i</ins>&#62;nome');
+});
+
+it('no PDF, a marca não muda o texto: negrito, link, código e id de reunião saem como antes', async () => {
+  const body = await changedBody(
+    'Enviar **o aviso velho** de [cada pedido](https://loja.test/a) em `modo um`, como na 2026-12-10-1400.',
+    'Enviar **o aviso novo** de [cada compra](https://loja.test/a) em `modo dois`, como na 2026-12-17-1400.',
+  );
+  expect(body).toContain(
+    '<p>Enviar <strong>o aviso <del>velho</del></strong> de <a href="https://loja.test/a">cada <del>pedido</del></a> em <code>modo <del>um</del></code>, como na <del>10</del>/12/2026, 14:00.</p>',
+  );
+  expect(body).toContain(
+    '<p>Enviar <strong>o aviso <ins>novo</ins></strong> de <a href="https://loja.test/a">cada <ins>compra</ins></a> em <code>modo <ins>dois</ins></code>, como na <ins>17</ins>/12/2026, 14:00.</p>',
+  );
 });
 
 it('tirar da mudança devolve o item ao que era, com as perguntas dele, e não toca nos outros', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffLine } from '../../../shared/contracts';
+import type { DiffLine } from './contracts';
 import { markDiff, newBudget, pairWords, type Segment } from './word-diff';
 
 const changed = (segments: Segment[] | null | undefined) => segments?.filter((s) => s.changed).map((s) => s.text) ?? [];
@@ -100,6 +100,20 @@ describe('pairWords', () => {
       expect([joined(removed), joined(added)]).toEqual([x, y]);
       expect([changed(removed), changed(added)].map((c) => c.length)).toEqual([1, 1]);
     }
+  });
+
+  it('a linha que ficou não faz par com a parecida que entrou', () => {
+    const b = 'A multa do atraso é de 2 reais.';
+    expect(pairWords([b], [b, 'A multa do atraso é de 3 reais.'])).toEqual({ removed: [null], added: [null, null] });
+  });
+
+  it('acento decomposto depois da última palavra mudada fica no pedaço que não mudou', () => {
+    const before = 'O prazo é de 24 horas após a emissão.'.normalize('NFD');
+    const after = before.replace('24', '48');
+    const { removed, added } = pair(before, after);
+    const tail = ' horas após a emissão.'.normalize('NFD');
+    expect(removed?.slice(-2)).toEqual([{ text: '24', changed: true }, { text: tail, changed: false }]);
+    expect(added?.slice(-2)).toEqual([{ text: '48', changed: true }, { text: tail, changed: false }]);
   });
 
   it.each([

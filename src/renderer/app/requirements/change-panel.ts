@@ -3,7 +3,7 @@ import type { RequirementChange, RequirementSnapshot, RequirementsChangeView, Sp
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, formatDate, meetingName } from '../core/format';
 import { icons } from '../core/icons';
-import { newBudget, pairWords } from '../core/word-diff';
+import { newBudget, pairWords } from '../../../shared/word-diff';
 import { Words } from '../core/words';
 import { Workspace } from '../core/workspace';
 import type { TimeRef } from '../project/markdown-view';

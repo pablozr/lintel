@@ -105,7 +105,10 @@ export async function changeThroughUi(
   printer.print = print;
   checks['pdf'] = existsSync(pdf) && printed.subarray(0, 5).toString() === '%PDF-' && printed.equals(readFileSync(pdf));
   checks['conteudoPdf'] = ['RF-01', 'RN-01', 'WhatsApp', 'e-mail de confirmação', '1.000', '5.000', 'ninguém lê e-mail', 'cinco mil reais']
-    .every((part) => documentHtml.includes(part)) && !documentHtml.includes('RF-02') && !documentHtml.includes('contabilidade');
+    .every((part) => documentHtml.replace(/<\/?(del|ins)>/g, '').includes(part)) && !documentHtml.includes('RF-02') && !documentHtml.includes('contabilidade');
+  const body = documentHtml.slice(documentHtml.indexOf('<main>'));
+  report['palavrasPdf'] = body.match(/<(del|ins)>.*?<\/\1>/g);
+  checks['palavrasPdf'] = ['<del>1.000</del>', '<ins>5.000</ins>'].every((mark) => body.includes(mark));
   if (shots && existsSync(pdf)) copyFileSync(pdf, join(shots, 'mudanca.pdf'));
 
   // O cliente recusou o RF-01: ele volta ao que era, e o RN-01 continua na mudança.
