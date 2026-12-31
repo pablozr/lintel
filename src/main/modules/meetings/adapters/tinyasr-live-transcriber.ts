@@ -1,4 +1,5 @@
 import { constants, setPriority } from 'node:os';
+import { join } from 'node:path';
 import { utilityProcess } from 'electron';
 import { SAMPLE_RATE, type Track } from '../../../../shared/contracts';
 import type { LiveListener, LiveSession, LiveTranscriber } from '../ports';
@@ -8,24 +9,29 @@ import { TINYASR_FILES } from './tinyasr-engine';
 
 /** O texto ao vivo com o TinyASR (ADR-0050), num processo só dele, que vive enquanto a reunião grava. */
 export class TinyAsrLiveTranscriber implements LiveTranscriber {
+  /** Pasta própria: o `ensureModels` faz um download por vez em cada uma, e este não pode segurar os da passada final. */
+  private readonly dir: string;
+
   constructor(
     private readonly workerPath: string,
-    private readonly modelsDir: string,
-  ) {}
+    modelsDir: string,
+  ) {
+    this.dir = join(modelsDir, 'tinyasr');
+  }
 
   missing(): Promise<number> {
-    return missingBytes(this.modelsDir, TINYASR_FILES);
+    return missingBytes(this.dir, TINYASR_FILES);
   }
 
   prepare(onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
-    return ensureModels(this.modelsDir, TINYASR_FILES, onProgress, signal);
+    return ensureModels(this.dir, TINYASR_FILES, onProgress, signal);
   }
 
   open(tracks: readonly Track[], listener: LiveListener): LiveSession {
     const child = utilityProcess.fork(this.workerPath, [], { serviceName: 'Lintel: texto ao vivo', stdio: 'ignore' });
     const waiting = new Map<Track, number>(tracks.map((track) => [track, 0]));
     // Antes do spawn não há processo para receber nem para matar.
-    let queue: LiveJob[] | null = [{ type: 'open', dir: this.modelsDir, tracks }];
+    let queue: LiveJob[] | null = [{ type: 'open', dir: this.dir, tracks }];
     let closed = false;
 
     const close = () => {

@@ -20,6 +20,6 @@ export function missingModels(deps: MeetingsDeps): Promise<[final: number, reser
 
 /** Se os modelos de voz já estão nesta máquina, e como vai o download. */
 export async function readVoiceModels(deps: MeetingsDeps): Promise<VoiceModels> {
-  const missing = await missingModels(deps);
-  return voiceModels(missing.reduce((a, b) => a + b, 0), deps.modelDownload.current);
+  const [final, reserve, speakers, live] = await missingModels(deps);
+  return voiceModels(final + reserve + speakers, live, deps.modelDownload.current);
 }

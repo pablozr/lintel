@@ -64,7 +64,7 @@ export class Recorder {
   readonly openFailed = signal(false);
   /** De fone, o microfone está captando o som da chamada: o main achou vazamento (ADR-0019). */
   readonly leak = signal(false);
-  /** O rascunho ao vivo da gravação em curso, quando o benchmark liberou (ADR-0009). Some ao parar. */
+  /** O rascunho ao vivo da gravação em curso, quando há motor para ele (ADR-0050). Some ao parar. */
   readonly draft = signal<DraftLine[]>([]);
   readonly meeting = signal<MeetingSummary | null>(null);
   /** Projeto da gravação em curso: a barra de título volta para ele. */

@@ -47,11 +47,12 @@ describe('modelos de voz', () => {
     expect(live.prepared).toBe(1);
   });
 
-  it('a falha do motor ao vivo vem depois dos modelos essenciais, já baixados', async () => {
+  it('sem o motor ao vivo, que é opcional, os modelos ficam prontos do mesmo jeito', async () => {
     vi.spyOn(live, 'prepare').mockRejectedValueOnce(new Error('sem rede'));
     await downloadVoiceModels(deps);
-    await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'falhou', missingBytes: 50 }));
+    await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'prontos', error: null }));
     expect(transcriber.prepared).toEqual(['parakeet', 'small']);
+    expect(await live.missing()).toBe(50);
   });
 
   it('uma falha aparece com o motivo, e pedir de novo recomeça', async () => {

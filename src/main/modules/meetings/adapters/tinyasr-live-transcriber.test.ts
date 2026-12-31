@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { LiveJob } from './live-job';
+import { ensureModels, missingBytes } from './model-files';
 import { TinyAsrLiveTranscriber } from './tinyasr-live-transcriber';
 
 const { fork } = vi.hoisted(() => ({ fork: vi.fn() }));
@@ -71,4 +76,28 @@ it('um erro fatal do V8 no processo avisa uma vez só e não derruba o main', ()
   expect(() => child.emit('error', 'FatalError', 'v8', '{}')).not.toThrow();
   child.emit('exit', 134);
   expect(listener.failed).toHaveBeenCalledOnce();
+});
+
+it('o download do motor parado no meio não segura o de um modelo da passada final', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lintel-ao-vivo-'));
+  const body = new TextEncoder().encode('parakeet');
+  const essential = { file: 'parakeet.bin', bytes: body.length, sha256: createHash('sha256').update(body).digest('hex'), url: 'https://exemplo.invalid/parakeet.bin' };
+  const stop = new AbortController();
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+    url === essential.url
+      ? Promise.resolve(new Response(body))
+      : new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason as Error))),
+  );
+  try {
+    const stuck = new TinyAsrLiveTranscriber('live-worker.js', dir).prepare(() => undefined, stop.signal);
+    stuck.catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await ensureModels(dir, [essential], () => undefined, new AbortController().signal);
+    expect(await missingBytes(dir, [essential])).toBe(0);
+    stop.abort();
+    await expect(stuck).rejects.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

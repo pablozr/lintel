@@ -21,7 +21,7 @@ O atraso do TinyASR foi medido com o áudio entregue sem espera. O app manda ped
 
 ## Decisão
 - O texto ao vivo usa o TinyASR, com o modelo de inglês, espanhol, italiano e português, em modo português.
-- Os três arquivos (35 MB: motor em WebAssembly, modelo e detector de fala) vêm do repositório do projeto, num commit fixo, conferidos por tamanho e SHA-256. O download é o último dos modelos de voz. Quem atualiza o app recebe os arquivos ao parar a primeira gravação.
+- Os três arquivos (35 MB: motor em WebAssembly, modelo e detector de fala) vêm do repositório do projeto, num commit fixo, conferidos por tamanho e SHA-256. O download é o último dos modelos de voz e tem pasta e fila próprias, para nunca segurar o da passada final; sem ele, os modelos contam como prontos. Quem atualiza o app recebe os arquivos ao parar a primeira gravação.
 - O motor roda em WebAssembly num `utilityProcess` de prioridade baixa, que vive enquanto a reunião grava. O binário nativo não tem assinatura, e o Smart App Control do Windows o bloqueia.
 - De fone e sem vazamento, cada trilha tem uma sessão e mostra o falante. Sem fone, no presencial ou depois que o app acha a chamada vazando no microfone, só o microfone é ouvido, sem falante.
 - O benchmark não decide mais se o ao vivo liga. Se o motor não está na máquina, cai, ou fica 15 s para trás, o app volta à regra antiga: o Whisper small se o benchmark liberou, ou nada. A gravação não para em nenhum desses casos.
