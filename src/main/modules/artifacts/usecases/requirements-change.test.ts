@@ -177,6 +177,13 @@ it('no PDF, HTML no requisito continua texto, mesmo com a mudança no meio dele'
   expect(body).toContain('&#60;script&#62;alert(&#34;<ins>dois</ins>&#34;)&#60;/script&#62; &#38; &#60;<ins>i</ins>&#62;nome');
 });
 
+it('no PDF, a tag que entra ou sai inteira continua texto dentro da marca', async () => {
+  const [plain, tagged] = ['Mostrar o nome do cliente na tela.', 'Mostrar o nome <img src=x onerror="alert(1)"> & foto do cliente na tela.'];
+  const escaped = '&#60;img src=x onerror=&#34;alert(1)&#34;&#62; &#38; foto';
+  expect(await changedBody(plain, tagged)).toContain(`<p>Mostrar o nome <ins>${escaped}</ins> do cliente na tela.</p>`);
+  expect(await changedBody(tagged, plain)).toContain(`<p>Mostrar o nome <del>${escaped}</del> do cliente na tela.</p>`);
+});
+
 it('no PDF, a marca não muda o texto: negrito, link, código e id de reunião saem como antes', async () => {
   const body = await changedBody(
     'Enviar **o aviso velho** de [cada pedido](https://loja.test/a) em `modo um`, como na 2026-12-10-1400.',
