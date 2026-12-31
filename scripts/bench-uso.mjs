@@ -567,6 +567,8 @@ async function idle(app, label) {
     timers: counts.TimerFire,
     'quadros de animação': counts.FireAnimationFrame,
     pinturas: counts.Paint,
+    layouts: result.layouts,
+    'recálculos de estilo': result['recálculos de estilo'],
     'chamadas IPC': result['chamadas IPC'],
     'eventos IPC para a tela': result['eventos IPC para a tela'],
     'com foco': focused ? 1 : 0,
