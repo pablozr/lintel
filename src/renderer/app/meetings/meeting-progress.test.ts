@@ -1,7 +1,9 @@
 /// <reference lib="dom" />
+import '@angular/compiler';
 import { signal } from '@angular/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AudioRetention, MeetingSummary, TranscriptState } from '../../../shared/contracts';
+import { MeetingNav } from './meeting-nav';
 import { MeetingsPanel } from './meetings-panel';
 
 function meeting(id: string, state: TranscriptState = 'transcrevendo', progress = 0): MeetingSummary {
@@ -25,7 +27,7 @@ async function panel(rows = [meeting('a')]) {
     api: { meetings: api }, meetings: signal<MeetingSummary[]>([]), projectId: signal('p'),
     visit: { pending: Promise.resolve(), nextFull: 0 },
     retention: signal<AudioRetention>({ days: null, expired: [] }),
-    error: signal<string | null>(null), stopped: { emit: vi.fn() },
+    error: signal<string | null>(null), stopped: { emit: vi.fn() }, nav: new MeetingNav(),
   });
   const refresh = () => MeetingsPanel.prototype['refresh'].call(p, p.projectId());
   await refresh();

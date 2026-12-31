@@ -24,6 +24,8 @@ export class MeetingNav {
   private seq = 0;
   /** Pergunta antes de perder o que a transcrição na tela tem por salvar; `true` quando não há nada. */
   guard: (() => true | Promise<boolean>) | null = null;
+  /** Relê a transcrição na tela; registrada por ela, como o `guard`. */
+  reload: (() => void) | null = null;
   /** O último pedido que tocou: outra transcrição que monte depois não o toca de novo. */
   played = 0;
   /** Avisos de importação ainda não firmes na tela do projeto deles. */
@@ -54,19 +56,27 @@ export class MeetingNav {
     else void answer.then((yes) => yes && go());
   }
 
-  /** Uma leitura atrasada não pode substituir a seleção atual nem mostrar um erro dela. */
+  /** Uma leitura atrasada não pode substituir outra reunião nem mostrar um erro nela. */
   async load(reading: MeetingReading, api: Pick<MeetingsApi, 'summary' | 'transcript'>) {
     const { projectId, meetingId } = reading;
+    // Clicar de novo na mesma reunião troca o pedido, mas a leitura em curso continua valendo.
+    const wanted = () => this.reading()?.projectId === projectId && this.reading()?.meetingId === meetingId;
     try {
       const [meeting, transcript] = await Promise.all([
         api.summary(projectId, meetingId),
         api.transcript(projectId, meetingId),
       ]);
-      return this.reading() === reading ? { meeting, ...transcript } : null;
+      return wanted() ? { meeting, ...transcript } : null;
     } catch (error) {
-      if (this.reading() !== reading) return null;
+      if (!wanted()) return null;
       throw error;
     }
+  }
+
+  /** A lista mudou a reunião (a transcrição saiu, o áudio foi apagado): se é a aberta, ela é relida. */
+  touched(projectId: string, meetingId: string): void {
+    const reading = this.reading();
+    if (reading?.projectId === projectId && reading.meetingId === meetingId) this.reload?.();
   }
 
   close(): void {

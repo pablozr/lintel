@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -38,7 +39,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView],
+  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView],
   template: `
     @if (bar(); as view) {
       <app-stage-bar
@@ -69,15 +70,21 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
         }
       </app-stage-bar>
     }
-    <div class="rolagem" [class.desenhando]="!texto() && archView() === 'diagrama' && !!doc()">
-      <div class="folha" [class.larga]="overview() && !!doc()">
+    @if (viewed() === 'reunioes') {
+      <app-meetings-panel [projectId]="projectId()" (stopped)="reload()">
+        <ng-container [ngTemplateOutlet]="corpo" />
+      </app-meetings-panel>
+    } @else {
+      <div class="rolagem" [class.desenhando]="!texto() && archView() === 'diagrama' && !!doc()">
+        <div class="folha" [class.larga]="overview() && !!doc()">
+          <ng-container [ngTemplateOutlet]="corpo" />
+        </div>
+      </div>
+    }
+    <ng-template #corpo>
       @if (reading()) {
         <app-transcript-view />
       } @else {
-      @if (viewed() === 'reunioes') {
-        <app-meetings-panel [projectId]="projectId()" (stopped)="reload()" />
-      }
-
       @if (viewed() === 'arquitetura') {
         <app-current-state [class.fora]="!!doc() && !texto()" [projectId]="projectId()" [revision]="versions()" [primary]="!doc()" />
       }
@@ -141,8 +148,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
         }
       }
       }
-      </div>
-    </div>
+    </ng-template>
 
     @if (reviewable() && review().length) {
       <section class="revisao" data-testid="review" aria-label="Revisão">
@@ -545,7 +551,8 @@ export class ArtifactPanel implements OnInit {
 
   protected openDocument(path: string): void {
     this.selected.set(path);
-    this.host.nativeElement.querySelector('.rolagem')?.scrollTo({ top: 0 });
+    // Na Reunião rola a lista, o lado dela ou os dois juntos, conforme a largura.
+    this.host.nativeElement.querySelectorAll('.rolagem:not(.lista)').forEach((el) => el.scrollTo({ top: 0 }));
   }
 
   /** O mesmo, pelo caminho a partir da raiz do projeto. */

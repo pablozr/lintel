@@ -469,14 +469,26 @@ fazer.
   `mark`.
 - **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "atual" em
   selo e "aprovada" quando foi. Ficam na aba Histórico.
-- **Transcrição:** uma linha por fala: timestamp mono, falante em
-  `body-strong`, texto em `body`. Notas digitadas pelo usuário durante a
-  reunião aparecem destacadas e alinhadas ao tempo em que foram escritas.
-- **Quem falou?:** cartão `surface` acima da transcrição enquanto falta nome
-  a algum falante. Cada linha traz ouvir (ghost), o campo de nome e a primeira
-  fala em `caption`. Um nome certo pela voz já vem no campo; um nome em dúvida
-  vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o primário).
-  Depois de fechar, o nome no turno reabre o cartão.
+- **Reuniões:** na etapa Reunião, a lista é uma coluna de 272px ao lado da
+  transcrição, cada uma com a sua rolagem. No alto, "Reuniões" com o total, o
+  prazo do áudio, "Importar..." e "Nova gravação"; embaixo, as reuniões por mês.
+  Cada item traz a data, duração e modo, os selos e, enquanto transcreve, a
+  porcentagem com a barra; a aberta fica em `selected`. "Transcrever" e "Apagar
+  áudio" ficam no menu "…"; "Tentar de novo" fica à vista quando a transcrição
+  falha. Com menos de 720px na etapa, lista e transcrição se alternam, e só aí
+  há "Reuniões" (voltar) no alto da transcrição. Preparar e gravar ficam na
+  coluna da direita.
+- **Transcrição:** título, "Trocar palavra" e o player no alto; o player
+  acompanha a rolagem. Uma linha por fala: falante em `body-strong` e timestamp
+  mono, numa calha à esquerda quando há largura, texto em `body`. Notas
+  digitadas pelo usuário durante a reunião aparecem destacadas e alinhadas ao
+  tempo em que foram escritas. Trocar de reunião com uma fala editada e não
+  salva pergunta antes de descartar, e para o áudio.
+- **Quem falou?:** cartão `surface` acima das falas, abaixo do player, enquanto
+  falta nome a algum falante. Cada linha traz ouvir (ghost), o campo de nome e a
+  primeira fala em `caption`. Um nome certo pela voz já vem no campo; um nome em
+  dúvida vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o
+  primário). Depois de fechar, o nome no turno reabre o cartão.
 - **Etapa Arquitetura:** abre no diagrama, que ocupa a área toda abaixo da
   barra da etapa, sobre `canvas`. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
