@@ -30,8 +30,6 @@ const READABLE_ZOOM = 0.75;
 const STEP = 1.2;
 /** Folga lateral do desenho na área toda, igual ao padding do quadro. */
 const FLOAT_SIDE = 16;
-/** A distância dos controles que flutuam até a borda, e deles até o desenho. */
-const FLOAT_GAP = { edge: 12, drawing: 8 };
 /** Acima disso o diagrama abre com os grupos recolhidos: primeiro a visão geral. */
 const MANY_NODES = 16;
 /** A folha da exportação: a mesma proporção de um slide. */
@@ -75,7 +73,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     '(document:pointerdown)': 'track($event)',
   },
   template: `
-    <div class="topo" #above>
+    <div class="topo">
     <div class="barra">
       <div class="grupo-barra">
       <ng-content />
@@ -125,7 +123,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     </div>
     <p class="so-leitor" role="status" data-testid="diagram-announce">{{ announce() }}</p>
     </div>
-    <div class="rodape" #below>
+    <div class="rodape">
     @if (why()) {
       <p class="caption motivo" [class.fixo]="view()" role="status" data-testid="diagram-blocked">{{ why() }}</p>
     }
@@ -313,23 +311,24 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       border-radius: 0;
       background: var(--canvas);
     }
+    /* No fluxo, e não por cima: o quadro fica com o que sobra, e o desenho que rola não passa por baixo deles. */
     :host(.cheio) .topo,
     :host(.cheio) .rodape {
-      position: absolute;
+      position: relative;
       z-index: 1;
-      left: var(--space-4);
-      right: var(--space-4);
+      flex: none;
       pointer-events: none;
     }
     :host(.cheio) .topo {
-      top: var(--space-3);
+      margin: var(--space-3) var(--space-4) var(--space-2);
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-2);
     }
     :host(.cheio) .rodape {
-      bottom: var(--space-3);
+      order: 1;
+      margin: var(--space-2) var(--space-4) var(--space-3);
       align-items: flex-end;
       justify-content: space-between;
     }
@@ -624,8 +623,6 @@ export class DiagramView {
   protected readonly expanded = linkedSignal({ source: this.full, computation: () => false });
   protected readonly panning = signal<{ x: number; y: number; left: number; top: number } | null>(null);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
-  private readonly above = viewChild.required<ElementRef<HTMLElement>>('above');
-  private readonly below = viewChild.required<ElementRef<HTMLElement>>('below');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
   protected readonly linked = computed(() => {
@@ -647,13 +644,12 @@ export class DiagramView {
       const observer = new ResizeObserver(() => {
         // Escondido no meio de um arraste, o soltar não vale mais.
         if (!frame.offsetWidth) return this.cancelDrag();
-        this.reserve();
         // Um desenho que chegou com o quadro escondido ainda não foi posto na tela, com zoom à mão ou sem.
         if (!this.zoomed || !this.layouts.includes(this.base()!)) this.fit();
         else this.keepInView();
       });
-      // Os controles mudam de altura sem o quadro mudar: uma linha a mais, um aviso que aparece.
-      for (const element of [frame, this.above().nativeElement, this.below().nativeElement]) observer.observe(element);
+      // Só o quadro: na área toda, os controles que ganham uma linha já o encolhem pelo CSS.
+      observer.observe(frame);
       onCleanup(() => observer.disconnect());
     });
     effect((onCleanup) => {
@@ -836,7 +832,6 @@ export class DiagramView {
     // Sem contar a barra de rolagem, que some quando o desenho cabe.
     if (!this.layouts.length || frame.offsetWidth <= 2) return;
     const full = this.full();
-    this.reserve();
     const width = frame.offsetWidth - 2 - (full ? 2 * FLOAT_SIDE : 0);
     // No documento, a altura vai até o limite do CSS; ampliado ou na área toda, é a do quadro.
     const height = full || this.expanded() ? frame.offsetHeight - 2 : Math.min(innerHeight * 0.62, 640);
@@ -851,21 +846,6 @@ export class DiagramView {
   /** Os detalhes estreitam o quadro: o item escolhido não pode sair da vista. */
   private keepInView(): void {
     if (this.full()) requestAnimationFrame(() => this.host.nativeElement.querySelector(`[data-node="${this.selected()}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
-  }
-
-  /**
-   * Na área toda, o quadro começa abaixo do que flutua em cima e acaba acima do que flutua embaixo.
-   * Margem, e não padding: o desenho que não cabe rola sem passar por baixo dos controles.
-   */
-  private reserve(): void {
-    if (!this.full()) return;
-    const { style } = this.frame().nativeElement;
-    const band = (controls: ElementRef<HTMLElement>) => {
-      const height = controls.nativeElement.offsetHeight;
-      return `${height ? height + FLOAT_GAP.edge + FLOAT_GAP.drawing : FLOAT_GAP.edge}px`;
-    };
-    style.marginTop = band(this.above());
-    style.marginBottom = band(this.below());
   }
 
   /**

@@ -365,6 +365,13 @@ export async function architectureThroughUi(
   })()`);
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
+  // Os controles não cobrem o desenho: ficam fora do quadro, a 8px dele.
+  const gaps = await js<{ emCima: number; embaixo: number; controles: number }>(`(() => {
+    const box = (part) => document.querySelector('app-diagram-view ' + part).getBoundingClientRect();
+    return { emCima: box('.quadro').top - box('.topo').bottom, embaixo: box('.rodape').top - box('.quadro').bottom, controles: box('.rodape').height };
+  })()`);
+  report['folgaDosControles'] = gaps;
+  checks['controlesForaDoQuadro'] = Math.abs(gaps.emCima - 8) < 1 && Math.abs(gaps.embaixo - 8) < 1 && gaps.controles > 0;
   await shot('escolhido-1100');
   win.setContentSize(1440, 900);
   await js(`(async () => {
