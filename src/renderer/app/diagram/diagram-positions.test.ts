@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseDiagram } from '../../../shared/diagram';
-import { findOverlaps, layoutDiagram, type DiagramLayout } from './diagram-layout';
+import { findOverlaps, layoutDiagram, overlap, titleBox, type DiagramLayout } from './diagram-layout';
 import { applyPositions, isDrag, moveNode, nudgeNode } from './diagram-positions';
 
 const MMD = `flowchart LR
@@ -75,7 +75,7 @@ describe('posições por cima do layout', () => {
       expect(ignored).toEqual([]);
       expect(node(moved, 'loja').x - shift.x).toBe(positions.loja.x);
       expect(node(moved, 'loja').y - shift.y).toBe(positions.loja.y);
-      expect(findOverlaps(moved).filter((o) => !o.startsWith('rótulo'))).toEqual([]);
+      expect(findOverlaps(moved)).toEqual([]);
     }
   });
 
@@ -83,7 +83,22 @@ describe('posições por cima do layout', () => {
     const at = { x: 500, y: 500 };
     const { ignored, layout: moved } = applyPositions(base, { loja: at, correio: at });
     expect(ignored).toHaveLength(1);
-    expect(findOverlaps(moved).filter((o) => !o.startsWith('rótulo'))).toEqual([]);
+    expect(findOverlaps(moved)).toEqual([]);
+    // As caixas mudaram de tamanho desde que a pessoa arrumou: a que não cabe fica perto de onde ela pôs.
+    const near = node(moved, ignored[0]!);
+    expect(Math.hypot(near.x - at.x, near.y - at.y)).toBeLessThan(250);
+  });
+
+  it('a seta desvia da caixa posta no caminho dela', () => {
+    const between = { x: (node(base, 'loja').x + node(base, 'loja').width + node(base, 'api').x) / 2 };
+    const { layout: moved } = applyPositions(base, { loja: { x: -700, y: node(base, 'api').y }, correio: { x: between.x - 400, y: node(base, 'api').y } });
+    const box = node(moved, 'correio');
+    const points = [...edge(moved, 'loja', 'api').path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+    points.slice(1).forEach((p, i) => {
+      const q = points[i]!;
+      const line = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x) || 1, height: Math.abs(p.y - q.y) || 1 };
+      expect(overlap(line, box)).toBe(false);
+    });
   });
 
   it('soltar em cima de outra caixa ou dentro de um grupo alheio é recusado', () => {
@@ -114,7 +129,7 @@ describe('posições por cima do layout', () => {
     let seed = 7919;
     const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     const boxes = Array.from({ length: 9 }, (_, i) => `n${i}["Caixa ${i}"]:::service`);
-    const source = `flowchart LR\n  subgraph g["Grupo"]\n    ${boxes.slice(0, 4).join('\n    ')}\n  end\n  ${boxes.slice(4).join('\n  ')}\n${boxes.slice(1).map((_, i) => `  n${Math.floor(i / 2)} --> n${i + 1}\n`).join('')}`;
+    const source = `flowchart LR\n  subgraph g["Grupo"]\n    ${boxes.slice(0, 4).join('\n    ')}\n  end\n  ${boxes.slice(4).join('\n  ')}\n${boxes.slice(1).map((_, i) => `  n${Math.floor(i / 2)} -->|"chama o ${i}"| n${i + 1}\n`).join('')}`;
     const many = await layout(source);
     let positions = {};
     let accepted = 0;
@@ -127,10 +142,32 @@ describe('posições por cima do layout', () => {
       accepted++;
       positions = next;
       const { layout: moved, shift } = applyPositions(many, positions);
-      expect(findOverlaps(moved).filter((o) => !o.includes('rótulo'))).toEqual([]);
+      expect(findOverlaps(moved)).toEqual([]);
+      for (const e of moved.edges) expect(moved.groups.some((g) => overlap(titleBox(g), e.label))).toBe(false);
       expect(Math.abs(node(moved, id).x - shift.x - (at.x - before.x))).toBeLessThan(1);
     }
     expect(accepted).toBeGreaterThan(10);
+  });
+
+  it('um nó sem lugar no grupo cercado não derruba o arranjo inteiro', async () => {
+    // Posições gravadas com as caixas de 120×44 de antes; `m1` nunca foi movida.
+    const saved = { m0: { x: 255, y: 50 }, cima: { x: 365, y: -48 }, baixo: { x: 365, y: 171 }, esq: { x: 103, y: 62 }, dir: { x: 627, y: 62 } };
+    const around = ['cima', 'baixo', 'esq', 'dir'];
+    const next = await layout(
+      ['flowchart LR', 'subgraph g["Núcleo"]', 'm0["API"]:::service', 'm1["Cache"]:::service', 'end', ...around.map((id) => `${id}["API"]:::external`)].join('\n'),
+    );
+    const { ignored } = applyPositions(next, saved);
+    expect(ignored.length).toBeLessThan(Object.keys(saved).length);
+  });
+
+  it('mover uma caixa mantém no arquivo a posição de outra que não coube', () => {
+    const { x, y } = node(base, 'loja');
+    const saved = { loja: { x, y: y + 200 }, correio: { x: x + 5, y: y + 205 } };
+    const before = applyPositions(base, saved);
+    expect(before.ignored).toHaveLength(1);
+    const api = node(before.layout, 'api');
+    const next = moveNode(base, saved, 'api', { x: api.x, y: api.y - 30 }, before);
+    expect(next).toMatchObject(saved);
   });
 
   it('clique não é arraste', () => {

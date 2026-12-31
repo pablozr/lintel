@@ -1,11 +1,12 @@
 import type { NodePositions } from '../../../shared/diagram-positions';
 import {
-  GROUP_HEADER,
-  LABEL_CHAR,
+  GROUP_PAD,
   MARGIN,
   arrowHead,
+  groupMinWidth,
   overlap,
   roundedPath,
+  titleBox,
   type Box,
   type DiagramLayout,
   type PlacedEdge,
@@ -22,7 +23,7 @@ export interface Placement {
   layout: DiagramLayout;
   /** Somado às posições guardadas para nada ficar em coordenada negativa. */
   shift: Point;
-  /** Posições que não couberam: a caixa fica no automático, e o arquivo não muda. */
+  /** Posições que não couberam: a caixa fica no lugar livre mais perto, e o arquivo não muda. */
   ignored: string[];
 }
 
@@ -51,6 +52,11 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
     if (fits(box, [...placed.values()], groups(), base)) give(node, box);
     else ignored.push(node.node.id);
   }
+  for (const node of pinned.filter((n) => ignored.includes(n.node.id))) {
+    const [others, boxes] = [[...placed.values()], groups()];
+    const at = nearest({ ...node, ...positions[node.node.id]! }, (box) => fits(box, others, boxes, base));
+    if (at) give(node, at);
+  }
   const touched = new Set([...placed.values()].map((n) => n.node.group));
 
   // Primeiro o resto dos grupos que têm caixa movida, para o grupo ganhar a forma final.
@@ -58,7 +64,8 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   for (const node of loose.filter((n) => n.node.group !== null && touched.has(n.node.group))) {
     const [others, boxes] = [[...placed.values()], groups()];
     const at = nearest(node, (box) => fits(box, others, boxes, base));
-    if (!at) return { layout: base, shift: { x: 0, y: 0 }, ignored: pinned.map((n) => n.node.id) };
+    // Cercado, o grupo não tem onde crescer: só ele volta à forma automática, e o resto do arranjo fica.
+    if (!at) return without(base, positions, pinned.filter((n) => n.node.group === node.node.group).map((n) => n.node.id));
     give(node, at);
   }
   const units = [
@@ -67,8 +74,10 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   ].sort((a, b) => a.box.x - b.box.x || a.box.y - b.box.y);
   for (const unit of units) {
     const others: Box[] = [...placed.values(), ...groups()];
-    const at = nearest(unit.box, (box) => others.every((other) => !overlap(grow(box), other)));
-    if (!at) return { layout: base, shift: { x: 0, y: 0 }, ignored: pinned.map((n) => n.node.id) };
+    const at =
+      nearest(unit.box, (box) => others.every((other) => !overlap(grow(box), other))) ??
+      // Longe de tudo sempre há lugar: abaixo da última caixa.
+      { x: unit.box.x, y: Math.max(...others.map((o) => o.y + o.height)) + GAP * 2 };
     if ('node' in unit) give(unit.node, at);
     else {
       whole.set(unit.group.id, { ...unit.group, x: at.x, y: at.y });
@@ -80,6 +89,13 @@ export function applyPositions(base: DiagramLayout, positions: NodePositions): P
   const nodes = base.nodes.map((n) => placed.get(n.node.id)!);
   const boxes = groups();
   return finish(base, nodes, boxes, ignored);
+}
+
+/** O mesmo arranjo sem as posições de `ids`, que contam como ignoradas. */
+function without(base: DiagramLayout, positions: NodePositions, ids: string[]): Placement {
+  const rest = Object.fromEntries(Object.entries(positions).filter(([id]) => !ids.includes(id)));
+  const placement = applyPositions(base, rest);
+  return { ...placement, ignored: [...placement.ignored, ...ids] };
 }
 
 /** Cabe ali sem cobrir outra caixa nem um grupo que não é o dela? Vale para o que está na tela. */
@@ -135,11 +151,11 @@ function grow(box: Box): Box {
 
 /** O grupo cresce para conter os nós dele, com as mesmas folgas que o elk usa. */
 function around(group: PlacedGroup, members: Box[]): PlacedGroup {
-  const x = Math.min(...members.map((n) => n.x)) - 18;
-  const y = Math.min(...members.map((n) => n.y)) - GROUP_HEADER - 6;
-  const width = Math.max(...members.map((n) => n.x + n.width)) + 18 - x;
-  const height = Math.max(...members.map((n) => n.y + n.height)) + 18 - y;
-  return { ...group, x, y, width: Math.max(width, Math.ceil(group.label.length * LABEL_CHAR + 32)), height: Math.max(height, 60) };
+  const x = Math.min(...members.map((n) => n.x)) - GROUP_PAD.side;
+  const y = Math.min(...members.map((n) => n.y)) - GROUP_PAD.top;
+  const width = Math.max(...members.map((n) => n.x + n.width)) + GROUP_PAD.side - x;
+  const height = Math.max(...members.map((n) => n.y + n.height)) + GROUP_PAD.side - y;
+  return { ...group, x, y, width: Math.max(width, groupMinWidth(group.label)), height: Math.max(height, 60) };
 }
 
 function groupBoxes(base: DiagramLayout, nodes: PlacedNode[], whole: ReadonlyMap<string, PlacedGroup>): PlacedGroup[] {
@@ -183,12 +199,16 @@ function nearest<T extends Box>(box: T, free: (box: T) => boolean): Point | null
 function finish(base: DiagramLayout, nodes: PlacedNode[], groups: PlacedGroup[], ignored: string[]): Placement {
   const byId = new Map(nodes.map((n) => [n.node.id, n]));
   const moved = new Set(nodes.filter((n, i) => n.x !== base.nodes[i]!.x || n.y !== base.nodes[i]!.y).map((n) => n.node.id));
+  const titles = groups.map(titleBox);
+  const inTheWay = [...nodes.filter((n) => moved.has(n.node.id)), ...titles.filter((_, i) => groups[i]!.x !== base.groups[i]!.x || groups[i]!.y !== base.groups[i]!.y)];
   const redo = new Set(
-    base.edges.filter(
-      (e) => moved.has(e.from) || moved.has(e.to) || nodes.some((n) => moved.has(n.node.id) && overlap(n, e.label)),
-    ),
+    base.edges.filter((e) => {
+      if (moved.has(e.from) || moved.has(e.to)) return true;
+      const lines = segments(pathPoints(e.path));
+      return inTheWay.some((box) => overlap(box, e.label) || ('node' in box && lines.some((line) => overlap(line, box))));
+    }),
   );
-  const labels: Box[] = base.edges.filter((e) => !redo.has(e)).map((e) => e.label);
+  const labels: Box[] = [...nodes, ...titles, ...base.edges.filter((e) => !redo.has(e)).map((e) => e.label)];
   const pair = (e: PlacedEdge) => [e.from, e.to].sort().join(' ');
   const edges = base.edges.map((edge) => {
     if (!redo.has(edge)) return edge;
@@ -197,13 +217,12 @@ function finish(base: DiagramLayout, nodes: PlacedNode[], groups: PlacedGroup[],
     // Duas setas entre as mesmas caixas correm lado a lado.
     const offset = (same.indexOf(edge) - (same.length - 1) / 2) * 14;
     const points = route(from, to, nodes.filter((n) => n !== from && n !== to), offset);
-    const label = placeLabel(edge.label, points, nodes, labels);
+    const label = edge.label.width ? placeLabel(edge.label, points, labels) : { ...edge.label, ...points[0]! };
     labels.push(label);
     return {
       ...edge,
       path: roundedPath(points),
       arrow: arrowHead(points),
-      group: from.node.group === to.node.group ? from.node.group : null,
       label,
     };
   });
@@ -242,7 +261,15 @@ function translate(path: string, by: Point): string {
   return path.replace(PAIR, (_, x: string, y: string) => `${Number(x) + by.x} ${Number(y) + by.y}`);
 }
 
-/** Rota ortogonal simples entre duas caixas: a que atravessa menos caixas e é mais curta. */
+/** Cada trecho reto como uma caixa fina, para ver o que ele atravessa. */
+function segments(points: Point[]): Box[] {
+  return points.slice(1).map((p, i) => {
+    const q = points[i]!;
+    return { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x) || 1, height: Math.abs(p.y - q.y) || 1 };
+  });
+}
+
+/** Rota ortogonal entre duas caixas: a que atravessa menos caixas e é mais curta. */
 function route(a: Box, b: Box, obstacles: Box[], offset: number): Point[] {
   const center = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
   const [from, to] = [center(a), center(b)];
@@ -276,13 +303,59 @@ function route(a: Box, b: Box, obstacles: Box[], offset: number): Point[] {
     options.push([{ x: ax, y: aEnd }, { x: ax, y: by }, { x: bSide, y: by }]);
   if (!options.length) options.push([from, to]);
 
-  const cost = (points: Point[]) =>
-    points.slice(1).reduce((total, p, i) => {
-      const q = points[i]!;
-      const segment = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x) || 1, height: Math.abs(p.y - q.y) || 1 };
-      return total + segment.width + segment.height + 20 + obstacles.filter((o) => overlap(segment, o)).length * 10_000;
-    }, 0);
-  return simplify(options.reduce((best, option) => (cost(option) < cost(best) ? option : best)));
+  const boxes = [a, b, ...obstacles];
+  // Os desvios são milhares num diagrama grande: quem já é mais caro que o melhor nem procura cruzamentos.
+  const cost = (points: Point[], limit: number) => {
+    const lines = segments(points);
+    let total = lines.reduce((sum, s) => sum + s.width + s.height + 20, 0);
+    for (const line of lines) {
+      if (total >= limit) return Infinity;
+      for (const box of boxes) if (overlap(line, box)) total += CROSSING;
+    }
+    return total;
+  };
+  const cheapest = (all: Point[][]) => {
+    let best = { points: all[0]!, cost: Infinity };
+    for (const points of all) {
+      const price = cost(points, best.cost);
+      if (price < best.cost) best = { points, cost: price };
+    }
+    return best;
+  };
+  const direct = cheapest(options);
+  if (direct.cost < CROSSING) return simplify(direct.points);
+  return simplify(cheapest([direct.points, ...detours(a, b, boxes, { ax, ay, bx, by })]).points);
+}
+
+const CROSSING = 10_000;
+
+/** Quando toda rota direta atravessa uma caixa: pelos corredores ao lado delas ou por fora de todas. */
+function detours(a: Box, b: Box, boxes: Box[], { ax, ay, bx, by }: { ax: number; ay: number; bx: number; by: number }): Point[][] {
+  // Entre duas caixas há pelo menos GAP livre: metade dele sempre passa.
+  const beside = [GAP / 2, GAP * 1.5];
+  const xs = new Set(boxes.flatMap((o) => beside.flatMap((d) => [o.x - d, o.x + o.width + d])));
+  const ys = new Set(boxes.flatMap((o) => beside.flatMap((d) => [o.y - d, o.y + o.height + d])));
+  const out: Point[][] = [];
+  // Por cada lado da caixa: o ponto na borda e o corredor mais largo que estiver livre.
+  const exits = (box: Box, x: number, y: number) =>
+    [
+      { at: { x: box.x, y }, dx: -1, dy: 0 },
+      { at: { x: box.x + box.width, y }, dx: 1, dy: 0 },
+      { at: { x, y: box.y }, dx: 0, dy: -1 },
+      { at: { x, y: box.y + box.height }, dx: 0, dy: 1 },
+    ].flatMap(({ at, dx, dy }) => {
+      const outs = [GAP * 1.5, GAP / 2].map((d) => ({ x: at.x + dx * d, y: at.y + dy * d }));
+      const open = outs.find((to) => !segments([at, to]).some((s) => boxes.some((o) => overlap(s, o))));
+      return open ? [[at, open] as const] : [];
+    });
+  const ends = exits(b, bx, by);
+  for (const [start, first] of exits(a, ax, ay))
+    for (const [end, last] of ends) {
+      out.push([start, first, { x: first.x, y: last.y }, last, end], [start, first, { x: last.x, y: first.y }, last, end]);
+      for (const x of xs) out.push([start, first, { x, y: first.y }, { x, y: last.y }, last, end]);
+      for (const y of ys) out.push([start, first, { x: first.x, y }, { x: last.x, y }, last, end]);
+    }
+  return out;
 }
 
 /** Sem pontos repetidos nem no meio de uma reta: a ponta da seta precisa do último trecho. */
@@ -295,25 +368,26 @@ function simplify(points: Point[]): Point[] {
   });
 }
 
-/** O rótulo num ponto do trajeto onde cubra menos coisa. */
-function placeLabel(label: PlacedEdge['label'], points: Point[], nodes: Box[], labels: Box[]): PlacedEdge['label'] {
-  const segments = points.slice(1).map((to, i) => ({ from: points[i]!, to, length: Math.hypot(to.x - points[i]!.x, to.y - points[i]!.y) }));
-  const total = segments.reduce((sum, s) => sum + s.length, 0);
+/** O rótulo no trajeto ou encostado nele, onde não cubra nada; sem lugar ali, no ponto livre mais perto. */
+function placeLabel(label: PlacedEdge['label'], points: Point[], taken: Box[]): PlacedEdge['label'] {
+  const free = (box: Box) => !taken.some((other) => overlap(box, other));
+  const parts = points.slice(1).map((to, i) => ({ from: points[i]!, to, length: Math.hypot(to.x - points[i]!.x, to.y - points[i]!.y) }));
+  const total = parts.reduce((sum, s) => sum + s.length, 0);
   const at = (share: number) => {
     let left = total * share;
-    const segment = segments.find((s) => (left <= s.length ? true : ((left -= s.length), false))) ?? segments.at(-1)!;
+    const segment = parts.find((s) => (left <= s.length ? true : ((left -= s.length), false))) ?? parts.at(-1)!;
     const t = segment.length ? Math.min(1, left / segment.length) : 0;
     return {
       x: segment.from.x + (segment.to.x - segment.from.x) * t,
       y: segment.from.y + (segment.to.y - segment.from.y) * t,
     };
   };
-  const candidates = [0, -1, 1].flatMap((side) =>
-    [0.5, 0.35, 0.65, 0.2, 0.8].map((share) => {
+  const [across, along] = [label.width / 2 + 6, label.height / 2 + 6];
+  const candidates = [[0, 0], [0, -along], [0, along], [-across, 0], [across, 0]].flatMap(([dx, dy]) =>
+    [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9].map((share) => {
       const p = at(share);
-      return { ...label, x: p.x - label.width / 2, y: p.y - label.height / 2 + side * (label.height / 2 + 6) };
+      return { ...label, x: p.x - label.width / 2 + dx!, y: p.y - label.height / 2 + dy! };
     }),
   );
-  const cost = (box: Box) => nodes.filter((n) => overlap(box, n)).length * 10 + labels.filter((l) => overlap(box, l)).length;
-  return candidates.reduce((best, box) => (cost(box) < cost(best) ? box : best));
+  return candidates.find(free) ?? { ...label, ...nearest(candidates[0]!, free) };
 }

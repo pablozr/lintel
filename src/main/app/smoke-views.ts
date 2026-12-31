@@ -81,7 +81,7 @@ export async function viewsThroughUi(
     js<Seen>(`({
       name: document.querySelector('[data-testid="view-name"]')?.textContent.trim() ?? '',
       boxes: document.querySelectorAll('[data-testid="diagram-node"]').length,
-      labels: [...document.querySelectorAll('[data-testid="diagram-node"]')].map((n) => [...n.querySelectorAll('text:not(.detalhe)')].map((t) => t.textContent).join(' ')),
+      labels: [...document.querySelectorAll('[data-testid="diagram-node"]')].map((n) => [...n.querySelectorAll('text.nome')].map((t) => t.textContent).join(' ')),
     })`);
   /** O foco vai para lá quando a vista nova acaba de ser desenhada. */
   const focused = (selector: string) =>

@@ -1,5 +1,5 @@
 import type { Diagram, DiagramNode } from '../../../shared/diagram';
-import { mergeEdges, type FoldedDiagram } from './diagram-layout';
+import { mergeEdges, type CardItem, type FoldedDiagram } from './diagram-layout';
 
 /**
  * As vistas de um sistema grande (ADR-0048), derivadas do diagrama: a Geral, com cada grupo numa
@@ -40,10 +40,15 @@ export interface SystemView {
   targets: Map<string, string[]>;
 }
 
-export function isLarge(diagram: Diagram): boolean {
-  const { length } = diagram.nodes;
+/** O diagrama abre pela Geral: há grupos para mostrar fechados, ou nós demais para uma tela. */
+export function opensByViews(diagram: Diagram): boolean {
+  const { nodes } = diagram;
   // Sem nenhum grupo, as partes "Itens 1–9" leem pior que o diagrama inteiro.
-  return length > VIEW_LIMIT && (diagram.groups.length > 0 || length > UNGROUPED_LIMIT);
+  if (!nodes.some((n) => n.group !== null)) return nodes.length > UNGROUPED_LIMIT;
+  if (nodes.length > VIEW_LIMIT) return true;
+  // Um grupo que guarda tudo viraria uma Geral de uma caixa só.
+  const { nodes: outer } = flattenGroups(diagram);
+  return outer.some((n) => n.group !== outer[0]!.group || n.group === null);
 }
 
 /** Grupo dentro de grupo vira o de fora: é o que a vista completa (e `posicoes.json`) conhece. */
@@ -81,6 +86,7 @@ export function systemView(diagram: Diagram, wanted: readonly string[]): SystemV
   const pathOf = (to: Level) => [...trails.get(to)!.slice(1), to].map((l) => l.id);
   const targets = new Map<string, string[]>();
   const inside = new Map<string, number>();
+  const items = new Map<string, CardItem[]>();
   const detail = new Map<string, string>();
   const context = new Set<string>();
   const home = new Map<string, string>();
@@ -97,6 +103,7 @@ export function systemView(diagram: Diagram, wanted: readonly string[]): SystemV
       return { ...item, group: frame };
     }
     for (const n of item.nodes) home.set(n.id, item.id);
+    items.set(item.id, item.items.map(cardItem));
     return box(item, frame);
   });
 
@@ -165,6 +172,7 @@ export function systemView(diagram: Diagram, wanted: readonly string[]): SystemV
         home,
       ),
       inside,
+      items,
       detail,
       context,
     },
@@ -175,6 +183,11 @@ export function systemView(diagram: Diagram, wanted: readonly string[]): SystemV
     footnote,
     targets,
   };
+}
+
+function cardItem(item: Level | DiagramNode): CardItem {
+  if (!('items' in item)) return item;
+  return { label: item.label, kind: 'folder', chokepoint: item.nodes.some((n) => n.chokepoint), count: item.nodes.length };
 }
 
 interface Neighbours {
