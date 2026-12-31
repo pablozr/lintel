@@ -129,3 +129,7 @@ it('com uma correção por salvar, a fala achada só troca de projeto depois de 
   await vi.waitFor(() => expect(nav.reading()?.meetingId).toBe('n'));
   expect(open).toHaveBeenCalledTimes(1);
 });
+
+it('marca até o fim de um caractere com variante, sem partir o par no meio', () => {
+  expect(found('葛\u{E0100}城市', '葛')).toEqual(['葛\u{E0100}']);
+});

@@ -58,7 +58,8 @@ export function pieces(excerpt: string, query: string): Piece[] {
 function prefixEnd(word: string, length: number): number {
   let end = 1;
   while (fold(word.slice(0, end)).length < length) end++;
-  while (/^\p{M}/u.test(word.slice(end))) end++;
+  // Marca acima do BMP, como o seletor de variante de um ideograma, ocupa duas unidades.
+  while (/^\p{M}/u.test(word.slice(end))) end += word.codePointAt(end)! > 0xffff ? 2 : 1;
   return end;
 }
 
