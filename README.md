@@ -120,7 +120,7 @@ Nas fases em andamento, o código está feito e faltam os testes manuais. O esta
 | Código | Módulos por assunto, hexagonal dentro, regras checadas no CI | [0004](docs/adr/0004-modulos-por-assunto.md) |
 | Agentes | Claude Agent SDK, Codex SDK e OpenCode SDK atrás de um `AgentPort` | [0006](docs/adr/0006-agentes-por-assinatura.md), [0022](docs/adr/0022-chave-de-api-como-saida.md) |
 | Skills | `SKILL.md` como fonte única, portável entre os três agentes | [0007](docs/adr/0007-skills-portaveis.md) |
-| Transcrição | Parakeet via sherpa-onnx na versão final; whisper.cpp no rascunho ao vivo e na detecção de fala | [0009](docs/adr/0009-transcricao-local-whisper.md), [0026](docs/adr/0026-passada-final-parakeet.md) |
+| Transcrição | Parakeet via sherpa-onnx na versão final; TinyASR no texto ao vivo; whisper.cpp na detecção de fala e de reserva no ao vivo | [0009](docs/adr/0009-transcricao-local-whisper.md), [0026](docs/adr/0026-passada-final-parakeet.md), [0050](docs/adr/0050-texto-ao-vivo-com-tinyasr.md) |
 | Falantes | Trilhas separadas, sherpa-onnx, VAD e impressão de voz | [0010](docs/adr/0010-falantes-por-trilhas.md), [0015](docs/adr/0015-pipeline-de-audio-e-impressao-de-voz.md), [0019](docs/adr/0019-preparacao-eco-e-relogio-unico.md) |
 | Diagramas | Mermaid restrito e YAML como dados, render próprio | [0012](docs/adr/0012-diagrama-dados-e-render-proprio.md) |
 | Distribuição | Instalador NSIS e atualização automática pelo GitHub Releases | [0013](docs/adr/0013-distribuicao-github-releases.md), [0023](docs/adr/0023-codigo-aberto-mit.md) |

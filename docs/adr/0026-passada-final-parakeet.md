@@ -1,6 +1,6 @@
 # 0026. Passada final com o Parakeet via sherpa-onnx, num processo isolado (substitui em parte a 0009)
 
-Estado: aceita
+Estado: aceita; o rascunho ao vivo substituído pela 0050
 Data: 2026-12-18
 
 ## Contexto

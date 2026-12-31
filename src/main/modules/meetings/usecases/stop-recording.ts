@@ -10,6 +10,7 @@ export async function stopRecording(deps: MeetingsDeps, input: StopRecordingInpu
   if (!recording) throw new Error(`Nenhuma gravação em andamento com o id ${input.meetingId}.`);
   deps.recordings.delete(input.meetingId);
   // O rascunho some ao parar: a passada final o substitui.
+  recording.captions?.session.close();
   recording.live?.controller.abort();
   for (const writer of Object.values(recording.writers)) await writer.close();
   const meta = {
@@ -24,5 +25,7 @@ export async function stopRecording(deps: MeetingsDeps, input: StopRecordingInpu
   await deps.git.commit(recording.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.record(meta.id));
   // A passada final roda em segundo plano, numa fila durável (ADR-0021).
   deps.transcripts.enqueue({ projectDir: recording.projectDir, meetingId: meta.id });
+  // Quem já usava o app não passa mais pela tela dos modelos: o motor do ao vivo chega aqui, para a próxima.
+  deps.live.prepare(() => undefined, new AbortController().signal).catch((error: unknown) => console.error('O texto ao vivo não baixou:', error));
   return toSummary(meta, await deps.files.audioTracks(recording.dir), { state: 'na-fila', progress: 0, error: null });
 }

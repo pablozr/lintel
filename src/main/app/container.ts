@@ -42,11 +42,13 @@ import {
   ScryptVoiceVault,
   SherpaDiarizer,
   SqliteVoiceStore,
+  TinyAsrLiveTranscriber,
   TRANSCRIBE_JOB,
   transcribeMeeting,
   WebRtcEchoCanceller,
   WhisperTranscriber,
   type Diarizer,
+  type LiveTranscriber,
   type MeetingsDeps,
   type TranscribeCheckpoint,
   type TranscribeInput,
@@ -127,6 +129,7 @@ export interface ServicesOptions {
   chooseFolder?: () => Promise<string | null>;
   /** Troca o Whisper por um falso: o smoke confere o caminho do job sem baixar modelo. */
   transcriber?: Transcriber;
+  liveTranscriber?: LiveTranscriber;
   /** Troca a separação de falantes por uma falsa, pelo mesmo motivo. */
   diarizer?: Diarizer;
   /** Troca o "Salvar como" do PDF, que o smoke também não clica. */
@@ -283,6 +286,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     clock: { now: () => new Date() },
     // A passada final no Parakeet (ADR-0026), num processo que o build põe ao lado do main.js; o
     // VAD e o ao vivo no whisper.cpp.
+    live: options.liveTranscriber ?? new TinyAsrLiveTranscriber(join(__dirname, 'live-worker.js'), join(userData, 'modelos')),
     transcriber:
       options.transcriber ??
       new ParakeetTranscriber(new WhisperTranscriber(whisperDir, join(userData, 'modelos')), join(__dirname, 'parakeet-worker.js'), join(userData, 'modelos')),

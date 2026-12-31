@@ -1,7 +1,7 @@
 import type { AudioChunk, AudioChunkAck } from '../../../../shared/contracts';
 import { detectLeak, hasSound, LEAK_PROBE_SAMPLES } from '../domain/echo';
 import type { ActiveRecording, MeetingsDeps } from '../ports';
-import { draftLiveTranscript } from './draft-live-transcript';
+import { draftLive } from './live-captions';
 
 /** De quantos em quantos pedaços o `captura.json` é regravado durante a gravação. */
 const CAPTURE_EVERY = 30;
@@ -9,7 +9,7 @@ const CAPTURE_EVERY = 30;
 /**
  * Acrescenta um pedaço às trilhas. O cabeçalho do WAV é atualizado junto, então uma queda perde só
  * o pedaço em curso. De fone, a resposta avisa quando o microfone está captando a chamada; com o
- * ao vivo ligado, ela traz as falas novas do rascunho.
+ * ao vivo ligado, ela traz as falas novas ou alteradas do rascunho.
  */
 export async function appendAudioChunk(deps: MeetingsDeps, chunk: AudioChunk): Promise<AudioChunkAck> {
   const recording = deps.recordings.get(chunk.meetingId);
@@ -18,7 +18,7 @@ export async function appendAudioChunk(deps: MeetingsDeps, chunk: AudioChunk): P
   if (chunk.sistema) await recording.writers.sistema?.append(new Uint8Array(chunk.sistema));
   recording.capture.push({ sample: chunk.sampleIndex, perfNow: chunk.perfNow });
   if (recording.capture.length % CAPTURE_EVERY === 0) await deps.files.writeCapture(recording.dir, recording.capture);
-  return { leak: listenForLeak(recording.leak, chunk), draft: draftLiveTranscript(deps, recording, chunk) };
+  return { leak: listenForLeak(recording.leak, chunk), draft: draftLive(deps, recording, chunk) };
 }
 
 /** Junta a janela a partir do primeiro som da chamada e mede o vazamento uma vez (ADR-0019). */

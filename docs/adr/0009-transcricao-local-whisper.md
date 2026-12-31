@@ -1,6 +1,6 @@
 # 0009. Transcrição 100% local com whisper.cpp como sidecar
 
-Estado: aceita; a passada final substituída pela 0026
+Estado: aceita; a passada final substituída pela 0026 e o ao vivo, pela 0050
 Data: 2026-12-14
 
 ## Contexto
