@@ -200,6 +200,7 @@ export function createServices(options: ServicesOptions = {}): Services {
   const artifacts: ArtifactsDeps = {
     files: new FsArtifactFiles(),
     stages: {
+      dir: async (projectId) => (await loadProject(projects, projectId)).dir,
       stage: async (projectId, stage) => {
         const project = await loadProject(projects, projectId);
         return { dir: project.dir, projectName: project.name, versions: await stageHistory(projects, project.dir, stage) };

@@ -61,7 +61,7 @@ describe('isEars', () => {
 
 describe('checkRequirements', () => {
   it('preserva a primeira fala no mesmo segundo e lê de novo após correção', () => {
-    const req = read(YAML);
+    const req = structuredClone(read(YAML));
     const id = '2026-12-10-1400';
     const segments = [...MEETINGS.get(id)!, { clock: '00:01', speaker: 'Outra', text: 'Segunda fala.' }];
     const meetings = new Map([[id, segments]]);
@@ -134,4 +134,13 @@ describe('countReviewFindings', () => {
     expect(countReviewFindings('# Revisão\n\n## Problemas\n\n- Nenhum.\n')).toBe(0);
     expect(countReviewFindings('# Revisão\n\nTudo certo.')).toBe(0);
   });
+});
+
+it('o mesmo texto não é analisado de novo, um texto diferente sempre é, e ninguém muda o resultado dividido', () => {
+  const v1 = 'funcionais: [{ id: RF-01, texto: antes }]';
+  const first = readRequirements(v1);
+  expect(readRequirements(v1)).toBe(first);
+  expect(readRequirements(v1.replace('antes', 'agora')).requirements?.functional[0]?.text).toBe('agora');
+  expect(() => first.requirements!.functional.push(first.requirements!.functional[0]!)).toThrow(TypeError);
+  expect(() => (first.requirements!.functional[0]!.text = 'x')).toThrow(TypeError);
 });

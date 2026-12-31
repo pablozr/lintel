@@ -3,7 +3,7 @@ import { appendFile, lstat, mkdir, readdir, readFile, stat, writeFile } from 'no
 import { join, relative, sep } from 'node:path';
 import { stringify } from 'yaml';
 import type { StageDocument, StageVersion } from '../../../../shared/contracts';
-import { GitRepo } from '../../../platform/git';
+import { CommitMemo, GitRepo } from '../../../platform/git';
 import { approverOf, parseApprovalTag, type ApprovalTag } from '../domain/approval';
 import { commitMessage, parseProjectMeta, PROJECT_FOLDERS, type ProjectMeta } from '../domain/project';
 import type { ProjectStore } from '../ports';
@@ -33,6 +33,8 @@ ${APP_TEMP}
 
 /** Projeto = pasta com git e um `projeto.yaml` na raiz (ADR-0008). */
 export class GitProjectStore implements ProjectStore {
+  private readonly drift = new CommitMemo<number>();
+
   async exists(dir: string): Promise<boolean> {
     return existsSync(dir);
   }
@@ -169,8 +171,13 @@ export class GitProjectStore implements ProjectStore {
     await git.tag(tag, message, commit);
   }
 
-  async changedSince(dir: string, hash: string, paths: readonly string[]): Promise<boolean> {
-    return paths.length > 0 && (await new GitRepo(dir).commitsSince(hash, paths)) > 0;
+  head(dir: string): Promise<string | null> {
+    return new GitRepo(dir).head();
+  }
+
+  async changedSince(dir: string, hash: string, paths: readonly string[], head = 'HEAD'): Promise<boolean> {
+    if (!paths.length || hash === head) return false;
+    return (await this.drift.get([hash, head], [dir, ...paths], () => new GitRepo(dir).commitsSince(hash, paths, head))) > 0;
   }
 }
 

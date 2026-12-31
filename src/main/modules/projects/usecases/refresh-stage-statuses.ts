@@ -11,7 +11,9 @@ import type { IndexedProject, ProjectsDeps, ProjectStore } from '../ports';
  */
 export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'index'>, project: Project): Promise<IndexedProject> {
   const previous = deps.index.get(project.id)?.stages ?? initialStageStatuses();
-  const latest = latestApprovals(await deps.store.approvals(project.dir));
+  const [tags, commit] = await Promise.all([deps.store.approvals(project.dir), deps.store.head(project.dir)]);
+  const latest = latestApprovals(tags);
+  const head = commit ?? undefined;
   const stages = { ...previous };
   // As consultas só leem o git e não dependem uma da outra: em série, abrir o projeto somava um
   // processo do git atrás do outro.
@@ -20,8 +22,8 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
       const tag = latest.get(stage.id);
       if (!tag) return void (stages[stage.id] = stageStatus(previous[stage.id], null, await toReview(deps.store, project.dir, stage)));
       const [ownChanged, earlierChanged] = await Promise.all([
-        deps.store.changedSince(project.dir, tag.commit, stagePaths(stage.id)),
-        deps.store.changedSince(project.dir, tag.commit, earlierPaths(stage.id)),
+        deps.store.changedSince(project.dir, tag.commit, stagePaths(stage.id), head),
+        deps.store.changedSince(project.dir, tag.commit, earlierPaths(stage.id), head),
       ]);
       stages[stage.id] = stageStatus(previous[stage.id], { ownChanged, earlierChanged });
     }),

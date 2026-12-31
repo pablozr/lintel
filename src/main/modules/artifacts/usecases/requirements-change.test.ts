@@ -220,8 +220,8 @@ it('confere o registro do que saiu e o mostra no documento', () => {
 });
 
 it('usa a primeira fala por segundo e a primeira retirada por ID em mudanças grandes', () => {
-  const before = readRequirements(APPROVED).requirements!;
-  const after = readRequirements(CURRENT).requirements!;
+  const before = structuredClone(readRequirements(APPROVED).requirements!);
+  const after = structuredClone(readRequirements(CURRENT).requirements!);
   const first = before.functional[0]!;
   before.functional = Array.from({ length: 20 }, (_, i) => ({ ...first, id: 'RF-' + i }));
   after.functional = [];

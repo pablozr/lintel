@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Database } from '../../../platform/db';
+import { GitRepo } from '../../../platform/git';
 import { initialStageStatuses, type ProjectMeta } from '../domain/project';
 import type { ProjectsDeps } from '../ports';
 import { approveStage } from '../usecases/approve-stage';
@@ -396,4 +397,34 @@ it('o roadmap tem versão, documentos, diff e volta com os extras da raiz', asyn
   await store.restore(dir, paths, history[1]!.hash, 'roadmap: volta', 'pendente');
   expect((await store.documents(dir, paths)).map((d) => d.path)).toEqual(['README.md', 'adr/0001-x.md']);
   expect(existsSync(join(dir, 'ata', 'ata.md'))).toBe(true);
+});
+
+it('sem commit novo, reabrir não repete as consultas; commit, tag e reset por fora aparecem na leitura seguinte', async () => {
+  const deps = projectDeps({ store: new GitProjectStore() });
+  const { id, dir } = await createProject(deps, { name: 'Portal' });
+  const git = new GitRepo(dir);
+  const save = async (path: string, text: string) => {
+    writeFileSync(join(dir, path), text);
+    await git.commitAll(`${path}: ${text}`);
+  };
+  await save('ata/ata.md', 'v1');
+  await approveStage(deps, id, 'ata', 'Ana');
+  await save('requisitos/requisitos.md', 'v1');
+  await approveStage(deps, id, 'requisitos', 'Ana');
+  await save('arquitetura/arquitetura.md', 'v1');
+  const statuses = async () => (await openProject(deps, id)).stages.slice(1, 3).map((s) => s.status);
+  const since = vi.spyOn(GitRepo.prototype, 'commitsSince');
+  expect(await statuses()).toEqual(['aprovada', 'aprovada']);
+  since.mockClear();
+  expect(await Promise.all([statuses(), statuses()])).toEqual([['aprovada', 'aprovada'], ['aprovada', 'aprovada']]);
+  expect(since).not.toHaveBeenCalled();
+
+  await save('ata/ata.md', 'v2');
+  expect(await statuses()).toEqual(['esperando-voce', 'desatualizada']);
+  await simpleGit(dir).raw(['tag', '-a', 'ata-aprovado-v2', '-m', 'Aprovado por Ana']);
+  expect(await statuses()).toEqual(['aprovada', 'desatualizada']);
+  await simpleGit(dir).raw(['tag', '-d', 'ata-aprovado-v2']);
+  await simpleGit(dir).raw(['reset', '--hard', 'HEAD~1']);
+  expect(await statuses()).toEqual(['aprovada', 'aprovada']);
+  since.mockRestore();
 });
