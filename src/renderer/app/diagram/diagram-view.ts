@@ -526,6 +526,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     :host(.ampliado.cheio) {
       height: auto;
       padding: 0;
+      /* Com o app muito ampliado, os controles sozinhos passam da altura da janela. */
+      overflow: auto;
     }
     :host(.ampliado) .quadro {
       flex: 1;
@@ -549,7 +551,7 @@ export class DiagramView {
   readonly movable = input(false);
   /** Por que não dá para mover agora. */
   readonly blocked = input('');
-  /** O quadro ocupa a altura que houver, com os controles flutuando sobre ele. */
+  /** O quadro ocupa a altura que houver, com os controles acima e abaixo dele. */
   readonly full = input(false);
   /** A pessoa moveu uma caixa (ou voltou ao automático). */
   readonly moved = output<DiagramPositions>();
