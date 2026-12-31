@@ -145,6 +145,138 @@ describe('começo da gravação', () => {
     await expect(start()).rejects.toThrow('disco cheio');
     await expect(start()).resolves.toMatchObject({ mode: 'online' });
   });
+
+  describe('que falha no meio', () => {
+    const original = new Error('disco cheio');
+    let closes: ReturnType<typeof vi.spyOn>[];
+
+    /** Uma reunião do mesmo minuto, já com áudio: a limpeza não pode encostar nela. */
+    async function recordedBefore() {
+      const { id } = await start();
+      await appendAudioChunk(deps, { meetingId: id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
+      await stopRecording(deps, { meetingId: id, notes: [] });
+      jobs = [];
+      return ['mic.wav', 'sistema.wav', 'meta.yaml'].map((name) => {
+        const path = join(root, 'reunioes', id, name);
+        return { path, bytes: readFileSync(path) };
+      });
+    }
+
+    const failures: Record<string, () => void> = {
+      'na 1ª trilha': () => failTrack(1),
+      'na 2ª trilha': () => failTrack(2),
+      'na ficha, já escrita': () => {
+        const write = deps.files.writeMeta.bind(deps.files);
+        vi.spyOn(deps.files, 'writeMeta').mockImplementationOnce(async (dir, meta) => {
+          await write(dir, meta);
+          throw original;
+        });
+      },
+      'na reserva das legendas': () => {
+        // Sem o motor ao vivo, o começo consulta o benchmark.
+        deps.live = new FakeLiveTranscriber({ missingBytes: 1 });
+        vi.spyOn(deps.benchmark, 'get').mockImplementationOnce(() => {
+          throw original;
+        });
+      },
+    };
+
+    function failTrack(nth: number) {
+      const open = deps.files.openTrack.bind(deps.files);
+      let count = 0;
+      vi.spyOn(deps.files, 'openTrack').mockImplementation(async (path) => {
+        if (++count === nth) throw original;
+        const writer = await open(path);
+        closes.push(vi.spyOn(writer, 'close'));
+        return writer;
+      });
+    }
+
+    /** Conta os fechamentos quando a falha vem depois das trilhas. */
+    const watchTracks = () => failTrack(0);
+
+    beforeEach(() => {
+      closes = [];
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['na 1ª trilha', 0],
+      ['na 2ª trilha', 1],
+      ['na ficha, já escrita', 2],
+      ['na reserva das legendas', 2],
+    ])('%s: devolve o erro original, fecha as trilhas, não deixa pasta e a próxima funciona', async (where, opened) => {
+      const before = await recordedBefore();
+      if (opened === 2) watchTracks();
+      failures[where]!();
+      await expect(start()).rejects.toBe(original);
+
+      expect(closes).toHaveLength(opened);
+      for (const close of closes) expect(close).toHaveBeenCalledOnce();
+      expect(await deps.files.folders(join(root, 'reunioes'))).toEqual(['2026-12-17-1430']);
+      expect(await listMeetings(deps, 'p')).toHaveLength(1);
+      expect(await recoverRecordings(deps)).toEqual([]);
+      for (const { path, bytes } of before) expect(readFileSync(path).equals(bytes)).toBe(true);
+
+      const next = await start();
+      expect(next.id).toBe('2026-12-17-1430-2');
+      await appendAudioChunk(deps, { meetingId: next.id, sampleIndex: 0, perfNow: 0, mic: SECOND, sistema: SECOND });
+      expect((await stopRecording(deps, { meetingId: next.id, notes: [] })).durationSec).toBe(1);
+    });
+
+    it.each(['close', 'removeFile', 'removeFolder'] as const)('se a limpeza falha em %s, o erro continua o original e nada vira reunião', async (step) => {
+      const open = deps.files.openTrack.bind(deps.files);
+      vi.spyOn(deps.files, 'openTrack').mockImplementation(async (path) => {
+        const writer = await open(path);
+        const close = writer.close.bind(writer);
+        closes.push(
+          vi.spyOn(writer, 'close').mockImplementation(async () => {
+            await close();
+            if (step === 'close') throw new Error('não fechou');
+          }),
+        );
+        return writer;
+      });
+      if (step !== 'close') vi.spyOn(deps.files, step).mockRejectedValue(new Error('arquivo preso'));
+      failures['na ficha, já escrita']!();
+      await expect(start()).rejects.toBe(original);
+
+      // Fechar uma falha e a outra é fechada mesmo assim.
+      expect(closes).toHaveLength(2);
+      for (const close of closes) expect(close).toHaveBeenCalledOnce();
+      expect(await listMeetings(deps, 'p')).toEqual([]);
+      expect(await recoverRecordings(deps)).toEqual([]);
+      await expect(start()).resolves.toMatchObject({ mode: 'online' });
+    });
+
+    it('durante a limpeza, outro começo é recusado e a pasta que uma importação reservou fica', async () => {
+      const other = join(root, 'reunioes', '2026-12-17-1430-2');
+      const remove = deps.files.removeFolder.bind(deps.files);
+      let during: Promise<unknown> | undefined;
+      vi.spyOn(deps.files, 'removeFolder').mockImplementationOnce(async (dir) => {
+        await deps.files.writeText(join(other, 'mic.wav'), 'áudio da importação');
+        during = start().catch((error: Error) => error.message);
+        await during;
+        await remove(dir);
+      });
+      failTrack(2);
+      await expect(start()).rejects.toBe(original);
+      expect(await during).toContain('Já há uma gravação');
+      expect(await deps.files.folders(join(root, 'reunioes'))).toEqual(['2026-12-17-1430-2']);
+      expect(readFileSync(join(other, 'mic.wav'), 'utf8')).toBe('áudio da importação');
+      expect(deps.recordings.size).toBe(0);
+    });
+
+    it('na criação da pasta, não apaga nada', async () => {
+      const before = await recordedBefore();
+      vi.spyOn(deps.files, 'createFolder').mockRejectedValueOnce(original);
+      const removeFolder = vi.spyOn(deps.files, 'removeFolder');
+      await expect(start()).rejects.toBe(original);
+      expect(removeFolder).not.toHaveBeenCalled();
+      for (const { path, bytes } of before) expect(readFileSync(path).equals(bytes)).toBe(true);
+    });
+  });
 });
 
 describe('ficha de uma reunião', () => {
