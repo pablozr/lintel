@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDiagram } from '../../../shared/diagram';
-import { createLayoutCache, findOverlaps, foldGroups, layoutBothWays, layoutDiagram, pickLayout, wrap } from './diagram-layout';
+import { createLayoutCache, findOverlaps, foldGroups, layoutBothWays, layoutDiagram, NODE_TEXT_X, NODE_W, overlap, pickLayout, textWidth, titleBox, wrap, wrapWidth } from './diagram-layout';
 
 const MMD = (direction: string) => `flowchart ${direction}
   loja["Loja virtual"]:::client
@@ -41,6 +41,32 @@ describe('layoutDiagram', () => {
     expect(layout.edges.every((e) => /^M[\d.]+ [\d.]+L/.test(e.path))).toBe(true);
   });
 
+  it.each(['LR', 'TB'])('%s: nenhum rótulo cai sobre o título de um grupo', async (direction) => {
+    const layout = await layoutDiagram(parseDiagram(MMD(direction)).diagram);
+    for (const g of layout.groups) for (const e of layout.edges) expect(overlap(titleBox(g), e.label), `${g.id} ${e.label.lines}`).toBe(false);
+  });
+
+  it.each([1, 3, 4])('cartão de um grupo com %i itens', async (total) => {
+    const nodes = Array.from({ length: total }, (_, i) => `    n${i}["Item ${i}"]:::db`).join('\n');
+    const { diagram } = parseDiagram(`flowchart LR\n  subgraph g["Grupo"]\n${nodes}\n  end\n  s["Solto"]:::client\n  class n${total - 1} chokepoint`);
+    const box = (await layoutDiagram(foldGroups(diagram, new Set(['g'])))).nodes.find((n) => n.node.id === 'g')!;
+    expect(box.card!.items.map((i) => i.label)).toEqual(['Item 0', 'Item 1', 'Item 2'].slice(0, total));
+    expect([box.card!.more, box.card!.alert]).toEqual(total === 4 ? [1, true] : [0, false]);
+    expect(box.card!.items.map((i) => i.chokepoint).includes(true)).toBe(total < 4);
+    expect(box.height).toBe(64 + Math.min(3, total) * 22 + (total > 3 ? 20 : 0));
+  });
+
+  it('nome longo quebra dentro da caixa, mesmo sem espaço, e é cortado na linha do cartão', async () => {
+    const long = 'ServicoDeConciliacaoBancariaInternacional';
+    const { diagram } = parseDiagram(`flowchart LR\n  subgraph g["${long}"]\n    a["${long}"]:::service\n  end\n  b["${long} de cartões"]:::service\n  class b chokepoint`);
+    const { nodes } = await layoutDiagram(foldGroups(diagram, new Set(['g'])));
+    const b = nodes.find((n) => n.node.id === 'b')!;
+    expect(b.lines.join('').replaceAll(' ', '')).toBe(`${long}decartões`);
+    for (const line of b.lines) expect(NODE_TEXT_X + textWidth(line, 13, true)).toBeLessThanOrEqual(NODE_W - 28);
+    expect(b.height).toBeGreaterThanOrEqual(b.lines.length * 16 + 16);
+    expect(nodes.find((n) => n.node.id === 'g')!.card!.items[0]!.label).toMatch(/^Servico.+…$/);
+  });
+
   it('acusa sobreposição quando existe', async () => {
     const layout = await layoutDiagram(parseDiagram(MMD('LR')).diagram);
     layout.nodes[1]!.x = layout.nodes[0]!.x;
@@ -71,6 +97,17 @@ describe('layoutDiagram', () => {
   it('quebra o texto sem cortar palavra', () => {
     expect(wrap('Painel do gerente de operações', 20)).toEqual(['Painel do gerente de', 'operações']);
     expect(wrap('Superextraordinariamente', 10)).toEqual(['Superextraordinariamente']);
+  });
+
+  it('acento decomposto não se solta da letra ao partir a palavra', () => {
+    const lines = wrapWidth('Descontinuação'.normalize('NFD'), 120, 13, true);
+    expect(lines.filter((line) => /^\p{M}/u.test(line))).toEqual([]);
+  });
+
+  it('pela largura, parte a palavra que sozinha não cabe', () => {
+    expect(wrapWidth('Loja virtual', 200, 13)).toEqual(['Loja virtual']);
+    expect(wrapWidth('Superextraordinariamente', 80, 13).length).toBeGreaterThan(1);
+    expect(wrapWidth('', 80, 13)).toEqual(['']);
   });
 });
 

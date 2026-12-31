@@ -902,8 +902,9 @@ export class ProjectView {
   /** Esc fecha o painel, a não ser que seja de um diálogo ou de um seletor aberto dentro dele. */
   protected escape(event: Event): void {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
+    // Este Esc é do seletor aberto: a tela ampliada, que escuta no documento, também não sai por ele.
+    if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return event.preventDefault();
     if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return; // Ela sai primeiro, pelo Esc do documento.
-    if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
     if (this.item()) this.closeItem();
     else this.closePanel();
   }

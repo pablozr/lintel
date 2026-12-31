@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseDiagram, type Diagram } from '../../../shared/diagram';
 import { findOverlaps, layoutDiagram } from './diagram-layout';
-import { flattenGroups, isLarge, systemView, VIEW_LIMIT, type SystemView } from './system-views';
+import { flattenGroups, opensByViews, systemView, VIEW_LIMIT, type SystemView } from './system-views';
 
 const node = (id: string, label = `Serviço ${id}`) => `${id}["${label}"]:::service`;
 const group = (id: string, ...body: string[]) => [`subgraph ${id}["Grupo ${id}"]`, ...body, 'end'].join('\n');
@@ -64,16 +64,22 @@ describe('flattenGroups', () => {
 });
 
 describe('systemView', () => {
-  it('só é usada acima de 12 nós', () => {
-    expect(isLarge(read(group('a', many('a', 12))))).toBe(false);
-    expect(isLarge(read(group('a', many('a', 13))))).toBe(true);
+  it('abre pela Geral sempre que há grupos para separar', () => {
+    expect(opensByViews(read(group('a', many('a', 1)), node('s')))).toBe(true);
+    expect(opensByViews(read(group('a', many('a', 2)), group('b', many('b', 2))))).toBe(true);
+    expect(opensByViews(read(many('a', 3)))).toBe(false);
+  });
+
+  it('um grupo que guarda tudo só abre pela Geral acima de 12 nós', () => {
+    expect(opensByViews(read(group('a', many('a', 12))))).toBe(false);
+    expect(opensByViews(read(group('a', many('a', 13))))).toBe(true);
   });
 
   it('exceção ao limite de 12: sem nenhum grupo, até 16 nós abrem inteiros', () => {
-    for (const n of [13, 16]) expect(isLarge(read(many('a', n)))).toBe(false);
-    expect(isLarge(read(many('a', 17)))).toBe(true);
+    for (const n of [13, 16]) expect(opensByViews(read(many('a', n)))).toBe(false);
+    expect(opensByViews(read(many('a', 17)))).toBe(true);
     // Basta um grupo para o limite voltar a valer.
-    expect(isLarge(read(group('g', many('g', 2)), many('a', 11)))).toBe(true);
+    expect(opensByViews(read(group('g', many('g', 2)), many('a', 11)))).toBe(true);
   });
 
   it('a Geral mostra cada grupo como uma caixa, os soltos, e soma as setas', () => {
@@ -84,6 +90,17 @@ describe('systemView', () => {
     expect(view.diagram.edges).toContainEqual({ from: 'vendas', to: 'pag', label: '3 ligações' });
     expect(view.diagram.edges).toContainEqual({ from: 'web', to: 'vendas', label: 'chama' });
     expect(view.diagram.groups).toEqual([]);
+  });
+
+  it('o cartão lista os itens diretos, com a contagem do subgrupo; vizinhos juntos não viram cartão', () => {
+    const view = systemView(SHOP(), []);
+    expect(view.diagram.items!.get('vendas')).toMatchObject([
+      { label: 'Grupo catalogo', kind: 'folder', count: 6 },
+      { label: 'Grupo pedidos', kind: 'folder', count: 6 },
+    ]);
+    expect(view.diagram.items!.get('pag')).toHaveLength(5);
+    expect(view.diagram.items!.has('web')).toBe(false);
+    expect(systemView(SHOP(), ['pag']).diagram.items!.has('plat')).toBe(false);
   });
 
   it('o Detalhe mostra os do grupo numa moldura e os vizinhos de fora como contexto', () => {

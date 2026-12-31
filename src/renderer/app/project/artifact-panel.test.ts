@@ -173,3 +173,16 @@ it('o PDF da visão geral é o índice; sem ele, não sai outro documento no lug
   await panel['exportPdf'](panel['pdfPath']());
   expect(exportPdf).not.toHaveBeenCalledWith('A', 'roadmap', 'fase-1-x.md');
 });
+
+it('perguntar pelos requisitos antes de o painel receber o projeto não quebra a tela em volta', async () => {
+  const { panel } = restoring();
+  const inputs = { projectId: panel.projectId, viewed: panel.viewed };
+  const early = () => { throw new Error('NG0950'); };
+  Object.assign(panel, { projectId: early, viewed: early });
+  expect(panel.requirements()).toBeNull();
+
+  Object.assign(panel, inputs);
+  panel.ngOnInit();
+  await settle();
+  expect(panel.requirements()).not.toBeNull();
+});

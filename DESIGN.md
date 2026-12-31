@@ -508,11 +508,14 @@ fazer.
   `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor
   (`kind-*`) só no quadrado do ícone: num diagrama de 30 nós, é o que separa
   banco, fila e serviço de longe. A direção (deitado ou em pé) é a que couber
-  melhor no espaço. Acima de 12 nós (16, se não há grupos) o diagrama abre por
-  vistas (ADR-0048): a Geral e o detalhe de cada grupo, com "Voltar" e o caminho em `caption` acima
-  do quadro; vizinho de fora do grupo tem fundo `canvas`, borda `border` e texto
+  melhor no espaço. Havendo grupos para separar (sem grupos, só acima de 16 nós), o diagrama abre por
+  vistas (ADR-0048). Na Geral, cada grupo é um cartão: nome e contagem no alto, uma linha
+  fina e até três itens com o ícone do tipo; o resto vira "e mais N", e o alerta de
+  chokepoint fica na linha do item. Clicar entra no bloco, com "Voltar" e o caminho em `caption`
+  acima do quadro; Esc volta. No bloco, vizinho de fora do grupo tem fundo `canvas`, borda `border` e texto
   `text-muted`. Em "Tudo de uma vez", acima de 16 nós, os grupos abrem
-  recolhidos.
+  recolhidos, nos mesmos cartões. Nenhuma seta atravessa caixa, e nenhum rótulo
+  ou título fica embaixo de uma seta ou de outro.
 
 ## Do's and Don'ts
 

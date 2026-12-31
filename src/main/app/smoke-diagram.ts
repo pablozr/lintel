@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { nativeTheme, type BrowserWindow } from 'electron';
 import { GitRepo } from '../platform/git';
-import { ARCHITECTURE_FILES } from './smoke-architecture';
+import { ARCHITECTURE_FILES, WHOLE } from './smoke-architecture';
 import { commitExample } from './smoke-fixture';
 
 type Js = <T>(code: string) => Promise<T>;
@@ -83,6 +83,7 @@ export async function diagramThroughUi(
       await waitFor('app-markdown-view');
       await new Promise((r) => setTimeout(r, 500));
       document.querySelectorAll('.trilho .passo')[3].click();
+      ${WHOLE};
       await waitFor('[data-node="loja"]');
     })()`);
     await pause(600);
@@ -145,6 +146,7 @@ export async function diagramThroughUi(
     await waitFor('.trilho .passo');
     await new Promise((r) => setTimeout(r, 500));
     document.querySelectorAll('.trilho .passo')[3].click();
+    ${WHOLE};
     await waitFor('[data-node="loja"]');
   })()`);
   await pause(600);
