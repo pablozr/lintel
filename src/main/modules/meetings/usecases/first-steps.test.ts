@@ -44,7 +44,7 @@ describe('modelos de voz', () => {
     expect(first.state).toBe('baixando');
     await vi.waitFor(async () => expect((await readVoiceModels(deps)).state).toBe('prontos'));
     expect(transcriber.prepared).toEqual(['parakeet', 'small']);
-    expect(live.prepared).toBe(1);
+    await vi.waitFor(() => expect(live.prepared).toBe(1));
   });
 
   it('sem o motor ao vivo, que é opcional, os modelos ficam prontos do mesmo jeito', async () => {
@@ -53,6 +53,14 @@ describe('modelos de voz', () => {
     await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'prontos', error: null }));
     expect(transcriber.prepared).toEqual(['parakeet', 'small']);
     expect(await live.missing()).toBe(50);
+  });
+
+  it('ficam prontos com o motor ao vivo ainda baixando, e pedir de novo não abre outro download', async () => {
+    const prepare = vi.spyOn(live, 'prepare').mockReturnValue(new Promise(() => undefined));
+    await downloadVoiceModels(deps);
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalled());
+    expect(await downloadVoiceModels(deps)).toEqual({ state: 'prontos', missingBytes: 0, progress: 1, error: null });
+    expect(prepare).toHaveBeenCalledTimes(1);
   });
 
   it('uma falha aparece com o motivo, e pedir de novo recomeça', async () => {

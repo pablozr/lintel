@@ -46,7 +46,7 @@ export const smokeOptions: ServicesOptions = {
   chooseFolder: async () => pickedFolder ?? join(dirname(app.getPath('userData')), 'projetos', SMOKE_PROJECT),
   // O tom do microfone falso do Chromium não é fala: o smoke confere o caminho do job, não o Whisper.
   transcriber: process.env['LINTEL_SMOKE_STEP'] === 'primeiros-passos' ? emptyMachineTranscriber() : new FakeTranscriber({ downloadSteps: 3 }),
-  // O passo ao-vivo usa o de verdade, com os arquivos de LINTEL_SMOKE_LIVE.
+  // O passo ao-vivo usa o de verdade, com os arquivos em <LINTEL_SMOKE_LIVE>/tinyasr.
   liveTranscriber: process.env['LINTEL_SMOKE_LIVE']
     ? new TinyAsrLiveTranscriber(join(__dirname, 'live-worker.js'), process.env['LINTEL_SMOKE_LIVE'])
     : new FakeLiveTranscriber(),
