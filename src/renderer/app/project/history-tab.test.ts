@@ -14,16 +14,19 @@ function setup() {
   let resolve!: (files: DiffFile[]) => void;
   const diff = vi.fn(() => new Promise<DiffFile[]>((done) => (resolve = done)));
   const error = signal<string | null>(null);
+  const element: { offsetParent?: null } = {};
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { projects: { diff } } },
     { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), error } },
-    { provide: ElementRef, useValue: { nativeElement: {} } },
+    { provide: ElementRef, useValue: { nativeElement: element } },
   ] });
   const tab = runInInjectionContext(injector, () => new HistoryTab());
   const stage = signal<StageId>('requisitos');
-  Object.assign(tab, { projectId: signal('A'), stage, versions: signal([version('b'), version('a')]), busy: signal(false), loaded: signal(true) });
+  const restored = signal(false);
+  const versions = signal([version('b'), version('a')]);
+  Object.assign(tab, { projectId: signal('A'), stage, versions, busy: signal(false), restored, loaded: signal(true) });
   const settle = vi.mocked(effect).mock.lastCall![0] as unknown as () => void;
-  return { tab, stage, diff, error, settle, resolve: (files: DiffFile[]) => resolve(files) };
+  return { tab, stage, restored, versions, diff, error, element, settle, resolve: (files: DiffFile[]) => resolve(files) };
 }
 
 const FILES: DiffFile[] = [{ path: 'requisitos.md', change: 'mudou', lines: [] }];
@@ -60,11 +63,80 @@ it('a comparação atrasada de outra versão não toma o lugar da aberta', async
   expect([tab['open'](), tab['files']()]).toEqual(['b', []]);
 });
 
+const REFUSED = 'Não deu para voltar a esta versão. O agente está trabalhando neste projeto.';
+
+/** A versão "a" aberta, com a volta pedida. */
+function asked() {
+  const all = setup();
+  void all.tab['toggle'](version('a'));
+  all.tab['askRestore'](version('a'));
+  const refuse = () => {
+    all.error.set(REFUSED);
+    all.settle();
+    return [all.tab['refusal'](), all.error()];
+  };
+  return { ...all, refuse };
+}
+
 it('a volta recusada mostra o motivo na aba, junto do botão, e não no aviso flutuante', () => {
-  const { tab, error, settle } = setup();
-  tab['askRestore'](version('a'));
-  error.set('Não deu para voltar a esta versão. O agente está trabalhando neste projeto.');
-  settle();
-  expect(tab['refusal']()).toBe('Não deu para voltar a esta versão. O agente está trabalhando neste projeto.');
-  expect(error()).toBeNull();
+  expect(asked().refuse()).toEqual([REFUSED, null]);
+});
+
+it('uma versão nova vinda de fora durante a recusa não conta como volta feita', () => {
+  const all = asked();
+  all.versions.set([version('c'), version('b'), version('a')]);
+  expect(all.refuse()).toEqual([REFUSED, null]);
+  expect(all.tab['open']()).toBe('a');
+});
+
+it('a volta feita fecha a versão e deixa no aviso o erro da releitura', () => {
+  const all = asked();
+  all.restored.set(true);
+  expect(all.refuse()).toEqual([null, REFUSED]);
+  expect(all.tab['open']()).toBeNull();
+});
+
+it('a volta feita não fecha a versão aberta em outra etapa', () => {
+  const all = asked();
+  all.stage.set('ata');
+  void all.tab['toggle'](version('a'));
+  all.restored.set(true);
+  all.settle();
+  expect(all.tab['open']()).toBe('a');
+});
+
+it.each([
+  ['foi a outra etapa', ({ stage }: ReturnType<typeof asked>) => stage.set('ata')],
+  ['foi a outra etapa e voltou', ({ tab, stage }) => {
+    stage.set('ata');
+    tab['open']();
+    stage.set('requisitos');
+  }],
+  ['abriu a mesma versão em outra etapa', ({ tab, stage }) => {
+    stage.set('ata');
+    void tab['toggle'](version('a'));
+  }],
+  ['fechou a versão', ({ tab }) => void tab['toggle'](version('a'))],
+  ['escondeu a aba', ({ element }) => (element.offsetParent = null)],
+] as [string, (all: ReturnType<typeof asked>) => void][])('quem %s durante a volta lê a recusa no aviso flutuante', (_what, leave) => {
+  const all = asked();
+  leave(all);
+  expect(all.refuse()).toEqual([null, REFUSED]);
+});
+
+it('o motivo some ao tentar de novo, trocar de versão ou trocar de etapa', () => {
+  const again = asked();
+  again.refuse();
+  again.tab['askRestore'](version('a'));
+  expect(again.tab['refusal']()).toBeNull();
+
+  const other = asked();
+  other.refuse();
+  void other.tab['toggle'](version('b'));
+  expect(other.tab['refusal']()).toBeNull();
+
+  const moved = asked();
+  moved.refuse();
+  moved.stage.set('ata');
+  expect(moved.tab['refusal']()).toBeNull();
 });

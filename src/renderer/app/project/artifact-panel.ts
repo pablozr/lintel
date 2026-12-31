@@ -379,6 +379,8 @@ export class ArtifactPanel implements OnInit {
   readonly versions = signal<StageVersion[]>([]);
   protected readonly selected = signal<string | null>(null);
   readonly busy = signal(false);
+  /** A última volta gravou a versão nova, mesmo que a releitura tenha falhado. */
+  readonly restored = signal(false);
   /** O campo "Quem aprovou?" aberto no lugar do botão. */
   protected readonly approving = signal(false);
   /** Onde o último PDF desta etapa foi salvo. */
@@ -624,6 +626,7 @@ export class ArtifactPanel implements OnInit {
     const id = this.projectId();
     const stage = this.viewed();
     this.busy.set(true);
+    this.restored.set(false);
     let written = false;
     const restored = await this.ws.run(async () => {
       try {
@@ -645,6 +648,7 @@ export class ArtifactPanel implements OnInit {
     const failure = restored ? null : this.ws.error();
     await this.ws.refresh(id);
     if (failure && id === this.projectId()) this.ws.error.set(failure);
+    this.restored.set(written);
     this.busy.set(false);
   }
 

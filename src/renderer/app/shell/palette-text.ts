@@ -56,10 +56,12 @@ export function pieces(excerpt: string, query: string): Piece[] {
 
 /** Onde o termo termina no original: o acento solto conta no texto e não na comparação. */
 function prefixEnd(word: string, length: number): number {
-  let end = 1;
-  while (fold(word.slice(0, end)).length < length) end++;
-  // Marca acima do BMP, como o seletor de variante de um ideograma, ocupa duas unidades.
-  while (/^\p{M}/u.test(word.slice(end))) end += word.codePointAt(end)! > 0xffff ? 2 : 1;
+  let end = 0;
+  // Por caractere inteiro: um ideograma raro e o seletor de variante ocupam duas unidades cada.
+  for (const char of word) {
+    if (!/^\p{M}/u.test(char) && fold(word.slice(0, end)).length >= length) break;
+    end += char.length;
+  }
   return end;
 }
 
