@@ -1,27 +1,29 @@
 import '@angular/compiler';
-import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { expect, it, vi } from 'vitest';
 import type { DiffFile, StageId, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Workspace } from '../core/workspace';
 import { HistoryTab } from './history-tab';
 
-vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn() }));
+vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn(), afterNextRender: vi.fn() }));
 
 const version = (hash: string) => ({ hash, message: hash, date: '2026-12-20' }) as StageVersion;
 
 function setup() {
   let resolve!: (files: DiffFile[]) => void;
   const diff = vi.fn(() => new Promise<DiffFile[]>((done) => (resolve = done)));
+  const error = signal<string | null>(null);
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { projects: { diff } } },
-    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action() } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), error } },
     { provide: ElementRef, useValue: { nativeElement: {} } },
   ] });
   const tab = runInInjectionContext(injector, () => new HistoryTab());
   const stage = signal<StageId>('requisitos');
   Object.assign(tab, { projectId: signal('A'), stage, versions: signal([version('b'), version('a')]), busy: signal(false), loaded: signal(true) });
-  return { tab, stage, diff, resolve: (files: DiffFile[]) => resolve(files) };
+  const settle = vi.mocked(effect).mock.lastCall![0] as unknown as () => void;
+  return { tab, stage, diff, error, settle, resolve: (files: DiffFile[]) => resolve(files) };
 }
 
 const FILES: DiffFile[] = [{ path: 'requisitos.md', change: 'mudou', lines: [] }];
@@ -56,4 +58,13 @@ it('a comparação atrasada de outra versão não toma o lugar da aberta', async
   answers[0]!(FILES);
   await Promise.all([first, second]);
   expect([tab['open'](), tab['files']()]).toEqual(['b', []]);
+});
+
+it('a volta recusada mostra o motivo na aba, junto do botão, e não no aviso flutuante', () => {
+  const { tab, error, settle } = setup();
+  tab['askRestore'](version('a'));
+  error.set('Não deu para voltar a esta versão. O agente está trabalhando neste projeto.');
+  settle();
+  expect(tab['refusal']()).toBe('Não deu para voltar a esta versão. O agente está trabalhando neste projeto.');
+  expect(error()).toBeNull();
 });
