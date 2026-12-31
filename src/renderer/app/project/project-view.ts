@@ -104,7 +104,7 @@ const ASK: Record<StageId, string> = {
           <button class="ao-vivo" data-testid="rec-titlebar" title="Voltar para a gravação" (click)="openRecording()">
             <span class="onda" aria-hidden="true">
               @for (bar of rec.wave(); track $index) {
-                <i [style.height.%]="25 + bar * 0.75"></i>
+                <i [style.transform]="'scaleY(' + (0.25 + bar * 0.0075) + ')'"></i>
               }
             </span>
             {{ clock(rec.elapsed()) }}
@@ -579,11 +579,13 @@ const ASK: Record<StageId, string> = {
       gap: 2px;
       height: 14px;
     }
+    /* Só transform: animar a altura refaria o layout a cada quadro. */
     .onda i {
+      height: 100%;
       width: 2px;
       border-radius: 1px;
       background: var(--danger);
-      transition: height var(--motion-fast) linear;
+      transition: transform var(--motion-fast) linear;
     }
     .menu-host {
       position: relative;

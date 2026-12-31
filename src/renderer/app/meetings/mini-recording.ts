@@ -26,9 +26,9 @@ import { clock, meter } from './recorder';
     @if (messages().length < 2) {
       <div class="niveis">
         <span class="caption">Mic</span>
-        <span class="barra" data-testid="mini-mic"><span [style.width.%]="level(state()?.mic)"></span></span>
+        <span class="barra" data-testid="mini-mic"><span [style.transform]="'scaleX(' + level(state()?.mic) / 100 + ')'"></span></span>
         <span class="caption">Sistema</span>
-        <span class="barra" data-testid="mini-system"><span [style.width.%]="level(state()?.sistema)"></span></span>
+        <span class="barra" data-testid="mini-system"><span [style.transform]="'scaleX(' + level(state()?.sistema) / 100 + ')'"></span></span>
       </div>
     }
     <div class="linha">
@@ -97,7 +97,8 @@ import { clock, meter } from './recorder';
       display: block;
       height: 100%;
       background: var(--text-muted);
-      transition: width var(--motion-fast) linear;
+      transform-origin: left;
+      transition: transform var(--motion-fast) linear;
     }
     .input {
       flex: 1;

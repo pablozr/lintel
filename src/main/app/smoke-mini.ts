@@ -53,7 +53,7 @@ export async function miniThroughUi(
   const before = await seconds();
   let level = 0;
   for (let i = 0; i < 25; i++) {
-    level = Math.max(level, await inMini<number>(`parseFloat(document.querySelector('[data-testid="mini-mic"] span').style.width) || 0`));
+    level = Math.max(level, await inMini<number>(`parseFloat(document.querySelector('[data-testid="mini-mic"] span').style.transform.slice(7)) * 100 || 0`));
     await sleep(100);
   }
   checks['tempoAvanca'] = (await seconds()) >= before + 2;
