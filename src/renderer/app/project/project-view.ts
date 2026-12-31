@@ -257,7 +257,7 @@ const ASK: Record<StageId, string> = {
           }
           @if (viewed(); as s) {
             <app-sources-tab role="tabpanel" id="painel-fontes" aria-labelledby="aba-fontes" [class.fora]="tab() !== 'fontes'" [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" [active]="open() && tab() === 'fontes'" />
-            <app-history-tab role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" [class.fora]="tab() !== 'historico'" [projectId]="p.id" [stage]="s.id" [versions]="panel()?.versions() ?? []" [loaded]="panel()?.loaded() ?? false" [busy]="panel()?.busy() ?? false" [agentBusy]="!!activity()?.run" (restore)="restore($event)" />
+            <app-history-tab role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" [class.fora]="tab() !== 'historico'" [projectId]="p.id" [stage]="s.id" [versions]="panel()?.versions() ?? []" [loaded]="panel()?.loaded() ?? false" [busy]="panel()?.busy() ?? false" [restored]="panel()?.restored() ?? false" [agentBusy]="!!activity()?.run" (restore)="restore($event)" />
             <app-stage-chat role="tabpanel" id="painel-conversa" aria-labelledby="aba-conversa" [class.fora]="tab() !== 'conversa'" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" (activityChange)="activity.set($event)" />
           }
           <!-- Montado com o documento, mesmo atrás da Conversa: é dele a contagem do aviso e da aba. -->

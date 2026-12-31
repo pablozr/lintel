@@ -113,13 +113,14 @@ it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', asyn
   projects.documents.mockRejectedValueOnce(new Error('EBUSY'));
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toMatch(/^A versão voltou, mas não deu para reler o documento\./);
-  expect([panel.versions().length, panel.busy()]).toEqual([3, false]);
+  expect([panel.versions().length, panel.busy(), panel.restored()]).toEqual([3, false, true]);
   expect(api.projects.open).toHaveBeenCalledWith('A');
   // A releitura do projeto também falha: o aviso que importa é o da restauração.
   api.projects.open.mockRejectedValueOnce(new Error('fatal: not a git repository'));
   projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
+  expect(panel.restored()).toBe(false);
 });
 
 it('a Arquitetura abre no Diagrama, e volta a ele ao trocar de etapa ou de projeto', async () => {
