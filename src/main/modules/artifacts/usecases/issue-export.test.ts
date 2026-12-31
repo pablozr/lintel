@@ -122,6 +122,22 @@ it('não leva fala nem nome de quem falou, e não menciona conta do GitHub', asy
   expect(all).not.toContain('@angular');
 });
 
+it('dois envios ao mesmo tempo criam cada issue uma vez, e o segundo avisa', async () => {
+  const [first, second] = await Promise.allSettled([send(), send()]);
+  expect(first).toMatchObject({ status: 'fulfilled', value: { created: 6 } });
+  expect(second).toMatchObject({ status: 'rejected', reason: { message: expect.stringContaining('já estão sendo enviadas') } });
+  expect(github.issues).toHaveLength(6);
+  expect(await send()).toMatchObject({ created: 0, updated: 0 });
+});
+
+it('um envio que falha não prende o próximo', async () => {
+  github.failAt = 3;
+  await expect(send()).rejects.toThrow('Parou em');
+  github.failAt = Infinity;
+  await send();
+  expect(github.issues).toHaveLength(6);
+});
+
 it('exportar de novo não duplica nem reescreve', async () => {
   await send();
   expect(new Set(Object.values(await actions()))).toEqual(new Set(['igual']));

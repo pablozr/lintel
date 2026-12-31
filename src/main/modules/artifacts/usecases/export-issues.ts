@@ -3,11 +3,28 @@ import { GITHUB_FILE, issueBody, issueChange } from '../domain/issue-export';
 import type { ArtifactsDeps } from '../ports';
 import { inspectIssues, repositoryFile } from './plan-issue-export';
 
+/** Projetos com um envio em curso. */
+const sending = new Set<string>();
+
+/**
+ * Um envio por vez em cada projeto: a tela libera o botão ao trocar de projeto e voltar, e dois envios
+ * juntos leriam a mesma lista e criariam cada issue duas vezes.
+ */
+export async function exportIssues(deps: ArtifactsDeps, projectId: string, repository: string, version: number): Promise<IssueExportResult> {
+  if (sending.has(projectId)) throw new Error('As issues deste projeto já estão sendo enviadas. Espere um pouco e veja a lista de novo.');
+  sending.add(projectId);
+  try {
+    return await sendIssues(deps, projectId, repository, version);
+  } finally {
+    sending.delete(projectId);
+  }
+}
+
 /**
  * Cria e atualiza as issues da versão que a pessoa viu na lista (ADR-0038). Uma por vez, na ordem das
  * dependências. Se cair no meio, o que foi criado tem o marcador, e exportar de novo continua dali.
  */
-export async function exportIssues(deps: ArtifactsDeps, projectId: string, repository: string, version: number): Promise<IssueExportResult> {
+async function sendIssues(deps: ArtifactsDeps, projectId: string, repository: string, version: number): Promise<IssueExportResult> {
   const { dir, plan, target, version: current } = await inspectIssues(deps, projectId, repository);
   if (current !== version) throw new Error('O roadmap teve outra versão aprovada depois desta lista. Confira a lista de novo.');
 
