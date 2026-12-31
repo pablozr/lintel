@@ -1,4 +1,5 @@
 import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
+import type { LiveEvent, LiveLines } from '../domain/live-lines';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
 import type { ModelDownload } from '../domain/voice-models';
@@ -87,11 +88,23 @@ export interface ActiveRecording {
    * até dar a janela. `found` diz se o microfone capta a chamada.
    */
   leak: { listening: boolean; found: boolean; mic: Int16Array[]; system: Int16Array[]; samples: number };
-  /** O rascunho ao vivo, ou null quando o benchmark não liberou (ADR-0009). */
+  /** O texto ao vivo do TinyASR (ADR-0050), ou null sem ele: aí vale o `live`. */
+  captions: LiveCaptions | null;
+  /** A reserva, o rascunho do Whisper, ou null quando o benchmark não liberou (ADR-0009). */
   live: LiveDraft | null;
 }
 
-/** O estado do rascunho ao vivo de uma gravação. */
+/** O estado do texto ao vivo de uma gravação. */
+export interface LiveCaptions {
+  session: LiveSession;
+  lines: LiveLines;
+  /** Cada trilha tem um falante: só de fone e sem vazamento. Senão, só o microfone é ouvido. */
+  separate: boolean;
+  /** O motor parou: o próximo pedaço passa para a reserva. */
+  failed: boolean;
+}
+
+/** O estado do rascunho do Whisper numa gravação. */
 export interface LiveDraft {
   /** Onde começa o próximo pedaço, em ms desde o início da gravação. */
   startMs: number;
@@ -101,8 +114,34 @@ export interface LiveDraft {
   busy: boolean;
   /** Falas prontas que ainda não foram para a tela. */
   lines: DraftLine[];
+  /** Quantas falas já saíram, para o `id` de cada uma. */
+  count: number;
   /** Parar a gravação aborta o pedaço em curso. */
   controller: AbortController;
+}
+
+export interface LiveListener {
+  heard(track: Track, events: readonly LiveEvent[]): void;
+  /** Chamado no máximo uma vez. Depois dele a sessão não ouve mais nada. */
+  failed(error: Error): void;
+}
+
+export interface LiveSession {
+  /** Os pedaços de uma trilha, na ordem, desde o início da gravação. Não espera o motor. */
+  push(track: Track, pcm: Int16Array): void;
+  /** Quanto áudio já entregue o motor ainda não ouviu. */
+  behindMs(): number;
+  close(): void;
+}
+
+/** O motor do texto ao vivo (ADR-0050): ouve as trilhas sem parar enquanto a reunião grava. */
+export interface LiveTranscriber {
+  /** Quantos bytes faltam baixar. */
+  missing(): Promise<number>;
+  /** Baixa o que falta, conferindo o hash. `onProgress` vai de 0 a 1 e só é chamado se houver download. */
+  prepare(onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void>;
+  /** Volta na hora: a carga do modelo corre por trás, e os pedaços esperam por ela. */
+  open(tracks: readonly Track[], listener: LiveListener): LiveSession;
 }
 
 export interface TranscriptionSessionOptions {
@@ -117,7 +156,7 @@ export interface TranscriptionSession {
 }
 
 /**
- * A transcrição local: o Whisper no VAD e no ao vivo (ADR-0009), o Parakeet na passada final
+ * A transcrição local: o Whisper no VAD e na reserva do ao vivo (ADR-0009, ADR-0050), o Parakeet na passada final
  * (ADR-0026). Os tempos são milissegundos desde o início da trilha.
  */
 export interface Transcriber {
@@ -264,6 +303,7 @@ export interface MeetingsDeps {
   recordings: Map<string, ActiveRecording>;
   clock: { now(): Date };
   transcriber: Transcriber;
+  live: LiveTranscriber;
   echo: EchoCanceller;
   diarizer: Diarizer;
   voices: VoiceStore;

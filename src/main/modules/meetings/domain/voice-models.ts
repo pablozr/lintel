@@ -8,9 +8,11 @@ export interface ModelDownload {
   error: string | null;
 }
 
-export function voiceModels(missingBytes: number, download: ModelDownload | null): VoiceModels {
+/** `optional` é o que falta do motor ao vivo: entra no tamanho do download, mas o app funciona sem ele. */
+export function voiceModels(essential: number, optional: number, download: ModelDownload | null): VoiceModels {
+  const missingBytes = essential + optional;
   if (download?.running) return { state: 'baixando', missingBytes, progress: download.progress, error: null };
-  if (missingBytes === 0) return { state: 'prontos', missingBytes: 0, progress: 1, error: null };
+  if (essential === 0) return { state: 'prontos', missingBytes: 0, progress: 1, error: null };
   if (download?.error) return { state: 'falhou', missingBytes, progress: 0, error: download.error };
   return { state: 'faltam', missingBytes, progress: 0, error: null };
 }

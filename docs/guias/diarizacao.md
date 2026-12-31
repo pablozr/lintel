@@ -205,7 +205,7 @@ O tempo de cada fala é a âncora da rastreabilidade (ADR-0016): o requisito RF-
 
 ## 9. O fluxo na prática
 
-1. **Gravar.** O usuário escolhe o modo e clica em Gravar. As trilhas vão ao disco a cada segundo. Se o benchmark permitir, um rascunho ao vivo aparece (modelo small, sem falantes). O usuário pode escrever notas; cada linha ganha o tempo da gravação.
+1. **Gravar.** O usuário escolhe o modo e clica em Gravar. As trilhas vão ao disco a cada segundo. Um rascunho ao vivo aparece enquanto se fala ([ADR-0050](../adr/0050-texto-ao-vivo-com-tinyasr.md)), com o falante de cada trilha se houver fone. O usuário pode escrever notas; cada linha ganha o tempo da gravação.
 2. **Parar.** Começa o pós-processamento em segundo plano, com prioridade baixa:
    1. VAD nas trilhas;
    2. Whisper com o modelo escolhido pelo benchmark;

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
-import { FakeDiarizer, FakeTranscriber } from '../modules/meetings';
+import { FakeDiarizer, FakeLiveTranscriber, FakeTranscriber } from '../modules/meetings';
 import type { AgentEvent, AgentPort } from '../modules/workflow/ports';
 import type { Services, ServicesOptions } from './container';
 
@@ -10,6 +10,7 @@ import type { Services, ServicesOptions } from './container';
  */
 export const benchOptions = (): ServicesOptions => ({
   transcriber: new FakeTranscriber({ downloadSteps: 1 }),
+  liveTranscriber: new FakeLiveTranscriber(),
   diarizer: new FakeDiarizer(),
   calls: { notify: () => undefined },
 });

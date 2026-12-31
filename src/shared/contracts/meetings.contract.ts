@@ -134,17 +134,25 @@ export interface AudioChunk {
   sistema: ArrayBuffer | null;
 }
 
-/** Uma fala do rascunho ao vivo (ADR-0009). `track` null: o microfone pega todo mundo, sem falante. */
+/**
+ * Uma fala do rascunho ao vivo (ADR-0009, ADR-0050). `track` null: o microfone pega todo mundo, sem falante.
+ * A mesma linha volta enquanto a pessoa fala: a tela troca pelo `id`, e tira a que veio sem texto nenhum.
+ */
 export interface DraftLine {
+  /** Único na gravação. */
+  id: string;
   track: Track | null;
   /** Segundos desde o início da gravação. */
   at: number;
+  /** O que não muda mais. */
   text: string;
+  /** O palpite do momento, que ainda pode mudar. Vazio quando não há. */
+  partial: string;
 }
 
 /**
  * A resposta a cada pedaço. `leak`: de fone, o microfone está captando a chamada (ADR-0019).
- * `draft`: as falas do rascunho ao vivo que ficaram prontas desde o último pedaço.
+ * `draft`: as falas do rascunho ao vivo novas ou alteradas desde o último pedaço.
  */
 export interface AudioChunkAck {
   leak: boolean;

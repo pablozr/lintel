@@ -123,7 +123,7 @@ For phases in progress, the code is written and manual testing is what remains. 
 | Code | Modules by subject, hexagonal inside, rules checked in CI | [0004](docs/adr/0004-modulos-por-assunto.md) |
 | Agents | Claude Agent SDK, Codex SDK and OpenCode SDK behind an `AgentPort` | [0006](docs/adr/0006-agentes-por-assinatura.md), [0022](docs/adr/0022-chave-de-api-como-saida.md) |
 | Skills | `SKILL.md` as the single source, portable across the three agents | [0007](docs/adr/0007-skills-portaveis.md) |
-| Transcription | Parakeet through sherpa-onnx for the final pass; whisper.cpp for the live draft and speech detection | [0009](docs/adr/0009-transcricao-local-whisper.md), [0026](docs/adr/0026-passada-final-parakeet.md) |
+| Transcription | Parakeet through sherpa-onnx for the final pass; TinyASR for the live text; whisper.cpp for speech detection and as the live fallback | [0009](docs/adr/0009-transcricao-local-whisper.md), [0026](docs/adr/0026-passada-final-parakeet.md), [0050](docs/adr/0050-texto-ao-vivo-com-tinyasr.md) |
 | Speakers | Separate tracks, sherpa-onnx, VAD and voiceprints | [0010](docs/adr/0010-falantes-por-trilhas.md), [0015](docs/adr/0015-pipeline-de-audio-e-impressao-de-voz.md), [0019](docs/adr/0019-preparacao-eco-e-relogio-unico.md) |
 | Diagrams | Restricted Mermaid and YAML as data, custom renderer | [0012](docs/adr/0012-diagrama-dados-e-render-proprio.md) |
 | Distribution | NSIS installer and auto-update from GitHub Releases | [0013](docs/adr/0013-distribuicao-github-releases.md), [0023](docs/adr/0023-codigo-aberto-mit.md) |

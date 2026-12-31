@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
+import { FakeLiveTranscriber } from '../adapters/fake-live-transcriber';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import type { MeetingsDeps } from '../ports';
@@ -13,12 +14,14 @@ import { readVoiceModels } from './read-voice-models';
 let root: string;
 let commits: string[];
 let transcriber: FakeTranscriber;
+let live: FakeLiveTranscriber;
 let deps: MeetingsDeps;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'lintel-primeiros-passos-'));
   commits = [];
   transcriber = new FakeTranscriber({ missingBytes: 100, downloadSteps: 4 });
+  live = new FakeLiveTranscriber({ missingBytes: 50 });
   // Só o que estes casos de uso tocam.
   deps = {
     files: new FsMeetingFiles(),
@@ -26,6 +29,7 @@ beforeEach(() => {
     projectDir: () => root,
     transcripts: { latest: () => null },
     transcriber,
+    live,
     diarizer: new FakeDiarizer(),
     denoise: () => false,
     modelDownload: { current: null },
@@ -35,11 +39,20 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('modelos de voz', () => {
   it('baixa os da passada final e os do ao vivo, um download por vez', async () => {
-    expect(await readVoiceModels(deps)).toMatchObject({ state: 'faltam', missingBytes: 200 });
+    expect(await readVoiceModels(deps)).toMatchObject({ state: 'faltam', missingBytes: 250 });
     const [first] = await Promise.all([downloadVoiceModels(deps), downloadVoiceModels(deps)]);
     expect(first.state).toBe('baixando');
     await vi.waitFor(async () => expect((await readVoiceModels(deps)).state).toBe('prontos'));
     expect(transcriber.prepared).toEqual(['parakeet', 'small']);
+    expect(live.prepared).toBe(1);
+  });
+
+  it('sem o motor ao vivo, que é opcional, os modelos ficam prontos do mesmo jeito', async () => {
+    vi.spyOn(live, 'prepare').mockRejectedValueOnce(new Error('sem rede'));
+    await downloadVoiceModels(deps);
+    await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'prontos', error: null }));
+    expect(transcriber.prepared).toEqual(['parakeet', 'small']);
+    expect(await live.missing()).toBe(50);
   });
 
   it('uma falha aparece com o motivo, e pedir de novo recomeça', async () => {

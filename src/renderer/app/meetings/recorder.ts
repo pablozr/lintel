@@ -64,7 +64,7 @@ export class Recorder {
   readonly openFailed = signal(false);
   /** De fone, o microfone está captando o som da chamada: o main achou vazamento (ADR-0019). */
   readonly leak = signal(false);
-  /** O rascunho ao vivo da gravação em curso, quando o benchmark liberou (ADR-0009). Some ao parar. */
+  /** O rascunho ao vivo da gravação em curso, quando há motor para ele (ADR-0050). Some ao parar. */
   readonly draft = signal<DraftLine[]>([]);
   readonly meeting = signal<MeetingSummary | null>(null);
   /** Projeto da gravação em curso: a barra de título volta para ele. */
@@ -308,7 +308,7 @@ export class Recorder {
         .then(() => this.api.meetings.chunk(chunk))
         .then((ack) => {
           if (ack.leak) this.leak.set(true);
-          if (ack.draft.length) this.draft.update((lines) => [...lines, ...ack.draft]);
+          if (ack.draft.length) this.draft.update((lines) => mergeDraft(lines, ack.draft));
         })
         .catch((error: unknown) => {
           this.error.set(`Não deu para gravar no disco: ${errorMessage(error)}`);
@@ -319,6 +319,13 @@ export class Recorder {
       this.stopped = null;
     }
   }
+}
+
+/** A linha que mudou troca a de mesmo `id`, no lugar dela; a que ficou sem texto sai. */
+export function mergeDraft(lines: readonly DraftLine[], changed: readonly DraftLine[]): DraftLine[] {
+  const byId = new Map(lines.map((line) => [line.id, line]));
+  for (const line of changed) byId.set(line.id, line);
+  return [...byId.values()].filter((line) => line.text || line.partial);
 }
 
 function captureError(error: unknown): string {

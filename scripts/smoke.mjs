@@ -32,6 +32,8 @@
 // `npm run smoke -- mcp` libera o projeto para outros agentes, consulta pelo servidor MCP rodando no Electron e bloqueia de novo.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
 // no meio de uma gravação (só local: precisa dos modelos).
+// `npm run smoke -- ao-vivo`, com LINTEL_SMOKE_LIVE, LINTEL_SMOKE_WAV e LINTEL_SMOKE_WAV_SISTEMA, transcreve dois WAVs em
+// tempo real por LINTEL_SMOKE_SECONDS e mata o motor no fim (só local: precisa do modelo).
 // `npm run smoke -- chamada` liga o aviso de chamada pela tela, com o registro e a notificação falsos, e confere o aviso único.
 // `npm run smoke -- mini` grava, anota e para pela mini janela, com a principal minimizada.
 // provedores lê os estados nas configurações. tour também troca o tema.

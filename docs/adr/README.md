@@ -12,7 +12,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0006](0006-agentes-por-assinatura.md) | Três agentes pelo login de assinatura, via SDKs oficiais | aceita |
 | [0007](0007-skills-portaveis.md) | Skills em SKILL.md como fonte única | aceita |
 | [0008](0008-pasta-git-fonte-da-verdade.md) | Pasta do projeto com git é a fonte da verdade | aceita |
-| [0009](0009-transcricao-local-whisper.md) | Transcrição 100% local com whisper.cpp como sidecar | passada final substituída por 0026 |
+| [0009](0009-transcricao-local-whisper.md) | Transcrição 100% local com whisper.cpp como sidecar | passada final substituída por 0026; ao vivo, por 0050 |
 | [0010](0010-falantes-por-trilhas.md) | Falantes por trilhas separadas e sherpa-onnx | aceita |
 | [0011](0011-aprovacao-fora-do-app.md) | Aprovação fora do app: PDF e marcação manual | aceita |
 | [0012](0012-diagrama-dados-e-render-proprio.md) | Diagrama como dados (Mermaid restrito e YAML), render próprio | aceita |
@@ -52,6 +52,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0047](0047-regras-de-dependencia-das-adrs-na-ci.md) | As regras de dependência das ADRs são dados, e o app gera a conferência que roda na CI do projeto (complementa a 0005 e a 0030) | aceita |
 | [0048](0048-vistas-derivadas-do-diagrama.md) | Sistema grande abre em vistas derivadas do diagrama (complementa a 0012 e a 0042) | aceita |
 | [0049](0049-projeto-que-ja-tem-codigo.md) | Projeto que já tem código: cópia filtrada e portão do estado atual | aceita |
+| [0050](0050-texto-ao-vivo-com-tinyasr.md) | Texto ao vivo com o TinyASR, com o Whisper de reserva (substitui em parte a 0009 e a 0026) | aceita |
 
 ## Modelo
 

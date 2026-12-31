@@ -10,6 +10,7 @@ import { startRecording } from '../usecases/start-recording';
 import { stopRecording } from '../usecases/stop-recording';
 import { transcribeMeeting } from '../usecases/transcribe-meeting';
 import { FakeDiarizer } from './fake-diarizer';
+import { FakeLiveTranscriber } from './fake-live-transcriber';
 import { MemoryVoiceStore } from './memory-voice-store';
 import { FsMeetingFiles } from './fs-meeting-files';
 import { WhisperTranscriber } from './whisper-transcriber';
@@ -116,6 +117,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
         recordings: new Map(),
         clock: { now: () => new Date(2026, 11, 17, 14, 30) },
         transcriber: new WhisperTranscriber(bin, models!),
+        live: new FakeLiveTranscriber({ missingBytes: 1 }),
         transcripts: { enqueue: () => undefined },
         benchmark: { get: () => ({ model: 'small', live: true, rtf: {}, measuredAt: '' }) },
       } as unknown as MeetingsDeps;

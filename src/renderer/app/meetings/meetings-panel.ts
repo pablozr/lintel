@@ -253,7 +253,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                 <div class="ao-vivo" data-testid="rec-draft">
                   <h3>Ao vivo</h3>
                   <p class="sub">Rascunho. A transcrição final sai quando você parar.</p>
-                  @for (line of draft(); track line.at + (line.track ?? '')) {
+                  @for (line of draft(); track line.id) {
                     <p class="nota fala">
                       <span class="mono tempo">{{ clock(line.at) }}</span>
                       <span>
@@ -261,6 +261,9 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
                           <b>{{ line.track === 'mic' ? 'Você' : 'Outros' }}</b>
                         }
                         {{ line.text }}
+                        @if (line.partial) {
+                          <span class="palpite">{{ line.partial }}</span>
+                        }
                       </span>
                     </p>
                   }
@@ -681,6 +684,9 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
     }
     .fala {
       color: var(--text-muted);
+    }
+    .palpite {
+      color: var(--text-subtle);
     }
     .tempo {
       color: var(--text-subtle);

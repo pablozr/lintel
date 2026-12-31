@@ -7,7 +7,7 @@ import { joinWords, type Span } from '../domain/span';
 import type { ActiveRecording, LiveDraft, MeetingsDeps } from '../ports';
 
 /**
- * O rascunho ao vivo (ADR-0009): a cada pedaço gravado, vê se já dá um trecho de 5 a 10 s e, se
+ * A reserva do texto ao vivo (ADR-0009, ADR-0050): a cada pedaço gravado, vê se já dá um trecho de 5 a 10 s e, se
  * o Whisper estiver livre, manda o small transcrever em segundo plano direto dos WAVs. Devolve as
  * falas que ficaram prontas desde a última chamada. Um erro desliga o rascunho e a gravação segue.
  */
@@ -48,7 +48,7 @@ async function transcribePiece(deps: MeetingsDeps, recording: ActiveRecording, l
       const path = join(recording.dir, meetingFiles.track(track));
       const words = await deps.transcriber.transcribe(path, span, { model: LIVE_MODEL }, live.controller.signal);
       const text = joinWords(words);
-      if (text) lines.push({ track: separate ? track : null, at: words[0]!.startMs / 1000, text });
+      if (text) lines.push({ id: `whisper-${++live.count}`, track: separate ? track : null, at: words[0]!.startMs / 1000, text, partial: '' });
     }
     live.lines.push(...lines.sort((a, b) => a.at - b.at));
   } catch {

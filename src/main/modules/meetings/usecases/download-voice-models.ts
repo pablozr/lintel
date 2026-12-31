@@ -29,6 +29,9 @@ async function run(deps: MeetingsDeps, download: ModelDownload): Promise<void> {
     (onProgress: (f: number) => void) => deps.transcriber.prepare(FINAL_MODEL, onProgress, signal),
     (onProgress: (f: number) => void) => deps.transcriber.prepare(LIVE_MODEL, onProgress, signal),
     (onProgress: (f: number) => void) => deps.diarizer.prepare({ denoise: deps.denoise() }, onProgress, signal),
+    // Por último: é o único opcional, e uma falha nele não vira erro na tela. Parar uma gravação tenta de novo.
+    (onProgress: (f: number) => void) =>
+      deps.live.prepare(onProgress, signal).catch((error: unknown) => console.error('O texto ao vivo não baixou:', error)),
   ];
   let before = 0;
   for (const [i, step] of steps.entries()) {

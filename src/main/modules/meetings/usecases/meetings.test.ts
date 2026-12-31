@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftLine, RecordingPrefs, WhisperBenchmark } from '../../../../shared/contracts';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
+import { FakeLiveTranscriber } from '../adapters/fake-live-transcriber';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import { MemoryVoiceStore } from '../adapters/memory-voice-store';
@@ -21,6 +22,7 @@ import { deleteVoice } from './delete-voice';
 import { listExpiredAudio } from './list-expired-audio';
 import { listMeetings } from './list-meetings';
 import { listVoices } from './list-voices';
+import { LIVE_BEHIND_MS } from './live-captions';
 import { nameSpeakers } from './name-speakers';
 import { readMeeting } from './read-meeting';
 import { readMeetingAudio, type MeetingAudio } from './read-meeting-audio';
@@ -41,6 +43,7 @@ let deps: MeetingsDeps;
 let commits: { paths: readonly string[]; message: string }[];
 let prefs: RecordingPrefs;
 let transcriber: FakeTranscriber;
+let live: FakeLiveTranscriber;
 /** A fila da transcrição na memória: o teste roda o job na mão com `transcribeMeeting`. */
 let jobs: (TranscriptJob & { input: TranscribeInput })[];
 let notices: string[];
@@ -68,6 +71,8 @@ beforeEach(() => {
   commits = [];
   prefs = { mode: 'online', micId: null, headphones: false };
   transcriber = new FakeTranscriber();
+  // Sem o motor ao vivo, vale a reserva. Os testes dele o ligam.
+  live = new FakeLiveTranscriber({ missingBytes: 1 });
   echo = new NoEchoCanceller();
   diarizer = new FakeDiarizer();
   voices = new MemoryVoiceStore();
@@ -89,6 +94,7 @@ beforeEach(() => {
     recordings: new Map(),
     clock: { now: () => new Date(2026, 11, 17, 14, 30) },
     transcriber,
+    live,
     diarizer,
     voices,
     voiceVault: { seal: unused, open: unused },
@@ -314,7 +320,10 @@ describe('vazamento ao vivo', () => {
   });
 });
 
-describe('rascunho ao vivo', () => {
+describe('rascunho ao vivo, na reserva do Whisper', () => {
+  // Parar uma gravação baixa o motor ao vivo; aqui ele nunca chega.
+  beforeEach(() => void vi.spyOn(live, 'prepare').mockResolvedValue());
+
   const system = speechLike(24, 1);
   const user = speechLike(24, 2);
 
@@ -374,6 +383,99 @@ describe('rascunho ao vivo', () => {
     };
     expect(await recordLive('online', true)).toEqual([]);
     expect(calls).toBe(1);
+  });
+});
+
+describe('texto ao vivo', () => {
+  const system = speechLike(40, 1);
+  const user = speechLike(40, 2);
+
+  /** Grava em pedaços de 1 s. `mid` roda antes do pedaço pedido. Devolve as linhas como a tela as mostra no fim. */
+  async function record(mode: 'online' | 'presencial', headphones: boolean, options: { seconds?: number; mic?: Int16Array; mid?: [second: number, run: () => void] } = {}) {
+    const { seconds = 6, mic = pcm(user), mid } = options;
+    const meeting = await start(mode, headphones);
+    const sys = pcm(system);
+    const screen = new Map<string, DraftLine>();
+    for (let i = 0; i < seconds; i++) {
+      if (mid?.[0] === i) mid[1]();
+      const part = (audio: Int16Array) => audio.slice(i * 16_000, (i + 1) * 16_000).buffer;
+      const sistema = mode === 'online' ? part(sys) : null;
+      const ack = await appendAudioChunk(deps, { meetingId: meeting.id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: part(mic), sistema });
+      for (const line of ack.draft) screen.set(line.id, line);
+    }
+    return { meeting, lines: [...screen.values()].filter((l) => l.text || l.partial) };
+  }
+
+  beforeEach(() => void (deps.live = live = new FakeLiveTranscriber()));
+
+  it('de fone, ouve as duas trilhas, cada uma com o seu falante, sem depender do benchmark', async () => {
+    const { meeting, lines } = await record('online', true);
+    expect(live.opened).toEqual([['mic', 'sistema']]);
+    expect(live.samples).toEqual({ mic: 96_000, sistema: 96_000 });
+    expect(lines.map((l) => l.track)).toEqual(['mic', 'sistema']);
+    expect(lines[0]).toMatchObject({ at: 0, text: 'mic. mic. mic. mic. mic. mic.', partial: 'talvez' });
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    expect(live.closed).toBe(true);
+    expect(transcriber.windows).toEqual([]);
+  });
+
+  it('sem fone, e no presencial, só o microfone vai, sem falante', async () => {
+    const { meeting, lines } = await record('online', false);
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    expect(live.samples).toEqual({ mic: 96_000 });
+    expect(lines.map((l) => l.track)).toEqual([null]);
+    deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
+    await record('presencial', false);
+    expect(live.opened).toEqual([['mic'], ['mic']]);
+  });
+
+  it('com a chamada vazando no microfone, a trilha da chamada para e o microfone segue sem falante', async () => {
+    const { lines } = await record('online', true, { seconds: 40, mic: pcm(user, echoOf(system, 120, 0.1)) });
+    // O vazamento aparece no pedaço 30, e já nele a chamada não vai mais.
+    expect(live.samples).toEqual({ mic: 40 * 16_000, sistema: 30 * 16_000 });
+    expect(lines.filter((l) => l.track === 'sistema').every((l) => !l.partial)).toBe(true);
+    expect(lines.at(-1)).toMatchObject({ track: null, partial: 'talvez' });
+  });
+
+  it('o motor que cai ou se atrasa dá lugar à reserva, do ponto em que a gravação está', async () => {
+    benchmark = { ...benchmark!, live: true };
+    const down = await record('online', true, { seconds: 20, mid: [5, () => live.listener!.failed(new Error('saiu'))] });
+    expect(live.closed).toBe(true);
+    expect(live.samples.mic).toBe(5 * 16_000);
+    expect(down.lines.every((l) => !l.partial)).toBe(true);
+    expect(down.lines.some((l) => l.id.startsWith('whisper-'))).toBe(true);
+    expect(transcriber.windows[0]!.startMs).toBeGreaterThanOrEqual(5_000);
+
+    await stopRecording(deps, { meetingId: down.meeting.id, notes: [] });
+    benchmark = { ...benchmark!, live: false };
+    transcriber.windows.length = 0;
+    deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
+    const slow = await record('online', true, { seconds: 8, mid: [3, () => (live.behind = LIVE_BEHIND_MS + 1)] });
+    expect(live.closed).toBe(true);
+    expect(transcriber.windows).toEqual([]);
+    expect(slow.lines[0]!.text).toBe('mic. mic. mic.');
+  });
+
+  it('o motor que não abre não impede a gravação', async () => {
+    live.open = () => {
+      throw new Error('sem processo');
+    };
+    const { meeting, lines } = await record('online', true);
+    expect(lines).toEqual([]);
+    expect((await stopRecording(deps, { meetingId: meeting.id, notes: [] })).durationSec).toBeGreaterThanOrEqual(0);
+  });
+
+  it('sem o motor nesta máquina, parar uma gravação o baixa para a próxima, e a falha não aparece', async () => {
+    deps.live = live = new FakeLiveTranscriber({ missingBytes: 1 });
+    const { meeting } = await record('presencial', false, { seconds: 1 });
+    expect(live.opened).toEqual([]);
+    const prepare = vi.spyOn(live, 'prepare').mockRejectedValueOnce(new Error('sem rede'));
+    await stopRecording(deps, { meetingId: meeting.id, notes: [] });
+    deps.clock = { now: () => new Date(2026, 11, 17, 15, 0) };
+    const second = await record('presencial', false, { seconds: 1 });
+    await stopRecording(deps, { meetingId: second.meeting.id, notes: [] });
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(await live.missing()).toBe(0);
   });
 });
 
