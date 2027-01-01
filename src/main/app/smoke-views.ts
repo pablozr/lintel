@@ -72,7 +72,7 @@ const LONG = `flowchart LR
   conciliador -->|"publica a diferença encontrada"| fila
   fila -->|"dispara a correção da nota"| emissor
   emissor -->|"transmite o lote e consulta a situação"| prefeitura
-  class emissor chokepoint
+  class emissor,conciliador chokepoint
 `;
 
 /** Um sistema de 40 serviços pelas vistas: até 12 caixas em cada, ida e volta, e um nome trocado no .mmd. */
@@ -302,6 +302,32 @@ export async function viewsThroughUi(
   checks['notaExportada'] = note === more;
 
   await rewrite(LONG, '[data-node="prefeitura"]');
+  // Chegar com Tab mostra o foco em toda caixa, também no vizinho que é ponto crítico e sob o ponteiro.
+  const unfocused: string[] = [];
+  const kinds: string[] = [];
+  const focusEach = async () => {
+    const around = await js<{ id: string; kind: string; x: number; y: number }[]>(`[...document.querySelectorAll('.no')].map((n) => {
+      const box = n.querySelector('.caixa').getBoundingClientRect();
+      return { id: n.dataset.node, kind: n.getAttribute('class'), x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+    })`);
+    for (const node of around) {
+      for (const hover of [false, true]) {
+        win.webContents.sendInputEvent({ type: 'mouseMove', ...(hover ? { x: node.x, y: node.y } : { x: 2, y: 2 }) });
+        await js(`document.querySelector('[data-node="${node.id}"]').focus({ preventScroll: true, focusVisible: true })`);
+        await pause(300);
+        const ok = await js<boolean>(`(() => {
+          const box = document.querySelector('[data-node="${node.id}"] .caixa');
+          const accent = document.querySelector('app-diagram-view').appendChild(document.createElement('i'));
+          accent.style.color = 'var(--accent)';
+          const seen = getComputedStyle(box).stroke === getComputedStyle(accent).color && getComputedStyle(box).strokeWidth === '2px';
+          accent.remove();
+          return seen;
+        })()`);
+        if (!ok) unfocused.push(`${node.kind}${hover ? ' sob o ponteiro' : ''}`);
+      }
+    }
+    kinds.push(...around.map((n) => n.kind));
+  };
   const leaking = () =>
     js<string[]>(`[...document.querySelectorAll('.no')].filter((no) => {
       const box = no.querySelector('.caixa').getBoundingClientRect();
@@ -313,6 +339,12 @@ export async function viewsThroughUi(
   await open('faturamento');
   await shot('longos-bloco');
   long.push(...(await leaking()));
+  await focusEach();
+  await back('faturamento');
+  await open('atendimento');
+  await focusEach();
+  report['semFoco'] = unfocused;
+  checks['focoEmTodaCaixa'] = [true, false].every((outside) => kinds.some((k) => k.includes('chokepoint') && k.includes('contexto') === outside)) && unfocused.length === 0;
   await click('[data-testid="view-all"]');
   await pause(800);
   await shot('longos-tudo');

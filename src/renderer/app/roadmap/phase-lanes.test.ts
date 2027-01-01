@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { phaseLanes } from './phase-lanes';
+import { laneGap, phaseLanes } from './phase-lanes';
 
 const phases = (...deps: number[][]) => deps.map((dependsOn, i) => ({ number: i + 1, dependsOn }));
 
@@ -32,5 +32,12 @@ describe('phaseLanes', () => {
 
   it('ignora dependência que não existe, repetida ou que vem depois', () => {
     expect(phaseLanes(phases([2, 9], [1, 1])).links).toEqual([{ from: 0, to: 1 }]);
+  });
+
+  it('com muitas faixas, elas se apertam em vez de tomar o lugar do nome', () => {
+    const { count } = phaseLanes(phases(...Array.from({ length: 29 }, () => []), Array.from({ length: 29 }, (_, i) => i + 1)));
+    expect(count).toBe(29);
+    expect((count - 1) * laneGap(count)).toBeLessThanOrEqual(96);
+    expect([laneGap(1), laneGap(2), laneGap(5)]).toEqual([24, 24, 24]);
   });
 });

@@ -6,6 +6,14 @@ export interface PhaseLanes {
   links: { from: number; to: number }[];
 }
 
+const LANE = 24;
+const LANES_W = 96;
+
+/** De uma faixa à outra: muitas se apertam, para sobrar lugar para o nome da fase. */
+export function laneGap(count: number): number {
+  return Math.min(LANE, LANES_W / Math.max(1, count - 1));
+}
+
 /**
  * Em que faixa fica cada fase, como no gráfico de um git log: a fase segura a faixa dela até a última
  * que a espera, e por isso nenhuma ligação passa por cima de outra fase.

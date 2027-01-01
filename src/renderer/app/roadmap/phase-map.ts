@@ -1,14 +1,13 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import type { RoadmapPhase } from '../../../shared/contracts';
-import { phaseLanes } from './phase-lanes';
+import { laneGap, phaseLanes } from './phase-lanes';
 
 const ROW = 36;
-const LANE = 24;
 const RADIUS = 10;
 
-/** "da 1, da 2 e da 3": os números das fases numa frase. */
+/** "da 1, da 2 e da 3": os números das fases numa frase, sem repetir. */
 export function phaseList(numbers: readonly number[], article: 'a' | 'da'): string {
-  const names = numbers.map((n) => `${article} ${n}`);
+  const names = [...new Set(numbers)].map((n) => `${article} ${n}`);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : (names[0] ?? '');
 }
 
@@ -39,7 +38,7 @@ export function taskCount(phase: RoadmapPhase): string {
               (blur)="near.set(null)"
               (click)="go.emit(p.number)"
             >
-              <span class="ponto" [class.livre]="!p.dependsOn.length" [style.left.px]="lanes().lanes[i]! * lane"><span class="leitor">Fase </span>{{ p.number }}<span class="leitor">: </span></span>
+              <span class="ponto" [class.livre]="!p.dependsOn.length" [style.left.px]="lanes().lanes[i]! * gap()"><span class="leitor">Fase </span>{{ p.number }}<span class="leitor">: </span></span>
               <span class="nome" [title]="p.name">{{ p.name }}</span>
               <span class="depois"><span class="leitor">, </span>{{ p.dependsOn.length ? 'depois ' + list(p.dependsOn, 'da') : 'pode começar já' }}</span>
               <span class="tarefas"><span class="leitor">, </span>{{ tasks(p) }}</span>
@@ -64,6 +63,7 @@ export function taskCount(phase: RoadmapPhase): string {
     }
     nav {
       position: relative;
+      isolation: isolate;
     }
     svg {
       position: absolute;
@@ -108,13 +108,15 @@ export function taskCount(phase: RoadmapPhase): string {
     .ponto {
       position: absolute;
       top: 8px;
+      /* Opaco e por cima das ligações: apertadas, as faixas passam por trás do número. */
+      z-index: 2;
       display: grid;
       grid-auto-flow: column;
       place-content: center;
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: var(--selected);
+      background: linear-gradient(var(--selected), var(--selected)), var(--surface);
       font: 600 11px/20px var(--font-sans);
       font-variant-numeric: tabular-nums;
     }
@@ -130,7 +132,7 @@ export function taskCount(phase: RoadmapPhase): string {
     }
     .nome {
       flex: 1;
-      min-width: 0;
+      min-width: 96px;
     }
     .depois,
     .tarefas {
@@ -160,17 +162,18 @@ export class PhaseMap {
   readonly go = output<number>();
 
   protected readonly row = ROW;
-  protected readonly lane = LANE;
   protected readonly list = phaseList;
   protected readonly tasks = taskCount;
   /** A linha sob o ponteiro ou com o foco: as ligações dela se destacam. */
   protected readonly near = signal<number | null>(null);
   protected readonly lanes = computed(() => phaseLanes(this.phases()));
-  protected readonly width = computed(() => (this.lanes().count - 1) * LANE + 2 * RADIUS);
+  protected readonly gap = computed(() => laneGap(this.lanes().count));
+  protected readonly width = computed(() => (this.lanes().count - 1) * this.gap() + 2 * RADIUS);
   protected readonly links = computed(() => {
     const { lanes, links } = this.lanes();
+    const gap = this.gap();
     return links.map(({ from, to }) => {
-      const [x1, x2] = [lanes[from]! * LANE + RADIUS, lanes[to]! * LANE + RADIUS];
+      const [x1, x2] = [lanes[from]! * gap + RADIUS, lanes[to]! * gap + RADIUS];
       const [y1, y2] = [from * ROW + ROW / 2 + RADIUS, to * ROW + ROW / 2 - RADIUS];
       const turn = y2 - (ROW - 2 * RADIUS);
       return { from, to, path: x1 === x2 ? `M${x1} ${y1}V${y2}` : `M${x1} ${y1}V${turn}C${x1} ${y2 - 4} ${x2} ${turn + 4} ${x2} ${y2}` };

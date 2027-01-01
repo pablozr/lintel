@@ -558,8 +558,9 @@ fazer.
   e ícone `warning`; serviço externo com borda tracejada; arestas em
   `border-strong`, com o rótulo interrompendo a linha, sem pílula. Três setas ou
   mais do mesmo nó com o mesmo rótulo saem num tronco só. Título de grupo que não
-  cabe quebra em linhas. O desenho não abre abaixo de 85%, que deixa o nome de
-  13px em 11px: sem caber, rola. O tipo do nó tem cor
+  cabe quebra em linhas. Todo texto do desenho tem 13px (a nota do arquivo exportado, 12px), e peso e cor
+  separam o nome do resto. Ele não abre abaixo de 85%, que dá 11px: sem caber,
+  rola; menor que isso, só se a pessoa reduzir o zoom. O tipo do nó tem cor
   (`kind-*`) só no quadrado do ícone: num diagrama de 30 nós, é o que separa
   banco, fila e serviço de longe. A direção (deitado ou em pé) é a que couber
   melhor no espaço. Havendo grupos para separar (sem grupos, só acima de 16 nós), o diagrama abre por

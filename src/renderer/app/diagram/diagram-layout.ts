@@ -59,6 +59,8 @@ export interface DiagramLayout {
 }
 
 /** Medidas que o desenho e o layout precisam ter iguais. */
+/** Todo texto do desenho: a 85%, o menor zoom em que ele abre, são 11px. */
+const TEXT = 13;
 export const NODE_W = 176;
 const NODE_MIN_H = 48;
 export const NODE_LINE = 16;
@@ -74,11 +76,11 @@ export const CARD_PAD = 16;
 /** O sinal de que o cartão abre, depois da contagem. */
 export const CARD_OPEN = 16;
 const CARD_ITEMS = 3;
-export const LABEL_LINE = 14;
-const LABEL_W = 100;
+export const LABEL_LINE = 16;
+const LABEL_W = 118;
 /** Do contorno do grupo até as caixas dele. */
 export const GROUP_PAD = { top: 42, side: 18 };
-const TITLE_W = 152;
+const TITLE_W = 165;
 export const MARGIN = 16;
 
 const OPTIONS: LayoutOptions = {
@@ -192,8 +194,8 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
   const lines = new Map(
     diagram.nodes.map((n) => {
       const card = diagram.items?.has(n.id);
-      const room = card ? CARD_W - 2 * CARD_PAD - 8 - CARD_OPEN - textWidth(String(inside(n.id)), 12) : NODE_W - NODE_TEXT_X - (n.chokepoint ? 28 : 8);
-      return [n.id, wrapWidth(n.label, room, 13, true)];
+      const room = card ? CARD_W - 2 * CARD_PAD - 8 - CARD_OPEN - textWidth(String(inside(n.id)), TEXT) : NODE_W - NODE_TEXT_X - (n.chokepoint ? 28 : 8);
+      return [n.id, wrapWidth(n.label, room, TEXT, true)];
     }),
   );
   const trunks = trunksOf(diagram.edges);
@@ -229,8 +231,8 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
       ...diagram.nodes.filter((n) => n.group === null).map(leaf),
     ],
     edges: diagram.edges.map((e, i): ElkExtendedEdge => {
-      const text = wrapWidth(e.label, LABEL_W, 11);
-      const width = Math.ceil(Math.max(...text.map((l) => textWidth(l, 11))) + 12);
+      const text = wrapWidth(e.label, LABEL_W, TEXT);
+      const width = Math.ceil(Math.max(...text.map((l) => textWidth(l, TEXT))) + 12);
       const label = { id: `$rotulo${i}`, text: e.label, width, height: text.length * LABEL_LINE + 4, layoutOptions: { 'elk.edgeLabels.inline': 'true' } };
       return { id: `$seta${i}`, sources: [trunks[i]?.port ?? e.from], targets: [e.to], labels: e.label ? [label] : [] };
     }),
@@ -273,7 +275,7 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
           y: label?.y ?? points[0]?.y ?? 0,
           width: label?.width ?? 0,
           height: label?.height ?? 0,
-          lines: e.label ? wrapWidth(e.label, LABEL_W, 11) : [],
+          lines: e.label ? wrapWidth(e.label, LABEL_W, TEXT) : [],
         },
       };
     }),
@@ -290,8 +292,8 @@ function trunksOf(edges: Diagram['edges']): ({ from: string; port: string } | un
 
 function cardOf(items: CardItem[]): Card {
   const shown = items.slice(0, CARD_ITEMS).map(({ label, kind, chokepoint, count }) => {
-    const taken = (count ? textWidth(String(count), 12) + 8 : 0) + (chokepoint ? 22 : 0);
-    return { label: clip(label, CARD_W - 38 - CARD_PAD - taken, 12), kind, chokepoint, count };
+    const taken = (count ? textWidth(String(count), TEXT) + 8 : 0) + (chokepoint ? 22 : 0);
+    return { label: clip(label, CARD_W - 38 - CARD_PAD - taken, TEXT), kind, chokepoint, count };
   });
   const rest = items.slice(CARD_ITEMS);
   return { items: shown, more: rest.length, alert: rest.some((i) => i.chokepoint) };
@@ -303,11 +305,11 @@ export function titleBox(group: PlacedGroup): Box {
 }
 
 function titleLines(label: string): string[] {
-  return wrapWidth(label, TITLE_W, 12, true);
+  return wrapWidth(label, TITLE_W, TEXT, true);
 }
 
 function titleWidth(label: string): number {
-  return Math.max(...titleLines(label).map((line) => textWidth(line, 12, true)));
+  return Math.max(...titleLines(label).map((line) => textWidth(line, TEXT, true)));
 }
 
 /** Do topo do grupo até a primeira caixa: cresce com as linhas do título. */

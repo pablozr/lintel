@@ -26,7 +26,7 @@ import { flattenGroups, opensByViews, systemView } from './system-views';
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
-/** Abaixo disso o nome de 13px fica menor que 11px: o quadro abre com rolagem em vez de encolher mais. */
+/** Abaixo disso o texto de 13px fica menor que 11px: o quadro abre com rolagem em vez de encolher mais. */
 const READABLE_ZOOM = 0.85;
 const STEP = 1.2;
 /** Folga lateral do desenho na área toda, igual ao padding do quadro. */
@@ -184,7 +184,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
               <g class="rotulo" [class.apagada]="dimmed(e.from, e.to)">
                 <rect [attr.x]="e.label.x" [attr.y]="e.label.y" [attr.width]="e.label.width" [attr.height]="e.label.height" rx="9" />
                 @for (line of e.label.lines; track $index; let i = $index) {
-                  <text [attr.x]="e.label.x + e.label.width / 2" [attr.y]="e.label.y + 13 + i * labelLine">{{ line }}</text>
+                  <text [attr.x]="e.label.x + e.label.width / 2" [attr.y]="e.label.y + 14.5 + i * labelLine">{{ line }}</text>
                 }
               </g>
             }
@@ -415,9 +415,9 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     .no.chokepoint:hover .caixa {
       stroke: var(--warning);
     }
-    .no:focus-visible .caixa,
-    .no.escolhido .caixa,
-    .no.chokepoint.escolhido .caixa {
+    /* O .quadro faz o foco e a escolha vencerem as bordas de ponto crítico, de vizinho e de ponteiro. */
+    .quadro .no:focus-visible .caixa,
+    .quadro .no.escolhido .caixa {
       stroke: var(--accent);
       stroke-width: 2;
     }
