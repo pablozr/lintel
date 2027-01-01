@@ -395,10 +395,10 @@ export async function architectureThroughUi(
   const apart = (c: { emCima: number; embaixo: number }) => Math.abs(c.emCima - 8) < 1 && Math.abs(c.embaixo - 8) < 1;
   const oneRow = await controls();
   await shot('escolhido-1100');
-  // Com o app em 150%, os de cima quebram em mais linhas, e o quadro encolhe junto.
-  win.webContents.setZoomFactor(1.5);
+  // Com o app em 200%, os de cima quebram em mais linhas, e o quadro encolhe junto.
+  win.webContents.setZoomFactor(2);
   const wrapped = await controls();
-  await shot('controles-150');
+  await shot('controles-200');
   report['folgaDosControles'] = { oneRow, wrapped };
   checks['controlesForaDoQuadro'] = apart(oneRow) && oneRow.rodape > 0 && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
   win.webContents.setZoomFactor(1);
