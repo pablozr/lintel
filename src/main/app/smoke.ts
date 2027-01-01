@@ -385,6 +385,10 @@ async function approveThroughUi(
   await approvePrevious(js, project, 'requisitos');
   const free = await js<EmptyStage>(`(${emptyStageInRenderer})()`);
   report['etapaVazia'] = { held, free };
+  // O estado também no nome: o sinal não tem texto.
+  const rail = await js<string[]>(`[...document.querySelectorAll('.trilho .passo')].map((b) => b.querySelector('app-stage-mark').className.trim() + ' ' + b.getAttribute('aria-label'))`);
+  report['trilho'] = rail;
+  checks['trilho'] = rail.slice(0, 3).join() === 'feito Reunião: feita,feito Ata: aprovada,falta Requisitos: não iniciada';
   checks['etapaVaziaAvisa'] = held.warning === 'Falta aprovar a ata.' && !held.primary && held.opened === 'Ata';
   checks['etapaVaziaLivre'] = free.warning === null && free.primary;
   await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
@@ -1017,7 +1021,7 @@ const approveInRenderer = `async () => {
   // Na etapa seguinte, o ponto dos requisitos aparece como feito.
   document.querySelectorAll('.trilho .passo')[3].click();
   await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
-  const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
+  const rail = document.querySelectorAll('.trilho app-stage-mark')[2]?.classList.contains('feito') ? 'feito' : '';
   return { approved, rail, next };
 }`;
 
@@ -1035,9 +1039,9 @@ const diffInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   document.querySelectorAll('.trilho .passo')[3].click();
-  await waitFor('.trilho .passo[aria-label="Arquitetura"][aria-current]');
+  await waitFor('.trilho .passo[aria-label^="Arquitetura"][aria-current]');
   document.querySelectorAll('.trilho .passo')[2].click();
-  await waitFor('.trilho .passo[aria-label="Requisitos"][aria-current]');
+  await waitFor('.trilho .passo[aria-label^="Requisitos"][aria-current]');
   // Espera a lista com a versão nova e o painel livre (o botão fica desabilitado enquanto ele carrega).
   const started = Date.now();
   let button = null;

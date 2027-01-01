@@ -12,10 +12,10 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { StageId, StageSummary, StageVersion } from '../../../shared/contracts';
+import type { StageId, StageVersion } from '../../../shared/contracts';
 import { Confirm } from '../core/confirm';
 import { LINTEL_API } from '../core/api';
-import { needsYou, pendingWork, statusLabel } from '../core/format';
+import { pendingWork, stageMark, stageNote } from '../core/format';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
 import { Workspace } from '../core/workspace';
@@ -25,6 +25,7 @@ import { AgendaPanel } from '../requirements/agenda-panel';
 import { ChangePanel } from '../requirements/change-panel';
 import { CoveragePanel } from '../requirements/coverage-panel';
 import { clock, Recorder } from '../meetings/recorder';
+import { StageMarkIcon } from '../shell/stage-mark';
 import { ArtifactPanel } from './artifact-panel';
 import type { TimeRef } from './markdown-view';
 import { BackupDialog } from './backup-dialog';
@@ -63,7 +64,7 @@ const ASK: Record<StageId, string> = {
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab, ItemDetails],
+  imports: [StageMarkIcon, StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab, ItemDetails],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -86,15 +87,16 @@ const ASK: Record<StageId, string> = {
           <h1 class="titulo" [title]="p.dir" (dblclick)="startRename()">{{ p.name }}</h1>
         }
         <nav class="trilho" aria-label="Etapas">
-          @for (stage of p.stages; track stage.id) {
+          @for (step of rail(); track step.stage.id) {
+            @let stage = step.stage;
             <button
               class="passo"
-              [attr.aria-label]="stage.label"
+              [attr.aria-label]="step.name"
               [attr.aria-current]="stage.id === viewed()?.id ? 'step' : null"
-              [title]="stage.label + ': ' + statusLabel[stage.status]"
+              [title]="step.name"
               (click)="openStage(p.id, stage.id)"
             >
-              <span class="n" [class]="railClass(stage)"></span>
+              <app-stage-mark [mark]="step.mark" />
               <span class="rotulo">{{ stage.id === 'roadmap' ? 'Roadmap' : stage.label }}</span>
             </button>
           }
@@ -518,7 +520,7 @@ const ASK: Record<StageId, string> = {
     .passo {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       height: 28px;
       padding: 0 var(--space-2);
       border: 0;
@@ -537,32 +539,6 @@ const ASK: Record<StageId, string> = {
     .passo[aria-current] {
       background: var(--selected);
       color: var(--text);
-    }
-    .n {
-      flex: none;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      box-shadow: inset 0 0 0 1.5px var(--border-strong);
-    }
-    .n.vista {
-      background: var(--accent);
-      box-shadow: none;
-    }
-    .n.esperando {
-      background: var(--warning);
-      box-shadow: none;
-    }
-    /* Aprovada: um visto no lugar do ponto. */
-    .n.feito {
-      width: 8px;
-      height: 4px;
-      margin: 0 0 3px;
-      border: solid var(--text-muted);
-      border-width: 0 0 1.5px 1.5px;
-      border-radius: 0;
-      box-shadow: none;
-      transform: rotate(-45deg);
     }
     /* Sem largura para os cinco nomes, fica só o da etapa na tela. */
     @container (max-width: 600px) {
@@ -618,7 +594,6 @@ export class ProjectView {
   private readonly nav = inject(MeetingNav);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = icons;
-  protected readonly statusLabel = statusLabel;
   protected readonly tabLabel = TAB_LABEL;
   protected readonly clock = clock;
 
@@ -658,6 +633,14 @@ export class ProjectView {
   protected readonly viewed = computed(() => {
     const view = this.ws.view();
     return view.kind === 'projeto' ? this.project()?.stages.find((s) => s.id === view.stage) : undefined;
+  });
+  /** O sinal de cada etapa e o nome dela com o estado, os mesmos do início e da paleta. */
+  protected readonly rail = computed(() => {
+    const stages = this.project()?.stages ?? [];
+    return stages.map((stage) => {
+      const note = stageNote(stage, stages);
+      return { stage, mark: stageMark(stage, stages), name: note ? `${stage.label}: ${note.toLowerCase()}` : stage.label };
+    });
   });
   protected readonly recording = computed(() => this.rec.state() === 'gravando' || this.rec.state() === 'parando');
 
@@ -778,12 +761,6 @@ export class ProjectView {
   }
 
   /** Aprovada, esperando você, na tela agora ou ainda por fazer. O estado aparece também na etapa aberta. */
-  protected railClass(stage: StageSummary): string {
-    if (stage.status === 'aprovada') return 'feito';
-    if (needsYou(stage.status)) return 'esperando';
-    return stage.id === this.viewed()?.id ? 'vista' : '';
-  }
-
   /** Ctrl+J, o botão da barra e o Ctrl+\ de sempre: abre na conversa, com o campo focado, ou fecha. */
   protected shortcut(event: KeyboardEvent): void {
     if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;

@@ -384,7 +384,8 @@ fazer.
   disco `text-subtle` com visto; revisar: anel `warning` com miolo; atualizar:
   anel `warning` com exclamação; rodando: anel `accent` aberto; por fazer: anel
   vazio em `border-strong`; sem estado (a Reunião antes da ata): ponto em
-  `text-subtle`, sem texto. O texto do estado fica sempre ao lado ou na frase.
+  `text-subtle`, sem texto. O texto do estado fica sempre ao lado, na frase ou,
+  no trilho, na dica e no nome acessível.
 - **Configurações:** índice de 216px preso à moldura, em `canvas`, com filete à
   direita; a página, de até 640px, fica centrada em `surface` e só ela rola. Com
   menos de 640px (zoom alto), o índice vira uma faixa em cima. Cada seção abre com título de 28px e uma
@@ -428,9 +429,9 @@ fazer.
   acontece e o que se perde, o botão repete o verbo ("Apagar", "Arquivar") e o
   foco começa em Cancelar. Botão que apaga de vez usa o texto em `danger`.
 - **Trilho de etapas:** cinco nomes em `ui` na barra de título, cada um com o
-  seu sinal, sem filete entre eles. Aprovada: visto; na tela: ponto `accent`
-  com o nome em `selected`; esperando você: ponto `warning`; por fazer: ponto
-  vazado.
+  seu sinal de etapa (`app-stage-mark`), o mesmo do início e da paleta, sem
+  filete entre eles. A da tela fica sobre `selected`. O estado vai por escrito
+  na dica e no nome acessível ("Ata: esperando você").
 - **Campo embaixo do documento:** com o painel fechado, uma caixa `raised` de
   até 520×46px, centrada no rodapé do documento, sem cobrir a revisão nem as
   versões: o símbolo do provedor, "Peça uma mudança nos requisitos" (conforme a

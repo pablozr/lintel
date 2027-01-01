@@ -408,3 +408,16 @@ it('aprovar a última etapa fica nela', () => {
   view['advance']('reunioes');
   expect(open).not.toHaveBeenCalled();
 });
+
+it('o trilho diz o mesmo estado do início e da paleta, no sinal e no nome', () => {
+  const { view, project } = setup();
+  const rail = (ata: string) => {
+    project.set({ id: 'A', stages: [{ id: 'reunioes', label: 'Reunião', status: 'nao-iniciada' }, { id: 'ata', label: 'Ata', status: ata }] } as never);
+    return view['rail']().map(({ mark, name }) => [mark, name]);
+  };
+  // Pode haver reunião transcrita, e a lista não sabe: nada a afirmar.
+  expect(rail('nao-iniciada')).toEqual([['neutro', 'Reunião'], ['falta', 'Ata: não iniciada']]);
+  expect(rail('esperando-voce')).toEqual([['feito', 'Reunião: feita'], ['revisar', 'Ata: esperando você']]);
+  expect(rail('desatualizada')[1]).toEqual(['atualizar', 'Ata: desatualizada']);
+  expect(rail('rodando')[1]).toEqual(['rodando', 'Ata: rodando']);
+});
