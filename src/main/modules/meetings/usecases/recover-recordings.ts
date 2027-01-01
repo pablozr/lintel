@@ -8,9 +8,16 @@ import { discardImport } from './import-recording';
 /**
  * Ao abrir o app: uma reunião sem `endedAt`, ou que perdeu a ficha, é uma gravação que caiu no meio. O cabeçalho dos WAVs
  * é acertado pelo tamanho do arquivo, a ficha é fechada como interrompida e o que foi gravado entra
- * na fila da transcrição. Devolve os ids recuperados.
+ * na fila da transcrição. Devolve os ids recuperados, sem esperar os commits: a janela só abre depois daqui.
  */
-export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
+export async function recoverRecordings(services: MeetingsDeps): Promise<string[]> {
+  const deps: MeetingsDeps = {
+    ...services,
+    git: {
+      commit: async (...args) =>
+        void services.git.commit(...args).catch((error: unknown) => console.error('Commit da reunião recuperada:', error)),
+    },
+  };
   const recovered: string[] = [];
   for (const projectDir of deps.projectDirs()) {
     const meetingsDir = join(projectDir, MEETINGS_FOLDER);
@@ -34,8 +41,11 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
           const meta = found.value;
           if (!meta) continue;
           // A cópia ao lado da ficha já estava encerrada: só faltou ela tomar o lugar.
-          if (meta.endedAt) await saveEnded(deps, projectDir, dir, meta, commitMessage.record(meta.id));
-          else await endInterrupted(deps, projectDir, dir, meta);
+          if (!meta.endedAt) await endInterrupted(deps, projectDir, dir, meta);
+          else if (await transcribed(deps, dir)) {
+            await deps.files.writeMeta(dir, meta);
+            await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.record(meta.id));
+          } else await saveEnded(deps, projectDir, dir, meta, commitMessage.record(meta.id));
           recovered.push(meta.id);
         } catch (error) {
           console.error(`Não foi possível recuperar a reunião ${folder}:`, error);
@@ -60,14 +70,25 @@ export async function endInterrupted(deps: MeetingsDeps, projectDir: string, dir
 
 /** Grava a ficha encerrada, põe a passada final na fila durável (ADR-0021) e faz o commit. */
 export async function saveEnded(deps: MeetingsDeps, projectDir: string, dir: string, meta: MeetingMeta, message: string): Promise<void> {
-  await deps.files.writeMeta(dir, meta);
+  try {
+    await deps.files.writeMeta(dir, meta);
+  } catch (error) {
+    // O texto pode ter chegado ao disco antes do erro. Encerrada, a próxima abertura não olha mais esta reunião.
+    if ((await deps.files.readMeta(dir))?.endedAt)
+      await publish(deps, projectDir, meta.id, message).catch((next: unknown) => console.error(`Depois da ficha de ${meta.id}:`, next));
+    throw error;
+  }
+  await publish(deps, projectDir, meta.id, message);
+}
+
+async function publish(deps: MeetingsDeps, projectDir: string, meetingId: string, message: string): Promise<void> {
   try {
     // Antes do git: com a ficha encerrada, a próxima abertura não olha mais esta reunião. Preso ou com o app fechado
     // no meio do commit, ela é transcrita mesmo assim.
-    deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
+    deps.transcripts.enqueue({ projectDir, meetingId });
   } finally {
     // Pedido sem espera no meio: entra na fila do git antes do commit da transcrição.
-    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], message);
+    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meetingId}`], message);
   }
 }
 
@@ -85,12 +106,16 @@ export async function unfinished(deps: MeetingsDeps, dir: string, folder: string
   const left = await deps.files.lostMeta(dir);
   if (!left) return null;
   const tracks = await deps.files.audioTracks(dir);
+  // A cópia completa traz a ficha inteira: ela volta sem olhar o áudio, que já pode ter sido apagado.
+  if (left.endedAt && (await transcribed(deps, dir))) return rebuildMeta(folder, left, tracks);
   const samples = await Promise.all(tracks.map((track) => deps.files.trackSamples(join(dir, meetingFiles.track(track)))));
   if (!samples.some(Boolean)) return null;
   // Transcrever de novo passaria por cima do texto e das correções.
-  if (await deps.files.exists(join(dir, transcriptFiles.json))) throw new Error('A ficha se perdeu depois de a reunião ser transcrita.');
+  if (await transcribed(deps, dir)) throw new Error('A ficha se perdeu depois de a reunião ser transcrita.');
   return rebuildMeta(folder, left, tracks);
 }
+
+const transcribed = (deps: MeetingsDeps, dir: string) => deps.files.exists(join(dir, transcriptFiles.json));
 
 /** O que sobrou de uma importação de gravação que o app não terminou. True se a pasta saiu. */
 async function cleanUpImport(deps: MeetingsDeps, dir: string): Promise<boolean> {

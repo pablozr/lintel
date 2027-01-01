@@ -753,10 +753,16 @@ async function recordThroughUi(
     checks['interrompida'] = items.some((i) => i.includes('interrompida')) && /interrupted: true/.test(meta);
     // A queda saiu com uns 3 s gravados; o reparo aproveita o que chegou ao disco.
     checks['audioAteQueda'] = repairedWav(readFileSync(join(dir, 'mic.wav')));
-    const log = (await new GitRepo(project.dir).log()).map((c) => c.message);
+    const recovers = (message: string) => message.startsWith('reunioes: recupera');
+    // A janela abre sem esperar o commit da recuperação.
+    let log: string[] = [];
+    for (let i = 0; i < 40 && !log.some(recovers); i++) {
+      if (i) await new Promise((done) => setTimeout(done, 250));
+      log = (await new GitRepo(project.dir).log()).map((c) => c.message);
+    }
     report['gitLog'] = log;
     // A reunião recuperada também entra na fila da transcrição, que pode commitar logo depois.
-    checks['commitRecupera'] = log.slice(0, 2).some((m) => m.startsWith('reunioes: recupera'));
+    checks['commitRecupera'] = log.slice(0, 2).some(recovers);
     return;
   }
 
