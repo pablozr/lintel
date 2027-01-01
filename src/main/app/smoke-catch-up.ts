@@ -45,7 +45,16 @@ export async function catchUpThroughUi(
     }
     nativeTheme.themeSource = theme;
   };
-  const ready = '[data-testid="catch-up-ask"]:not(:disabled)';
+  const ready = '[data-testid="catch-up-ask"][aria-disabled="false"]';
+  /** Como no teclado: o botão tem o foco quando é acionado. */
+  const press = (selector: string) =>
+    js(`(${waitFor})(${JSON.stringify(selector)}).then((el) => { el.focus(); el.click(); return true; })`);
+  const focus: Record<string, string> = {};
+  report['foco'] = focus;
+  const noteFocus = async (when: string) => {
+    await sleep(200);
+    focus[when] = await js<string>(`document.activeElement?.dataset.testid ?? document.activeElement?.tagName`);
+  };
   const lastTime = (prompt: string) => prompt.match(/^\[([\d:]+)\]/gm)?.at(-1) ?? '';
 
   const fake = new FakeAgent('claude', () => []);
@@ -54,26 +63,30 @@ export async function catchUpThroughUi(
   await record();
 
   checks['nadaSemClique'] = fake.asks.length === 0;
-  await click(ready);
+  await press(ready);
   // A primeira consulta abre os CLIs desta máquina, que podem demorar.
   await until('o aviso de dados', () => js<boolean>(`!!document.querySelector('[data-testid="consent-dialog"][open]')`));
   checks['pedeConsentimento'] = fake.asks.length === 0;
   fake.answer = () => [{ type: 'esperar-cancelar' }];
-  await click('[data-testid="consent-accept"]');
+  await press('[data-testid="consent-accept"]');
   await until('o primeiro pedido', () => fake.asks.length === 1);
   await sleep(1200);
   report['espera'] = await text('[data-testid="catch-up-hint"]');
   checks['mostraEspera'] = /Claude está resumindo… [1-9]\d* s/.test(String(report['espera']));
   checks['semSegundoClique'] = await js<boolean>(`!document.querySelector('[data-testid="catch-up-ask"]')`);
+  await noteFocus('durante');
   await shot('espera');
-  await click('[data-testid="catch-up-cancel"]');
+  await press('[data-testid="catch-up-cancel"]');
+  await noteFocus('cancelado');
   await until('cancelar no provedor', () => fake.asks[0]!.signal.aborted);
 
   fake.answer = ({ prompt }) =>
     answer(`A conversa é sobre o prazo: ${SECRET}.\n- ${lastTime(prompt)} A data mudou por causa da homologação.\n- [59:59] A Ana envia o contrato até sexta.`);
-  await click(ready);
+  await sleep(500);
+  await press(ready);
   const first = await text('[data-testid="catch-up-result"]');
   report['resumo'] = first;
+  await noteFocus('pronto');
   checks['resumo'] = first.includes(SECRET) && /\d\d:\d\d\s+A data mudou/.test(first);
   checks['dizAteOnde'] = /Até\s+\d\d:(?!00)\d\d/.test(first);
   checks['tempoInventadoNaoPassa'] = !first.includes('59:59') && first.includes('(sem tempo conferido)');
@@ -85,6 +98,8 @@ export async function catchUpThroughUi(
   await click(ready);
   checks['destacaNovidade'] = await has('[data-testid="catch-up-fresh"]');
   await shot('novidade');
+  await press('[data-testid="catch-up-close"]');
+  await noteFocus('fechado');
 
   await sleep(1500);
   fake.answer = () => [{ type: 'erro', message: 'O limite do plano foi atingido. Tente de novo às 18h.' }];
@@ -95,8 +110,12 @@ export async function catchUpThroughUi(
 
   fake.answer = () => [{ type: 'esperar-cancelar' }];
   const before = fake.asks.length;
-  await click('[data-testid="catch-up-retry"]');
+  await press('[data-testid="catch-up-retry"]');
   await until('o último pedido', () => fake.asks.length === before + 1);
+  await noteFocus('deNovo');
+  checks['focoFica'] =
+    JSON.stringify(focus) ===
+    JSON.stringify({ durante: 'catch-up-cancel', cancelado: 'catch-up-ask', pronto: 'catch-up-ask', fechado: 'catch-up-ask', deNovo: 'catch-up-cancel' });
   const [mm, ss] = (await text('[data-testid="rec-timer"]')).split(':').map(Number);
   const shown = mm! * 60 + ss!;
   const stopping = Date.now();

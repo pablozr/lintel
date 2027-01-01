@@ -1,4 +1,4 @@
-import { Component, computed, inject, Injectable, signal } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injectable, Injector, signal, viewChild } from '@angular/core';
 import type { CatchUp, ProviderId, ProviderStatus } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { errorMessage } from '../core/format';
@@ -9,6 +9,9 @@ import { clock, Recorder } from './recorder';
 const NAMES: Record<ProviderId, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
 /** Gravando há este tempo sem nenhum texto, o motivo já pode ser outro que não o silêncio. */
 const NO_TEXT_AFTER_S = 30;
+
+/** Dois toques mais próximos que isto são um só: o duplo clique, ou o Enter segurado, não cancela o que acabou de pedir. */
+const SAME_PRESS_MS = 500;
 
 /** Quanto texto há: muda com fala nova e com fala que cresceu, seja qual for o tempo dela. */
 const sizeOf = (lines: readonly { text: string }[]) => lines.reduce((sum, line) => sum + line.text.length, 0);
@@ -160,29 +163,33 @@ export class CatchUps {
   host: { 'data-testid': 'catch-up', '(pointerenter)': 'catchUps.prepare()', '(focusin)': 'catchUps.prepare()' },
   template: `
     <div class="linha">
-      @if (waiting() === null) {
-        <button class="btn" data-testid="catch-up-ask" aria-describedby="catch-up-hint" [disabled]="!ready()" (click)="catchUps.ask()">
-          O que perdi?
-        </button>
-      } @else {
-        <button class="btn" data-testid="catch-up-cancel" aria-describedby="catch-up-hint" (click)="catchUps.cancel()">Cancelar</button>
-      }
+      <!-- Um botão só, e aria-disabled em vez de disabled: quem usa o teclado não perde o foco a cada troca. -->
+      <button
+        #main
+        class="btn"
+        aria-describedby="catch-up-hint"
+        [attr.data-testid]="waiting() === null ? 'catch-up-ask' : 'catch-up-cancel'"
+        [attr.aria-disabled]="waiting() === null && !ready()"
+        (click)="press()"
+      >
+        {{ waiting() === null ? 'O que perdi?' : 'Cancelar' }}
+      </button>
       <span class="dica" id="catch-up-hint" data-testid="catch-up-hint">{{ hint() }}</span>
     </div>
 
     <div aria-live="polite">
       @if (catchUps.error(); as error) {
-        <div class="cartao" role="alert" data-testid="catch-up-error">
+        <div class="cartao" data-testid="catch-up-error">
           <p><b>{{ asked() }} não fez o resumo</b></p>
           <p class="apoio">{{ error }} A gravação continua.</p>
-          <button class="btn" data-testid="catch-up-retry" (click)="catchUps.ask()">Tentar de novo</button>
+          <button class="btn" data-testid="catch-up-retry" (click)="catchUps.ask(); refocus()">Tentar de novo</button>
         </div>
       }
       @if (catchUps.result(); as result) {
         <section class="cartao" data-testid="catch-up-result" aria-label="Resumo até agora" [class.antigo]="waiting() !== null">
           <header>
             <h4>Até <span class="mono">{{ clock(catchUps.upTo()) }}</span></h4>
-            <button class="btn btn-ghost" data-testid="catch-up-close" (click)="catchUps.close()">Fechar</button>
+            <button class="btn btn-ghost" data-testid="catch-up-close" (click)="catchUps.close(); refocus()">Fechar</button>
           </header>
           @if (result.summary) {
             <p>{{ result.summary }}</p>
@@ -211,7 +218,7 @@ export class CatchUps {
     </div>
 
     @if (catchUps.consentFor(); as status) {
-      <app-consent-dialog [provider]="status" (accepted)="catchUps.ask(status.id)" (cancelled)="catchUps.consentFor.set(null)" />
+      <app-consent-dialog [provider]="status" (accepted)="catchUps.ask(status.id); refocus()" (cancelled)="catchUps.consentFor.set(null); refocus()" />
     }
   `,
   styles: `
@@ -250,7 +257,13 @@ export class CatchUps {
       justify-self: start;
     }
     .antigo {
-      opacity: 0.6;
+      color: var(--text-muted);
+    }
+    .btn[aria-disabled='true'] {
+      border-color: var(--border);
+      color: var(--text-subtle);
+      cursor: default;
+      transform: none;
     }
     header {
       display: flex;
@@ -329,7 +342,26 @@ export class CatchUpCard {
     return [false, true].map((fresh) => ({ fresh, points: points.filter((p) => isFresh(p.at) === fresh) })).filter((g) => g.points.length);
   });
 
+  private readonly injector = inject(Injector);
+  private readonly main = viewChild<ElementRef<HTMLButtonElement>>('main');
+  private pressedAt = -Infinity;
+
   constructor() {
     void this.catchUps.loadProvider();
+  }
+
+  protected press(): void {
+    const now = performance.now();
+    const repeated = now - this.pressedAt < SAME_PRESS_MS;
+    this.pressedAt = now;
+    if (repeated) return;
+    if (this.waiting() !== null) this.catchUps.cancel();
+    else if (this.ready()) void this.catchUps.ask();
+  }
+
+  /** O botão clicado vai sumir: o foco volta para o que fica. Conta como toque: o Enter ainda segurado cairia nele e enviaria. */
+  protected refocus(): void {
+    this.pressedAt = performance.now();
+    afterNextRender(() => this.main()?.nativeElement.focus(), { injector: this.injector });
   }
 }

@@ -139,9 +139,9 @@ export function isolatedConfig(enabledServers: string[]): NonNullable<CodexOptio
   };
 }
 
-/** Pergunta de texto: além do isolamento, sem shell, sem abrir imagem e sem outros agentes (ADR-0053). */
-export function textOnlyConfig(enabledServers: string[]): NonNullable<CodexOptions['config']> {
-  const features = { ...ISOLATION.features, shell_tool: false, unified_exec: false, view_image: false, multi_agent: false };
+/** Pergunta de texto: além do isolamento, sem shell, sem abrir imagem, sem outros agentes e sem as memórias da pessoa (ADR-0053). */
+function textOnlyConfig(enabledServers: string[]): NonNullable<CodexOptions['config']> {
+  const features = { ...ISOLATION.features, shell_tool: false, unified_exec: false, view_image: false, multi_agent: false, memories: false };
   return { ...isolatedConfig(enabledServers), features };
 }
 

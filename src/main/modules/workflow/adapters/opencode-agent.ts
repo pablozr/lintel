@@ -14,7 +14,7 @@ const serverConfig = (web: boolean) => {
 };
 
 /** Pergunta de texto: nenhuma ação, nem ler (ADR-0053). */
-export const DENY_ALL = { permission: { '*': 'deny' } };
+const DENY_ALL = { permission: { '*': 'deny' } };
 
 type Permissions = { action: string; resource: string; effect: 'allow' | 'deny' }[];
 

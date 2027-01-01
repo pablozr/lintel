@@ -56,9 +56,9 @@ export function readCatchUp(answer: string, lines: readonly CatchUpLine[]): Omit
   const said = new Set(lines.flatMap((line) => line.text.match(CLOCK) ?? []));
   const intro: string[] = [];
   const points: CatchUpPoint[] = [];
-  for (const raw of answer.split(/\r?\n/)) {
+  for (const raw of answer.split(/\r\n|[\n\r\u2028\u2029]/)) {
     const line = raw.replace(/\*\*|__|^#+\s*/g, '').trim();
-    const point = line.match(/^(?:[-*•]|\d+[.)])\s+(.+)$/)?.[1] ?? (line.startsWith('[') ? line : null);
+    const point = line.match(/^(?:[-*•]|\d+[.)])\s+(\S.*)$/)?.[1] ?? (line.startsWith('[') ? line : null);
     if (point) {
       const { at, text } = checkTimes(point, times, said);
       if (text) points.push({ at, text });

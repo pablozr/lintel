@@ -26,7 +26,7 @@ const RESEARCHER: AgentDefinition = {
 const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'] satisfies EffortLevel[];
 
 /** Pergunta de texto: nenhuma ferramenta, nada das configurações da pessoa e nenhuma sessão em disco (ADR-0053). */
-export const CLAUDE_TEXT_ONLY = {
+const TEXT_ONLY = {
   tools: [] as string[],
   settingSources: [],
   strictMcpConfig: true,
@@ -113,7 +113,7 @@ export class ClaudeAgent implements AgentPort {
         cwd: input.cwd,
         abortController: abort,
         ...claudeModelOptions(input),
-        ...CLAUDE_TEXT_ONLY,
+        ...TEXT_ONLY,
         systemPrompt: input.instructions,
         pathToClaudeCodeExecutable: exe,
         canUseTool: async () => ({ behavior: 'deny', message: 'Responda só com texto.' }),

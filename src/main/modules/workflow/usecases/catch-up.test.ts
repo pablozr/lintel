@@ -151,10 +151,11 @@ it('cancelar e estourar o tempo dizem coisas diferentes', async () => {
 
 it('um provedor que ignora o cancelamento não prende a tela', async () => {
   const never = { next: () => new Promise<never>(() => undefined) };
-  const stuck = { ask: () => ({ [Symbol.asyncIterator]: () => never }) } as unknown as AgentPort;
-  deps.agents.claude = stuck;
+  const stuckAsk = vi.fn(() => ({ [Symbol.asyncIterator]: () => never }));
+  deps.agents.claude = { ask: stuckAsk } as unknown as AgentPort;
   const controller = new AbortController();
   const pending = ask({}, controller.signal);
+  await soon(() => expect(stuckAsk).toHaveBeenCalledOnce());
   controller.abort();
   await expect(pending).rejects.toThrow('O resumo foi cancelado.');
 });

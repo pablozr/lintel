@@ -54,7 +54,7 @@ it('limita os pontos e recusa a resposta vazia', () => {
   expect(readCatchUp(' \n- [01:05]\n', said)).toBeNull();
 });
 
-it.each(['[1:11'.repeat(20_000), '('.repeat(100_000), `- [${'1:11 '.repeat(20_000)}`])('uma resposta hostil não trava o processo da gravação: %#', (answer) => {
+it.each([`- ${' '.repeat(40_000)}x\u2028y`, `1) ${' '.repeat(40_000)}x`, '[1:11'.repeat(20_000), '('.repeat(100_000), `- [${'1:11 '.repeat(20_000)}`])('uma resposta hostil não trava o processo da gravação: %#', (answer) => {
   const began = performance.now();
   readCatchUp(answer, said);
   expect(performance.now() - began).toBeLessThan(500);

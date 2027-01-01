@@ -7,6 +7,9 @@ import { Models } from '../core/models';
 import { CatchUpCard, CatchUps } from './catch-up';
 import { Recorder } from './recorder';
 
+// Fora de um componente não há desenho de tela; o foco de verdade é conferido no smoke.
+vi.mock('@angular/core', async (original) => ({ ...(await original<typeof import('@angular/core')>()), afterNextRender: () => undefined }));
+
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined }));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -21,7 +24,7 @@ function setup({ consent = true } = {}) {
     getSettings: vi.fn(async () => ({ defaultProvider: 'codex', stageProviders: { ata: 'claude' } })),
     providers: vi.fn(async () => ['claude', 'codex'].map(status)),
     acceptConsent: vi.fn(async (id: string) => (accepted.push(id), ['claude', 'codex'].map(status))),
-    models: async () => ({ models: [{ id: null, label: 'Padrão', description: '', efforts: ['low', 'high'] }], error: null }),
+    models: vi.fn(async () => ({ models: [{ id: null, label: 'Padrão', description: '', efforts: ['low', 'high'] }], error: null })),
     catchUp: vi.fn((_input: CatchUpInput) => new Promise<CatchUp>((resolve, reject) => replies.push({ resolve, reject }))),
     cancelCatchUp: vi.fn(async () => undefined),
   };
@@ -53,7 +56,8 @@ it('só envia no clique, só as falas firmes, ao provedor da Ata e com o racioc�
   const { catchUps, workflow, rec, changed, sent } = setup();
   rec.draft.update((lines) => [...lines, line(20, 'mais')]);
   changed();
-  await Promise.resolve();
+  // Um envio automático passaria por várias promessas antes de sair: espera de verdade.
+  await new Promise((resolve) => setTimeout(resolve, 20));
   expect(workflow.catchUp).not.toHaveBeenCalled();
   void catchUps.ask();
   await sent(1);
@@ -103,6 +107,48 @@ it('parar antes de o pedido sair não deixa o texto sair', async () => {
   rec.state.set('parando');
   changed();
   await asking;
+  expect(workflow.catchUp).not.toHaveBeenCalled();
+});
+
+it('parar enquanto a lista de modelos carrega também não deixa o texto sair', async () => {
+  const { catchUps, workflow, rec, changed } = setup();
+  let loaded = () => {};
+  const list = await workflow.models();
+  workflow.models.mockClear();
+  workflow.models.mockReturnValue(new Promise((resolve) => (loaded = () => resolve(list))));
+  void catchUps.ask();
+  await vi.waitFor(() => expect(workflow.models).toHaveBeenCalledOnce());
+  rec.state.set('parando');
+  changed();
+  loaded();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(workflow.catchUp).not.toHaveBeenCalled();
+});
+
+it('o mesmo botão pede e cancela, e o duplo clique não cancela o que acabou de pedir', async () => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+  const { card, workflow, rec, sent } = setup();
+  card['press']();
+  now.mockReturnValue(10_200);
+  card['press']();
+  await sent(1);
+  expect(workflow.cancelCatchUp).not.toHaveBeenCalled();
+  now.mockReturnValue(11_000);
+  card['press']();
+  expect(workflow.cancelCatchUp).toHaveBeenCalledOnce();
+  rec.draft.set([]);
+  now.mockReturnValue(12_000);
+  card['press']();
+  expect(card['waiting']()).toBeNull();
+  now.mockRestore();
+});
+
+it('o Enter segurado em Fechar não aciona o botão que recebe o foco', async () => {
+  const { card, catchUps, workflow } = setup();
+  catchUps.close();
+  card['refocus']();
+  card['press']();
+  await new Promise((resolve) => setTimeout(resolve, 20));
   expect(workflow.catchUp).not.toHaveBeenCalled();
 });
 
