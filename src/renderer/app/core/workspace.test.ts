@@ -1,7 +1,9 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { expect, it, vi } from 'vitest';
 import type { ProjectSummary } from '../../../shared/contracts';
+import { MeetingNav } from '../meetings/meeting-nav';
 import { LINTEL_API } from './api';
+import { click } from './last-click';
 import { Workspace } from './workspace';
 
 const project: ProjectSummary = {
@@ -60,7 +62,7 @@ it('seleciona já, mas só libera a aprovação depois de conferir a pasta e as 
   await Promise.resolve();
   expect(ws.openProject()).toBe(external);
   expect(ws.verification()).toBeNull();
-  expect(await ws.approve('p1', 'ata', 'Ana')).toBe(true);
+  expect(await ws.approve('p1', 'ata', 'Ana')).toBe('avancar');
 });
 
 it('com uma chamada sem resposta, cem cliques selecionam a última etapa e deixam só uma releitura pendente', async () => {
@@ -198,4 +200,113 @@ it('sem etapa explícita, recalcula a etapa atual, e outro projeto também esper
   await Promise.resolve();
   expect(ws.error()).toBeNull();
   expect(ws.view()).toMatchObject({ id: 'p2' });
+});
+
+/** Na tela, um projeto com algo por salvar: cada pergunta espera a resposta do teste. */
+function editing() {
+  const mounted = setup(true);
+  const questions: ((yes: boolean) => void)[] = [];
+  mounted.ws.guard = () => new Promise<boolean>((resolve) => questions.push(resolve));
+  const say = async (yes: boolean) => {
+    questions.at(-1)!(yes);
+    await Promise.resolve();
+  };
+  return { ...mounted, questions, say };
+}
+
+const here = { kind: 'projeto', id: 'p1', stage: 'reunioes' };
+
+it.each([
+  ['depois do "não"', true],
+  ['com a pergunta na tela', false],
+])('o projeto que termina de ler %s não passa na frente do último clique', async (_, answeredFirst) => {
+  const { ws, answers, questions, say } = editing();
+  const first = ws.open('p2');
+  ws.show({ kind: 'configuracoes' });
+  if (answeredFirst) await say(false);
+  answers[0]!.resolve({ ...project, id: 'p2' });
+  await first;
+  expect(questions).toHaveLength(1);
+  if (!answeredFirst) await say(false);
+  expect(ws.view()).toEqual(here);
+});
+
+it('clicar numa reunião desiste do projeto que ainda está lendo', async () => {
+  const { ws, answers } = setup(true);
+  const first = ws.open('p2');
+  new MeetingNav().open('p1', 'm');
+  answers[0]!.resolve({ ...project, id: 'p2' });
+  await first;
+  expect(ws.view()).toEqual(here);
+});
+
+it('desistir de ir para outro projeto não libera a aprovação que a conferência deste barrou', async () => {
+  const { ws, answers, approve, say } = editing();
+  const check = ws.refresh('p1');
+  answers[0]!.reject(new Error('pasta presa'));
+  await check;
+  const other = ws.open('p2');
+  answers[1]!.resolve({ ...project, id: 'p2' });
+  await other;
+  await say(false);
+  expect(ws.verification()).toBe('failed');
+  expect(await ws.approve('p1', 'ata', 'Ana')).toBe(false);
+  expect(approve).not.toHaveBeenCalled();
+});
+
+it('a conferência em curso vale quando se desiste de ir para outro projeto', async () => {
+  const { ws, answers, say } = editing();
+  const check = ws.refresh('p1');
+  const other = ws.open('p2');
+  answers[1]!.resolve({ ...project, id: 'p2' });
+  await other;
+  await say(false);
+  answers[0]!.resolve({ ...project, name: 'Conferido' });
+  await check;
+  expect([ws.openProject()?.name, ws.verification()]).toEqual(['Conferido', null]);
+});
+
+it('aprovação que chega depois de um clique em outro projeto não leva a pessoa à etapa seguinte', async () => {
+  const { ws } = setup(true);
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  void ws.open('p2');
+  expect(await approval).toBe('aprovada');
+});
+
+it('arquivar com algo por salvar pergunta antes de arquivar, e o "não" não arquiva', async () => {
+  const { ws, say, questions } = editing();
+  const archive = vi.fn(async () => ({ ...project, archived: true }));
+  Object.assign((ws as unknown as { api: { projects: object } }).api.projects, { archive });
+  const done = ws.archive('p1');
+  expect([questions.length, archive.mock.calls.length]).toEqual([1, 0]);
+  await say(false);
+  await done;
+  expect(archive).not.toHaveBeenCalled();
+  expect(ws.view()).toEqual(here);
+});
+
+it('aprovação gravada depois de um clique diz que foi aprovada, sem pedir para avançar', async () => {
+  const { ws, approve } = setup(true);
+  let finish!: (project: ProjectSummary) => void;
+  approve.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  click();
+  finish(project);
+  expect(await approval).toBe('aprovada');
+  ws.show({ kind: 'inicio' });
+});
+
+it('aprovação gravada depois de um clique relê o projeto, para a barra não pedir aprovação de novo', async () => {
+  const { ws, answers, approve } = setup(true);
+  let finish!: (project: ProjectSummary) => void;
+  approve.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  click();
+  const before = answers.length;
+  finish(project);
+  await approval;
+  expect(answers.length).toBe(before + 1);
+  answers.at(-1)!.resolve({ ...project, name: 'Relido' });
+  await vi.waitFor(() => expect(ws.openProject()?.name).toBe('Relido'));
+  ws.show({ kind: 'inicio' });
 });

@@ -23,6 +23,7 @@ import {
   type TranscriptSpeakerInfo,
 } from '../../../shared/contracts';
 import { changedTerm, linesToReplace } from '../../../shared/replace-words';
+import { click } from '../core/last-click';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { Confirm } from '../core/confirm';
@@ -185,6 +186,7 @@ interface NameRow {
                 [attr.aria-label]="'Nome de ' + row.speaker.label"
                 [placeholder]="defaultLabel(row.speaker)"
                 [value]="drafts()[row.speaker.id] ?? ''"
+                [readOnly]="saving()"
                 (input)="setDraft(row.speaker.id, $any($event.target).value)"
                 (keydown.enter)="saveNames()"
               />
@@ -198,6 +200,7 @@ interface NameRow {
               <button
                 class="btn btn-ghost sugestao"
                 data-testid="speaker-suggestion"
+                [disabled]="saving()"
                 [title]="row.speaker.suggestion?.source === 'voz' ? 'A voz parece a de ' + row.ask : row.ask + ' se apresentou assim'"
                 (click)="setDraft(row.speaker.id, row.ask)"
               >
@@ -208,7 +211,7 @@ interface NameRow {
         }
         <div class="nomes-acoes">
           <button class="btn btn-ghost" (click)="closeNames()">Agora não</button>
-          <button class="btn btn-primary" data-testid="save-speaker-names" [disabled]="saving()" (click)="saveNames()">Salvar nomes</button>
+          <button class="btn btn-primary" data-testid="save-speaker-names" [disabled]="saving()" (click)="saveNames()">{{ saving() ? 'Salvando…' : 'Salvar nomes' }}</button>
         </div>
       </section>
     }
@@ -241,12 +244,13 @@ interface NameRow {
                 @for (f of item.falas; track f.index) {
                   @if (editing(); as e) {
                     @if (e.index === f.index) {
-                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); closeEditor()">
+                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); cancelEditor()">
                         <textarea
                           #correcao
                           class="input"
                           data-testid="line-text"
                           aria-label="Texto da fala"
+                          [readOnly]="saving()"
                           rows="3"
                           maxlength="5000"
                           [value]="e.text"
@@ -257,7 +261,7 @@ interface NameRow {
                           <button type="button" class="btn btn-ghost icone" title="Ouvir a fala" aria-label="Ouvir a fala" [disabled]="!hasAudio()" (click)="playFrom(f.line)">
                             <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>
                           </button>
-                          <select class="input quem" data-testid="line-speaker" aria-label="Quem falou" (change)="editLine({ speaker: $any($event.target).value })">
+                          <select class="input quem" data-testid="line-speaker" aria-label="Quem falou" [disabled]="saving()" (change)="editLine({ speaker: $any($event.target).value })">
                             @for (s of speakerOptions(); track s.id) {
                               <option [value]="s.id" [selected]="s.id === e.speaker">{{ s.label }}</option>
                             }
@@ -268,8 +272,8 @@ interface NameRow {
                             </button>
                           }
                           <span class="folga"></span>
-                          <button type="button" class="btn btn-ghost" (click)="closeEditor()">Cancelar</button>
-                          <button type="submit" class="btn btn-primary" data-testid="line-save" [disabled]="saving() || !e.text.trim()">Salvar</button>
+                          <button type="button" class="btn btn-ghost" (click)="cancelEditor()">Cancelar</button>
+                          <button type="submit" class="btn btn-primary" data-testid="line-save" [disabled]="saving() || !e.text.trim()">{{ saving() ? 'Salvando…' : 'Salvar' }}</button>
                         </div>
                       </form>
                     }
@@ -324,7 +328,7 @@ interface NameRow {
             [busy]="saving()"
             [error]="replaceError()"
             (confirmed)="replaceEverywhere($event)"
-            (closed)="replacing.set(null)"
+            (closed)="closeReplace()"
           />
         }
       }
@@ -812,7 +816,15 @@ export class TranscriptView {
         .map((s) => [s.id, s.name ?? (s.suggestion?.sure ? s.suggestion.name : '')]),
     ),
   );
-  protected readonly drafts = linkedSignal(() => this.savedNames());
+  /** O que foi digitado e não salvo sobrevive à transcrição mudar (uma fala corrigida, uma releitura). */
+  protected readonly drafts = linkedSignal<{ key: string | undefined; saved: Record<string, string> }, Record<string, string>>({
+    source: () => ({ key: this.data()?.key, saved: this.savedNames() }),
+    computation: (now, before) => {
+      if (!before || before.source.key !== now.key) return now.saved;
+      const typed = (id: string) => before.value[id] !== before.source.saved[id];
+      return Object.fromEntries(Object.entries(now.saved).map(([id, name]) => [id, typed(id) ? before.value[id]! : name]));
+    },
+  });
   protected readonly nameRows = computed((): NameRow[] | null => {
     const d = this.data();
     const open = d?.speakers.filter((s) => s.nameable) ?? [];
@@ -842,11 +854,22 @@ export class TranscriptView {
     const count = linesToReplace(texts, offered.term, offered.replacement, false).filter((c) => c.line !== offered.skip).length;
     return count ? { ...offered, count } : null;
   });
-  /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
-  protected readonly unsaved = computed(() => {
+  private readonly typedNames = computed(() => {
     const saved = this.savedNames();
-    return this.editing() !== null || this.replacing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
+    return this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]);
   });
+  /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
+  protected readonly unsaved = computed(() => this.editing() !== null || this.replacing() !== null || this.typedNames());
+  /** O lápis aberto sem mudar nada não conta como edição. */
+  private readonly lineChanged = computed(() => {
+    const editing = this.editing();
+    const line = editing && this.data()?.lines[editing.index];
+    return editing !== null && (!line || editing.text !== line.text || editing.speaker !== line.speaker);
+  });
+  /** O que sair daqui perderia. */
+  private readonly changed = computed(() => this.lineChanged() || this.replacing() !== null || this.typedNames());
+  /** O salvamento em andamento: quem vai sair espera por ele. */
+  private writing: Promise<unknown> = Promise.resolve();
   /** Só com a transcrição na tela: sem ela, não há onde salvar nem cancelar. */
   protected readonly retryBlocked = computed(() => this.data() !== null && this.unsaved());
   protected readonly speakerOptions = computed(() => {
@@ -1021,8 +1044,9 @@ export class TranscriptView {
       if (fala) this.reveal.show(fala.nativeElement, 'nearest', !untracked(this.appearance.reducedMotion));
     });
 
-    const guard = () => this.discard();
+    const guard = (wanted: () => boolean) => this.discard(wanted);
     this.nav.guard = guard;
+    this.ws.guard = guard;
     const reload = () => {
       const reading = this.nav.reading();
       if (reading) void this.read(reading);
@@ -1032,19 +1056,24 @@ export class TranscriptView {
       this.stopTicking();
       this.reveal.stop();
       if (this.nav.guard === guard) this.nav.guard = null;
+      if (this.ws.guard === guard) this.ws.guard = null;
       if (this.nav.reload === reload) this.nav.reload = null;
     });
   }
 
   /** Antes de sair desta reunião: `true` se não há nada por salvar, ou a resposta de quem está editando. */
-  private discard(): true | Promise<boolean> {
-    if (!this.data() || !this.unsaved()) return true;
-    return this.confirm
-      .ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true })
-      .then((yes) => {
-        if (yes) this.clearEdits();
-        return yes;
-      });
+  private discard(wanted: () => boolean): true | Promise<boolean> {
+    if (!this.data() || !this.changed()) return true;
+    // O que já foi enviado não dá para descartar; se a gravação falhar, o texto segue aqui e a pergunta vem.
+    if (this.saving()) return this.writing.then(() => wanted() && this.discard(wanted));
+    return this.askDiscard().then((yes) => {
+      if (yes) this.clearEdits();
+      return yes;
+    });
+  }
+
+  private askDiscard(): Promise<boolean> {
+    return this.confirm.ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true });
   }
 
   private clearEdits(): void {
@@ -1111,6 +1140,8 @@ export class TranscriptView {
   }
 
   protected setDraft(id: TranscriptSpeaker, value: string): void {
+    // O que entrasse agora não iria no que já foi enviado.
+    if (this.saving()) return;
     this.drafts.update((all) => ({ ...all, [id]: value }));
   }
 
@@ -1125,6 +1156,8 @@ export class TranscriptView {
   }
 
   protected closeNames(): void {
+    // Desistir no meio do salvamento desiste também da saída que esperava por ele.
+    if (this.saving()) click();
     this.editingNames.set(false);
     this.dismissed.set(this.data()?.key ?? null);
   }
@@ -1138,12 +1171,13 @@ export class TranscriptView {
       d.speakers.filter((s) => s.nameable).map((s) => [s.id, drafts[s.id]?.trim() || null]),
     );
     this.saving.set(true);
-    void this.ws
+    this.writing = this.ws
       .run(async () => {
         const transcript = await this.api.meetings.nameSpeakers({ projectId: reading.projectId, meetingId: reading.meetingId, names });
         // Quem já trocou de reunião não a perde para a resposta da anterior.
         if (this.data()?.key !== d.key) return;
         this.loaded.set({ ...d, ...transcript });
+        this.drafts.set(this.savedNames());
         this.editingNames.set(false);
         this.dismissed.set(d.key);
       })
@@ -1157,15 +1191,35 @@ export class TranscriptView {
   }
 
   protected openEditor(index: number): void {
-    const line = this.data()?.lines[index];
-    if (!line || this.saving()) return;
-    this.offered.set(null);
-    this.editing.set({ index, text: line.text, speaker: line.speaker });
-    requestAnimationFrame(() => this.lineInput()?.nativeElement.focus());
+    const d = this.data();
+    const line = d?.lines[index];
+    if (!d || !line || this.saving()) return;
+    const open = this.editing();
+    const focus = () => requestAnimationFrame(() => this.lineInput()?.nativeElement.focus());
+    // O lápis da fala já aberta não joga fora o que se digitou nela.
+    if (open?.index === index) return void focus();
+    const show = () => {
+      this.offered.set(null);
+      this.editing.set({ index, text: line.text, speaker: line.speaker });
+      focus();
+    };
+    if (!this.lineChanged()) return show();
+    void this.askDiscard().then((yes) => {
+      if (!yes) focus();
+      // Enquanto a pergunta estava aberta, a edição ou a reunião podem ter mudado.
+      else if (this.data() === d && this.editing() === open && !this.saving()) show();
+    });
   }
 
   protected editLine(change: { text?: string; speaker?: TranscriptSpeaker }): void {
+    if (this.saving()) return;
     this.editing.update((e) => e && { ...e, ...change });
+  }
+
+  protected cancelEditor(): void {
+    // Desistir no meio do salvamento desiste também da saída que esperava por ele: a tela não muda sozinha depois.
+    if (this.saving()) click();
+    this.closeEditor();
   }
 
   /** Fecha e devolve o foco à fala, para quem usa o teclado não voltar ao começo. */
@@ -1187,6 +1241,16 @@ export class TranscriptView {
     this.replacing.set({ key: d.key, term, replacement, skip });
   }
 
+  protected closeReplace(): void {
+    // Fechar no meio do salvamento não o desfaz: só desiste da saída que esperava por ele.
+    if (this.saving()) {
+      click();
+      // Quem abriu a caixa está desabilitado até o fim, e o foco não pode sair do painel.
+      requestAnimationFrame(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]')?.focus());
+    }
+    this.replacing.set(null);
+  }
+
   protected replaceEverywhere(change: Replacement): void {
     const reading = this.nav.reading();
     const d = this.data();
@@ -1194,7 +1258,7 @@ export class TranscriptView {
     const { projectId, meetingId } = reading;
     this.saving.set(true);
     this.replaceError.set(null);
-    this.api.meetings
+    this.writing = this.api.meetings
       .correctEverywhere({ projectId, meetingId, ...change })
       .then((transcript) => {
         // A pessoa pode ter aberto outra reunião enquanto gravava.
@@ -1204,8 +1268,8 @@ export class TranscriptView {
         }
         void this.ws.refresh(projectId);
       })
-      // O erro aparece dentro da caixa: o aviso do app ficaria atrás dela.
-      .catch((error: unknown) => this.replaceError.set(errorMessage(error)))
+      // Com a caixa aberta, o erro aparece dentro dela, porque o aviso do app ficaria atrás; fechada, só o aviso sobra.
+      .catch((error: unknown) => (this.replacing() ? this.replaceError : this.ws.error).set(errorMessage(error)))
       .finally(() => this.saving.set(false));
   }
 
@@ -1216,7 +1280,7 @@ export class TranscriptView {
     if (!reading || !d || !e || this.saving() || !e.text.trim()) return;
     const { projectId, meetingId } = reading;
     this.saving.set(true);
-    void this.ws
+    this.writing = this.ws
       .run(async () => {
         const transcript = await this.api.meetings.correctLine({
           projectId,

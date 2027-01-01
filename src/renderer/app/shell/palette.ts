@@ -1,5 +1,6 @@
 import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import type { ProjectSummary, SearchHit, StageSummary } from '../../../shared/contracts';
+import { stillLast } from '../core/last-click';
 import { LINTEL_API } from '../core/api';
 import { errorMessage, formatDate, progressLabel, stageMark, stageNote } from '../core/format';
 import { icons } from '../core/icons';
@@ -380,7 +381,10 @@ export class Palette {
     // A etapa antes do trecho: pedido com outra na tela, ele abriria as Fontes dela por um instante.
     // Outro projeto já tira a transcrição da tela: a pergunta vem antes de sair dela.
     this.nav.leaving(hit.projectId, hit.meetingId, () => {
-      void this.ws.open(hit.projectId, 'reunioes').then(() => this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text));
+      const opening = this.ws.open(hit.projectId, 'reunioes');
+      const stayed = stillLast();
+      // Quem clicou noutro lugar enquanto o projeto era lido não é levado ao trecho.
+      void opening.then(() => stayed() && this.nav.open(hit.projectId, hit.meetingId, hit.start, hit.text));
     });
   }
 

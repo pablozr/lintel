@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
+import { click } from '../core/last-click';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { Palette } from './palette';
 import { byGroup, emptyText, matches, pieces } from './palette-text';
@@ -134,4 +135,18 @@ it('marca até o fim de um caractere com variante, sem partir o par no meio', ()
   expect(found('葛\u{E0100}城市', '葛')).toEqual(['葛\u{E0100}']);
   expect(found('葛\u{E0100}城市', '葛\u{E0100}城')).toEqual(['葛\u{E0100}城']);
   expect(found('\u{20BB7}野家', '\u{20BB7}')).toEqual(['\u{20BB7}']);
+});
+
+it('a fala escolhida não abre se houve outro clique enquanto o projeto era lido', async () => {
+  let read!: () => void;
+  const nav = new MeetingNav();
+  const open = vi.fn();
+  nav.open = open;
+  const ws = { open: () => new Promise<void>((resolve) => (read = resolve)) };
+  Palette.prototype['openLine'].call({ ws, nav } as never, { projectId: 'A', meetingId: 'm', start: 5, text: 'x' } as never);
+  click();
+  read();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(open).not.toHaveBeenCalled();
 });

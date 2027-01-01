@@ -370,7 +370,7 @@ function disk() {
     view['openEditor'](0);
     view['editing'].update((e) => ({ ...e!, text: 'nova' }));
   };
-  return { view, nav, now, reads, last, open, correct };
+  return { view, nav, confirm: mounted.confirm, now, reads, last, open, correct };
 }
 
 it.each(['cancelar', 'salvar'])('áudio apagado durante a correção de uma fala: ao %s, o player some', async (end) => {
@@ -446,4 +446,281 @@ it('a releitura atrasada não aparece na reunião de mesmo id de outro projeto',
   expect(view['data']()).toBe(shown);
   nav.touched('A', 'm');
   expect(reads).toHaveLength(3);
+});
+
+it('com o salvamento em andamento, sair espera por ele em vez de oferecer descartar o que já foi enviado', async () => {
+  const { view, nav, confirm, now, open, correct } = disk();
+  await open('m');
+  correct();
+  let finish!: () => void;
+  Object.assign(view['api'].meetings, {
+    correctLine: () => new Promise((resolve) => (finish = () => resolve({ lines: [said('nova')], notes: [], speakers: now.speakers }))),
+  });
+  view['saveLine']();
+  nav.close();
+  await settle();
+  expect([confirm.question(), nav.reading()?.meetingId]).toEqual([null, 'm']);
+  finish();
+  await settle();
+  expect([confirm.question(), nav.reading()]).toEqual([null, null]);
+});
+
+it('se o salvamento esperado falha, aí sim pergunta, e o texto continua lá', async () => {
+  const { view, nav, confirm, open, correct } = disk();
+  await open('m');
+  correct();
+  let fail!: () => void;
+  Object.assign(view['api'].meetings, { correctLine: () => new Promise((_, reject) => (fail = () => reject(new Error('disco cheio')))) });
+  Object.assign(view['ws'], { run: (action: () => Promise<void>) => action().catch(() => {}) });
+  view['saveLine']();
+  nav.close();
+  fail();
+  await settle();
+  expect([confirm.question()?.action, view['editing']()?.text]).toEqual(['Descartar', 'nova']);
+});
+
+it.each([
+  ['sem mudar nada', (text: string) => text, null],
+  ['com o texto apagado', () => '', 'Descartar'],
+])('o lápis aberto %s', async (_, typed, asked) => {
+  const { view, nav, confirm, open } = disk();
+  await open('m');
+  view['openEditor'](0);
+  view['editLine']({ text: typed('velha') });
+  nav.close();
+  expect(confirm.question()?.action ?? null).toBe(asked);
+});
+
+it.each([
+  ['as Configurações (paleta ou barra lateral)', (ws: Workspace) => ws.show({ kind: 'configuracoes' })],
+  ['outra etapa do mesmo projeto', (ws: Workspace) => void ws.open('A', 'ata')],
+  ['outro projeto', (ws: Workspace) => void ws.open('B')],
+])('com uma fala em correção, ir para %s pergunta antes', async (_, leave) => {
+  const mounted = setup({ real: true });
+  const { view, nav, confirm, ws } = mounted;
+  Object.assign(mounted.injector.get(LINTEL_API).projects, { open: async (id: string) => ({ id, stages: [{ id: 'ata', status: 'nao-iniciada' }] }) });
+  ws.view.set({ kind: 'projeto', id: 'A', stage: 'reunioes' });
+  nav.open('A', 'm');
+  await hear(mounted);
+  view['editing'].set({ index: 0, text: 'x', speaker: 'me' } as never);
+  const before = ws.view();
+  leave(ws);
+  await settle();
+  expect(confirm.question()?.action).toBe('Descartar');
+  confirm.answer(false);
+  await settle();
+  expect([ws.view(), view['editing']() !== null]).toEqual([before, true]);
+  leave(ws);
+  await settle();
+  confirm.answer(true);
+  await settle();
+  expect([ws.view() === before, view['editing']()]).toEqual([false, null]);
+});
+
+it.each([
+  ['voltar para onde está', [{ kind: 'configuracoes' }, { kind: 'projeto', id: 'A', stage: 'reunioes' }], { kind: 'projeto', id: 'A', stage: 'reunioes' }],
+  ['pedir outro lugar', [{ kind: 'configuracoes' }, { kind: 'inicio' }], { kind: 'inicio' }],
+])('enquanto salva, vale o último clique: %s', async (_, clicks, end) => {
+  const mounted = setup({ real: true });
+  const { view, nav, ws } = mounted;
+  ws.view.set({ kind: 'projeto', id: 'A', stage: 'reunioes' });
+  Object.assign(mounted.injector.get(LINTEL_API).meetings, { transcript: async () => ({ lines: [said('velha')], notes: [], speakers: [] }) });
+  nav.open('A', 'm');
+  await hear(mounted);
+  let saved!: () => void;
+  Object.assign(mounted.injector.get(LINTEL_API).meetings, { correctLine: () => new Promise((resolve) => (saved = () => resolve({ lines: [], notes: [], speakers: [] }))) });
+  view['editing'].set({ index: 0, text: 'x', speaker: 'me' } as never);
+  view['saveLine']();
+  for (const click of clicks) ws.show(click as never);
+  saved();
+  await settle();
+  expect(ws.view()).toEqual(end);
+});
+
+it('enquanto salva, voltar para a reunião aberta desiste da troca pedida antes', async () => {
+  const { view, nav, open, correct } = disk();
+  await open('m');
+  correct();
+  let saved!: () => void;
+  Object.assign(view['api'].meetings, { correctLine: () => new Promise((resolve) => (saved = () => resolve({ lines: [], notes: [], speakers: [] }))) });
+  view['saveLine']();
+  nav.open('A', 'n');
+  nav.open('A', 'm');
+  saved();
+  await settle();
+  expect(nav.reading()?.meetingId).toBe('m');
+});
+
+it('o nome digitado e não salvo sobrevive a salvar a correção de uma fala', async () => {
+  const { view, now, open, correct } = disk();
+  await open('m');
+  view['setDraft']('me' as never, 'Ana');
+  correct();
+  now.lines = [said('nova')];
+  view['saveLine']();
+  await settle();
+  expect([view['drafts']()['me'], view['unsaved']()]).toEqual(['Ana', true]);
+});
+
+it('salvos os nomes, o espaço que sobrou no campo não conta como mudança', async () => {
+  const { view, now, open } = disk();
+  await open('m');
+  view['setDraft']('me' as never, 'Ana ');
+  now.speakers = [me('Ana')];
+  view['saveNames']();
+  await settle();
+  expect([view['drafts']()['me'], view['unsaved']()]).toEqual(['Ana', false]);
+});
+
+// O salvamento fica pendurado até o teste mandar.
+async function saving() {
+  const mounted = disk();
+  const { view, open, correct } = mounted;
+  await open('m');
+  correct();
+  let end!: (error?: Error) => void;
+  Object.assign(view['api'].meetings, { correctLine: () => new Promise((resolve, reject) => (end = (error) => (error ? reject(error) : resolve({ lines: [], notes: [], speakers: [] })))) });
+  Object.assign(view['ws'], { run: (action: () => Promise<void>) => action().catch(() => {}) });
+  view['saveLine']();
+  return { ...mounted, end: (error?: Error) => end(error) };
+}
+
+it.each([
+  ['grava', undefined],
+  ['falha', new Error('disco cheio')],
+])('cancelar a edição desiste da saída que esperava o salvamento, que depois %s', async (_, error) => {
+  const { view, nav, confirm, end } = await saving();
+  nav.close();
+  view['cancelEditor']();
+  end(error);
+  await settle();
+  expect([nav.reading()?.meetingId, confirm.question()]).toEqual(['m', null]);
+});
+
+it('saída de que a pessoa já desistiu não pergunta quando o salvamento falha', async () => {
+  const { nav, confirm, end } = await saving();
+  nav.open('A', 'n');
+  nav.open('A', 'm');
+  end(new Error('disco cheio'));
+  await settle();
+  expect(confirm.question()).toBeNull();
+});
+
+it('enquanto salva, o texto, o falante e os nomes não mudam', async () => {
+  const { view } = await saving();
+  view['editLine']({ text: 'digitado depois' });
+  view['setDraft']('me' as never, 'Ana');
+  expect([view['editing']()?.text, view['drafts']()['me'] ?? '']).toEqual(['nova', '']);
+});
+
+async function twoLines() {
+  const mounted = disk();
+  mounted.now.lines = [said('velha'), said('outra')];
+  await mounted.open('m');
+  mounted.view['openEditor'](0);
+  return mounted;
+}
+
+it.each([
+  [false, 0, 'digitado'],
+  [true, 1, 'outra'],
+])('o lápis de outra fala pergunta antes de apagar o que se digitou (%s)', async (discard, index, text) => {
+  const { view, confirm } = await twoLines();
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  expect([confirm.question()?.action, view['editing']()?.index]).toEqual(['Descartar', 0]);
+  confirm.answer(discard);
+  await settle();
+  expect([view['editing']()?.index, view['editing']()?.text]).toEqual([index, text]);
+});
+
+it('o lápis de outra fala, sem nada mudado, troca direto; o da mesma fala não apaga o digitado', async () => {
+  const { view, confirm } = await twoLines();
+  view['openEditor'](1);
+  expect([confirm.question(), view['editing']()?.index]).toEqual([null, 1]);
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  expect([confirm.question(), view['editing']()?.text]).toEqual([null, 'digitado']);
+});
+
+it('"Agora não" desiste da saída que esperava o salvamento dos nomes', async () => {
+  const { view, nav, open } = disk();
+  await open('m');
+  view['setDraft']('me' as never, 'Ana');
+  let saved!: () => void;
+  Object.assign(view['api'].meetings, { nameSpeakers: () => new Promise((resolve) => (saved = () => resolve({ lines: [], notes: [], speakers: [] }))) });
+  view['saveNames']();
+  nav.close();
+  view['closeNames']();
+  saved();
+  await settle();
+  expect(nav.reading()?.meetingId).toBe('m');
+});
+
+// A troca em todas as falas fica pendurada até o teste mandar.
+async function replacing() {
+  const mounted = disk();
+  await mounted.open('m');
+  mounted.view['openReplace']({ term: 'velha', replacement: 'nova', skip: null });
+  let end!: (error?: Error) => void;
+  Object.assign(mounted.view['api'].meetings, { correctEverywhere: () => new Promise((resolve, reject) => (end = (error) => (error ? reject(error) : resolve({ lines: [said('nova')], notes: [], speakers: [] })))) });
+  mounted.view['replaceEverywhere']({ term: 'velha', replacement: 'nova', caseSensitive: false, lines: [0] } as never);
+  return { ...mounted, end: (error?: Error) => end(error) };
+}
+
+it.each([
+  ['grava', undefined, null],
+  ['falha', new Error('disco cheio'), 'disco cheio'],
+])('fechar "Trocar palavra" no meio do salvamento deixa sair, e depois ele %s', async (_, error, shown) => {
+  const { view, nav, confirm, end } = await replacing();
+  view['closeReplace']();
+  expect(view['replacing']()).toBeNull();
+  nav.close();
+  expect([confirm.question(), nav.reading()]).toEqual([null, null]);
+  end(error);
+  await settle();
+  expect(view['ws'].error()).toBe(shown);
+});
+
+it('fechar "Trocar palavra" desiste da saída que esperava o salvamento', async () => {
+  const { view, nav, end } = await replacing();
+  nav.close();
+  view['closeReplace']();
+  end();
+  await settle();
+  expect(nav.reading()?.meetingId).toBe('m');
+});
+
+it('sair enquanto o lápis de outra fala pergunta: a pergunta nova vale, e a velha não reabre nada', async () => {
+  const { view, nav, confirm } = await twoLines();
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  nav.close();
+  await settle();
+  confirm.answer(true);
+  await settle();
+  expect([confirm.question(), view['editing'](), nav.reading()]).toEqual([null, null, null]);
+});
+
+it('trocar de fala só descarta a fala: o nome digitado fica, e só o falante mudado já pergunta', async () => {
+  const { view, confirm } = await twoLines();
+  view['setDraft']('me' as never, 'Ana');
+  view['editLine']({ speaker: 'sistema:1' as never });
+  view['openEditor'](1);
+  expect(confirm.question()?.action).toBe('Descartar');
+  confirm.answer(true);
+  await settle();
+  expect([view['editing']()?.index, view['drafts']()['me']]).toEqual([1, 'Ana']);
+});
+
+it.each([
+  ['na mesma reunião, mostra o texto novo', false, 'nova'],
+  ['já em outra reunião, não escreve nela', true, 'velha'],
+])('o salvamento de "Trocar palavra" que termina com a caixa fechada, %s', async (_, left, text) => {
+  const { view, nav, open, end } = await replacing();
+  view['closeReplace']();
+  if (left) await open('n');
+  end();
+  await settle();
+  expect([nav.reading()?.meetingId, view['data']()?.lines[0]?.text, view['replacing'](), view['saving']()]).toEqual([left ? 'n' : 'm', text, null, false]);
 });
