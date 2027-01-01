@@ -59,6 +59,19 @@ it('apagar tira o texto também do arquivo, mas não volta a perguntar nem esque
   expect(store.muted('p1')).toBe(false);
 });
 
+it('apagar também tira as versões antigas da linha, que o SQLite move ao regravar', () => {
+  const store = new SqliteHunchStore(db);
+  for (let i = 0; i < 12; i++) {
+    addRun(`r${i}`, 'p1');
+    store.claim(`r${i}`, 'p1');
+    store.save(`r${i}`, [{ ...hunch, answer: `palpite-que-precisa-sumir ${'x'.repeat(700)}` }]);
+    store.save(`r${i}`, [{ ...hunch, answer: 'palpite-que-precisa-sumir' }]);
+    store.save(`r${i}`, [{ ...hunch, answer: 'outro' }]);
+  }
+  expect(store.clear()).toBe(true);
+  expect(onDisk('palpite-que-precisa-sumir')).toBe(false);
+});
+
 it('apagar limpa o arquivo mesmo com o servidor MCP com o banco aberto', () => {
   addRun('r1', 'p1');
   const store = new SqliteHunchStore(db);

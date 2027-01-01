@@ -4,7 +4,10 @@ import type { HunchStore, StoredHunch } from '../ports';
 
 /** Os palpites nas tabelas `hunch_*` do app. */
 export class SqliteHunchStore implements HunchStore {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database) {
+    // Desde a primeira gravação: regravar move a linha, e a versão antiga ficaria legível numa página livre.
+    db.exec('PRAGMA secure_delete = ON');
+  }
 
   claim(runId: string, projectId: string): boolean {
     return this.db.prepare('INSERT OR IGNORE INTO hunch_rounds (run_id, project_id) VALUES (?, ?)').run(runId, projectId).changes === 1;
@@ -40,9 +43,8 @@ export class SqliteHunchStore implements HunchStore {
   }
 
   clear(): boolean {
-    // Sem isto o texto apagado continuaria legível nas páginas livres e no WAL.
-    this.db.exec("PRAGMA secure_delete = ON; UPDATE hunch_rounds SET questions = '[]'");
-    // Com outro programa lendo o banco, o SQLite não limpa nem dá erro: devolve `busy`.
+    this.db.exec("UPDATE hunch_rounds SET questions = '[]'");
+    // O WAL também guarda o texto. Com outro programa lendo o banco, o SQLite não limpa nem dá erro: devolve `busy`.
     return this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] === 0;
   }
 }
