@@ -647,3 +647,31 @@ it('a recarga que reconhece o pedido enquanto a repetição espera não deixa el
   expect(workflow.send).toHaveBeenCalledTimes(1);
   expect(chat['text']()).toBe('');
 });
+
+it('a recarga reconhece o pedido antigo enquanto um diferente espera: o novo sai uma vez', async () => {
+  const { chat, workflow } = setup();
+  await ready(chat);
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata'), said('6', 'agente', 'Feito.')]));
+  chat['loading'] = chat['reload']('A', 'ata');
+  chat['text'].set('Resuma a ata');
+  await chat['send']();
+  expect(workflow.send).toHaveBeenCalledTimes(2);
+  expect(workflow.send).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Resuma a ata' }));
+});
+
+it('a recarga sem o pedido antigo enquanto a repetição espera: ele sai de novo, uma vez', async () => {
+  const { chat, workflow } = setup();
+  await ready(chat);
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  workflow.thread.mockResolvedValue(view([]));
+  chat['loading'] = chat['reload']('A', 'ata');
+  await chat['send']();
+  expect(workflow.send).toHaveBeenCalledTimes(2);
+});
