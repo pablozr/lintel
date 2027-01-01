@@ -40,26 +40,42 @@ funcionais:
 `,
   'arquitetura/decisoes.yaml': `decisoes:
   - id: D-01
+    pergunta: Em que momento o e-mail de confirmação é enviado?
     titulo: E-mails saem por uma fila
     decisao: A API grava o e-mail numa tabela de fila do PostgreSQL, e um processo separado o envia.
     motivo: O serviço de e-mail pode demorar ou cair sem travar a venda.
     requisitos: [RF-01]
     nos: [api, fila, envio]
+    escolhida:
+      opcao: Gravar numa fila e enviar depois
+      ganha_se: O serviço de e-mail demora ou cai durante uma venda.
+      perde_se: O cliente precisa do e-mail antes de sair da página.
+    mudaria_se: Se a RF-01 aceitar o pedido só depois do e-mail entregue, enviar dentro da requisição passa a servir.
     alternativas:
-      - opcao: Enviar o e-mail dentro da requisição
+      - opcao: Enviar dentro da requisição
+        ganha_se: O cliente precisa saber na hora se o e-mail saiu.
+        perde_se: O serviço de e-mail demora ou cai durante uma venda.
         descartada_porque: A venda ficaria presa à resposta do serviço de e-mail.
     tradeoffs: ["O e-mail pode sair alguns segundos depois da venda."]
     fontes:
       - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
         url: https://www.postgresql.org/docs/current/sql-select.html
   - id: D-02
+    pergunta: Os pedidos e as aprovações ficam juntos ou separados?
     titulo: Um banco só para pedidos e aprovações
     decisao: Os pedidos e as aprovações ficam no mesmo PostgreSQL.
     motivo: A aprovação e o pedido mudam na mesma transação.
     requisitos: [RF-02]
     nos: [banco, api]
+    escolhida:
+      opcao: Um banco para tudo
+      ganha_se: A aprovação e o pedido mudam na mesma transação.
+      perde_se: Cada assunto precisa crescer ou parar sem afetar o outro.
+    mudaria_se: Se as aprovações da RF-02 passarem para o ERP da matriz, um banco por assunto passa a servir.
     alternativas:
       - opcao: Um banco por assunto
+        ganha_se: Cada assunto precisa crescer ou parar sem afetar o outro.
+        perde_se: A aprovação e o pedido mudam na mesma transação.
         descartada_porque: Pediria coordenar duas gravações sem ganho neste volume.
     tradeoffs: ["Se o banco parar, tudo para."]
     fontes:
@@ -287,6 +303,30 @@ export async function architectureThroughUi(
   checks['skillDaEtapa'] = String(drawn['skill']).includes('arquiteto');
   checks['apontaRegra'] = String(drawn['problemas']).includes('C-01');
   await shot('claro-ou-sistema');
+  // Cada decisão (ADR-0052): fechada mostra a pergunta; aberta, as opções antes da escolha.
+  const neutral = await js<Record<string, unknown>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    document.querySelector('[data-testid="arch-view-decisoes"]').click();
+    const first = await waitFor('[data-testid="decision"]');
+    const fechada = first.querySelector('summary .nome').textContent.trim();
+    first.querySelector('summary').click();
+    const parts = [...first.querySelectorAll('[data-testid="decision-option"], [data-testid="decision-chosen"], [data-testid="decision-changes"]')];
+    const larguras = parts.slice(0, 2).map((el) => Math.round(el.getBoundingClientRect().width));
+    return { fechada, ordem: parts.map((el) => (el.querySelector('strong') ?? el).textContent.trim()), iguais: larguras[0] === larguras[1] };
+  })()`);
+  report['ordemNeutra'] = neutral;
+  checks['ordemNeutra'] = JSON.stringify(neutral) === JSON.stringify({
+    fechada: 'Em que momento o e-mail de confirmação é enviado?',
+    ordem: [
+      'Enviar dentro da requisição',
+      'Gravar numa fila e enviar depois',
+      'Gravar numa fila e enviar depois.',
+      'Se a RF-01 aceitar o pedido só depois do e-mail entregue, enviar dentro da requisição passa a servir.',
+    ],
+    iguais: true,
+  });
+  await shot('decisoes');
+  await js(`document.querySelector('[data-testid="arch-view-diagrama"]').click()`);
   const expanded = await js<Record<string, unknown>>(`(async () => {
     document.querySelector('[data-testid="diagram-expand"]').click();
     await new Promise((r) => setTimeout(r, 200));

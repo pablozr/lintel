@@ -1,0 +1,299 @@
+decisoes:
+  - id: D-01
+    pergunta: O sistema fala com a SEFAZ por conta própria ou por meio de um serviço contratado?
+    titulo: O sistema chama a SEFAZ diretamente
+    decisao: As rotinas chamam os serviços de distribuição de NF-e, de CT-e e de manifestação com o certificado A1 da empresa, usando as bibliotecas abertas sped-nfe e sped-cte, em PHP.
+    motivo: São dois CNPJs e cerca de 1.800 notas por mês, e as bibliotecas já fazem a distribuição e os quatro eventos de manifestação. O certificado e os XMLs não passam por terceiros. Suposição a confirmar - a equipe aceita PHP, porque ninguém falou de linguagem na reunião.
+    requisitos: [RF-01, RF-02, RF-05, RF-06, RF-07, RF-08, RF-13]
+    nos: [rotinas, sefaz_nfe, sefaz_cte]
+    escolhida:
+      opcao: Chamada direta com biblioteca aberta
+      ganha_se: O certificado deve ficar na empresa e há alguém para atualizar a biblioteca quando sai nota técnica.
+      perde_se: Ninguém acompanha as notas técnicas, e uma mudança da SEFAZ para a entrada de notas.
+    alternativas:
+      - opcao: API fiscal contratada
+        ganha_se: A equipe não tem quem acompanhe mudanças da SEFAZ e aceita pagar por documento para outro cuidar disso.
+        perde_se: O certificado não pode sair da empresa, ou o serviço contratado para e não há outro caminho até a SEFAZ.
+        descartada_porque: Entrega o certificado a um terceiro e cria mensalidade, sem dispensar a regra de uma hora nem a integração com o ERP.
+    mudaria_se: Se Thiago disser que ninguém na equipe vai atualizar as bibliotecas a cada nota técnica da SEFAZ, a API fiscal contratada passa a ser a escolha.
+    tradeoffs:
+      - A equipe precisa acompanhar as notas técnicas, atualizar as bibliotecas e testar em homologação.
+      - O certificado A1 vale um ano, e a troca fica por conta da empresa.
+    fontes:
+      - titulo: "sped-nfe: código com distribuição e manifestação"
+        url: https://raw.githubusercontent.com/nfephp-org/sped-nfe/master/src/Tools.php
+      - titulo: "sped-cte: código com distribuição de CT-e"
+        url: https://raw.githubusercontent.com/nfephp-org/sped-cte/master/src/Tools.php
+      - titulo: "Focus NFe: preços por volume de documentos"
+        url: https://focusnfe.com.br/precos/
+      - titulo: "ITI: certificado digital e validade do A1"
+        url: https://www.gov.br/iti/pt-br/assuntos/certificado-digital
+
+  - id: D-02
+    pergunta: O que garante o ritmo das consultas à SEFAZ, inclusive depois de uma queda do servidor?
+    titulo: A agenda de consultas fica no PostgreSQL
+    decisao: Uma tabela guarda, por CNPJ, o horário da próxima rodada e, por CNPJ e serviço, o último NSU. Cada rodada consulta NF-e e CT-e e segue o NSU até não haver documento novo. A próxima só sai uma hora depois do fim da última.
+    motivo: A espera de uma hora depende da última resposta, e não do relógio. O horário da próxima rodada é gravado antes da primeira chamada, então reiniciar o servidor não antecipa consulta. NF-e e CT-e são serviços separados, e por isso cada um tem seu NSU, mas os dois andam na mesma rodada para cumprir a RN-01 por CNPJ.
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-13, RN-01]
+    nos: [rotinas, banco, sefaz_nfe, sefaz_cte]
+    escolhida:
+      opcao: Próxima rodada gravada em tabela
+      ganha_se: O intervalo depende do resultado anterior de cada CNPJ e precisa sobreviver a reinícios.
+      perde_se: O processo que lê a tabela para e ninguém está vigiando.
+    alternativas:
+      - opcao: Timer do sistema operacional
+        ganha_se: A tarefa é simples, roda em horário fixo e não depende do resultado anterior.
+        perde_se: Uma rodada demorada ou um reinício faz a seguinte sair antes de completar uma hora.
+        descartada_porque: O timer não conhece a última resposta da SEFAZ, e a RN-01 exigiria a mesma tabela de qualquer forma.
+      - opcao: Extensão pg_cron no banco
+        ganha_se: A tarefa periódica é só SQL, como limpeza ou resumo de tabelas.
+        perde_se: A tarefa chama um serviço de fora e precisa de certificado, como as consultas à SEFAZ.
+        descartada_porque: Ela não faz a chamada à SEFAZ, então ainda seria preciso um processo separado.
+    mudaria_se: Se a RN-01 deixar de contar a hora a partir da última resposta e aceitar horário fixo, o timer do sistema operacional basta e a coluna de próxima rodada sai.
+    tradeoffs:
+      - O horário da rodada desliza um pouco a cada vez, porque a hora conta do fim da anterior.
+      - Uma nota pode levar cerca de uma hora para aparecer, e o XML completo só chega em uma rodada posterior à ciência.
+      - Se outro sistema consultar o mesmo CNPJ, a SEFAZ pode rejeitar por 656 mesmo com a agenda certa.
+    fontes:
+      - titulo: "NT 2014.002 v1.40: Distribuição DF-e, NSU e consumo indevido (cópia de terceiro)"
+        url: https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf
+      - titulo: "NT 2015.002 v1.05: Distribuição de CT-e"
+        url: https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=LLSQYxGtwv0=
+      - titulo: "systemd.timer: Persistent e OnCalendar"
+        url: https://man7.org/linux/man-pages/man5/systemd.timer.5.html
+      - titulo: "pg_cron: README"
+        url: https://github.com/citusdata/pg_cron
+
+  - id: D-03
+    pergunta: Em que momento as manifestações e os lançamentos são enviados à SEFAZ e ao ERP?
+    titulo: Os envios saem por uma fila no PostgreSQL
+    decisao: Cada envio vira uma linha na tabela de tarefas, gravada junto com o fato que o causou. As rotinas enviam, repetem em caso de falha e registram a resposta e quem pediu.
+    motivo: SEFAZ e ERP podem estar fora do ar na hora da ação, e a manifestação não pode se perder. Só um usuário do fiscal cria tarefa de desconhecimento ou de operação não realizada, e a de confirmação só nasce com entrada física. Suposição sobre a PA-04 - a confirmação sai sozinha após a entrada.
+    requisitos: [RF-05, RF-07, RF-08, RN-02, RN-03]
+    nos: [web, rotinas, banco, sefaz_nfe, erp]
+    escolhida:
+      opcao: Fila em tabela do banco
+      ganha_se: O serviço de fora cai e o envio precisa sair depois, sem ninguém repetir a ação.
+      perde_se: A pessoa precisa ver a resposta final da SEFAZ antes de sair da tela.
+    alternativas:
+      - opcao: Envio no clique, com espera
+        ganha_se: Todo envio nasce de um clique e a pessoa precisa da resposta na hora.
+        perde_se: A conexão cai depois do envio e o sistema não sabe se a SEFAZ registrou.
+        descartada_porque: A ciência e a confirmação não nascem de um clique neste sistema, e a falha no meio deixaria o envio sem registro.
+      - opcao: Servidor de filas RabbitMQ
+        ganha_se: Vários sistemas consomem as mesmas mensagens ou é preciso distribuir por assunto.
+        perde_se: Há um só consumidor e a equipe passa a operar mais um servidor.
+        descartada_porque: Há um só consumidor, e a tabela já grava a tarefa na mesma transação do dado.
+    mudaria_se: Se a PA-11 definir que o fiscal manifesta fora do sistema e a RF-05 deixar de exigir ciência automática, restam poucos envios e o envio no clique passa a bastar.
+    tradeoffs:
+      - A tela mostra "em envio" até a resposta chegar.
+      - Um envio pode se repetir. Na SEFAZ, a rejeição 573 (evento duplicado) leva a tarefa a conferir se o evento já está registrado. No ERP, a rotina procura a chave de acesso antes de repetir.
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+      - titulo: "RabbitMQ: confiabilidade e duplicatas"
+        url: https://www.rabbitmq.com/docs/reliability
+      - titulo: "NT 2020.001 v1.50: manifestação do destinatário (há versão posterior)"
+        url: https://inventti.com.br/wp-content/uploads/2024/03/NT_2020.001-v1.50.pdf
+
+  - id: D-04
+    pergunta: Por onde o XML passa até ficar guardado pelos cinco anos?
+    titulo: O XML entra pelo banco e fica guardado no storage do ERP
+    decisao: O XML recebido é gravado no PostgreSQL na mesma transação do NSU. Em seguida, uma tarefa copia o arquivo para o storage do ERP, confere o hash e só então libera a cópia temporária. O caminho e o hash ficam no banco.
+    motivo: A RNF-02 manda guardar no storage do ERP, mas ele pode estar fora do ar durante a rodada. Com a passagem pelo banco, o NSU nunca avança sem o XML salvo. Nenhuma rotina apaga arquivo do storage.
+    requisitos: [RF-03, RF-06, RNF-01, RNF-02]
+    nos: [rotinas, banco, storage]
+    escolhida:
+      opcao: Banco na chegada, storage na guarda
+      ganha_se: O storage fica fora do ar durante uma rodada e a consulta à SEFAZ não pode ser perdida.
+      perde_se: O arquivo precisa estar no storage no mesmo instante em que a nota aparece.
+    alternativas:
+      - opcao: Gravação direta no storage
+        ganha_se: O storage está sempre disponível e se quer o menor número de passos.
+        perde_se: O storage falha no meio de um lote, e é preciso pedir de novo à SEFAZ documentos já entregues.
+        descartada_porque: Uma falha do storage travaria o avanço do NSU, e repetir consulta fora de sequência pode gerar a rejeição 656.
+      - opcao: XML só no PostgreSQL
+        ganha_se: Se quer um único backup e nenhum risco de arquivo e banco divergirem.
+        perde_se: Outros sistemas precisam achar o arquivo no storage, ou o backup do banco fica grande.
+        descartada_porque: Não atende a RNF-02, que exige o arquivo no storage do ERP.
+    mudaria_se: Se a RNF-02 deixar de exigir o storage do ERP, guardar o XML só no PostgreSQL passa a ser a escolha, com um backup só.
+    tradeoffs:
+      - Há dois lugares para manter de acordo, e uma conferência periódica precisa comparar hash e arquivo.
+      - A guarda depende do backup e da política de limpeza do storage, que são do ERP.
+    fontes:
+      - titulo: "PostgreSQL wiki: arquivos binários no banco"
+        url: https://wiki.postgresql.org/wiki/BinaryFilesInDB
+      - titulo: "Ajuste SINIEF 07/05: guarda da NF-e"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ007_05
+      - titulo: "NT 2014.002 v1.40: consulta fora de sequência (cópia de terceiro)"
+        url: https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf
+
+  - id: D-05
+    pergunta: Como o sistema fica sabendo da entrada física e do NCM cadastrado no ERP?
+    titulo: As rotinas leem o ERP pela API dele
+    decisao: De hora em hora, as rotinas perguntam à API do ERP quais notas tiveram entrada física. O NCM do produto é lido quando a nota chega e de novo antes do lançamento. Um módulo único traduz os dados do ERP.
+    motivo: O prazo mais curto que depende da entrada física é o alerta de 30 dias, então uma hora de atraso não pesa. Suposições a confirmar com Thiago - o ERP tem API para isso, e o almoxarifado registra a entrada nele.
+    requisitos: [RF-07, RF-09, RF-10, RN-02, RN-04]
+    nos: [rotinas, erp]
+    escolhida:
+      opcao: Leitura periódica pela API
+      ganha_se: O ERP não avisa sobre eventos e um atraso de até uma hora é aceitável.
+      perde_se: A confirmação precisa sair logo depois da entrada, ou o ERP não tem API.
+    alternativas:
+      - opcao: Aviso enviado pelo ERP
+        ganha_se: O ERP já sabe chamar outro sistema e a reação precisa ser quase imediata.
+        perde_se: Um aviso se perde com o sistema fora do ar e ninguém percebe a entrada que faltou.
+        descartada_porque: Depende de configurar o ERP e ainda pediria uma leitura periódica para achar avisos perdidos.
+      - opcao: Leitura direta das tabelas do ERP
+        ganha_se: O ERP não tem API e alguém conhece bem as tabelas dele.
+        perde_se: Uma atualização do ERP muda as tabelas e a leitura passa a falhar ou a trazer dado errado.
+        descartada_porque: Prende o sistema à estrutura interna do ERP, que muda sem aviso.
+    mudaria_se: Se Thiago confirmar que o ERP não tem API para entrada física e cadastro de produtos, a leitura direta das tabelas, só para consulta, passa a ser a escolha.
+    tradeoffs:
+      - A confirmação pode sair até cerca de uma hora depois da entrada física.
+      - Com o ERP fora do ar, a nota nova aparece, mas fica sem validação de NCM até ele voltar.
+    fontes:
+      - titulo: "Polling Consumer"
+        url: https://www.enterpriseintegrationpatterns.com/patterns/messaging/PollingConsumer.html
+      - titulo: "Shared database: acoplamento entre sistemas"
+        url: https://microservices.io/patterns/data/shared-database.html
+      - titulo: "Microsoft: Anti-corruption Layer"
+        url: https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer
+      - titulo: "Dynamics 365: eventos, retentativas e ordem"
+        url: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/business-events/home-page
+
+  - id: D-06
+    pergunta: Em qual sistema fica a trava que impede lançar nota com NCM diferente?
+    titulo: O lançamento da nota parte do sistema novo
+    decisao: O fiscal pede o lançamento na tela do sistema. As rotinas conferem NCM e CFOP e só então enviam a nota ao ERP. Nota com divergência vai para a fila do fiscal e não é enviada.
+    motivo: A trava, a tabela de-para e a fila do fiscal ficam no mesmo lugar, e o sistema sabe quais notas já foram lançadas para avisar de cancelamento. O aviso não mexe no lançamento. Suposição sobre a PA-09 - alguém do fiscal pede o lançamento.
+    requisitos: [RF-10, RF-12, RF-15, RN-04, RN-05, RN-06]
+    nos: [web, rotinas, banco, erp]
+    escolhida:
+      opcao: Trava no sistema novo
+      ganha_se: Toda nota de fornecedor é lançada por ele e o ERP aceita receber o lançamento.
+      perde_se: Alguém ainda consegue digitar a nota direto no ERP, sem passar pela trava.
+    alternativas:
+      - opcao: Trava dentro do ERP
+        ganha_se: As pessoas continuam lançando no ERP e ele pode ser alterado para consultar a situação da nota.
+        perde_se: O ERP não aceita personalização, ou ela se perde a cada atualização.
+        descartada_porque: Exige alterar o ERP, e ninguém confirmou que isso é possível.
+    mudaria_se: Se a PA-09 definir que o lançamento continua sendo feito por uma pessoa na tela do ERP, a trava dentro do ERP passa a ser a escolha, para cumprir a RN-04.
+    tradeoffs:
+      - O lançamento manual de nota de fornecedor no ERP precisa ser restrito, senão a trava é contornada.
+      - O ERP precisa aceitar lançamento por integração.
+    fontes:
+      - titulo: "Microsoft: Anti-corruption Layer"
+        url: https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer
+      - titulo: "Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+
+  - id: D-07
+    pergunta: Como o sistema reconhece quem é do fiscal?
+    titulo: Cada pessoa do fiscal tem conta própria no sistema
+    decisao: O sistema tem usuário e senha por pessoa, com a senha guardada em hash Argon2id. Cada manifestação manual e cada mudança na tabela de-para registra quem fez e quando.
+    motivo: A RN-03 exige saber que foi alguém do fiscal. Ninguém disse se a empresa tem um diretório de usuários, e a conta própria não depende dessa resposta.
+    requisitos: [RF-08, RF-11, RN-03]
+    nos: [web, banco]
+    escolhida:
+      opcao: Usuário e senha no sistema
+      ganha_se: São poucas pessoas e a empresa não tem um diretório de usuários pronto.
+      perde_se: Alguém sai da empresa e ninguém lembra de desativar a conta neste sistema.
+    alternativas:
+      - opcao: Login pela conta da empresa
+        ganha_se: A empresa já usa Microsoft Entra ou Google Workspace e quer cortar todos os acessos em um lugar.
+        perde_se: A internet cai e ninguém entra, ou a empresa não tem esse diretório.
+        descartada_porque: Depende de um diretório que ninguém confirmou existir.
+    mudaria_se: Se Thiago confirmar que os usuários do fiscal já têm conta no Microsoft Entra ou no Google Workspace, o login pela conta da empresa passa a ser a escolha.
+    tradeoffs:
+      - O sistema precisa de bloqueio por tentativas, troca de senha e desativação de contas.
+      - As pessoas ganham mais uma senha.
+    fontes:
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "Microsoft Entra: OpenID Connect"
+        url: https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc
+
+  - id: D-08
+    pergunta: Onde o sistema roda, e em quantas partes?
+    titulo: Uma aplicação em um servidor ao lado do ERP
+    decisao: Uma única aplicação roda em um servidor na rede da empresa, com dois processos, um para as telas e outro para as rotinas. O PostgreSQL fica no mesmo servidor, com backup contínuo copiado para fora dele.
+    motivo: O sistema usa a API e o storage do ERP o tempo todo, e cerca de 1.800 notas por mês cabem em um servidor. Suposição a confirmar com Thiago - o ERP e o storage ficam na rede da empresa.
+    requisitos: [RF-04, RF-07, RNF-01, RNF-02]
+    nos: [web, rotinas, banco]
+    escolhida:
+      opcao: Servidor na rede da empresa
+      ganha_se: O ERP e o storage estão na mesma rede e há quem cuide do servidor.
+      perde_se: Falta energia ou o servidor quebra, e não há outra máquina para assumir.
+    alternativas:
+      - opcao: Máquina virtual em nuvem
+        ganha_se: O ERP já está em nuvem, ou a empresa não tem quem cuide de um servidor.
+        perde_se: O ERP está na rede interna, e cada leitura e cada XML dependem da VPN.
+        descartada_porque: Com o ERP na rede interna, a VPN vira mais uma peça que pode parar a entrada de notas.
+    mudaria_se: Se Thiago informar que o ERP e o storage dele rodam em nuvem, a máquina virtual na mesma nuvem passa a ser a escolha.
+    tradeoffs:
+      - Uma falha do servidor para telas, rotinas e banco ao mesmo tempo.
+      - A empresa cuida de nobreak, atualização e cópia externa do backup.
+    fontes:
+      - titulo: "Martin Fowler: Monolith First"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "PostgreSQL: backup contínuo e restauração a um instante"
+        url: https://www.postgresql.org/docs/current/continuous-archiving.html
+      - titulo: "Azure: VPN Gateway"
+        url: https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-about-vpngateways
+
+componentes:
+  - no: fiscal
+    papel: Analisa a fila, mantém a tabela de-para, manifesta desconhecimento ou operação não realizada e pede o lançamento.
+    requisitos: [RF-08, RF-11, RN-03]
+  - no: almoxarifado
+    papel: Registra no ERP que o material chegou e foi conferido.
+    requisitos: [RF-07, RN-02]
+  - no: web
+    papel: Mostra notas, CT-es, fila do fiscal e avisos. Recebe as decisões do fiscal e recusa o que as regras proíbem. Não tem função de nota de saída nem de SPED.
+    requisitos: [RF-08, RF-09, RF-10, RF-11, RF-12, RF-15, RN-02, RN-03, RN-04, RN-07]
+  - no: rotinas
+    papel: Consulta a SEFAZ, lê o ERP, envia manifestações e lançamentos, valida NCM e CFOP, liga CT-e a NF-e, verifica prazos e copia XMLs. Se o CT-e chega antes da nota, a chave fica guardada e o vínculo se completa quando ela chega.
+    requisitos: [RF-01, RF-02, RF-04, RF-05, RF-06, RF-07, RF-09, RF-10, RF-12, RF-13, RF-14, RF-15, RN-01, RN-04, RN-05, RN-06]
+  - no: banco
+    papel: Guarda notas, CT-es, vínculos, NSUs, agenda, fila de tarefas, tabela de-para, avisos, usuários e o registro de quem fez o quê.
+    requisitos: [RF-03, RF-11, RF-14, RN-01, RN-05]
+  - no: sefaz_nfe
+    papel: Entrega resumos, XMLs e cancelamentos de NF-e e recebe as manifestações.
+    requisitos: [RF-01, RF-05, RF-06, RF-07, RF-08, RF-15]
+  - no: sefaz_cte
+    papel: Entrega os CT-es, com NSU próprio.
+    requisitos: [RF-13]
+  - no: erp
+    papel: Informa o NCM dos produtos e as entradas físicas e recebe o lançamento das notas.
+    requisitos: [RF-07, RF-10, RN-02, RN-04]
+  - no: storage
+    papel: Guarda os arquivos XML durante o prazo fiscal.
+    requisitos: [RNF-01, RNF-02]
+
+chokepoints:
+  - no: banco
+    risco: Guarda NSU, agenda e fila. Se parar, nada é consultado, enviado ou lançado.
+    mitigacao: Backup contínuo copiado para fora do servidor, teste de restauração e alerta de espaço em disco.
+    decisoes: [D-02, D-03, D-08]
+  - no: rotinas
+    risco: É o único processo que fala com a SEFAZ e com o ERP. Se parar ou se o certificado A1 vencer, as notas deixam de chegar sem erro visível na tela.
+    mitigacao: Reinício automático, aviso na tela quando a última rodada passar do horário previsto e aviso antes do vencimento do certificado. A SEFAZ mantém os documentos disponíveis por cerca de três meses, o que dá tempo de recuperar.
+    decisoes: [D-01, D-02, D-03]
+  - no: storage
+    risco: Tem a única cópia definitiva dos XMLs. Uma limpeza ou perda do storage quebra a guarda de cinco anos.
+    mitigacao: Incluir a pasta no backup do ERP, excluí-la de limpezas automáticas e comparar periodicamente arquivos e hashes.
+    decisoes: [D-04]
+
+constituicao:
+  - regra: C-01
+    como: Dados, agenda, NSU e fila de tarefas ficam no PostgreSQL. O sistema não cria outro banco e acessa o ERP só pela API dele.
+
+constituicao_sugerida:
+  - regra: Os XMLs são guardados no storage do ERP.
+    proibe: []
+    origem: "Thiago, reunião 2026-01-14-0930, 04:36"

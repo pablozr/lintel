@@ -45,12 +45,32 @@ const SHARED_CSS = `
       <details class="decisao" data-testid="decision" [open]="decisions().length === 1">
         <summary>
           <span class="mono codigo">{{ d.id }}</span>
-          <span class="nome">{{ d.title }}</span>
+          <span class="nome">{{ d.framing?.question ?? d.title }}</span>
           <svg class="icon seta" viewBox="0 0 24 24"><path [attr.d]="icons.chevronDown" /></svg>
         </summary>
         <div class="corpo">
-          <p>{{ d.decision }}</p>
+          @if (d.framing; as f) {
+            <ul class="opcoes" aria-label="Opções">
+              @for (o of f.options; track o.option) {
+                <li data-testid="decision-option">
+                  <strong>{{ o.option }}</strong>
+                  <h4>Ganha se</h4>
+                  <p>{{ o.wins }}</p>
+                  <h4>Perde se</h4>
+                  <p>{{ o.loses }}</p>
+                </li>
+              }
+            </ul>
+            <h4>O arquiteto escolheu</h4>
+            <p data-testid="decision-chosen"><strong>{{ f.chosen }}.</strong> {{ d.decision }}</p>
+          } @else {
+            <p>{{ d.decision }}</p>
+          }
           <p class="motivo">{{ d.reason }}</p>
+          @if (d.framing; as f) {
+            <h4>Mudaria se</h4>
+            <p data-testid="decision-changes">{{ f.changesIf }}</p>
+          }
           <p class="ids">
             @for (id of d.requirements; track id) {
               <button class="id" [title]="textOf()(id)" (click)="requirement.emit(id)">{{ id }}</button>
@@ -129,6 +149,23 @@ const SHARED_CSS = `
     }
     ul {
       padding-left: 18px;
+    }
+    .opcoes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
+      padding: 0;
+      list-style: none;
+    }
+    .opcoes li {
+      padding: var(--space-3);
+      border: 1px solid var(--hair);
+      border-radius: var(--radius-md);
+      overflow-wrap: anywhere;
+    }
+    .opcoes h4 {
+      margin-top: var(--space-2);
     }
     a {
       color: var(--accent-ink);

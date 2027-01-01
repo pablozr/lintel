@@ -1,0 +1,23 @@
+flowchart LR
+  paciente["Celular do paciente"]:::client
+  recepcao["Tela da recepção"]:::client
+  fisio["Tela do fisioterapeuta"]:::client
+  subgraph nuvem["Hospedagem em São Paulo"]
+    site["Site de agendamento"]:::service
+    tarefa["Tarefa de mensagens"]:::service
+    fila["Fila no PostgreSQL"]:::queue
+    banco["PostgreSQL"]:::db
+  end
+  whatsapp["WhatsApp Cloud API"]:::external
+  paciente -->|"marca e cancela"| site
+  recepcao -->|"agenda, guia e faltas"| site
+  fisio -->|"bloqueia horários"| site
+  site -->|"grava e consulta"| banco
+  site -->|"agenda e cancela envios"| fila
+  tarefa -->|"retira envios"| fila
+  tarefa -->|"confere a sessão"| banco
+  tarefa -->|"envia lembrete e link"| whatsapp
+  whatsapp -->|"entrega a mensagem"| paciente
+  paciente -->|"confirmo ou cancelo"| whatsapp
+  whatsapp -->|"repassa a resposta"| site
+  class site,banco,whatsapp chokepoint
