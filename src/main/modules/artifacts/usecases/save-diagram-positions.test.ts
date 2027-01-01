@@ -21,7 +21,7 @@ describe('saveDiagramPositions com git de verdade', () => {
   const deps = {
     files,
     commits: new GitArtifactCommits(),
-    stages: { stage: async () => ({ dir, projectName: 'P', versions: [] }) },
+    stages: { dir: async () => dir, stage: async () => ({ dir, projectName: 'P', versions: [] }) },
     agentActive: () => active,
   };
 

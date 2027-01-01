@@ -32,8 +32,10 @@ export interface ProjectStore {
   approvals(dir: string): Promise<ApprovalTag[]>;
   /** Marca com a tag o último commit que mexeu nos caminhos. */
   approve(dir: string, paths: readonly string[], tag: string, message: string): Promise<void>;
-  /** Algum commit depois de `hash` mexeu nesses caminhos. */
-  changedSince(dir: string, hash: string, paths: readonly string[]): Promise<boolean>;
+  /** O commit em que o projeto está, ou null sem nenhum. */
+  head(dir: string): Promise<string | null>;
+  /** Algum commit depois de `hash` mexeu nesses caminhos. Com `head`, já lido, a resposta pode ser reaproveitada. */
+  changedSince(dir: string, hash: string, paths: readonly string[], head?: string): Promise<boolean>;
   // O estado atual de um projeto que já tem código não é uma etapa (ADR-0049).
   /** As tags `atual-aprovado-vN`. */
   stateApprovals(dir: string): Promise<Omit<ApprovalTag, 'stage'>[]>;

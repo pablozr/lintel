@@ -47,7 +47,7 @@ it('produz os mesmos resultados da leitura integral com nenhuma, uma ou todas as
     const versions = [{ hash: 'h', date: '', message: '', approval: { version: 1, date: '', by: 'Ana' } }];
     const deps = {
       files,
-      stages: { stage: async () => ({ dir, projectName: 'Loja', versions }) },
+      stages: { dir: async () => dir, stage: async () => ({ dir, projectName: 'Loja', versions }) },
       commits: { tracked: async () => [], ignored: async () => [], read: async () => '{}', commit: async () => undefined },
     };
     for (const n of [0, 1, count]) {

@@ -50,7 +50,7 @@ beforeEach(async () => {
   chosen = [];
   deps = {
     files: new FsArtifactFiles(),
-    stages: { stage: async (_id, stage) => ({ dir, projectName: 'Loja', versions: await stageHistory({ store }, dir, stage) }) },
+    stages: { dir: async () => dir, stage: async (_id, stage) => ({ dir, projectName: 'Loja', versions: await stageHistory({ store }, dir, stage) }) },
     printer: { print: async (html, footer) => (printed.push({ html, footer }), new Uint8Array([37])) },
     pdf: { choose: async (name) => (chosen.push(name), name), write: async () => undefined },
     zip: () => new Uint8Array(),

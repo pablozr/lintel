@@ -17,6 +17,7 @@ function deps(chosen: string | null) {
       meetingSegments: async () => new Map(),
     },
     stages: {
+      dir: async () => 'C:/p',
       stage: async () => ({
         dir: 'C:/p',
         projectName: 'Portal do Cliente',
