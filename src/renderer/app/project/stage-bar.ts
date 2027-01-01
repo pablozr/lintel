@@ -284,9 +284,6 @@ export function barView(state: BarState): BarView | null {
       .acao:has(> .seg) :is(b, small) {
         display: inline;
       }
-      .acao:has(> .seg) :is(b, small) {
-        display: inline;
-      }
       .acao:has(> .seg) b {
         margin-right: var(--space-2);
       }

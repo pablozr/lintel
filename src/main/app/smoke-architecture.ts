@@ -556,6 +556,30 @@ export async function architectureThroughUi(
   report['grande'] = large;
   checks['grande'] = JSON.stringify(large) === JSON.stringify({ recolhido: 12, umGrupoAberto: 14, aberto: 28 });
 
+  // Na janela mínima, com comentários na fila, quem encolhe é a revisão: nem o diagrama nem a coluna rolam.
+  win.setContentSize(1100, 700);
+  const queued = await js<Record<string, number>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const pause = () => new Promise((r) => setTimeout(r, 400));
+    (await waitFor('[data-testid="arch-view-texto"]')).click();
+    await waitFor('[data-testid="block-comment"]');
+    for (let i = 0; i < 3; i++) {
+      document.querySelectorAll('[data-testid="block-comment"]')[i].click();
+      await pause();
+    }
+    document.querySelector('[data-testid="arch-view-diagrama"]').click();
+    await waitFor('app-diagram-view .quadro');
+    await pause();
+    const over = (el) => el.scrollHeight - el.clientHeight;
+    const column = document.querySelector('app-artifact-panel');
+    return { itens: column.querySelectorAll('.revisao .item').length, coluna: over(column), area: over(column.querySelector('.rolagem')) };
+  })()`);
+  await shot('revisao-1100');
+  report['diagramaComRevisao'] = queued;
+  checks['diagramaComRevisao'] = queued['itens'] === 3 && queued['coluna'] === 0 && queued['area'] === 0;
+  await js(`[...document.querySelectorAll('.revisao button')].find((b) => b.textContent.trim() === 'Descartar').click()`);
+  win.setContentSize(1440, 900);
+
   writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), 'isto não é um diagrama');
   await git.commitAll('arquitetura: diagrama inválido');
   const broken = await js<Record<string, unknown>>(`(async () => {

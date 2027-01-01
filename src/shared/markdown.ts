@@ -43,6 +43,10 @@ const FENCE = /^\s*(```|~~~)/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const DELIMITER = /^:?-+:?$/;
+/** Acima disso a tabela torta sai como parágrafo: completar colunas × linhas travaria a tela com um texto pequeno. */
+const MAX_MISSING_CELLS = 2000;
+/** Uma barra escapada, um trecho de `código` (o mesmo que o `parseInline` reconhece) ou a barra que divide. */
+const CELL_TOKEN = /\\[|`]|`[^`]+`|\|/g;
 
 export function parseMarkdown(source: string): Block[] {
   return parseBlocks(source, []);
@@ -118,14 +122,20 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       continue;
     }
     if (isTable(line, at(i + 1))) {
-      const header = cells(line).map(parseInline);
-      const rows: Inline[][][] = [];
+      const start = i;
+      const header = cells(line);
+      const rows: string[][] = [];
+      let missing = 0;
       i += 2;
       while (i < lines.length && at(i).trim() && !isBlockStart(at(i))) {
         const row = cells(at(i++));
-        rows.push(header.map((_, column) => parseInline(row[column] ?? '')));
+        missing += Math.max(0, header.length - row.length);
+        // O que passa da última coluna fica nela: nenhum texto some.
+        const last = row.splice(header.length - 1).filter(Boolean).join(' | ');
+        rows.push([...row, last]);
       }
-      blocks.push({ kind: 'table', header, rows });
+      if (missing > MAX_MISSING_CELLS) blocks.push({ kind: 'paragraph', inline: parseInline(lines.slice(start, i).map((l) => l.trim()).join('\n')) });
+      else blocks.push({ kind: 'table', header: header.map(parseInline), rows: rows.map((row) => header.map((_, column) => parseInline(row[column] ?? ''))) });
       continue;
     }
     const ordered = NUMBERED.test(line);
@@ -172,10 +182,18 @@ function isTable(line: string, next: string): boolean {
   return dashes.every((cell) => DELIMITER.test(cell)) && dashes.length === cells(line).length;
 }
 
-/** As células de uma linha; `\|` é uma barra dentro da célula. */
+/** As células de uma linha; `\|` e a barra dentro de `código` ficam na célula. */
 function cells(line: string): string[] {
   const inner = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
-  return inner.split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|'));
+  const parts: string[] = [];
+  let start = 0;
+  for (const { 0: token, index } of inner.matchAll(CELL_TOKEN)) {
+    if (token !== '|') continue;
+    parts.push(inner.slice(start, index));
+    start = index + 1;
+  }
+  parts.push(inner.slice(start));
+  return parts.map((cell) => cell.trim().replaceAll('\\|', '|'));
 }
 
 /** A profundidade do item pelo recuo: dois espaços a mais que o de cima o põem dentro dele. */

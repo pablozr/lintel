@@ -80,7 +80,7 @@ describe('parseMarkdown', () => {
       rows: [
         [[{ kind: 'strong', text: 'API' }], [{ kind: 'code', text: 'a | b' }]],
         [[{ kind: 'text', text: 'Fila' }], []],
-        [[{ kind: 'text', text: 'x' }], [{ kind: 'text', text: 'y' }]],
+        [[{ kind: 'text', text: 'x' }], [{ kind: 'text', text: 'y | sobra' }]],
       ],
     });
     expect(after).toMatchObject({ kind: 'paragraph' });
@@ -103,12 +103,52 @@ describe('parseMarkdown', () => {
     expect(parseMarkdown('- um\n    - fundo\n  - meio')[0]).toMatchObject({ levels: [0, 1, 1] });
   });
 
-  it('tabela torta: sobra é cortada, falta vira vazio e `\\|` fica na célula', () => {
-    const [table, after] = parseMarkdown('a | b\n:--|--:\n1 | 2 | 3\nx \\| y\n\nfim');
-    expect(table).toMatchObject({ kind: 'table', rows: [[[{ text: '1' }], [{ text: '2' }]], [[{ text: 'x | y' }], []]] });
+  it('tabela torta: a sobra fica na última célula, a falta vira vazio e `\\|` fica na célula', () => {
+    const [table, after] = parseMarkdown('a | b\n:--|--:\n1 | 2 | 3 | | 4 |\nx \\| y\n1 | | 3\n1 | 2 | |\n\nfim');
+    expect(table).toMatchObject({
+      kind: 'table',
+      rows: [[[{ text: '1' }], [{ text: '2 | 3 | 4' }]], [[{ text: 'x | y' }], []], [[{ text: '1' }], [{ text: '3' }]], [[{ text: '1' }], [{ text: '2' }]]],
+    });
     expect(after).toMatchObject({ kind: 'paragraph' });
     for (const text of ['a | b\n---', 'a | b\n|---|', 'a | b', '| a |\n'])
       expect(parseMarkdown(text).map((b) => b.kind)).not.toContain('table');
+  });
+
+  it('a barra dentro de `código` não divide a célula, nem no cabeçalho', () => {
+    const reason = 'Cliente estrangeiro não tem CPF; não bloquear a venda';
+    const [table] = parseMarkdown('| Campo | `A|B` | Motivo |\n|---|---|---|\n| cpf | `string | null` | ' + reason + ' |\n| um ` solto | b | c |');
+    expect(table).toMatchObject({
+      kind: 'table',
+      header: [[{ text: 'Campo' }], [{ kind: 'code', text: 'A|B' }], [{ text: 'Motivo' }]],
+      rows: [[[{ text: 'cpf' }], [{ kind: 'code', text: 'string | null' }], [{ text: reason }]], [[{ text: 'um ` solto' }], [{ text: 'b' }], [{ text: 'c' }]]],
+    });
+  });
+
+  it('nenhuma linha de tabela perde texto, nem aos pedaços', () => {
+    // Gerador fixo: a mesma sequência em toda execução.
+    let seed = 7;
+    const pick = <T>(from: T[]): T => from[(seed = (seed * 48271) % 2147483647) % from.length]!;
+    for (let round = 0; round < 400; round++) {
+      let word = 0;
+      const line = () => Array.from({ length: 1 + (round % 7) }, () => pick(['|', ' | ', '`', '``', '\\|', '\\', '\\`', ' ']) + 'w' + word++ + 'w').join('');
+      const source = ['a | b | c', '---|:-:|---', ...Array.from({ length: 4 }, () => 'x' + line() + pick(['', '|', '`', '\\', '\\|']))].join('\n');
+      const blocks = parseMarkdown(source);
+      const text = JSON.stringify(blocks);
+      for (let n = 0; n < word; n++) expect(text, source).toContain('w' + n + 'w');
+      const stream = createMarkdownStream();
+      for (let end = 0; end <= source.length; end += 9) stream(source.slice(0, end));
+      expect(stream(source)).toEqual(blocks);
+    }
+  });
+
+  it('tabela com células demais para completar vira parágrafo, com o texto todo', () => {
+    const columns = 300;
+    const source = '|' + 'c|'.repeat(columns) + '\n|' + '-|'.repeat(columns) + '\n' + Array.from({ length: 300 }, (_, n) => 'linha' + n).join('\n');
+    const blocks = parseMarkdown(source + '\n\nfim');
+    expect(blocks.map((b) => b.kind)).toEqual(['paragraph', 'paragraph']);
+    expect(blocks[0]).toEqual({ kind: 'paragraph', inline: [{ kind: 'text', text: source }] });
+    // Uma tabela grande e preenchida continua tabela.
+    expect(parseMarkdown('a | b\n-|-\n' + '1 | 2\n'.repeat(5000))[0]).toMatchObject({ kind: 'table' });
   });
 
   it('a tabela e a lista aninhada chegando aos pedaços terminam iguais ao texto inteiro', () => {
@@ -122,6 +162,9 @@ describe('parseMarkdown', () => {
     const start = performance.now();
     for (const next of [' '.repeat(size), ' '.repeat(size) + 'x', '-'.repeat(size) + 'x', '-|'.repeat(size) + 'x', '- '.repeat(size) + 'x', '-|' + ' '.repeat(size) + 'x'])
       parseMarkdown('a | b\n' + next);
+    for (const row of ['`'.repeat(size), '` |'.repeat(size), '\\'.repeat(size), '|'.repeat(size)]) parseMarkdown('a | b\n-|-\n' + row);
+    // Muitas colunas com muitas linhas curtas: completar as células cresceria com o quadrado do texto.
+    parseMarkdown('c|'.repeat(4000) + '\n' + '-|'.repeat(4000) + '\n' + 'x\n'.repeat(4000));
     expect(performance.now() - start).toBeLessThan(1500);
   });
 
