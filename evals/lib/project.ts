@@ -92,7 +92,7 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
       chooseFolder: async () => null,
       privateDirs: () => [],
     },
-    checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
+    checks: { afterRun: (stage, dir, skill, changed) => refreshStage(artifacts, stage, dir, skill, changed) },
     emit: () => undefined,
     clock: { now: () => new Date().toISOString() },
   };

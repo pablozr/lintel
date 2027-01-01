@@ -1,0 +1,25 @@
+flowchart LR
+  fiscal["Navegador do fiscal"]:::client
+  subgraph entrada["Entrada de notas"]
+    telas["Telas do fiscal"]:::service
+    rotinas["Rotinas automáticas"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  subgraph sefaz["SEFAZ"]
+    sefaz_nfe["NF-e e manifestação"]:::external
+    sefaz_cte["Distribuição de CT-e"]:::external
+  end
+  subgraph empresa["ERP da empresa"]
+    erp["API do ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  fiscal -->|"HTTPS"| telas
+  telas -->|"grava decisões e tarefas"| banco
+  telas -->|"lança nota liberada"| erp
+  telas -->|"baixa XML"| storage
+  rotinas -->|"grava documentos e NSU"| banco
+  rotinas -->|"consulta e manifesta"| sefaz_nfe
+  rotinas -->|"consulta CT-e"| sefaz_cte
+  rotinas -->|"lê cadastro e entradas"| erp
+  rotinas -->|"copia XML"| storage
+  class rotinas,banco,storage chokepoint

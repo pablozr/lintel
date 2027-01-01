@@ -1,0 +1,19 @@
+flowchart LR
+  paciente["Celular do paciente"]:::client
+  equipe["Navegador da equipe"]:::client
+  subgraph nuvem["Google Cloud em São Paulo"]
+    app["Aplicação de agendamento"]:::service
+    lembretes["Tarefa de lembretes"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  whatsapp["WhatsApp Cloud API"]:::external
+  paciente -->|"marca e cancela"| app
+  equipe -->|"cuida das agendas"| app
+  app -->|"lê e grava"| banco
+  lembretes -->|"busca sessões de amanhã"| banco
+  lembretes -->|"envia lembrete"| whatsapp
+  whatsapp -->|"entrega mensagens"| paciente
+  paciente -->|"confirmo ou cancelo"| whatsapp
+  whatsapp -->|"avisa a resposta"| app
+  app -->|"responde ao paciente"| whatsapp
+  class app,banco chokepoint

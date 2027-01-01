@@ -181,7 +181,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     let checks: StageCheckResult | null = null;
     let checkError = '';
     try {
-      checks = code ? await code.check(dir) : await deps.checks.afterRun(run.stage, dir, run.skill);
+      checks = code ? await code.check(dir) : await deps.checks.afterRun(run.stage, dir, run.skill, changedByAgent.map(normalizePath));
     } catch (error) {
       checkError = errorText(error);
     }
