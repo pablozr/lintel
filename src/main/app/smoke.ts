@@ -389,7 +389,7 @@ async function approveThroughUi(
   const rail = await js<string[]>(`[...document.querySelectorAll('.trilho .passo')].map((b) => b.querySelector('app-stage-mark').className.trim() + ' ' + b.getAttribute('aria-label'))`);
   report['trilho'] = rail;
   checks['trilho'] = rail.slice(0, 3).join() === 'feito Reunião: feita,feito Ata: aprovada,falta Requisitos: não iniciada';
-  checks['etapaVaziaAvisa'] = held.warning === 'Falta aprovar a ata.' && !held.primary && held.opened === 'Ata';
+  checks['etapaVaziaAvisa'] = held.warning === 'Falta aprovar a Ata.' && !held.primary && held.opened === 'Ata';
   checks['etapaVaziaLivre'] = free.warning === null && free.primary;
   await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
 
@@ -1003,6 +1003,9 @@ const emptyStageInRenderer = `async () => {
 const approveInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // O arquivo mudou por fora com a etapa aberta: sair e voltar relê.
+  document.querySelectorAll('.trilho .passo')[1].click();
+  await waitFor('.trilho .passo:nth-of-type(2)[aria-current]');
   document.querySelectorAll('.trilho .passo')[2].click();
   (await waitFor('[data-testid="approve"]:not(:disabled)')).click();
   const input = await waitFor('[data-testid="approver-input"]');

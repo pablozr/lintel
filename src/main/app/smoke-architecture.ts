@@ -569,14 +569,17 @@ export async function architectureThroughUi(
     }
     document.querySelector('[data-testid="arch-view-diagrama"]').click();
     await waitFor('app-diagram-view .quadro');
+    // A trilha e os avisos da vista chegam depois do desenho.
+    await pause();
+    await pause();
     await pause();
     const over = (el) => el.scrollHeight - el.clientHeight;
     const column = document.querySelector('app-artifact-panel');
-    return { itens: column.querySelectorAll('.revisao .item').length, coluna: over(column), area: over(column.querySelector('.rolagem')) };
+    return { itens: column.querySelectorAll('.revisao .item').length, coluna: over(column), area: over(column.querySelector('.rolagem')), diagrama: over(column.querySelector('app-diagram-view')) };
   })()`);
   await shot('revisao-1100');
   report['diagramaComRevisao'] = queued;
-  checks['diagramaComRevisao'] = queued['itens'] === 3 && queued['coluna'] === 0 && queued['area'] === 0;
+  checks['diagramaComRevisao'] = queued['itens'] === 3 && queued['coluna'] === 0 && queued['area'] === 0 && queued['diagrama'] === 0;
   await js(`[...document.querySelectorAll('.revisao button')].find((b) => b.textContent.trim() === 'Descartar').click()`);
   win.setContentSize(1440, 900);
 

@@ -232,10 +232,10 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     .fora {
       display: none;
     }
-    /* O diagrama ocupa a área toda, sem a coluna de leitura. A base são os 280px dele mais a linha dos pontos a corrigir. */
+    /* O diagrama ocupa a área toda, sem a coluna de leitura. A base são os controles, 160px de desenho, o rodapé em duas linhas e a dos pontos a corrigir. */
     .desenhando {
       display: flex;
-      flex: 1 0 320px;
+      flex: 1 0 376px;
       flex-direction: column;
     }
     .desenhando .folha {
