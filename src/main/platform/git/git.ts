@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
+import { HookRefusal } from '../errors';
 import { refreshPath } from '../path';
 
 export interface CommitInfo {
@@ -17,6 +18,9 @@ const fallbackIdentity = { name: 'Lintel', email: 'lintel@localhost' };
 
 /** O hash da árvore vazia do git, base do diff da primeira versão. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** O hash do arquivo vazio, em SHA-1 e SHA-256. */
+const EMPTY_BLOBS = [' e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ', ' 473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813 '];
 
 /** Caracteres de caminhos por chamada: a linha de comando do Windows para em 32.767. */
 const PATHS_PER_CALL = 8_000;
@@ -33,6 +37,15 @@ function inBatches(paths: readonly string[]): string[][] {
     size += path.length + 3;
   }
   return batches;
+}
+
+/** Roda o git com a lista na entrada, cada item terminado em NUL. */
+function runWithInput(args: string[], items: readonly string[], options: { cwd: string; env?: NodeJS.ProcessEnv }): Promise<void> {
+  return new Promise((done, fail) => {
+    const child = execFile('git', args, { ...options, windowsHide: true }, (error) => (error ? fail(error) : done()));
+    // Se o git sai antes de ler tudo, o erro que conta é o dele.
+    child.stdin!.on('error', () => undefined).end(items.map((item) => `${item}\0`).join(''));
+  });
 }
 
 /** O git do sistema (ADR-0008). Cada instância trabalha numa pasta de projeto. */
@@ -197,12 +210,21 @@ export class GitRepo {
   /** O que a pessoa começou e não terminou. Cancelado, ele apaga do disco o que entrou no stage ou em commit depois. */
   async underway(): Promise<'merge' | 'rebase' | 'cherry-pick' | 'revert' | null> {
     const marks = [['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']] as const;
-    const out = await this.git.raw(['rev-parse', ...marks.flatMap(([file]) => ['--git-path', file])]);
+    const out = await this.git.raw(['rev-parse', ...marks.flatMap(([file]) => ['--git-path', file]), '--show-ref-format']);
     const paths = out.split('\n');
-    return marks.find((_, i) => existsSync(resolve(this.dir, paths[i]!)))?.[1] ?? null;
+    const found = marks.find((_, i) => existsSync(resolve(this.dir, paths[i]!)))?.[1];
+    if (found) return found;
+    // Em repositório reftable, estes dois ficam na tabela de referências, e não em arquivo. Um git sem
+    // reftable devolve a própria opção.
+    if (paths[marks.length] === 'reftable')
+      for (const [ref, name] of marks.slice(3)) if (await this.git.raw(['rev-parse', '--verify', '-q', ref]).catch(() => '')) return name;
+    return null;
   }
 
-  /** O que está preparado em cada arquivo dos caminhos, contado da raiz do repositório. Em conflito, são até três linhas. */
+  /**
+   * O que está preparado em cada arquivo dos caminhos, contado da raiz do repositório. Em conflito, são
+   * até três linhas. O arquivo só anunciado (`git add -N`) vem sem nenhuma: nada dele está preparado.
+   */
   async staged(paths: readonly string[]): Promise<Map<string, string[]>> {
     const out = await this.git.raw(['ls-files', '-s', '-z', '--full-name', '--', ...paths]);
     const entries = new Map<string, string[]>();
@@ -210,6 +232,16 @@ export class GitRepo {
       const path = line.slice(line.indexOf('\t') + 1);
       entries.set(path, [...(entries.get(path) ?? []), line]);
     }
+    // O `ls-files` mostra o anunciado como um arquivo vazio preparado.
+    const empty = [...entries].filter(([, lines]) => EMPTY_BLOBS.some((blob) => lines[0]!.includes(blob)));
+    if (!empty.length) return entries;
+    // Só ele muda de situação conforme a opção. O disco não entra na conta: o arquivo pode já ter sido apagado.
+    const against = async (option: string) => {
+      const fields = (await this.git.raw(['diff', '--cached', option, '--name-status', '--no-renames', '--no-relative', '-z', '--', ...paths])).split('\0');
+      return new Map(fields.flatMap((path, i) => (i % 2 ? [[path, fields[i - 1]] as const] : [])));
+    };
+    const [visible, invisible] = await Promise.all([against('--ita-visible-in-index'), against('--ita-invisible-in-index')]);
+    for (const [path] of empty) if (visible.get(path) !== invisible.get(path)) entries.set(path, []);
     return entries;
   }
 
@@ -218,28 +250,52 @@ export class GitRepo {
     const now = await this.staged(paths);
     const changed = [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path)?.join() !== now.get(path)?.join());
     if (!changed.length) return;
+    // O hash de zeros tem o tamanho do formato do repositório. Um git sem SHA-256 devolve a própria opção.
+    const sha256 = (await this.git.raw(['rev-parse', '--show-object-format'])).trim() === 'sha256';
+    const zeros = '0'.repeat(sha256 ? 64 : 40);
     // O modo 0 tira o caminho. Numa chamada só, o git troca o stage inteiro ou nada.
-    const lines = changed.flatMap((path) => [`0 ${'0'.repeat(40)}\t${path}`, ...(before.get(path) ?? [])]);
-    await new Promise<void>((done, fail) => {
-      const child = execFile('git', ['update-index', '-z', '--index-info'], { cwd: this.dir, windowsHide: true }, (error) => (error ? fail(error) : done()));
-      // Se o git sai antes de ler tudo, o erro que conta é o dele.
-      child.stdin!.on('error', () => undefined).end(lines.map((line) => `${line}\0`).join(''));
-    });
+    const lines = changed.flatMap((path) => [`0 ${zeros}\t${path}`, ...(before.get(path) ?? [])]);
+    await runWithInput(['update-index', '-z', '--index-info'], lines, { cwd: this.dir });
+    const announced = changed.filter((path) => before.get(path)?.length === 0);
+    if (announced.length) await this.announce(announced);
+  }
+
+  /**
+   * `git add -N`, com os caminhos contados da raiz. O `--index-info` não sabe anunciar, e o `add` exige o
+   * arquivo no disco, onde ele pode não estar mais: roda numa pasta temporária, com arquivos vazios no lugar.
+   */
+  private async announce(paths: readonly string[]): Promise<void> {
+    const gitDir = (await this.git.raw(['rev-parse', '--absolute-git-dir'])).trim();
+    const folder = await mkdtemp(join(tmpdir(), 'lintel-stage-'));
+    try {
+      for (const path of paths) {
+        await mkdir(dirname(join(folder, path)), { recursive: true });
+        await writeFile(join(folder, path), '');
+      }
+      const env = { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: folder };
+      await runWithInput(['add', '-N', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], paths.map((path) => `:(literal)${path}`), { cwd: folder, env });
+    } finally {
+      await rm(folder, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
 
   /**
    * Commit só do que foi separado. Com `paths`, só o que está preparado neles: o resto do stage
-   * continua lá. Devolve null se não havia nada.
+   * continua lá. Devolve null se não havia nada. Com `paths`, o commit recusado sem explicação vira erro.
    */
   async commitStaged(message: string, paths?: readonly string[]): Promise<string | null> {
     // Sem caminho nenhum, o `diff` olharia o stage inteiro.
     if (paths && !paths.length) return null;
     // O `diff` não lê caminhos de arquivo: vão aos lotes. Sem `paths`, uma chamada sobre o stage inteiro.
-    const found = new Set<string>();
-    for (const batch of paths ? inBatches(paths) : [[]]) {
-      const out = await this.git.raw(['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z', '--', ...batch]);
-      for (const file of out.split('\0')) if (file) found.add(file);
-    }
+    const prepared = async () => {
+      const files = new Set<string>();
+      for (const batch of paths ? inBatches(paths) : [[]]) {
+        const out = await this.git.raw(['diff', '--cached', '--name-only', '--no-renames', '--relative', '-z', '--', ...batch]);
+        for (const file of out.split('\0')) if (file) files.add(file);
+      }
+      return files;
+    };
+    const found = await prepared();
     if (!found.size) return null;
     await this.ensureIdentity();
     if (!paths) return (await this.git.commit(message)).commit || null;
@@ -249,7 +305,19 @@ export class GitRepo {
     try {
       const list = join(folder, 'caminhos');
       await writeFile(list, [...found].map((file) => `:(literal)${file}\0`).join(''), 'utf8');
-      const result = await this.git.commit(message, undefined, { '--only': null, '--pathspec-from-file': list, '--pathspec-file-nul': null });
+      const refused = 'O commit foi recusado sem explicação. Confira os hooks do git deste projeto';
+      let exitCode = 0;
+      const git = simpleGit({ baseDir: this.dir, errors: (error, result) => ((exitCode = result.exitCode), error) });
+      const result = await git.commit(message, undefined, { '--only': null, '--pathspec-from-file': list, '--pathspec-file-nul': null }).catch((error: Error) => {
+        // Só avisos, como o da quebra de linha no Windows, não dizem por que ele recusou.
+        if (error.message.split('\n').every((line) => !line.trim() || line.startsWith('warning: '))) throw new Error(refused, { cause: error });
+        // O git sai com 1 quando um hook recusa, e quase sempre com 128 nas falhas dele. Na dúvida, vale como
+        // hook: mostrar um texto cru do git é feio, mas esconder por que o hook recusou deixaria a pessoa sem saída.
+        const hook = exitCode === 1 && !/^error: cannot (spawn|run|exec) /m.test(error.message);
+        throw hook ? new HookRefusal(error.message, { cause: error }) : error;
+      });
+      // O hook que sai com erro e calado não vira erro no simple-git.
+      if (!result.commit && (await prepared()).size) throw new Error(refused);
       return result.commit || null;
     } finally {
       await rm(folder, { recursive: true, force: true }).catch(() => undefined);

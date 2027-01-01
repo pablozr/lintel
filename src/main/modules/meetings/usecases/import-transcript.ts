@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { ImportedTranscript } from '../../../../shared/contracts';
+import { readableText } from '../../../platform/errors';
 import { commitMessage, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { meetingKey } from '../domain/speakers';
 import { transcriptFiles, transcriptJson, transcriptMarkdown } from '../domain/transcript';
@@ -48,7 +49,7 @@ export async function importTranscript(deps: MeetingsDeps, projectId: string, st
     await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${id}`], commitMessage.importTranscript(id));
   } catch (error) {
     // A reunião já existe: tratar como falha faria a pessoa importar de novo e ter duas.
-    warning = `A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${error instanceof Error ? error.message : ''}`.trim();
+    warning = `A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${error instanceof Error ? readableText(error) : ''}`.trim();
   }
   // A importação já deu certo: se a lista falhar, a tela a relê, e nunca vira erro.
   const meetings = await listMeetings(deps, projectId).catch(() => {

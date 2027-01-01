@@ -36,6 +36,23 @@ describe('AppWindows', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it('erro do disco ou do git chega à tela como frase, lançado ou rejeitado', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const windows = new AppWindows();
+    const sender = contents();
+    windows.add(sender);
+    const full = new Error('ENOSPC: no space left on device, write');
+    const ipc = windows.guard(registry);
+    ipc.handle('rejeita', () => Promise.reject(full));
+    ipc.handle('lanca', () => {
+      throw full;
+    });
+    await expect(handlers.get('rejeita')!({ sender })).rejects.toThrow('O disco está cheio');
+    expect(() => handlers.get('lanca')!({ sender })).toThrow('O disco está cheio');
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
   it('só manda avisos às janelas do app que ainda existem', () => {
     const windows = new AppWindows();
     const open = contents();

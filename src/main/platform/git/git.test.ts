@@ -172,6 +172,76 @@ describe('GitRepo', () => {
     expect(await staged()).toEqual([]);
   });
 
+  it.each(['--object-format=sha1', '--object-format=sha256'])('%s: o stage volta ao que era, e o anunciado com `add -N` continua só anunciado', async (format) => {
+    const raw = (...args: string[]) => simpleGit(dir).raw(args);
+    await raw('init', '-q', '--initial-branch=main', format);
+    const git = new GitRepo(dir);
+    for (const [name, text] of [['vazio.md', ''], ['preparado.md', 'a'], ['à mão.md', 'rascunho']] as const) writeFileSync(join(dir, name), text);
+    await raw('add', 'vazio.md', 'preparado.md');
+    await raw('add', '-N', 'à mão.md');
+    writeFileSync(join(dir, 'novo.md'), 'novo');
+    const status = await raw('status', '--porcelain');
+    const before = await git.staged(['.']);
+
+    await git.stage(['.']);
+    await git.restoreStaged(['.'], before);
+    expect(await raw('status', '--porcelain')).toBe(status);
+    expect(names(await raw('diff', '--cached', '--name-only', '-z'))).toEqual(['preparado.md', 'vazio.md']);
+  });
+
+  it('num projeto dentro de outro repositório, o anunciado volta mesmo ignorado e com nome que parece padrão', async () => {
+    const raw = (...args: string[]) => simpleGit(dir).raw(args);
+    await raw('init', '-q');
+    mkdirSync(join(dir, 'sub'));
+    writeFileSync(join(dir, '.gitignore'), '*.log\n');
+    for (const name of ['[ab].md', 'a.md', 'x.log']) writeFileSync(join(dir, 'sub', name), name);
+    await raw('add', '-N', '-f', '--', ':(literal)sub/[ab].md', 'sub/x.log');
+    const status = await raw('status', '--porcelain');
+    const git = new GitRepo(join(dir, 'sub'));
+    const before = await git.staged(['.']);
+    await git.stage(['.']);
+    await git.restoreStaged(['.'], before);
+    expect(await raw('status', '--porcelain')).toBe(status);
+  });
+
+  it('o anunciado que já foi apagado do disco continua só anunciado, e o arquivo vazio preparado, preparado', async () => {
+    const raw = (...args: string[]) => simpleGit(dir).raw(args);
+    await raw('init', '-q');
+    const git = new GitRepo(dir);
+    for (const name of ['no commit.md', 'base.md']) writeFileSync(join(dir, name), '');
+    await git.commitAll('base');
+    mkdirSync(join(dir, 'fundo'));
+    for (const name of ['fundo/[ab].md', 'fundo/vazio.md', 'base.md']) writeFileSync(join(dir, name), name === 'base.md' ? 'x' : '');
+    await raw('add', 'fundo/vazio.md');
+    await raw('rm', '-q', '--cached', 'base.md');
+    await raw('add', '-N', '--', ':(literal)fundo/[ab].md', 'base.md');
+    rmSync(join(dir, 'fundo'), { recursive: true });
+    const seen = () => Promise.all([raw('status', '--porcelain'), raw('diff', '--cached', '--name-status')]);
+    const before = await git.staged(['.']);
+    const state = await seen();
+    expect(state[0]).toContain(' D "fundo/[ab].md"'.replaceAll('"', ''));
+
+    await git.stage(['.']);
+    await git.restoreStaged(['.'], before);
+    expect(await seen()).toEqual(state);
+  });
+
+  it.each(['cherry-pick', 'revert'] as const)('vê o %s pela metade num repositório reftable', async (name) => {
+    const raw = (...args: string[]) => simpleGit(dir).raw(args);
+    // O formato é do git 2.45: num mais antigo, não há repositório assim para abrir.
+    if (!(await raw('init', '-q', '--initial-branch=main', '--ref-format=reftable').then(() => true, () => false))) return;
+    const git = new GitRepo(dir);
+    for (const text of ['1', '2', '3']) {
+      writeFileSync(join(dir, 'a.md'), text);
+      await git.commitAll(text);
+    }
+    expect(await git.underway()).toBeNull();
+    await raw(name, 'HEAD~1').catch(() => '');
+    expect(await git.underway()).toBe(name);
+    await raw(name, '--abort');
+    expect(await git.underway()).toBeNull();
+  });
+
   it('acha o git do sistema', async () => {
     expect(await gitVersion()).toMatch(/^\d+\.\d+/);
   });

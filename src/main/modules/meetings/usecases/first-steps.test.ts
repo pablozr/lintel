@@ -1,11 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GitRepo } from '../../../platform/git';
 import { FakeDiarizer } from '../adapters/fake-diarizer';
 import { FakeLiveTranscriber } from '../adapters/fake-live-transcriber';
 import { FakeTranscriber } from '../adapters/fake-transcriber';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
+import { GitMeetingCommits } from '../adapters/git-meeting-commits';
 import type { MeetingsDeps } from '../ports';
 import { addExampleMeeting } from './add-example-meeting';
 import { downloadVoiceModels } from './download-voice-models';
@@ -25,7 +27,7 @@ beforeEach(() => {
   // Só o que estes casos de uso tocam.
   deps = {
     files: new FsMeetingFiles(),
-    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push(`${paths.join()} ${message}`) },
+    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push(`${paths.join()} ${message}`), retry: async () => false },
     projectDir: () => root,
     transcripts: { latest: () => null },
     transcriber,
@@ -67,6 +69,10 @@ describe('modelos de voz', () => {
     const prepare = vi.spyOn(transcriber, 'prepare').mockRejectedValueOnce(new Error('A conexão caiu.'));
     await downloadVoiceModels(deps);
     await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'falhou', error: 'A conexão caiu.' }));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    prepare.mockRejectedValueOnce(new Error('ENOSPC: no space left on device, write'));
+    await downloadVoiceModels(deps);
+    await vi.waitFor(async () => expect((await readVoiceModels(deps)).error).toMatch(/^O disco está cheio/));
     prepare.mockRestore();
     await downloadVoiceModels(deps);
     await vi.waitFor(async () => expect(await readVoiceModels(deps)).toMatchObject({ state: 'prontos', error: null }));
@@ -83,4 +89,21 @@ it('a reunião de exemplo entra transcrita e com um commit; pedir de novo não m
   expect(existsSync(join(dir, 'notas.md'))).toBe(true);
   expect(await addExampleMeeting(deps, 'p')).toHaveLength(1);
   expect(commits).toEqual([`reunioes/${meeting!.id} reunioes: traz a reunião de exemplo ${meeting!.id}`]);
+});
+
+it('se só o commit da reunião de exemplo falha, diz que ela foi salva, e pedir de novo faz o commit', async () => {
+  const repo = new GitRepo(root);
+  await repo.init({ anonymous: true });
+  deps.git = new GitMeetingCommits();
+  const lock = join(root, '.git/index.lock');
+  writeFileSync(lock, '');
+  await expect(addExampleMeeting(deps, 'p')).rejects.toThrow(/^A mudança foi salva, mas falta registrá-la/);
+  await expect(addExampleMeeting(deps, 'p')).rejects.toThrow(/^A mudança foi salva, mas falta registrá-la/);
+  rmSync(lock);
+  const [meeting] = await addExampleMeeting(deps, 'p');
+  expect(await repo.changes()).toEqual([]);
+  // Registrada, pedir de novo não leva o que a pessoa fez nela.
+  writeFileSync(join(root, 'reunioes', meeting!.id, 'notas.md'), 'da pessoa');
+  await addExampleMeeting(deps, 'p');
+  expect(await repo.changes()).toHaveLength(1);
 });

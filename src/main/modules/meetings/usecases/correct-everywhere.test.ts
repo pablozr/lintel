@@ -49,7 +49,7 @@ beforeEach(() => {
   commits = [];
   deps = {
     files: new FsMeetingFiles(),
-    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push({ paths, message }) },
+    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push({ paths, message }), retry: async () => false },
     projectDir: () => root,
     voices: new MemoryVoiceStore(),
   } as unknown as MeetingsDeps;
