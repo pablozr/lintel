@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Notification } from 'electron';
+import { app, dialog, ipcMain, Notification } from 'electron';
 import { STAGES, workflowChannels, type RunEvent } from '../../shared/contracts';
 import { stagePaths } from '../../shared/stage-paths';
 import {
