@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph celular["Celular do vendedor"]
+    app["App do vendedor"]:::client
+    arquivos["Arquivos do app"]:::client
+  end
+  supervisor["App do supervisor"]:::client
+  subgraph nuvem["Nuvem"]
+    api["API de pedidos"]:::service
+    tarefas["Tarefas do ERP"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  erp["ERP da empresa"]:::external
+  app -->|"grava e lê"| arquivos
+  app -->|"envia pedidos, baixa dados"| api
+  supervisor -->|"aprova ou recusa"| api
+  api -->|"grava pedido e fila"| banco
+  tarefas -->|"lê fila, grava cópia"| banco
+  tarefas -->|"grava pedidos, lê dados"| erp
+  class arquivos,banco,erp chokepoint

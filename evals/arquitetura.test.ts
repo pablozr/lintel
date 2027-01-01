@@ -23,11 +23,14 @@ ${queue ? '  fila["Fila"]:::queue\n  api -->|"enfileira"| fila\n' : ''}  api -->
 const DECISIONS = (database: string, queue: boolean) => `decisoes:
   - id: D-01
     titulo: Notas no ${database}
+    pergunta: Onde ficam as notas?
+    escolhida: { opcao: ${database}, ganha_se: a, perde_se: b }
+    mudaria_se: Se a RN-01 sair, o arquivo serve.
     decisao: As notas ficam no ${database}.
     motivo: A regra precisa do cadastro.
     requisitos: [RN-01]
     nos: [banco]
-    alternativas: [{ opcao: Arquivo, descartada_porque: Sem transação. }]
+    alternativas: [{ opcao: Arquivo, descartada_porque: Sem transação., ganha_se: a, perde_se: b }]
     tradeoffs: [Exige backup.]
     fontes: [{ titulo: Manual, url: "https://exemplo.org/manual" }]
 componentes:
@@ -37,18 +40,21 @@ ${queue ? '  - { no: fila, papel: Espera, requisitos: [] }\n' : ''}chokepoints: 
 constituicao: [{ regra: C-01, como: Só PostgreSQL. }]
 `;
 
+/** O formato de antes da ADR-0052. */
+const withoutFraming = (yaml: string) => yaml.replace(/ {4}(pergunta|escolhida|mudaria_se): .*\n/g, '').replace(', ganha_se: a, perde_se: b', '');
+
 let dir: string;
 let options: ArchitectureEvalOptions;
 
 /** O arquiteto falso: escreve a primeira resposta e, a cada pedido seguinte, a próxima da lista. */
-function agents(answers: { database: string; queue: boolean; reply?: string }[]) {
+function agents(answers: { database: string; queue: boolean; reply?: string; old?: boolean }[]) {
   let runs = 0;
   const steps = (): FakeStep[] => {
     runs++;
-    const { database, queue, reply } = answers[Math.min(runs, answers.length) - 1]!;
+    const { database, queue, reply, old } = answers[Math.min(runs, answers.length) - 1]!;
     return [
       { type: 'escrever', path: 'arquitetura/diagrama.mmd', content: DIAGRAM(queue) },
-      { type: 'escrever', path: 'arquitetura/decisoes.yaml', content: DECISIONS(database, queue) },
+      { type: 'escrever', path: 'arquitetura/decisoes.yaml', content: old ? withoutFraming(DECISIONS(database, queue)) : DECISIONS(database, queue) },
       { type: 'escrever', path: 'arquitetura/arquitetura.md', content: '# Arquitetura\n' },
       ...(reply ? [{ type: 'texto', text: reply } as const] : []),
       { type: 'fim' },
@@ -88,7 +94,7 @@ describe('runArchitectureEval', () => {
     const { cases, passed, path } = await runArchitectureEval(options, fake, () => undefined, async () => 'abre');
     expect(cases[0]?.runs[0]).toMatchObject({
       error: null,
-      score: { problems: [], trace: 1, overlaps: [], broken: [], deadSources: [], sources: 1, nodes: 3, rounds: 1 },
+      score: { problems: [], trace: 1, chosenAt: ['2 de 2'], overlaps: [], broken: [], deadSources: [], sources: 1, nodes: 3, rounds: 1 },
       debate: { question: 'E se trocar a fila por cron?', changed: true, problems: [] },
     });
     expect(passed).toBe(true);
@@ -96,6 +102,14 @@ describe('runArchitectureEval', () => {
     expect(readFileSync(path, 'utf8')).toContain('| claude | um | 1 | 3 | 1 | 1 | sim | 100% | respeitada | 0 | 1 de 1 | nova versão válida |');
     for (const run of ['claude-um-1', 'claude-um-1-debate'])
       expect(existsSync(join(dir, 'reports', '2026-12-22-arquitetura', run, 'decisoes.yaml'))).toBe(true);
+  });
+
+  it('devolve ao arquiteto a decisão sem a ordem neutra e reprova se ela não vier', async () => {
+    const fake = agents([{ database: 'PostgreSQL', queue: false, old: true }]);
+    const { cases, passed, report } = await runArchitectureEval(options, fake, () => undefined, async () => 'abre');
+    expect(cases[0]?.runs[0]?.score).toMatchObject({ incomplete: ['D-01'], chosenAt: [], problems: [], rounds: 2 });
+    expect(passed).toBe(false);
+    expect(report).toContain('D-01: falta alternativa, fonte, requisito ou a ordem neutra.');
   });
 
   it('reprova o banco proibido mesmo com fonte acessível e recusa justificada', async () => {

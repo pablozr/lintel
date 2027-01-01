@@ -57,7 +57,8 @@ export interface StageCheckResult {
 
 /** O que o app faz numa etapa depois de cada execução e antes do commit (o módulo artifacts). */
 export interface StageChecks {
-  afterRun(stage: StageId, dir: string, skill: string): Promise<StageCheckResult>;
+  /** `changed`: os arquivos que a execução mudou, com `/`. */
+  afterRun(stage: StageId, dir: string, skill: string, changed: readonly string[]): Promise<StageCheckResult>;
 }
 
 /** O que os casos de uso de workflow recebem. Montado no container do app. */

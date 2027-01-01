@@ -1,0 +1,258 @@
+decisoes:
+  - id: D-01
+    titulo: O worker fala direto com a SEFAZ
+    decisao: O worker chama os três serviços da SEFAZ (distribuição de NF-e, distribuição de CT-e e recepção de eventos) com o certificado A1 da empresa.
+    motivo: "São dois CNPJs e uma consulta por hora, e a reunião já definiu a Distribuição DF-e como fonte. Suposição: matriz e filial têm o mesmo CNPJ-base, e por isso um só certificado A1 atende as duas."
+    requisitos: [RF-01, RF-02, RF-05, RF-06, RF-13]
+    nos: [worker, dist_nfe, dist_cte, eventos]
+    alternativas:
+      - opcao: API paga de terceiros para captura e manifestação
+        descartada_porque: Cobra por documento, cria dependência de um fornecedor e não elimina os limites de consulta da SEFAZ.
+      - opcao: Continuar recebendo o XML por e-mail
+        descartada_porque: Depende de o fornecedor lembrar de enviar, que é o problema de hoje.
+    tradeoffs:
+      - A equipe passa a acompanhar e implementar as mudanças das Notas Técnicas da SEFAZ.
+      - A SEFAZ guarda os documentos por até três meses; o sistema não recupera por ela o que for mais antigo.
+    fontes:
+      - titulo: "NFePHP sped-nfe: DistDFe"
+        url: https://raw.githubusercontent.com/nfephp-org/sped-nfe/master/docs/metodos/DistDFe.md
+      - titulo: "NFePHP sped-cte: Tools.php"
+        url: https://raw.githubusercontent.com/nfephp-org/sped-cte/master/src/Tools.php
+      - titulo: "Focus NFe: NT 2014.002"
+        url: https://focusnfe.com.br/notas-tecnicas/nfe/2014-002/
+      - titulo: "Focus NFe: Preços"
+        url: https://focusnfe.com.br/precos/
+  - id: D-02
+    titulo: Uma rodada por hora para cada CNPJ, controlada no PostgreSQL
+    decisao: "Cada CNPJ tem uma linha com o horário da próxima rodada. Quando ele chega, o publicador põe a rodada na fila. Antes de chamar a SEFAZ, o worker confere o horário e reserva a vez no banco. Na rodada, o worker consulta NF-e e CT-e em lotes seguidos até acabar os documentos, e só libera a próxima uma hora depois do fim. O último NSU é guardado por CNPJ e por serviço."
+    motivo: "O horário fica no banco e é gravado antes da chamada, então um reinício ou uma mensagem repetida pela fila não antecipa uma consulta nem causa a rejeição 656. NF-e e CT-e saem na mesma rodada para que nenhuma consulta do CNPJ ocorra durante a espera. Suposição: a consulta por hora do RF-04 é a rodada inteira, com todos os seus lotes."
+    requisitos: [RF-02, RF-03, RF-04, RF-06, RF-13, RN-01]
+    nos: [publicador, fila, worker, banco, dist_nfe, dist_cte]
+    alternativas:
+      - opcao: Mensagem com atraso de uma hora no RabbitMQ
+        descartada_porque: O atraso vale por mensagem, não por CNPJ; duas mensagens do mesmo CNPJ poderiam vencer juntas e causar a rejeição 656.
+      - opcao: Consultar a cada cinco minutos
+        descartada_porque: A SEFAZ responde com a rejeição 656 e bloqueia o CNPJ por uma hora.
+      - opcao: Cron do sistema operacional chamando um script
+        descartada_porque: O cron não sabe quando a última consulta terminou nem se outra ainda está rodando; o controle no banco seria necessário do mesmo jeito.
+      - opcao: pg_cron dentro do PostgreSQL
+        descartada_porque: Agenda comandos SQL e exige instalar uma extensão; a chamada à SEFAZ continuaria precisando de um processo fora do banco.
+    tradeoffs:
+      - Uma nota leva até cerca de uma hora para aparecer, e o XML completo só chega numa rodada posterior à ciência.
+      - O horário da rodada anda alguns segundos ou minutos por dia, porque a hora conta a partir do fim da anterior.
+      - Depois de uma falha ou resposta 656, o CNPJ também espera a hora completa.
+    fontes:
+      - titulo: "Senior: NT 2014.002, regras de uso indevido do NFeDistribuicaoDFe"
+        url: https://documentacao.senior.com.br/exigenciaslegais/noticias/federal/2022/2022-03-10-nt-2014-002-atualizacao-das-regras-de-uso-indevido-do-web-service-nfedistribuicaodfe
+      - titulo: "NFE.io: processamento e regras de periodicidade"
+        url: https://nfe.io/docs/distribuicao-processamento-e-periodicidade/
+      - titulo: "RabbitMQ: Quorum Queues"
+        url: https://www.rabbitmq.com/docs/quorum-queues
+      - titulo: "pg_cron: README"
+        url: https://github.com/citusdata/pg_cron
+  - id: D-03
+    titulo: O trabalho em segundo plano passa por uma fila no RabbitMQ
+    decisao: "Rodadas, manifestações, lançamentos e verificação de prazos viram mensagens numa fila durável do RabbitMQ. Cada tarefa é gravada antes no PostgreSQL, na mesma transação do fato que a causou, e o publicador a envia à fila. O worker recebe uma por vez, confere no banco se ainda deve executar, executa e registra o resultado. O resumo da nota gera a ciência; a entrada física gera a confirmação; só o clique de um usuário do fiscal gera desconhecimento ou operação não realizada."
+    motivo: "Troca pedida no debate. A fila entrega o trabalho sem o worker consultar uma tabela e permite ligar mais workers depois. A tarefa continua no PostgreSQL até terminar; se a mensagem se perder, o publicador a envia de novo. Se a SEFAZ ou o ERP estiver fora, a tarefa volta a ser tentada mais tarde. Antes de criar e de enviar a confirmação, o sistema confere a entrada física. Suposição: a confirmação sai sozinha depois da entrada física (PA-04)."
+    requisitos: [RF-05, RF-07, RF-08, RN-02, RN-03]
+    nos: [web, publicador, fila, worker, banco, eventos]
+    alternativas:
+      - opcao: Worker lendo direto uma tabela de tarefas do PostgreSQL (proposta anterior)
+        descartada_porque: Saiu a pedido, em favor de uma fila dedicada. Atende os mesmos requisitos com duas peças a menos e continua sendo o caminho de volta.
+      - opcao: Enviar à SEFAZ dentro da requisição da tela
+        descartada_porque: A tela travaria com a SEFAZ lenta, e uma queda no meio deixaria o banco sem saber se o evento foi enviado.
+      - opcao: Fila gerenciada na nuvem (Amazon SQS)
+        descartada_porque: Dispensa operar o serviço, mas cria dependência de um provedor de nuvem e ainda exige a tarefa gravada no banco.
+    tradeoffs:
+      - O RabbitMQ é mais um serviço para instalar, atualizar e monitorar; a documentação pede ao menos 4 GiB de memória e 4 núcleos por nó em produção.
+      - A fila pode entregar a mesma mensagem duas vezes, então toda tarefa precisa conferir no banco se já foi feita.
+      - Num servidor só, a fila não aumenta a disponibilidade.
+      - A manifestação sai alguns segundos depois do clique, e a tela precisa mostrar pendente, enviada ou recusada.
+      - Uma queda após o envio pode repetir a tarefa; o reenvio usa o mesmo número de sequência do evento para não gastar a retificação permitida.
+    fontes:
+      - titulo: "RabbitMQ: Consumer Acknowledgements and Publisher Confirms"
+        url: https://www.rabbitmq.com/docs/confirms
+      - titulo: "RabbitMQ: Queues"
+        url: https://www.rabbitmq.com/docs/queues
+      - titulo: "RabbitMQ: Production Checklist"
+        url: https://www.rabbitmq.com/docs/production-checklist
+      - titulo: "Amazon SQS: At-least-once delivery"
+        url: https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Microservices.io: Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+      - titulo: "Prequel: troca do RabbitMQ por uma fila no Postgres"
+        url: https://www.prequel.co/blog/sql-maxis-why-we-ditched-rabbitmq-and-replaced-it-with-a-postgres-queue
+      - titulo: "Senior: NT 2020.001 v1.60, manifestação do destinatário"
+        url: https://documentacao.senior.com.br/exigenciaslegais/noticias/federal/2026/2026-04-27-nf-e-nota-tecnica-no-2020-001-v-1-60-evento-de-manifestacao-do-destinatario
+  - id: D-04
+    titulo: O XML fica no storage do ERP, com caminho e hash no PostgreSQL
+    decisao: "O worker grava o XML original no storage do ERP, com nome formado pela chave de acesso e pelo tipo do documento. Só depois grava no PostgreSQL o caminho, o hash SHA-256 (uma impressão digital do arquivo) e o novo NSU. Nenhuma rotina apaga XML."
+    motivo: "O RNF-02 manda usar esse storage. Se a gravação do arquivo falhar, o NSU não avança e a rodada seguinte busca o mesmo lote. Sem rotina de exclusão, o sistema não apaga nada antes do prazo, qualquer que seja a resposta da PA-10."
+    requisitos: [RF-06, RNF-01, RNF-02]
+    nos: [worker, web, storage, banco]
+    alternativas:
+      - opcao: Guardar o XML dentro do PostgreSQL
+        descartada_porque: Daria uma transação única para dado e arquivo, mas não atende o RNF-02.
+      - opcao: Contratar um storage de objetos na nuvem
+        descartada_porque: Não atende o RNF-02 e acrescenta um serviço.
+    tradeoffs:
+      - Arquivo e banco não compartilham transação; uma verificação diária precisa procurar arquivo ausente ou alterado.
+      - Com o storage do ERP fora, a entrada de notas novas para até ele voltar.
+      - O espaço ocupado só cresce.
+    fontes:
+      - titulo: "PostgreSQL Wiki: BinaryFilesInDB"
+        url: https://wiki.postgresql.org/wiki/BinaryFilesInDB
+      - titulo: "GitLab: Integrity check"
+        url: https://docs.gitlab.com/administration/raketasks/check/
+      - titulo: "Código Tributário Nacional, arts. 173, 174 e 195"
+        url: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
+  - id: D-05
+    titulo: Um adaptador concentra a conversa com o ERP
+    decisao: "Um módulo do worker lê do ERP o cadastro de produtos e a entrada física e envia a ele o lançamento da nota, pela interface oficial do ERP. O sistema só envia nota sem divergência de NCM e com CFOP na tabela de-para, depois que o fiscal manda lançar."
+    motivo: "A reunião não disse qual é o ERP nem como ele se integra; isolar essa parte permite construir o resto antes da resposta. Suposições: o almoxarifado continua dando entrada no ERP, e o lançamento é pedido por alguém do fiscal (PA-09)."
+    requisitos: [RF-07, RF-10, RF-12, RF-15, RN-02, RN-04, RN-05, RN-06]
+    nos: [worker, erp, banco]
+    alternativas:
+      - opcao: Ler e gravar direto nas tabelas do ERP
+        descartada_porque: Prende o sistema à estrutura interna do ERP e pode pular as validações dele no lançamento.
+      - opcao: Troca periódica de arquivos
+        descartada_porque: Atrasa a entrada física e a confirmação; fica como plano B se o ERP não oferecer API.
+      - opcao: Tela própria para o almoxarifado dar entrada
+        descartada_porque: O almoxarifado registraria a mesma entrada em dois sistemas.
+    tradeoffs:
+      - O bloqueio por NCM só vale para o lançamento feito por este sistema; quem lançar direto no ERP passa por fora dele.
+      - A entrada física chega por leitura periódica, com atraso de minutos.
+      - O adaptador é código a manter quando o ERP mudar.
+    fontes:
+      - titulo: "Microsoft: Anti-Corruption Layer pattern"
+        url: https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer
+      - titulo: "Martin Fowler: IntegrationDatabase"
+        url: https://martinfowler.com/bliki/IntegrationDatabase.html
+      - titulo: "Enterprise Integration Patterns: File Transfer"
+        url: https://www.enterpriseintegrationpatterns.com/patterns/messaging/FileTransferIntegration.html
+  - id: D-06
+    titulo: Uma aplicação com três processos num servidor
+    decisao: "A tela, o publicador e o worker usam o mesmo código e rodam como três processos no mesmo servidor, junto com o PostgreSQL e o RabbitMQ. O servidor precisa alcançar a internet, o ERP e o storage dele."
+    motivo: "São cerca de 1.800 notas por mês e poucos usuários. O worker fica separado para que reiniciar a tela não interrompa uma rodada. Suposição: um servidor basta, porque a hospedagem não foi discutida e nenhum requisito pede disponibilidade mínima."
+    requisitos: [RF-04, RF-09, RF-11, RF-14, RN-07]
+    nos: [web, publicador, fila, worker, banco]
+    alternativas:
+      - opcao: Um serviço para cada parte (captura, validação, manifestação)
+        descartada_porque: Acrescenta chamadas de rede e implantações sem que um requisito peça.
+      - opcao: Agendador dentro do processo da tela
+        descartada_porque: Reiniciar a tela derrubaria a rodada, e dois processos de tela poderiam duplicar consultas.
+    tradeoffs:
+      - Se o servidor parar, tela e captura param juntas; a captura retoma do último NSU quando ele voltar.
+    fontes:
+      - titulo: "Microsoft: Web-Queue-Worker"
+        url: https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/web-queue-worker
+      - titulo: "Martin Fowler: MicroservicePremium"
+        url: https://martinfowler.com/bliki/MicroservicePremium.html
+      - titulo: "APScheduler: FAQ"
+        url: https://apscheduler.readthedocs.io/en/3.x/faq.html
+  - id: D-07
+    titulo: Contas próprias com perfil do fiscal
+    decisao: "As pessoas entram com conta individual do sistema, com senha guardada em hash Argon2id. O servidor confere o perfil em cada ação, e só o perfil fiscal manifesta, altera a tabela de-para e manda lançar. Cada ação guarda quem fez e quando."
+    motivo: "Desconhecimento e operação não realizada precisam de uma pessoa do fiscal identificada. Suposição: a empresa não tem um login central, porque isso não foi dito."
+    requisitos: [RF-08, RF-11, RN-03]
+    nos: [web, banco]
+    alternativas:
+      - opcao: Login pelo provedor da empresa (OpenID Connect)
+        descartada_porque: Não sabemos se esse provedor existe; se existir, é a melhor troca, porque elimina uma senha.
+      - opcao: Servidor de identidade próprio (Keycloak)
+        descartada_porque: É mais um serviço para operar, para um só sistema.
+    tradeoffs:
+      - Mais uma senha para as pessoas, e alguém precisa desativar a conta de quem sai.
+    fontes:
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "OWASP: Authorization Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+      - titulo: "Keycloak: dimensionamento de CPU e memória"
+        url: https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing
+  - id: D-08
+    titulo: O certificado A1 fica cifrado no servidor, acessível só ao worker
+    decisao: "O arquivo do certificado fica cifrado no servidor, com leitura permitida só à conta do worker. A chave que o abre fica fora do código e do PostgreSQL. A tela avisa antes do vencimento."
+    motivo: "A ciência sai sem ação de usuário, então o certificado precisa estar disponível o tempo todo. Com um servidor só, um cofre de segredos separado seria mais uma peça."
+    requisitos: [RF-01, RF-05, RF-07, RF-13]
+    nos: [worker]
+    alternativas:
+      - opcao: Certificado A3 em cartão ou token
+        descartada_porque: Depende de um dispositivo físico, o que atrapalha o envio automático.
+      - opcao: Cofre de segredos dedicado
+        descartada_porque: Compensa com vários servidores; aqui há um.
+    tradeoffs:
+      - O A1 vale um ano; se ninguém renovar, consultas e manifestações param.
+      - Quem invadir a conta do worker alcança o certificado.
+    fontes:
+      - titulo: "ITI: perguntas frequentes sobre certificação digital"
+        url: https://www.gov.br/iti/pt-br/acesso-a-informacao/perguntas-frequentes/certificacao-digital
+      - titulo: "OWASP: Secrets Management Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+componentes:
+  - no: fiscal
+    papel: Analisa a fila, mantém a tabela de-para, manifesta desconhecimento ou operação não realizada, manda lançar e decide sobre nota cancelada.
+    requisitos: [RF-08, RF-11, RN-03, RN-06]
+  - no: almoxarifado
+    papel: Confere o material e dá a entrada física no ERP.
+    requisitos: [RF-07, RN-02]
+  - no: web
+    papel: Mostra notas, CT-es, fila do fiscal, alertas e avisos; recebe as decisões do fiscal, bloqueia o lançamento com NCM divergente e entrega o XML guardado.
+    requisitos: [RF-08, RF-09, RF-10, RF-11, RF-12, RF-15, RN-03, RN-04, RN-07, RNF-01]
+  - no: publicador
+    papel: Procura no PostgreSQL as rodadas, tarefas e verificações que chegaram à hora e as põe na fila; envia de novo as que não terminaram no prazo.
+    requisitos: [RF-04, RF-09, RN-01]
+  - no: fila
+    papel: Entrega as tarefas ao worker, uma por vez, e separa as que falham repetidamente.
+    requisitos: [RF-04, RF-05, RF-07, RF-08]
+  - no: worker
+    papel: Recebe as tarefas da fila. Faz as rodadas na SEFAZ, guarda os XMLs, compara NCM, aplica o de-para de CFOP, vincula CT-e às NF-es, envia manifestações, conversa com o ERP e verifica o prazo de 30 dias.
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RF-07, RF-09, RF-10, RF-12, RF-13, RF-14, RF-15, RN-01, RN-02, RN-05, RN-06]
+  - no: banco
+    papel: Guarda notas, situação de cada uma, NSU por CNPJ e serviço, horário da próxima rodada, tabela de-para, tarefas, alertas, usuários e o caminho e hash dos XMLs.
+    requisitos: [RF-03, RF-09, RF-11, RF-14, RN-01, RN-05]
+  - no: erp
+    papel: Fornece o cadastro de produtos e a entrada física e recebe o lançamento da nota. Continua responsável pela nota de saída.
+    requisitos: [RF-07, RF-10, RN-02, RN-04, RN-07]
+  - no: storage
+    papel: Guarda o XML original das notas e dos CT-es.
+    requisitos: [RNF-01, RNF-02]
+  - no: dist_nfe
+    papel: Entrega resumos, XMLs completos e cancelamentos das NF-es emitidas contra cada CNPJ.
+    requisitos: [RF-01, RF-06, RF-15]
+  - no: dist_cte
+    papel: Entrega os CT-es de cada CNPJ, com NSU próprio.
+    requisitos: [RF-13]
+  - no: eventos
+    papel: Recebe ciência, confirmação, desconhecimento e operação não realizada.
+    requisitos: [RF-05, RF-07, RF-08]
+chokepoints:
+  - no: banco
+    risco: Guarda o estado das notas, o NSU e as tarefas; se parar, tela e captura param.
+    mitigacao: Backup diário fora do servidor, com restauração testada, e alerta de espaço em disco.
+    decisoes: [D-02, D-03, D-06]
+  - no: publicador
+    risco: Se parar, nenhuma rodada ou tarefa nova entra na fila.
+    mitigacao: Reinício automático e o mesmo aviso de rodada atrasada do worker; as tarefas continuam no PostgreSQL.
+    decisoes: [D-02, D-03]
+  - no: fila
+    risco: Se parar ou ficar sem espaço em disco, consultas, manifestações e lançamentos param.
+    mitigacao: Reinício automático, alerta de disco e de mensagens acumuladas; o publicador reenvia o que estiver pendente no PostgreSQL.
+    decisoes: [D-03, D-06]
+  - no: worker
+    risco: É o único que fala com a SEFAZ e o ERP; parado, ou com o certificado vencido, as notas deixam de chegar sem ninguém notar.
+    mitigacao: Reinício automático, aviso na tela quando um CNPJ passa de duas horas sem rodada concluída e aviso antes do vencimento do certificado.
+    decisoes: [D-01, D-02, D-08]
+  - no: storage
+    risco: Se ficar fora, o NSU não avança e a captura para; se perder arquivos, perde-se a guarda fiscal.
+    mitigacao: O worker repete o lote na rodada seguinte, uma verificação diária confere os hashes e o backup do storage precisa ser confirmado com quem cuida do ERP.
+    decisoes: [D-04]
+constituicao:
+  - regra: C-01
+    como: Notas, NSU, agenda, tarefas, alertas e usuários ficam no PostgreSQL, que é o único banco do sistema. O RabbitMQ só transporta mensagens, e o que ele perder é refeito a partir do PostgreSQL. O storage do ERP guarda só os arquivos XML.
+constituicao_sugerida:
+  - regra: Os XMLs ficam guardados no storage do ERP.
+    proibe: []
+    origem: "Thiago, reunião 2026-01-14-0930, 04:36"
