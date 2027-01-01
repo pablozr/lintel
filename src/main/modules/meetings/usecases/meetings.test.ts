@@ -85,7 +85,7 @@ beforeEach(() => {
   machine = { cpus: 8, cores: 8, memoryGb: 16, onBattery: false, gpus: [] };
   deps = {
     files: new FsMeetingFiles(),
-    git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }) },
+    git: { commit: async (_dir, paths, message) => void commits.push({ paths, message }), retry: async () => false },
     projectDir: () => root,
     projectDirs: () => [root],
     audioDays: async () => audioDays,

@@ -1,5 +1,7 @@
 import type { FileHandle } from 'node:fs/promises';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -255,4 +257,65 @@ it('o cabeçalho que não se acerta é a causa, e a trilha fecha mesmo assim', a
   await track.append(new Uint8Array(200)).catch(() => undefined);
   await expect(track.close()).rejects.toThrow('disco cheio');
   expect(handle.close).toHaveBeenCalledOnce();
+});
+
+describe('texto trocado de uma vez', () => {
+  const files = new FsMeetingFiles();
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'lintel-texto-'));
+    file = join(dir, 'transcricao.json');
+    writeFileSync(file, 'antes');
+  });
+  afterEach(() => {
+    Object.assign(disk, { full: false, locked: false, busyUntil: 0 });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const now = () => [readFileSync(file, 'utf8'), readdirSync(dir)];
+
+  // O Windows de verdade: outro programa com o arquivo aberto, sem deixar que o troquem.
+  it.runIf(process.platform === 'win32')('o arquivo aberto em outro programa fica inteiro, e dá para gravar depois que ele fecha', async () => {
+    const script = `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'ReadWrite'); 'aberto'; [Console]::In.ReadLine(); $f.Close()`;
+    const program = spawn('powershell', ['-NoProfile', '-Command', script]);
+    try {
+      await once(program.stdout, 'data');
+      await expect(files.writeText(file, 'depois')).rejects.toThrow(/^(EBUSY|EPERM|EACCES): /);
+      expect(now()).toEqual(['antes', ['transcricao.json']]);
+      // O começo de gravação que falhou ainda consegue esvaziar a ficha presa.
+      await files.writeText(file, '');
+      expect(now()).toEqual(['', ['transcricao.json']]);
+    } finally {
+      program.stdin.end('\n');
+      await once(program, 'exit');
+    }
+    await files.writeText(file, 'depois');
+    expect(now()).toEqual(['depois', ['transcricao.json']]);
+  }, 30_000);
+
+  it('o arquivo preso por instantes é gravado', async () => {
+    disk.busyUntil = Date.now() + 200;
+    await files.writeText(file, 'depois');
+    expect(now()).toEqual(['depois', ['transcricao.json']]);
+  });
+
+  it('duas gravações juntas deixam um dos textos inteiro, sem sobra', async () => {
+    const texts = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(200_000));
+    await Promise.all(texts.map((text) => files.writeText(file, text)));
+    expect(texts).toContain(now()[0]);
+    expect(now()[1]).toEqual(['transcricao.json']);
+  });
+
+  it('por um link, grava no arquivo de verdade e mantém o link', async ({ skip }) => {
+    const link = join(dir, 'link.json');
+    try {
+      symlinkSync(file, link, 'file');
+    } catch {
+      // O Windows só cria link de arquivo para administrador ou no modo de desenvolvedor.
+      return skip();
+    }
+    await files.writeText(link, 'depois');
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(now()).toEqual(['depois', ['link.json', 'transcricao.json']]);
+  });
 });

@@ -7,6 +7,8 @@ export class GitArtifactCommits implements ArtifactCommits {
 
   async commit(dir: string, paths: readonly string[], message: string): Promise<void> {
     const git = new GitRepo(dir);
+    // Ler não precisa do `index.lock`: sem nada a registrar, um git preso não atrapalha quem chamou.
+    if (!(await git.hasChanges(paths))) return;
     await git.stage(paths);
     try {
       await git.commitStaged(message, paths);

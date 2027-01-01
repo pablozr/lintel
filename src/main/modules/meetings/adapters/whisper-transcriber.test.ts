@@ -81,7 +81,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
       copyFileSync(wav!, join(dir, 'mic.wav'));
       const deps = {
         files,
-        git: { commit: async () => undefined },
+        git: { commit: async () => undefined, retry: async () => false },
         transcriber: new WhisperTranscriber(bin, models!),
         notify: () => undefined,
         denoise: () => false,
@@ -112,7 +112,7 @@ describe.skipIf(!ready)('WhisperTranscriber (whisper.cpp de verdade)', () => {
     try {
       const deps = {
         files: new FsMeetingFiles(),
-        git: { commit: async () => undefined },
+        git: { commit: async () => undefined, retry: async () => false },
         projectDir: () => root,
         recordings: new Map(),
         clock: { now: () => new Date(2026, 11, 17, 14, 30) },

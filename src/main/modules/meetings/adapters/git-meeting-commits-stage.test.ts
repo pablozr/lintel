@@ -112,7 +112,7 @@ describe('com o commit recusado', () => {
     write('reunioes/a/notas.md', 'novas');
     mkdirSync(join(dir, '.git/hooks'), { recursive: true });
     writeFileSync(join(dir, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    await commitA();
+    await expect(commitA()).rejects.toThrow('O commit foi recusado sem explicação');
     expect(await index()).toBe('');
   });
 

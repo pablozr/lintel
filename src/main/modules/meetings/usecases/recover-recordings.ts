@@ -16,6 +16,7 @@ export async function recoverRecordings(services: MeetingsDeps): Promise<string[
     git: {
       commit: async (...args) =>
         void services.git.commit(...args).catch((error: unknown) => console.error('Commit da reunião recuperada:', error)),
+      retry: (...args) => services.git.retry(...args),
     },
   };
   const recovered: string[] = [];

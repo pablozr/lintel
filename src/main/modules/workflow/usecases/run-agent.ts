@@ -1,5 +1,6 @@
 import { CURRENT_STATE_SKILL } from '../../../../shared/current-state';
 import { STAGES, type ChatMessage, type RunEventKind, type RunState, type Thinking, type ToolCall } from '../../../../shared/contracts';
+import { readableText } from '../../../platform/errors';
 import { buildHandoff } from '../domain/handoff';
 import { stageSources } from '../domain/review-loop';
 import {
@@ -171,7 +172,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       let stuck: UndoFailure | null = null;
       if (outside.length)
         await deps.workspace.discard(dir, outside).catch((error: unknown) => {
-          stuck = { paths: outside, reason: errorText(error) };
+          stuck = { paths: outside, reason: readableText(error) };
         });
       return { changed, inside, stuck: stuck as UndoFailure | null };
     };
@@ -183,7 +184,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     try {
       checks = code ? await code.check(dir) : await deps.checks.afterRun(run.stage, dir, run.skill, changedByAgent.map(normalizePath));
     } catch (error) {
-      checkError = errorText(error);
+      checkError = readableText(error);
     }
 
     // De novo: a checagem gera arquivos derivados, e um processo atrasado pode ter escrito mais.
@@ -191,7 +192,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     const { inside, stuck } = await discardStrayed().catch((error: unknown) => ({
       inside: [] as string[],
       // Sem saber como a pasta ficou, o que a primeira passada não desfez segue por conferir.
-      stuck: { paths: firstStuck?.paths ?? [], reason: errorText(error) },
+      stuck: { paths: firstStuck?.paths ?? [], reason: readableText(error) },
     }));
     const outside = [...refused, ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
     const violations: string[] = [];
@@ -221,7 +222,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
   } catch (error) {
     // Cancelar também derruba a montagem da cópia do código: isso não é erro.
     if (mounting && ctx.signal.aborted && ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada.');
-    else thread.finish('erro', errorText(error));
+    else thread.finish('erro', readableText(error));
   } finally {
     // Também em erro, cancelamento e pausa: a cópia do código não sobrevive à execução.
     await code?.dispose();
