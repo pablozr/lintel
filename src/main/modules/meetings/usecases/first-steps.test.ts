@@ -25,7 +25,7 @@ beforeEach(() => {
   // Só o que estes casos de uso tocam.
   deps = {
     files: new FsMeetingFiles(),
-    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push(`${paths.join()} ${message}`) },
+    git: { commit: async (_dir: string, paths: readonly string[], message: string) => void commits.push(`${paths.join()} ${message}`), retry: async () => false },
     projectDir: () => root,
     transcripts: { latest: () => null },
     transcriber,

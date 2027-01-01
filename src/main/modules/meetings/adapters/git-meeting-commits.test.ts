@@ -9,6 +9,7 @@ vi.mock('../../../platform/git', () => ({
     head = async () => 'h';
     staged = async () => new Map();
     restoreStaged = async () => undefined;
+    unstaged = async () => [];
     stage = (paths: string[]) => repo.stage(this.dir, paths);
     commitStaged = (message: string, paths: string[]) => repo.commitStaged(this.dir, message, paths);
   },

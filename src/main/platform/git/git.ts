@@ -199,10 +199,17 @@ export class GitRepo {
     const marks = [['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']] as const;
     const out = await this.git.raw(['rev-parse', ...marks.flatMap(([file]) => ['--git-path', file])]);
     const paths = out.split('\n');
-    return marks.find((_, i) => existsSync(resolve(this.dir, paths[i]!)))?.[1] ?? null;
+    const found = marks.find((_, i) => existsSync(resolve(this.dir, paths[i]!)))?.[1];
+    if (found) return found;
+    // Em repositório reftable, estes dois ficam na tabela de referências, e não em arquivo.
+    for (const [ref, name] of marks.slice(3)) if (await this.git.raw(['rev-parse', '--verify', '-q', ref]).catch(() => '')) return name;
+    return null;
   }
 
-  /** O que está preparado em cada arquivo dos caminhos, contado da raiz do repositório. Em conflito, são até três linhas. */
+  /**
+   * O que está preparado em cada arquivo dos caminhos, contado da raiz do repositório. Em conflito, são
+   * até três linhas. O arquivo só anunciado (`git add -N`) vem sem nenhuma: nada dele está preparado.
+   */
   async staged(paths: readonly string[]): Promise<Map<string, string[]>> {
     const out = await this.git.raw(['ls-files', '-s', '-z', '--full-name', '--', ...paths]);
     const entries = new Map<string, string[]>();
@@ -210,6 +217,9 @@ export class GitRepo {
       const path = line.slice(line.indexOf('\t') + 1);
       entries.set(path, [...(entries.get(path) ?? []), line]);
     }
+    // O `ls-files` o mostra como um arquivo vazio preparado. Novo para o `diff` sem `--cached`, só ele é.
+    const announced = await this.git.raw(['diff', '--name-only', '--diff-filter=A', '--no-renames', '-z', '--', ...paths]);
+    for (const path of announced.split('\0').filter(Boolean)) entries.set(path, []);
     return entries;
   }
 
@@ -218,13 +228,25 @@ export class GitRepo {
     const now = await this.staged(paths);
     const changed = [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path)?.join() !== now.get(path)?.join());
     if (!changed.length) return;
+    // O hash de zeros tem o tamanho do formato do repositório. Um git sem SHA-256 devolve a própria opção.
+    const sha256 = (await this.git.raw(['rev-parse', '--show-object-format'])).trim() === 'sha256';
+    const zeros = '0'.repeat(sha256 ? 64 : 40);
     // O modo 0 tira o caminho. Numa chamada só, o git troca o stage inteiro ou nada.
-    const lines = changed.flatMap((path) => [`0 ${'0'.repeat(40)}\t${path}`, ...(before.get(path) ?? [])]);
+    const lines = changed.flatMap((path) => [`0 ${zeros}\t${path}`, ...(before.get(path) ?? [])]);
     await new Promise<void>((done, fail) => {
       const child = execFile('git', ['update-index', '-z', '--index-info'], { cwd: this.dir, windowsHide: true }, (error) => (error ? fail(error) : done()));
       // Se o git sai antes de ler tudo, o erro que conta é o dele.
       child.stdin!.on('error', () => undefined).end(lines.map((line) => `${line}\0`).join(''));
     });
+    // O `--index-info` não sabe anunciar.
+    const announced = changed.filter((path) => before.get(path)?.length === 0);
+    if (announced.length) await this.git.raw(['add', '-N', '-f', '--', ...announced.map((path) => `:(top,literal)${path}`)]);
+  }
+
+  /** Os arquivos dos caminhos que estão no disco e não no stage (novos, mudados e apagados), contados da pasta. */
+  async unstaged(paths: readonly string[]): Promise<string[]> {
+    const out = await this.git.raw(['ls-files', '-z', '-m', '-d', '-o', '--exclude-standard', '--', ...paths]);
+    return [...new Set(out.split('\0').filter(Boolean))];
   }
 
   /**

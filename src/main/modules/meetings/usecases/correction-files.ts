@@ -56,5 +56,19 @@ export async function saveCorrections(
   await deps.files.writeText(join(dir, correctionsFile), correctionsJson(corrections));
   await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
   await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meetingId, transcript));
-  await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meetingId}`], commitMessage.correct(meetingId));
+  await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meetingId}`], commitMessage.correct(meetingId)).catch(onlyCommitFailed);
+}
+
+/** Os arquivos já estão no disco: quem lê o erro precisa saber que não perdeu o que escreveu. */
+export function onlyCommitFailed(error: unknown): never {
+  const why = error instanceof Error ? error.message.trim() : String(error);
+  throw new Error(
+    `A mudança foi salva. Só falta registrá-la no histórico do projeto (git), e o Lintel tenta de novo no próximo registro. Motivo: ${why.replace(/\.$/, '')}.`,
+    { cause: error },
+  );
+}
+
+/** "Tentar de novo" com a mudança já no disco: refaz só o commit que falhou. Devolve false se não há nenhum. */
+export function retryCommit(deps: MeetingsDeps, projectId: string, meetingId: string): Promise<boolean> {
+  return deps.git.retry(deps.projectDir(projectId), [`${MEETINGS_FOLDER}/${meetingId}`]).catch(onlyCommitFailed);
 }

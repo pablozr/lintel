@@ -87,6 +87,11 @@ export interface MeetingCommits {
    * stage dos caminhos volta ao que era. A espera tem limite, contado do pedido: o git que não responde vira erro.
    */
   commit(projectDir: string, paths: readonly string[], message: string): Promise<void>;
+  /**
+   * Tenta de novo o commit destes caminhos que falhou desde que o app abriu. Devolve false se não há nenhum.
+   * Sem ninguém pedir, ele também é refeito depois do próximo commit que der certo no projeto.
+   */
+  retry(projectDir: string, paths: readonly string[]): Promise<boolean>;
 }
 
 /** Uma gravação em andamento, só na memória do main. */

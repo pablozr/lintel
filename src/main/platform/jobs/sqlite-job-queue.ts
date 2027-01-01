@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { JobState, JobSummary } from '../../../shared/contracts';
 import type { Database } from '../db';
+import { readableText } from '../errors';
 import type { JobHandler, JobQueue } from './job-queue';
 
 /** Falhas seguidas até o job ficar `falhou` e esperar o "tentar de novo" (ADR-0021). */
@@ -227,10 +228,9 @@ export class SqliteJobQueue implements JobQueue {
       (error: unknown) => {
         if (controller.signal.aborted) return;
         const attempts = row.attempts + 1;
-        const message = error instanceof Error ? error.message : String(error);
         this.db
           .prepare('UPDATE jobs SET state = ?, attempts = ?, error = ?, updated_at = ? WHERE id = ?')
-          .run(attempts >= MAX_ATTEMPTS ? 'falhou' : 'na-fila', attempts, message, new Date().toISOString(), row.id);
+          .run(attempts >= MAX_ATTEMPTS ? 'falhou' : 'na-fila', attempts, readableText(error), new Date().toISOString(), row.id);
       },
     );
     this.current = { id: row.id, controller, done, stage: () => stage };
