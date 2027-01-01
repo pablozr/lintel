@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Architecture, ConstitutionRule } from '../../../../shared/contracts';
 import type { Diagram } from '../../../../shared/diagram';
 import { checkFraming, FRAMING_FIELDS, FRAMING_NAMES, OPTION_SIDES, readFraming } from './decision-framing';
-import { mentions } from './mentions';
+import { mentions } from '../../../../shared/mentions';
 import type { Requirements } from './requirements';
 import { ids, readYaml, text } from './yaml-source';
 

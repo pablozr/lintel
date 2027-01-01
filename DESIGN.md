@@ -568,6 +568,12 @@ fazer.
   opções têm a mesma moldura `hair`, largura e cor, em ordem alfabética, e
   nenhuma marca diz qual foi a escolhida; no painel estreito, uma embaixo da
   outra. Sem esses campos, a decisão mostra o título e começa pela escolha.
+- **Palpite** (ADR-0054): cartão opcional acima da doca, na mesma largura, com uma
+  pergunta por vez. As opções têm a mesma moldura, em ordem alfabética; "Não sei"
+  e as saídas são `btn-ghost`. Não mostra quantas faltam, não toma o foco e some
+  sem aviso. O leitor de tela ouve uma vez que há uma pergunta opcional. Sem a
+  doca, guarda `space-4` até o fim da janela. O filtro do texto reduz perguntas
+  que induzem, não garante.
 - **Diagrama:** nós `raised` com borda `border`; chokepoint com borda
   e ícone `warning`; serviço externo com borda tracejada; arestas em
   `border-strong`, com o rótulo interrompendo a linha, sem pílula. Três setas ou

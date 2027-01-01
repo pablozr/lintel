@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   appChannels,
   artifactsChannels,
+  hunchChannels,
   jobsChannels,
   meetingsChannels,
   miniChannels, searchChannels,
@@ -51,6 +52,7 @@ const api: LintelApi = {
     setAppearance: (appearance) => ipcRenderer.invoke(settingsChannels.setAppearance, appearance),
     setDenoise: (on) => ipcRenderer.invoke(settingsChannels.setDenoise, on),
     setDetectCalls: (on) => ipcRenderer.invoke(settingsChannels.setDetectCalls, on),
+    setHunches: (on) => ipcRenderer.invoke(settingsChannels.setHunches, on),
     agentAccess: () => ipcRenderer.invoke(settingsChannels.agentAccess),
     acceptAgentNotice: () => ipcRenderer.invoke(settingsChannels.acceptAgentNotice),
     setAgentAccess: (projectId, shared) => ipcRenderer.invoke(settingsChannels.setAgentAccess, projectId, shared),
@@ -77,6 +79,13 @@ const api: LintelApi = {
       ipcRenderer.on(workflowChannels.event, handler);
       return () => ipcRenderer.removeListener(workflowChannels.event, handler);
     },
+  },
+  hunch: {
+    ask: (projectId) => ipcRenderer.invoke(hunchChannels.ask, projectId),
+    answer: (runId, question, choice) => ipcRenderer.invoke(hunchChannels.answer, runId, question, choice),
+    skip: (runId) => ipcRenderer.invoke(hunchChannels.skip, runId),
+    mute: (projectId) => ipcRenderer.invoke(hunchChannels.mute, projectId),
+    clear: () => ipcRenderer.invoke(hunchChannels.clear),
   },
   code: {
     get: (projectId) => ipcRenderer.invoke(codeChannels.get, projectId),
