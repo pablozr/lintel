@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Architecture, ConstitutionRule } from '../../../../shared/contracts';
 import type { Diagram } from '../../../../shared/diagram';
+import { checkFraming, FRAMING_FIELDS, FRAMING_NAMES, OPTION_SIDES, readFraming } from './decision-framing';
+import { mentions } from './mentions';
 import type { Requirements } from './requirements';
 import { ids, readYaml, text } from './yaml-source';
 
@@ -15,24 +17,27 @@ const DECISIONS = z.object(
   {
     decisoes: z
       .array(
-        z.object({
-          id: text('id').regex(/^D-\d{2,}$/, 'o id precisa ser como D-01'),
-          titulo: text('titulo'),
-          decisao: text('decisao'),
-          motivo: text('motivo'),
-          requisitos: ids('requisitos').min(1, 'cite ao menos um requisito'),
-          nos: ids('nos').min(1, 'cite ao menos um nó do diagrama'),
-          alternativas: z
-            .array(z.object({ opcao: text('opcao'), descartada_porque: text('descartada_porque') }), 'falta a lista alternativas')
-            .min(1, 'cite ao menos uma alternativa descartada'),
-          tradeoffs: z.array(text('o texto do trade-off'), 'falta a lista tradeoffs').min(1, 'cite ao menos um trade-off'),
-          fontes: z
-            .array(
-              z.object({ titulo: text('titulo'), url: text('url').regex(/^https?:\/\/[^\s/]+\.[^\s]+$/, 'a url precisa começar com http:// ou https://') }),
-              'falta a lista fontes',
-            )
-            .min(1, 'cite ao menos uma fonte'),
-        }),
+        z
+          .object({
+            id: text('id').regex(/^D-\d{2,}$/, 'o id precisa ser como D-01'),
+            titulo: text('titulo'),
+            decisao: text('decisao'),
+            motivo: text('motivo'),
+            ...FRAMING_FIELDS,
+            requisitos: ids('requisitos').min(1, 'cite ao menos um requisito'),
+            nos: ids('nos').min(1, 'cite ao menos um nó do diagrama'),
+            alternativas: z
+              .array(z.object({ opcao: text('opcao'), descartada_porque: text('descartada_porque'), ...OPTION_SIDES }), 'falta a lista alternativas')
+              .min(1, 'cite ao menos uma alternativa descartada'),
+            tradeoffs: z.array(text('o texto do trade-off'), 'falta a lista tradeoffs').min(1, 'cite ao menos um trade-off'),
+            fontes: z
+              .array(
+                z.object({ titulo: text('titulo'), url: text('url').regex(/^https?:\/\/[^\s/]+\.[^\s]+$/, 'a url precisa começar com http:// ou https://') }),
+                'falta a lista fontes',
+              )
+              .min(1, 'cite ao menos uma fonte'),
+          })
+          .superRefine(checkFraming),
         'falta a lista decisoes',
       )
       .min(1, 'nenhuma decisão'),
@@ -65,6 +70,7 @@ export function readArchitecture(source: string): { architecture: Architecture |
         alternatives: d.alternativas.map((a) => ({ option: a.opcao, rejected: a.descartada_porque })),
         tradeoffs: d.tradeoffs,
         sources: d.fontes.map((f) => ({ title: f.titulo, url: f.url })),
+        framing: readFraming(d),
       })),
       components: raw.componentes.map((c) => ({ node: c.no, role: c.papel, requirements: c.requisitos })),
       chokepoints: raw.chokepoints.map((c) => ({ node: c.no, risk: c.risco, mitigation: c.mitigacao, decisions: c.decisoes })),
@@ -104,7 +110,9 @@ export function checkArchitecture(
     if (!nodes.has(id)) problems.push(`${owner}: cita o nó "${id}", que não está no diagrama.`);
   };
 
+  const framed = architecture.decisions.some((d) => d.framing);
   for (const d of architecture.decisions) {
+    if (framed && !d.framing) problems.push(`${d.id}: falta ${FRAMING_NAMES}, que as outras decisões já têm.`);
     cite(d.id, d.requirements);
     for (const id of d.nodes) knownNode(d.id, id);
   }
@@ -138,20 +146,13 @@ function constitutionProblems(architecture: Architecture, diagram: Diagram, rule
       problems.push(`${rule.id}: diga em constituicao como a arquitetura respeita esta regra ("${rule.text}").`);
     for (const term of rule.forbids) {
       for (const d of architecture.decisions)
-        if (mentions(`${d.title}\n${d.decision}`, term))
+        if (mentions(`${d.title}\n${d.decision}\n${d.framing?.chosen ?? ''}`, term))
           problems.push(`${d.id}: usa ${term}, que a regra ${rule.id} proíbe. Se for uma opção descartada, cite só em alternativas.`);
       for (const n of diagram.nodes)
         if (mentions(n.label, term)) problems.push(`O nó "${n.id}" usa ${term}, que a regra ${rule.id} proíbe.`);
     }
   }
   return problems;
-}
-
-/** O termo inteiro, sem diferenciar maiúscula nem acento: "Mongo" não acusa "Mongolia". */
-function mentions(haystack: string, term: string): boolean {
-  const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const escaped = plain(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u').test(plain(haystack));
 }
 
 export function requirementIds(requirements: Requirements): Set<string> {
