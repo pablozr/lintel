@@ -5,9 +5,30 @@ const LIMIT = 120;
 /** O que a pessoa faz para rolar: dali em diante a tela é dela. */
 const TAKEOVER = ['wheel', 'pointerdown', 'keydown'] as const;
 
+/** Quem rola a transcrição: o painel em que ela está, na etapa ou na aba Fontes. */
+export function scrollBox(host: HTMLElement): HTMLElement | null {
+  let box = host.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  return box ?? null;
+}
+
 /**
- * Leva uma fala à vista. Os turnos fora dela têm só altura estimada (content-visibility) e ganham a
- * real quando a rolagem chega perto, o que empurra o destino: confere a cada quadro até ele parar.
+ * Faz uma mudança que altera a altura dos turnos sem tirar do lugar o que a pessoa lê: o primeiro turno
+ * à vista volta para onde estava. A ancoragem do próprio Chromium não segura a posição nesse caso.
+ */
+export function keepPlace(host: HTMLElement, box: HTMLElement | null, change: () => void): void {
+  const edge = box?.getBoundingClientRect().top ?? 0;
+  const turn = box && [...host.querySelectorAll('.turno')].find((t) => t.getBoundingClientRect().bottom > edge);
+  if (!box || !turn) return change();
+  const before = turn.getBoundingClientRect().top;
+  change();
+  const moved = turn.getBoundingClientRect().top - before;
+  if (moved) box.scrollTop += moved;
+}
+
+/**
+ * Leva uma fala à vista. Logo ao abrir, os turnos fora dela têm só altura estimada (content-visibility)
+ * e ganham a real aos poucos, o que empurra o destino: confere a cada quadro até ele parar.
  */
 export class Reveal {
   private frame = 0;

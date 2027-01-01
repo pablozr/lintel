@@ -14,6 +14,7 @@ import { Confirm } from '../core/confirm';
 import { errorMessage, meetingName } from '../core/format';
 import { icons } from '../core/icons';
 import { AudioRetentionDialog } from './audio-retention-dialog';
+import { CatchUpCard } from './catch-up';
 import { ImportMenu, type ImportKind } from './import-menu';
 import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { byMonth } from './meeting-groups';
@@ -42,7 +43,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
  */
 @Component({
   selector: 'app-meetings-panel',
-  imports: [NgTemplateOutlet, AudioRetentionDialog, ImportMenu, ImportTranscriptDialog, StageIntro],
+  imports: [NgTemplateOutlet, AudioRetentionDialog, CatchUpCard, ImportMenu, ImportTranscriptDialog, StageIntro],
   host: { '(document:click)': 'dismissMenu($event)', '(keydown.escape)': 'closeMenu($event)' },
   template: `
     <div class="conteiner">
@@ -251,6 +252,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
               @for (note of notes(); track $index) {
                 <p class="nota"><span class="mono tempo">{{ clock(note.at) }}</span><span>{{ note.text }}</span></p>
               }
+              <app-catch-up />
               @if (draft().length) {
                 <div class="ao-vivo" data-testid="rec-draft">
                   <h3>Ao vivo</h3>
