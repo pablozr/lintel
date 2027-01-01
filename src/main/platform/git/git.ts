@@ -98,9 +98,14 @@ export class GitRepo {
       .map(([name, commit, date, message]) => ({ name, commit, date, message }));
   }
 
-  /** Quantos commits depois de `hash` mexeram nos caminhos. */
-  async commitsSince(hash: string, paths: readonly string[]): Promise<number> {
-    const out = await this.git.raw(['rev-list', '--count', `${hash}..HEAD`, '--', ...paths]);
+  /** O hash do HEAD, ou null se ainda não há commit. */
+  async head(): Promise<string | null> {
+    return (await this.git.raw(['rev-parse', '--verify', '-q', 'HEAD']).catch(() => '')).trim() || null;
+  }
+
+  /** Quantos commits depois de `hash`, até `to`, mexeram nos caminhos. */
+  async commitsSince(hash: string, paths: readonly string[], to = 'HEAD'): Promise<number> {
+    const out = await this.git.raw(['rev-list', '--count', `${hash}..${to}`, '--', ...paths]);
     return Number(out.trim()) || 0;
   }
 
@@ -125,8 +130,10 @@ export class GitRepo {
 
   /** O texto do arquivo no commit, ou null se ele não existia lá. */
   async fileAt(hash: string, path: string): Promise<string | null> {
-    if (!(await this.git.raw(['ls-tree', '--name-only', hash, '--', path])).trim()) return null;
-    return this.git.raw(['show', `${hash}:./${path}`]);
+    // Juntos, e não um atrás do outro. O erro do `show` só conta se o arquivo existia.
+    const text = this.git.raw(['show', `${hash}:./${path}`]);
+    text.catch(() => undefined);
+    return (await this.git.raw(['ls-tree', '--name-only', hash, '--', path])).trim() ? text : null;
   }
 
   /** Põe o caminho como estava no commit, inclusive apagando o que foi criado depois. */

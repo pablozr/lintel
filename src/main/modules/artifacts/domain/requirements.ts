@@ -117,16 +117,45 @@ export function isEars(text: string): boolean {
   return EARS.some((pattern) => pattern.test(text.trim()));
 }
 
-/** Lê o yaml. Campo que falta vira vazio, para a checagem apontar em vez de o arquivo todo cair. */
-export function readRequirements(source: string): { requirements: Requirements | null; error: string | null } {
+export interface RequirementsReading {
+  requirements: Requirements | null;
+  error: string | null;
+  /** O arquivo tem a lista `perguntas`, mesmo vazia. */
+  listsQuestions: boolean;
+}
+
+/** As últimas leituras, pelo texto inteiro: a atual e a aprovada, de dois projetos. */
+const readings = new Map<string, RequirementsReading>();
+const MAX_READINGS = 4;
+
+/**
+ * Lê o yaml. Campo que falta vira vazio, para a checagem apontar em vez de o arquivo todo cair.
+ * As seções da etapa leem o mesmo texto ao abrir: ele é analisado uma vez, e o resultado, dividido
+ * entre elas, vem congelado.
+ */
+export function readRequirements(source: string): RequirementsReading {
+  const known = readings.get(source);
+  if (known) return known;
+  const reading = deepFreeze(parseRequirements(source));
+  readings.set(source, reading);
+  if (readings.size > MAX_READINGS) readings.delete(readings.keys().next().value!);
+  return reading;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object') Object.values(Object.freeze(value)).forEach(deepFreeze);
+  return value;
+}
+
+function parseRequirements(source: string): RequirementsReading {
   let data: unknown;
   try {
     data = parse(source);
   } catch (error) {
-    return { requirements: null, error: `O requisitos.yaml não é um YAML válido: ${(error as Error).message.split('\n')[0]}` };
+    return { requirements: null, error: `O requisitos.yaml não é um YAML válido: ${(error as Error).message.split('\n')[0]}`, listsQuestions: false };
   }
   if (!data || typeof data !== 'object' || Array.isArray(data))
-    return { requirements: null, error: 'O requisitos.yaml precisa ser um mapa com as seções funcionais, nao_funcionais, regras, glossario e perguntas.' };
+    return { requirements: null, error: 'O requisitos.yaml precisa ser um mapa com as seções funcionais, nao_funcionais, regras, glossario e perguntas.', listsQuestions: false };
   const raw = data as Record<string, unknown>;
   const requirements: Requirements = {
     project: text(raw['projeto']),
@@ -154,7 +183,7 @@ export function readRequirements(source: string): { requirements: Requirements |
       origin: origin(field(item, 'origem')),
       inferred: field(item, 'inferido') === true,
     }));
-  return { requirements, error: null };
+  return { requirements, error: null, listsQuestions: Array.isArray(raw['perguntas']) };
 }
 
 /**

@@ -30,7 +30,7 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
   );
   ipc.handle(artifactsChannels.architecture, async (_e, id) => {
     const project = expectString(id, 'id');
-    const view = await loadArchitecture(deps, (await deps.stages.stage(project, 'arquitetura')).dir);
+    const view = await loadArchitecture(deps, await deps.stages.dir(project));
     return { ...view, agentActive: deps.agentActive(project) };
   });
   ipc.handle(artifactsChannels.saveDiagramPositions, (_e, id, positions, commit) =>
@@ -41,17 +41,17 @@ export function registerArtifactsIpc(ipc: IpcRegistry, deps: ArtifactsDeps): voi
     if (typeof data !== 'string' && !(data instanceof Uint8Array)) throw new TypeError('Diagrama inválido.');
     return exportDiagram(deps, expectString(id, 'id'), toFormat(format), data, typeof view === 'string' ? view : '');
   });
-  ipc.handle(artifactsChannels.roadmap, async (_e, id) => loadRoadmap(deps, (await deps.stages.stage(expectString(id, 'id'), 'roadmap')).dir));
+  ipc.handle(artifactsChannels.roadmap, async (_e, id) => loadRoadmap(deps, await deps.stages.dir(expectString(id, 'id'))));
   ipc.handle(artifactsChannels.exportPackage, (_e, id, png) => {
     if (!(png instanceof Uint8Array)) throw new TypeError('Diagrama inválido.');
     return exportPackage(deps, expectString(id, 'id'), png);
   });
   ipc.handle(artifactsChannels.glossaryTerms, (_e, id) => listGlossaryTerms(deps, expectString(id, 'id')));
-  ipc.handle(artifactsChannels.coverage, async (_e, id) => loadCoverage(deps, (await deps.stages.stage(expectString(id, 'id'), 'requisitos')).dir));
+  ipc.handle(artifactsChannels.coverage, async (_e, id) => loadCoverage(deps, await deps.stages.dir(expectString(id, 'id'))));
   ipc.handle(artifactsChannels.decideCoverage, (_e, id, speeches, decision) =>
     decideCoverage(deps, expectString(id, 'id'), toSpeeches(speeches), toDecision(decision)),
   );
-  ipc.handle(artifactsChannels.agenda, async (_e, id) => loadAgenda(deps, (await deps.stages.stage(expectString(id, 'id'), 'requisitos')).dir));
+  ipc.handle(artifactsChannels.agenda, async (_e, id) => loadAgenda(deps, await deps.stages.dir(expectString(id, 'id'))));
   ipc.handle(artifactsChannels.buildAgenda, (_e, id) => buildNextAgenda(deps, expectString(id, 'id')));
   ipc.handle(artifactsChannels.markAgendaItem, (_e, id, key, done) => {
     if (typeof done !== 'boolean') throw new TypeError('Marca inválida.');

@@ -1,4 +1,4 @@
-import { parse, stringify } from 'yaml';
+import { stringify } from 'yaml';
 import { z } from 'zod';
 import type { AgendaItemView, AgendaKind, AgendaOrigin } from '../../../../shared/contracts';
 import { gapKey } from './coverage';
@@ -129,10 +129,9 @@ export function agendaYaml(agenda: Agenda): string {
  */
 export function readQuestions(yaml: string | null): { requirements: Requirements; questions: OpenQuestion[]; complete: boolean } | null {
   if (yaml === null) return null;
-  const { requirements } = readRequirements(yaml);
+  const { requirements, listsQuestions } = readRequirements(yaml);
   if (!requirements) return null;
-  const listed = (parse(yaml) as Record<string, unknown>)['perguntas'];
-  const complete = Array.isArray(listed) && requirements.questions.every((q) => q.id && q.question);
+  const complete = listsQuestions && requirements.questions.every((q) => q.id && q.question);
   return { requirements, questions: requirements.questions.filter((q) => q.question), complete };
 }
 
