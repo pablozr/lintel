@@ -189,7 +189,7 @@ export async function roadmapThroughUi(
   if (!sample) {
     // O que o time escreve à mão na fase: um link no estado e uma decisão que mora fora do projeto.
     const phase = join(dir, 'roadmap', 'fase-1-pedido-confirmado-por-e-mail.md');
-    writeFileSync(phase, readFileSync(phase, 'utf8').replace(/^Estado: .*$/m, 'Estado: em andamento, no [quadro](https://example.com/quadro)  ').replace(/^(ADRs: .*)$/m, '$1, [0100](https://example.com/adr/0100)'));
+    writeFileSync(phase, readFileSync(phase, 'utf8').replace(/^Estado: .*$/m, 'Estado: em andamento, no [quadro](https://example.com/quadro)  ').replace(/^(ADRs: .*)$/m, '$1, [0100](https://example.com/adr/0100), [0101](http://intranet.local/adr)'));
   }
   await git.commitAll('roadmap: exemplo');
   await openRoadmap('[data-testid="phase"]');
@@ -286,7 +286,9 @@ export async function roadmapThroughUi(
   if (!sample) {
     const links = await js<string[]>(`[...document.querySelectorAll('[data-testid="phase-facts"] a')].map((a) => a.href)`);
     report['linksDosFatos'] = links;
-    checks['fatosGuardamODestino'] = links.join() === 'https://example.com/quadro,https://example.com/adr/0100';
+    const facts = await js<string>(`document.querySelector('[data-testid="phase-facts"]').textContent`);
+    // A janela só abre https: o endereço http aparece, mas sem prometer o clique.
+    checks['fatosGuardamODestino'] = links.join() === 'https://example.com/quadro,https://example.com/adr/0100' && facts.includes('http://intranet.local/adr');
   }
   places['fase'] = await measure();
   await js(`document.querySelector('.rolagem').scrollTo({ top: 99999 })`);

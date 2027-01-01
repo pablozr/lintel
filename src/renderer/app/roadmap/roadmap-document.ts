@@ -60,6 +60,8 @@ import { readPhase } from './phase-reading';
                     <button class="ligacao" data-testid="document-link" (click)="document.emit(path)">{{ adr.title }}</button>
                   } @else if (adr.site) {
                     <a class="ligacao" target="_blank" rel="noreferrer" [href]="adr.href" [title]="adr.href">Abrir em {{ adr.site }}</a>
+                  } @else if (adr.address) {
+                    <span class="endereco">{{ adr.address }}</span>
                   } @else {
                     <span class="fraco">ADR não encontrada</span>
                   }
@@ -278,6 +280,10 @@ import { readPhase } from './phase-reading';
     .fraco {
       color: var(--text-muted);
     }
+    .endereco {
+      overflow-wrap: anywhere;
+      user-select: text;
+    }
     .parte {
       margin-top: var(--space-2);
     }
@@ -437,13 +443,16 @@ export class RoadmapDocument {
   protected readonly adrs = computed(() => (this.reading().facts?.adrs ?? []).map(({ number, href }) => {
     const path = this.resolve()(href);
     const doc = this.docs().find((d) => d.path === path);
-    return { number, href, path, site: path ? null : siteOf(href), title: (doc && heading(doc)?.replace(/^\d+\. /, '')) ?? number };
+    const web = path ? null : webUrl(href);
+    // A janela só abre https (lockNavigation): em http, o endereço aparece sem virar link.
+    const secure = web?.protocol === 'https:';
+    return { number, href, path, site: web && secure ? web.host : null, address: web && !secure ? href : null, title: (doc && heading(doc)?.replace(/^\d+\. /, '')) ?? number };
   }));
 }
 
-/** O endereço de uma página da web; null em caminho do projeto, endereço quebrado ou outro protocolo. */
-function siteOf(href: string): string | null {
-  return /^https?:/i.test(href) && URL.canParse(href) ? new URL(href).host : null;
+/** Null em caminho do projeto, endereço quebrado ou outro protocolo. */
+function webUrl(href: string): URL | null {
+  return /^https?:/i.test(href) && URL.canParse(href) ? new URL(href) : null;
 }
 
 function heading(doc: StageDocument): string | undefined {
