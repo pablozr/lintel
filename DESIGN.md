@@ -261,7 +261,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
 
 - Nome do app (`wordmark`): 92px, ou 44px quando a tela inicial tem projetos;
   600, tracking −5,5%, sempre ao lado do símbolo.
-- Títulos de documento (`doc-title`): 600, 26px, −2,8%. Seções em 18 e 15px.
+- Títulos de documento (`doc-title`): 600, 26px, −2,8%. Seções em 20/28 e
+  16/24; na conversa, em 18 e 15px.
 - Documento lê em 15/24 (`reading`); a conversa, em 14/21.
 - Pesos: 400 texto, 500 interface, 550 ênfase, 600 títulos. Nada acima de 600.
 - Números em tabela e timer com `tabular-nums`.
@@ -280,7 +281,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   título ou por Ctrl+J (Ctrl+\ também vale); fecha pelo mesmo botão, pelo "×",
   por Esc com o foco dentro dele ou pelo mesmo atalho. Os atalhos não agem com
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
-  montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
+  montado: o rascunho e a execução não se perdem. Aberto, tem 400px (com o
+  app tão ampliado que os dois não cabem, metade da área) e uma fila
   de abas de 56px no alto: "Conversa", "Pendências" (só nos Requisitos com
   documento), "Fontes" e "Histórico"; setas, Home e End trocam de aba. Botão, atalho e campo embaixo do documento abrem na Conversa. O
   aviso de envio ao provedor abre o painel sozinho (ou traz a Conversa para a
@@ -382,7 +384,8 @@ fazer.
   disco `text-subtle` com visto; revisar: anel `warning` com miolo; atualizar:
   anel `warning` com exclamação; rodando: anel `accent` aberto; por fazer: anel
   vazio em `border-strong`; sem estado (a Reunião antes da ata): ponto em
-  `text-subtle`, sem texto. O texto do estado fica sempre ao lado ou na frase.
+  `text-subtle`, sem texto. O texto do estado fica sempre ao lado, na frase ou,
+  no trilho, na dica e no nome acessível.
 - **Configurações:** índice de 216px preso à moldura, em `canvas`, com filete à
   direita; a página, de até 640px, fica centrada em `surface` e só ela rola. Com
   menos de 640px (zoom alto), o índice vira uma faixa em cima. Cada seção abre com título de 28px e uma
@@ -433,9 +436,9 @@ fazer.
   acontece e o que se perde, o botão repete o verbo ("Apagar", "Arquivar") e o
   foco começa em Cancelar. Botão que apaga de vez usa o texto em `danger`.
 - **Trilho de etapas:** cinco nomes em `ui` na barra de título, cada um com o
-  seu sinal, sem filete entre eles. Aprovada: visto; na tela: ponto `accent`
-  com o nome em `selected`; esperando você: ponto `warning`; por fazer: ponto
-  vazado.
+  seu sinal de etapa (`app-stage-mark`), o mesmo do início e da paleta, sem
+  filete entre eles. A da tela fica sobre `selected`. O estado vai por escrito
+  na dica e no nome acessível ("Ata: esperando você").
 - **Campo embaixo do documento:** com o painel fechado, uma caixa `raised` de
   até 520×46px, centrada no rodapé do documento, sem cobrir a revisão nem as
   versões: o símbolo do provedor, "Peça uma mudança nos requisitos" (conforme a
@@ -448,14 +451,17 @@ fazer.
   depois do envio, com "Trazer agora", e ele volta quando a revisão sai. Com um
   pedido em andamento, a revisão entra embaixo do rascunho e espera o envio; um
   pedido com barra (`/cobertura`) toma o campo, e o rascunho espera por ele.
-- **Etapa sem documento:** no centro, o número da etapa num círculo, o nome,
-  uma frase e, nas etapas que o agente gera, o botão primário "Gerar …", que
-  abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não
-  há campo embaixo, salvo execução ou erro.
+- **Etapa sem documento:** uma abertura só para as cinco etapas, alinhada à
+  esquerda na coluna do documento: "Etapa 3 de 5" em `caption`, o que a etapa
+  responde em `titulo-vazio`, uma frase, o botão "Gerar …" e, entre filetes, o
+  que entra e o que sai. "Gerar …" abre o painel com o pedido escrito no
+  composer: quem envia é a pessoa. Se a etapa anterior não está aprovada, um
+  aviso em `warning` diz o que falta nela e leva até lá ("Abrir Ata"), e o
+  botão de gerar perde o destaque. Não há campo embaixo, salvo execução ou erro.
 - **Depois de aprovar:** a tela vai para a etapa seguinte na hora. Se ela falta
   gerar, ficou desatualizada ou espera aprovação numa versão anterior à mudança,
-  a conversa abre e o pedido sai sozinho; a barra avisa antes ("Leia e aprove: o
-  agente gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
+  a conversa abre e o pedido sai sozinho; a barra avisa antes ("O agente
+  gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
   muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
   rascunho do composer fica guardado em cada etapa, também ao ir ao Início ou às
   Configurações e voltar. Só na memória: fechar o app o apaga.
@@ -503,19 +509,27 @@ fazer.
 - **Cartão de artefato:** nome do arquivo, versão, quem revisou e estado
   (rascunho, em revisão, aprovado com hash).
 - **Barra da etapa:** 56px no alto do documento, com filete embaixo; não rola
-  com o texto. À esquerda, a situação e o próximo passo numa frase ("**Leia e
-  aprove**: o agente gera a arquitetura em seguida."); à direita, "Versão N" (abre a
-  aba Histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
+  com o texto. À esquerda, duas linhas: a situação em destaque ("**Leia e
+  aprove**") e o próximo passo em `caption` ("O agente gera a arquitetura em
+  seguida."). À direita, "Versão N" (abre
+  a aba Histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
   nome na própria barra. Aprovada: visto em `success`, quem aprovou e quando.
   Desatualizada: alerta em `warning`. Conferindo as aprovações, "Aprovar" fica
   desligado. Com comentários por enviar ele perde o destaque, e o primário é
   "Enviar revisão". Sem documento, ou na Reunião durante uma gravação, não há
-  barra. Sem largura, os botões descem para uma segunda linha.
+  barra. Com menos de 620px, "Versão 3" vira "v3" e "Exportar PDF" vira ícone. Na
+  Arquitetura, com menos de 760px, as vistas e os botões dividem a primeira linha
+  e a frase desce para a segunda.
+  Com menos de 400px (app muito ampliado), a frase e os botões ficam cada um na sua
+  linha. O documento nunca tem menos de 160px de altura: a revisão encolhe antes.
 - **Painel do documento:** `doc-title` e itens com ID em mono. Fala citada em
-  `mark`.
+  `mark`. Tabela com cabeçalho em 600, filete entre linhas e rolagem própria: a
+  página não rola para o lado. Lista dentro de lista recua um nível.
 - **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "atual" em
   selo e "aprovada" quando foi. Ficam na aba Histórico.
-- **Reuniões:** na etapa Reunião, a lista é uma coluna de 272px ao lado da
+- **Reuniões:** sem nenhuma, a abertura das etapas com "Nova gravação",
+  "Importar..." e os três modos numa lista com borda: cada um abre a preparação
+  já no modo. Com reuniões, a lista é uma coluna de 272px ao lado da
   transcrição, cada uma com a sua rolagem. No alto, "Reuniões" com o total, o
   prazo do áudio, "Importar..." e "Nova gravação"; embaixo, as reuniões por mês.
   Cada item traz a data, duração e modo, os selos e, enquanto transcreve, a

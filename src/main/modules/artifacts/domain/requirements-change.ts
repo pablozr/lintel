@@ -139,7 +139,7 @@ function markWords(before: Block[], after: Block[], budget: Budget): void {
 }
 
 function textLines(blocks: Block[]): Inline[][] {
-  return blocks.flatMap((b) => (b.kind === 'list' ? b.items : 'inline' in b ? [b.inline] : []));
+  return blocks.flatMap((b) => (b.kind === 'list' ? b.items : b.kind === 'table' ? [b.header, ...b.rows].flat() : 'inline' in b ? [b.inline] : []));
 }
 
 function printed(part: Inline): string {

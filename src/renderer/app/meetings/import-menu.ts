@@ -18,11 +18,16 @@ export type ImportKind = 'vtt' | 'audio';
   styles: `
     :host {
       position: relative;
+      display: inline-flex;
     }
     .menu {
       top: 32px;
       right: 0;
       min-width: 232px;
+    }
+    :host(.a-esquerda) .menu {
+      right: auto;
+      left: 0;
     }
     .menu button {
       margin: 0;
