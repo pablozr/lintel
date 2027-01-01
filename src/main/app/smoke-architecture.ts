@@ -76,7 +76,7 @@ funcionais:
       - opcao: Um banco por assunto
         ganha_se: Cada assunto precisa crescer ou parar sem afetar o outro.
         perde_se: A aprovação e o pedido mudam na mesma transação.
-        descartada_porque: Pediria coordenar duas gravações sem ganho neste volume.
+        descartada_porque: Pediria coordenar duas gravações (coordenadorDeGravacaoDistribuidaEntreOBancoDePedidosEOBancoDeAprovacoesDaMatriz) sem ganho neste volume.
     tradeoffs: ["Se o banco parar, tudo para."]
     fontes:
       - titulo: "PostgreSQL: transações"
@@ -327,6 +327,19 @@ export async function architectureThroughUi(
     iguais: true,
   });
   await shot('decisoes');
+  // Nome técnico comprido, em zoom 200%: quebra em vez de criar rolagem para o lado.
+  win.setContentSize(1100, 700);
+  win.webContents.setZoomFactor(2);
+  report['decisaoVaza'] = await js<number[]>(`(async () => {
+    await new Promise((r) => setTimeout(r, 500));
+    document.querySelectorAll('[data-testid="decision"]').forEach((d) => (d.open = true));
+    document.querySelector('[data-testid="decision"]:last-of-type .motivo ~ ul').scrollIntoView({ block: 'center' });
+    return [...document.querySelectorAll('[data-testid="decision"] .corpo')].map((el) => el.scrollWidth - el.clientWidth);
+  })()`);
+  checks['decisaoCabeEm200'] = (report['decisaoVaza'] as number[]).every((extra) => extra <= 0);
+  await shot('decisoes-200');
+  win.webContents.setZoomFactor(1);
+  win.setContentSize(1440, 900);
   await js(`document.querySelector('[data-testid="arch-view-diagrama"]').click()`);
   const expanded = await js<Record<string, unknown>>(`(async () => {
     document.querySelector('[data-testid="diagram-expand"]').click();

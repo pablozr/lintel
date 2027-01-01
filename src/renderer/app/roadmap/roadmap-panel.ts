@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import type { AdrState, RoadmapMode, RoadmapView } from '../../../shared/contracts';
+import type { AdrState, RoadmapMode, RoadmapPhase, RoadmapView } from '../../../shared/contracts';
 import type { Diagram } from '../../../shared/diagram';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { LINTEL_API } from '../core/api';
@@ -10,6 +10,7 @@ import { exportData } from '../diagram/diagram-export';
 import { DiagramView } from '../diagram/diagram-view';
 import type { TimeRef } from '../project/markdown-view';
 import { IssuesPanel } from './issues-panel';
+import { PhaseMap, phaseList, taskCount } from './phase-map';
 
 const MODES: { id: RoadmapMode; label: string; text: string }[] = [
   { id: 'rapido', label: 'Rápido', text: 'Uma fase só e poucas ADRs, para projeto pequeno.' },
@@ -21,7 +22,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
 /** As fases em linha do tempo e, ao lado, as ADRs com a fala que originou cada uma; antes delas, a escolha do modo. */
 @Component({
   selector: 'app-roadmap-panel',
-  imports: [DiagramView, IssuesPanel],
+  imports: [DiagramView, IssuesPanel, PhaseMap],
   template: `
     @if (view(); as v) {
       @if (shown()) {
@@ -79,15 +80,16 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
         }
         <div class="colunas" [class.sem-adr]="!v.adrs.length">
           @if (v.phases.length) {
-            <section aria-label="Fases">
+            <section #fases aria-label="Fases">
+              @if (v.phases.length > 1) {
+                <app-phase-map data-testid="phase-map" [phases]="v.phases" (go)="goTo(fases, $event)" />
+              }
               <ol class="trilha">
                 @for (p of v.phases; track p.number) {
-                  <li class="fase" data-testid="phase" [class.proxima]="$first">
+                  <li class="fase" data-testid="phase" [class.proxima]="!p.dependsOn.length">
                     <span class="no" aria-hidden="true">{{ p.number }}</span>
-                    <h3><span class="leitor">Fase {{ p.number }}: </span>{{ p.name }}</h3>
-                    @if (p.dependsOn.length) {
-                      <span class="caption">depois da {{ p.dependsOn.join(' e da ') }}</span>
-                    }
+                    <h3 tabindex="-1" [attr.data-phase]="p.number"><span class="leitor">Fase {{ p.number }}: </span>{{ p.name }}</h3>
+                    <span class="caption" data-testid="phase-meta">{{ about(p, v.phases) }}</span>
                     <p class="objetivo">{{ p.goal }}</p>
                     @for (wave of p.waves; track $index) {
                       <div class="onda">
@@ -327,6 +329,8 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
       margin-right: var(--space-2);
       font: 600 18px/28px var(--font-sans);
       letter-spacing: -0.015em;
+      scroll-margin-top: var(--space-6);
+      border-radius: var(--radius-sm);
     }
     .objetivo {
       margin: var(--space-1) 0 var(--space-4);
@@ -573,6 +577,19 @@ export class RoadmapPanel {
   protected start(): void {
     const mode = this.chosen();
     if (mode) this.ask.emit(`/adr Escreva as ADRs e o roadmap no modo ${mode === 'rapido' ? 'rápido' : 'completo'}.`);
+  }
+
+  /** O tamanho da fase, o que ela espera e o que só anda depois dela. */
+  protected about(phase: RoadmapPhase, phases: readonly RoadmapPhase[]): string {
+    const next = phases.filter((p) => p.dependsOn.includes(phase.number)).map((p) => p.number);
+    return [taskCount(phase), phase.dependsOn.length && `depois ${phaseList(phase.dependsOn, 'da')}`, next.length && `libera ${phaseList(next, 'a')}`].filter(Boolean).join(' · ');
+  }
+
+  /** Leva à fase e põe o foco no título dela, para o teclado e o leitor de tela continuarem dali. */
+  protected goTo(phases: HTMLElement, number: number): void {
+    const title = phases.querySelector<HTMLElement>(`[data-phase="${number}"]`);
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'start' });
   }
 
   protected adrTitle(number: string): string {

@@ -6,11 +6,11 @@
 export const DIAGRAM_CSS = `
 .grupo rect { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
 .titulo rect { fill: var(--surface); }
-.titulo text { fill: var(--text-muted); font-size: 12px; font-weight: 600; }
+.titulo text { fill: var(--text-muted); font-size: 13px; font-weight: 600; }
 .seta path { fill: none; stroke: var(--border-strong); stroke-width: 1.25; }
 .seta .ponta { fill: var(--border-strong); stroke: none; }
-.rotulo rect { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
-.rotulo text { fill: var(--text-muted); font-size: 11px; font-weight: 400; text-anchor: middle; }
+.rotulo rect { fill: var(--surface); }
+.rotulo text { fill: var(--text-muted); font-size: 13px; font-weight: 400; text-anchor: middle; }
 .no .caixa { fill: var(--raised); stroke: var(--border); stroke-width: 1; }
 .no.external .caixa { fill: none; stroke: var(--border-strong); stroke-dasharray: 3 4; }
 .no .ladrilho { fill: var(--kind-service); }
@@ -19,16 +19,16 @@ export const DIAGRAM_CSS = `
 .no.queue .ladrilho { fill: var(--kind-queue); }
 .no.external .ladrilho { fill: none; }
 .no text { fill: var(--text); font-size: 13px; font-weight: 550; }
-.no .detalhe { fill: var(--text-muted); font-size: 12px; font-weight: 400; }
+.no .detalhe { fill: var(--text-muted); font-size: 13px; font-weight: 400; }
 .no .simbolo { fill: none; stroke: var(--kind-service-ink); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .no.client .simbolo { stroke: var(--kind-client-ink); }
 .no.db .simbolo { stroke: var(--kind-db-ink); }
 .no.queue .simbolo { stroke: var(--kind-queue-ink); }
 .no.cartao text { font-weight: 600; }
-.no.cartao .conta { fill: var(--text-subtle); font-size: 12px; font-weight: 400; text-anchor: end; }
+.no.cartao .conta { fill: var(--text-subtle); font-size: 13px; font-weight: 400; text-anchor: end; }
 .no .risca { fill: none; stroke: var(--border); stroke-width: 1; }
-.no.cartao .item text { fill: var(--text-muted); font-size: 12px; font-weight: 450; }
-.no.cartao .mais { fill: var(--text-subtle); font-size: 12px; font-weight: 400; }
+.no.cartao .item text { fill: var(--text-muted); font-size: 13px; font-weight: 450; }
+.no.cartao .mais { fill: var(--text-subtle); font-size: 13px; font-weight: 400; }
 .no .item.client .simbolo { stroke: var(--kind-client-ink); }
 .no .item.db .simbolo { stroke: var(--kind-db-ink); }
 .no .item.queue .simbolo { stroke: var(--kind-queue-ink); }
@@ -37,6 +37,7 @@ export const DIAGRAM_CSS = `
 .nota { fill: var(--text-muted); font-size: 12px; }
 .no.contexto .ladrilho, .no.contexto .simbolo { opacity: 0.6; }
 .no.chokepoint .caixa { stroke: var(--warning); stroke-width: 1.5; }
+.no.contexto.chokepoint .caixa { stroke: var(--border); stroke-width: 1; }
 .no .aviso { fill: none; stroke: var(--warning); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 `;
 
