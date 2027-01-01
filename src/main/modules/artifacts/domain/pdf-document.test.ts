@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { changeBlocks } from './requirements-change';
 import { formalDate, formalMeetingIds, pdfFooter, pdfHtml, type PdfDocumentInput } from './pdf-document';
 
 const input: PdfDocumentInput = {
@@ -33,6 +34,48 @@ describe('pdf-document', () => {
     expect(html).not.toContain('<script>');
     expect(html).toContain('O sistema deve <strong>enviar</strong> nota o boleto.');
     expect(html).toContain('17/12/2026, 14:30');
+  });
+
+  it('imprime a tabela com cabeçalho e a lista com os níveis dela', () => {
+    const html = pdfHtml({ ...input, markdown: '| Peça | Nota |\n|---|---|\n| API | <b> |\n\n- um\n  - dentro\n- dois' });
+    expect(html).toContain('<table><thead><tr><th>Peça</th><th>Nota</th></tr></thead><tbody><tr><td>API</td><td>&#60;b&#62;</td></tr></tbody></table>');
+    expect(html).toContain('<ul><li>um<ul><li>dentro</li></ul></li><li>dois</li></ul>');
+    expect(html).toContain('th, td {');
+  });
+
+  it.each([
+    ['crase dupla', '| Nome | ``a`` | ``b`` | não |', ['Nome', 'a', 'b', 'não']],
+    ['crase tripla', '| Nome | ```a``` | ```b``` | não |', ['Nome', 'a', 'b', 'não']],
+    ['só crases', '| Nome | `` | `` | não |', ['Nome', '', '', 'não']],
+    ['crase solta', '| Desconto | até 10` | acima de 10` | não |', ['Desconto', 'até 10', 'acima de 10', 'não']],
+    ['barra no código do meio', '| x | `string | null` | b | não |', ['x', 'string | null', 'b', 'não']],
+    ['barra no código do fim', '| x | a | b | `string | null` |', ['x', 'a', 'b', 'string | null']],
+    ['barra escapada', '| x \\| y | `a \\| b` | c | não |', ['x | y', 'a | b', 'c', 'não']],
+    ['linha curta', '| cpf | `string` |', ['cpf', 'string', '', '']],
+  ])('no PDF, cada valor fica na sua coluna: %s', (_, row, expected) => {
+    const html = pdfHtml({ ...input, markdown: '| Campo | Padrão | Limite | Obrigatório |\n|---|---|---|---|\n' + row });
+    const values = [...html.matchAll(/<td>(.*?)<\/td>/g)].map((cell) => cell[1]!.replace(/<[^>]+>|`/g, '').trim());
+    expect(values).toEqual(expected);
+  });
+
+  it('a mudança marca a palavra dentro da tabela, mesmo com uma linha a mais', () => {
+    const snapshot = (rows: string) => ({ text: `| Perfil | Lança |\n|---|---|\n${rows}`, criteria: [] });
+    const blocks = changeBlocks('Loja', { version: 1, by: 'Ana', date: '2026-12-17' } as never, {
+      items: [{ id: 'RF-01', before: snapshot('| Gerente | nota <b> hoje |'), after: snapshot('| Gerente | nota <b> amanhã |\n| Caixa | nada |'), reason: '', speech: null }],
+      others: [],
+    } as never);
+    const html = pdfHtml({ ...input, markdown: blocks });
+    expect(html).toMatch(/<td>nota &#60;b&#62; <del>hoje<\/del><\/td>/);
+    expect(html).toMatch(/<td>nota &#60;b&#62; <ins>amanhã<\/ins><\/td>/);
+    expect(html.match(/<table>/g)).toHaveLength(2);
+    expect(html.match(/<tr>/g)).toHaveLength(5);
+  });
+
+  it('lista com centenas de níveis ainda vira PDF', () => {
+    const markdown = Array.from({ length: 400 }, (_, i) => `${'  '.repeat(i)}- n${i}`).join('\n');
+    const html = pdfHtml({ ...input, markdown });
+    expect(html.match(/<ul>/g)).toHaveLength(400);
+    expect(html).toContain('n399');
   });
 
   it('sem título nem aprovação, usa o nome do arquivo e pede aprovação', () => {

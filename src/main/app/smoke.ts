@@ -377,8 +377,28 @@ async function approveThroughUi(
     writeFileSync(join(project.dir, path), text);
     await git.commitAll(`${path.split('/')[0]}: muda`);
   };
+  // Cada modo do convite abre a gravação nele, e não no da última vez.
+  const modes = await js<(string | undefined)[]>(`(${inviteModesInRenderer})()`);
+  report['modosDoConvite'] = modes;
+  checks['modosDoConvite'] = modes.join() === 'rec-mode-hibrida,rec-mode-presencial,rec-mode-online';
+
+  // A etapa vazia avisa a aprovação que falta, leva até ela e só destaca o "Gerar" quando nada a segura.
   await save('ata/ata.md', '# Ata\n\nDecidimos o portal.');
+  const held = await js<EmptyStage & { opened: string }>(`(async () => {
+    const held = await (${emptyStageInRenderer})();
+    document.querySelector('[data-testid="stage-before"]')?.click();
+    await new Promise((r) => setTimeout(r, 500));
+    return { ...held, opened: document.querySelector('.trilho .passo[aria-current] .rotulo')?.textContent.trim() ?? '' };
+  })()`);
   await approvePrevious(js, project, 'requisitos');
+  const free = await js<EmptyStage>(`(${emptyStageInRenderer})()`);
+  report['etapaVazia'] = { held, free };
+  // O estado também no nome: o sinal não tem texto.
+  const rail = await js<string[]>(`[...document.querySelectorAll('.trilho .passo')].map((b) => b.querySelector('app-stage-mark').className.trim() + ' ' + b.getAttribute('aria-label'))`);
+  report['trilho'] = rail;
+  checks['trilho'] = rail.slice(0, 3).join() === 'feito Reunião: feita,feito Ata: aprovada,falta Requisitos: não iniciada';
+  checks['etapaVaziaAvisa'] = held.warning === 'Falta aprovar a Ata.' && !held.primary && held.opened === 'Ata';
+  checks['etapaVaziaLivre'] = free.warning === null && free.primary;
   await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
 
   const result = await js<{ approved: string; rail: string; next: string }>(`(${approveInRenderer})()`);
@@ -955,9 +975,51 @@ const isolationProbe = `async () => {
   };
 }`;
 
+/** Clica em cada modo do convite da Reunião vazia e devolve o que a preparação marcou. O microfone fica negado: o da máquina não abre. */
+const inviteModesInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  const media = navigator.mediaDevices;
+  media.getUserMedia = media.getDisplayMedia = async () => { throw new DOMException('', 'NotAllowedError'); };
+  document.querySelectorAll('.trilho .passo')[0].click();
+  const chosen = [];
+  for (const label of ['Híbrida', 'Presencial', 'Online']) {
+    await waitFor('.modos button');
+    [...document.querySelectorAll('.modos button')].find((b) => b.textContent.includes(label)).click();
+    await waitFor('[data-testid="rec-retry"]', 20000);
+    chosen.push(document.querySelector('[data-testid="rec-setup"] [aria-checked="true"]')?.dataset.testid);
+    document.querySelector('[data-testid="rec-cancel"]').click();
+  }
+  delete media.getUserMedia;
+  delete media.getDisplayMedia;
+  return chosen;
+}`;
+
+interface EmptyStage {
+  warning: string | null;
+  primary: boolean;
+}
+
+/** Abre os Requisitos ainda vazios, saindo antes para reler o projeto, e lê o aviso e o destaque do "Gerar". */
+const emptyStageInRenderer = `async () => {
+  const waitFor = ${waitForInRenderer};
+  document.querySelectorAll('.trilho .passo')[1].click();
+  await new Promise((r) => setTimeout(r, 500));
+  document.querySelectorAll('.trilho .passo')[2].click();
+  await waitFor('.trilho .passo:nth-of-type(3)[aria-current]');
+  const generate = await waitFor('[data-testid="stage-generate"]');
+  await new Promise((r) => setTimeout(r, 500));
+  return {
+    warning: document.querySelector('[data-testid="stage-blocked"] span')?.textContent.trim() ?? null,
+    primary: generate.classList.contains('btn-primary'),
+  };
+}`;
+
 const approveInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // O arquivo mudou por fora com a etapa aberta: sair e voltar relê.
+  document.querySelectorAll('.trilho .passo')[1].click();
+  await waitFor('.trilho .passo:nth-of-type(2)[aria-current]');
   document.querySelectorAll('.trilho .passo')[2].click();
   (await waitFor('[data-testid="approve"]:not(:disabled)')).click();
   const input = await waitFor('[data-testid="approver-input"]');
@@ -976,7 +1038,7 @@ const approveInRenderer = `async () => {
   // Na etapa seguinte, o ponto dos requisitos aparece como feito.
   document.querySelectorAll('.trilho .passo')[3].click();
   await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
-  const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
+  const rail = document.querySelectorAll('.trilho app-stage-mark')[2]?.classList.contains('feito') ? 'feito' : '';
   return { approved, rail, next };
 }`;
 
@@ -994,9 +1056,9 @@ const diffInRenderer = `async () => {
   const waitFor = ${waitForInRenderer};
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   document.querySelectorAll('.trilho .passo')[3].click();
-  await waitFor('.trilho .passo[aria-label="Arquitetura"][aria-current]');
+  await waitFor('.trilho .passo[aria-label^="Arquitetura"][aria-current]');
   document.querySelectorAll('.trilho .passo')[2].click();
-  await waitFor('.trilho .passo[aria-label="Requisitos"][aria-current]');
+  await waitFor('.trilho .passo[aria-label^="Requisitos"][aria-current]');
   // Espera a lista com a versão nova e o painel livre (o botão fica desabilitado enquanto ele carrega).
   const started = Date.now();
   let button = null;
