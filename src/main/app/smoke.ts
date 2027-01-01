@@ -1231,8 +1231,8 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   let wave = 0;
   // Pelo relógio: contando voltas, uma hora de gravação passaria minutos do pedido.
   for (const began = Date.now() - 1500; Date.now() - began < seconds * 1000; ) {
-    level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.width) || 0);
-    for (const bar of document.querySelectorAll('[data-testid="rec-composer"] .onda i')) wave = Math.max(wave, parseFloat(bar.style.height) || 0);
+    level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.transform.slice(7)) * 100 || 0);
+    for (const bar of document.querySelectorAll('[data-testid="rec-composer"] .onda i')) wave = Math.max(wave, parseFloat(bar.style.transform.slice(7)) * 100 || 0);
     await sleep(100);
   }
   const timer = document.querySelector('[data-testid="rec-timer"]').textContent.trim();

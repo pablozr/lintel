@@ -32,6 +32,7 @@ import { lineAt } from './line-at';
 import { MeetingNav, type MeetingReading } from './meeting-nav';
 import { clock } from './recorder';
 import { ReplaceWordsDialog, type ReplaceStart, type Replacement } from './replace-words-dialog';
+import { Reveal } from './reveal';
 
 const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
 const RATES = [1, 1.25, 1.5, 2];
@@ -395,6 +396,13 @@ interface NameRow {
       gap: var(--space-4);
       padding: var(--space-4) 0 var(--space-6);
       container-type: inline-size;
+    }
+    /* Fora da vista o turno não é desenhado (2 h são mais de mil). Vai no turno, e não na fala:
+       content-visibility não age em caixa inline. A margem deixa o lápis e o anel de foco saírem dele. */
+    .turno {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 48px;
+      overflow-clip-margin: var(--space-6);
     }
     .turno-topo {
       display: flex;
@@ -868,6 +876,7 @@ export class TranscriptView {
   private readonly wave = viewChild<ElementRef<HTMLElement>>('onda');
   private audio: HTMLAudioElement | null = null;
   private frame = 0;
+  private readonly reveal = new Reveal();
   private dragging = false;
   private resume = false;
   private handledSeq = 0;
@@ -965,8 +974,8 @@ export class TranscriptView {
         this.cited.set(index);
         const line = index === null ? null : d.lines[index];
         this.seek(line ? line.start : reading.at!);
-        if (index !== null)
-          falas.find((f) => f.nativeElement.dataset['index'] === String(index))?.nativeElement.scrollIntoView({ block: 'center' });
+        const fala = falas.find((f) => f.nativeElement.dataset['index'] === String(index));
+        if (fala) this.reveal.show(fala.nativeElement, 'center');
         if (reading.seq !== this.nav.played) this.start(reading.seq);
       });
     });
@@ -983,9 +992,8 @@ export class TranscriptView {
     effect(() => {
       const index = this.current();
       if (index < 0 || !untracked(this.playing)) return;
-      untracked(this.falas)
-        .find((f) => f.nativeElement.dataset['index'] === String(index))
-        ?.nativeElement.scrollIntoView({ block: 'nearest', behavior: untracked(this.appearance.reducedMotion) ? 'auto' : 'smooth' });
+      const fala = untracked(this.falas).find((f) => f.nativeElement.dataset['index'] === String(index));
+      if (fala) this.reveal.show(fala.nativeElement, 'nearest', !untracked(this.appearance.reducedMotion));
     });
 
     const guard = () => this.discard();
@@ -997,6 +1005,7 @@ export class TranscriptView {
     this.nav.reload = reload;
     inject(DestroyRef).onDestroy(() => {
       this.stopTicking();
+      this.reveal.stop();
       if (this.nav.guard === guard) this.nav.guard = null;
       if (this.nav.reload === reload) this.nav.reload = null;
     });

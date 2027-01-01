@@ -301,13 +301,13 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
       <div class="medidores">
         <div class="medidor">
           <span>Sua voz</span>
-          <span class="barra"><span [style.width.%]="micLevel()"></span></span>
+          <span class="barra"><span [style.transform]="'scaleX(' + micLevel() / 100 + ')'"></span></span>
           <span class="som">{{ heard().mic ? 'Ouvindo' : 'Sem som' }}</span>
         </div>
         @if ((rec.meeting()?.mode ?? mode()) !== 'presencial') {
           <div class="medidor">
             <span>A chamada</span>
-            <span class="barra"><span [style.width.%]="sysLevel()"></span></span>
+            <span class="barra"><span [style.transform]="'scaleX(' + sysLevel() / 100 + ')'"></span></span>
             <span class="som">{{ heard().sistema ? 'Ouvindo' : 'Sem som' }}</span>
           </div>
         }
@@ -595,6 +595,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
     .barra span {
       display: block;
       height: 100%;
+      transform-origin: left;
       background: var(--accent);
     }
     .som {
