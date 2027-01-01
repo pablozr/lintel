@@ -1,0 +1,28 @@
+flowchart LR
+  navegador["Navegador do fiscal"]:::client
+  subgraph entrada["Entrada de notas"]
+    app["Aplicação web"]:::service
+    worker["Processo de fundo"]:::service
+    fila["Fila de manifestações"]:::queue
+    banco["PostgreSQL"]:::db
+  end
+  subgraph ambiente_erp["ERP da empresa"]
+    erp["ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  subgraph sefaz["SEFAZ"]
+    sefaz_nfe["Serviços de NF-e"]:::external
+    sefaz_cte["Distribuição de CT-e"]:::external
+  end
+  navegador -->|"HTTPS"| app
+  app -->|"lê e grava"| banco
+  app -->|"enfileira decisão manual"| fila
+  app -->|"lança nota válida"| erp
+  app -->|"baixa XML"| storage
+  worker -->|"grava notas e NSU"| banco
+  worker -->|"enfileira e envia"| fila
+  worker -->|"busca e manifesta"| sefaz_nfe
+  worker -->|"busca CT-e"| sefaz_cte
+  worker -->|"lê entradas e NCM"| erp
+  worker -->|"grava XML"| storage
+  class banco,worker,storage chokepoint
