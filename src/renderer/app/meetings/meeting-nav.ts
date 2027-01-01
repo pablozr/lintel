@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import type { MeetingsApi } from '../../../shared/contracts';
+import { click } from '../core/last-click';
 
 /** Uma reunião aberta para ler, e o trecho citado, se alguém pediu um. */
 export interface MeetingReading {
@@ -23,7 +24,7 @@ export class MeetingNav {
   readonly reading = signal<MeetingReading | null>(null);
   private seq = 0;
   /** Pergunta antes de perder o que a transcrição na tela tem por salvar; `true` quando não há nada. */
-  guard: (() => true | Promise<boolean>) | null = null;
+  guard: ((wanted: () => boolean) => true | Promise<boolean>) | null = null;
   /** Relê a transcrição na tela; registrada por ela, como o `guard`. */
   reload: (() => void) | null = null;
   /** O último pedido que tocou: outra transcrição que monte depois não o toca de novo. */
@@ -49,11 +50,12 @@ export class MeetingNav {
 
   /** Chama `go` ao sair da reunião aberta para esta; se há algo por salvar, só depois de a pessoa aceitar perder. */
   leaving(projectId: string | null, meetingId: string | null, go: () => void): void {
+    const wanted = click();
     const reading = this.reading();
     const same = reading?.projectId === projectId && reading?.meetingId === meetingId;
-    const answer = same || !this.guard || this.guard();
+    const answer = same || !this.guard || this.guard(wanted);
     if (answer === true) go();
-    else void answer.then((yes) => yes && go());
+    else void answer.then((yes) => yes && wanted() && go());
   }
 
   /** Uma leitura atrasada não pode substituir outra reunião nem mostrar um erro nela. */
