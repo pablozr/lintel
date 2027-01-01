@@ -19,7 +19,7 @@ import type { StageDocument, StageId, StageSummary, StageVersion } from '../../.
 import { LINTEL_API } from '../core/api';
 import { documentLabel, errorMessage, formatDate, humanizeMeetingIds } from '../core/format';
 import { icons } from '../core/icons';
-import { blockText, reviewMessage, type ReviewComment } from '../core/review';
+import { blockText, commentKey, reviewMessage, type ReviewComment } from '../core/review';
 import { documentTitle, parseMarkdown } from '../../../shared/markdown';
 import { documentPathsByFile, linkedDocument } from '../../../shared/stage-paths';
 import { Workspace } from '../core/workspace';
@@ -31,6 +31,7 @@ import { TranscriptView } from '../meetings/transcript-view';
 import { Recorder } from '../meetings/recorder';
 import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
+import { ReviewTray } from './review-tray';
 import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
 import { blockedBy, StageIntro } from './stage-intro';
@@ -40,7 +41,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, StageIntro, TranscriptView],
+  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, ReviewTray, RoadmapPanel, StageBar, StageIntro, TranscriptView],
   template: `
     @if (bar(); as view) {
       <app-stage-bar
@@ -149,38 +150,18 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     </ng-template>
 
     @if (reviewable() && review().length) {
-      <section class="revisao" data-testid="review" aria-label="Revisão">
-        <div class="cabeca">
-          <span class="caption">Revisão · {{ review().length }}</span>
-          <span class="caption dica">Os comentários vão juntos para o agente da etapa.</span>
-          <button class="btn btn-ghost" (click)="discardReview()">Descartar</button>
-          <button class="btn btn-primary" data-testid="review-send" [disabled]="!reviewReady()" (click)="sendReview()">
-            Enviar revisão
-          </button>
-        </div>
-        <div class="itens">
-          @for (c of review(); track c.path + '#' + c.block) {
-            <div class="item">
-              <div class="corpo">
-                <p class="trecho" [title]="c.excerpt">{{ humanize(c.excerpt) }}</p>
-                <textarea
-                  class="input nota"
-                  data-testid="review-note"
-                  rows="2"
-                  placeholder="O que mudar aqui? Ctrl+Enter envia a revisão"
-                  [attr.data-review]="c.path + '#' + c.block"
-                  [value]="c.note"
-                  (input)="setNote(c, $any($event.target).value)"
-                  (keydown.control.enter)="sendReview()"
-                ></textarea>
-              </div>
-              <button class="btn btn-ghost icone" title="Tirar o comentário" aria-label="Tirar o comentário" (click)="removeComment(c)">
-                <svg viewBox="0 0 24 24"><path [attr.d]="icons.x" /></svg>
-              </button>
-            </div>
-          }
-        </div>
-      </section>
+      <app-review-tray
+        class="revisao"
+        data-testid="review"
+        role="region"
+        aria-label="Revisão"
+        [comments]="review()"
+        [(open)]="openComment"
+        (note)="setNote($event.comment, $event.text)"
+        (remove)="removeComment($event)"
+        (discard)="discardReview()"
+        (send)="sendReview()"
+      />
     }
 
   `,
@@ -232,10 +213,10 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     .fora {
       display: none;
     }
-    /* O diagrama ocupa a área toda, sem a coluna de leitura. A base são os controles, 160px de desenho, o rodapé em duas linhas e a dos pontos a corrigir. */
+    /* O diagrama ocupa a área toda, sem a coluna de leitura. A base são os controles quebrados em linhas e 160px de desenho. */
     .desenhando {
       display: flex;
-      flex: 1 0 376px;
+      flex: 1 0 344px;
       flex-direction: column;
     }
     .desenhando .folha {
@@ -287,51 +268,13 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       /* Encolhe antes de o documento ou o diagrama perderem a altura mínima: só ela rola, não a coluna também. */
       flex: 0 1 auto;
       min-height: 120px;
-      display: flex;
-      flex-direction: column;
       max-height: 45%;
       border-top: 1px solid var(--hair);
-      padding: var(--space-2) var(--space-6) var(--space-3);
+      padding: var(--space-2) var(--space-6) var(--space-1);
     }
-    .cabeca {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      min-height: 32px;
-    }
-    .cabeca .dica {
-      flex: 1;
-      color: var(--text-subtle);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .itens {
-      overflow-y: auto;
-    }
-    .item {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--space-2);
-      padding: var(--space-2) 0;
-      border-top: 1px solid var(--hair);
-    }
-    .corpo {
-      flex: 1;
-      min-width: 0;
-    }
-    .trecho {
-      margin: 0 0 6px;
-      font: var(--font-caption);
-      color: var(--text-muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .nota {
-      height: auto;
-      padding: 6px var(--space-3);
-      resize: vertical;
+    /* Com o desenho na tela, um quarto da coluna: a lista rola por dentro, e o desenho fica com mais da metade. */
+    .desenhando ~ .revisao {
+      max-height: 25%;
     }
   `,
 })
@@ -375,6 +318,8 @@ export class ArtifactPanel implements OnInit {
   private readonly reviews = signal<ReadonlyMap<string, readonly ReviewComment[]>>(new Map());
   private readonly reviewKey = computed(() => `${this.projectId()}/${this.viewed()}`);
   protected readonly review = computed(() => this.reviews().get(this.reviewKey()) ?? []);
+  /** O comentário aberto na revisão; os outros ficam numa linha cada. */
+  protected readonly openComment = signal<string | null>(null);
   protected readonly reviewReady = computed(() => this.review().some((c) => c.note.trim()));
   /** Só a etapa aberta na conversa recebe revisão: é o agente dela que vai ajustar o documento. */
   protected readonly reviewable = computed(() => this.viewed() !== 'reunioes');
@@ -565,14 +510,15 @@ export class ArtifactPanel implements OnInit {
     });
   }
 
-  /** Comentar um bloco abre o campo dele na revisão; o bloco já comentado só ganha o foco. */
+  /** Comentar um bloco abre o campo dele na revisão, mesmo que o bloco já tenha comentário. */
   protected addComment(block: number): void {
     const doc = this.doc();
     const target = doc?.blocks[block];
     if (!doc || !target) return;
     if (!this.review().some((c) => c.path === doc.path && c.block === block))
       this.setReview([...this.review(), { path: doc.path, block, excerpt: blockText(target), note: '' }]);
-    const key = `${doc.path}#${block}`;
+    const key = commentKey({ path: doc.path, block });
+    this.openComment.set(key);
     afterNextRender(
       () => this.host.nativeElement.querySelector<HTMLTextAreaElement>(`[data-review="${CSS.escape(key)}"]`)?.focus(),
       { injector: this.injector },

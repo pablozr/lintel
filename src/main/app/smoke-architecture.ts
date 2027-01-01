@@ -186,10 +186,17 @@ export const WHOLE = `(await waitFor('[data-testid="view-name"]'), document.quer
  * scroll): o `scrollIntoView` rola também o que tem `hidden`, e passava com o botão fora de alcance.
  */
 const UNREACHABLE_BUTTONS = `(() => {
-  const buttons = [...document.querySelectorAll('app-diagram-view :is(.topo, .rodape) button')];
-  if (!buttons.length) return ['nenhum botão'];
+  const all = [...document.querySelectorAll('app-diagram-view .topo button')];
+  if (!all.length) return ['nenhum botão'];
+  // O que está num menu só conta com o menu aberto.
+  const menu = document.querySelector('#salvar-diagrama');
+  menu.showPopover();
+  const buttons = [...all.filter((button) => !button.closest('[popover]')), ...menu.querySelectorAll('button')];
+  const order = (button) => (button.closest('[popover]') ? 0 : 1);
+  buttons.sort((a, b) => order(a) - order(b));
   const scrolls = (value) => value === 'auto' || value === 'scroll';
   return buttons.filter((button) => {
+    if (!button.closest('[popover]') && menu.matches(':popover-open')) menu.hidePopover();
     for (let el = button.parentElement; el; el = el.parentElement) {
       const style = getComputedStyle(el);
       const box = button.getBoundingClientRect();
@@ -440,13 +447,13 @@ export async function architectureThroughUi(
   })()`);
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
-  // Os controles não cobrem o desenho: ficam fora do quadro, a 8px dele.
-  const controls = () => js<{ emCima: number; embaixo: number; topo: number; rodape: number }>(`(async () => {
+  // Os controles não cobrem o desenho: ficam todos acima do quadro, a 8px dele.
+  const controls = () => js<{ emCima: number; topo: number }>(`(async () => {
     await new Promise((r) => setTimeout(r, 400));
     const box = (part) => document.querySelector('app-diagram-view ' + part).getBoundingClientRect();
-    return { emCima: box('.quadro').top - box('.topo').bottom, embaixo: box('.rodape').top - box('.quadro').bottom, topo: box('.topo').height, rodape: box('.rodape').height };
+    return { emCima: box('.quadro').top - box('.topo').bottom, topo: box('.topo').height };
   })()`);
-  const apart = (c: { emCima: number; embaixo: number }) => Math.abs(c.emCima - 8) < 1 && Math.abs(c.embaixo - 8) < 1;
+  const apart = (c: { emCima: number }) => Math.abs(c.emCima - 8) < 1;
   const oneRow = await controls();
   await shot('escolhido-1100');
   // Com o app em 200%, os de cima quebram em mais linhas, e o quadro encolhe junto.
@@ -454,7 +461,7 @@ export async function architectureThroughUi(
   const wrapped = await controls();
   await shot('controles-200');
   report['folgaDosControles'] = { oneRow, wrapped };
-  checks['controlesForaDoQuadro'] = apart(oneRow) && oneRow.rodape > 0 && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
+  checks['controlesForaDoQuadro'] = apart(oneRow) && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
   win.webContents.setZoomFactor(1);
   win.setContentSize(1440, 900);
   await js(`(async () => {
@@ -482,7 +489,7 @@ export async function architectureThroughUi(
 
   // O debate no chat grava outra versão: o que mudou aparece linha a linha.
   const document = join(dir, 'arquitetura', 'arquitetura.md');
-  writeFileSync(document, readFileSync(document, 'utf8').replace('enfileira o e-mail (D-01)', 'marca o e-mail para a tarefa agendada (D-01)'));
+  writeFileSync(document, readFileSync(document, 'utf8').replace('enfileira o e-mail (D-01)', 'marca o e-mail para a tarefa agendada (D-01)') + Array.from({ length: 8 }, (_, i) => `\nO passo ${i + 1} do pedido fica registrado, com quem fez e quando.\n`).join(''));
   await git.commitAll('arquitetura: troca a fila por cron');
   const diff = await js<Record<string, unknown>>(`(async () => {
     const waitFor = ${waitForInRenderer};
@@ -593,8 +600,101 @@ export async function architectureThroughUi(
   })()`);
   await shot('revisao-1100');
   report['diagramaComRevisao'] = queued;
+  // Quanto da coluna fica para o desenho, dentro de um grupo (trilha, nota e pontos a corrigir à vista).
+  checks['dentroDeUmGrupo'] = await js(`!!document.querySelector('[data-testid="view-back"]')`);
+  const room = async (name: string) => {
+    const out: Record<string, { quadro: number; coluna: number }> = {};
+    for (const [width, height] of [[1600, 900], [1280, 800], [1100, 700]] as const) {
+      win.setContentSize(width, height);
+      await shot(`${name}-${width}`);
+      out[`${width}x${height}`] = await js(`(() => {
+        const height = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().height);
+        return { quadro: height('app-diagram-view .quadro'), coluna: height('app-artifact-panel') };
+      })()`);
+    }
+    return out;
+  };
+  const withComments = await room('espaco-comentarios');
+  // Um comentário aberto por vez; abrir leva o foco ao campo, e o Esc o devolve à linha sem sair da vista.
+  const tray = await js<Record<string, unknown>>(`(async () => {
+    const pause = () => new Promise((r) => setTimeout(r, 150));
+    const rows = () => [...document.querySelectorAll('[data-testid="review-row"]')];
+    const open = () => rows().map((row) => row.getAttribute('aria-expanded')).join();
+    const where = () => document.activeElement.dataset.review ? 'campo' : document.activeElement.dataset.testid ?? document.activeElement.tagName;
+    const out = { aoChegar: open() };
+    rows()[0].click();
+    await pause();
+    out.aberto = [open(), where()].join(' ');
+    const field = document.activeElement;
+    field.value = 'Diga o que acontece quando o serviço de e-mail fica fora do ar por mais de uma hora, quem recebe o aviso e em quanto tempo a fila volta ao normal. '.repeat(4);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await pause();
+    out.cresceAteOLimite = field.clientHeight <= 94;
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await pause();
+    out.fechado = [open(), where(), !!document.querySelector('[data-testid="view-back"]')].join(' ');
+    return out;
+  })()`);
+  report['comentarios'] = tray;
+  checks['umComentarioPorVez'] = JSON.stringify(tray) === JSON.stringify({
+    aoChegar: 'false,false,true',
+    aberto: 'true,false,false campo',
+    cresceAteOLimite: true,
+    fechado: 'false,false,false review-row true',
+  });
+  await shot('comentarios-fechados');
+  // Os dois flutuantes do desenho: abrem por cima, sem tirar altura dele, e o Esc fecha só o flutuante.
+  const floats: Record<string, unknown> = {};
+  for (const [name, trigger, list] of [['salvar', '[data-testid="diagram-save"]', '#salvar-diagrama'], ['pontos', '[data-testid="architecture-problems"] button', '#pontos-a-corrigir']] as const) {
+    await js(`(() => { const button = document.querySelector('${trigger}'); button.focus(); button.click(); })()`);
+    await shot(`flutuante-${name}`);
+    floats[name] = await js(`(async () => {
+      const list = document.querySelector('${list}');
+      const box = list.getBoundingClientRect();
+      const botao = document.querySelector('${trigger}').getBoundingClientRect();
+      const juntoDoBotao = Math.abs(box.top - botao.bottom) <= 8 && (Math.abs(box.left - botao.left) < 2 || Math.abs(box.right - botao.right) < 2);
+      const naJanela = juntoDoBotao && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+      const aberto = list.matches(':popover-open');
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 150));
+      return [aberto, naJanela, !list.matches(':popover-open'), document.activeElement === document.querySelector('${trigger}'), !!document.querySelector('[data-testid="view-back"]')];
+    })()`);
+  }
+  report['flutuantes'] = floats;
+  checks['flutuantes'] = Object.values(floats).every((f) => (f as boolean[]).every(Boolean));
+  // Arrastar uma caixa na vista não a abre: explica onde dá para mover.
+  const spot = await js<{ x: number; y: number }>(`(() => { const b = document.querySelector('[data-node="pagamentos"]').getBoundingClientRect(); return { x: Math.round(b.left + 20), y: Math.round(b.top + 12) }; })()`);
+  win.webContents.sendInputEvent({ type: 'mouseDown', ...spot, button: 'left', clickCount: 1 });
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: spot.x + 12, y: spot.y + 6, button: 'left', modifiers: ['leftbuttondown'] });
+  win.webContents.sendInputEvent({ type: 'mouseUp', x: spot.x + 12, y: spot.y + 6, button: 'left', clickCount: 1 });
+  await shot('arraste-na-vista');
+  checks['arrasteExplica'] = await js(`document.querySelector('[data-testid="diagram-blocked"]').getBoundingClientRect().width > 100 && !document.querySelector('[data-testid="architecture-details"]')`);
+  // Dez comentários, no app normal e em 200%: a lista rola por dentro, e enviar continua à vista.
+  await js(`(async () => {
+    document.querySelector('[data-testid="arch-view-texto"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    for (const button of [...document.querySelectorAll('[data-testid="block-comment"]')].slice(3, 10)) button.click();
+    await new Promise((r) => setTimeout(r, 300));
+    document.querySelector('[data-testid="arch-view-diagrama"]').click();
+  })()`);
+  await shot('comentarios-todos');
+  const many = await js<Record<string, unknown>>(`(() => {
+    const column = document.querySelector('app-artifact-panel');
+    const send = column.querySelector('[data-testid="review-send"]').getBoundingClientRect();
+    const field = document.querySelector('[data-testid="review-note"]:not([hidden])').getBoundingClientRect();
+    const list = column.querySelector('.revisao .itens');
+    return { itens: column.querySelectorAll('.revisao .item').length, listaRola: list.scrollHeight > list.clientHeight, enviarAVista: send.top >= 0 && send.bottom <= innerHeight, abertoNaLista: field.height > 0, quadro: column.querySelector('.quadro').clientHeight };
+  })()`);
+  report['dezComentarios'] = many;
+  checks['dezComentarios'] = many['itens'] === 10 && many['listaRola'] === true && many['enviarAVista'] === true;
+  win.webContents.setZoomFactor(2);
+  await shot('comentarios-200');
+  win.webContents.setZoomFactor(1);
   checks['diagramaComRevisao'] = queued['itens'] === 3 && queued['coluna'] === 0 && queued['area'] === 0 && queued['diagrama'] === 0;
   await js(`[...document.querySelectorAll('.revisao button')].find((b) => b.textContent.trim() === 'Descartar').click()`);
+  report['espacoDoDesenho'] = { comComentarios: withComments, semComentarios: await room('espaco') };
+  const tight = withComments['1100x700']!;
+  checks['desenhoTemMetadeDaColuna'] = tight.quadro >= tight.coluna / 2;
   win.setContentSize(1440, 900);
 
   writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), 'isto não é um diagrama');

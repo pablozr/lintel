@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { ArchitectureView, DiagramFormat } from '../../../shared/contracts';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
@@ -13,16 +14,16 @@ import { PositionSaver } from './position-saver';
 
 const BUSY = 'O agente está trabalhando neste projeto. Espere ele terminar para mover as caixas.';
 
-const FORMATS: { id: DiagramFormat; label: string }[] = [
-  { id: 'png', label: 'PNG' },
-  { id: 'svg', label: 'SVG' },
-  { id: 'pdf', label: 'PDF' },
+const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
+  { id: 'png', label: 'PNG', use: 'Imagem para colar' },
+  { id: 'svg', label: 'SVG', use: 'Amplia sem perder nitidez' },
+  { id: 'pdf', label: 'PDF', use: 'Página para imprimir' },
 ];
 
 /** O diagrama e o que está por trás dele: as decisões, os chokepoints e a constituição. */
 @Component({
   selector: 'app-architecture-panel',
-  imports: [CodeChanges, ConstitutionEditor, DecisionList, DiagramView],
+  imports: [CodeChanges, ConstitutionEditor, DecisionList, DiagramView, NgTemplateOutlet],
   host: {
     '[class.fora]': "shown() === 'texto'",
     '[class.desenho]': "shown() === 'diagrama'",
@@ -30,17 +31,21 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
   template: `
     @if (view(); as v) {
       @let tab = shown();
-      @if (v.problems.length) {
+      <ng-template #problems>
+        <ul>
+          @for (problem of v.problems; track problem) {
+            <li>{{ problem }}</li>
+          }
+        </ul>
+      </ng-template>
+      <!-- Com o desenho na tela, eles ficam na linha de avisos dele. -->
+      @if (v.problems.length && !(tab === 'diagrama' && v.diagram)) {
         <details class="problemas" data-testid="architecture-problems" [open]="tab === 'diagrama' && !v.diagram">
           <summary>
             <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
-            {{ v.problems.length === 1 ? '1 ponto a corrigir' : v.problems.length + ' pontos a corrigir' }} na arquitetura
+            {{ problemsTitle(v.problems.length) }} na arquitetura
           </summary>
-          <ul>
-            @for (problem of v.problems; track problem) {
-              <li>{{ problem }}</li>
-            }
-          </ul>
+          <ng-container [ngTemplateOutlet]="problems" />
         </details>
       }
       <!-- Escondido, não destruído: o zoom, os grupos abertos e o arraste continuam como estavam. -->
@@ -57,18 +62,37 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
             [blocked]="v.positionsProblem ?? (v.agentActive ? busyReason : '')"
             (moved)="move($event)"
           >
-            <span rodape class="caption dica">{{ node() ? '' : drawn.viewName() ? 'Clique num grupo para abrir, ou num nó para ver as decisões dele.' : 'Clique num nó para ver as decisões dele; arraste para mudar de lugar.' }}</span>
-            <span rodape class="exportar">
-              <span class="caption">
-                @if (exported(); as file) {
-                  <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
-                } @else {
-                  Salvar diagrama
-                }
+            @if (v.problems.length) {
+              <span aviso class="flutua" data-testid="architecture-problems" (keydown.escape)="closeFloat($event, problemList, problemButton)">
+                <button #problemButton type="button" class="btn btn-ghost alerta" popovertarget="pontos-a-corrigir">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.alert" /></svg>
+                  {{ problemsTitle(v.problems.length) }}
+                </button>
+                <div #problemList id="pontos-a-corrigir" class="menu lista" popover tabindex="-1" role="group" aria-label="Pontos a corrigir">
+                  <ng-container [ngTemplateOutlet]="problems" />
+                </div>
               </span>
-              @for (format of formats; track format.id) {
-                <button class="btn btn-ghost" [attr.data-testid]="'diagram-export-' + format.id" [disabled]="busy()" (click)="export(format.id)">{{ format.label }}</button>
+            }
+            <span aviso class="caption" role="status">
+              @if (exported(); as file) {
+                <span data-testid="diagram-saved" [title]="file">Diagrama salvo</span>
               }
+            </span>
+            @if (!drawn.viewName()) {
+              <span aviso class="caption dica" [class.calada]="node()">Clique num nó para ver as decisões dele; arraste para mudar de lugar.</span>
+            }
+            <span class="flutua" (keydown.escape)="closeFloat($event, formatList, saveButton)">
+              <button #saveButton type="button" class="btn btn-ghost" data-testid="diagram-save" popovertarget="salvar-diagrama">
+                Salvar<span class="so-leitor"> diagrama</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.chevronDown" /></svg>
+              </button>
+              <div #formatList id="salvar-diagrama" class="menu formatos" popover tabindex="-1" role="group" aria-label="Salvar diagrama como">
+                @for (format of formats; track format.id) {
+                  <button type="button" [attr.data-testid]="'diagram-export-' + format.id" [disabled]="busy()" (click)="formatList.hidePopover(); export(format.id)">
+                    {{ format.label }}<small>{{ format.use }}</small>
+                  </button>
+                }
+              </div>
             </span>
           </app-diagram-view>
         </section>
@@ -128,29 +152,75 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
       text-align: center;
     }
     app-diagram-view .caption {
-      margin-right: var(--space-2);
+      padding: 0 var(--space-2);
+      color: var(--text-muted);
       font-weight: 400;
     }
-    app-diagram-view .dica {
-      flex: 0 1 auto;
-      padding-inline: var(--space-2);
+    app-diagram-view .caption:empty {
+      position: absolute;
     }
     /* Sem poder mover, o motivo toma o lugar da dica. */
     app-diagram-view.travado .dica {
       display: none;
     }
-    app-diagram-view .dica:empty {
+    /* Com um item escolhido a dica se cala, mas guarda o lugar: o desenho não pula. */
+    .calada {
       visibility: hidden;
     }
-    .exportar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 2px;
-      margin-left: auto;
+    .flutua {
+      display: inline-flex;
     }
-    app-diagram-view .exportar .caption {
-      margin-inline: var(--space-2);
+    .alerta,
+    .alerta:hover:not(:disabled) {
+      color: var(--warning);
+    }
+    .btn:has(+ :popover-open) {
+      background: var(--selected);
+    }
+    /* Na camada de cima do navegador: nem o quadro nem a coluna cortam. */
+    .menu {
+      position: fixed;
+      position-anchor: auto;
+      inset: auto;
+      margin: var(--space-1) 0;
+      color: var(--text);
+      position-try-fallbacks: flip-block;
+    }
+    .menu:focus {
+      outline: 0;
+    }
+    .formatos {
+      top: anchor(bottom);
+      right: anchor(right);
+    }
+    .formatos small {
+      margin-left: auto;
+      padding-left: var(--space-4);
+      font: var(--font-caption);
+      color: var(--text-muted);
+    }
+    .lista {
+      top: anchor(bottom);
+      left: anchor(left);
+      width: min(480px, 90vw);
+      max-height: 50vh;
+      overflow-y: auto;
+      padding: var(--space-3) var(--space-4);
+    }
+    .lista ul {
+      padding-left: 18px;
+      font: var(--font-ui);
+    }
+    .lista li + li {
+      margin-top: var(--space-2);
+    }
+    .so-leitor {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     .doc-title {
       margin: 0 0 var(--space-1);
@@ -237,6 +307,19 @@ export class ArchitecturePanel {
       stop();
       void this.saver.leave();
     });
+  }
+
+  protected problemsTitle(count: number): string {
+    return count === 1 ? '1 ponto a corrigir' : `${count} pontos a corrigir`;
+  }
+
+  /** Esc fecha só o que está aberto por cima, sem sair da tela ampliada nem da vista do grupo. */
+  protected closeFloat(event: Event, float: HTMLElement, trigger: HTMLElement): void {
+    if (!float.matches(':popover-open')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    float.hidePopover();
+    trigger.focus();
   }
 
   protected load(): void {

@@ -1,3 +1,4 @@
+import '@angular/compiler';
 import { signal } from '@angular/core';
 import { expect, it, vi } from 'vitest';
 import type { ArchitectureView } from '../../../shared/contracts';
