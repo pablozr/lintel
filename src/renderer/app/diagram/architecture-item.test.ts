@@ -80,11 +80,15 @@ it('escondido, o quadro tem largura 0 e o zoom não muda', () => {
 
 it('na área toda, o zoom sai do tamanho do quadro, e um quadro mais estreito encolhe o desenho', () => {
   expect(fitting({ width: 1200, height: 700 }).zoom()).toBe(1);
-  expect(fitting({ width: 800, height: 700 }).zoom()).toBeCloseTo((800 - 34) / 1000);
+  expect(fitting({ width: 920, height: 700 }).zoom()).toBeCloseTo((920 - 34) / 1000);
 });
 
 it('na área toda, um quadro mais baixo também encolhe o desenho', () => {
-  expect(fitting({ width: 1200, height: 406 }).zoom()).toBeCloseTo((406 - 2) / 500);
+  expect(fitting({ width: 1200, height: 456 }).zoom()).toBeCloseTo((456 - 2) / 500);
+});
+
+it('sem caber, o desenho rola em vez de encolher: o nome de 13px não passa para baixo de 11px', () => {
+  expect(13 * fitting({ width: 500, height: 200 }).zoom()).toBeGreaterThanOrEqual(11);
 });
 
 it('com o agente trabalhando, a seta não move a caixa e diz o motivo', () => {
@@ -171,12 +175,12 @@ it('o quadro que muda de tamanho reencaixa o desenho sem escrever no próprio es
   expect(diagram['zoom']()).toBe(1);
 
   // Os controles quebraram em duas linhas, e o quadro ficou mais baixo.
-  frame.offsetHeight = 402;
+  frame.offsetHeight = 452;
   resized();
-  expect(diagram['zoom']()).toBeCloseTo(400 / 500);
+  expect(diagram['zoom']()).toBeCloseTo(450 / 500);
 
   diagram['scale'](1.2);
   frame.offsetHeight = 600;
   resized();
-  expect(diagram['zoom']()).toBeCloseTo((400 / 500) * 1.2);
+  expect(diagram['zoom']()).toBeCloseTo((450 / 500) * 1.2);
 });

@@ -37,6 +37,8 @@ export interface PlacedNode extends Box {
 export interface PlacedGroup extends Box {
   id: string;
   label: string;
+  /** O título quebrado para caber na largura do grupo mais estreito. */
+  lines: string[];
 }
 export interface PlacedEdge {
   from: string;
@@ -57,6 +59,8 @@ export interface DiagramLayout {
 }
 
 /** Medidas que o desenho e o layout precisam ter iguais. */
+/** Todo texto do desenho: a 85%, o menor zoom em que ele abre, são 11px. */
+const TEXT = 13;
 export const NODE_W = 176;
 const NODE_MIN_H = 48;
 export const NODE_LINE = 16;
@@ -69,11 +73,14 @@ export const CARD_W = 212;
 export const CARD_HEAD = 42;
 export const CARD_ROW = 22;
 export const CARD_PAD = 16;
+/** O sinal de que o cartão abre, depois da contagem. */
+export const CARD_OPEN = 16;
 const CARD_ITEMS = 3;
-export const LABEL_LINE = 14;
-const LABEL_W = 124;
+export const LABEL_LINE = 16;
+const LABEL_W = 118;
 /** Do contorno do grupo até as caixas dele. */
 export const GROUP_PAD = { top: 42, side: 18 };
+const TITLE_W = 165;
 export const MARGIN = 16;
 
 const OPTIONS: LayoutOptions = {
@@ -86,9 +93,13 @@ const OPTIONS: LayoutOptions = {
   'elk.spacing.edgeNode': '20',
   'elk.spacing.edgeEdge': '14',
   'elk.spacing.edgeLabel': '4',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '36',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '28',
   'elk.layered.spacing.edgeNodeBetweenLayers': '18',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+  // A seta sai da altura em que chega: sem isso, caixas de alturas diferentes dão um degrau em cada uma.
+  'elk.layered.nodePlacement.networkSimplex.nodeFlexibility.default': 'PORT_POSITION',
+  // Sem passar do canto arredondado da caixa.
+  'elk.spacing.portsSurrounding': '[top=14,left=14,bottom=14,right=14]',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
   'elk.padding': `[top=${MARGIN},left=${MARGIN},bottom=${MARGIN},right=${MARGIN}]`,
 };
@@ -183,33 +194,35 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
   const lines = new Map(
     diagram.nodes.map((n) => {
       const card = diagram.items?.has(n.id);
-      const room = card ? CARD_W - 2 * CARD_PAD - 8 - textWidth(String(inside(n.id)), 12) : NODE_W - NODE_TEXT_X - (n.chokepoint ? 28 : 8);
-      return [n.id, wrapWidth(n.label, room, 13, true)];
+      const room = card ? CARD_W - 2 * CARD_PAD - 8 - CARD_OPEN - textWidth(String(inside(n.id)), TEXT) : NODE_W - NODE_TEXT_X - (n.chokepoint ? 28 : 8);
+      return [n.id, wrapWidth(n.label, room, TEXT, true)];
     }),
   );
+  const trunks = trunksOf(diagram.edges);
   const cards = new Map([...(diagram.items ?? [])].map(([id, items]) => [id, cardOf(items)]));
+  const ports = (id: string) => [...new Set(trunks.flatMap((t) => (t?.from === id ? [t.port] : [])))].map((port) => ({ id: port, width: 0, height: 0 }));
   const leaf = (n: DiagramNode): ElkNode => {
     const text = lines.get(n.id)!.length + (diagram.detail?.has(n.id) ? 1 : 0);
     const card = cards.get(n.id);
     if (card) {
       const list = card.items.length * CARD_ROW + (card.more ? 20 : 0);
-      return { id: n.id, width: CARD_W, height: CARD_HEAD + (text - 1) * NODE_LINE + CARD_PAD + list + 6 };
+      return { id: n.id, ports: ports(n.id), width: CARD_W, height: CARD_HEAD + (text - 1) * NODE_LINE + CARD_PAD + list + 6 };
     }
-    return { id: n.id, width: NODE_W, height: Math.max(NODE_MIN_H, text * NODE_LINE + 16) };
+    return { id: n.id, ports: ports(n.id), width: NODE_W, height: Math.max(NODE_MIN_H, text * NODE_LINE + 16) };
   };
   const root: ElkNode = {
     id: '$raiz',
     layoutOptions: {
       ...OPTIONS,
       'elk.direction': diagram.direction === 'LR' ? 'RIGHT' : 'DOWN',
-      // Inteiro, as setas do mesmo nó saem juntas para não virar um emaranhado; numa vista, cada uma se segue sozinha.
+      // Inteiro, as setas do mesmo nó saem juntas para não virar um emaranhado; numa vista, só as de mesmo rótulo.
       'elk.layered.mergeEdges': diagram.context ? 'false' : 'true',
     },
     children: [
       ...diagram.groups.map((g) => ({
         id: g.id,
         layoutOptions: {
-          'elk.padding': `[top=${GROUP_PAD.top},left=${GROUP_PAD.side},bottom=${GROUP_PAD.side},right=${GROUP_PAD.side}]`,
+          'elk.padding': `[top=${groupTop(titleLines(g.label))},left=${GROUP_PAD.side},bottom=${GROUP_PAD.side},right=${GROUP_PAD.side}]`,
           'elk.nodeSize.constraints': 'MINIMUM_SIZE',
           'elk.nodeSize.minimum': `(${groupMinWidth(g.label)}, 60)`,
         },
@@ -218,10 +231,10 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
       ...diagram.nodes.filter((n) => n.group === null).map(leaf),
     ],
     edges: diagram.edges.map((e, i): ElkExtendedEdge => {
-      const text = wrapWidth(e.label, LABEL_W, 11);
-      const width = Math.ceil(Math.max(...text.map((l) => textWidth(l, 11))) + 12);
+      const text = wrapWidth(e.label, LABEL_W, TEXT);
+      const width = Math.ceil(Math.max(...text.map((l) => textWidth(l, TEXT))) + 12);
       const label = { id: `$rotulo${i}`, text: e.label, width, height: text.length * LABEL_LINE + 4, layoutOptions: { 'elk.edgeLabels.inline': 'true' } };
-      return { id: `$seta${i}`, sources: [e.from], targets: [e.to], labels: e.label ? [label] : [] };
+      return { id: `$seta${i}`, sources: [trunks[i]?.port ?? e.from], targets: [e.to], labels: e.label ? [label] : [] };
     }),
   };
 
@@ -237,7 +250,7 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
     direction: diagram.direction,
     width: Math.ceil(done.width ?? 0),
     height: Math.ceil(done.height ?? 0),
-    groups: diagram.groups.map((g) => ({ ...boxes.get(g.id)!, id: g.id, label: g.label })),
+    groups: diagram.groups.map((g) => ({ ...boxes.get(g.id)!, id: g.id, label: g.label, lines: titleLines(g.label) })),
     nodes: diagram.nodes.map((node) => ({
       ...boxes.get(node.id)!,
       node,
@@ -262,17 +275,25 @@ export async function layoutDiagram(diagram: FoldedDiagram): Promise<DiagramLayo
           y: label?.y ?? points[0]?.y ?? 0,
           width: label?.width ?? 0,
           height: label?.height ?? 0,
-          lines: e.label ? wrapWidth(e.label, LABEL_W, 11) : [],
+          lines: e.label ? wrapWidth(e.label, LABEL_W, TEXT) : [],
         },
       };
     }),
   };
 }
 
+/** Três setas ou mais do mesmo nó com o mesmo rótulo dizem a mesma coisa: saem num tronco só, e não numa escada. */
+function trunksOf(edges: Diagram['edges']): ({ from: string; port: string } | undefined)[] {
+  const key = (e: Diagram['edges'][number]) => `$tronco:${e.from}:${e.label}`;
+  const count = new Map<string, number>();
+  for (const e of edges) count.set(key(e), (count.get(key(e)) ?? 0) + 1);
+  return edges.map((e) => (count.get(key(e))! >= 3 ? { from: e.from, port: key(e) } : undefined));
+}
+
 function cardOf(items: CardItem[]): Card {
   const shown = items.slice(0, CARD_ITEMS).map(({ label, kind, chokepoint, count }) => {
-    const taken = (count ? textWidth(String(count), 12) + 8 : 0) + (chokepoint ? 22 : 0);
-    return { label: clip(label, CARD_W - 38 - CARD_PAD - taken, 12), kind, chokepoint, count };
+    const taken = (count ? textWidth(String(count), TEXT) + 8 : 0) + (chokepoint ? 22 : 0);
+    return { label: clip(label, CARD_W - 38 - CARD_PAD - taken, TEXT), kind, chokepoint, count };
   });
   const rest = items.slice(CARD_ITEMS);
   return { items: shown, more: rest.length, alert: rest.some((i) => i.chokepoint) };
@@ -280,12 +301,25 @@ function cardOf(items: CardItem[]): Card {
 
 /** O fundo do título de um grupo: passa por cima das setas, e nenhum rótulo pode cair ali. */
 export function titleBox(group: PlacedGroup): Box {
-  return { x: group.x + GROUP_PAD.side - 5, y: group.y + 12, width: textWidth(group.label, 12, true) + 10, height: 19 };
+  return { x: group.x + GROUP_PAD.side - 5, y: group.y + 12, width: titleWidth(group.label) + 10, height: 19 + (group.lines.length - 1) * NODE_LINE };
+}
+
+function titleLines(label: string): string[] {
+  return wrapWidth(label, TITLE_W, TEXT, true);
+}
+
+function titleWidth(label: string): number {
+  return Math.max(...titleLines(label).map((line) => textWidth(line, TEXT, true)));
+}
+
+/** Do topo do grupo até a primeira caixa: cresce com as linhas do título. */
+export function groupTop(lines: string[]): number {
+  return GROUP_PAD.top + (lines.length - 1) * NODE_LINE;
 }
 
 /** Título e botão de recolher, lado a lado. */
 export function groupMinWidth(label: string): number {
-  return Math.ceil(textWidth(label, 12, true) + 2 * GROUP_PAD.side + 32);
+  return Math.ceil(titleWidth(label) + 2 * GROUP_PAD.side + 32);
 }
 
 /**

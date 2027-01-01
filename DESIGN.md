@@ -413,8 +413,15 @@ fazer.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
   (issues) fica num painel `raised` com borda e raio 10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
 - **Etapa Roadmap:** a visão geral tem 1040px, com o título do índice e o
-  resumo. As fases ficam abertas numa linha do tempo: número num círculo (a
-  primeira em `accent-subtle`), nome, objetivo e as ondas em linhas "Primeiro"
+  resumo. Com duas fases ou mais, a coluna começa pelo mapa: o total ("6 fases ·
+  15 tarefas · 1 pode começar já") e uma linha de 36px por fase, com o número no
+  círculo, o nome, "depois da 1 e da 3" e o número de tarefas. À esquerda, linhas em
+  `border-strong` ligam cada fase às que ela espera, em faixas que não passam por
+  cima de outra; as da linha sob o ponteiro ou com foco vão para `text`. Clicar
+  leva à fase. O mapa não mostra o que já foi feito: o app não tem esse dado.
+  Abaixo, as fases ficam abertas numa linha do tempo: número num círculo (em
+  `accent-subtle` quando não espera nenhuma), nome, tamanho, o que ela espera e o
+  que libera, objetivo e as ondas em linhas "Primeiro"
   e "Depois"; "Fica fora" e "Pronto quando" abrem embaixo. "Decisões técnicas"
   ficam numa coluna de 272px à direita, cada uma com número e estado (`success`
   para aceita, `warning` para proposta); abaixo de 1240px de janela, ou com a
@@ -527,12 +534,13 @@ fazer.
   dúvida vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o
   primário). Depois de fechar, o nome no turno reabre o cartão.
 - **Etapa Arquitetura:** abre no diagrama, que ocupa a área toda abaixo da
-  barra da etapa, sobre `canvas`. Um controle segmentado na barra troca entre
+  barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
-  e "Texto"; sem documento, não há seletor. Zoom (com a porcentagem), dica e
-  "Salvar diagrama" flutuam nos cantos, em `raised` com `shadow-low`, e o
-  desenho começa abaixo e acaba acima deles, sem passar por baixo; a trilha e os
-  avisos da vista vão numa linha sem moldura, e quando não dá para mover o motivo
+  e "Texto"; sem documento, não há seletor. Acima do desenho, a trilha à esquerda
+  (o nível atual em `text`) e as ações e o zoom com a porcentagem à direita;
+  abaixo, a dica e "Salvar diagrama". São texto e botões ghost, sem caixa nem
+  sombra: o que tem moldura é o desenho. Ele começa abaixo e acaba acima dos
+  controles, sem passar por baixo; quando não dá para mover o motivo
   toma o lugar da dica. Os pontos
   a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
   diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
@@ -546,17 +554,23 @@ fazer.
   opções têm a mesma moldura `hair`, largura e cor, em ordem alfabética, e
   nenhuma marca diz qual foi a escolhida; no painel estreito, uma embaixo da
   outra. Sem esses campos, a decisão mostra o título e começa pela escolha.
-- **Diagrama:** nós `surface` com borda `border-strong`; chokepoint com borda
+- **Diagrama:** nós `raised` com borda `border`; chokepoint com borda
   e ícone `warning`; serviço externo com borda tracejada; arestas em
-  `border-strong`, com o rótulo em cima da linha. O tipo do nó tem cor
+  `border-strong`, com o rótulo interrompendo a linha, sem pílula. Três setas ou
+  mais do mesmo nó com o mesmo rótulo saem num tronco só. Título de grupo que não
+  cabe quebra em linhas. Todo texto do desenho tem 13px (a nota do arquivo exportado, 12px), e peso e cor
+  separam o nome do resto. Ele não abre abaixo de 85%, que dá 11px: sem caber,
+  rola; menor que isso, só se a pessoa reduzir o zoom. O tipo do nó tem cor
   (`kind-*`) só no quadrado do ícone: num diagrama de 30 nós, é o que separa
   banco, fila e serviço de longe. A direção (deitado ou em pé) é a que couber
   melhor no espaço. Havendo grupos para separar (sem grupos, só acima de 16 nós), o diagrama abre por
   vistas (ADR-0048). Na Geral, cada grupo é um cartão: nome e contagem no alto, uma linha
   fina e até três itens com o ícone do tipo; o resto vira "e mais N", e o alerta de
-  chokepoint fica na linha do item. Clicar entra no bloco, com "Voltar" e o caminho em `caption`
-  acima do quadro; Esc volta. No bloco, vizinho de fora do grupo tem fundo `canvas`, borda `border` e texto
-  `text-muted`. Em "Tudo de uma vez", acima de 16 nós, os grupos abrem
+  chokepoint fica na linha do item; a seta depois da contagem diz que o cartão abre
+  (só na tela, não no arquivo exportado). Clicar entra no bloco, com "Voltar" e o caminho em `caption`
+  acima do quadro; Esc volta. O bloco cresce da caixa clicada em `motion-base`; na
+  volta, só esmaece; com movimento reduzido, troca direto. No bloco, vizinho de fora do grupo tem fundo `canvas`, borda `border` e texto
+  `text-muted`, e o chokepoint dele fica só no ícone. Em "Tudo de uma vez", acima de 16 nós, os grupos abrem
   recolhidos, nos mesmos cartões. Nenhuma seta atravessa caixa, e nenhum rótulo
   ou título fica embaixo de uma seta ou de outro.
 

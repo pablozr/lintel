@@ -4,6 +4,7 @@ import {
   MARGIN,
   arrowHead,
   groupMinWidth,
+  groupTop,
   overlap,
   roundedPath,
   titleBox,
@@ -152,7 +153,7 @@ function grow(box: Box): Box {
 /** O grupo cresce para conter os nós dele, com as mesmas folgas que o elk usa. */
 function around(group: PlacedGroup, members: Box[]): PlacedGroup {
   const x = Math.min(...members.map((n) => n.x)) - GROUP_PAD.side;
-  const y = Math.min(...members.map((n) => n.y)) - GROUP_PAD.top;
+  const y = Math.min(...members.map((n) => n.y)) - groupTop(group.lines);
   const width = Math.max(...members.map((n) => n.x + n.width)) + GROUP_PAD.side - x;
   const height = Math.max(...members.map((n) => n.y + n.height)) + GROUP_PAD.side - y;
   return { ...group, x, y, width: Math.max(width, groupMinWidth(group.label)), height: Math.max(height, 60) };

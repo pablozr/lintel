@@ -126,7 +126,9 @@ const SHARED_CSS = `
     }
     .nome {
       flex: 1;
+      min-width: 0;
       padding: var(--space-2) 0;
+      overflow-wrap: anywhere;
     }
     .seta {
       color: var(--text-subtle);
@@ -137,6 +139,7 @@ const SHARED_CSS = `
     }
     .corpo {
       padding: 0 28px var(--space-4) 0;
+      overflow-wrap: anywhere;
     }
     .motivo {
       margin-top: var(--space-2);
@@ -162,7 +165,6 @@ const SHARED_CSS = `
       padding: var(--space-3);
       border: 1px solid var(--hair);
       border-radius: var(--radius-md);
-      overflow-wrap: anywhere;
     }
     .opcoes h4 {
       margin-top: var(--space-2);
