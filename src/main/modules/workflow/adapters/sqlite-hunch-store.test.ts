@@ -52,7 +52,7 @@ it('apagar tira o texto também do arquivo, mas não volta a perguntar nem esque
   store.save('r1', [{ ...hunch, answer: 'palpite-que-precisa-sumir' }]);
   store.mute('p1');
   expect(onDisk('palpite-que-precisa-sumir')).toBe(true);
-  store.clear();
+  expect(store.clear()).toBe(true);
   expect(onDisk('palpite-que-precisa-sumir')).toBe(false);
   expect([store.answered('p1'), store.claim('r1', 'p1'), store.muted('p1')]).toEqual([[], false, true]);
   store.unmuteAll();
@@ -67,6 +67,22 @@ it('apagar limpa o arquivo mesmo com o servidor MCP com o banco aberto', () => {
   const reader = openDatabase(file);
   expect(new SqliteHunchStore(reader).answered('p1')).toHaveLength(1);
   store.clear();
+  expect(onDisk('palpite-que-precisa-sumir')).toBe(false);
+  reader.close();
+});
+
+it('com outro programa no meio de uma leitura, diz que sobrou texto; tentar de novo depois limpa', () => {
+  addRun('r1', 'p1');
+  const store = new SqliteHunchStore(db);
+  store.claim('r1', 'p1');
+  store.save('r1', [{ ...hunch, answer: 'palpite-que-precisa-sumir' }]);
+  const reader = openDatabase(file);
+  reader.exec('BEGIN; SELECT count(*) FROM hunch_rounds');
+  expect(store.clear()).toBe(false);
+  expect(store.answered('p1')).toEqual([]);
+  expect(onDisk('palpite-que-precisa-sumir')).toBe(true);
+  reader.exec('COMMIT');
+  expect(store.clear()).toBe(true);
   expect(onDisk('palpite-que-precisa-sumir')).toBe(false);
   reader.close();
 });

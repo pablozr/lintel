@@ -32,6 +32,6 @@ export interface HunchApi {
   skip(runId: string): Promise<void>;
   /** Não pergunta mais neste projeto. */
   mute(projectId: string): Promise<void>;
-  /** Apaga os palpites de todos os projetos. */
-  clear(): Promise<void>;
+  /** Apaga os palpites de todos os projetos. False: saíram do app, mas uma cópia pode ter ficado no disco. */
+  clear(): Promise<boolean>;
 }

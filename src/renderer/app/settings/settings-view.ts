@@ -326,7 +326,7 @@ import { ThemePicker } from './theme-picker';
               <div class="linha">
                 <div class="info">
                   <span class="ui">Palpites guardados</span>
-                  <span class="nota" role="status">{{ hunchesCleared() ? 'Palpites apagados.' : 'Apaga as perguntas e as respostas de todos os projetos.' }}</span>
+                  <span class="nota" role="status">{{ hunchesNote() }}</span>
                 </div>
                 <button class="btn perigo" data-testid="hunches-clear" (click)="clearHunches()">Apagar palpites</button>
               </div>
@@ -745,7 +745,7 @@ export class SettingsView {
   protected readonly denoise = signal(false);
   protected readonly detectCalls = signal(false);
   protected readonly hunches = signal(false);
-  protected readonly hunchesCleared = signal(false);
+  protected readonly hunchesNote = signal('Apaga as perguntas e as respostas de todos os projetos.');
   protected readonly restoring = signal(false);
   protected readonly password = signal('');
   protected readonly voicesBusy = signal(false);
@@ -849,8 +849,12 @@ export class SettingsView {
   protected async clearHunches(): Promise<void> {
     if (!(await this.confirm.ask({ title: 'Apagar os palpites?', text: 'As perguntas e as suas respostas saem deste computador, em todos os projetos.', action: 'Apagar palpites', danger: true }))) return;
     await this.ws.run(async () => {
-      await this.api.hunch.clear();
-      this.hunchesCleared.set(true);
+      const wiped = await this.api.hunch.clear();
+      this.hunchesNote.set(
+        wiped
+          ? 'Palpites apagados.'
+          : 'Os palpites saíram do Lintel, mas outro programa está usando os dados do app e uma cópia pode ter ficado no disco. Feche os agentes ligados ao Lintel e apague de novo.',
+      );
     });
   }
 

@@ -64,6 +64,19 @@ it('sem geração não pede nada; com ela, mostra uma pergunta por vez sem tocar
   expect([c.drawn.focus.mock.calls.length, stageButton.focus.mock.calls.length]).toEqual([0, 0]);
 });
 
+it('avisa o leitor de tela uma vez por cartão, e não a cada pergunta', async () => {
+  const c = setup();
+  await c.go('A', null);
+  expect(c.card['notice']()).toBe('');
+  await c.go('A', 'r1');
+  const notice = c.card['notice']();
+  expect(notice).toContain('opcional');
+  await c.card['answer']('A');
+  expect([c.shown(), c.card['notice']()]).toEqual(['Dois?', notice]);
+  await c.card['skip']();
+  expect(c.card['notice']()).toBe('');
+});
+
 it('com o foco no cartão, ele passa para a pergunta seguinte e depois para a etapa', async () => {
   const c = setup();
   await c.go('A', 'r1');

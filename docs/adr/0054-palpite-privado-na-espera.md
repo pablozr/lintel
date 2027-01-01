@@ -13,10 +13,11 @@ Um teste prévio comparou 15 perguntas, escritas só com os requisitos de 5 proj
 ## Decisão
 - Na primeira geração da arquitetura, um cartão mostra até 3 perguntas, uma por vez, com 2 ou 3 opções, "Não sei" e "Pular". Ele não bloqueia, não toma o foco, não conta quantas faltam e some quando a geração acaba. O que foi pulado não volta na mesma geração.
 - As perguntas vêm de uma chamada `ask` (ADR-0053) só com os requisitos aprovados, no provedor e modelo da própria geração. O pedido desiste em 45 s. Se falhar, demorar ou vier inválido, o cartão não aparece, e a mesma geração não tenta de novo.
-- O código confere as perguntas antes de mostrar: descarta a que recomenda, a que cita uma opção e não a outra, e a que não cabe no cartão. As opções vão em ordem alfabética, como na ADR-0052.
+- O código filtra as perguntas antes de mostrar, primeiro pela forma: a pergunta é uma frase só, que começa perguntando e não tem pontuação no meio; a opção é um nome de até 6 palavras, sem pontuação nem explicação. Depois caem as de sim ou não, as que comparam, elogiam ou criticam, e as que citam uma opção e não a outra. As opções vão em ordem alfabética, como na ADR-0052.
+- O filtro **reduz** as perguntas que induzem, não garante que nenhuma passe. Na dúvida ele descarta: perder uma pergunta boa custa pouco, e mostrar uma que induz custa caro. As 15 perguntas do teste prévio passam.
 - **Vem desligado.** A chamada gasta da assinatura sem um clique, e por isso a pessoa liga nas Configurações, onde o custo está escrito. Valem também o consentimento por provedor (ADR-0017) e a ocultação de dados (ADR-0033). O aviso de consentimento não muda: o texto é o mesmo que o arquiteto já recebe, no mesmo provedor.
 - As respostas ficam só no SQLite do app. Não vão para o repositório, commit, evento, log nem pedido a agente. É uma exceção consciente à ADR-0005: o palpite é uma nota pessoal, não uma decisão do projeto.
-- "Não perguntar neste projeto" silencia o projeto, e ligar a opção de novo desfaz. "Apagar palpites" limpa os de todos os projetos, inclusive as sobras no arquivo do banco.
+- "Não perguntar neste projeto" silencia o projeto, e ligar a opção de novo desfaz. "Apagar palpites" limpa os de todos os projetos, inclusive as sobras no arquivo do banco. Se outro programa estiver lendo o banco, o app tenta por pouco mais de um segundo e, sem conseguir, diz que uma cópia pode ter ficado no disco.
 
 Mostrar o palpite ao lado da decisão fica para a próxima mudança.
 
@@ -27,6 +28,7 @@ Mostrar o palpite ao lado da decisão fica para a próxima mudança.
 - Guardar o palpite no repositório: outras pessoas e os agentes o leriam.
 
 ## Consequências
+- Uma indução sutil, sem nenhuma palavra ou forma que o filtro conheça, ainda pode chegar ao cartão.
 - Até a próxima mudança, o palpite é registrado mas não reaparece na tela.
 - A chamada extra disputa o mesmo limite de uso da geração.
 - Não há como saber quantas pessoas pulam sem gente usando, e o app não envia uso a ninguém.

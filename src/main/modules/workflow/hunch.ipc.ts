@@ -3,6 +3,7 @@ import { expectString, type IpcRegistry } from '../../platform/ipc';
 import type { WorkflowDeps } from './ports';
 import { answerHunch } from './usecases/answer-hunch';
 import { askHunches } from './usecases/ask-hunches';
+import { clearHunches } from './usecases/clear-hunches';
 import { skipHunches } from './usecases/skip-hunches';
 
 /** O palpite privado (ADR-0054). */
@@ -14,5 +15,5 @@ export function registerHunchIpc(ipc: IpcRegistry, deps: WorkflowDeps): void {
   );
   ipc.handle(hunchChannels.skip, (_e, runId) => skipHunches(deps, expectString(runId, 'execução')));
   ipc.handle(hunchChannels.mute, (_e, projectId) => store.mute(expectString(projectId, 'projeto')));
-  ipc.handle(hunchChannels.clear, () => store.clear());
+  ipc.handle(hunchChannels.clear, () => clearHunches(deps));
 }

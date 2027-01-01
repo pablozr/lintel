@@ -39,8 +39,10 @@ export class SqliteHunchStore implements HunchStore {
     this.db.exec('DELETE FROM hunch_muted');
   }
 
-  clear(): void {
+  clear(): boolean {
     // Sem isto o texto apagado continuaria legível nas páginas livres e no WAL.
-    this.db.exec("PRAGMA secure_delete = ON; UPDATE hunch_rounds SET questions = '[]'; PRAGMA wal_checkpoint(TRUNCATE);");
+    this.db.exec("PRAGMA secure_delete = ON; UPDATE hunch_rounds SET questions = '[]'");
+    // Com outro programa lendo o banco, o SQLite não limpa nem dá erro: devolve `busy`.
+    return this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] === 0;
   }
 }

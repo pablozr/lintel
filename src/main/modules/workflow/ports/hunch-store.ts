@@ -14,6 +14,6 @@ export interface HunchStore {
   muted(projectId: string): boolean;
   mute(projectId: string): void;
   unmuteAll(): void;
-  /** Apaga perguntas e respostas de todos os projetos, também do espaço livre do arquivo. */
-  clear(): void;
+  /** Apaga perguntas e respostas de todos os projetos, também do espaço livre do arquivo. False: outro programa lia o banco e sobrou texto no disco. */
+  clear(): boolean;
 }

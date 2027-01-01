@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { FakeAgent } from '../modules/workflow';
+import { openDatabase } from '../platform/db';
 import { GitRepo } from '../platform/git';
 import type { Services } from './container';
 import { ARCHITECTURE_FILES } from './smoke-architecture';
@@ -11,10 +12,10 @@ import { smokeUi } from './smoke-ui';
 type Js = <T>(code: string) => Promise<T>;
 
 /** Só aparecem no palpite: achá-los fora do banco é vazamento. */
-const SECRET = 'Separados, com cofre azul';
-const QUESTION = 'Os pedidos e as aprovações ficam no mesmo banco de dados?';
+const SECRET = 'Separados no cofre azul';
+const QUESTION = 'Como os pedidos e as aprovações ficam guardados?';
 const ROUND = JSON.stringify([
-  { pergunta: 'Quando o e-mail de confirmação sai?', opcoes: ['Na hora da venda', 'Logo depois, por uma fila'] },
+  { pergunta: 'Quando o e-mail de confirmação sai?', opcoes: ['Na hora da venda', 'Depois por uma fila'] },
   { pergunta: QUESTION, opcoes: [SECRET, 'Juntos'] },
   { pergunta: 'Onde o sistema vai rodar?', opcoes: ['Na nuvem', 'Num servidor da empresa', 'Nos dois'] },
 ]);
@@ -83,6 +84,25 @@ export async function hunchThroughUi(
   report['cartao'] = await text('[data-testid="hunch"]');
   checks['semContador'] = !/\d\s*(de|\/)\s*\d/.test(String(report['cartao']));
   await shot('palpite-cartao');
+  const notice = () => js<string>(`document.querySelector('[data-testid="hunch-notice"][role="status"]')?.textContent ?? ''`);
+  const announced = await notice();
+  checks['avisaLeitorDeTela'] = announced.includes('opcional');
+
+  // O caminho comum: janela mínima com a Conversa aberta, sem a doca embaixo do cartão.
+  const size = win.getContentSize() as [number, number];
+  win.setContentSize(1100, 700);
+  await click('[data-testid="toggle-conversation"]');
+  await sleep(500);
+  report['folga'] = await js<{ embaixo: number; doca: boolean }>(`(() => {
+    const bottom = (el) => el.getBoundingClientRect().bottom;
+    return { embaixo: Math.round(innerHeight - bottom(document.querySelector('[data-testid="hunch"]'))), doca: !!document.querySelector('[data-testid="dock"]') };
+  })()`);
+  const room = report['folga'] as { embaixo: number; doca: boolean };
+  checks['respiraSemDoca'] = !room.doca && room.embaixo >= 16;
+  await shot('palpite-1100-conversa');
+  await click('[data-testid="toggle-conversation"]');
+  win.setContentSize(...size);
+  await sleep(500);
 
   const press = (selector: string) => js(`(${waitFor})(${JSON.stringify(selector)}).then((el) => { el.focus(); el.click(); return true; })`);
   // Clique duplo de verdade: o segundo cai na opção da pergunta seguinte, que ninguém leu.
@@ -94,6 +114,7 @@ export async function hunchThroughUi(
   await sleep(300);
   report['depoisDoCliqueDuplo'] = await text('[data-testid="hunch-question"]');
   checks['cliqueDuploRespondeUma'] = report['depoisDoCliqueDuplo'] === QUESTION;
+  checks['avisaUmaVez'] = (await notice()) === announced;
   checks['focoSegue'] = (await focused()).startsWith('hunch');
   await reopen();
   checks['voltaSemPerguntarDeNovo'] = (await text('[data-testid="hunch-question"]')) === QUESTION && fake.asks.length === 1;
@@ -106,7 +127,7 @@ export async function hunchThroughUi(
   checks['puladoNaoVolta'] = !(await shown()) && fake.asks.length === 1;
   checks['geracaoSegue'] = active()?.state === 'rodando';
   await shot('palpite-sem-cartao');
-  checks['guardou'] = services.workflow.hunches.store.answered(project.id).map((h) => h.answer).join('|') === `Logo depois, por uma fila|${SECRET}`;
+  checks['guardou'] = services.workflow.hunches.store.answered(project.id).map((h) => h.answer).join('|') === `Depois por uma fila|${SECRET}`;
   await stop();
 
   const base = dirname(app.getPath('userData'));
@@ -121,8 +142,21 @@ export async function hunchThroughUi(
   await js(`document.querySelector('[data-secao="provedores"]').click()`);
   await sleep(300);
   await shot('palpite-configuracoes', '[data-testid="hunches-clear"]');
-  await click('[data-testid="hunches-clear"]');
-  await click('[data-testid="confirm-yes"]');
+  const clear = async () => {
+    await click('[data-testid="hunches-clear"]');
+    await click('[data-testid="confirm-yes"]');
+  };
+  const page = () => js<string>(`document.querySelector('app-settings-view').innerText`);
+  const reader = openDatabase(String(services.db.prepare('PRAGMA database_list').get()!['file']));
+  reader.exec('BEGIN; SELECT count(*) FROM hunch_rounds');
+  await clear();
+  await until('o aviso de banco ocupado', async () => (await page()).includes('uma cópia pode ter ficado no disco'));
+  checks['ocupadoDizAVerdade'] = filesWith(base, SECRET).length > 0;
+  await shot('palpite-apagar-ocupado', '[data-testid="hunches-clear"]');
+  reader.exec('COMMIT');
+  reader.close();
+  await clear();
+  await until('o aviso de apagado', async () => (await page()).includes('Palpites apagados.'));
   await until('apagar', () => !services.workflow.hunches.store.answered(project.id).length);
   await sleep(300);
   report['restou'] = filesWith(base, SECRET);

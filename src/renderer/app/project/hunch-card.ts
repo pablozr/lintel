@@ -11,6 +11,7 @@ import { Workspace } from '../core/workspace';
 @Component({
   selector: 'app-hunch-card',
   template: `
+    <p class="so-leitor" role="status" data-testid="hunch-notice">{{ notice() }}</p>
     @if (current(); as hunch) {
       <div class="cartao" role="group" tabindex="-1" aria-labelledby="palpite-pergunta" aria-describedby="palpite-nota" data-testid="hunch" #card>
         <p class="caption" id="palpite-nota">Seu palpite, antes do arquiteto. Só você vê, e fica neste computador.</p>
@@ -44,8 +45,20 @@ import { Workspace } from '../core/workspace';
       flex: none;
       padding: 0 var(--space-6);
     }
+    /* Sem a doca embaixo, o respiro do fim da janela é do cartão. */
+    :host(:last-child) .cartao {
+      margin-bottom: var(--space-4);
+    }
     p {
       margin: 0;
+    }
+    .so-leitor {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     .pergunta {
       margin: var(--space-1) 0 var(--space-3);
@@ -87,6 +100,8 @@ export class HunchCard {
 
   private readonly round = signal<HunchRound | null>(null);
   protected readonly current = computed(() => this.round()?.open[0] ?? null);
+  /** Igual em todas as perguntas: o leitor de tela fala uma vez, quando o cartão aparece. */
+  protected readonly notice = computed(() => (this.current() ? 'Há uma pergunta opcional sobre a arquitetura. Responder não é preciso.' : ''));
   /** Não desabilita os botões: o navegador tiraria o foco do que foi apertado. */
   private busy = false;
 
