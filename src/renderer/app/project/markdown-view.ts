@@ -1,8 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { icons } from '../core/icons';
 import { clockSeconds, humanizeMeetingIds, meetingBefore } from '../core/format';
-import type { Block } from '../../../shared/markdown';
+import { listTree, type Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
 const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
@@ -55,6 +55,28 @@ export interface TimeRef {
       }
     </ng-template>
 
+    <ng-template #itens let-nodes let-ordered="ordered">
+      @for (node of nodes; track $index) {
+        <li [class.tarefa]="node.checked !== null">
+          @if (node.checked !== null) {
+            <span class="caixa" role="img" [attr.aria-label]="node.checked ? 'Feita' : 'Por fazer'">
+              @if (node.checked) {
+                <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
+              }
+            </span>
+          }
+          <ng-container *ngTemplateOutlet="inline; context: { $implicit: node.item }" />
+          @if (node.children.length) {
+            @if (ordered) {
+              <ol><ng-container *ngTemplateOutlet="itens; context: { $implicit: node.children, ordered }" /></ol>
+            } @else {
+              <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: node.children, ordered }" /></ul>
+            }
+          }
+        </li>
+      }
+    </ng-template>
+
     @for (block of blocks(); track $index; let i = $index) {
       <div class="bloco" [class.marcado]="marked().includes(i)">
       @if (comments() && block.kind !== 'rule') {
@@ -82,26 +104,33 @@ export interface TimeRef {
         }
         @case ('list') {
           @if (block.ordered) {
-            <ol>
-              @for (item of block.items; track $index) {
-                <li><ng-container *ngTemplateOutlet="inline; context: { $implicit: item }" /></li>
-              }
-            </ol>
+            <ol><ng-container *ngTemplateOutlet="itens; context: { $implicit: trees()[i], ordered: block.ordered }" /></ol>
           } @else {
-            <ul>
-              @for (item of block.items; track $index) {
-                <li [class.tarefa]="block.checked && block.checked[$index] !== null">
-                  @if (block.checked && block.checked[$index] !== null) {
-                    <span class="caixa" role="img" [attr.aria-label]="block.checked[$index] ? 'Feita' : 'Por fazer'">
-                      @if (block.checked[$index]) {
-                        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
-                      }
-                    </span>
-                  }
-                  <ng-container *ngTemplateOutlet="inline; context: { $implicit: item }" /></li>
-              }
-            </ul>
+            <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: trees()[i], ordered: block.ordered }" /></ul>
           }
+        }
+        @case ('table') {
+          <!-- A tabela larga rola sozinha; com foco, as setas a rolam. -->
+          <div class="tabela" role="region" aria-label="Tabela" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  @for (cell of block.header; track $index) {
+                    <th scope="col"><ng-container *ngTemplateOutlet="inline; context: { $implicit: cell }" /></th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of block.rows; track $index) {
+                  <tr>
+                    @for (cell of row; track $index) {
+                      <td><ng-container *ngTemplateOutlet="inline; context: { $implicit: cell }" /></td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
         @case ('code') {
           <pre class="mono">{{ block.text }}</pre>
@@ -123,7 +152,7 @@ export interface TimeRef {
       margin-bottom: 0;
     }
     /* Resposta chegando: o cursor segue a última palavra. */
-    :host(.escrevendo) .bloco:last-child :is(p, li:last-child)::after {
+    :host(.escrevendo) .bloco:last-child :is(p, li:last-child:not(:has(li), li:not(:last-child) li))::after {
       content: '';
       display: inline-block;
       width: 7px;
@@ -143,8 +172,12 @@ export interface TimeRef {
     ul,
     ol,
     pre,
-    blockquote {
+    blockquote,
+    .tabela {
       margin: 0 0 var(--space-4);
+    }
+    li > :is(ul, ol) {
+      margin: 0;
     }
     ul,
     ol {
@@ -194,12 +227,12 @@ export interface TimeRef {
     }
     .titulo {
       margin: var(--space-8) 0 var(--space-2);
-      font: 600 18px/24px var(--font-sans);
+      font: var(--md-secao, 600 18px/24px var(--font-sans));
       letter-spacing: -0.018em;
     }
     .titulo.menor {
       margin-top: 20px;
-      font: 600 15px/22px var(--font-sans);
+      font: var(--md-item, 600 15px/22px var(--font-sans));
       letter-spacing: -0.01em;
     }
     .bloco:first-child .titulo {
@@ -243,7 +276,7 @@ export interface TimeRef {
       .tempo {
         transition: none;
       }
-      :host(.escrevendo) .bloco:last-child :is(p, li:last-child)::after {
+      :host(.escrevendo) .bloco:last-child :is(p, li:last-child:not(:has(li), li:not(:last-child) li))::after {
         animation: none;
       }
     }
@@ -260,6 +293,31 @@ export interface TimeRef {
       border-left: 2px solid var(--border-strong);
       color: var(--text-muted);
     }
+    .tabela {
+      overflow-x: auto;
+      border: 1px solid var(--hair);
+      border-radius: var(--radius-md);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font: 400 13px/20px var(--font-sans);
+      font-variant-numeric: tabular-nums;
+    }
+    th,
+    td {
+      min-width: 96px;
+      padding: var(--space-2) var(--space-3);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--hover);
+      font-weight: 600;
+    }
+    td {
+      border-top: 1px solid var(--hair);
+    }
     hr {
       border: 0;
       border-top: 1px solid var(--hair);
@@ -275,7 +333,8 @@ export interface TimeRef {
     .comentar {
       position: absolute;
       top: 0;
-      right: -30px;
+      /* Nunca passa do recuo da folha: com a tela muito ampliada, ele fazia o documento rolar de lado. */
+      right: calc(-1 * clamp(16px, 4vw, 30px));
       display: grid;
       place-items: center;
       width: 22px;
@@ -330,6 +389,7 @@ export class MarkdownView {
   /** O id da reunião no texto (`2026-12-17-1430`) aparece como no resto do app: "reunião de ontem, 14:30". */
   protected readonly human = (text: string) => humanizeMeetingIds(text);
   readonly blocks = input.required<Block[]>();
+  protected readonly trees = computed(() => this.blocks().map((block) => (block.kind === 'list' ? listTree(block) : [])));
   /**
    * Os tempos em código (`12:34`) viram botão: as notas de uma reunião e a origem de um requisito
    * levam ao trecho do áudio.

@@ -1,7 +1,7 @@
 /**
  * Markdown dos artefatos em blocos tipados, para o template montar sem `innerHTML`: o texto vem de
  * agentes e nunca vira HTML. Cobre o que as etapas escrevem: títulos, parágrafos, listas, código,
- * citação, régua, tarefas (`- [ ]`), `código`, links, negrito e itálico em linha. O resto sai como texto. `==texto==` marca o
+ * citação, régua, tabelas, tarefas (`- [ ]`), `código`, links, negrito e itálico em linha. O resto sai como texto. `==texto==` marca o
  * que veio das notas do usuário (a ata cita as notas assim), para a tela mostrar em outra cor.
  */
 
@@ -16,10 +16,21 @@ export interface Inline {
   words?: { tag: 'del' | 'ins'; segments: Segment[] };
 }
 
+export interface ListBlock {
+  kind: 'list';
+  ordered: boolean;
+  items: Inline[][];
+  /** Numa lista com tarefas: feita, por fazer ou null no item comum. */
+  checked?: (boolean | null)[];
+  /** Numa lista com itens dentro de itens: a profundidade de cada um, a partir de 0. */
+  levels?: number[];
+}
+
 export type Block =
   | { kind: 'heading'; level: number; inline: Inline[] }
   | { kind: 'paragraph'; inline: Inline[] }
-  | { kind: 'list'; ordered: boolean; items: Inline[][]; /** Numa lista com tarefas: feita, por fazer ou null no item comum. */ checked?: (boolean | null)[] }
+  | ListBlock
+  | { kind: 'table'; header: Inline[][]; /** Cada linha tem as mesmas colunas do cabeçalho. */ rows: Inline[][][] }
   | { kind: 'code'; text: string }
   | { kind: 'quote'; inline: Inline[] }
   | { kind: 'rule' };
@@ -31,6 +42,9 @@ const TASK = /^\[([ xX])\]\s+/;
 const FENCE = /^\s*(```|~~~)/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
+const DELIMITER = /^:?-+:?$/;
+/** Acima disso a tabela torta sai como parágrafo: completar colunas × linhas travaria a tela com um texto pequeno. */
+const MAX_MISSING_CELLS = 2000;
 
 export function parseMarkdown(source: string): Block[] {
   return parseBlocks(source, []);
@@ -105,13 +119,36 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       blocks.push({ kind: 'quote', inline: parseInline(body.join(' ')) });
       continue;
     }
+    if (isTable(line, at(i + 1))) {
+      const start = i;
+      const columns = cells(at(i + 1)).length;
+      const header = cells(line, columns);
+      const rows: string[][] = [];
+      let missing = 0;
+      i += 2;
+      while (i < lines.length && at(i).trim() && !isBlockStart(at(i))) {
+        const row = cells(at(i++), columns);
+        missing += Math.max(0, header.length - row.length);
+        // O que passa da última coluna fica nela: nenhum texto some.
+        const last = row.splice(header.length - 1).filter(Boolean).join(' | ');
+        rows.push([...row, last]);
+      }
+      if (missing > MAX_MISSING_CELLS) blocks.push({ kind: 'paragraph', inline: parseInline(lines.slice(start, i).map((l) => l.trim()).join('\n')) });
+      else blocks.push({ kind: 'table', header: header.map(parseInline), rows: rows.map((row) => header.map((_, column) => parseInline(row[column] ?? ''))) });
+      continue;
+    }
     const ordered = NUMBERED.test(line);
     if (ordered || BULLET.test(line)) {
       const pattern = ordered ? NUMBERED : BULLET;
       const items: string[] = [];
+      const levels: number[] = [];
+      const indents: number[] = [];
       while (i < lines.length && at(i).trim()) {
         const item = pattern.exec(at(i))?.[1];
-        if (item !== undefined) items.push(item);
+        if (item !== undefined) {
+          items.push(item);
+          levels.push(nest(indents, at(i)));
+        }
         // Linha sem marcador continua o item de cima.
         else if (items.length && !isBlockStart(at(i))) items[items.length - 1] += ' ' + at(i).trim();
         else break;
@@ -122,12 +159,12 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
         return box === undefined ? null : box !== ' ';
       });
       const inline = items.map((item) => parseInline(item.replace(TASK, '')));
-      blocks.push({ kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }) });
+      blocks.push({ kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }), ...(levels.some(Boolean) && { levels }) });
       continue;
     }
     const body: string[] = [];
     // Dois espaços no fim da linha são uma quebra dentro do parágrafo.
-    while (i < lines.length && at(i).trim() && !isBlockStart(at(i))) body.push(at(i).trim() + (/ {2}$/.test(at(i++)) ? '\n' : ' '));
+    while (i < lines.length && at(i).trim() && !isBlockStart(at(i)) && !isTable(at(i), at(i + 1))) body.push(at(i).trim() + (/ {2}$/.test(at(i++)) ? '\n' : ' '));
     blocks.push({ kind: 'paragraph', inline: parseInline(body.join('').trimEnd()) });
   }
   return blocks;
@@ -135,6 +172,75 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
 
 function isBlockStart(line: string): boolean {
   return [HEADING, BULLET, NUMBERED, FENCE, RULE, QUOTE].some((re) => re.test(line));
+}
+
+/** Uma linha com barras é cabeçalho quando a de baixo é a de traços, com as mesmas colunas. */
+function isTable(line: string, next: string): boolean {
+  if (!line.includes('|') || !next.includes('|') || isBlockStart(line)) return false;
+  const dashes = cells(next);
+  return dashes.every((cell) => DELIMITER.test(cell)) && dashes.length === cells(line, dashes.length).length;
+}
+
+/**
+ * As células de uma linha. A barra dentro de `código` não divide, mas uma crase solta pode casar com a de outra
+ * célula e juntar as duas: se a conta não fecha com `columns`, vale a regra do GFM, que divide em toda barra sem escape.
+ */
+function cells(line: string, columns?: number): string[] {
+  const inner = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  const parts = splitCells(inner, true);
+  return columns === undefined || parts.length === columns ? parts : splitCells(inner, false);
+}
+
+/** Como no CommonMark, uma sequência de crases só fecha com outra do mesmo tamanho. */
+function splitCells(inner: string, keepCode: boolean): string[] {
+  // Onde está a última sequência de cada tamanho: sem fecho adiante, nem procura, e a leitura segue linear.
+  const last = new Map<number, number>();
+  if (keepCode) for (const { 0: run, index } of inner.matchAll(/`+/g)) last.set(run.length, index);
+  const parts: string[] = [];
+  const token = /\\[|`]|`+|\|/g;
+  let start = 0;
+  for (let match = token.exec(inner); match; match = token.exec(inner)) {
+    const [text] = match;
+    if (text === '|') {
+      parts.push(inner.slice(start, match.index));
+      start = token.lastIndex;
+    } else if (text.startsWith('`') && (last.get(text.length) ?? -1) > match.index) {
+      const run = /`+/g;
+      run.lastIndex = token.lastIndex;
+      while (run.exec(inner)?.[0].length !== text.length);
+      token.lastIndex = run.lastIndex;
+    }
+  }
+  parts.push(inner.slice(start));
+  return parts.map((cell) => cell.trim().replaceAll('\\|', '|'));
+}
+
+/** A profundidade do item pelo recuo: dois espaços a mais que o de cima o põem dentro dele. */
+function nest(indents: number[], line: string): number {
+  const indent = (/^\s*/.exec(line)?.[0] ?? '').replaceAll('\t', '    ').length;
+  while (indents.length > 1 && indent < indents.at(-1)!) indents.pop();
+  if (!indents.length || indent >= indents.at(-1)! + 2) indents.push(indent);
+  else if (indents.length === 1) indents[0] = Math.min(indents[0]!, indent);
+  return indents.length - 1;
+}
+
+export interface ListNode {
+  item: Inline[];
+  checked: boolean | null;
+  children: ListNode[];
+}
+
+/** Os itens da lista em árvore, para a tela e o PDF aninharem. */
+export function listTree(list: ListBlock): ListNode[] {
+  const roots: ListNode[] = [];
+  const path: ListNode[] = [];
+  list.items.forEach((item, i) => {
+    const level = list.levels?.[i] ?? 0;
+    const node: ListNode = { item, checked: list.checked?.[i] ?? null, children: [] };
+    (path[level - 1]?.children ?? roots).push(node);
+    path.splice(level, path.length, node);
+  });
+  return roots;
 }
 
 /** O que o app escapa ao gravar uma fala no `transcricao.md`. */

@@ -33,13 +33,14 @@ import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
 import { type RequirementsShown, requirementsShown } from './requirements-tab';
 import { barView, StageBar } from './stage-bar';
+import { blockedBy, StageIntro } from './stage-intro';
 
 type ArchView = 'diagrama' | 'decisoes' | 'texto';
 
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, TranscriptView],
+  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, StageIntro, TranscriptView],
   template: `
     @if (bar(); as view) {
       <app-stage-bar
@@ -71,7 +72,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       </app-stage-bar>
     }
     @if (viewed() === 'reunioes') {
-      <app-meetings-panel [projectId]="projectId()" (stopped)="reload()">
+      <app-meetings-panel [projectId]="projectId()" [stages]="stages()" (stopped)="reload()">
         <ng-container [ngTemplateOutlet]="corpo" />
       </app-meetings-panel>
     } @else {
@@ -130,16 +131,13 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
           }
         </article>
       } @else if (loaded() && viewed() !== 'reunioes') {
-        <div class="vazio">
-          <span class="ordem" aria-hidden="true">{{ order() }}</span>
-          <h2 class="titulo-vazio">{{ stageLabel() }}</h2>
-          <p>Ainda sem documento. O que o agente escrever aparece aqui.</p>
+        <app-stage-intro [stages]="stages()" [stage]="viewed()" [blocked]="blocked()" (openStage)="openStage.emit($event)">
           @if (reviewable()) {
-            <button class="btn btn-primary" data-testid="stage-generate" (click)="generate.emit()">
+            <button class="btn" [class.btn-primary]="!blocked()" data-testid="stage-generate" (click)="generate.emit()">
               Gerar {{ viewed() === 'roadmap' ? 'roadmap' : stageLabel().toLowerCase() }}
             </button>
           }
-        </div>
+        </app-stage-intro>
         @if (viewed() === 'roadmap') {
           <app-roadmap-panel [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" />
         }
@@ -197,13 +195,14 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     }
     .rolagem {
       flex: 1;
+      min-height: 160px;
       overflow-y: auto;
     }
     /* Largura de leitura: o documento não estica com a coluna. */
     .folha {
       max-width: 720px;
       margin: 0 auto;
-      padding: 28px 44px 64px;
+      padding: 40px clamp(16px, 4vw, 44px) 64px;
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
@@ -223,16 +222,20 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     .doc-title {
       margin-bottom: var(--space-6);
     }
+    .doc {
+      --md-secao: 600 20px/28px var(--font-sans);
+      --md-item: 600 16px/24px var(--font-sans);
+    }
     .dados {
       margin-bottom: 40px;
     }
     .fora {
       display: none;
     }
-    /* O diagrama ocupa a área toda, sem a coluna de leitura. */
+    /* O diagrama ocupa a área toda, sem a coluna de leitura. A base são os controles, 160px de desenho, o rodapé em duas linhas e a dos pontos a corrigir. */
     .desenhando {
       display: flex;
-      flex: 1 0 280px;
+      flex: 1 0 376px;
       flex-direction: column;
     }
     .desenhando .folha {
@@ -280,35 +283,10 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     .arquivo {
       margin-bottom: var(--space-4);
     }
-    .vazio {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      margin-top: clamp(40px, 20vh, 220px);
-      color: var(--text-muted);
-      text-align: center;
-    }
-    .ordem {
-      display: grid;
-      place-items: center;
-      width: 36px;
-      height: 36px;
-      margin-bottom: var(--space-4);
-      border-radius: 50%;
-      background: var(--hover);
-      font: var(--font-ui);
-    }
-    .vazio h2 {
-      color: var(--text);
-    }
-    .vazio p {
-      margin: var(--space-2) 0 0;
-    }
-    .vazio .btn {
-      margin-top: var(--space-6);
-    }
     .revisao {
-      flex: none;
+      /* Encolhe antes de o documento ou o diagrama perderem a altura mínima: só ela rola, não a coluna também. */
+      flex: 0 1 auto;
+      min-height: 120px;
       display: flex;
       flex-direction: column;
       max-height: 45%;
@@ -412,6 +390,8 @@ export class ArtifactPanel implements OnInit {
   readonly requirement = output<string>();
   /** "Gerar" da etapa sem documento: quem escreve o pedido é a conversa. */
   readonly generate = output<void>();
+  /** A etapa vazia leva à anterior, que falta aprovar. */
+  readonly openStage = output<StageId>();
   /** A etapa acabou de ser aprovada nesta tela. */
   readonly approved = output<StageId>();
 
@@ -466,8 +446,8 @@ export class ArtifactPanel implements OnInit {
     this.architecture()?.closeItem(refocus);
   }
 
-  /** O número da etapa no trilho, para a etapa vazia. */
-  protected readonly order = computed(() => this.stages().findIndex((s) => s.id === this.viewed()) + 1);
+  /** Conferindo as aprovações, a situação da etapa anterior ainda pode mudar: não se cobra nada. */
+  protected readonly blocked = computed(() => (this.ws.verification() ? null : blockedBy(this.stages(), this.viewed())));
   protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
   /** O Roadmap abre pela visão geral (fases e ADRs); os documentos vêm quando se escolhe um. */
   protected readonly overview = computed(() => this.viewed() === 'roadmap' && !this.docs().some((d) => d.path === this.selected()));
