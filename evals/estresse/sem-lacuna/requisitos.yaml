@@ -1,0 +1,64 @@
+projeto: "Lista de ramais do prédio provisório"
+funcionais:
+  - id: RF-01
+    texto: "O sistema deve mostrar em uma página as doze salas do prédio, com o nome e o ramal de cada uma."
+    criterios:
+      - "Dada a lista de doze salas, quando a página abre, então aparecem as doze, cada uma com o ramal."
+    origem: { reuniao: 2026-01-05-1000, t: "00:04", falante: Lourdes }
+  - id: RF-02
+    texto: "Quando a portaria trocar o arquivo de texto da lista, o sistema deve mostrar a lista nova."
+    criterios:
+      - "Dado um ramal trocado no arquivo, quando a página é aberta de novo, então aparece o ramal novo."
+    origem: { reuniao: 2026-01-05-1000, t: "00:38", falante: Lourdes }
+  - id: RF-03
+    texto: "Se o arquivo da lista tiver erro, então o sistema deve mostrar a última lista válida e avisar no rodapé."
+    criterios:
+      - "Dado um arquivo com uma linha sem ramal, quando a página abre, então aparece a lista anterior e o aviso \"o arquivo da lista tem erro\"."
+    origem: { reuniao: 2026-01-05-1000, t: "00:49", falante: Lourdes }
+nao_funcionais:
+  - id: RNF-01
+    texto: "O sistema deve abrir só na rede do prédio, sem login."
+    criterios:
+      - "Na rede do prédio, a página abre sem pedir senha."
+      - "Fora da rede do prédio, a página não abre."
+    origem: { reuniao: 2026-01-05-1000, t: "00:29", falante: Lourdes }
+  - id: RNF-02
+    texto: "O sistema deve voltar a funcionar até o dia seguinte a uma queda."
+    criterios:
+      - "Dada uma queda às 10:00, a página abre até o fim do dia seguinte; nesse tempo, vale a folha impressa da portaria."
+    origem: { reuniao: 2026-01-05-1000, t: "01:05", falante: Lourdes }
+regras:
+  - id: RN-01
+    texto: "A lista só tem nome de sala e ramal, que já estão na placa da porta; não tem nome de pessoa."
+    criterios:
+      - "Nenhuma linha da lista tem nome de pessoa."
+    origem: { reuniao: 2026-01-05-1000, t: "00:17", falante: Lourdes }
+  - id: RN-02
+    texto: "Zilda, da portaria, troca o arquivo e confere a página; nas férias dela, Otávio faz os dois."
+    criterios:
+      - "Dada uma troca de arquivo, quando ela termina, então quem trocou abriu a página e conferiu a lista."
+    origem: { reuniao: 2026-01-05-1000, t: "00:38", falante: Lourdes }
+  - id: RN-03
+    texto: "A cada troca do arquivo, a portaria reimprime a folha de ramais, que vale quando a página não abre."
+    criterios:
+      - "Dado um ramal trocado no arquivo, então a folha da portaria tem o mesmo ramal."
+    origem: { reuniao: 2026-01-05-1000, t: "01:05", falante: Lourdes }
+  - id: RN-04
+    texto: "Em 30 de junho Zilda tira a página do ar e apaga o arquivo, sem guardar nada."
+    criterios:
+      - "Em 1º de julho a página não abre e o arquivo não existe."
+    origem: { reuniao: 2026-01-05-1000, t: "01:22", falante: Lourdes }
+  - id: RN-05
+    texto: "As doze salas e os ramais não mudam de quantidade até o fim, e o sistema não se integra a nada."
+    criterios:
+      - "Nenhuma parte do sistema se conecta à central telefônica."
+    origem: { reuniao: 2026-01-05-1000, t: "01:37", falante: Lourdes }
+  - id: RN-06
+    texto: "A página já foi testada em rascunho pelas doze salas; se não ajudar, é desligada e fica a folha impressa."
+    criterios:
+      - "A folha da portaria tem as doze salas com os ramais."
+    origem: { reuniao: 2026-01-05-1000, t: "01:48", falante: Lourdes }
+glossario:
+  - { termo: Ramal, definicao: Número interno de telefone de uma sala. }
+  - { termo: Folha impressa, definicao: Cópia em papel da mesma lista, na portaria. }
+perguntas: []

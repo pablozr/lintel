@@ -50,12 +50,21 @@ export function readVerdicts(raw: string, items: readonly JudgeItem[], document:
     if (veredito !== 'presente' && veredito !== 'contradito')
       return { ...base, veredito: 'ausente', trecho, motivo: `Nota desconhecida: "${veredito}".` };
     if (!trecho) return { ...base, veredito: 'ausente', trecho: null, motivo: `"${veredito}" sem trecho.` };
-    const words = normalize(trecho).split(/\s+|\.{3}/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
-    if (words.length < 5 || words.length > 40)
-      return { ...base, veredito: 'ausente', trecho, motivo: 'O trecho precisa ter de 5 a 40 palavras.' };
+    if (!quoteLength(trecho)) return { ...base, veredito: 'ausente', trecho, motivo: 'O trecho precisa ter de 5 a 40 palavras.' };
     if (!quoteFound(trecho, haystack)) return { ...base, veredito: 'ausente', trecho, motivo: `"${veredito}", mas o trecho não está no documento.` };
     return { ...base, veredito, trecho, motivo: null };
   });
+}
+
+/** De 5 a 40 palavras: menos acha qualquer coisa, mais não aponta nada. */
+function quoteLength(quote: string): boolean {
+  const words = normalize(quote).split(/\s+|\.{3}/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+  return words.length >= 5 && words.length <= 40;
+}
+
+/** O trecho copiado vale: tem o tamanho pedido e está no texto. */
+export function quoteValid(quote: unknown, source: string): quote is string {
+  return typeof quote === 'string' && quoteLength(quote) && quoteFound(quote, normalize(source));
 }
 
 /** O trecho está no documento, ignorando caixa, espaços e marcação. Reticências separam pedaços, que vêm em ordem. */
@@ -86,7 +95,7 @@ function normalize(text: string): string {
 }
 
 /** As entradas de um JSON que é uma lista ou um objeto com a lista em `itens`; aceita o JSON dentro de um texto. */
-function jsonEntries(raw: string): Record<string, unknown>[] {
+export function jsonEntries(raw: string): Record<string, unknown>[] {
   for (const candidate of jsonCandidates(raw)) {
     let data: unknown;
     try {

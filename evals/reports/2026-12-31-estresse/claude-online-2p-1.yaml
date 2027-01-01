@@ -1,0 +1,21 @@
+cartoes:
+  - cenario: Na véspera, uma paciente de 70 anos responde ao lembrete com "minha filha, amanhã não vou poder" ou manda um áudio, em vez de "cancelo". O sistema não entende, ninguém na clínica lê, o horário fica perdido e ela ainda leva falta.
+    alvo: RF-09
+    muda: Se a recepção cuidar dessas respostas, o sistema precisa mostrá-las à Joana e alguém precisa olhar todo dia; se não, o lembrete precisa de botões de confirmar e cancelar e de um aviso de que a resposta não foi entendida.
+    sugestao: Usar botões no lembrete e mandar para a recepção toda resposta que o sistema não entender.
+  - cenario: No primeiro dia do sistema, as sessões já combinadas ainda estão nos quatro cadernos. Uma paciente marca pelo link as 9h de quinta com o Bruno, horário que já era de outra pessoa no caderno, e as duas aparecem.
+    alvo: projeto
+    muda: Se tudo passar para o sistema antes de abrir o link, alguém precisa digitar as sessões futuras e os cadernos param numa data marcada; se a troca for aos poucos, o link começa só com um fisioterapeuta e os outros seguem no caderno.
+    sugestao: Começar com um fisioterapeuta, digitar as sessões futuras dele antes de abrir o link e aposentar o caderno dele no mesmo dia.
+  - cenario: Passado um ano, as pacientes mais velhas desistiram de entrar no link uma vez para cada uma das dez sessões da guia e voltaram a pedir tudo à Joana. Ela marca uma por uma no sistema e continua gastando duas horas por dia.
+    alvo: RF-15
+    muda: Se for comum a paciente ter dia e hora fixos, a recepção precisa marcar várias sessões de uma vez; se cada semana for diferente, o link precisa ser testado com essas pacientes antes de a clínica contar com o tempo economizado.
+    sugestao: Deixar a recepção marcar de uma vez uma série de sessões no mesmo dia da semana e horário, e testar o link com algumas pacientes antes de lançar.
+  - cenario: O WhatsApp fica fora do ar na quarta, ou a paciente trocou de número, e o lembrete da sessão de quinta não chega. A Joana já parou de mandar mensagem na véspera, então só descobre quando a paciente não vem.
+    alvo: RF-07
+    muda: Se a clínica quiser cobrir essa falha, o sistema mostra à recepção quem ficou sem lembrete a tempo de ela ligar; se não, fica combinado que o lembrete é só uma ajuda e que a falta vale mesmo sem ele.
+    sugestao: Mostrar à recepção, ainda na véspera, a lista de quem não recebeu o lembrete.
+  - cenario: Num dia de recepção cheia, a Joana registra falta para a paciente errada. A paciente atinge o limite, fica sem poder marcar pelo link e reclama no balcão, mas nenhum requisito diz se a falta pode ser desfeita.
+    alvo: RF-16
+    muda: Se a recepção puder corrigir, o sistema precisa desfazer a falta, refazer a contagem e guardar quem mudou; se só a Marina puder, ela precisa de um acesso diferente do da Joana.
+    sugestao: Deixar a recepção desfazer a falta, com registro de quem mudou e por quê.

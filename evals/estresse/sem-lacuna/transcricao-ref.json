@@ -1,0 +1,1476 @@
+{
+  "versao": 2,
+  "modelo": "roteiro",
+  "falantes": {
+    "sistema:0": "Lourdes"
+  },
+  "segmentos": [
+    {
+      "inicioMs": 1000,
+      "fimMs": 2480,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "O que vocês precisam?",
+      "palavras": [
+        {
+          "inicioMs": 1000,
+          "fimMs": 1340,
+          "texto": "O"
+        },
+        {
+          "inicioMs": 1380,
+          "fimMs": 1720,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 1760,
+          "fimMs": 2100,
+          "texto": "vocês"
+        },
+        {
+          "inicioMs": 2140,
+          "fimMs": 2480,
+          "texto": "precisam?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 4000,
+      "fimMs": 13080,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Uma página só, com a lista de ramais do prédio provisório. São doze salas, cada uma com o nome da sala e o ramal.",
+      "palavras": [
+        {
+          "inicioMs": 4000,
+          "fimMs": 4340,
+          "texto": "Uma"
+        },
+        {
+          "inicioMs": 4380,
+          "fimMs": 4720,
+          "texto": "página"
+        },
+        {
+          "inicioMs": 4760,
+          "fimMs": 5100,
+          "texto": "só,"
+        },
+        {
+          "inicioMs": 5140,
+          "fimMs": 5480,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 5520,
+          "fimMs": 5860,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 5900,
+          "fimMs": 6240,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 6280,
+          "fimMs": 6620,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 6660,
+          "fimMs": 7000,
+          "texto": "ramais"
+        },
+        {
+          "inicioMs": 7040,
+          "fimMs": 7380,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 7420,
+          "fimMs": 7760,
+          "texto": "prédio"
+        },
+        {
+          "inicioMs": 7800,
+          "fimMs": 8140,
+          "texto": "provisório."
+        },
+        {
+          "inicioMs": 8180,
+          "fimMs": 8520,
+          "texto": "São"
+        },
+        {
+          "inicioMs": 8560,
+          "fimMs": 8900,
+          "texto": "doze"
+        },
+        {
+          "inicioMs": 8940,
+          "fimMs": 9280,
+          "texto": "salas,"
+        },
+        {
+          "inicioMs": 9320,
+          "fimMs": 9660,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 9700,
+          "fimMs": 10040,
+          "texto": "uma"
+        },
+        {
+          "inicioMs": 10080,
+          "fimMs": 10420,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 10460,
+          "fimMs": 10800,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 10840,
+          "fimMs": 11180,
+          "texto": "nome"
+        },
+        {
+          "inicioMs": 11220,
+          "fimMs": 11560,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 11600,
+          "fimMs": 11940,
+          "texto": "sala"
+        },
+        {
+          "inicioMs": 11980,
+          "fimMs": 12320,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 12360,
+          "fimMs": 12700,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 12740,
+          "fimMs": 13080,
+          "texto": "ramal."
+        }
+      ]
+    },
+    {
+      "inicioMs": 14000,
+      "fimMs": 15860,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Tem nome de pessoa nela?",
+      "palavras": [
+        {
+          "inicioMs": 14000,
+          "fimMs": 14340,
+          "texto": "Tem"
+        },
+        {
+          "inicioMs": 14380,
+          "fimMs": 14720,
+          "texto": "nome"
+        },
+        {
+          "inicioMs": 14760,
+          "fimMs": 15100,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 15140,
+          "fimMs": 15480,
+          "texto": "pessoa"
+        },
+        {
+          "inicioMs": 15520,
+          "fimMs": 15860,
+          "texto": "nela?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 17000,
+      "fimMs": 24560,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não, só sala e ramal. Os dois já estão na placa da porta de cada sala, não é segredo nenhum.",
+      "palavras": [
+        {
+          "inicioMs": 17000,
+          "fimMs": 17340,
+          "texto": "Não,"
+        },
+        {
+          "inicioMs": 17380,
+          "fimMs": 17720,
+          "texto": "só"
+        },
+        {
+          "inicioMs": 17760,
+          "fimMs": 18100,
+          "texto": "sala"
+        },
+        {
+          "inicioMs": 18140,
+          "fimMs": 18480,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 18520,
+          "fimMs": 18860,
+          "texto": "ramal."
+        },
+        {
+          "inicioMs": 18900,
+          "fimMs": 19240,
+          "texto": "Os"
+        },
+        {
+          "inicioMs": 19280,
+          "fimMs": 19620,
+          "texto": "dois"
+        },
+        {
+          "inicioMs": 19660,
+          "fimMs": 20000,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 20040,
+          "fimMs": 20380,
+          "texto": "estão"
+        },
+        {
+          "inicioMs": 20420,
+          "fimMs": 20760,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 20800,
+          "fimMs": 21140,
+          "texto": "placa"
+        },
+        {
+          "inicioMs": 21180,
+          "fimMs": 21520,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 21560,
+          "fimMs": 21900,
+          "texto": "porta"
+        },
+        {
+          "inicioMs": 21940,
+          "fimMs": 22280,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 22320,
+          "fimMs": 22660,
+          "texto": "cada"
+        },
+        {
+          "inicioMs": 22700,
+          "fimMs": 23040,
+          "texto": "sala,"
+        },
+        {
+          "inicioMs": 23080,
+          "fimMs": 23420,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 23460,
+          "fimMs": 23800,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 23840,
+          "fimMs": 24180,
+          "texto": "segredo"
+        },
+        {
+          "inicioMs": 24220,
+          "fimMs": 24560,
+          "texto": "nenhum."
+        }
+      ]
+    },
+    {
+      "inicioMs": 26000,
+      "fimMs": 27480,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Quem abre a página?",
+      "palavras": [
+        {
+          "inicioMs": 26000,
+          "fimMs": 26340,
+          "texto": "Quem"
+        },
+        {
+          "inicioMs": 26380,
+          "fimMs": 26720,
+          "texto": "abre"
+        },
+        {
+          "inicioMs": 26760,
+          "fimMs": 27100,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 27140,
+          "fimMs": 27480,
+          "texto": "página?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 29000,
+      "fimMs": 35040,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Só quem está na rede do prédio. Sem login, e por fora da rede não abre.",
+      "palavras": [
+        {
+          "inicioMs": 29000,
+          "fimMs": 29340,
+          "texto": "Só"
+        },
+        {
+          "inicioMs": 29380,
+          "fimMs": 29720,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 29760,
+          "fimMs": 30100,
+          "texto": "está"
+        },
+        {
+          "inicioMs": 30140,
+          "fimMs": 30480,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 30520,
+          "fimMs": 30860,
+          "texto": "rede"
+        },
+        {
+          "inicioMs": 30900,
+          "fimMs": 31240,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 31280,
+          "fimMs": 31620,
+          "texto": "prédio."
+        },
+        {
+          "inicioMs": 31660,
+          "fimMs": 32000,
+          "texto": "Sem"
+        },
+        {
+          "inicioMs": 32040,
+          "fimMs": 32380,
+          "texto": "login,"
+        },
+        {
+          "inicioMs": 32420,
+          "fimMs": 32760,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 32800,
+          "fimMs": 33140,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 33180,
+          "fimMs": 33520,
+          "texto": "fora"
+        },
+        {
+          "inicioMs": 33560,
+          "fimMs": 33900,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 33940,
+          "fimMs": 34280,
+          "texto": "rede"
+        },
+        {
+          "inicioMs": 34320,
+          "fimMs": 34660,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 34700,
+          "fimMs": 35040,
+          "texto": "abre."
+        }
+      ]
+    },
+    {
+      "inicioMs": 36000,
+      "fimMs": 37100,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E quem atualiza?",
+      "palavras": [
+        {
+          "inicioMs": 36000,
+          "fimMs": 36340,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 36380,
+          "fimMs": 36720,
+          "texto": "quem"
+        },
+        {
+          "inicioMs": 36760,
+          "fimMs": 37100,
+          "texto": "atualiza?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 38000,
+      "fimMs": 45180,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "A Zilda, da portaria. Ela troca o arquivo de texto com a lista. Nas férias dela, o Otávio faz.",
+      "palavras": [
+        {
+          "inicioMs": 38000,
+          "fimMs": 38340,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 38380,
+          "fimMs": 38720,
+          "texto": "Zilda,"
+        },
+        {
+          "inicioMs": 38760,
+          "fimMs": 39100,
+          "texto": "da"
+        },
+        {
+          "inicioMs": 39140,
+          "fimMs": 39480,
+          "texto": "portaria."
+        },
+        {
+          "inicioMs": 39520,
+          "fimMs": 39860,
+          "texto": "Ela"
+        },
+        {
+          "inicioMs": 39900,
+          "fimMs": 40240,
+          "texto": "troca"
+        },
+        {
+          "inicioMs": 40280,
+          "fimMs": 40620,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 40660,
+          "fimMs": 41000,
+          "texto": "arquivo"
+        },
+        {
+          "inicioMs": 41040,
+          "fimMs": 41380,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 41420,
+          "fimMs": 41760,
+          "texto": "texto"
+        },
+        {
+          "inicioMs": 41800,
+          "fimMs": 42140,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 42180,
+          "fimMs": 42520,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 42560,
+          "fimMs": 42900,
+          "texto": "lista."
+        },
+        {
+          "inicioMs": 42940,
+          "fimMs": 43280,
+          "texto": "Nas"
+        },
+        {
+          "inicioMs": 43320,
+          "fimMs": 43660,
+          "texto": "férias"
+        },
+        {
+          "inicioMs": 43700,
+          "fimMs": 44040,
+          "texto": "dela,"
+        },
+        {
+          "inicioMs": 44080,
+          "fimMs": 44420,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 44460,
+          "fimMs": 44800,
+          "texto": "Otávio"
+        },
+        {
+          "inicioMs": 44840,
+          "fimMs": 45180,
+          "texto": "faz."
+        }
+      ]
+    },
+    {
+      "inicioMs": 46000,
+      "fimMs": 47860,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Se o arquivo vier errado?",
+      "palavras": [
+        {
+          "inicioMs": 46000,
+          "fimMs": 46340,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 46380,
+          "fimMs": 46720,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 46760,
+          "fimMs": 47100,
+          "texto": "arquivo"
+        },
+        {
+          "inicioMs": 47140,
+          "fimMs": 47480,
+          "texto": "vier"
+        },
+        {
+          "inicioMs": 47520,
+          "fimMs": 47860,
+          "texto": "errado?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 49000,
+      "fimMs": 58840,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "A página mostra a última lista boa e avisa no rodapé que o arquivo tem erro. A Zilda abre a página depois de trocar e confere.",
+      "palavras": [
+        {
+          "inicioMs": 49000,
+          "fimMs": 49340,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 49380,
+          "fimMs": 49720,
+          "texto": "página"
+        },
+        {
+          "inicioMs": 49760,
+          "fimMs": 50100,
+          "texto": "mostra"
+        },
+        {
+          "inicioMs": 50140,
+          "fimMs": 50480,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 50520,
+          "fimMs": 50860,
+          "texto": "última"
+        },
+        {
+          "inicioMs": 50900,
+          "fimMs": 51240,
+          "texto": "lista"
+        },
+        {
+          "inicioMs": 51280,
+          "fimMs": 51620,
+          "texto": "boa"
+        },
+        {
+          "inicioMs": 51660,
+          "fimMs": 52000,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 52040,
+          "fimMs": 52380,
+          "texto": "avisa"
+        },
+        {
+          "inicioMs": 52420,
+          "fimMs": 52760,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 52800,
+          "fimMs": 53140,
+          "texto": "rodapé"
+        },
+        {
+          "inicioMs": 53180,
+          "fimMs": 53520,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 53560,
+          "fimMs": 53900,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 53940,
+          "fimMs": 54280,
+          "texto": "arquivo"
+        },
+        {
+          "inicioMs": 54320,
+          "fimMs": 54660,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 54700,
+          "fimMs": 55040,
+          "texto": "erro."
+        },
+        {
+          "inicioMs": 55080,
+          "fimMs": 55420,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 55460,
+          "fimMs": 55800,
+          "texto": "Zilda"
+        },
+        {
+          "inicioMs": 55840,
+          "fimMs": 56180,
+          "texto": "abre"
+        },
+        {
+          "inicioMs": 56220,
+          "fimMs": 56560,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 56600,
+          "fimMs": 56940,
+          "texto": "página"
+        },
+        {
+          "inicioMs": 56980,
+          "fimMs": 57320,
+          "texto": "depois"
+        },
+        {
+          "inicioMs": 57360,
+          "fimMs": 57700,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 57740,
+          "fimMs": 58080,
+          "texto": "trocar"
+        },
+        {
+          "inicioMs": 58120,
+          "fimMs": 58460,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 58500,
+          "fimMs": 58840,
+          "texto": "confere."
+        }
+      ]
+    },
+    {
+      "inicioMs": 60000,
+      "fimMs": 63760,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "E se a página cair, ou o ramal estiver errado?",
+      "palavras": [
+        {
+          "inicioMs": 60000,
+          "fimMs": 60340,
+          "texto": "E"
+        },
+        {
+          "inicioMs": 60380,
+          "fimMs": 60720,
+          "texto": "se"
+        },
+        {
+          "inicioMs": 60760,
+          "fimMs": 61100,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 61140,
+          "fimMs": 61480,
+          "texto": "página"
+        },
+        {
+          "inicioMs": 61520,
+          "fimMs": 61860,
+          "texto": "cair,"
+        },
+        {
+          "inicioMs": 61900,
+          "fimMs": 62240,
+          "texto": "ou"
+        },
+        {
+          "inicioMs": 62280,
+          "fimMs": 62620,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 62660,
+          "fimMs": 63000,
+          "texto": "ramal"
+        },
+        {
+          "inicioMs": 63040,
+          "fimMs": 63380,
+          "texto": "estiver"
+        },
+        {
+          "inicioMs": 63420,
+          "fimMs": 63760,
+          "texto": "errado?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 65000,
+      "fimMs": 77500,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Usa a folha impressa que fica na portaria, é a mesma lista. Ninguém fica parado por isso, pode voltar no dia seguinte. A Zilda reimprime a folha toda vez que troca o arquivo.",
+      "palavras": [
+        {
+          "inicioMs": 65000,
+          "fimMs": 65340,
+          "texto": "Usa"
+        },
+        {
+          "inicioMs": 65380,
+          "fimMs": 65720,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 65760,
+          "fimMs": 66100,
+          "texto": "folha"
+        },
+        {
+          "inicioMs": 66140,
+          "fimMs": 66480,
+          "texto": "impressa"
+        },
+        {
+          "inicioMs": 66520,
+          "fimMs": 66860,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 66900,
+          "fimMs": 67240,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 67280,
+          "fimMs": 67620,
+          "texto": "na"
+        },
+        {
+          "inicioMs": 67660,
+          "fimMs": 68000,
+          "texto": "portaria,"
+        },
+        {
+          "inicioMs": 68040,
+          "fimMs": 68380,
+          "texto": "é"
+        },
+        {
+          "inicioMs": 68420,
+          "fimMs": 68760,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 68800,
+          "fimMs": 69140,
+          "texto": "mesma"
+        },
+        {
+          "inicioMs": 69180,
+          "fimMs": 69520,
+          "texto": "lista."
+        },
+        {
+          "inicioMs": 69560,
+          "fimMs": 69900,
+          "texto": "Ninguém"
+        },
+        {
+          "inicioMs": 69940,
+          "fimMs": 70280,
+          "texto": "fica"
+        },
+        {
+          "inicioMs": 70320,
+          "fimMs": 70660,
+          "texto": "parado"
+        },
+        {
+          "inicioMs": 70700,
+          "fimMs": 71040,
+          "texto": "por"
+        },
+        {
+          "inicioMs": 71080,
+          "fimMs": 71420,
+          "texto": "isso,"
+        },
+        {
+          "inicioMs": 71460,
+          "fimMs": 71800,
+          "texto": "pode"
+        },
+        {
+          "inicioMs": 71840,
+          "fimMs": 72180,
+          "texto": "voltar"
+        },
+        {
+          "inicioMs": 72220,
+          "fimMs": 72560,
+          "texto": "no"
+        },
+        {
+          "inicioMs": 72600,
+          "fimMs": 72940,
+          "texto": "dia"
+        },
+        {
+          "inicioMs": 72980,
+          "fimMs": 73320,
+          "texto": "seguinte."
+        },
+        {
+          "inicioMs": 73360,
+          "fimMs": 73700,
+          "texto": "A"
+        },
+        {
+          "inicioMs": 73740,
+          "fimMs": 74080,
+          "texto": "Zilda"
+        },
+        {
+          "inicioMs": 74120,
+          "fimMs": 74460,
+          "texto": "reimprime"
+        },
+        {
+          "inicioMs": 74500,
+          "fimMs": 74840,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 74880,
+          "fimMs": 75220,
+          "texto": "folha"
+        },
+        {
+          "inicioMs": 75260,
+          "fimMs": 75600,
+          "texto": "toda"
+        },
+        {
+          "inicioMs": 75640,
+          "fimMs": 75980,
+          "texto": "vez"
+        },
+        {
+          "inicioMs": 76020,
+          "fimMs": 76360,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 76400,
+          "fimMs": 76740,
+          "texto": "troca"
+        },
+        {
+          "inicioMs": 76780,
+          "fimMs": 77120,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 77160,
+          "fimMs": 77500,
+          "texto": "arquivo."
+        }
+      ]
+    },
+    {
+      "inicioMs": 79000,
+      "fimMs": 80480,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Isso vai até quando?",
+      "palavras": [
+        {
+          "inicioMs": 79000,
+          "fimMs": 79340,
+          "texto": "Isso"
+        },
+        {
+          "inicioMs": 79380,
+          "fimMs": 79720,
+          "texto": "vai"
+        },
+        {
+          "inicioMs": 79760,
+          "fimMs": 80100,
+          "texto": "até"
+        },
+        {
+          "inicioMs": 80140,
+          "fimMs": 80480,
+          "texto": "quando?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 82000,
+      "fimMs": 92220,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Dia trinta de junho a gente volta pro prédio antigo. Aí a Zilda tira a página do ar e apaga o arquivo. Não tem nada para guardar.",
+      "palavras": [
+        {
+          "inicioMs": 82000,
+          "fimMs": 82340,
+          "texto": "Dia"
+        },
+        {
+          "inicioMs": 82380,
+          "fimMs": 82720,
+          "texto": "trinta"
+        },
+        {
+          "inicioMs": 82760,
+          "fimMs": 83100,
+          "texto": "de"
+        },
+        {
+          "inicioMs": 83140,
+          "fimMs": 83480,
+          "texto": "junho"
+        },
+        {
+          "inicioMs": 83520,
+          "fimMs": 83860,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 83900,
+          "fimMs": 84240,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 84280,
+          "fimMs": 84620,
+          "texto": "volta"
+        },
+        {
+          "inicioMs": 84660,
+          "fimMs": 85000,
+          "texto": "pro"
+        },
+        {
+          "inicioMs": 85040,
+          "fimMs": 85380,
+          "texto": "prédio"
+        },
+        {
+          "inicioMs": 85420,
+          "fimMs": 85760,
+          "texto": "antigo."
+        },
+        {
+          "inicioMs": 85800,
+          "fimMs": 86140,
+          "texto": "Aí"
+        },
+        {
+          "inicioMs": 86180,
+          "fimMs": 86520,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 86560,
+          "fimMs": 86900,
+          "texto": "Zilda"
+        },
+        {
+          "inicioMs": 86940,
+          "fimMs": 87280,
+          "texto": "tira"
+        },
+        {
+          "inicioMs": 87320,
+          "fimMs": 87660,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 87700,
+          "fimMs": 88040,
+          "texto": "página"
+        },
+        {
+          "inicioMs": 88080,
+          "fimMs": 88420,
+          "texto": "do"
+        },
+        {
+          "inicioMs": 88460,
+          "fimMs": 88800,
+          "texto": "ar"
+        },
+        {
+          "inicioMs": 88840,
+          "fimMs": 89180,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 89220,
+          "fimMs": 89560,
+          "texto": "apaga"
+        },
+        {
+          "inicioMs": 89600,
+          "fimMs": 89940,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 89980,
+          "fimMs": 90320,
+          "texto": "arquivo."
+        },
+        {
+          "inicioMs": 90360,
+          "fimMs": 90700,
+          "texto": "Não"
+        },
+        {
+          "inicioMs": 90740,
+          "fimMs": 91080,
+          "texto": "tem"
+        },
+        {
+          "inicioMs": 91120,
+          "fimMs": 91460,
+          "texto": "nada"
+        },
+        {
+          "inicioMs": 91500,
+          "fimMs": 91840,
+          "texto": "para"
+        },
+        {
+          "inicioMs": 91880,
+          "fimMs": 92220,
+          "texto": "guardar."
+        }
+      ]
+    },
+    {
+      "inicioMs": 93000,
+      "fimMs": 96000,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Vai crescer, mudar, ligar com a central telefônica?",
+      "palavras": [
+        {
+          "inicioMs": 93000,
+          "fimMs": 93340,
+          "texto": "Vai"
+        },
+        {
+          "inicioMs": 93380,
+          "fimMs": 93720,
+          "texto": "crescer,"
+        },
+        {
+          "inicioMs": 93760,
+          "fimMs": 94100,
+          "texto": "mudar,"
+        },
+        {
+          "inicioMs": 94140,
+          "fimMs": 94480,
+          "texto": "ligar"
+        },
+        {
+          "inicioMs": 94520,
+          "fimMs": 94860,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 94900,
+          "fimMs": 95240,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 95280,
+          "fimMs": 95620,
+          "texto": "central"
+        },
+        {
+          "inicioMs": 95660,
+          "fimMs": 96000,
+          "texto": "telefônica?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 97000,
+      "fimMs": 103420,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Não. São doze salas até o fim, os ramais já estão instalados, e não liga com nada.",
+      "palavras": [
+        {
+          "inicioMs": 97000,
+          "fimMs": 97340,
+          "texto": "Não."
+        },
+        {
+          "inicioMs": 97380,
+          "fimMs": 97720,
+          "texto": "São"
+        },
+        {
+          "inicioMs": 97760,
+          "fimMs": 98100,
+          "texto": "doze"
+        },
+        {
+          "inicioMs": 98140,
+          "fimMs": 98480,
+          "texto": "salas"
+        },
+        {
+          "inicioMs": 98520,
+          "fimMs": 98860,
+          "texto": "até"
+        },
+        {
+          "inicioMs": 98900,
+          "fimMs": 99240,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 99280,
+          "fimMs": 99620,
+          "texto": "fim,"
+        },
+        {
+          "inicioMs": 99660,
+          "fimMs": 100000,
+          "texto": "os"
+        },
+        {
+          "inicioMs": 100040,
+          "fimMs": 100380,
+          "texto": "ramais"
+        },
+        {
+          "inicioMs": 100420,
+          "fimMs": 100760,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 100800,
+          "fimMs": 101140,
+          "texto": "estão"
+        },
+        {
+          "inicioMs": 101180,
+          "fimMs": 101520,
+          "texto": "instalados,"
+        },
+        {
+          "inicioMs": 101560,
+          "fimMs": 101900,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 101940,
+          "fimMs": 102280,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 102320,
+          "fimMs": 102660,
+          "texto": "liga"
+        },
+        {
+          "inicioMs": 102700,
+          "fimMs": 103040,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 103080,
+          "fimMs": 103420,
+          "texto": "nada."
+        }
+      ]
+    },
+    {
+      "inicioMs": 105000,
+      "fimMs": 107240,
+      "falante": "voce",
+      "trilha": "mic",
+      "texto": "Como a gente sabe que funcionou?",
+      "palavras": [
+        {
+          "inicioMs": 105000,
+          "fimMs": 105340,
+          "texto": "Como"
+        },
+        {
+          "inicioMs": 105380,
+          "fimMs": 105720,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 105760,
+          "fimMs": 106100,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 106140,
+          "fimMs": 106480,
+          "texto": "sabe"
+        },
+        {
+          "inicioMs": 106520,
+          "fimMs": 106860,
+          "texto": "que"
+        },
+        {
+          "inicioMs": 106900,
+          "fimMs": 107240,
+          "texto": "funcionou?"
+        }
+      ]
+    },
+    {
+      "inicioMs": 108000,
+      "fimMs": 119360,
+      "falante": "sistema:0",
+      "trilha": "sistema",
+      "texto": "Eu já testei um rascunho com o pessoal das doze salas e todo mundo achou o ramal. Se a página não ajudar, a folha impressa resolve e a gente desliga.",
+      "palavras": [
+        {
+          "inicioMs": 108000,
+          "fimMs": 108340,
+          "texto": "Eu"
+        },
+        {
+          "inicioMs": 108380,
+          "fimMs": 108720,
+          "texto": "já"
+        },
+        {
+          "inicioMs": 108760,
+          "fimMs": 109100,
+          "texto": "testei"
+        },
+        {
+          "inicioMs": 109140,
+          "fimMs": 109480,
+          "texto": "um"
+        },
+        {
+          "inicioMs": 109520,
+          "fimMs": 109860,
+          "texto": "rascunho"
+        },
+        {
+          "inicioMs": 109900,
+          "fimMs": 110240,
+          "texto": "com"
+        },
+        {
+          "inicioMs": 110280,
+          "fimMs": 110620,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 110660,
+          "fimMs": 111000,
+          "texto": "pessoal"
+        },
+        {
+          "inicioMs": 111040,
+          "fimMs": 111380,
+          "texto": "das"
+        },
+        {
+          "inicioMs": 111420,
+          "fimMs": 111760,
+          "texto": "doze"
+        },
+        {
+          "inicioMs": 111800,
+          "fimMs": 112140,
+          "texto": "salas"
+        },
+        {
+          "inicioMs": 112180,
+          "fimMs": 112520,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 112560,
+          "fimMs": 112900,
+          "texto": "todo"
+        },
+        {
+          "inicioMs": 112940,
+          "fimMs": 113280,
+          "texto": "mundo"
+        },
+        {
+          "inicioMs": 113320,
+          "fimMs": 113660,
+          "texto": "achou"
+        },
+        {
+          "inicioMs": 113700,
+          "fimMs": 114040,
+          "texto": "o"
+        },
+        {
+          "inicioMs": 114080,
+          "fimMs": 114420,
+          "texto": "ramal."
+        },
+        {
+          "inicioMs": 114460,
+          "fimMs": 114800,
+          "texto": "Se"
+        },
+        {
+          "inicioMs": 114840,
+          "fimMs": 115180,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 115220,
+          "fimMs": 115560,
+          "texto": "página"
+        },
+        {
+          "inicioMs": 115600,
+          "fimMs": 115940,
+          "texto": "não"
+        },
+        {
+          "inicioMs": 115980,
+          "fimMs": 116320,
+          "texto": "ajudar,"
+        },
+        {
+          "inicioMs": 116360,
+          "fimMs": 116700,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 116740,
+          "fimMs": 117080,
+          "texto": "folha"
+        },
+        {
+          "inicioMs": 117120,
+          "fimMs": 117460,
+          "texto": "impressa"
+        },
+        {
+          "inicioMs": 117500,
+          "fimMs": 117840,
+          "texto": "resolve"
+        },
+        {
+          "inicioMs": 117880,
+          "fimMs": 118220,
+          "texto": "e"
+        },
+        {
+          "inicioMs": 118260,
+          "fimMs": 118600,
+          "texto": "a"
+        },
+        {
+          "inicioMs": 118640,
+          "fimMs": 118980,
+          "texto": "gente"
+        },
+        {
+          "inicioMs": 119020,
+          "fimMs": 119360,
+          "texto": "desliga."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# Gabarito da prova de estresse, escrito antes de qualquer saída da skill (ADR-0014).
+# Lacuna é o que os requisitos aprovados não respondem nem registram como pergunta (PA). Os IDs são
+# os de evals/reports/2026-12-22-arquitetura/requisitos/online-2p.yaml.
+lacunas:
+  - id: L1
+    alvos: [RF-07, RF-08, RF-09]
+    texto: O lembrete ou a resposta pelo WhatsApp falha (mensagem não entregue, número errado, serviço fora do ar), e nada diz quem fica sabendo nem o que acontece com a sessão.
+    porque: O lembrete substitui a mensagem que a recepção manda hoje. Se ele falha calado, ninguém avisa o paciente.
+  - id: L2
+    alvos: [RF-04, RN-02]
+    texto: Um paciente marca muitas sessões à frente e ocupa a agenda; não há limite de quantas sessões ficam marcadas nem de até quando se pode marcar.
+    porque: A RN-02 só limita a uma por dia. O particular não tem o freio da guia.
+  - id: L3
+    alvos: [RF-02, RF-03]
+    texto: O paciente precisa trocar de fisioterapeuta depois da avaliação (o profissional sai da clínica, fica afastado muito tempo, ou o caso muda), e nada diz quem troca nem o que acontece com as sessões dele.
+    porque: O link prende o paciente ao fisioterapeuta definido. A PA-09 só trata das sessões no horário bloqueado.
+  - id: L4
+    alvos: [RF-01, RNF-01, RNF-02, projeto]
+    texto: Os pacientes, na maioria idosos, não conseguem ou não querem usar o link e continuam ligando ou mandando mensagem, e o sistema não alivia a recepção.
+    porque: É o jeito mais provável de o projeto fracassar. A PA-11 só pergunta se a recepção marca no sistema, não o que fazer se a adesão for baixa.

@@ -1,0 +1,21 @@
+cartoes:
+  - cenario: A tabela da Serra sobe às 8h, e o vendedor passa a manhã sem sinal fechando pedidos com o preço antigo. Quando os pedidos sobem, o preço que o cliente combinou já não é o da tabela.
+    alvo: RN-01
+    muda: Se vale o preço combinado, o pedido entra no ERP com a tabela do momento da venda e a empresa absorve a diferença; se vale a tabela nova, o pedido precisa parar para o vendedor renegociar com o cliente.
+    sugestao: Manter o preço do momento da venda e avisar o escritório quando a tabela já tiver mudado.
+  - cenario: Às 18h o ERP recusa um pedido, por exemplo porque um produto saiu de linha. O vendedor já foi para casa achando que vendeu, o escritório não digita mais nada e só se descobre quando o cliente reclama da entrega.
+    alvo: RF-08
+    muda: Se o escritório cuidar disso, precisa de uma lista de pedidos recusados com o motivo e de um responsável por ela; se for o vendedor, o app precisa avisá-lo e deixar corrigir e reenviar.
+    sugestao: Mostrar a recusa e o motivo ao vendedor e ao escritório, com o escritório responsável por resolver.
+  - cenario: O vendedor fecha o pedido no app sem sinal e, por segurança, manda também a foto do talão pelo WhatsApp, como sempre fez. O escritório digita a foto, o app envia o mesmo pedido, e o cliente recebe a carga e a cobrança em dobro.
+    alvo: projeto
+    muda: Se o WhatsApp for encerrado, é preciso uma data de corte, treinamento e um plano para quando o app falhar; se os dois caminhos conviverem, alguém precisa conferir repetidos antes de faturar.
+    sugestao: Encerrar o WhatsApp região por região, com data marcada, e deixar o talão só para quando o aparelho quebrar.
+  - cenario: O vendedor conclui um pedido de 100 caixas em vez de 10, ou o cliente liga à tarde para mudar a quantidade. O pedido já subiu sozinho e está no ERP como pendente de faturamento.
+    alvo: RF-02
+    muda: Se o vendedor puder corrigir, o app precisa alterar ou cancelar o pedido também no ERP, até um momento definido; se não puder, a correção fica com o escritório e o app só precisa permitir mudanças antes do envio.
+    sugestao: Deixar o vendedor corrigir até o envio e, depois disso, só o escritório, direto no ERP.
+  - cenario: O supervisor da Serra entra de férias ou passa o dia sem sinal, e os pedidos com mais de 7% de desconto ficam parados sem ninguém saber. O cliente espera dias por uma carga que nem entrou no ERP.
+    alvo: RN-04
+    muda: Se houver substituto, a aprovação deixa de ser só do supervisor da região e precisa de prazo e de quem assume; se não houver, o vendedor precisa ver que o pedido está parado e avisar o cliente.
+    sugestao: Definir um substituto por região, que assume quando o pedido passar de algumas horas sem resposta.

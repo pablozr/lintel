@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import type { Requirements } from './requirements';
+import { readYaml, text } from './yaml-source';
+
+/**
+ * A prova de estresse (ADR-0051): o agente procura o que ninguém pensou, olhando os requisitos por
+ * poucas lentes. O código escolhe as lentes e confere os cartões; nada aqui depende de IA.
+ */
+export const STRESS_FILE = 'requisitos/estresse.yaml';
+export const STRESS_SKILL = 'estresse';
+/** O alvo da lacuna que não tem requisito. */
+export const PROJECT_TARGET = 'projeto';
+export const MAX_CARDS = 5;
+const MAX_LENSES = 3;
+
+export type Lens = 'privacidade' | 'falha' | 'dinheiro' | 'pre-mortem';
+
+export interface StressCard {
+  scenario: string;
+  /** ID de um requisito, ou `projeto`. */
+  target: string;
+  /** O que muda no projeto conforme a resposta. */
+  change: string;
+  suggestion: string;
+}
+
+export interface StressReading {
+  /** Os cartões que valem, até `MAX_CARDS`. Null com o arquivo quebrado. */
+  cards: StressCard[] | null;
+  /** Quantos o agente escreveu, com os recusados. */
+  written: number;
+  /** Alvos recusados: ID que não existe, item retirado ou pergunta. */
+  unknown: string[];
+  problems: string[];
+}
+
+const QUESTIONS: Record<Lens, string> = {
+  privacidade: 'quem vê, guarda, corrige ou apaga o dado das pessoas, e o que acontece se ele vazar ou for usado para outra coisa?',
+  falha: 'o que acontece se o outro sistema não responde, responde errado, responde tarde ou recebe a mesma coisa duas vezes?',
+  dinheiro: 'o que acontece se um valor é cobrado, lançado ou pago em dobro, muda no meio do caminho, ou se alguém contesta depois?',
+  'pre-mortem': 'passou um ano e o projeto fracassou: qual foi a causa mais provável, no uso, na operação ou nas pessoas?',
+};
+
+/** O começo de palavra que chama cada lente. A ordem desempata. */
+const SIGNS: readonly [Exclude<Lens, 'pre-mortem'>, RegExp][] = [
+  ['privacidade', words('cpf|rg\\b|telefones?|celular d|endereços?|nascimento|pacientes?|alunos?|prontuári|saúde|biometri|dados? pessoa|lgpd|salários?|localização|fotos?')],
+  ['falha', words('apis?\\b|erp\\b|crm\\b|webhook|integra|importar|sincroni|whatsapp|sms\\b|gateway|webservice|web service|serviço extern|sistema extern|certificado digital')],
+  ['dinheiro', words('r\\$|preços?|pagament|pagar|cobran|cobrar|fatur|boletos?|pix\\b|descontos?|reembols|estorn|comiss|notas? fisca|crédito|financeir|multas?')],
+];
+/** O que o projeto deixou de fora não traz risco dele. */
+const EXCLUDED = /fora d[oe] (sistema|projeto|escopo)|não se integra|não (deve )?(se )?integrar|(em|por|no) outro sistema/iu;
+
+function words(starts: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(${starts})`, 'iu');
+}
+
+/** Até três lentes: o pre-mortem, sempre, e as duas com mais requisitos. */
+export function chooseLenses({ functional, nonFunctional, rules }: Requirements): Lens[] {
+  const texts = [...functional, ...nonFunctional, ...rules].map((item) => item.text).filter((t) => !EXCLUDED.test(t));
+  const matched = SIGNS.map(([lens, sign]) => ({ lens, count: texts.filter((t) => sign.test(t)).length }))
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, MAX_LENSES - 1);
+  return [...matched.map(({ lens }) => lens), 'pre-mortem'];
+}
+
+export function stressRequest(lenses: readonly Lens[]): string {
+  return ['Faça a prova de estresse dos requisitos, só com estas lentes:', ...lenses.map((lens) => `- ${lens}: ${QUESTIONS[lens]}`)].join('\n');
+}
+
+const STRESS = z.object(
+  {
+    cartoes: z.array(
+      z.object({ cenario: text('cenario'), alvo: text('alvo'), muda: text('muda'), sugestao: text('sugestao') }),
+      'falta a lista cartoes (use [] se não houver)',
+    ),
+  },
+  'o arquivo precisa ser um mapa com cartoes',
+);
+
+/** Lê os cartões. Alvo que não existe derruba o cartão, e só os primeiros `MAX_CARDS` ficam. */
+export function readStress(source: string, { functional, nonFunctional, rules }: Requirements): StressReading {
+  const { data, errors } = readYaml('estresse.yaml', source, STRESS);
+  if (!data) return { cards: null, written: 0, unknown: [], problems: errors };
+  const targets = new Set([PROJECT_TARGET, ...[...functional, ...nonFunctional, ...rules].map((item) => item.id)]);
+  const unknown = data.cartoes.map((card) => card.alvo).filter((target) => !targets.has(target));
+  const problems = unknown.map((target) => `estresse.yaml: o alvo ${target} não é um requisito. Use um ID que existe ou "${PROJECT_TARGET}".`);
+  if (data.cartoes.length > MAX_CARDS) problems.push(`estresse.yaml: são ${data.cartoes.length} cartões, e o limite é ${MAX_CARDS}. Valem os primeiros.`);
+  const cards = data.cartoes
+    .filter((card) => targets.has(card.alvo))
+    .slice(0, MAX_CARDS)
+    .map((card) => ({ scenario: card.cenario, target: card.alvo, change: card.muda, suggestion: card.sugestao }));
+  return { cards, written: data.cartoes.length, unknown, problems };
+}
