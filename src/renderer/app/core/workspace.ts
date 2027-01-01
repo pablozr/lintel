@@ -33,6 +33,9 @@ export class Workspace {
   readonly error = signal<string | null>(null);
   /** Paleta Ctrl+K aberta. */
   readonly paletteOpen = signal(false);
+  /** Pergunta antes de a tela trocar e levar junto o que está por salvar; registrada pela transcrição. */
+  guard: (() => true | Promise<boolean>) | null = null;
+  private asked = 0;
 
   readonly active = computed(() => this.projects().filter((p) => !p.archived));
   readonly archived = computed(() => this.projects().filter((p) => p.archived));
@@ -47,15 +50,19 @@ export class Workspace {
 
   /** Vale o último clique: uma resposta que chega atrasada não tira a pessoa de onde ela já foi. */
   async open(id: string, stage?: StageId): Promise<void> {
-    const seq = ++this.navigation;
-    this.error.set(null);
     const sameProject = this.openProject()?.id === id;
     if (stage && sameProject) {
-      this.view.set({ kind: 'projeto', id, stage });
-      this.pending = { id, seq };
-      void this.checkStages();
+      this.leaving({ kind: 'projeto', id, stage }, (view) => {
+        const seq = ++this.navigation;
+        this.error.set(null);
+        this.view.set(view);
+        this.pending = { id, seq };
+        void this.checkStages();
+      });
       return;
     }
+    const seq = ++this.navigation;
+    this.error.set(null);
     const revision = this.revision;
     const current = () => seq === this.navigation && (!sameProject || revision === this.revision);
     if (sameProject) this.setVerification('checking');
@@ -63,7 +70,10 @@ export class Workspace {
       const project = await this.api.projects.open(id);
       if (!current()) return;
       this.acceptVerifiedProject(project);
-      this.view.set({ kind: 'projeto', id, stage: stage ?? landingStage(project.stages) });
+      this.leaving({ kind: 'projeto', id, stage: stage ?? landingStage(project.stages) }, (view) => {
+        // Com a pergunta na tela, outro pedido pode ter passado na frente.
+        if (seq === this.navigation) this.view.set(view);
+      });
     } catch (error) {
       if (!current()) return;
       if (this.verification()) this.setVerification('failed');
@@ -183,10 +193,22 @@ export class Workspace {
   }
 
   show(view: View): void {
-    this.navigation++;
-    this.setVerification(null);
-    this.error.set(null);
-    this.view.set(view);
+    this.leaving(view, () => {
+      this.navigation++;
+      this.setVerification(null);
+      this.error.set(null);
+      this.view.set(view);
+    });
+  }
+
+  /** Ficar onde está não perde nada; sair só depois de a guarda deixar, e só para o último pedido. */
+  private leaving(next: View, go: (next: View) => void): void {
+    const mine = ++this.asked;
+    const now = this.view();
+    const stays = next.kind === now.kind && (next.kind !== 'projeto' || (now.kind === 'projeto' && next.id === now.id && next.stage === now.stage));
+    const answer = stays || !this.guard || this.guard();
+    if (answer === true) go(next);
+    else void answer.then((yes) => yes && mine === this.asked && go(next));
   }
 
   /** Roda a ação e mostra o erro na tela em vez de deixar a promessa rejeitar. */

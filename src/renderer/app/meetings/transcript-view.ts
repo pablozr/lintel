@@ -804,7 +804,15 @@ export class TranscriptView {
         .map((s) => [s.id, s.name ?? (s.suggestion?.sure ? s.suggestion.name : '')]),
     ),
   );
-  protected readonly drafts = linkedSignal(() => this.savedNames());
+  /** O que foi digitado e não salvo sobrevive à transcrição mudar (uma fala corrigida, uma releitura). */
+  protected readonly drafts = linkedSignal<{ key: string | undefined; saved: Record<string, string> }, Record<string, string>>({
+    source: () => ({ key: this.data()?.key, saved: this.savedNames() }),
+    computation: (now, before) => {
+      if (!before || before.source.key !== now.key) return now.saved;
+      const typed = (id: string) => before.value[id] !== before.source.saved[id];
+      return Object.fromEntries(Object.entries(now.saved).map(([id, name]) => [id, typed(id) ? before.value[id]! : name]));
+    },
+  });
   protected readonly nameRows = computed((): NameRow[] | null => {
     const d = this.data();
     const open = d?.speakers.filter((s) => s.nameable) ?? [];
@@ -834,11 +842,21 @@ export class TranscriptView {
     const count = linesToReplace(texts, offered.term, offered.replacement, false).filter((c) => c.line !== offered.skip).length;
     return count ? { ...offered, count } : null;
   });
-  /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
-  protected readonly unsaved = computed(() => {
+  private readonly typedNames = computed(() => {
     const saved = this.savedNames();
-    return this.editing() !== null || this.replacing() !== null || (this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]));
+    return this.nameRows() !== null && Object.entries(this.drafts()).some(([id, name]) => name !== saved[id]);
   });
+  /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
+  protected readonly unsaved = computed(() => this.editing() !== null || this.replacing() !== null || this.typedNames());
+  /** O que sair daqui perderia: o lápis aberto sem mudar nada não conta. */
+  private readonly changed = computed(() => {
+    const editing = this.editing();
+    const line = editing && this.data()?.lines[editing.index];
+    const edited = editing !== null && (!line || editing.text !== line.text || editing.speaker !== line.speaker);
+    return edited || this.replacing() !== null || this.typedNames();
+  });
+  /** O salvamento em andamento: quem vai sair espera por ele. */
+  private writing: Promise<unknown> = Promise.resolve();
   /** Só com a transcrição na tela: sem ela, não há onde salvar nem cancelar. */
   protected readonly retryBlocked = computed(() => this.data() !== null && this.unsaved());
   protected readonly speakerOptions = computed(() => {
@@ -998,6 +1016,7 @@ export class TranscriptView {
 
     const guard = () => this.discard();
     this.nav.guard = guard;
+    this.ws.guard = guard;
     const reload = () => {
       const reading = this.nav.reading();
       if (reading) void this.read(reading);
@@ -1007,13 +1026,16 @@ export class TranscriptView {
       this.stopTicking();
       this.reveal.stop();
       if (this.nav.guard === guard) this.nav.guard = null;
+      if (this.ws.guard === guard) this.ws.guard = null;
       if (this.nav.reload === reload) this.nav.reload = null;
     });
   }
 
   /** Antes de sair desta reunião: `true` se não há nada por salvar, ou a resposta de quem está editando. */
   private discard(): true | Promise<boolean> {
-    if (!this.data() || !this.unsaved()) return true;
+    if (!this.data() || !this.changed()) return true;
+    // O que já foi enviado não dá para descartar; se a gravação falhar, o texto segue aqui e a pergunta vem.
+    if (this.saving()) return this.writing.then(() => this.discard());
     return this.confirm
       .ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true })
       .then((yes) => {
@@ -1113,12 +1135,13 @@ export class TranscriptView {
       d.speakers.filter((s) => s.nameable).map((s) => [s.id, drafts[s.id]?.trim() || null]),
     );
     this.saving.set(true);
-    void this.ws
+    this.writing = this.ws
       .run(async () => {
         const transcript = await this.api.meetings.nameSpeakers({ projectId: reading.projectId, meetingId: reading.meetingId, names });
         // Quem já trocou de reunião não a perde para a resposta da anterior.
         if (this.data()?.key !== d.key) return;
         this.loaded.set({ ...d, ...transcript });
+        this.drafts.set(this.savedNames());
         this.editingNames.set(false);
         this.dismissed.set(d.key);
       })
@@ -1169,7 +1192,7 @@ export class TranscriptView {
     const { projectId, meetingId } = reading;
     this.saving.set(true);
     this.replaceError.set(null);
-    this.api.meetings
+    this.writing = this.api.meetings
       .correctEverywhere({ projectId, meetingId, ...change })
       .then((transcript) => {
         // A pessoa pode ter aberto outra reunião enquanto gravava.
@@ -1191,7 +1214,7 @@ export class TranscriptView {
     if (!reading || !d || !e || this.saving() || !e.text.trim()) return;
     const { projectId, meetingId } = reading;
     this.saving.set(true);
-    void this.ws
+    this.writing = this.ws
       .run(async () => {
         const transcript = await this.api.meetings.correctLine({
           projectId,

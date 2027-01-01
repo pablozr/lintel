@@ -92,6 +92,11 @@ export async function correctionThroughUi(
   await shot('corrigir-descartar');
   await click('[data-testid="confirm-no"]');
   checks['avisaAntesDePerder'] = asked && (await until(`document.querySelector('[data-testid="line-text"]')?.value === ${JSON.stringify(RIGHT)} && !document.querySelector('[data-testid="confirm-dialog"][open]')`));
+  // Trocar de etapa também desmonta o editor: a mesma pergunta.
+  await step(1);
+  const askedStage = await until(`!!document.querySelector('[data-testid="confirm-dialog"][open]')`);
+  await click('[data-testid="confirm-no"]');
+  checks['avisaAoTrocarDeEtapa'] = askedStage && (await until(`document.querySelector('[data-testid="line-text"]')?.value === ${JSON.stringify(RIGHT)} && !document.querySelector('[data-testid="confirm-dialog"][open]')`));
   await click('[data-testid="line-save"]');
   checks['textoNaTela'] = await until(`document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('SAP')`);
   await until(`!document.querySelector('[data-testid="line-editor"]')`);
@@ -100,6 +105,13 @@ export async function correctionThroughUi(
   await click('[data-testid="line-save"]');
   checks['falanteNaTela'] = await until(`document.querySelectorAll('.turno').length === 2 && document.querySelectorAll('.turno')[1].textContent.includes('março')`);
   await shot('corrigir-depois');
+  // O lápis aberto sem mudar nada não segura ninguém.
+  await until(`!document.querySelector('[data-testid="line-editor"]')`);
+  await edit(0);
+  await step(1);
+  checks['lapisSemMudarNaoPergunta'] = await until(`!!document.querySelector('[data-testid="artifact-doc"]') && !document.querySelector('[data-testid="confirm-dialog"][open]')`);
+  await step(0);
+  await js(`(${waitForInRenderer})('[data-testid="transcript-line"]')`);
 
   const saved = file('transcricao.json');
   checks['transcricaoCorrigida'] = saved.includes(RIGHT) && !saved.includes(WRONG) && file('transcricao.md').includes(RIGHT);

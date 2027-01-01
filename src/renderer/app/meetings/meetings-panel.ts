@@ -1194,7 +1194,13 @@ export class MeetingsPanel {
     if (!(await this.confirm.ask({ title, text: 'As notas e a transcrição continuam.', action: 'Apagar áudio', danger: true }))) return;
     try {
       await this.api.meetings.deleteAudio(projectId, meeting.id);
-      if (visit === this.visit) await this.refresh(this.projectId());
+      if (visit !== this.visit) return;
+      await this.refresh(this.projectId());
+      // Sem áudio, o botão de ações que tinha o foco some da linha.
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        this.host.nativeElement.querySelector<HTMLElement>(`[data-meeting="${meeting.id}"]:enabled, [data-testid="new-recording"]`)?.focus();
+      });
     } catch (error) {
       if (visit === this.visit) this.error.set(errorMessage(error));
     }
