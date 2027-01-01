@@ -6,6 +6,7 @@ import {
   type ImportedTranscript,
   type MeetingMode,
   type MeetingSummary,
+  type StageSummary,
   type TranscriptState,
 } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
@@ -18,6 +19,7 @@ import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { byMonth } from './meeting-groups';
 import { clock, meter, Recorder, type RecorderState } from './recorder';
 import { MeetingNav } from './meeting-nav';
+import { StageIntro } from '../project/stage-intro';
 
 const MODES: { id: MeetingMode; label: string; hint: string; icon: string }[] = [
   { id: 'online', label: 'Online', hint: 'Você no microfone, os outros pelo som do computador.', icon: icons.client },
@@ -40,7 +42,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
  */
 @Component({
   selector: 'app-meetings-panel',
-  imports: [NgTemplateOutlet, AudioRetentionDialog, ImportMenu, ImportTranscriptDialog],
+  imports: [NgTemplateOutlet, AudioRetentionDialog, ImportMenu, ImportTranscriptDialog, StageIntro],
   host: { '(document:click)': 'dismissMenu($event)', '(keydown.escape)': 'closeMenu($event)' },
   template: `
     <div class="conteiner">
@@ -192,7 +194,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
               </div>
 
               <div class="acoes">
-                <button class="btn btn-ghost" data-testid="rec-cancel" (click)="cancel()">Cancelar</button>
+                <button class="btn btn-ghost cancelar" data-testid="rec-cancel" (click)="cancel()">Cancelar</button>
                 @if (rec.openFailed()) {
                   <button class="btn btn-primary" data-testid="rec-retry" (click)="setMic(micId() ?? '')">Tentar de novo</button>
                 } @else {
@@ -273,20 +275,22 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
           }
 
           @if (!meetings().length && state() === 'fechado' && !setup()) {
-            <div class="convite">
-              <h2 class="titulo-vazio">Grave a primeira reunião</h2>
-              <p>O áudio fica neste computador e vira transcrição, com quem falou e quando.</p>
+            <app-stage-intro stage="reunioes" [stages]="stages()">
               <button class="btn btn-primary" data-testid="new-recording" (click)="prepare()">
                 <svg viewBox="0 0 24 24"><path [attr.d]="icons.mic" /></svg>
                 Nova gravação
               </button>
-              <app-import-menu (chosen)="choose($event)" />
-              <div class="modos">
+              <app-import-menu class="a-esquerda" (chosen)="choose($event)" />
+              <div extra class="modos" role="group" aria-label="Gravar já no modo certo">
                 @for (m of modes; track m.id) {
-                  <button (click)="prepare(m.id)"><b>{{ m.label }}</b><span>{{ m.hint }}</span></button>
+                  <button (click)="prepare(m.id)">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="m.icon" /></svg>
+                    <span><b>{{ m.label }}</b>{{ m.hint }}</span>
+                    <svg class="icon seta" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.chevronRight" /></svg>
+                  </button>
                 }
               </div>
-            </div>
+            </app-stage-intro>
           }
           @if (meetings().length && !reading() && state() === 'fechado' && !setup()) {
             <p class="caption escolha">Escolha uma reunião na lista para ler a transcrição.</p>
@@ -372,7 +376,7 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
     .folha {
       max-width: 720px;
       margin: 0 auto;
-      padding: 28px 44px 64px;
+      padding: 40px clamp(16px, 4vw, 44px) 64px;
       display: flex;
       flex-direction: column;
       gap: var(--space-6);
@@ -450,37 +454,49 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
       font: var(--font-caption);
       color: var(--text-muted);
     }
-    .convite {
-      padding-top: 12vh;
-    }
-    .convite > p {
-      max-width: 400px;
-      margin: var(--space-2) 0 20px;
-      color: var(--text-muted);
-      text-wrap: pretty;
-    }
+    /* Os modos numa lista só, com cara de clicável: cada um já abre a gravação do jeito certo. */
     .modos {
-      margin-top: 40px;
+      margin-top: var(--space-8);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--raised);
+      overflow: hidden;
     }
     .modos button {
-      display: grid;
-      grid-template-columns: 96px 1fr;
-      width: calc(100% + 24px);
-      margin: 0 -12px;
-      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      padding: 10px var(--space-3);
       border: 0;
-      border-top: 1px solid var(--hair);
       background: transparent;
       color: var(--text-muted);
-      font: var(--font-ui);
+      font: 400 13px/18px var(--font-sans);
       text-align: left;
       cursor: pointer;
+    }
+    .modos button + button {
+      border-top: 1px solid var(--hair);
     }
     .modos button:hover {
       background: var(--hover);
     }
+    .modos button:focus-visible {
+      outline-offset: -2px;
+      border-radius: var(--radius-lg);
+    }
+    .modos span {
+      flex: 1;
+      min-width: 0;
+    }
     .modos b {
+      display: block;
       color: var(--text);
+      font: var(--font-ui);
+      font-weight: 600;
+    }
+    .seta {
+      color: var(--text-subtle);
     }
     .gravacao {
       width: 100%;
@@ -607,6 +623,10 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
       justify-content: flex-end;
       gap: var(--space-2);
       margin-top: 20px;
+    }
+    .cancelar {
+      height: 32px;
+      padding: 0 var(--space-3);
     }
     .ponto-rec {
       width: 8px;
@@ -771,9 +791,6 @@ const MEASURED: (TranscriptState | undefined)[] = ['baixando', 'removendo-eco', 
     .transcricao.aviso {
       color: var(--warning);
     }
-    .convite app-import-menu {
-      align-self: center;
-    }
     .selo {
       padding: 0 var(--space-2);
       border-radius: var(--radius-sm);
@@ -796,6 +813,7 @@ export class MeetingsPanel {
   protected readonly clock = clock;
 
   readonly projectId = input.required<string>();
+  readonly stages = input.required<readonly StageSummary[]>();
   /** Uma gravação ou uma transcrição terminou: a pasta da etapa ganhou arquivos. */
   readonly stopped = output();
 

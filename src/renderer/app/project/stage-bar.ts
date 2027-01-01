@@ -4,7 +4,7 @@ import { formatDate, pendingWork } from '../core/format';
 import { icons } from '../core/icons';
 import { DeliverMenu } from './deliver-menu';
 
-const NAMES: Record<StageId, string> = {
+export const STAGE_NAMES: Record<StageId, string> = {
   reunioes: 'a Reunião',
   ata: 'a Ata',
   requisitos: 'os Requisitos',
@@ -14,10 +14,10 @@ const NAMES: Record<StageId, string> = {
 
 /** A etapa que vem depois de cada uma, com o artigo: o nome dela na frase e o que o agente gera. */
 const NEXT: Record<StageId, { name: string; artifact: string } | null> = {
-  reunioes: { name: NAMES.ata, artifact: 'a ata' },
-  ata: { name: NAMES.requisitos, artifact: 'os requisitos' },
-  requisitos: { name: NAMES.arquitetura, artifact: 'a arquitetura' },
-  arquitetura: { name: NAMES.roadmap, artifact: 'o roadmap' },
+  reunioes: { name: STAGE_NAMES.ata, artifact: 'a ata' },
+  ata: { name: STAGE_NAMES.requisitos, artifact: 'os requisitos' },
+  requisitos: { name: STAGE_NAMES.arquitetura, artifact: 'a arquitetura' },
+  arquitetura: { name: STAGE_NAMES.roadmap, artifact: 'o roadmap' },
   roadmap: null,
 };
 
@@ -39,7 +39,9 @@ export type BarState = {
 
 export type BarView = {
   tone: 'revisar' | 'feita' | 'velha' | 'conferindo';
+  /** A situação, na primeira linha. */
   strong: string;
+  /** O que vem depois, na segunda; vazio quando não há o que dizer. */
   rest: string;
   approve: { disabled: boolean; primary: boolean } | null;
   /** A pergunta do campo diz a etapa: a consultada pode não ser a aberta no trilho. */
@@ -57,7 +59,7 @@ export function barView(state: BarState): BarView | null {
     rest = '',
     approve: BarView['approve'] = null,
     retry = false,
-  ): BarView => ({ tone, strong, rest, approve, ask: `Quem aprovou ${NAMES[state.stage]}?`, retry });
+  ): BarView => ({ tone, strong, rest, approve, ask: `Quem aprovou ${STAGE_NAMES[state.stage]}?`, retry });
 
   if (state.verification) {
     const strong = {
@@ -70,20 +72,21 @@ export function barView(state: BarState): BarView | null {
   const next = NEXT[state.stage];
   const { approval } = state;
   if (approval && state.status === 'desatualizada')
-    return view('velha', 'Uma etapa anterior mudou', ` depois da aprovação de ${approval.by}. Atualize o documento e aprove de novo.`);
+    return view('velha', 'Uma etapa anterior mudou', `${approval.by} aprovou antes disso. Atualize o documento e aprove de novo.`);
   if (approval) {
-    const after = !next ? ' O projeto está pronto para os devs.' : state.next?.status === 'nao-iniciada' ? ` Agora dá para gerar ${next.artifact}.` : '';
-    return view('feita', `Aprovada por ${approval.by}, ${formatDate(approval.date)}`, `.${after}`);
+    const after = !next ? 'O projeto está pronto para os devs.' : state.next?.status === 'nao-iniciada' ? `Agora dá para gerar ${next.artifact}.` : '';
+    return view('feita', `Aprovada por ${approval.by}, ${formatDate(approval.date)}`, after);
   }
   const approve = { disabled: state.busy, primary: !state.comments };
   // Aprovar já dispara a etapa seguinte: a barra avisa antes do clique.
   const work = state.behind ? null : pendingWork(state.next);
-  const starts = next && work ? `: o agente ${work} ${next.artifact} em seguida.` : null;
+  const starts = next && work ? `o agente ${work} ${next.artifact} em seguida.` : null;
   if (state.comments) {
     const comments = state.comments === 1 ? '1 comentário' : `${state.comments} comentários`;
-    return view('revisar', `Há ${comments} por enviar.`, ` Envie antes de aprovar${starts ?? '.'}`, approve);
+    return view('revisar', `Há ${comments} por enviar`, `Envie antes de aprovar${starts ? `: ${starts}` : '.'}`, approve);
   }
-  return view('revisar', 'Leia e aprove', starts ?? (next ? ` para seguir para ${next.name}.` : ' para entregar aos devs.'), approve);
+  const then = starts ? starts.replace('o', 'O') : next ? `Depois, siga para ${next.name}.` : 'Depois, entregue aos devs.';
+  return view('revisar', 'Leia e aprove', then, approve);
 }
 
 /** A barra fixa no alto da etapa: situação, próximo passo, versão, exportar e o portão humano. */
@@ -100,7 +103,12 @@ export function barView(state: BarState): BarView | null {
           @if (view().tone === 'feita' || view().tone === 'velha') {
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="view().tone === 'feita' ? icons.check : icons.alert" /></svg>
           }
-          <span><b>{{ view().strong }}</b><span class="resto">{{ view().rest }}</span></span>
+          <span>
+            <b>{{ view().strong }}</b>
+            @if (view().rest) {
+              <small>{{ view().rest }}</small>
+            }
+          </span>
         }
       </p>
       @if (asking) {
@@ -119,8 +127,13 @@ export function barView(state: BarState): BarView | null {
       } @else {
         <div class="acoes">
           @if (versions()) {
-            <button class="btn btn-ghost numero" [title]="'Ver o histórico · atualizada ' + updated()" (click)="history.emit()">
-              Versão {{ versions() }}
+            <button
+              class="btn btn-ghost numero"
+              [title]="'Ver o histórico · atualizada ' + updated()"
+              [attr.aria-label]="'Versão ' + versions() + ', ver o histórico'"
+              (click)="history.emit()"
+            >
+              <span class="largo">Versão {{ versions() }}</span><span class="curto">v{{ versions() }}</span>
             </button>
           }
           @if (exported(); as file) {
@@ -130,7 +143,10 @@ export function barView(state: BarState): BarView | null {
             <span class="salvo" data-testid="package-saved" role="status" [title]="file">Pacote salvo</span>
           }
           @if (exportable() && !delivery()) {
-            <button class="btn btn-ghost" data-testid="export-pdf" [disabled]="busy()" (click)="exportPdf.emit()">Exportar PDF</button>
+            <button class="btn btn-ghost" data-testid="export-pdf" title="Exportar PDF" aria-label="Exportar PDF" [disabled]="busy()" (click)="exportPdf.emit()">
+              <svg class="curto" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.download" /></svg>
+              <span class="largo">Exportar PDF</span>
+            </button>
           }
           @if (view().retry) {
             <button class="btn" (click)="retry.emit()">Tentar de novo</button>
@@ -165,17 +181,20 @@ export function barView(state: BarState): BarView | null {
       flex: none;
       display: block;
       border-bottom: 1px solid var(--hair);
+      container-type: inline-size;
+      /* O container cria uma camada: o menu "Entregar" precisa passar por cima do documento. */
+      position: relative;
+      z-index: 2;
     }
     .acao {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: var(--space-1) var(--space-3);
       min-height: 55px;
       padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
     }
     .diz {
-      flex: 1 1 260px;
+      flex: 1;
       display: flex;
       align-items: center;
       gap: var(--space-2);
@@ -188,9 +207,18 @@ export function barView(state: BarState): BarView | null {
     .diz:empty {
       position: absolute;
     }
+    b,
+    small {
+      display: block;
+      text-wrap: pretty;
+    }
     b {
+      font: var(--font-ui);
       font-weight: 600;
       color: var(--text);
+    }
+    small {
+      font: var(--font-caption);
     }
     .icon {
       flex: none;
@@ -203,12 +231,10 @@ export function barView(state: BarState): BarView | null {
       color: var(--warning);
     }
     .acoes {
+      flex: none;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
       align-items: center;
       gap: 6px;
-      margin-left: auto;
     }
     .numero {
       font-variant-numeric: tabular-nums;
@@ -224,6 +250,62 @@ export function barView(state: BarState): BarView | null {
       flex: 1 1 200px;
       min-width: 0;
       margin-left: -10px;
+    }
+    .curto {
+      display: none;
+    }
+    /* Sem largura, os botões secundários encolhem e a frase continua inteira ao lado deles. */
+    @container (max-width: 620px) {
+      .largo {
+        display: none;
+      }
+      .curto {
+        display: block;
+      }
+      .acao {
+        padding-left: var(--space-4);
+      }
+      .acoes {
+        gap: 2px;
+      }
+    }
+    /* Na Arquitetura as vistas dividem a linha com os botões, e a frase fica inteira embaixo. */
+    @container (max-width: 760px) {
+      .acao:has(> .seg) {
+        flex-wrap: wrap;
+      }
+      .acao:has(> .seg) .acoes {
+        margin-left: auto;
+      }
+      .acao:has(> .seg) .diz:not(:empty) {
+        order: 1;
+        flex-basis: 100%;
+      }
+      .acao:has(> .seg) :is(b, small) {
+        display: inline;
+      }
+      .acao:has(> .seg) :is(b, small) {
+        display: inline;
+      }
+      .acao:has(> .seg) b {
+        margin-right: var(--space-2);
+      }
+    }
+    /* Com o app muito ampliado, a frase em coluna fina tomava a altura toda: cada coisa na sua linha. */
+    @container (max-width: 400px) {
+      .acao {
+        flex-wrap: wrap;
+      }
+      .diz,
+      .input {
+        flex-basis: 100%;
+      }
+      .input {
+        margin-left: 0;
+      }
+      .acoes {
+        margin-left: auto;
+      }
     }
   `,
 })

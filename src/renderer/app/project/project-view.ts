@@ -166,6 +166,7 @@ const ASK: Record<StageId, string> = {
               [revision]="revision()"
               (reviewed)="sendReview($event)"
               (generate)="startStage()"
+              (openStage)="openStage(p.id, $event)"
               (approved)="advance($event)"
               [pending]="notice()"
               (resolvePending)="openPending()"
@@ -405,6 +406,7 @@ const ASK: Record<StageId, string> = {
       flex: none;
       padding: 0 var(--space-3);
       border-bottom: 1px solid var(--hair);
+      container-type: inline-size;
     }
     .abas [role='tablist'] {
       display: flex;
@@ -433,6 +435,17 @@ const ASK: Record<StageId, string> = {
       bottom: -1px;
       height: 2px;
       background: var(--text);
+    }
+    /* Painel estreito (app muito ampliado): as abas rolam, e o "×" continua à vista. */
+    @container (max-width: 360px) {
+      .abas [role='tablist'] {
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .aba[aria-selected='true']::after {
+        bottom: 0;
+      }
     }
     /* A largura da própria barra decide se o trilho mostra os nomes; o z-index mantém o menu por cima da coluna. */
     .barra {
@@ -657,8 +670,10 @@ export class ProjectView {
   protected readonly panelWidth = computed(() => {
     const area = this.areaWidth();
     const share = this.share();
-    if (share === null || !area) return PANEL_MIN;
-    return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
+    if (!area) return PANEL_MIN;
+    // Com o app muito ampliado não cabem os dois mínimos: cada coluna fica com a metade.
+    const min = Math.min(PANEL_MIN, Math.max(area / 2, area - DOCUMENT_MIN));
+    return Math.round(share === null ? min : Math.max(min, Math.min(share * area, area - DOCUMENT_MIN)));
   });
   protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
   protected readonly item = computed(() => this.panel()?.item() ?? null);

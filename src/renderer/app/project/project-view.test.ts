@@ -128,6 +128,16 @@ it('o painel tem 400px, ou a largura que a pessoa deixou, sem apertar o document
   expect(wide['panelWidth']()).toBe(425);
 });
 
+it('com o app muito ampliado, o painel cede dos 400px em vez de espremer o documento', () => {
+  const { view } = setup();
+  view['areaWidth'].set(494);
+  expect(view['panelWidth']()).toBe(247);
+  view['areaWidth'].set(700);
+  expect(view['panelWidth']()).toBe(350);
+  view['areaWidth'].set(800);
+  expect(view['panelWidth']()).toBe(400);
+});
+
 it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um seletor aberto nele', () => {
   const { view } = setup();
   let picker: object | null = null;
