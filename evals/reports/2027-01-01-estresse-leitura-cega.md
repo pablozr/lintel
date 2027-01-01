@@ -72,3 +72,55 @@ Códigos: `J` jargao, `O` online-2p, `P` presencial-3p; `1` e `2` são as execu�
 | Total | 45 | 2 (4%) | 6 (13%) |
 
 São **19 ideias distintas** em 45 cartões: 5 em `jargao`, 7 em `online-2p` e 7 em `presencial-3p`. Entre projetos, há três padrões repetidos: falha que ninguém vê (consulta parada, lembrete não chega, ERP recusa), caminho velho junto do novo (nota lançada duas vezes, cadernos, pedido digitado e enviado) e item parado à espera de uma pessoa (fila do fiscal, supervisor ausente). Contando cada padrão uma vez, sobram 14.
+
+# Comparação, feita depois
+
+As notas acima foram commitadas em `4282185`. Só então abri as notas do juiz (`2026-12-31-estresse.md` e `2026-12-31-estresse-piloto.md`), a conferência do autor (`2026-12-31-estresse-conferencia.md`) e o gabarito. Nenhuma nota mudou depois disso, e a skill, o gabarito, o juiz e a meta também não.
+
+**A prova passa na parte dos inúteis, com qualquer um dos três leitores. Mas os leitores não concordam sobre quais cartões são os ruins.** O que se sustenta é "são poucos", não "são estes".
+
+## Inúteis por leitor
+
+| | Rodada final (30) | Piloto (15) | Total (45) |
+|---|---|---|---|
+| Juiz (IA) | 0 | 0 | 0 |
+| Autor da skill (IA) | 1 | 2 | 3 (7%) |
+| Esta leitura cega (IA) | 2 | 0 | 2 (4%) |
+| Inútil para pelo menos um | 3 (10%) | 2 (13%) | 5 (11%) |
+| Limite | 20% | 20% | 20% |
+
+Isto trata só dos cartões. Nas lacunas nada mudou: a rodada final achou 17 de 24 (71%) e passa nos 60%; o piloto achou 7 de 12 (58%) e não passa.
+
+## Concordância
+
+| Par | Mesma nota | Inúteis em comum |
+|---|---|---|
+| Leitura cega e juiz | 43 de 45 (96%) | nenhum |
+| Leitura cega e autor | 40 de 45 (89%) | nenhum |
+| Autor e juiz | 42 de 45 (93%) | nenhum |
+
+A porcentagem engana. Como quase tudo é "útil", dois leitores que marcassem dois e três cartões ao acaso já concordariam em 89%. Descontado o acaso (kappa de Cohen), a concordância entre mim e o autor é cerca de zero (−0,06). Com o juiz o kappa é zero, porque ele não marcou nenhum inútil.
+
+## Cada divergência
+
+| Cartão | Cego | Autor | Juiz | Por que divergimos |
+|---|---|---|---|---|
+| O2-C3, paciente não adota o link | inútil | útil | útil | **Critério diferente, e o meu é mais duro.** Exigi que a resposta mudasse o que será construído; o juiz aceita mudança de prazo, custo ou responsabilidade, e este cartão muda teste e treino. Também considerei a dúvida coberta pela PA-11. O gabarito diz que não está, e foi este cartão que achou a lacuna L4. Pela régua do juiz, ele provavelmente é útil. |
+| O2-C5, ex-funcionário com acesso | inútil | útil | útil | **Mantenho.** Vale para qualquer sistema com equipe, e as duas respostas pedem a mesma coisa. Pela régua do próprio juiz seria `generico`. |
+| O1-C5 e O0-C5, falta no paciente errado | útil, fraca | inútil | útil | O autor vê um erro de digitação comum a qualquer sistema. Eu aceitei porque a RF-16 trata da falta e não prevê desfazer. Os dois argumentos são defensáveis. |
+| P0-C5, cliente contesta o pedido | útil, fraca | inútil | útil | O autor diz que nada torna a disputa mais provável aqui. Eu aceitei porque nada registra o aceite do cliente, mas anotei que o risco talvez já exista hoje. |
+
+Os três que o autor recusou estão entre os quatro tipos que marquei como "fraca": vimos a mesma fraqueza e paramos em lados diferentes da linha. O ponto frágil da medida é a fronteira do `generico`. O juiz não recusou nenhum dos 45, então ainda não se viu se ele recusa um cartão genérico de verdade nesta skill.
+
+## Premissas conferidas depois
+
+Procurei na transcrição os fatos que tinha aceitado sem conferir. Aparecem nela: o XML que chega por e-mail para uma caixa do fiscal, as cerca de 1.800 notas por mês, a matriz e a filial, os pacientes de 60 a 70 anos que mal usam o WhatsApp, as duas horas por dia da recepção, os quatro cadernos, o talão e a foto pelo WhatsApp, e os 22 vendedores. Não conferi os prazos de boleto nem a validade do certificado.
+
+## O que esta leitura não prova
+
+- **Falta uma pessoa.** O gerador, o juiz, o autor e este leitor são todos IA, e o gerador e este leitor são da mesma família (Claude). Podem achar convincente o mesmo texto e deixar passar o mesmo erro. A leitura cega tira a influência das notas anteriores, não essa.
+- Nenhum leitor é dono destes projetos. "Útil" aqui é "parece útil para quem leu os requisitos", não "mudou uma decisão".
+- São 19 ideias distintas em três projetos. 45 cartões não são 45 provas independentes.
+- Eu conhecia a meta e os motivos do juiz antes de ler.
+
+O teste que falta: a pessoa dona de um projeto real responder aos cartões dele, e contar quantos mudaram um requisito.
