@@ -138,11 +138,22 @@ export async function roadmapThroughUi(
   };
   const { reopen } = smokeUi(win, js, waitForInRenderer);
   const openRoadmap = (selector: string) => reopen('roadmap', selector);
+  /** Onde estão o seletor de páginas e a coluna de leitura: trocar de página não pode mexer neles. */
+  const measure = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return js(`(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const select = box('select[aria-label="Arquivo"]');
+      const column = box('[data-testid="reading-column"], section[aria-label="Fases"], app-markdown-view');
+      return { seletor: [select.x, select.y, select.width].map(Math.round), coluna: [column.x, column.width].map(Math.round) };
+    })()`);
+  };
   win.setContentSize(1440, 900);
   const sample = process.env['LINTEL_SMOKE_SAMPLE'];
 
   await openRoadmap('[data-testid="roadmap-blocked"]');
   checks['semArquiteturaExplica'] = true;
+  await both('bloqueado');
 
   const artifacts = { files: new FsArtifactFiles() };
   if (sample) {
@@ -186,6 +197,7 @@ export async function roadmapThroughUi(
   checks['fases'] = sample ? Number(shown['fases']) >= 1 : shown['fases'] === 2 && JSON.stringify(shown['ondas']) === '[2,1]';
   checks['adrs'] = sample ? Number(shown['adrs']) >= 1 : shown['adrs'] === 2;
   await both('fases');
+  const places: Record<string, unknown> = { fases: await measure() };
   const click = (id: string) => js(`document.querySelector('[data-testid="${id}"]').click()`);
   await click('deliver');
   await both('entregar');
@@ -249,6 +261,33 @@ export async function roadmapThroughUi(
     return { fase, link: link.textContent.trim() };
   })()`);
   await both('fase');
+  places['fase'] = await measure();
+  await js(`document.querySelector('.rolagem').scrollTo({ top: 99999 })`);
+  await both('fase-fim');
+  await js(`document.querySelector('.rolagem').scrollTo({ top: 0 })`);
+  // Comentar um trecho da fase leva o texto dele para a revisão.
+  linked['comentado'] = await js<string>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const block = [...document.querySelectorAll('.bloco')].find((b) => b.textContent.includes('T-01') && b.querySelector('[data-testid="block-comment"]'));
+    block.querySelector('[data-testid="block-comment"]').click();
+    await waitFor('[data-testid="review-note"]', 10000);
+    const text = document.querySelector('[data-testid="review"]').textContent.replace(/\\s+/g, ' ').trim();
+    return block.classList.contains('marcado') ? text : 'sem marca: ' + text;
+  })()`);
+  await shot('fase-comentada');
+  await js(`document.querySelector('[aria-label="Tirar o comentário"]').click()`);
+  checks['comentaAFase'] = /^Revisão.*T-01/.test(linked['comentado'] as string);
+  await js(`document.querySelector('[data-testid="toggle-conversation"]').click()`);
+  await both('fase-conversa');
+  await js(`document.querySelector('[data-testid="toggle-conversation"]').click()`);
+  win.setContentSize(1100, 700);
+  await both('fase-estreita');
+  win.webContents.setZoomFactor(2);
+  await both('fase-zoom');
+  const sideways = await js<number>(`(() => { const el = document.querySelector('.rolagem'); return el.scrollWidth - el.clientWidth; })()`);
+  checks['faseAmpliadaNaoRolaDeLado'] = sideways <= 0;
+  win.webContents.setZoomFactor(1);
+  win.setContentSize(1440, 900);
   linked['aberto'] = await js<string>(`(async () => {
     const before = document.querySelector('.doc-title').textContent;
     document.querySelector('[data-testid="document-link"]').click();
@@ -258,6 +297,9 @@ export async function roadmapThroughUi(
   report['documentos'] = linked;
   checks['linkEntreDocumentos'] = linked['aberto'] !== linked['fase'];
   await both('documento-adr');
+  places['adr'] = await measure();
+  report['lugares'] = places;
+  checks['trocarDePaginaNaoDesloca'] = new Set(Object.values(places).map((place) => JSON.stringify(place))).size === 1;
 
   const target = join(dirname(app.getPath('userData')), 'smoke.zip');
   await openRoadmap('[data-testid="phase"]');

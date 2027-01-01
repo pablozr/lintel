@@ -32,6 +32,9 @@ export class MeetingNav {
   /** Avisos de importação ainda não firmes na tela do projeto deles. */
   private readonly importWarnings = new Map<string, string>();
 
+  /** Nomes de falantes digitados e não salvos, por reunião: voltam quando ela reabre. */
+  readonly typedNames = new Map<string, Record<string, string>>();
+
   keepImportWarning(projectId: string, warning: string): void {
     this.importWarnings.set(projectId, warning);
   }

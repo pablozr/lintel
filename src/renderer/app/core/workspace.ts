@@ -16,6 +16,11 @@ export class Workspace {
   private navigation = 0;
   /** Uma atualização explícita ou aprovação pode ultrapassar a leitura da navegação. */
   private revision = 0;
+  /** Cada leitura leva um número; a que começou antes da última aplicada no projeto traz dados velhos. */
+  private reading = 0;
+  private readonly applied = new Map<string, number>();
+  /** O número da última lista inteira aplicada. */
+  private listed = 0;
   private readonly inFlight = new Set<{ started: number }>();
   private pending: { id: string; seq: number } | undefined;
   private timeout?: ReturnType<typeof setTimeout>;
@@ -45,7 +50,17 @@ export class Workspace {
   });
 
   async load(): Promise<void> {
-    await this.run(async () => this.projects.set(await this.api.projects.list()));
+    const read = ++this.reading;
+    await this.run(async () => {
+      const list = await this.api.projects.list();
+      if (read < this.listed) return;
+      this.listed = read;
+      // O que mudou, ou foi criado, depois do pedido da lista vale mais do que ela.
+      const newer = new Map(this.projects().filter((p) => (this.applied.get(p.id) ?? 0) > read).map((p) => [p.id, p]));
+      const merged = list.map((p) => newer.get(p.id) ?? p);
+      for (const p of merged) if (!newer.delete(p.id)) this.applied.set(p.id, read);
+      this.projects.set([...merged, ...newer.values()]);
+    });
   }
 
   /** Vale o último clique: uma resposta que chega atrasada não tira a pessoa de onde ela já foi. */
@@ -65,18 +80,19 @@ export class Workspace {
     this.error.set(null);
     const seq = this.navigation;
     const revision = this.revision;
+    const read = ++this.reading;
     // A leitura do projeto aberto vale para ele mesmo que a pessoa desista do pedido.
     const checksThis = () => sameProject && seq === this.navigation && revision === this.revision;
     const current = () => wanted() && (!sameProject || checksThis());
     if (sameProject) this.setVerification('checking');
     try {
       const project = await this.api.projects.open(id);
-      if (checksThis()) this.acceptVerifiedProject(project);
+      if (checksThis()) this.acceptVerifiedProject(project, read);
       if (!current()) return;
       this.leaving({ kind: 'projeto', id, stage: stage ?? landingStage(project.stages) }, (view) => {
         this.navigation++;
         // Só na troca: desistir dela não pode apagar o que a conferência do projeto aberto barrou.
-        if (!sameProject) this.acceptVerifiedProject(project);
+        if (!sameProject) this.acceptVerifiedProject(project, read);
         this.view.set(view);
       }, wanted);
     } catch (error) {
@@ -108,11 +124,11 @@ export class Workspace {
   }
 
   /** Uma leitura atual bem-sucedida recupera as vagas de chamadas antigas que nunca responderam. */
-  private acceptVerifiedProject(project: ProjectSummary): void {
+  private acceptVerifiedProject(project: ProjectSummary, read: number): void {
     this.inFlight.clear();
     this.pending = undefined;
     this.setVerification(null);
-    this.replace(project);
+    this.replace(project, read);
   }
 
   /** Relê o projeto sem mudar a tela: o estado das etapas muda com as execuções e aprovações. */
@@ -120,6 +136,7 @@ export class Workspace {
     const seq = this.navigation;
     const visible = this.openProject()?.id === id;
     const revision = visible ? ++this.revision : this.revision;
+    const read = ++this.reading;
     const current = () => seq === this.navigation && revision === this.revision;
     if (visible) {
       this.pending = undefined;
@@ -128,9 +145,9 @@ export class Workspace {
     }
     try {
       const project = await this.api.projects.open(id);
-      if (!current()) return;
-      if (visible) this.acceptVerifiedProject(project);
-      else this.replace(project);
+      // Quem já foi para outra tela não tem o que liberar, mas a lista ainda ganha com a leitura.
+      if (visible && current()) this.acceptVerifiedProject(project, read);
+      else this.replace(project, read);
     } catch (error) {
       if (!current()) return;
       if (visible) this.setVerification('failed');
@@ -171,7 +188,7 @@ export class Workspace {
     if (!dir) return false;
     return this.run(async () => {
       const project = await this.api.projects.create({ dir });
-      this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
+      this.add(project);
       await this.open(project.id);
     });
   }
@@ -180,7 +197,7 @@ export class Workspace {
   async restoreBackup(dir: string): Promise<boolean> {
     return this.run(async () => {
       const project = await this.api.projects.restoreBackup(dir);
-      this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
+      this.add(project);
       await this.open(project.id);
     });
   }
@@ -233,7 +250,15 @@ export class Workspace {
     }
   }
 
-  private replace(project: ProjectSummary): void {
+  private add(project: ProjectSummary): void {
+    this.applied.set(project.id, ++this.reading);
+    this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
+  }
+
+  /** Sem `read`, é a resposta de uma gravação: vale como a mais nova. */
+  private replace(project: ProjectSummary, read = ++this.reading): void {
+    if (read < (this.applied.get(project.id) ?? 0)) return;
+    this.applied.set(project.id, read);
     this.projects.update((list) => list.map((p) => (p.id === project.id ? project : p)));
   }
 }

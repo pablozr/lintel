@@ -427,8 +427,10 @@ fazer.
   fechar devolve o foco a quem abriu.
 - **Painel que abre (`.dobra`):** o que o app calcula sobre o documento
   (issues) fica num painel `raised` com borda e raio 10px. Sem o painel, a pessoa confundia o aviso do app com o texto do documento.
-- **Etapa Roadmap:** a visão geral tem 1040px, com o título do índice e o
-  resumo. Com duas fases ou mais, a coluna começa pelo mapa: o total ("6 fases ·
+- **Etapa Roadmap:** todas as páginas têm 1040px (808px com a janela até 1240px),
+  e o seletor delas, de até 320px, vem antes do título: trocar de página não
+  desloca o seletor nem a coluna de leitura. A visão geral leva o título do índice
+  e o resumo. Com três fases ou mais, a coluna começa pelo mapa: o total ("6 fases ·
   15 tarefas · 1 pode começar já") e uma linha de 36px por fase, com o número no
   círculo, o nome, "depois da 1 e da 3" e o número de tarefas. À esquerda, linhas em
   `border-strong` ligam cada fase às que ela espera, em faixas que não passam por
@@ -440,7 +442,13 @@ fazer.
   e "Depois"; "Fica fora" e "Pronto quando" abrem embaixo. "Decisões técnicas"
   ficam numa coluna de 272px à direita, cada uma com número e estado (`success`
   para aceita, `warning` para proposta); abaixo de 1240px de janela, ou com a
-  coluna estreita, vão para baixo das fases. Com fases, "Exportar PDF" dá lugar
+  coluna estreita, vão para baixo das fases. "Abrir a fase" leva à página dela:
+  objetivo em 17px, as mesmas ondas, cada critério de pronto com o "Como verificar"
+  embaixo e, na coluna da direita, estado, dependências e decisões com link (em
+  coluna única, uma linha por fato, antes do objetivo). As instruções para o agente
+  dos devs ficam em `caption` no fim. O arquivo não muda, e o que a tela não
+  reconhece aparece como markdown, no lugar. Tarefa não tem caixa de marcar: o app
+  não guarda progresso. Com fases, "Exportar PDF" dá lugar
   a "Entregar" na barra (primário só com o roadmap aprovado), com PDF, pacote
   dos devs e issues. O painel das issues só aparece quando pedido ali. No menu,
   setas percorrem os itens e Esc fecha e devolve o foco.
@@ -553,12 +561,17 @@ fazer.
   mono, numa calha à esquerda quando há largura, texto em `body`. Notas
   digitadas pelo usuário durante a reunião aparecem destacadas e alinhadas ao
   tempo em que foram escritas. Trocar de reunião com uma fala editada e não
-  salva pergunta antes de descartar, e para o áudio.
+  salva pergunta antes de descartar, e para o áudio. Fechar a janela ou
+  atualizar o app também pergunta, no diálogo do sistema, com "Voltar" como
+  padrão; "Trocar palavra" aberta sem nada digitado não pergunta. O lápis
+  começa onde o texto da fala acaba, sem cobrir o ponto final, e fica
+  desabilitado enquanto uma correção é gravada.
 - **Quem falou?:** cartão `surface` acima das falas, abaixo do player, enquanto
   falta nome a algum falante. Cada linha traz ouvir (ghost), o campo de nome e a
   primeira fala em `caption`. Um nome certo pela voz já vem no campo; um nome em
   dúvida vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o
-  primário). Depois de fechar, o nome no turno reabre o cartão.
+  primário). Depois de fechar, o nome no turno reabre o cartão, com o que já
+  tinha sido digitado.
 - **Etapa Arquitetura:** abre no diagrama, que ocupa a área toda abaixo da
   barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
