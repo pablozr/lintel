@@ -64,8 +64,10 @@ interface Content {
           }
           <app-markdown-view [blocks]="d.blocks" [times]="times()" [resolve]="resolve" (document)="selected.set($event)" (time)="openTime($event)" />
         } @else {
-          <p class="vazio">Esta etapa ainda não tem documento.</p>
+          <p class="vazio">Esta etapa ainda não tem documento. Quando ele for gerado, aparece aqui.</p>
         }
+      } @else if (!failure()) {
+        <p class="lendo" role="status">Lendo a fonte…</p>
       }
     } @else {
       <p class="vazio">A Reunião é a primeira etapa: não há fonte anterior.</p>
@@ -79,8 +81,10 @@ interface Content {
       overflow-y: auto;
       padding: 22px 20px;
     }
+    /* Cada opção tem a largura do próprio nome: no painel estreito a linha quebra, e o nome não é cortado. */
     .seg {
       display: flex;
+      flex-wrap: wrap;
       gap: 2px;
       margin-bottom: var(--space-4);
       padding: 2px;
@@ -88,17 +92,14 @@ interface Content {
       background: var(--selected);
     }
     .seg button {
-      flex: 1;
-      min-width: 0;
+      flex: 1 0 auto;
       height: 28px;
       padding: 0 var(--space-2);
-      overflow: hidden;
       border: 0;
       border-radius: var(--radius-md);
       background: transparent;
       color: var(--text-muted);
       font: var(--font-ui);
-      text-overflow: ellipsis;
       white-space: nowrap;
       cursor: pointer;
     }
@@ -146,6 +147,16 @@ interface Content {
       margin-bottom: var(--space-4);
       color: var(--danger);
       overflow-wrap: anywhere;
+    }
+    /* Só aparece se a leitura passar de um instante: numa rápida, piscaria. */
+    .lendo {
+      color: var(--text-muted);
+      animation: aparece var(--motion-base) 400ms backwards;
+    }
+    @keyframes aparece {
+      from {
+        opacity: 0;
+      }
     }
     .vazio {
       margin: var(--space-6) 0;

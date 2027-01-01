@@ -290,19 +290,33 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   fecha antes dele.
 - **Fontes.** De onde o documento veio, só para ler: ele não sai da tela. Um
   controle segmentado escolhe a Reunião ou uma das duas etapas anteriores, e
-  abre na mais próxima. A fonte tem título de 18px e a situação da aprovação em
-  `caption`. Um tempo citado ou um requisito citado pela arquitetura abre a aba
+  abre na mais próxima; no painel estreito ele quebra a linha, sem cortar nome.
+  Leitura que passa de 400ms diz "Lendo a fonte…". A fonte tem título de 18px e a
+  situação da aprovação em `caption`. Um tempo citado ou um requisito citado pela arquitetura abre a aba
   já no trecho. Na Reunião não há fonte anterior, e a transcrição é o próprio
   documento. A transcrição aberta aqui é para ler e ouvir: corrigir fala, trocar
   palavra e dar nome ficam na etapa Reunião. O áudio para quando a aba sai da
   vista.
 - **Histórico.** As versões da etapa aberta, da mais nova para a mais antiga,
-  com um ponto (cheio na atual). Clicar numa abre ali o que ela mudou (o que
-  entrou em `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores,
-  "Voltar para esta versão", que grava uma versão nova; com o agente trabalhando
-  no projeto, o botão fica desligado e o motivo vem embaixo. Se a volta for
+  numa linha do tempo: um fio de 2px em `selected` liga os marcos. O marco é um
+  ponto (cheio na atual) e, na versão aprovada, um círculo de 18px com um visto:
+  cheio em `success` só se ela for a atual e a etapa estiver aprovada (ADR-0011);
+  nas antigas, na desatualizada e enquanto as aprovações são conferidas, só o
+  contorno. Na desatualizada, uma linha diz "Essa aprovação não vale mais: uma
+  etapa anterior mudou". O título diz o que a versão fez, sem a
+  pasta nem o hash da mensagem gravada ("Escrita pelo agente, com Claude Code"),
+  em até duas linhas até abrir. Embaixo, em `caption`, número e data, e quem
+  aprovou e quando. Clicar numa abre ali, nas anteriores, "Voltar para esta
+  versão", que grava uma versão nova, e depois o que ela mudou: o botão vem antes
+  para não ficar no fim de uma comparação longa. Com o agente trabalhando no
+  projeto, o botão fica desligado e o motivo vem embaixo dele. Se a volta for
   recusada mesmo assim, o motivo vem no mesmo lugar, em `danger`. Sem versão,
   "Nenhuma versão ainda.".
+- **Comparação de versões.** Cada documento diz quantas linhas entraram e
+  saíram. Na margem, "+" no que entrou (sobre `accent-subtle`) e "−" no que saiu
+  (sobre `hover`): o sinal diz o mesmo que a cor. O hífen de lista aparece como
+  "•", para não parecer outro sinal. A linha que saiu não é riscada
+  inteira, para continuar legível; só as palavras mudadas são.
 - **Palavras mudadas.** No Histórico e na mudança para aprovar, quando a linha
   que saiu e a que entrou são a mesma frase (metade das palavras em comum), as
   palavras mudadas ficam em `<del>` ou `<ins>` dentro dela: peso 600, riscadas
@@ -433,7 +447,8 @@ fazer.
   coluna estreita, vão para baixo das fases. "Abrir a fase" leva à página dela:
   objetivo em 17px, as mesmas ondas, cada critério de pronto com o "Como verificar"
   embaixo e, na coluna da direita, estado, dependências e decisões com link (em
-  coluna única, uma linha por fato, antes do objetivo). As instruções para o agente
+  coluna única, uma linha por fato, antes do objetivo). Abrir uma página por botão ou
+  link põe o foco no título dela; pelo seletor, o foco fica no seletor. As instruções para o agente
   dos devs ficam em `caption` no fim. O arquivo não muda, e o que a tela não
   reconhece aparece como markdown, no lugar. Tarefa não tem caixa de marcar: o app
   não guarda progresso. Com fases, "Exportar PDF" dá lugar
@@ -454,6 +469,11 @@ fazer.
   execução em curso vira "O Claude está escrevendo…" com "Acompanhar" e
   "Parar" (se parar falhar, o erro entra no lugar da frase); com um pedido que
   falhou, alerta `warning`, "Ver" e "Tentar de novo".
+- **Comentários por enviar:** uma linha de 28px cada, com o trecho e o que foi
+  escrito (ou "Falta escrever"), e um só aberto por vez, com o campo embaixo.
+  Abrir leva o foco ao campo; Esc fecha e o devolve à linha. Com muitos, a lista
+  rola e "Enviar revisão" fica à vista. Sobre o diagrama, ela tem no máximo um
+  quarto da coluna: em 1100x700 o desenho fica com mais da metade.
 - **Rascunho e revisão:** "Enviar revisão" não apaga o que estava sendo escrito
   na conversa. O rascunho sai do composer, uma linha acima dele avisa que volta
   depois do envio, com "Trazer agora", e ele volta quando a revisão sai. Com um
@@ -465,7 +485,8 @@ fazer.
   que entra e o que sai. "Gerar …" abre o painel com o pedido escrito no
   composer: quem envia é a pessoa. Se a etapa anterior não está aprovada, um
   aviso em `warning` diz o que falta nela e leva até lá ("Abrir Ata"), e o
-  botão de gerar perde o destaque. Não há campo embaixo, salvo execução ou erro.
+  botão de gerar perde o destaque. No Roadmap, a escolha do tamanho vem embaixo, com
+  botão secundário: o primário é só "Gerar roadmap". Não há campo embaixo, salvo execução ou erro.
 - **Depois de aprovar:** a tela vai para a etapa seguinte na hora. Se ela falta
   gerar, ficou desatualizada ou espera aprovação numa versão anterior à mudança,
   a conversa abre e o pedido sai sozinho; a barra avisa antes ("O agente
@@ -534,7 +555,7 @@ fazer.
   `mark`. Tabela com cabeçalho em 600, filete entre linhas e rolagem própria: a
   página não rola para o lado. Lista dentro de lista recua um nível.
 - **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "atual" em
-  selo e "aprovada" quando foi. Ficam na aba Histórico.
+  selo e "Aprovada por" quando foi. Ficam na aba Histórico.
 - **Reuniões:** sem nenhuma, a abertura das etapas com "Nova gravação",
   "Importar..." e os três modos numa lista com borda: cada um abre a preparação
   já no modo. Com reuniões, a lista é uma coluna de 272px ao lado da
@@ -574,17 +595,23 @@ fazer.
   barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
   e "Texto"; sem documento, não há seletor. Acima do desenho, a trilha à esquerda
-  (o nível atual em `text`) e as ações e o zoom com a porcentagem à direita;
-  abaixo, a dica e "Salvar diagrama". São texto e botões ghost, sem caixa nem
-  sombra: o que tem moldura é o desenho. Ele começa abaixo e acaba acima dos
-  controles, sem passar por baixo; quando não dá para mover o motivo
-  toma o lugar da dica. Os pontos
-  a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
-  diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
+  (o nível atual em `text`) e, à direita, as ações, "Salvar" (abre PNG, SVG e
+  PDF, cada um com o seu uso) e o zoom com a porcentagem. Na linha de baixo, os
+  avisos: "N pontos a corrigir" em `warning`, que abre a lista por cima do
+  desenho; "Diagrama salvo"; e a nota da vista ou a dica. São texto e botões
+  ghost, sem caixa nem sombra: o que tem moldura é o desenho. Ele começa abaixo
+  dos controles e vai até o fim da área; nada fica embaixo dele além da revisão.
+  Quando não dá para mover, o motivo toma o lugar da dica; numa vista com nota,
+  ele aparece quando se tenta arrastar. Nas Decisões, os pontos a corrigir ficam
+  numa faixa no alto; sem diagrama válido, a faixa vem aberta no Diagrama e o
+  Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
   sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
-  estreita e o painel aberto fica ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+  estreita e o painel aberto fica ao lado. Com a lista de pontos ou o menu
+  Salvar aberto, Esc fecha só ele e devolve o foco ao botão. Sem eles, Esc sai
+  do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha
+  o painel.
 - **Decisão da arquitetura** (ADR-0052): fechada, mostra a pergunta, não a
   escolha. Aberta: as opções lado a lado, com "Ganha se" e "Perde se"; a escolha
   e o motivo; "Mudaria se"; e então requisitos, descartado, custo e fontes. As

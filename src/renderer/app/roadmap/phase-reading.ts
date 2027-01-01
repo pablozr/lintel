@@ -18,7 +18,8 @@ export interface PhaseTask {
 
 export interface PhaseFacts {
   at: number;
-  state: string;
+  /** Com os links do arquivo: o time costuma apontar dali o quadro ou o PR. */
+  state: Block[];
   dependsOn: number[];
   adrs: { number: string; href: string }[];
 }
@@ -86,7 +87,8 @@ function isGenerated(blocks: readonly Block[], at: number): boolean {
 
 function readFacts(block: Block | undefined): PhaseFacts | null {
   if (block?.kind !== 'paragraph') return null;
-  const found = /^Estado: (.+)\nDepende de: (.+)\nADRs:(.*)$/.exec(plain(block.inline).replace(/[ \t]+$/gm, ''));
+  const line = plain(block.inline);
+  const found = /^Estado: (.+)\nDepende de: (.+)\nADRs:(.*)$/.exec(line.replace(/[ \t]+$/gm, ''));
   if (!found) return null;
   const list = (text: string) => text.split(',').map((item) => item.trim()).filter(Boolean);
   const phases = found[2] === 'nada' ? [] : list(found[2]!);
@@ -94,10 +96,20 @@ function readFacts(block: Block | undefined): PhaseFacts | null {
   if (!phases.every((n) => /^\d+$/.test(n)) || !adrs.every((n) => /^\d+$/.test(n))) return null;
   return {
     at: 0,
-    state: found[1]!,
+    state: paragraph(slice(block.inline, 'Estado: '.length, line.indexOf('\n'))),
     dependsOn: [...new Set(phases.map(Number))],
     adrs: [...new Set(adrs)].map((number) => ({ number, href: block.inline.find((p) => p.kind === 'link' && p.text === number)?.href ?? '' })),
   };
+}
+
+/** O trecho entre duas posições do texto, sem perder link, código ou ênfase. */
+function slice(inline: readonly Inline[], from: number, to: number): Inline[] {
+  let at = 0;
+  return inline.flatMap((part) => {
+    const text = part.text.slice(Math.max(0, from - at), Math.max(0, to - at));
+    at += part.text.length;
+    return text ? [{ ...part, text }] : [];
+  });
 }
 
 /** Null se algum item não for uma tarefa com código: a lista inteira fica como markdown. */
