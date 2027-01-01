@@ -43,6 +43,21 @@ describe('pdf-document', () => {
     expect(html).toContain('th, td {');
   });
 
+  it.each([
+    ['crase dupla', '| Nome | ``a`` | ``b`` | não |', ['Nome', 'a', 'b', 'não']],
+    ['crase tripla', '| Nome | ```a``` | ```b``` | não |', ['Nome', 'a', 'b', 'não']],
+    ['só crases', '| Nome | `` | `` | não |', ['Nome', '', '', 'não']],
+    ['crase solta', '| Desconto | até 10` | acima de 10` | não |', ['Desconto', 'até 10', 'acima de 10', 'não']],
+    ['barra no código do meio', '| x | `string | null` | b | não |', ['x', 'string | null', 'b', 'não']],
+    ['barra no código do fim', '| x | a | b | `string | null` |', ['x', 'a', 'b', 'string | null']],
+    ['barra escapada', '| x \\| y | `a \\| b` | c | não |', ['x | y', 'a | b', 'c', 'não']],
+    ['linha curta', '| cpf | `string` |', ['cpf', 'string', '', '']],
+  ])('no PDF, cada valor fica na sua coluna: %s', (_, row, expected) => {
+    const html = pdfHtml({ ...input, markdown: '| Campo | Padrão | Limite | Obrigatório |\n|---|---|---|---|\n' + row });
+    const values = [...html.matchAll(/<td>(.*?)<\/td>/g)].map((cell) => cell[1]!.replace(/<[^>]+>|`/g, '').trim());
+    expect(values).toEqual(expected);
+  });
+
   it('a mudança marca a palavra dentro da tabela, mesmo com uma linha a mais', () => {
     const snapshot = (rows: string) => ({ text: `| Perfil | Lança |\n|---|---|\n${rows}`, criteria: [] });
     const blocks = changeBlocks('Loja', { version: 1, by: 'Ana', date: '2026-12-17' } as never, {

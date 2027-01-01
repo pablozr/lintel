@@ -760,7 +760,6 @@ export class ProjectView {
     inject(DestroyRef).onDestroy(() => observer.disconnect());
   }
 
-  /** Aprovada, esperando você, na tela agora ou ainda por fazer. O estado aparece também na etapa aberta. */
   /** Ctrl+J, o botão da barra e o Ctrl+\ de sempre: abre na conversa, com o campo focado, ou fecha. */
   protected shortcut(event: KeyboardEvent): void {
     if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;

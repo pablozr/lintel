@@ -45,8 +45,6 @@ const QUOTE = /^\s*>\s?(.*)$/;
 const DELIMITER = /^:?-+:?$/;
 /** Acima disso a tabela torta sai como parágrafo: completar colunas × linhas travaria a tela com um texto pequeno. */
 const MAX_MISSING_CELLS = 2000;
-/** Uma barra escapada, um trecho de `código` (o mesmo que o `parseInline` reconhece) ou a barra que divide. */
-const CELL_TOKEN = /\\[|`]|`[^`]+`|\|/g;
 
 export function parseMarkdown(source: string): Block[] {
   return parseBlocks(source, []);
@@ -123,12 +121,13 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
     }
     if (isTable(line, at(i + 1))) {
       const start = i;
-      const header = cells(line);
+      const columns = cells(at(i + 1)).length;
+      const header = cells(line, columns);
       const rows: string[][] = [];
       let missing = 0;
       i += 2;
       while (i < lines.length && at(i).trim() && !isBlockStart(at(i))) {
-        const row = cells(at(i++));
+        const row = cells(at(i++), columns);
         missing += Math.max(0, header.length - row.length);
         // O que passa da última coluna fica nela: nenhum texto some.
         const last = row.splice(header.length - 1).filter(Boolean).join(' | ');
@@ -179,18 +178,38 @@ function isBlockStart(line: string): boolean {
 function isTable(line: string, next: string): boolean {
   if (!line.includes('|') || !next.includes('|') || isBlockStart(line)) return false;
   const dashes = cells(next);
-  return dashes.every((cell) => DELIMITER.test(cell)) && dashes.length === cells(line).length;
+  return dashes.every((cell) => DELIMITER.test(cell)) && dashes.length === cells(line, dashes.length).length;
 }
 
-/** As células de uma linha; `\|` e a barra dentro de `código` ficam na célula. */
-function cells(line: string): string[] {
+/**
+ * As células de uma linha. A barra dentro de `código` não divide, mas uma crase solta pode casar com a de outra
+ * célula e juntar as duas: se a conta não fecha com `columns`, vale a regra do GFM, que divide em toda barra sem escape.
+ */
+function cells(line: string, columns?: number): string[] {
   const inner = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  const parts = splitCells(inner, true);
+  return columns === undefined || parts.length === columns ? parts : splitCells(inner, false);
+}
+
+/** Como no CommonMark, uma sequência de crases só fecha com outra do mesmo tamanho. */
+function splitCells(inner: string, keepCode: boolean): string[] {
+  // Onde está a última sequência de cada tamanho: sem fecho adiante, nem procura, e a leitura segue linear.
+  const last = new Map<number, number>();
+  if (keepCode) for (const { 0: run, index } of inner.matchAll(/`+/g)) last.set(run.length, index);
   const parts: string[] = [];
+  const token = /\\[|`]|`+|\|/g;
   let start = 0;
-  for (const { 0: token, index } of inner.matchAll(CELL_TOKEN)) {
-    if (token !== '|') continue;
-    parts.push(inner.slice(start, index));
-    start = index + 1;
+  for (let match = token.exec(inner); match; match = token.exec(inner)) {
+    const [text] = match;
+    if (text === '|') {
+      parts.push(inner.slice(start, match.index));
+      start = token.lastIndex;
+    } else if (text.startsWith('`') && (last.get(text.length) ?? -1) > match.index) {
+      const run = /`+/g;
+      run.lastIndex = token.lastIndex;
+      while (run.exec(inner)?.[0].length !== text.length);
+      token.lastIndex = run.lastIndex;
+    }
   }
   parts.push(inner.slice(start));
   return parts.map((cell) => cell.trim().replaceAll('\\|', '|'));

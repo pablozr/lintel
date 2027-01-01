@@ -124,6 +124,59 @@ describe('parseMarkdown', () => {
     });
   });
 
+  it.each([
+    ['crase dupla', '| Nome | ``a`` | ``b`` | não |', ['Nome', 'a', 'b', 'não']],
+    ['crase tripla', '| Nome | ```a``` | ```b``` | não |', ['Nome', 'a', 'b', 'não']],
+    ['só crases', '| Nome | `` | `` | não |', ['Nome', '', '', 'não']],
+    ['só crases, sem espaço', '|Nome|``|``|não|', ['Nome', '', '', 'não']],
+    ['crase solta nas duas', '| Desconto | até 10` | acima de 10` | não |', ['Desconto', 'até 10', 'acima de 10', 'não']],
+    ['código com barra no meio', '| x | `string | null` | b | não |', ['x', 'string | null', 'b', 'não']],
+    ['código com barra no fim', '| x | a | b | `string | null` |', ['x', 'a', 'b', 'string | null']],
+    ['código folgado com barra', '| x | ` a | b ` | c | não |', ['x', 'a | b', 'c', 'não']],
+    ['crase dupla com crase e barra dentro', '| x | ``a ` | b`` | c | não |', ['x', 'a  | b', 'c', 'não']],
+    ['código que termina em contrabarra', '| x | `C:\\` | `D:\\` | não |', ['x', 'C:\\', 'D:\\', 'não']],
+    ['barra escapada', '| x \\| y | `a \\| b` | c | não |', ['x | y', 'a | b', 'c', 'não']],
+    // Nenhuma divisão fecha com o cabeçalho: vale a do GFM, a mesma que o GitHub mostra.
+    ['linha curta com código', '| cpf | `string` |', ['cpf', 'string', '', '']],
+    ['linha curta com barra escapada no código', '| cpf | `string \\| null` |', ['cpf', 'string | null', '', '']],
+    ['linha curta com barra no código', '| cpf | `string | null` |', ['cpf', 'string', 'null', '']],
+    ['linha comprida com barra no código', '| x | `a | b` | c | d | sobra |', ['x', 'a', 'b', 'c | d | sobra']],
+  ])('cada valor fica na sua coluna: %s', (_, row, expected) => {
+    const columns = (line: string) => {
+      const [table] = parseMarkdown('| Campo | Padrão | Limite | Obrigatório |\n|---|---|---|---|\n' + line);
+      // Sem as crases: aqui importa a coluna, não a marca.
+      return table?.kind === 'table' ? table.rows[0]!.map((cell) => cell.map((part) => part.text).join('').replaceAll('`', '').trim()) : table;
+    };
+    expect(columns(row)).toEqual(expected);
+  });
+
+  it('o cabeçalho com crases em duas colunas continua cabeçalho', () => {
+    expect(parseMarkdown('| ``a`` | ``b`` | 10` | 20` |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |')[0]).toMatchObject({ kind: 'table', rows: [[[{ text: '1' }], [{ text: '2' }], [{ text: '3' }], [{ text: '4' }]]] });
+  });
+
+  it('numa tabela sorteada, cada palavra sai na coluna em que entrou', () => {
+    let seed = 11;
+    const next = (size: number) => (seed = (seed * 48271) % 2147483647) % size;
+    const plain = ['#', '`#`', '``#``', '```#```', '`# \\| #`', '# \\| #', '# `#` #', '**#**', '`#\\`'];
+    // Crase solta e barra dentro de código na mesma linha não têm leitura única: cada linha sorteia um dos dois.
+    const loose = [...plain, '#`', '`#', '``', '``# `'];
+    const bars = [...plain, '`# | #`', '``# ` | #``'];
+    for (let round = 0; round < 2000; round++) {
+      let word = 0;
+      const width = 2 + next(5);
+      const rows = Array.from({ length: 3 }, () => {
+        const short = !next(4);
+        const shapes = short || next(2) ? loose : bars;
+        return Array.from({ length: short ? 1 + next(width) : width }, () => shapes[next(shapes.length)]!.replaceAll('#', () => 'w' + word++ + 'w'));
+      });
+      const source = ['|' + 'c|'.repeat(width), '|' + '-|'.repeat(width), ...rows.map((row) => '| ' + row.join(' | ') + ' |')].join('\n');
+      const [table] = parseMarkdown(source);
+      const words = (text: string) => text.match(/w\d+w/g) ?? [];
+      const expected = rows.map((row) => Array.from({ length: width }, (_, column) => words(row[column] ?? '')));
+      expect(table?.kind === 'table' && table.rows.map((row) => row.map((cell) => words(cell.map((part) => part.text).join('')))), source).toEqual(expected);
+    }
+  });
+
   it('nenhuma linha de tabela perde texto, nem aos pedaços', () => {
     // Gerador fixo: a mesma sequência em toda execução.
     let seed = 7;
@@ -162,7 +215,7 @@ describe('parseMarkdown', () => {
     const start = performance.now();
     for (const next of [' '.repeat(size), ' '.repeat(size) + 'x', '-'.repeat(size) + 'x', '-|'.repeat(size) + 'x', '- '.repeat(size) + 'x', '-|' + ' '.repeat(size) + 'x'])
       parseMarkdown('a | b\n' + next);
-    for (const row of ['`'.repeat(size), '` |'.repeat(size), '\\'.repeat(size), '|'.repeat(size)]) parseMarkdown('a | b\n-|-\n' + row);
+    for (const row of ['`'.repeat(size), '`a`'.repeat(size), 'x` |'.repeat(size), Array.from({ length: 400 }, (_, n) => '`'.repeat(n + 1) + 'a').join('|'), '` |'.repeat(size), '\\'.repeat(size), '|'.repeat(size)]) parseMarkdown('a | b\n-|-\n' + row);
     // Muitas colunas com muitas linhas curtas: completar as células cresceria com o quadrado do texto.
     parseMarkdown('c|'.repeat(4000) + '\n' + '-|'.repeat(4000) + '\n' + 'x\n'.repeat(4000));
     expect(performance.now() - start).toBeLessThan(1500);
