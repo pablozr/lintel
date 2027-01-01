@@ -433,7 +433,8 @@ fazer.
   coluna estreita, vão para baixo das fases. "Abrir a fase" leva à página dela:
   objetivo em 17px, as mesmas ondas, cada critério de pronto com o "Como verificar"
   embaixo e, na coluna da direita, estado, dependências e decisões com link (em
-  coluna única, uma linha por fato, antes do objetivo). As instruções para o agente
+  coluna única, uma linha por fato, antes do objetivo). Abrir uma página por botão ou
+  link põe o foco no título dela; pelo seletor, o foco fica no seletor. As instruções para o agente
   dos devs ficam em `caption` no fim. O arquivo não muda, e o que a tela não
   reconhece aparece como markdown, no lugar. Tarefa não tem caixa de marcar: o app
   não guarda progresso. Com fases, "Exportar PDF" dá lugar
@@ -465,7 +466,8 @@ fazer.
   que entra e o que sai. "Gerar …" abre o painel com o pedido escrito no
   composer: quem envia é a pessoa. Se a etapa anterior não está aprovada, um
   aviso em `warning` diz o que falta nela e leva até lá ("Abrir Ata"), e o
-  botão de gerar perde o destaque. Não há campo embaixo, salvo execução ou erro.
+  botão de gerar perde o destaque. No Roadmap, a escolha do tamanho vem embaixo, com
+  botão secundário: o primário é só "Gerar roadmap". Não há campo embaixo, salvo execução ou erro.
 - **Depois de aprovar:** a tela vai para a etapa seguinte na hora. Se ela falta
   gerar, ficou desatualizada ou espera aprovação numa versão anterior à mudança,
   a conversa abre e o pedido sai sozinho; a barra avisa antes ("O agente

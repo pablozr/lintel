@@ -35,7 +35,7 @@ import { readPhase } from './phase-reading';
           <dl>
             <div>
               <dt>Estado</dt>
-              <dd class="estado">{{ f.state }}</dd>
+              <dd class="estado"><ng-container *ngTemplateOutlet="texto; context: { $implicit: f.state }" /></dd>
             </div>
             <div>
               <dt>Depende de</dt>
@@ -58,6 +58,8 @@ import { readPhase } from './phase-reading';
                   <span class="mono codigo">{{ adr.number }}</span>
                   @if (adr.path; as path) {
                     <button class="ligacao" data-testid="document-link" (click)="document.emit(path)">{{ adr.title }}</button>
+                  } @else if (adr.site) {
+                    <a class="ligacao" target="_blank" rel="noreferrer" [href]="adr.href" [title]="adr.href">Abrir em {{ adr.site }}</a>
                   } @else {
                     <span class="fraco">ADR não encontrada</span>
                   }
@@ -182,6 +184,7 @@ import { readPhase } from './phase-reading';
       min-width: 0;
     }
     .fatos {
+      --md-font: 400 14px/20px var(--font-sans);
       grid-area: 1 / 2;
     }
     @media (max-width: 1240px) {
@@ -434,8 +437,13 @@ export class RoadmapDocument {
   protected readonly adrs = computed(() => (this.reading().facts?.adrs ?? []).map(({ number, href }) => {
     const path = this.resolve()(href);
     const doc = this.docs().find((d) => d.path === path);
-    return { number, path, title: (doc && heading(doc)?.replace(/^\d+\. /, '')) ?? number };
+    return { number, href, path, site: path ? null : siteOf(href), title: (doc && heading(doc)?.replace(/^\d+\. /, '')) ?? number };
   }));
+}
+
+/** O endereço de uma página da web; null em caminho do projeto, endereço quebrado ou outro protocolo. */
+function siteOf(href: string): string | null {
+  return /^https?:/i.test(href) && URL.canParse(href) ? new URL(href).host : null;
 }
 
 function heading(doc: StageDocument): string | undefined {

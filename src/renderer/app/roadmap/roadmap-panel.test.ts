@@ -102,6 +102,19 @@ it('uma versão nova durante a montagem do pacote não a interrompe', async () =
   expect([component['view']()?.phases.length, component['packing'](), component.busy()]).toEqual([1, diagram, true]);
 });
 
+it('o objetivo com várias linhas e crase é lido como markdown, e o link dele leva ao arquivo do projeto', async () => {
+  const { component } = await panel(1, 0);
+  component['view'].set({
+    phases: [{ goal: 'Grava em `pedidos`.\n\n- Um\n- Dois\n', path: 'roadmap/fase-1-x.md' }],
+    adrs: [{ path: 'adr/0001-y.md' }],
+  } as unknown as RoadmapView);
+  expect(component['goals']()).toEqual([[
+    { kind: 'paragraph', inline: [{ kind: 'text', text: 'Grava em ' }, { kind: 'code', text: 'pedidos' }, { kind: 'text', text: '.' }] },
+    { kind: 'list', ordered: false, items: [[{ kind: 'text', text: 'Um' }], [{ kind: 'text', text: 'Dois' }]] },
+  ]]);
+  expect(['../adr/0001-y.md', 'fase-1-x.md', 'nada.md'].map(component['resolve'])).toEqual(['adr/0001-y.md', 'roadmap/fase-1-x.md', null]);
+});
+
 it('diz o que pode começar já, e não repete a tarefa que o YAML repete', async () => {
   const { component } = await panel(2, 0);
   const phase = (number: number, dependsOn: number[]) => ({ number, dependsOn, waves: [[{}]] }) as unknown as RoadmapPhase;

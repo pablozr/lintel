@@ -17,6 +17,7 @@ vi.mock('@angular/core', async (original) => {
   const signals = await import('@angular/core/primitives/signals');
   return {
     ...await original<typeof import('@angular/core')>(),
+    afterNextRender: (run: () => void) => run(),
     effect: (run: () => void) => signals.createWatch(() => run(), (dirty: Watch) => pending.add(dirty), true).notify(),
   };
 });
@@ -162,6 +163,21 @@ it('pedir as issues com uma fase aberta volta à visão geral e não perde o ped
   panel['showIssues']();
   await settle();
   expect([panel['overview'](), roadmap['issuesAsked']()]).toEqual([true, 1]);
+});
+
+it('abrir um documento por botão ou link leva o foco ao título; o seletor e a releitura não mexem nele', async () => {
+  const { panel } = await roadmapStage(['README.md', 'fase-1-x.md', 'adr/0001-y.md']);
+  const focus = vi.fn();
+  Object.assign(panel, { host: { nativeElement: { querySelectorAll: () => [] } }, heading: () => ({ nativeElement: { focus } }) });
+  panel['openFile']('roadmap/fase-1-x.md');
+  expect([panel['doc']()?.path, focus.mock.calls.length]).toEqual(['fase-1-x.md', 1]);
+  panel['openDocument']('adr/0001-y.md');
+  expect(focus).toHaveBeenCalledTimes(2);
+
+  panel['selected'].set('fase-1-x.md');
+  panel['reload']();
+  await settle();
+  expect(focus).toHaveBeenCalledTimes(2);
 });
 
 it('o PDF da visão geral é o índice; sem ele, não sai outro documento no lugar', async () => {
