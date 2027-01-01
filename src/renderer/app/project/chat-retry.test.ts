@@ -627,3 +627,51 @@ it('sair e voltar durante o aceite: espera a conversa carregar, e a resposta per
   expect(chat['text']()).toBe('');
   expect(workflow.send).toHaveBeenCalledTimes(1);
 });
+
+it('a recarga que reconhece o pedido enquanto a repetição espera não deixa ele sair de novo', async () => {
+  const { chat, workflow } = setup();
+  await ready(chat);
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  // A execução já terminou: sem execução ativa, nada além da conferência segura o segundo envio.
+  const done = view([said('5', 'voce', 'Gere a ata'), said('6', 'agente', 'Feito.')]);
+  let answer!: (thread: ThreadView) => void;
+  workflow.thread.mockReturnValueOnce(new Promise<ThreadView>((resolve) => (answer = resolve)));
+  workflow.thread.mockResolvedValue(done);
+  chat['loading'] = chat['reload']('A', 'ata');
+  const again = chat['send']();
+  answer(done);
+  await again;
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(chat['text']()).toBe('');
+});
+
+it('a recarga reconhece o pedido antigo enquanto um diferente espera: o novo sai uma vez', async () => {
+  const { chat, workflow } = setup();
+  await ready(chat);
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata'), said('6', 'agente', 'Feito.')]));
+  chat['loading'] = chat['reload']('A', 'ata');
+  chat['text'].set('Resuma a ata');
+  await chat['send']();
+  expect(workflow.send).toHaveBeenCalledTimes(2);
+  expect(workflow.send).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Resuma a ata' }));
+});
+
+it('a recarga sem o pedido antigo enquanto a repetição espera: ele sai de novo, uma vez', async () => {
+  const { chat, workflow } = setup();
+  await ready(chat);
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  workflow.thread.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  workflow.thread.mockResolvedValue(view([]));
+  chat['loading'] = chat['reload']('A', 'ata');
+  await chat['send']();
+  expect(workflow.send).toHaveBeenCalledTimes(2);
+});
