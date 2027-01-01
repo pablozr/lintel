@@ -3,21 +3,14 @@ import { MAX_LINE_LENGTH } from '../../../../shared/replace-words';
 import { savedWithoutCommit } from '../../../platform/errors';
 import { correctionsFile, correctionsJson, readCorrections, settleCorrections, type Correction } from '../domain/corrections';
 import { assertMeetingId, commitMessage, MEETINGS_FOLDER } from '../domain/meeting';
-import { readTranscriptJson, transcriptFiles, transcriptJson, transcriptMarkdown, type Transcript } from '../domain/transcript';
+import { readTranscriptJson, transcriptFiles, type Transcript } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
+import { inLine, saveJson, saveMarkdown } from './transcript-pair';
 
 /** O que a correção de uma fala e a troca em todas têm em comum: ler, validar e gravar (ADR-0034). */
 
-const queues = new Map<string, Promise<unknown>>();
-
-/** Uma correção por vez em cada reunião: duas juntas leriam o mesmo arquivo, e uma apagaria a outra. */
 export function oneAtATime<T>(deps: MeetingsDeps, projectId: string, meetingId: string, run: () => Promise<T>): Promise<T> {
-  const key = join(deps.projectDir(projectId), MEETINGS_FOLDER, meetingId);
-  const done = (queues.get(key) ?? Promise.resolve()).then(run, run);
-  const tail = done.catch(() => undefined);
-  queues.set(key, tail);
-  void tail.then(() => queues.get(key) === tail && queues.delete(key));
-  return done;
+  return inLine(join(deps.projectDir(projectId), MEETINGS_FOLDER, meetingId), run);
 }
 
 export async function openCorrections(
@@ -59,7 +52,7 @@ export async function saveCorrections(
   // As correções antes, ainda com as desfeitas: se cair no meio, nenhum original se perde.
   const undone = before.filter((b) => !corrections.some((c) => c.track === b.track && c.startMs === b.startMs && c.endMs === b.endMs));
   await writeIfChanged(deps, join(dir, correctionsFile), correctionsJson([...corrections, ...undone]));
-  await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
+  await saveJson(deps, dir, transcript);
   await writeDerived(deps, dir, meetingId, transcript, corrections);
   await commitCorrections(deps, projectId, meetingId);
 }
@@ -87,7 +80,7 @@ export async function finishCorrections(
 /** O que sai do `transcricao.json`. Devolve se algum arquivo estava diferente. */
 async function writeDerived(deps: MeetingsDeps, dir: string, meetingId: string, transcript: Transcript, corrections: readonly Correction[]): Promise<boolean> {
   const fixed = await writeIfChanged(deps, join(dir, correctionsFile), correctionsJson(corrections));
-  return (await writeIfChanged(deps, join(dir, transcriptFiles.markdown), transcriptMarkdown(meetingId, transcript))) || fixed;
+  return (await saveMarkdown(deps, dir, meetingId, transcript)) || fixed;
 }
 
 async function writeIfChanged(deps: MeetingsDeps, file: string, text: string): Promise<boolean> {

@@ -1611,6 +1611,25 @@ describe('falantes', () => {
     expect(undone.lines[2]?.original).toBeUndefined();
   });
 
+  it('dar nome enquanto a transcrição refeita é gravada não perde o nome', async () => {
+    const id = await recordOnline();
+    await transcribeLatest();
+    Object.assign(jobs.at(-1)!, { state: 'pronto' });
+    await transcribeAgain(deps, 'p', id);
+    const write = deps.files.writeText.bind(deps.files);
+    let naming: Promise<unknown> | undefined;
+    vi.spyOn(deps.files, 'writeText').mockImplementation(async (path, text) => {
+      // O pedido chega com a transcrição já lida e ainda não gravada.
+      naming ??= nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': 'Ana' } });
+      await new Promise((done) => setTimeout(done, 30));
+      return write(path, text);
+    });
+    await transcribeLatest();
+    await naming;
+    expect((await readTranscript(deps, 'p', id)).speakers[1]?.name).toBe('Ana');
+    expect(readFileSync(join(root, 'reunioes', id, 'transcricao.md'), 'utf8')).toContain('**Ana**');
+  });
+
   it('correções estragadas não são apagadas nem impedem a transcrição', async () => {
     const id = await recordOnline();
     const path = join(root, 'reunioes', id, 'correcoes.json');
@@ -1709,6 +1728,66 @@ describe('falantes', () => {
     expect(cleared.speakers[1]).toMatchObject({ label: 'Falante 1', name: null });
     // A voz salva continua: tirar o nome desta reunião não apaga a pessoa.
     expect(listVoices(deps)).toHaveLength(1);
+  });
+
+  describe('a mesma reunião conta uma vez para a voz', () => {
+    const name = (id: string, names: Record<string, string | null>) => nameSpeakers(deps, { projectId: 'p', meetingId: id, names });
+    /** Ana já vem de outra reunião, para a voz ter uma média a mexer. */
+    beforeEach(async () => {
+      deps.transcriber = transcriber = twoOnCall(true);
+      const first = await meetingAt(13);
+      await transcribeLatest();
+      await name(first, { 'sistema:0': 'Ana' });
+      deps.diarizer = diarizer = new FakeDiarizer({ centroid: (_p, n) => [1, 0.1 * (n + 1), 0, 0, 0, 0, 0, 0] });
+    });
+
+    it.each(['transcricao.json', 'transcricao.md'])('quando %s falha e a pessoa repete', async (file) => {
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      const before = voices.voices();
+      const write = deps.files.writeText.bind(deps.files);
+      const spy = vi.spyOn(deps.files, 'writeText').mockImplementation(async (path, text) => {
+        if (path.endsWith(file)) throw new Error('EBUSY: resource busy or locked');
+        return write(path, text);
+      });
+      await expect(name(id, { 'sistema:0': 'Ana' })).rejects.toThrow('EBUSY');
+      // Sem o nome gravado, a voz também não mudou.
+      if (file === 'transcricao.json') expect(voices.voices()).toEqual(before);
+      spy.mockRestore();
+      await name(id, { 'sistema:0': 'Ana' });
+      expect(voices.voices()[0]?.meetings).toBe(2);
+    });
+
+    it('quando a separação partiu a pessoa em dois falantes, no mesmo pedido ou depois', async () => {
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      await name(id, { 'sistema:0': 'Ana', 'sistema:1': 'ana' });
+      expect(voices.voices()[0]?.meetings).toBe(2);
+      const other = await meetingAt(15);
+      await transcribeLatest();
+      await name(other, { 'sistema:0': 'Ana' });
+      await name(other, { 'sistema:0': 'Ana', 'sistema:1': 'Ana' });
+      expect(voices.voices()[0]?.meetings).toBe(3);
+    });
+
+    it('quando dois pedidos iguais chegam juntos', async () => {
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      await Promise.all([name(id, { 'sistema:0': 'Ana' }), name(id, { 'sistema:0': 'Ana' })]);
+      expect(voices.voices()[0]?.meetings).toBe(2);
+    });
+
+    it('se a voz não grava, o nome também não fica, e repetir conta a voz', async () => {
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      vi.spyOn(voices, 'saveVoice').mockImplementationOnce(() => {
+        throw new Error('database or disk is full');
+      });
+      await expect(name(id, { 'sistema:0': 'Ana' })).rejects.toThrow('disk is full');
+      expect((await readTranscript(deps, 'p', id)).speakers[1]?.name).toBeNull();
+      await name(id, { 'sistema:0': 'Ana' });
+      expect(voices.voices()[0]?.meetings).toBe(2);
+    });
   });
 
   it('a voz salva com outro modelo de embedding não é sugerida, e dar o nome de novo troca por ela (ADR-0028)', async () => {
