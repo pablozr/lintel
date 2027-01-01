@@ -10,6 +10,8 @@ describe('blockText', () => {
     expect(heading && blockText(heading)).toBe('RF-01');
     expect(paragraph && blockText(paragraph)).toBe('O sistema deve emitir boleto.');
     expect(list && blockText(list)).toBe('um; dois');
+    const [table] = parseMarkdown('| Peça | Nota |\n|---|---|\n| **API** | ok |');
+    expect(table && blockText(table)).toBe('Peça | Nota; API | ok');
   });
 });
 

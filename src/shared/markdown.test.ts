@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMarkdownStream, documentTitle, parseInline, parseMarkdown } from './markdown';
+import { createMarkdownStream, documentTitle, listTree, parseInline, parseMarkdown, type ListBlock } from './markdown';
 
 describe('createMarkdownStream', () => {
   it('preserva os blocos terminados e não altera o resultado anterior', () => {
@@ -34,7 +34,7 @@ describe('createMarkdownStream', () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return Math.floor((seed / 2 ** 32) * limit);
     };
-    const lines = ['', '  ', '# A', '---', '> b', '1) c', '- [ ] d', '  e', '```js', '```', '~~~', '**f**', '🙂'];
+    const lines = ['', '  ', '# A', '---', '> b', '1) c', '- [ ] d', '  e', '```js', '```', '~~~', '**f**', '🙂', '| a | b |', '|---|---|', '  - g'];
     const endings = ['\r', '\n', '\r\n'];
     const parse = createMarkdownStream();
     for (let run = 0; run < 30; run++) {
@@ -67,6 +67,62 @@ describe('parseMarkdown', () => {
     expect(estado).toEqual({ kind: 'paragraph', inline: [{ kind: 'text', text: 'Estado: próxima\nDepende de: nada' }] });
     expect(tarefas).toMatchObject({ checked: [false, true, null], items: [[{ kind: 'strong', text: 'T-01.' }, { text: ' Criar' }], [{ text: 'Feito' }], [{ text: 'comum' }]] });
     expect(parseMarkdown('- um')[0]).not.toHaveProperty('checked');
+  });
+
+  it('lê a tabela com cabeçalho, completa a linha curta e respeita a barra escapada', () => {
+    const [intro, table, after] = parseMarkdown(
+      ['Escolhas:', '| Peça | Por quê |', '|:---|---:|', '| **API** | `a \\| b` |', '| Fila |', '| x | y | sobra |', '', 'Fim'].join('\n'),
+    );
+    expect(intro).toMatchObject({ kind: 'paragraph', inline: [{ text: 'Escolhas:' }] });
+    expect(table).toEqual({
+      kind: 'table',
+      header: [[{ kind: 'text', text: 'Peça' }], [{ kind: 'text', text: 'Por quê' }]],
+      rows: [
+        [[{ kind: 'strong', text: 'API' }], [{ kind: 'code', text: 'a | b' }]],
+        [[{ kind: 'text', text: 'Fila' }], []],
+        [[{ kind: 'text', text: 'x' }], [{ kind: 'text', text: 'y' }]],
+      ],
+    });
+    expect(after).toMatchObject({ kind: 'paragraph' });
+    // Barra no meio da frase, sem a linha de traços com as mesmas colunas, continua texto.
+    expect(parseMarkdown('a | b\n---').map((b) => b.kind)).toEqual(['paragraph', 'rule']);
+    expect(parseMarkdown('| a | b |\n|---|').map((b) => b.kind)).toEqual(['paragraph']);
+  });
+
+  it('guarda o nível dos itens aninhados, e só quando há algum', () => {
+    const [list] = parseMarkdown(['- um', '  - um.a', '    - fundo', '  - um.b', '- dois', ' - torto'].join('\n'));
+    expect(list).toMatchObject({ kind: 'list', levels: [0, 1, 2, 1, 0, 0] });
+    const tree = listTree(list as ListBlock);
+    expect(tree.map((n) => n.children.length)).toEqual([2, 0, 0]);
+    expect(tree[0]!.children[0]!.children[0]!.item).toEqual([{ kind: 'text', text: 'fundo' }]);
+    expect(parseMarkdown('  - um\n  - dois')[0]).not.toHaveProperty('levels');
+  });
+
+  it('lista que começa recuada ainda aninha o que vem depois', () => {
+    expect(parseMarkdown('  - um\n- dois\n  - dentro\n- três')[0]).toMatchObject({ levels: [0, 0, 1, 0] });
+    expect(parseMarkdown('- um\n    - fundo\n  - meio')[0]).toMatchObject({ levels: [0, 1, 1] });
+  });
+
+  it('tabela torta: sobra é cortada, falta vira vazio e `\\|` fica na célula', () => {
+    const [table, after] = parseMarkdown('a | b\n:--|--:\n1 | 2 | 3\nx \\| y\n\nfim');
+    expect(table).toMatchObject({ kind: 'table', rows: [[[{ text: '1' }], [{ text: '2' }]], [[{ text: 'x | y' }], []]] });
+    expect(after).toMatchObject({ kind: 'paragraph' });
+    for (const text of ['a | b\n---', 'a | b\n|---|', 'a | b', '| a |\n'])
+      expect(parseMarkdown(text).map((b) => b.kind)).not.toContain('table');
+  });
+
+  it('a tabela e a lista aninhada chegando aos pedaços terminam iguais ao texto inteiro', () => {
+    const source = 'Antes\r\n\r\n| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\n- um\r\n  - dentro\r\n\r\nfim';
+    const stream = createMarkdownStream();
+    for (let end = 0; end <= source.length; end++) expect(stream(source.slice(0, end))).toEqual(parseMarkdown(source.slice(0, end)));
+  });
+
+  it('linha enorme de espaços, traços ou barras não trava a leitura', () => {
+    const size = 50_000;
+    const start = performance.now();
+    for (const next of [' '.repeat(size), ' '.repeat(size) + 'x', '-'.repeat(size) + 'x', '-|'.repeat(size) + 'x', '- '.repeat(size) + 'x', '-|' + ' '.repeat(size) + 'x'])
+      parseMarkdown('a | b\n' + next);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 
   it('não interpreta HTML: fica como texto', () => {
