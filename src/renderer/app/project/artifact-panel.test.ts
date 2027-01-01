@@ -190,7 +190,7 @@ it('perguntar pelos requisitos antes de o painel receber o projeto não quebra a
 
 it('aprovar avisa a tela uma vez, mesmo com Enter repetido; recusado, não avisa', async () => {
   const { panel } = restoring();
-  const approve = vi.fn(async () => true);
+  const approve = vi.fn(async (): Promise<'avancar' | false> => 'avancar');
   Object.assign(panel['ws'], { approve });
   const approved: StageId[] = [];
   panel.approved.subscribe((stage) => approved.push(stage));
@@ -201,4 +201,30 @@ it('aprovar avisa a tela uma vez, mesmo com Enter repetido; recusado, não avisa
   approve.mockResolvedValue(false);
   await panel['approve']('Ana');
   expect(approved).toHaveLength(1);
+});
+
+it('aprovada depois de a pessoa ir a outro lugar: fecha o campo e relê, sem avançar', async () => {
+  const { panel } = restoring();
+  Object.assign(panel['ws'], { approve: vi.fn(async () => 'aprovada') });
+  const reload = vi.fn();
+  Object.assign(panel, { reload });
+  const approved: StageId[] = [];
+  panel.approved.subscribe((stage) => approved.push(stage));
+  panel['approving'].set(true);
+  await panel['approve']('Ana');
+  expect([panel['approving'](), reload.mock.calls.length, approved]).toEqual([false, 1, []]);
+});
+
+it('aprovada depois de a pessoa ir a outro projeto: não mexe no campo nem relê o de lá', async () => {
+  const { panel } = restoring();
+  let finish!: (done: 'aprovada') => void;
+  Object.assign(panel['ws'], { approve: () => new Promise((resolve) => (finish = resolve)) });
+  const reload = vi.fn();
+  Object.assign(panel, { reload });
+  const pending = panel['approve']('Ana');
+  Object.assign(panel, { projectId: () => 'outro' });
+  panel['approving'].set(true);
+  finish('aprovada');
+  await pending;
+  expect([panel['approving'](), reload.mock.calls.length, panel['busy']()]).toEqual([true, 0, false]);
 });
