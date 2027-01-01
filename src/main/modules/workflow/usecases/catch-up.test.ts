@@ -57,6 +57,8 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
+// Criar a pasta roda o git, que numa máquina ocupada passa do 1 s padrão.
+const soon = (check: () => void) => vi.waitFor(check, 10_000);
 const folders = () => (existsSync(join(dir, 'pastas')) ? readdirSync(join(dir, 'pastas')) : []);
 
 it('resume as falas com o modelo escolhido, numa pasta sem nada do projeto, que sai depois', async () => {
@@ -67,7 +69,7 @@ it('resume as falas com o modelo escolhido, numa pasta sem nada do projeto, que 
   expect(claude.runs).toEqual([]);
   // O git vazio impede o CLI de subir até um repositório de verdade.
   expect(inside).toEqual(['.git']);
-  await vi.waitFor(() => expect(folders()).toEqual([]));
+  await soon(() => expect(folders()).toEqual([]));
 });
 
 it('sem o consentimento desta versão nada sai do computador', async () => {
@@ -134,14 +136,14 @@ it.each<[string, FakeStep[], string]>([
 ])('falha com o motivo: %s', async (_name, steps, message) => {
   claude.answer = () => steps;
   await expect(ask()).rejects.toThrow(message);
-  await vi.waitFor(() => expect(folders()).toEqual([]));
+  await soon(() => expect(folders()).toEqual([]));
 });
 
 it('cancelar e estourar o tempo dizem coisas diferentes', async () => {
   claude.answer = () => [{ type: 'esperar-cancelar' }];
   const controller = new AbortController();
   const pending = ask({}, controller.signal);
-  await vi.waitFor(() => expect(claude.asks).toHaveLength(1));
+  await soon(() => expect(claude.asks).toHaveLength(1));
   controller.abort();
   await expect(pending).rejects.toThrow('O resumo foi cancelado.');
   await expect(ask({}, undefined, 20)).rejects.toThrow('A resposta não chegou em 0 s.');
