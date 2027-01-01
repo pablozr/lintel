@@ -327,6 +327,7 @@ interface NameRow {
             [error]="replaceError()"
             (confirmed)="replaceEverywhere($event)"
             (closed)="closeReplace()"
+            (typed)="replaceTyped.set($event)"
           />
         }
       }
@@ -574,7 +575,7 @@ interface NameRow {
     .lapis .btn {
       position: absolute;
       bottom: -8px;
-      left: -4px;
+      left: 0;
       z-index: 1;
       width: 26px;
       height: 26px;
@@ -826,9 +827,11 @@ export class TranscriptView {
   protected readonly drafts = linkedSignal<{ key: string | undefined; saved: Record<string, string> }, Record<string, string>>({
     source: () => ({ key: this.data()?.key, saved: this.savedNames() }),
     computation: (now, before) => {
-      if (!before || before.source.key !== now.key) return { ...now.saved, ...this.nav.typedNames.get(now.key ?? '') };
-      const typed = (id: string) => before.value[id] !== before.source.saved[id];
-      return Object.fromEntries(Object.entries(now.saved).map(([id, name]) => [id, typed(id) ? before.value[id]! : name]));
+      const same = before?.source.key === now.key ? before : null;
+      const kept = this.nav.typedNames.get(now.key ?? '');
+      const typed = (id: string) => (same ? (same.value[id] !== same.source.saved[id] ? same.value[id] : undefined) : kept?.[id]);
+      // Só quem ainda está na lista: o nome de quem saiu seria uma edição que ninguém vê.
+      return Object.fromEntries(Object.entries(now.saved).map(([id, name]) => [id, typed(id) ?? name]));
     },
   });
   protected readonly nameRows = computed((): NameRow[] | null => {
@@ -849,6 +852,8 @@ export class TranscriptView {
   protected readonly editing = signal<{ index: number; text: string; speaker: TranscriptSpeaker } | null>(null);
   /** A caixa de trocar palavra, aberta na reunião de `key`. */
   protected readonly replacing = signal<(ReplaceStart & { key: string }) | null>(null);
+  /** A caixa aberta sem nada digitado não conta como edição. */
+  protected readonly replaceTyped = signal(false);
   protected readonly replaceError = signal<string | null>(null);
   /** A troca de uma fala que dá para repetir nas outras. Só abre a caixa; quem troca é a pessoa. */
   protected readonly offered = signal<(ReplaceStart & { key: string }) | null>(null);
@@ -873,7 +878,7 @@ export class TranscriptView {
     return editing !== null && (!line || editing.text !== line.text || editing.speaker !== line.speaker);
   });
   /** O que sair daqui perderia. */
-  private readonly changed = computed(() => this.lineChanged() || this.replacing() !== null || this.typedNames());
+  private readonly changed = computed(() => this.lineChanged() || (this.replacing() !== null && this.replaceTyped()) || this.typedNames());
   /** O salvamento em andamento: quem vai sair espera por ele. */
   private writing: Promise<unknown> = Promise.resolve();
   /** Só com a transcrição na tela: sem ela, não há onde salvar nem cancelar. */
@@ -1091,7 +1096,11 @@ export class TranscriptView {
 
   /** Antes de sair desta reunião: `true` se não há nada por salvar, ou a resposta de quem está editando. */
   private discard(wanted: () => boolean): true | Promise<boolean> {
-    if (!this.data() || !this.changed()) return true;
+    if (!this.data() || !this.changed()) {
+      // A caixa vazia não volta aberta quando a reunião reabrir.
+      this.replacing.set(null);
+      return true;
+    }
     // O que já foi enviado não dá para descartar; se a gravação falhar, o texto segue aqui e a pergunta vem.
     if (this.saving()) return this.writing.then(() => wanted() && this.discard(wanted));
     return this.askDiscard().then((yes) => {
@@ -1275,6 +1284,7 @@ export class TranscriptView {
     if (!d || this.saving() || this.unsaved()) return;
     this.offered.set(null);
     this.replaceError.set(null);
+    this.replaceTyped.set(false);
     this.replacing.set({ key: d.key, term, replacement, skip });
   }
 
@@ -1295,6 +1305,8 @@ export class TranscriptView {
     const { projectId, meetingId } = reading;
     this.saving.set(true);
     this.replaceError.set(null);
+    // Confirmada, a troca é por salvar mesmo sem nada digitado: se falhar, sair pergunta.
+    this.replaceTyped.set(true);
     this.writing = this.api.meetings
       .correctEverywhere({ projectId, meetingId, ...change })
       .then((transcript) => {

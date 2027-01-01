@@ -93,10 +93,23 @@ export async function correctionThroughUi(
   await shot('corrigir-antes');
   await captureLayouts(win, js, shot, click);
   // O lápis só aparece com o ponteiro na fala.
-  const at = await js<{ x: number; y: number }>(`(() => { const r = document.querySelectorAll('[data-testid="transcript-line"]')[1].getClientRects()[0]; return { x: Math.round(r.x + 40), y: Math.round(r.y + 8) }; })()`);
-  win.webContents.sendInputEvent({ type: 'mouseMove', ...at });
-  checks['lapisNoPonteiro'] = await until(`getComputedStyle(document.querySelectorAll('[data-testid="line-edit"]')[1]).opacity === '1'`);
+  const hover = async (line: number) => {
+    const at = await js<{ x: number; y: number }>(`(() => { const r = document.querySelectorAll('[data-testid="transcript-line"]')[${line}].getClientRects()[0]; return { x: Math.round(r.x + 40), y: Math.round(r.y + 8) }; })()`);
+    win.webContents.sendInputEvent({ type: 'mouseMove', ...at });
+    return until(`getComputedStyle(document.querySelectorAll('[data-testid="line-edit"]')[${line}]).opacity === '1'`);
+  };
+  const single = await hover(3);
+  await shot('corrigir-lapis-uma-linha');
+  checks['lapisNoPonteiro'] = (await hover(1)) && single;
   await shot('corrigir-lapis');
+  // Ele começa onde o texto acaba: nem em cima do ponto final, nem longe dele.
+  const gaps = await js<number[]>(`[...document.querySelectorAll('[data-testid="transcript-line"]')].map((line, i) => {
+    const text = document.createRange();
+    text.selectNodeContents(line);
+    return document.querySelectorAll('[data-testid="line-edit"]')[i].getBoundingClientRect().left - [...text.getClientRects()].at(-1).right;
+  })`);
+  report['vaoDoLapis'] = gaps;
+  checks['lapisNaoCobreAFala'] = gaps.length === LINES.length && gaps.every((gap) => gap >= -0.5 && gap <= 4);
 
   await edit(1);
   await set('[data-testid="line-text"]', RIGHT, 'input');
@@ -229,24 +242,40 @@ async function closeWithEdit(
   checks: Record<string, boolean>,
 ): Promise<void> {
   const typed = 'texto por salvar';
+  const asked: string[] = [];
+  /** Tenta fechar e diz se a janela perguntou. Sem pergunta ela fecharia: quem a segura é o smoke. */
+  const guarded = async () => {
+    await js(`new Promise((r) => setTimeout(r, 300))`);
+    asked.length = 0;
+    const original = dialog.showMessageBox;
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      asked.push((args.at(-1) as { message: string }).message);
+      return { response: 0, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+    const hold = (event: Electron.Event) => event.preventDefault();
+    win.on('close', hold);
+    try {
+      win.close();
+      await js(`new Promise((r) => setTimeout(r, 300))`);
+    } finally {
+      win.off('close', hold);
+      dialog.showMessageBox = original;
+    }
+    return asked.join() === 'Descartar o que você está editando?';
+  };
   await until(`!document.querySelector('[data-testid="replace-dialog"]') && !document.querySelector('[data-testid="line-edit"]').disabled`);
+  // "Trocar palavra" só segura a janela com algo digitado. O aviso vem da caixa de verdade.
+  await js(`document.querySelector('[data-testid="replace-open"]').click()`);
+  await until(`!!document.querySelector('[data-testid="replace-dialog"][open]')`);
+  const empty = await guarded();
+  await set('[data-testid="replace-term"]', 'nota', 'input');
+  const filled = await guarded();
+  await js(`document.querySelector('[data-testid="replace-cancel"]').click()`);
+  checks['trocaVaziaNaoSegura'] = !empty && filled && !(await guarded());
   await edit(0);
   await set('[data-testid="line-text"]', typed, 'input');
-  await js(`new Promise((r) => setTimeout(r, 300))`);
-  const asked: string[] = [];
-  const original = dialog.showMessageBox;
-  dialog.showMessageBox = (async (...args: unknown[]) => {
-    asked.push((args.at(-1) as { message: string }).message);
-    return { response: 0, checkboxChecked: false };
-  }) as typeof dialog.showMessageBox;
-  try {
-    win.close();
-    await js(`new Promise((r) => setTimeout(r, 300))`);
-  } finally {
-    dialog.showMessageBox = original;
-  }
   checks['fecharPerguntaPelaEdicao'] =
-    asked.join() === 'Descartar o que você está editando?' && !win.isDestroyed() && (await js<string>(`document.querySelector('[data-testid="line-text"]')?.value`)) === typed;
+    (await guarded()) && (await js<string>(`document.querySelector('[data-testid="line-text"]')?.value`)) === typed;
   await js(`document.querySelector('[data-testid="line-editor"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await until(`!document.querySelector('[data-testid="line-editor"]')`);
 }

@@ -353,7 +353,10 @@ it.each([
 
 const edits: [string, (view: TranscriptView) => void][] = [
   ['uma fala em correção', (view) => view['editing'].set({ index: 0, text: 'corrigida', speaker: 'me' } as never)],
-  ['a troca de palavra aberta', (view) => view['replacing'].set({ key: 'A/m' } as never)],
+  ['uma troca de palavra digitada', (view) => {
+    view['openReplace']({ term: '', replacement: '', skip: null });
+    view['replaceTyped'].set(true);
+  }],
   ['um nome digitado', (view) => view['setDraft']('me' as never, 'Ana')],
 ];
 
@@ -886,6 +889,48 @@ it('o nome digitado volta depois do "Agora não", mesmo com a reunião relida ou
   await open('m');
   view['openNames']('me' as never);
   expect(view['drafts']()['me']).toBe('Ana');
+});
+
+it('o nome digitado para um falante que saiu da lista não vira edição escondida ao reabrir', async () => {
+  const { view, now, open } = disk();
+  const other = { ...me(), id: 's1', label: 'Falante 2' };
+  now.speakers = [me(), other];
+  await open('m');
+  view['setDraft']('s1' as never, 'Bia');
+  view['setDraft']('me' as never, 'Ana');
+  view['closeNames']();
+  now.speakers = [me()];
+  await open('n');
+  await open('m');
+  expect(view['drafts']()).toEqual({ me: 'Ana' });
+  view['setDraft']('me' as never, '');
+  expect(view['unsaved']()).toBe(false);
+});
+
+it('"Trocar palavra" aberta sem nada digitado não é edição: não avisa o app, não pergunta e fecha ao sair', async () => {
+  const { view, nav, confirm, setUnsaved, open } = disk();
+  await open('m');
+  view['openReplace']({ term: 'velha', replacement: 'nova', skip: 0 });
+  await settle();
+  expect(setUnsaved).not.toHaveBeenCalled();
+  view['replaceTyped'].set(true);
+  await settle();
+  expect(setUnsaved.mock.calls).toEqual([[true]]);
+  // Reaberta, começa do zero.
+  view['closeReplace']();
+  view['openReplace']({ term: '', replacement: '', skip: null });
+  await settle();
+  expect(setUnsaved.mock.calls).toEqual([[true], [false]]);
+  nav.close();
+  expect([confirm.question(), nav.reading(), view['replacing']()]).toEqual([null, null, null]);
+});
+
+it('a troca confirmada que falha continua por salvar, mesmo sem nada digitado', async () => {
+  const { view, nav, confirm, end } = await replacing();
+  nav.close();
+  end(new Error('disco cheio'));
+  await settle();
+  expect([confirm.question()?.action, view['replaceError']()]).toEqual(['Descartar', 'disco cheio']);
 });
 
 it.each(['descartado', 'salvo'])('o nome %s não volta ao reabrir a reunião', async (end) => {
