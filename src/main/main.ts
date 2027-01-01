@@ -1,7 +1,8 @@
 import { app, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import { benchOptions, benchUso } from './app/bench-uso';
-import { confirmCloseWithJobs, createServices, registerIpc, startServices } from './app/container';
+import { confirmCloseWithEdit, confirmCloseWithJobs } from './app/close-window';
+import { createServices, registerIpc, startServices } from './app/container';
 import { serveMeetingAudio } from './app/meeting-audio-protocol';
 import { setupMiniWindow } from './app/mini-window';
 import { registerSchemes, serveRenderer } from './app/renderer-protocol';
@@ -66,7 +67,8 @@ if (!app.requestSingleInstanceLock()) {
     await startServices(services);
     const win = createMainWindow(devServerUrl);
     setupMiniWindow(win, devServerUrl);
-    confirmCloseWithJobs(win, [services.jobs, services.transcripts]);
+    const stayed = confirmCloseWithEdit(win);
+    confirmCloseWithJobs(win, [services.jobs, services.transcripts], stayed);
     // Sem a tela que pediu (fechada, recarregada ou caída), a importação para; a janela oculta dela
     // também não deixa o app vivo depois do X.
     const stopImport = () => void cancelRecordingImport(services.meetings);
