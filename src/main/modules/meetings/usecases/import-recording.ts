@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { SAMPLE_RATE, type ImportedTranscript } from '../../../../shared/contracts';
+import { readableText } from '../../../platform/errors';
 import { bytesNeeded, incomplete, MAX_RECORDING_SECONDS, readableError, recordingError } from '../domain/audio-import';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { meetingKey } from '../domain/speakers';
@@ -124,7 +125,7 @@ export async function discardImport(deps: MeetingsDeps, dir: string): Promise<vo
 /** A reunião já existe: nada daqui para a frente vira erro, para ela não ser importada duas vezes. */
 async function publish(deps: MeetingsDeps, projectId: string, projectDir: string, meta: MeetingMeta): Promise<ImportedTranscript> {
   const warnings: string[] = [];
-  const reason = (error: unknown) => (error instanceof Error ? error.message : '');
+  const reason = (error: unknown) => (error instanceof Error ? readableText(error) : '');
   try {
     await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.importRecording(meta.id));
   } catch (error) {

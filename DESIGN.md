@@ -455,6 +455,11 @@ fazer.
   execução em curso vira "O Claude está escrevendo…" com "Acompanhar" e
   "Parar" (se parar falhar, o erro entra no lugar da frase); com um pedido que
   falhou, alerta `warning`, "Ver" e "Tentar de novo".
+- **Comentários por enviar:** uma linha de 28px cada, com o trecho e o que foi
+  escrito (ou "Falta escrever"), e um só aberto por vez, com o campo embaixo.
+  Abrir leva o foco ao campo; Esc fecha e o devolve à linha. Com muitos, a lista
+  rola e "Enviar revisão" fica à vista. Sobre o diagrama, ela tem no máximo um
+  quarto da coluna: em 1100x700 o desenho fica com mais da metade.
 - **Rascunho e revisão:** "Enviar revisão" não apaga o que estava sendo escrito
   na conversa. O rascunho sai do composer, uma linha acima dele avisa que volta
   depois do envio, com "Trazer agora", e ele volta quando a revisão sai. Com um
@@ -473,7 +478,8 @@ fazer.
   a conversa abre e o pedido sai sozinho; a barra avisa antes ("O agente
   gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
   muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
-  rascunho do composer fica guardado em cada etapa.
+  rascunho do composer fica guardado em cada etapa, também ao ir ao Início ou às
+  Configurações e voltar. Só na memória: fechar o app o apaga.
 - **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
   e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
@@ -481,6 +487,11 @@ fazer.
 - **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à
   direita. Citações da transcrição viram chip mono com o timestamp e o falante,
   que leva ao trecho do áudio.
+- **Acompanhar o fim:** a conversa só desce sozinha para quem está no fim. Quem
+  subiu, ou abriu um bloco, fica onde está, e um botão `raised` com borda e
+  `shadow-low` flutua sobre o fim dela: "Ir para o fim", "Ver resposta nova" ou
+  "Ver o erro". Chegar perto do fim, enviar, trocar de etapa ou abrir o painel
+  volta a acompanhar. O botão não tira o foco do campo.
 - **Turno da IA:** cabeçalho em `caption` (símbolo da empresa, o modelo e o
   que está fazendo: na fila, trabalhando nos arquivos, escrevendo). O raciocínio vem num bloco
   "Pensando 4s" com brilho correndo pelas letras; o texto dele em `ui`
@@ -494,7 +505,11 @@ fazer.
   conversa em que falhou: o que não deu certo em destaque, o detalhe em
   `text-muted` e "Tentar de novo". Só o erro mais recente tem o botão, nunca
   com uma execução em curso. Quando repetir envia um pedido, a legenda diz
-  de onde sai o texto. Nada é reenviado sozinho.
+  de onde sai o texto. Nada é reenviado sozinho. O erro de um envio espera na
+  etapa dele, mesmo que a pessoa tenha saído, e some ao enviar de novo ou apagar
+  o texto com o erro à vista. "Tentar de novo" repete o mesmo pedido (texto,
+  skill, provedor e modelo); se o campo ou os chips mudaram, a legenda diz qual
+  é, e o que eles mostram sai pelo botão de enviar.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita, um círculo de 30px em `text` com uma seta para cima, que
@@ -566,17 +581,23 @@ fazer.
   barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
   e "Texto"; sem documento, não há seletor. Acima do desenho, a trilha à esquerda
-  (o nível atual em `text`) e as ações e o zoom com a porcentagem à direita;
-  abaixo, a dica e "Salvar diagrama". São texto e botões ghost, sem caixa nem
-  sombra: o que tem moldura é o desenho. Ele começa abaixo e acaba acima dos
-  controles, sem passar por baixo; quando não dá para mover o motivo
-  toma o lugar da dica. Os pontos
-  a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
-  diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
+  (o nível atual em `text`) e, à direita, as ações, "Salvar" (abre PNG, SVG e
+  PDF, cada um com o seu uso) e o zoom com a porcentagem. Na linha de baixo, os
+  avisos: "N pontos a corrigir" em `warning`, que abre a lista por cima do
+  desenho; "Diagrama salvo"; e a nota da vista ou a dica. São texto e botões
+  ghost, sem caixa nem sombra: o que tem moldura é o desenho. Ele começa abaixo
+  dos controles e vai até o fim da área; nada fica embaixo dele além da revisão.
+  Quando não dá para mover, o motivo toma o lugar da dica; numa vista com nota,
+  ele aparece quando se tenta arrastar. Nas Decisões, os pontos a corrigir ficam
+  numa faixa no alto; sem diagrama válido, a faixa vem aberta no Diagrama e o
+  Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
   sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
-  estreita e o painel aberto fica ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+  estreita e o painel aberto fica ao lado. Com a lista de pontos ou o menu
+  Salvar aberto, Esc fecha só ele e devolve o foco ao botão. Sem eles, Esc sai
+  do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha
+  o painel.
 - **Decisão da arquitetura** (ADR-0052): fechada, mostra a pergunta, não a
   escolha. Aberta: as opções lado a lado, com "Ganha se" e "Perde se"; a escolha
   e o motivo; "Mudaria se"; e então requisitos, descartado, custo e fontes. As

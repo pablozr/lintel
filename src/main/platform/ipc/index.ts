@@ -1,4 +1,5 @@
 import { STAGES, type StageId } from '../../../shared/contracts';
+import { readable } from '../errors';
 
 /** A parte do `ipcMain` que os módulos usam. Nos testes, um registro falso. */
 export interface IpcRegistry {
@@ -24,13 +25,18 @@ export class AppWindows {
     contents.once('destroyed', () => this.allowed.delete(contents));
   }
 
-  /** O registro que os módulos usam: recusa chamada de quem não está na lista. */
+  /** O registro que os módulos usam: recusa chamada de quem não está na lista, e traduz a falha do disco e do git. */
   guard(ipc: IpcRegistry): IpcRegistry {
     return {
       handle: (channel, listener) =>
         ipc.handle(channel, (event, ...args) => {
           if (!this.allowed.has((event as { sender: AppContents }).sender)) throw new Error('Chamada recusada.');
-          return listener(event, ...args);
+          try {
+            const result = listener(event, ...args);
+            return result instanceof Promise ? result.catch((error: unknown) => Promise.reject(readable(error))) : result;
+          } catch (error) {
+            throw readable(error);
+          }
         }),
     };
   }

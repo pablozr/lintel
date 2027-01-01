@@ -35,7 +35,7 @@ const FLOAT_SIDE = 16;
 const MANY_NODES = 16;
 /** A folha da exportação: a mesma proporção de um slide. */
 const SLIDE = { width: 1920, height: 1080 };
-const FIXED_IN_VIEWS = 'Clique num grupo ou nó para abrir. Aqui não dá para mover as caixas; em “Tudo de uma vez” dá.';
+const FIXED_IN_VIEWS = 'Clique para abrir. Aqui não dá para mover: use “Tudo de uma vez”.';
 
 const ARROWS: Record<string, { x: number; y: number; to: string }> = {
   ArrowLeft: { x: -1, y: 0, to: 'para a esquerda' },
@@ -77,20 +77,24 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     <div class="topo">
     <div class="barra">
       @if (view(); as v) {
-        <div class="onde">
           <nav class="trilha caption" aria-label="Vistas do sistema">
             @if (v.path.length) {
               <button class="btn btn-ghost" data-testid="view-back" title="Voltar um nível (Esc)" (click)="up()">← Voltar</button>
             }
             <span data-testid="view-name">{{ above(v.crumbs) }}<strong>{{ v.crumbs.at(-1) }}</strong></span>
           </nav>
-          @if (v.notes.length) {
-            <p class="caption notas" data-testid="view-notes">{{ v.notes.join(' ') }}</p>
-          }
-        </div>
       }
+      <!-- Uma linha só para tudo o que o desenho tem a dizer. -->
+      <div class="avisos">
+        <ng-content select="[aviso]" />
+        @if (why()) {
+          <p class="caption motivo" [class.fixo]="view()" [class.so-leitor]="notes() && !tried()" role="status" data-testid="diagram-blocked">{{ why() }}</p>
+        }
+        @if (notes() && !tried()) {
+          <p class="caption notas" data-testid="view-notes">{{ notes() }}</p>
+        }
+      </div>
       <div class="grupo-barra">
-      <ng-content />
       @if (grouped()) {
         <button class="btn btn-ghost" data-testid="view-all" [attr.aria-pressed]="all()" (click)="showAll(!all())">{{ all() ? 'Ver por grupos' : 'Tudo de uma vez' }}</button>
       }
@@ -100,6 +104,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       @if (movable() && !why() && arranged()) {
         <button class="btn btn-ghost" data-testid="diagram-arrange" (click)="arrange()">Arrumar automaticamente</button>
       }
+      <ng-content />
       </div>
       <div class="grupo-barra zoom">
       <button class="btn btn-ghost icone" title="Afastar (Ctrl+roda)" aria-label="Afastar" (click)="scale(1 / step)">
@@ -123,12 +128,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       </div>
     </div>
     <p class="so-leitor" role="status" data-testid="diagram-announce">{{ announce() }}</p>
-    </div>
-    <div class="rodape">
-    @if (why()) {
-      <p class="caption motivo" [class.fixo]="view()" role="status" data-testid="diagram-blocked">{{ why() }}</p>
-    }
-      <ng-content select="[rodape]" />
     </div>
     <div
       class="quadro"
@@ -289,12 +288,16 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     .grupo-barra {
       display: contents;
     }
-    .rodape {
+    .avisos {
       display: flex;
+      flex: 1 1 0;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: flex-end;
-      gap: var(--space-2);
+      gap: var(--space-1) var(--space-3);
+      min-width: 0;
+    }
+    .avisos:empty {
+      display: none;
     }
     .num {
       min-width: 44px;
@@ -312,6 +315,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.cheio) .quadro {
       flex: 1;
+      margin-bottom: var(--space-2);
       /* O desenho não some quando os controles tomam a altura toda. */
       min-height: 160px;
       max-height: none;
@@ -320,28 +324,14 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       border-radius: 0;
     }
     /* No fluxo, e não por cima: o quadro fica com o que sobra, e o desenho que rola não passa por baixo deles. */
-    :host(.cheio) .topo,
-    :host(.cheio) .rodape {
+    :host(.cheio) .topo {
       position: relative;
       z-index: 1;
       flex: none;
-      pointer-events: none;
-    }
-    :host(.cheio) .topo {
       margin: var(--space-3) var(--space-4) var(--space-2);
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-2);
-    }
-    :host(.cheio) .rodape {
-      order: 1;
-      margin: var(--space-2) var(--space-4) var(--space-3);
-      justify-content: space-between;
     }
     :host(.cheio) .barra {
-      align-self: stretch;
-      align-items: flex-start;
+      gap: var(--space-1) 2px;
       margin: 0;
     }
     .grupo-barra:not(:empty) + .zoom {
@@ -349,36 +339,26 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       padding-left: var(--space-2);
       border-left: 1px solid var(--border);
     }
-    /* A trilha e os avisos da vista, numa linha só e sem moldura, antes dos controles. */
-    .onde {
-      display: flex;
-      flex: 1 1 240px;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-1) var(--space-3);
-      min-width: 0;
-      min-height: 28px;
-      pointer-events: auto;
-    }
-    .onde > * {
-      margin: 0;
-    }
     :host(.cheio) .grupo-barra {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 2px;
     }
-    :host(.cheio) .grupo-barra,
-    :host(.cheio) .rodape ::ng-deep > * {
-      pointer-events: auto;
-    }
     :host(.cheio) .grupo-barra:empty {
       display: none;
     }
-    :host(.cheio) .rodape ::ng-deep > * {
-      margin: 0;
-      padding: 0;
+    /* A trilha e os botões em cima; os avisos, sempre na linha de baixo. */
+    :host(.cheio) .trilha {
+      margin-right: auto;
+    }
+    :host(.cheio) .trilha > span:first-child {
+      padding-left: var(--space-2);
+    }
+    :host(.cheio) .avisos {
+      order: 1;
+      flex-basis: 100%;
+      column-gap: var(--space-1);
     }
     .quadro {
       display: flex;
@@ -396,6 +376,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       user-select: none;
     }
     .quadro > svg {
+      /* Com movimento reduzido, a duração global de 1ms faria o tamanho mudar um quadro depois, e o foco rolaria pela medida velha. */
+      transition-property: none;
       flex: none;
       margin: auto;
       font-family: var(--font-sans);
@@ -450,7 +432,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     .motivo,
     .notas {
-      margin: 0 0 var(--space-1);
+      margin: 0;
+      padding: 0 var(--space-2);
       color: var(--warning);
     }
     .motivo.fixo,
@@ -462,7 +445,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       align-items: center;
       gap: var(--space-2);
       min-height: 28px;
-      margin-bottom: var(--space-1);
+      margin-right: var(--space-3);
     }
     .trilha strong {
       font-weight: 600;
@@ -584,6 +567,11 @@ export class DiagramView {
   /** O que se desenha: a vista, ou o diagrama com um nível de grupo. */
   private readonly drawing = computed<FoldedDiagram>(() => this.view()?.diagram ?? flattenGroups(this.diagram()));
   private readonly placed = computed(() => (this.view() ? noPositions() : this.positions()));
+  /** O que o nível avisa: as divisões, os vizinhos e quem está em "mais N". */
+  protected readonly notes = computed(() => this.view()?.notes.join(' ') ?? '');
+  /** Tentou arrastar uma caixa numa vista: a explicação toma o lugar dos avisos. */
+  protected readonly tried = signal(false);
+  private held: { x: number; y: number } | null = null;
   protected readonly why = computed(() => (this.view() && this.movable() ? FIXED_IN_VIEWS : this.blocked()));
   /** Quem recebe o foco quando a vista nova ficar pronta: a que estava focada deixou de existir. */
   private refocus = '';
@@ -794,6 +782,7 @@ export class DiagramView {
   /** O escolhido continua se a caixa dele está na vista nova. */
   private entered(from: { x: number; y: number } | null = null): void {
     this.zoomed = false;
+    this.tried.set(false);
     this.from = from;
     if (!this.drawing().nodes.some((n) => n.id === this.selected())) this.selected.set(null);
     this.shown = this.level();
@@ -953,6 +942,7 @@ export class DiagramView {
 
   protected startDrag(event: PointerEvent, node: PlacedNode): void {
     this.swallowClick = false;
+    this.held = this.view() && this.movable() && event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
     if (event.button !== 0 || !this.draggable(node)) return;
     const { scrollLeft: left, scrollTop: top } = this.frame().nativeElement;
     const { pointerId, clientX: x, clientY: y } = event;
@@ -960,7 +950,13 @@ export class DiagramView {
   }
 
   protected pointerMove(event: PointerEvent): void {
-    const drag = this.drag();
+    const { drag, held } = { drag: this.drag(), held: this.held };
+    if (held && event.buttons & 1 && isDrag(event.clientX - held.x, event.clientY - held.y)) {
+      this.held = null;
+      this.tried.set(true);
+      // Quem quis mover não pediu para abrir o grupo ao soltar.
+      this.swallowClick = true;
+    }
     if (!drag) return this.pan(event);
     // O botão foi solto fora do quadro antes de o arraste começar.
     if (event.type === 'pointermove' && !(event.buttons & 1)) return this.cancelDrag();
@@ -973,6 +969,7 @@ export class DiagramView {
   }
 
   protected pointerUp(event: PointerEvent): void {
+    this.held = null;
     this.panning.set(null);
     if (!this.drag()) return;
     this.pointerMove(event);
@@ -989,6 +986,7 @@ export class DiagramView {
   }
 
   protected cancelDrag(): void {
+    this.held = null;
     if (this.drag()?.moving) this.swallowClick = true;
     this.drag.set(null);
   }
@@ -1051,6 +1049,8 @@ export class DiagramView {
 
   protected startPan(event: PointerEvent): void {
     if (event.button !== 0 || (event.target as Element).closest('.no')) return;
+    // O botão pode ter sido solto fora do quadro.
+    this.held = null;
     const frame = this.frame().nativeElement;
     frame.setPointerCapture(event.pointerId);
     this.panning.set({ x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop });

@@ -5,6 +5,7 @@ const repo = vi.hoisted(() => ({ stage: vi.fn(), commitStaged: vi.fn() }));
 vi.mock('../../../platform/git', () => ({
   GitRepo: class {
     constructor(private readonly dir: string) {}
+    hasChanges = async () => true;
     underway = async () => null;
     head = async () => 'h';
     staged = async () => new Map();
