@@ -28,7 +28,7 @@ Mostrar o palpite ao lado da decisão fica para a próxima mudança.
 - Guardar o palpite no repositório: outras pessoas e os agentes o leriam.
 
 ## Consequências
-- Uma indução sutil, sem nenhuma palavra ou forma que o filtro conheça, ainda pode chegar ao cartão.
+- Um elogio ou uma crítica com palavra fora da lista do filtro ainda chega ao cartão, mesmo que seja evidente para quem lê.
 - Até a próxima mudança, o palpite é registrado mas não reaparece na tela.
 - A chamada extra disputa o mesmo limite de uso da geração.
 - Não há como saber quantas pessoas pulam sem gente usando, e o app não envia uso a ninguém.
