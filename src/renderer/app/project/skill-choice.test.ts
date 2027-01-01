@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ProjectSummary, StageId } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
+import { ChatDrafts } from '../core/chat-drafts';
 import { Confirm } from '../core/confirm';
 import { Models } from '../core/models';
 import { Workspace } from '../core/workspace';
@@ -57,6 +58,7 @@ async function setup(stageId: StageId) {
   };
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: api },
+    { provide: ChatDrafts },
     { provide: Workspace },
     { provide: Models, useValue: { choice: () => ({}) } },
     { provide: Recorder, useValue: { state: signal('ocioso') } },
@@ -72,7 +74,8 @@ async function setup(stageId: StageId) {
   const chat = runInInjectionContext(injector, () => new StageChat());
   const projectId = signal('A');
   const stage = signal<StageId>(stageId);
-  Object.assign(chat, { projectId, stage, codeLinked: view['codeLinked'] });
+  const box = signal({ nativeElement: { addEventListener: () => {} } });
+  Object.assign(chat, { projectId, stage, codeLinked: view['codeLinked'], scroller: box, coluna: box });
   await settle();
   const open = async (id: string, next: StageId) => {
     ws.view.set({ kind: 'projeto', id, stage: next });

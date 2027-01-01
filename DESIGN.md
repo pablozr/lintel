@@ -457,7 +457,8 @@ fazer.
   a conversa abre e o pedido sai sozinho; a barra avisa antes ("Leia e aprove: o
   agente gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
   muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
-  rascunho do composer fica guardado em cada etapa.
+  rascunho do composer fica guardado em cada etapa, também ao ir ao Início ou às
+  Configurações e voltar. Só na memória: fechar o app o apaga.
 - **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
   e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
@@ -465,6 +466,11 @@ fazer.
 - **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à
   direita. Citações da transcrição viram chip mono com o timestamp e o falante,
   que leva ao trecho do áudio.
+- **Acompanhar o fim:** a conversa só desce sozinha para quem está no fim. Quem
+  subiu, ou abriu um bloco, fica onde está, e um botão `raised` com borda e
+  `shadow-low` flutua sobre o fim dela: "Ir para o fim", "Ver resposta nova" ou
+  "Ver o erro". Chegar perto do fim, enviar, trocar de etapa ou abrir o painel
+  volta a acompanhar. O botão não tira o foco do campo.
 - **Turno da IA:** cabeçalho em `caption` (símbolo da empresa, o modelo e o
   que está fazendo: na fila, trabalhando nos arquivos, escrevendo). O raciocínio vem num bloco
   "Pensando 4s" com brilho correndo pelas letras; o texto dele em `ui`

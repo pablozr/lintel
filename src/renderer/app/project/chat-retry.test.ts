@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChatMessage, RunEvent, SendMessageInput, StageId, ThreadView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
+import { ChatDrafts } from '../core/chat-drafts';
 import { Models } from '../core/models';
 import { Workspace } from '../core/workspace';
 import { Recorder } from '../meetings/recorder';
@@ -49,6 +50,7 @@ function setup(initial: ThreadView = view()) {
   };
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { workflow } },
+    { provide: ChatDrafts },
     { provide: Workspace, useValue: {} },
     { provide: Models, useValue: { choice: () => ({}) } },
     { provide: Appearance, useValue: { reducedMotion: () => true } },
@@ -58,6 +60,7 @@ function setup(initial: ThreadView = view()) {
   Object.assign(chat, {
     projectId,
     stage,
+    scroller: signal({ nativeElement: {} }),
     rodape: signal({ nativeElement: { getBoundingClientRect: () => ({ top: 0 }) } }),
     entrada: signal({ nativeElement: { focus: () => {} } }),
   });
@@ -674,4 +677,110 @@ it('a recarga sem o pedido antigo enquanto a repetição espera: ele sai de novo
   chat['loading'] = chat['reload']('A', 'ata');
   await chat['send']();
   expect(workflow.send).toHaveBeenCalledTimes(2);
+});
+
+it('a conversa já mostra o pedido: a resposta perdida não vira erro, mesmo sem conseguir reler', async () => {
+  const { chat, workflow } = setup();
+  workflow.send.mockImplementationOnce(async () => {
+    // O evento da execução chegou antes e a tela releu a conversa.
+    chat['thread'].set(view([said('5', 'voce', 'Gere a ata')], { activeRun: running }));
+    throw new Error('resposta perdida');
+  });
+  workflow.thread.mockRejectedValue(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()).toBeNull();
+  expect(chat['text']()).toBe('');
+});
+
+it('a releitura que acha o pedido tira o erro, mesmo com outro texto no campo', async () => {
+  const { chat, workflow } = setup();
+  let read!: (thread: ThreadView) => void;
+  let lose!: (error: Error) => void;
+  workflow.send.mockRejectedValueOnce(new Error('resposta perdida'));
+  workflow.thread.mockReturnValueOnce(new Promise((_resolve, reject) => (lose = reject))).mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+  chat['text'].set('Gere a ata');
+  const sent = chat['send']();
+  await vi.waitFor(() => expect(workflow.thread).toHaveBeenCalledTimes(1));
+  // O evento pede a releitura antes de o erro aparecer, e ela termina depois dele.
+  const reread = chat['reload']('A', 'ata');
+  lose(new Error('caiu'));
+  await sent;
+  expect(chat['failure']()?.detail).toBe('resposta perdida');
+  chat['text'].set('Próximo pedido');
+  read(view([said('5', 'voce', 'Gere a ata')], { activeRun: running }));
+  await reread;
+  expect(chat['failure']()).toBeNull();
+  expect(chat['text']()).toBe('Próximo pedido');
+});
+
+it('sem a conversa carregada, lê antes de enviar: a resposta perdida não vira erro nem pedido em dobro', async () => {
+  const { chat, workflow } = setup();
+  chat['thread'].set(null);
+  workflow.send.mockImplementationOnce(async () => {
+    workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata')], { activeRun: running }));
+    throw new Error('resposta perdida');
+  });
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()).toBeNull();
+  expect(chat['text']()).toBe('');
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+});
+
+it('sem a conversa carregada e com uma execução em curso, mostra a execução e não envia', async () => {
+  const { chat, workflow } = setup();
+  chat['thread'].set(null);
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Outro')], { activeRun: running }));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(workflow.send).not.toHaveBeenCalled();
+  expect(chat['thread']()?.activeRun?.id).toBe('r2');
+  expect(chat['text']()).toBe('Gere a ata');
+});
+
+it('enviar volta a acompanhar o fim da conversa', async () => {
+  const { chat, workflow } = setup();
+  const reveal = vi.spyOn(chat, 'reveal');
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(reveal).toHaveBeenCalledTimes(1);
+});
+
+it('longe do fim, o botão diz o que chegou desde que a pessoa subiu', () => {
+  const { chat } = setup(view([said('1', 'voce', 'Gere a ata'), said('2', 'agente', 'Feito.')]));
+  const label = () => chat['endLabel']();
+  expect(label()).toBe('Ir para o fim');
+  chat['end'].following.set(false);
+  expect(label()).toBe('Ir para o fim');
+  chat['thread'].update((t) => ({ ...t!, messages: [...t!.messages, said('3', 'agente', 'Mais.')] }));
+  expect(label()).toBe('Ver resposta nova');
+  chat['thread'].update((t) => ({ ...t!, messages: [...t!.messages, said('4', 'erro', 'Caiu.')] }));
+  expect(label()).toBe('Ver o erro');
+  chat['end'].following.set(true);
+  expect(label()).toBe('Ir para o fim');
+});
+
+it('sem a conversa carregada, um pedido antigo igual não esconde a falha de verdade', async () => {
+  const { chat, workflow } = setup();
+  chat['thread'].set(null);
+  workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Gere a ata'), said('6', 'agente', 'Feito.')]));
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()?.detail).toBe('sem conexão');
+  expect(chat['text']()).toBe('Gere a ata');
+});
+
+it('com tudo fora do ar, mostra o erro, guarda o texto e deixa tentar de novo', async () => {
+  const { chat, workflow } = setup();
+  chat['thread'].set(null);
+  workflow.thread.mockRejectedValue(new Error('caiu'));
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(chat['failure']()?.detail).toBe('sem conexão');
+  expect(chat['text']()).toBe('Gere a ata');
+  expect(chat['sending']()).toBe(false);
 });
