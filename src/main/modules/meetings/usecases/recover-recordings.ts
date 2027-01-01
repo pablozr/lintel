@@ -1,11 +1,12 @@
 import { join } from 'node:path';
-import { commitMessage, meetingFiles, MEETINGS_FOLDER, tracksFor } from '../domain/meeting';
+import { commitMessage, meetingFiles, MEETINGS_FOLDER, rebuildMeta, tracksFor, type MeetingMeta } from '../domain/meeting';
+import { transcriptFiles } from '../domain/transcript';
 import { durationSec } from '../domain/wav';
 import type { MeetingsDeps } from '../ports';
 import { discardImport } from './import-recording';
 
 /**
- * Ao abrir o app: uma reunião sem `endedAt` é uma gravação que caiu no meio. O cabeçalho dos WAVs
+ * Ao abrir o app: uma reunião sem `endedAt`, ou que perdeu a ficha, é uma gravação que caiu no meio. O cabeçalho dos WAVs
  * é acertado pelo tamanho do arquivo, a ficha é fechada como interrompida e o que foi gravado entra
  * na fila da transcrição. Devolve os ids recuperados.
  */
@@ -21,26 +22,20 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
       const inactive = batch.filter((folder) => !deps.recordings.has(folder));
       const entries = await Promise.all(inactive.map(async (folder) => {
         const dir = join(meetingsDir, folder);
-        const meta = await deps.files.readMeta(dir, { skipFinished: true });
-        return { folder, dir, meta };
+        // O erro espera a vez da pasta, para não parar as outras.
+        const found = await Promise.allSettled([unfinished(deps, dir, folder)]);
+        return { folder, dir, found: found[0] };
       }));
-      for (const { folder, dir, meta } of entries) {
+      for (const { folder, dir, found } of entries) {
         // Uma pasta presa (antivírus, arquivo aberto) não para as outras: fica para a próxima abertura.
         try {
           if (await cleanUpImport(deps, dir)) continue;
-          if (!meta || meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) continue;
-          // Uma gravação que caiu aqui deixou as trilhas. Sem nenhuma, a ficha veio pelo git de outra máquina.
-          if (!(await deps.files.audioTracks(dir)).length) continue;
-          let micBytes = 0;
-          for (const track of tracksFor(meta.mode)) {
-            const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));
-            if (track === 'mic') micBytes = bytes ?? 0;
-          }
-          const seconds = durationSec(micBytes);
-          const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
-          await deps.files.writeMeta(dir, { ...meta, endedAt, durationSec: seconds, interrupted: true });
-          await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.recover(meta.id));
-          deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
+          if (found.status === 'rejected') throw found.reason;
+          const meta = found.value;
+          if (!meta) continue;
+          // A cópia ao lado da ficha já estava encerrada: só faltou ela tomar o lugar.
+          if (meta.endedAt) await saveEnded(deps, projectDir, dir, meta, commitMessage.record(meta.id));
+          else await endInterrupted(deps, projectDir, dir, meta);
           recovered.push(meta.id);
         } catch (error) {
           console.error(`Não foi possível recuperar a reunião ${folder}:`, error);
@@ -49,6 +44,52 @@ export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
     }
   }
   return recovered;
+}
+
+/** Encerra como interrompida, com o que está no disco, uma gravação que caiu ou cujas trilhas não fecharam bem. */
+export async function endInterrupted(deps: MeetingsDeps, projectDir: string, dir: string, meta: MeetingMeta): Promise<void> {
+  let micBytes = 0;
+  for (const track of tracksFor(meta.mode)) {
+    const bytes = await deps.files.repairTrack(join(dir, meetingFiles.track(track)));
+    if (track === 'mic') micBytes = bytes ?? 0;
+  }
+  const seconds = durationSec(micBytes);
+  const endedAt = new Date(new Date(meta.startedAt).getTime() + seconds * 1000).toISOString();
+  await saveEnded(deps, projectDir, dir, { ...meta, endedAt, durationSec: seconds, interrupted: true }, commitMessage.recover(meta.id));
+}
+
+/** Grava a ficha encerrada, põe a passada final na fila durável (ADR-0021) e faz o commit. */
+export async function saveEnded(deps: MeetingsDeps, projectDir: string, dir: string, meta: MeetingMeta, message: string): Promise<void> {
+  await deps.files.writeMeta(dir, meta);
+  try {
+    // Antes do git: com a ficha encerrada, a próxima abertura não olha mais esta reunião. Preso ou com o app fechado
+    // no meio do commit, ela é transcrita mesmo assim.
+    deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
+  } finally {
+    // Pedido sem espera no meio: entra na fila do git antes do commit da transcrição.
+    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], message);
+  }
+}
+
+/**
+ * A ficha de uma gravação que não foi encerrada, refeita se ela se perdeu. Null se não há o que recuperar:
+ * reunião encerrada, sem áudio, ou um começo desfeito, que só tem o cabeçalho das trilhas.
+ */
+export async function unfinished(deps: MeetingsDeps, dir: string, folder: string): Promise<MeetingMeta | null> {
+  const meta = await deps.files.readMeta(dir, { skipFinished: true });
+  if (meta) {
+    if (meta.id !== folder || meta.endedAt || !Number.isFinite(Date.parse(meta.startedAt))) return null;
+    // Uma gravação que caiu aqui deixou as trilhas. Sem nenhuma, a ficha veio pelo git de outra máquina.
+    return (await deps.files.audioTracks(dir)).length ? meta : null;
+  }
+  const left = await deps.files.lostMeta(dir);
+  if (!left) return null;
+  const tracks = await deps.files.audioTracks(dir);
+  const samples = await Promise.all(tracks.map((track) => deps.files.trackSamples(join(dir, meetingFiles.track(track)))));
+  if (!samples.some(Boolean)) return null;
+  // Transcrever de novo passaria por cima do texto e das correções.
+  if (await deps.files.exists(join(dir, transcriptFiles.json))) throw new Error('A ficha se perdeu depois de a reunião ser transcrita.');
+  return rebuildMeta(folder, left, tracks);
 }
 
 /** O que sobrou de uma importação de gravação que o app não terminou. True se a pasta saiu. */
