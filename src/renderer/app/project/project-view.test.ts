@@ -128,6 +128,16 @@ it('o painel tem 400px, ou a largura que a pessoa deixou, sem apertar o document
   expect(wide['panelWidth']()).toBe(425);
 });
 
+it('com o app muito ampliado, o painel cede dos 400px em vez de espremer o documento', () => {
+  const { view } = setup();
+  view['areaWidth'].set(494);
+  expect(view['panelWidth']()).toBe(247);
+  view['areaWidth'].set(700);
+  expect(view['panelWidth']()).toBe(350);
+  view['areaWidth'].set(800);
+  expect(view['panelWidth']()).toBe(400);
+});
+
 it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um seletor aberto nele', () => {
   const { view } = setup();
   let picker: object | null = null;
@@ -397,4 +407,17 @@ it('aprovar a última etapa fica nela', () => {
   const { view, open } = setup();
   view['advance']('reunioes');
   expect(open).not.toHaveBeenCalled();
+});
+
+it('o trilho diz o mesmo estado do início e da paleta, no sinal e no nome', () => {
+  const { view, project } = setup();
+  const rail = (ata: string) => {
+    project.set({ id: 'A', stages: [{ id: 'reunioes', label: 'Reunião', status: 'nao-iniciada' }, { id: 'ata', label: 'Ata', status: ata }] } as never);
+    return view['rail']().map(({ mark, name }) => [mark, name]);
+  };
+  // Pode haver reunião transcrita, e a lista não sabe: nada a afirmar.
+  expect(rail('nao-iniciada')).toEqual([['neutro', 'Reunião'], ['falta', 'Ata: não iniciada']]);
+  expect(rail('esperando-voce')).toEqual([['feito', 'Reunião: feita'], ['revisar', 'Ata: esperando você']]);
+  expect(rail('desatualizada')[1]).toEqual(['atualizar', 'Ata: desatualizada']);
+  expect(rail('rodando')[1]).toEqual(['rodando', 'Ata: rodando']);
 });

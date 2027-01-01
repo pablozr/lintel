@@ -70,6 +70,8 @@ const api: LintelApi = {
     getSettings: () => ipcRenderer.invoke(workflowChannels.getSettings),
     setSettings: (settings) => ipcRenderer.invoke(workflowChannels.setSettings, settings),
     models: (provider) => ipcRenderer.invoke(workflowChannels.models, provider),
+    catchUp: (input) => ipcRenderer.invoke(workflowChannels.catchUp, input),
+    cancelCatchUp: () => ipcRenderer.invoke(workflowChannels.cancelCatchUp),
     onEvent: (listener) => {
       // O evento do Electron não passa para a página: só o payload.
       const handler = (_event: unknown, payload: RunEvent) => listener(payload);

@@ -5,7 +5,7 @@ import type { CodexOptions, ThreadEvent, ThreadOptions } from '@openai/codex-sdk
 import type { ModelOption } from '../../../../shared/contracts';
 import { MODELS_TTL_MS } from '../domain/providers';
 import { toProjectPath } from '../domain/write-scope';
-import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+import type { AgentAskInput, AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { findExecutable, runCommand } from './executables';
 import { cacheFor, codexConfiguredModel, toCodexModels } from './model-lists';
 import { promptWithSkill } from './skill-files';
@@ -19,6 +19,23 @@ export class CodexAgent implements AgentPort {
   readonly listModels = cacheFor(MODELS_TTL_MS, loadCodexModels);
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    const prompt = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
+    const options: ThreadOptions = { sandboxMode: 'workspace-write', webSearchMode: input.skill.web ? 'live' : 'disabled' };
+    yield* this.turn(input, prompt, options, isolatedConfig, input.resume);
+  }
+
+  async *ask(input: AgentAskInput): AsyncIterable<AgentEvent> {
+    const prompt = `${input.instructions}\n\n${input.prompt}`;
+    yield* this.turn(input, prompt, { sandboxMode: 'read-only', webSearchMode: 'disabled' }, textOnlyConfig, null);
+  }
+
+  private async *turn(
+    input: Pick<AgentRunInput, 'cwd' | 'model' | 'effort' | 'signal'>,
+    prompt: string,
+    limits: ThreadOptions,
+    config: typeof isolatedConfig,
+    resume: string | null,
+  ): AsyncIterable<AgentEvent> {
     if (input.signal.aborted) return;
     const exe = await findExecutable('codex');
     if (!exe) return yield { type: 'erro', message: 'O Codex não está instalado. Veja os comandos em Configurações.' };
@@ -26,17 +43,15 @@ export class CodexAgent implements AgentPort {
 
     const servers = await listMcpServers(exe);
     if (!servers) return yield { type: 'erro', message: 'Não deu para ler os servidores MCP do Codex (codex mcp list).' };
-    const codex = new Codex({ codexPathOverride: exe, config: isolatedConfig(servers) });
+    const codex = new Codex({ codexPathOverride: exe, config: config(servers) });
     const options: ThreadOptions = {
       workingDirectory: input.cwd,
-      sandboxMode: 'workspace-write',
       approvalPolicy: 'never',
       networkAccessEnabled: false,
-      webSearchMode: input.skill.web ? 'live' : 'disabled',
+      ...limits,
       ...codexModelOptions(input),
     };
-    const thread = input.resume ? codex.resumeThread(input.resume, options) : codex.startThread(options);
-    const prompt = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
+    const thread = resume ? codex.resumeThread(resume, options) : codex.startThread(options);
     let failed = false;
     try {
       const { events } = await thread.runStreamed(prompt, { signal: input.signal });
@@ -122,6 +137,12 @@ export function isolatedConfig(enabledServers: string[]): NonNullable<CodexOptio
     ...ISOLATION,
     mcp_servers: Object.fromEntries(enabledServers.map((name) => [name, { enabled: false }])),
   };
+}
+
+/** Pergunta de texto: além do isolamento, sem shell, sem abrir imagem, sem outros agentes e sem as memórias da pessoa (ADR-0053). */
+function textOnlyConfig(enabledServers: string[]): NonNullable<CodexOptions['config']> {
+  const features = { ...ISOLATION.features, shell_tool: false, unified_exec: false, view_image: false, multi_agent: false, memories: false };
+  return { ...isolatedConfig(enabledServers), features };
 }
 
 /** Os servidores MCP ligados no config do usuário, ou null se o CLI não respondeu. */
