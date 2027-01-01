@@ -1,7 +1,8 @@
-import { workflowChannels, type SendMessageInput, type WorkflowSettings } from '../../../shared/contracts';
+import { workflowChannels, type CatchUpInput, type CatchUpLine, type SendMessageInput, type WorkflowSettings } from '../../../shared/contracts';
 import { expectString, toStage, type IpcRegistry } from '../../platform/ipc';
 import type { WorkflowDeps } from './ports';
 import { acceptConsent } from './usecases/accept-consent';
+import { catchUp } from './usecases/catch-up';
 import { cancelRun } from './usecases/cancel-run';
 import { getThread } from './usecases/get-thread';
 import { listModels } from './usecases/list-models';
@@ -23,6 +24,15 @@ export function registerWorkflowIpc(ipc: IpcRegistry, deps: WorkflowDeps): void 
   ipc.handle(workflowChannels.skills, () => deps.skills.list());
   ipc.handle(workflowChannels.getSettings, () => deps.prefs.get());
   ipc.handle(workflowChannels.models, (_e, provider) => listModels(deps, toProvider(provider)));
+  // Há uma gravação por vez, e o resumo é dela: um pedido novo toma o lugar do anterior.
+  let asking: AbortController | null = null;
+  ipc.handle(workflowChannels.catchUp, (_e, input) => {
+    const request = toCatchUpInput(input);
+    asking?.abort();
+    asking = new AbortController();
+    return catchUp(deps, request, asking.signal);
+  });
+  ipc.handle(workflowChannels.cancelCatchUp, () => asking?.abort());
   ipc.handle(workflowChannels.setSettings, (_e, settings) => saveWorkflowSettings(deps, toSettings(settings)));
 }
 
@@ -42,6 +52,35 @@ function toSendInput(value: unknown): SendMessageInput {
     model: toOptionalName(model, 'modelo'),
     effort: toOptionalName(effort, 'raciocínio'),
   };
+}
+
+/** Folga sobre uma reunião de um dia inteiro; acima disto o pedido não veio da tela. */
+const MAX_LINES = 20_000;
+const MAX_CHARS = 1_000_000;
+
+function toCatchUpInput(value: unknown): CatchUpInput {
+  const { projectId, provider, model, effort, lines, since } = (value ?? {}) as Partial<Record<keyof CatchUpInput, unknown>>;
+  if (!Array.isArray(lines) || lines.length > MAX_LINES) throw new TypeError('falas inválidas');
+  const clean = lines.map(toCatchUpLine);
+  if (clean.reduce((sum, line) => sum + line.text.length, 0) > MAX_CHARS) throw new TypeError('falas inválidas');
+  return {
+    projectId: expectString(projectId, 'projeto'),
+    provider: toProvider(provider),
+    model: toOptionalName(model, 'modelo'),
+    effort: toOptionalName(effort, 'raciocínio'),
+    lines: clean,
+    since: since === null || since === undefined ? null : toSeconds(since),
+  };
+}
+
+function toCatchUpLine(value: unknown): CatchUpLine {
+  const { at, track, text } = (value ?? {}) as Partial<Record<keyof CatchUpLine, unknown>>;
+  return { at: toSeconds(at), track: track === 'mic' || track === 'sistema' ? track : null, text: expectString(text, 'fala') };
+}
+
+function toSeconds(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new TypeError('tempo inválido');
+  return value;
 }
 
 /** Nome de modelo ou nível vindo do composer: texto curto, sem espaço, ou null para o padrão. */

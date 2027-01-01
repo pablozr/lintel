@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Reveal } from './reveal';
+import { keepPlace, Reveal } from './reveal';
 
 const VIEW = 700;
 let frames: (() => void)[];
@@ -109,4 +109,15 @@ it('desiste se o destino nunca para', () => {
   new Reveal().show(element, 'center');
   expect(draw()).toBe(120);
   expect(listeners.size).toBe(0);
+});
+
+it('desenhar os turnos de cima não tira do lugar o que a pessoa lê', () => {
+  const heights = [48, 48, 48];
+  const box = { scrollTop: 100, getBoundingClientRect: () => ({ top: 10 }) };
+  const top = (i: number) => 10 - box.scrollTop + heights.slice(0, i).reduce((a, b) => a + b, 0);
+  const turns = heights.map((_, i) => ({ getBoundingClientRect: () => ({ top: top(i), bottom: top(i) + heights[i]! }) }));
+  const host = { querySelectorAll: () => turns } as unknown as HTMLElement;
+  const before = top(2);
+  keepPlace(host, box as unknown as HTMLElement, () => heights.splice(0, 2, 120, 90));
+  expect([top(2), box.scrollTop]).toEqual([before, 214]);
 });

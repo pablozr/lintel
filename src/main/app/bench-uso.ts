@@ -25,6 +25,9 @@ const reply = (i: number) =>
 const fakeAgent = (provider: AgentPort['provider'], run: AgentPort['run']): AgentPort => ({
   provider,
   run,
+  ask: async function* () {
+    yield { type: 'fim' };
+  },
   checkLogin: async () => ({ installed: true, loggedIn: true, mode: 'assinatura', detail: 'falso' }),
   listModels: async () => [{ id: null, label: 'Padrão', description: 'Falso', efforts: [] }],
 });
