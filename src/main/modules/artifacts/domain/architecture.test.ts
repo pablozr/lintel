@@ -101,6 +101,12 @@ describe('decisão em ordem neutra', () => {
     expect(names(swapped)).toEqual(names(FRAMED));
   });
 
+  it('aceita opções parecidas, com símbolo ou versão, e a pergunta que cita os dois lados', () => {
+    const near = FRAMED.replace('opcao: PostgreSQL', 'opcao: C').replace('opcao: MongoDB', 'opcao: C++').replace('opcao: arquivo de texto', 'opcao: C 10').replace(/pergunta: .*/, 'pergunta: C ou C++?');
+    expect(check(near)).toBe('');
+    expect(framingOf(near)?.options.map((o) => o.option)).toEqual(['C', 'C 10', 'C++']);
+  });
+
   it('a arquitetura antiga, sem os campos, continua válida', () => {
     expect(check()).toBe('');
     expect(framingOf(YAML)).toBeNull();
@@ -115,6 +121,11 @@ describe('decisão em ordem neutra', () => {
     ['escolhida que é um texto', FRAMED.replace(/escolhida: .*/, 'escolhida: PostgreSQL'), 'decisoes[0] (D-01).escolhida: '],
     ['escolhida sem perde_se', FRAMED.replace(', perde_se: Cada pedido tem campos próprios. }', ' }'), 'decisoes[0] (D-01).escolhida.perde_se: falta perde_se'],
     ['alternativa sem ganha_se', FRAMED.replace(' ganha_se: Uma pessoa usa.,', ''), 'alternativas[1].ganha_se: falta ganha_se'],
+    ['pergunta sem valor', FRAMED.replace(/pergunta: .*/, 'pergunta:'), 'decisoes[0] (D-01).pergunta: falta pergunta'],
+    ['escolhida sem valor', FRAMED.replace(/escolhida: .*/, 'escolhida:'), 'decisoes[0] (D-01).escolhida: precisa ter opcao'],
+    ['só mudaria_se na decisão antiga', YAML.replace('    titulo:', '    mudaria_se: Se a RF-01 sair.\n    titulo:'), 'decisoes[0] (D-01).pergunta: falta pergunta'],
+    ['alternativas que não são lista', FRAMED.replace(/alternativas:\n(.*\n){2}/, 'alternativas: nenhuma\n'), 'decisoes[0] (D-01).alternativas: falta a lista'],
+    ['opção repetida só com outro acento e espaço', FRAMED.replace('opcao: arquivo de texto', 'opcao: " PóstgreSQL "'), 'aparece duas vezes'],
     ['opção repetida', FRAMED.replace('opcao: arquivo de texto', 'opcao: postgresql'), 'decisoes[0] (D-01).alternativas: a opção "postgresql" aparece duas vezes'],
     ['escolhida que fere a regra', FRAMED.replace('opcao: PostgreSQL', 'opcao: MySQL'), 'D-01: usa MySQL, que a regra C-01 proíbe'],
   ])('acusa %s', (_name, yaml, message) => {
