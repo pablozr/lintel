@@ -454,6 +454,11 @@ fazer.
   execução em curso vira "O Claude está escrevendo…" com "Acompanhar" e
   "Parar" (se parar falhar, o erro entra no lugar da frase); com um pedido que
   falhou, alerta `warning`, "Ver" e "Tentar de novo".
+- **Comentários por enviar:** uma linha de 28px cada, com o trecho e o que foi
+  escrito (ou "Falta escrever"), e um só aberto por vez, com o campo embaixo.
+  Abrir leva o foco ao campo; Esc fecha e o devolve à linha. Com muitos, a lista
+  rola e "Enviar revisão" fica à vista. Sobre o diagrama, ela tem no máximo um
+  quarto da coluna: em 1100x700 o desenho fica com mais da metade.
 - **Rascunho e revisão:** "Enviar revisão" não apaga o que estava sendo escrito
   na conversa. O rascunho sai do composer, uma linha acima dele avisa que volta
   depois do envio, com "Trazer agora", e ele volta quando a revisão sai. Com um
@@ -574,17 +579,23 @@ fazer.
   barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
   e "Texto"; sem documento, não há seletor. Acima do desenho, a trilha à esquerda
-  (o nível atual em `text`) e as ações e o zoom com a porcentagem à direita;
-  abaixo, a dica e "Salvar diagrama". São texto e botões ghost, sem caixa nem
-  sombra: o que tem moldura é o desenho. Ele começa abaixo e acaba acima dos
-  controles, sem passar por baixo; quando não dá para mover o motivo
-  toma o lugar da dica. Os pontos
-  a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
-  diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
+  (o nível atual em `text`) e, à direita, as ações, "Salvar" (abre PNG, SVG e
+  PDF, cada um com o seu uso) e o zoom com a porcentagem. Na linha de baixo, os
+  avisos: "N pontos a corrigir" em `warning`, que abre a lista por cima do
+  desenho; "Diagrama salvo"; e a nota da vista ou a dica. São texto e botões
+  ghost, sem caixa nem sombra: o que tem moldura é o desenho. Ele começa abaixo
+  dos controles e vai até o fim da área; nada fica embaixo dele além da revisão.
+  Quando não dá para mover, o motivo toma o lugar da dica; numa vista com nota,
+  ele aparece quando se tenta arrastar. Nas Decisões, os pontos a corrigir ficam
+  numa faixa no alto; sem diagrama válido, a faixa vem aberta no Diagrama e o
+  Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
   sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
-  estreita e o painel aberto fica ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+  estreita e o painel aberto fica ao lado. Com a lista de pontos ou o menu
+  Salvar aberto, Esc fecha só ele e devolve o foco ao botão. Sem eles, Esc sai
+  do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha
+  o painel.
 - **Decisão da arquitetura** (ADR-0052): fechada, mostra a pergunta, não a
   escolha. Aberta: as opções lado a lado, com "Ganha se" e "Perde se"; a escolha
   e o motivo; "Mudaria se"; e então requisitos, descartado, custo e fontes. As

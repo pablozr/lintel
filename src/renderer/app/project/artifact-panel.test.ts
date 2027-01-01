@@ -17,6 +17,7 @@ vi.mock('@angular/core', async (original) => {
   const signals = await import('@angular/core/primitives/signals');
   return {
     ...await original<typeof import('@angular/core')>(),
+    afterNextRender: () => undefined,
     effect: (run: () => void) => signals.createWatch(() => run(), (dirty: Watch) => pending.add(dirty), true).notify(),
   };
 });
@@ -50,6 +51,19 @@ it('um trecho pedido em outra etapa não tira o documento da tela; na Reunião, 
   viewed.set('reunioes');
   await settle();
   expect(panel['reading']()?.meetingId).toBe('2026-12-20-1400');
+});
+
+it('comentar abre só o comentário do bloco, e comentar de novo reabre o mesmo sem duplicar nem perder o texto', async () => {
+  const { panel } = restoring();
+  Object.assign(panel['api'].projects, { documents: async () => [{ path: 'r.md', content: '# R\n\nUm.\n\nDois.' }] });
+  await settle();
+  panel['addComment'](0);
+  panel['setNote'](panel['review']()[0]!, 'Falta o prazo.');
+  panel['addComment'](1);
+  expect([panel['review']().length, panel['openComment']()]).toEqual([2, 'r.md#1']);
+  panel['addComment'](0);
+  expect(panel['openComment']()).toBe('r.md#0');
+  expect(panel['review']().map((c) => c.note)).toEqual(['Falta o prazo.', '']);
 });
 
 function restoring() {
