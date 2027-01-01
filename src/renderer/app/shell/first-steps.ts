@@ -115,7 +115,6 @@ const COPIED_MS = 1500;
   styles: `
     :host {
       display: block;
-      max-width: 720px;
     }
     header {
       display: flex;
@@ -128,7 +127,7 @@ const COPIED_MS = 1500;
     }
     h2 {
       margin: 0;
-      font: 600 13px/18px var(--font-sans);
+      font: 600 15px/22px var(--font-sans);
     }
     ol {
       margin: 0;
