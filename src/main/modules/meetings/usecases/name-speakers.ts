@@ -4,6 +4,7 @@ import { assertMeetingId, commitMessage, MEETINGS_FOLDER } from '../domain/meeti
 import { blendCentroid, cosine, meetingKey, sameName, VOICE_THRESHOLDS } from '../domain/speakers';
 import { readTranscriptJson, transcriptFiles, transcriptJson, transcriptMarkdown, transcriptSpeakers } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
+import { onlyCommitFailed } from './correction-files';
 import { readTranscript } from './read-transcript';
 
 /**
@@ -51,6 +52,6 @@ export async function nameSpeakers(deps: MeetingsDeps, input: NameSpeakersInput)
   const named = { ...transcript, names };
   await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(named));
   await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(input.meetingId, named));
-  await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${input.meetingId}`], commitMessage.nameSpeakers(input.meetingId));
+  await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${input.meetingId}`], commitMessage.nameSpeakers(input.meetingId)).catch(onlyCommitFailed);
   return readTranscript(deps, input.projectId, input.meetingId);
 }

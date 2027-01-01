@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, truncate, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, realpath, rename, rm, stat, statfs, truncate, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Track } from '../../../../shared/contracts';
@@ -103,6 +103,34 @@ function leftovers(yaml: string): Partial<MeetingMeta> {
   };
 }
 
+/** O texto inteiro num arquivo ao lado, para a troca. Se não couber no disco, não sobra nada. */
+async function writeCopy(file: string, text: string): Promise<string> {
+  const copy = `${file}.${randomUUID()}${TEMP_SUFFIX}`;
+  try {
+    await writeFile(copy, text, { flush: true });
+    return copy;
+  } catch (error) {
+    await discard(copy);
+    throw error;
+  }
+}
+
+/** Põe a cópia no lugar do arquivo. Um antivírus segura o destino por instantes: 10 tentativas cobrem 900 ms. */
+async function swap(copy: string, file: string): Promise<void> {
+  let last: unknown;
+  const attempt = () =>
+    rename(copy, file).catch((error: unknown) => {
+      last = error;
+      throw error;
+    });
+  if (!(await unlocked(attempt, 10))) throw last;
+}
+
+/** Uma cópia que não sai não troca o erro que a pessoa vai ver. */
+async function discard(copy: string): Promise<void> {
+  await unlocked(() => rm(copy, { force: true })).catch(() => undefined);
+}
+
 /** As cópias que `writeMeta` deixou ao lado da ficha. */
 async function metaCopies(dir: string): Promise<string[]> {
   const names = await readdir(dir).catch(() => []);
@@ -151,15 +179,10 @@ export class FsMeetingFiles implements MeetingFiles {
     const file = join(dir, meetingFiles.meta);
     const text = stringify(meta);
     // Gravada ao lado e trocada: o disco cheio ou uma queda deixariam a ficha vazia.
-    const temp = `${file}.${randomUUID()}${TEMP_SUFFIX}`;
+    const copy = await writeCopy(file, text);
     try {
-      await writeFile(temp, text, { flush: true });
-    } catch (error) {
-      await rm(temp, { force: true }).catch(() => undefined);
-      throw error;
-    }
-    // Um antivírus segura o destino por instantes: 10 tentativas cobrem 900 ms.
-    if (!(await unlocked(() => rename(temp, file), 10).catch(() => false))) {
+      await swap(copy, file);
+    } catch {
       // Preso contra a troca, ele ainda pode aceitar escrita. Abrir sem esvaziar: se esta escrita falhar, o texto
       // anterior não some antes dela. A cópia completa fica ao lado, para a recuperação.
       await writeFile(file, text, { flag: constants.O_RDWR | constants.O_CREAT, flush: true });
@@ -266,7 +289,18 @@ export class FsMeetingFiles implements MeetingFiles {
 
   async writeText(path: string, text: string): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, text);
+    // Esvaziar não tem meio do caminho, e vale até no arquivo preso contra a troca.
+    if (!text) return writeFile(path, text);
+    // Trocar um link pela cópia deixaria o destino dele para trás: a troca é no arquivo de verdade.
+    const file = await realpath(path).catch(() => path);
+    const copy = await writeCopy(file, text);
+    try {
+      await swap(copy, file);
+    } catch (error) {
+      // Gravar por cima poderia parar no meio: melhor avisar, com o texto anterior inteiro.
+      await discard(copy);
+      throw error;
+    }
   }
 
   async readText(path: string): Promise<string | null> {

@@ -55,7 +55,7 @@ describe('importar gravação', () => {
       pendingImports: new Map(),
       projectDir: () => root,
       projectDirs: () => [root],
-      git: { commit: async (_dir: string, paths: string[], message: string) => void commits.push([paths, message]) },
+      git: { commit: async (_dir: string, paths: string[], message: string) => void commits.push([paths, message]), retry: async () => false },
       transcripts: { latest: () => null, enqueue: (job: unknown) => void jobs.push(job) },
       recordings: new Map(),
       voices: new MemoryVoiceStore(),

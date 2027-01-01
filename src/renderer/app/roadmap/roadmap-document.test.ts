@@ -27,7 +27,16 @@ function open(source: string, marked: number[] = []) {
 it('chama a fase e a ADR pelo título, e mostra o número de quem não tem arquivo', () => {
   const component = open(PHASE);
   expect(component['phases']()).toEqual([{ path: 'fase-1-base.md', label: 'Fase 1: Base' }, { path: undefined, label: 'Fase 7' }]);
-  expect(component['adrs']()).toEqual([{ number: '0001', path: 'adr/0001-fila.md', title: 'Usar uma fila' }, { number: '0009', path: null, title: '0009' }]);
+  expect(component['adrs']()).toEqual([{ number: '0001', href: '../adr/0001-fila.md', path: 'adr/0001-fila.md', title: 'Usar uma fila', site: null, address: null }, { number: '0009', href: '', path: null, title: '0009', site: null, address: null }]);
+});
+
+it('a ADR de fora do projeto só vira link em https, o que a janela abre; em http mostra o endereço', () => {
+  const component = open(PHASE.replace('0009', '[0100](https://wiki.example.com/adr/0100), [0101](https://%), [0102](file:///c:/x), [0103](http://intranet.local/adr)'));
+  Object.assign(component, { resolve: signal(() => null) });
+  expect(component['adrs']().map((a) => [a.number, a.path, a.site, a.address])).toEqual([
+    ['0001', null, null, null], ['0100', null, 'wiki.example.com', null], ['0101', null, null, null], ['0102', null, null, null],
+    ['0103', null, null, 'http://intranet.local/adr'],
+  ]);
 });
 
 it('o comentário da revisão marca o trecho certo dentro do pedaço dele', () => {

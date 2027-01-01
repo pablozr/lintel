@@ -53,7 +53,7 @@ const texts = async (input: Partial<SearchInput>) => (await search(input)).hits.
 const meetingsDeps = () =>
   ({
     files: new FsMeetingFiles(),
-    git: { commit: async () => undefined },
+    git: { commit: async () => undefined, retry: async () => false },
     projectDir: (id: string) => projects.find((p) => p.id === id)!.dir,
     voices: new MemoryVoiceStore(),
     diarizer: new FakeDiarizer(),
