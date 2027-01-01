@@ -92,7 +92,7 @@ type SidebarMode = 'auto' | 'aberta' | 'recolhida';
                 [title]="project.dir"
                 (click)="ws.open(project.id)"
               >
-                <app-stage-ring [project]="project" />
+                <app-stage-ring [project]="project" [open]="isOpen(project)" />
                 <span class="texto dados">
                   <span class="nome">{{ project.name }}</span>
                   <span class="etapa">{{ progress(project) }}</span>

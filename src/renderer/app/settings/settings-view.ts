@@ -22,16 +22,16 @@ import { ThemePicker } from './theme-picker';
   selector: 'app-settings-view',
   imports: [ThemePicker],
   template: `
-    <div class="rolagem" #pagina>
-      <div class="colunas">
-        <nav class="indice" aria-label="Seções das configurações">
-          @for (s of sections; track s.id) {
-            <button [attr.data-secao]="s.id" [attr.aria-current]="section() === s.id ? 'page' : null" (click)="goTo(s.id)">
-              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="s.icon" /></svg>
-              {{ s.label }}
-            </button>
-          }
-        </nav>
+    <div class="tela">
+      <nav class="indice" aria-label="Seções das configurações">
+        @for (s of sections; track s.id) {
+          <button [attr.data-secao]="s.id" [attr.aria-current]="section() === s.id ? 'page' : null" (click)="goTo(s.id)">
+            <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="s.icon" /></svg>
+            {{ s.label }}
+          </button>
+        }
+      </nav>
+      <div class="rolagem" #pagina>
         <!-- Todas as seções ficam no DOM: trocar de seção não perde o que está digitado nem o andamento. -->
         <div class="pagina">
           <section [hidden]="section() !== 'aparencia'">
@@ -375,10 +375,16 @@ import { ThemePicker } from './theme-picker';
   `,
   styles: `
     :host {
+      container-type: inline-size;
       flex: 1;
       min-height: 0;
       display: flex;
       background: var(--surface);
+    }
+    .tela {
+      flex: 1;
+      min-width: 0;
+      display: flex;
     }
     .rolagem {
       flex: 1;
@@ -386,20 +392,23 @@ import { ThemePicker } from './theme-picker';
       overflow-y: auto;
       scrollbar-gutter: stable;
     }
-    .colunas {
-      display: grid;
-      grid-template-columns: 188px minmax(0, 640px);
-      justify-content: center;
-      align-items: start;
-      gap: 56px;
-      padding: 52px var(--space-8) 72px;
+    .pagina {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 44px var(--space-8) 72px;
+      box-sizing: content-box;
     }
+    /* Preso à moldura, na cor da conversa: é navegação, e a página rola ao lado. */
     .indice {
-      position: sticky;
-      top: 52px;
+      flex: none;
       display: flex;
       flex-direction: column;
       gap: 2px;
+      width: 216px;
+      padding: var(--space-4) var(--space-3);
+      overflow: auto;
+      border-right: 1px solid var(--hair);
+      background: var(--canvas);
     }
     .indice button {
       display: flex;
@@ -415,6 +424,28 @@ import { ThemePicker } from './theme-picker';
       text-align: left;
       cursor: pointer;
       transition: background var(--motion-fast) var(--motion-easing);
+    }
+    .indice button:focus-visible {
+      outline-offset: -2px;
+    }
+    /* Com zoom alto, o índice vira uma faixa em cima. */
+    @container (max-width: 640px) {
+      .tela {
+        flex-direction: column;
+      }
+      .indice {
+        flex-direction: row;
+        width: auto;
+        padding: var(--space-2) var(--space-3);
+        border: 0;
+        border-bottom: 1px solid var(--hair);
+      }
+      .indice button {
+        flex: none;
+      }
+      .pagina {
+        padding: var(--space-6) var(--space-4);
+      }
     }
     .indice button:hover {
       background: var(--hover);

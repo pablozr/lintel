@@ -1,30 +1,35 @@
 import { Component, computed, effect, type ElementRef, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
-import type { ProjectSummary, SearchHit } from '../../../shared/contracts';
+import type { ProjectSummary, SearchHit, StageSummary } from '../../../shared/contracts';
 import { stillLast } from '../core/last-click';
 import { LINTEL_API } from '../core/api';
-import { errorMessage, formatDate, progressLabel } from '../core/format';
+import { errorMessage, formatDate, progressLabel, stageMark, stageNote } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { LineSearch } from '../meetings/line-search';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { clock } from '../meetings/recorder';
+import { StageMarkIcon } from './stage-mark';
+import { StageRing } from './stage-ring';
 import { byGroup, emptyText, matches, pieces } from './palette-text';
 
 interface Entry {
   group: string;
   label: string;
   hint: string;
-  icon: keyof typeof icons;
+  /** Projeto e etapa trazem o próprio sinal no lugar do ícone. */
+  icon?: keyof typeof icons;
   run: () => void;
   /** Uma fala achada: ocupa duas linhas. */
   hit?: SearchHit;
-  /** Um projeto: mostra a etapa, como na sidebar. */
+  /** Um projeto: mostra o anel e a etapa, como na sidebar. */
   project?: ProjectSummary;
+  stage?: StageSummary;
 }
 
 /** Paleta Ctrl+K: projetos, etapas do projeto aberto, as ações do app e as falas das reuniões. */
 @Component({
   selector: 'app-palette',
+  imports: [StageRing, StageMarkIcon],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
     @if (ws.paletteOpen()) {
@@ -76,7 +81,15 @@ interface Entry {
               (pointerenter)="index.set(i)"
               (click)="choose(entry)"
             >
-              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
+              <span class="sinal">
+                @if (entry.project; as project) {
+                  <app-stage-ring [project]="project" [open]="ws.openProject()?.id === project.id" />
+                } @else if (entry.stage; as stage) {
+                  <app-stage-mark [mark]="stageMark(stage, ws.openProject()?.stages ?? [])" />
+                } @else if (entry.icon) {
+                  <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons[entry.icon]" /></svg>
+                }
+              </span>
               @if (entry.hit; as hit) {
                 <span class="fala" data-testid="search-hit">
                   <span class="trecho">
@@ -91,7 +104,7 @@ interface Entry {
                 </span>
               } @else {
                 <span class="rotulo">{{ entry.label }}</span>
-                <span class="dica">{{ entry.hint || (entry.project ? progress(entry.project) : '') }}</span>
+                <span class="dica">{{ entry.hint || note(entry) }}</span>
               }
             </li>
           }
@@ -173,7 +186,7 @@ interface Entry {
       margin: 0;
       padding: 0 var(--space-2) var(--space-2);
       list-style: none;
-      max-height: min(400px, calc(100vh - 300px));
+      max-height: min(480px, calc(100vh - 280px));
       overflow-y: auto;
       scroll-padding: var(--space-2);
     }
@@ -209,7 +222,12 @@ interface Entry {
       color: var(--text);
       cursor: pointer;
     }
-    [role='option'] > .icon {
+    /* Anel, sinal e ícone no mesmo eixo: os nomes começam todos na mesma coluna. */
+    .sinal {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 28px;
       color: var(--text-muted);
     }
     [role='option'].ativo {
@@ -290,7 +308,7 @@ export class Palette {
   private readonly nav = inject(MeetingNav);
   protected readonly search = new LineSearch(inject(LINTEL_API).search, (error) => this.ws.error.set(errorMessage(error)));
   protected readonly clock = clock;
-  protected readonly progress = progressLabel;
+  protected readonly stageMark = stageMark;
   protected readonly date = formatDate;
   protected readonly pieces = pieces;
   /** Quem tinha o foco antes da paleta, para devolver ao fechar. */
@@ -306,14 +324,13 @@ export class Palette {
       group: `Etapas de ${open!.name}`,
       label: stage.label,
       hint: '',
-      icon: 'file',
+      stage,
       run: () => void this.ws.open(open!.id, stage.id),
     }));
     const projects: Entry[] = this.ws.projects().map((project) => ({
       group: 'Projetos',
       label: project.name,
-      hint: project.archived ? 'arquivado' : '',
-      icon: 'folder',
+      hint: project.archived ? 'Arquivado' : '',
       project,
       run: () => void this.ws.open(project.id),
     }));
@@ -353,6 +370,11 @@ export class Palette {
       const input = { text: this.query().trim(), speaker: this.speaker() || null, from: this.from() || null, to: this.to() || null };
       untracked(() => (open ? this.search.ask(input) : this.search.stop()));
     });
+  }
+
+  /** Onde o projeto está, ou o estado da etapa. */
+  protected note({ project, stage }: Entry): string {
+    return project ? progressLabel(project) : stage ? stageNote(stage, this.ws.openProject()?.stages ?? []) : '';
   }
 
   private openLine(hit: SearchHit): void {

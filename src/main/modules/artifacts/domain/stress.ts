@@ -44,11 +44,13 @@ const QUESTIONS: Record<Lens, string> = {
 /** O começo de palavra que chama cada lente. A ordem desempata. */
 const SIGNS: readonly [Exclude<Lens, 'pre-mortem'>, RegExp][] = [
   ['privacidade', words('cpf|rg\\b|telefones?|celular d|endereços?|nascimento|pacientes?|alunos?|prontuári|saúde|biometri|dados? pessoa|lgpd|salários?|localização|fotos?')],
-  ['falha', words('apis?\\b|erp\\b|crm\\b|webhook|integra|importar|sincroni|whatsapp|sms\\b|gateway|webservice|web service|serviço extern|sistema extern|certificado digital')],
+  ['falha', words('apis?\\b|erp\\b|crm\\b|webhook|integra(?!l|nte)|importar|sincroni|whatsapp|sms\\b|gateway|webservice|web service|serviço extern|sistema extern|certificado digital')],
   ['dinheiro', words('r\\$|preços?|pagament|pagar|cobran|cobrar|fatur|boletos?|pix\\b|descontos?|reembols|estorn|comiss|notas? fisca|crédito|financeir|multas?')],
 ];
 /** O que o projeto deixou de fora não traz risco dele. */
-const EXCLUDED = /fora d[oe] (sistema|projeto|escopo)|não se integra|não (deve )?(se )?integrar|(em|por|no) outro sistema/iu;
+const EXCLUDED = /fora d[oe] (sistema|projeto|escopo)|não se integra|não (deve )?(se )?integrar/iu;
+/** "Em outro sistema" só deixa de fora quando a frase não manda o sistema fazer algo com ele. */
+const ELSEWHERE = /^(?!.*(?<!\p{L})(sistemas?|app|aplicativo) (também )?(deve|precisa)).*(?<!\p{L})(em|por|no) outro sistema/isu;
 
 function words(starts: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])(${starts})`, 'iu');
@@ -56,7 +58,7 @@ function words(starts: string): RegExp {
 
 /** Até três lentes: o pre-mortem, sempre, e as duas com mais requisitos. */
 export function chooseLenses({ functional, nonFunctional, rules }: Requirements): Lens[] {
-  const texts = [...functional, ...nonFunctional, ...rules].map((item) => item.text).filter((t) => !EXCLUDED.test(t));
+  const texts = [...functional, ...nonFunctional, ...rules].map((item) => item.text).filter((t) => !EXCLUDED.test(t) && !ELSEWHERE.test(t));
   const matched = SIGNS.map(([lens, sign]) => ({ lens, count: texts.filter((t) => sign.test(t)).length }))
     .filter(({ count }) => count > 0)
     .sort((a, b) => b.count - a.count)
