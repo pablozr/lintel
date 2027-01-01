@@ -192,6 +192,47 @@ it('nenhuma fala fica escondida do leitor de tela: os turnos adiados ao abrir ac
   }
 });
 
+it('enquanto a pessoa rola, os lotes esperam; parada a rolagem, terminam', async () => {
+  const box = { scrollTop: 0, scrollHeight: 9000, clientHeight: 700, parentElement: null, getBoundingClientRect: () => ({ top: 0 }) };
+  const { view, nav, frame, arrive } = setup({ turns: 250, host: { parentElement: box, querySelectorAll: () => [] } });
+  vi.stubGlobal('getComputedStyle', () => ({ overflowY: 'auto' }));
+  nav.open('A', 'm');
+  await settle();
+  arrive();
+  await settle();
+  frame();
+  frame();
+  expect(view['drawn']()).toBe(100);
+  for (let i = 0; i < 30; i++) {
+    box.scrollTop += 20;
+    frame();
+  }
+  expect([view['drawn'](), box.scrollTop]).toEqual([100, 600]);
+  while (frame());
+  expect(view['drawn']()).toBe(Infinity);
+});
+
+it.each([1, 4])('salvar uma fala com %s quadro(s) desenhado(s) não recomeça os lotes nem devolve a regra', async (drawnFrames) => {
+  const { view, nav, frame, injector, arrive } = setup({ turns: 250 });
+  nav.open('A', 'm');
+  await settle();
+  arrive();
+  await settle();
+  for (let i = 0; i <= drawnFrames; i++) frame();
+  const before = view['drawn']();
+  expect(before).toBe(drawnFrames === 1 ? 100 : Infinity);
+  const { lines, notes, speakers } = view['data']()!;
+  Object.assign(injector.get(LINTEL_API).meetings, { correctLine: async () => structuredClone({ lines: [{ ...lines[0]!, text: 'nova' }, ...lines.slice(1)], notes, speakers }) });
+  Object.assign(view['ws'], { refresh: async () => {} });
+  view['openEditor'](0);
+  view['editLine']({ text: 'nova' });
+  view['saveLine']();
+  await settle();
+  expect([view['data']()?.lines[0]?.text, view['editing'](), view['drawn']()]).toEqual(['nova', null, before]);
+  while (frame());
+  expect(view['drawn']()).toBe(Infinity);
+});
+
 async function hear(mounted: ReturnType<typeof setup>): Promise<void> {
   await settle();
   mounted.arrive();

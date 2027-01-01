@@ -34,7 +34,7 @@ import { lineAt } from './line-at';
 import { MeetingNav, type MeetingReading } from './meeting-nav';
 import { clock } from './recorder';
 import { ReplaceWordsDialog, type ReplaceStart, type Replacement } from './replace-words-dialog';
-import { keepPlace, Reveal } from './reveal';
+import { keepPlace, Reveal, scrollBox } from './reveal';
 
 const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
 const RATES = [1, 1.25, 1.5, 2];
@@ -959,17 +959,29 @@ export class TranscriptView {
     // Aberta a transcrição, a primeira pintura sai só com o que está à vista; o resto vem em partes.
     effect((onCleanup) => {
       if (this.openKey() === null) return;
+      // O primeiro quadro é o da primeira pintura e só anota a rolagem; os lotes começam no seguinte.
+      let top = NaN;
       const next = (): void => {
+        const box = scrollBox(this.host.nativeElement);
+        const now = box?.scrollTop ?? 0;
+        // A pessoa está rolando: devolver a posição agora cortaria a rolagem dela. O lote espera parar.
+        if (now !== top) {
+          top = now;
+          frame = requestAnimationFrame(next);
+          return;
+        }
+        // Uma edição ainda por desenhar entra antes: o que ela move não é do lote.
+        this.changes.detectChanges();
         const drawn = this.drawn() + DRAW_BATCH;
         const done = drawn >= this.items().length;
-        keepPlace(this.host.nativeElement, () => {
+        keepPlace(this.host.nativeElement, box, () => {
           this.drawn.set(done ? Infinity : drawn);
           this.changes.detectChanges();
         });
+        top = box?.scrollTop ?? 0;
         if (!done) frame = requestAnimationFrame(next);
       };
-      // O primeiro quadro é o da primeira pintura; os lotes começam no seguinte.
-      let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(next)));
+      let frame = requestAnimationFrame(next);
       onCleanup(() => cancelAnimationFrame(frame));
     });
 

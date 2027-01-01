@@ -5,13 +5,18 @@ const LIMIT = 120;
 /** O que a pessoa faz para rolar: dali em diante a tela é dela. */
 const TAKEOVER = ['wheel', 'pointerdown', 'keydown'] as const;
 
+/** Quem rola a transcrição: o painel em que ela está, na etapa ou na aba Fontes. */
+export function scrollBox(host: HTMLElement): HTMLElement | null {
+  let box = host.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  return box ?? null;
+}
+
 /**
  * Faz uma mudança que altera a altura dos turnos sem tirar do lugar o que a pessoa lê: o primeiro turno
  * à vista volta para onde estava. A ancoragem do próprio Chromium não segura a posição nesse caso.
  */
-export function keepPlace(host: HTMLElement, change: () => void): void {
-  let box = host.parentElement;
-  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+export function keepPlace(host: HTMLElement, box: HTMLElement | null, change: () => void): void {
   const edge = box?.getBoundingClientRect().top ?? 0;
   const turn = box && [...host.querySelectorAll('.turno')].find((t) => t.getBoundingClientRect().bottom > edge);
   if (!box || !turn) return change();
