@@ -1,6 +1,6 @@
 # 0054. O palpite de quem decide é privado e vem antes da arquitetura
 
-Estado: proposta
+Estado: aceita
 Data: 2027-01-01
 
 Complementa as ADRs 0005, 0017, 0033, 0052 e 0053.

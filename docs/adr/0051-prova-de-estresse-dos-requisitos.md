@@ -1,6 +1,6 @@
 # 0051. Uma skill faz a prova de estresse dos requisitos, com lentes escolhidas pelo código
 
-Estado: proposta
+Estado: aceita
 Data: 2026-12-31
 
 Complementa a ADR 0016 e a 0036.
