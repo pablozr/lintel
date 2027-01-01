@@ -21,9 +21,14 @@ export interface TrackWriter {
 export interface MeetingFiles {
   /** As pastas de reunião que já existem. */
   folders(meetingsDir: string): Promise<string[]>;
-  /** Na recuperação, pode omitir fichas já encerradas. */
+  /** Com `skipFinished`, na recuperação, omite a ficha já encerrada e a cortada no meio de uma data. */
   readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
-  /** Troca a ficha de uma vez: se falhar, a anterior continua inteira. */
+  /**
+   * O que dá para saber de uma ficha vazia, cortada ou ausente: a cópia completa que `writeMeta` deixou ao lado ou, sem
+   * ela, os campos que sobraram. Null se a ficha se lê. Lança se ela não abre ou parece editada à mão.
+   */
+  lostMeta(dir: string): Promise<Partial<MeetingMeta> | null>;
+  /** Troca a ficha de uma vez. Se falhar, a anterior ou uma cópia completa da nova fica no disco (`lostMeta`). */
   writeMeta(dir: string, meta: MeetingMeta): Promise<void>;
   /** Cria a pasta só se ela ainda não existe. False se já existia. */
   createFolder(dir: string): Promise<boolean>;
@@ -73,7 +78,10 @@ export interface AudioDecoding {
 
 /** Commit da pasta da reunião no git do projeto. O .gitignore já tira o áudio (ADR-0018). */
 export interface MeetingCommits {
-  /** `paths` relativos à pasta do projeto, como `reunioes/2026-12-17-1430`. */
+  /**
+   * `paths` relativos à pasta do projeto, como `reunioes/2026-12-17-1430`. No mesmo projeto, um commit
+   * por vez, na ordem dos pedidos. Tem limite de tempo: o git que não responde vira erro.
+   */
   commit(projectDir: string, paths: readonly string[], message: string): Promise<void>;
 }
 

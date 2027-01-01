@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -721,6 +721,46 @@ describe('parar que falha', () => {
     expect(jobs.map((job) => job.input.meetingId)).toEqual([id, next.id]);
   });
 
+  it('o git que não responde não segura a transcrição', async () => {
+    const { id } = await recording();
+    vi.spyOn(deps.git, 'commit').mockReturnValue(new Promise(() => undefined));
+    void stopRecording(deps, { meetingId: id, notes });
+    await vi.waitFor(() => expect(deps.git.commit).toHaveBeenCalled());
+    expect(jobs.map((job) => job.input.meetingId)).toEqual([id]);
+  });
+
+  it('a fila que falha não impede o commit', async () => {
+    const { id } = await recording();
+    vi.spyOn(deps.transcripts, 'enqueue').mockImplementationOnce(() => {
+      throw new Error('banco travado');
+    });
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow('banco travado');
+    expect(commits).toHaveLength(1);
+  });
+
+  it('só promete a recuperação se ela for achar a reunião', async () => {
+    const { id } = await recording();
+    vi.spyOn(deps.files, 'writeMeta').mockImplementationOnce(async (dir) => {
+      // Mexida à mão durante a gravação: o app não escreve por cima.
+      writeFileSync(join(dir, 'meta.yaml'), `id: ${id}\nstartedAt: 2026-12-17T14:30:00Z\nmode: [\n`);
+      throw full;
+    });
+    const stopping = stopRecording(deps, { meetingId: id, notes });
+    await expect(stopping).rejects.toThrow(`O áudio já gravado continua na pasta reunioes/${id}.`);
+    await expect(stopping).rejects.not.toThrow('reabrir');
+    expect(await recoverRecordings(deps)).toEqual([]);
+  });
+
+  it('a ficha que ficou vazia ao parar volta na próxima abertura, como o erro promete', async () => {
+    const { id } = await recording();
+    vi.spyOn(deps.files, 'writeMeta').mockImplementationOnce(async (dir) => {
+      writeFileSync(join(dir, 'meta.yaml'), '');
+      throw full;
+    });
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow('será recuperado quando você reabrir');
+    expect(await recoverRecordings(deps)).toEqual([id]);
+  });
+
   it('parar duas vezes juntas é uma parada só, e até ela acabar outra gravação não começa', async () => {
     const { id } = await recording();
     const both = [stopRecording(deps, { meetingId: id, notes }), stopRecording(deps, { meetingId: id, notes: [] })];
@@ -830,6 +870,93 @@ describe('queda no meio da gravação', () => {
     expect(await recoverRecordings(deps)).toEqual(['b']);
     writeFileSync(file('a'), 'id: a\n' + open);
     expect(await recoverRecordings(deps)).toEqual(['a']);
+  });
+
+  describe('com a ficha estragada', () => {
+    const id = '2026-12-17-1430';
+    const dir = () => join(root, 'reunioes', id);
+    const metaFile = () => join(dir(), 'meta.yaml');
+    const leave = (text: string | null, tracks: Record<string, number>) => {
+      mkdirSync(dir(), { recursive: true });
+      if (text !== null) writeFileSync(metaFile(), text);
+      for (const [name, bytes] of Object.entries(tracks)) writeFileSync(join(dir(), name), new Uint8Array(44 + bytes));
+    };
+    const startedAtLocal = new Date(2026, 11, 17, 14, 30).toISOString();
+
+    beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefined));
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['vazia', ''],
+      ['ausente', null],
+      ['zerada pela queda de energia', '\0'.repeat(180)],
+      ['cortada antes da data', `id: ${id}\nmode: online\nheadpho`],
+      ['cortada no meio da data', `id: ${id}\nmode: online\nheadphones: false\nmicLabel: ''\nstartedAt: 2026-12-1`],
+    ])('%s: refaz pelo nome da pasta e pelas trilhas', async (_, text) => {
+      leave(text, { 'mic.wav': 64_000, 'sistema.wav': 64_000 });
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(await deps.files.readMeta(dir())).toMatchObject({
+        id, mode: 'online', headphones: false, startedAt: startedAtLocal, durationSec: 2, interrupted: true,
+      });
+      expect(header(join(dir(), 'mic.wav'))).toBe(64_000);
+      expect(jobs).toHaveLength(1);
+      expect(await recoverRecordings(deps)).toEqual([]);
+    });
+
+    it('cortada no meio da data do fim: mantém o começo e não passa por encerrada', async () => {
+      leave(`id: ${id}\nmode: online\nheadphones: true\nmicLabel: USB\nstartedAt: ${startedAt}\nendedAt: 2026-12-1`, { 'mic.wav': 32_000 });
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(await deps.files.readMeta(dir())).toMatchObject({ startedAt, headphones: true, durationSec: 1, interrupted: true });
+    });
+
+    it('só com o microfone, volta como presencial; o que se lê da ficha é mantido', async () => {
+      leave('', { 'mic.wav': 32_000 });
+      await recoverRecordings(deps);
+      expect(await deps.files.readMeta(dir())).toMatchObject({ mode: 'presencial', headphones: false });
+      writeFileSync(metaFile(), `id: ${id}\nmode: hibrida\nheadphones: true\nmicLabel: USB\nstar`);
+      await recoverRecordings(deps);
+      expect(await deps.files.readMeta(dir())).toMatchObject({ mode: 'hibrida', headphones: true, micLabel: 'USB' });
+    });
+
+    it('usa a cópia completa que ficou ao lado, já encerrada', async () => {
+      const ended = { id, mode: 'online' as const, headphones: true, micLabel: 'USB', startedAt, endedAt: '2026-12-17T14:30:09Z', durationSec: 9, interrupted: false };
+      await deps.files.writeMeta(dir(), ended);
+      renameSync(metaFile(), `${metaFile()}.x.lintel-tmp`);
+      leave('', { 'mic.wav': 32_000, 'sistema.wav': 32_000 });
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(await deps.files.readMeta(dir())).toEqual(ended);
+      expect(commits.at(-1)?.message).toBe(`reunioes: grava ${id}`);
+      expect(jobs).toHaveLength(1);
+      expect(existsSync(`${metaFile()}.x.lintel-tmp`)).toBe(false);
+    });
+
+    it.each([
+      ['só com o cabeçalho, é um começo desfeito', '', { 'mic.wav': 0, 'sistema.wav': 0 }],
+      ['sem áudio, veio pelo git', '', {}],
+      ['de outra reunião, é uma cópia', 'id: 2026-01-01-0900\nmode: online\n', { 'mic.wav': 32_000 }],
+      ['mexida à mão, não é sobrescrita', `id: ${id}\nstartedAt: ${startedAt}\nmode: [\n`, { 'mic.wav': 32_000 }],
+      ['com data inválida, não é sobrescrita', `id: ${id}\nstartedAt: ontem\n`, { 'mic.wav': 32_000 }],
+    ])('%s: fica como está', async (_, text, tracks) => {
+      leave(text, tracks);
+      expect(await recoverRecordings(deps)).toEqual([]);
+      expect(readFileSync(metaFile(), 'utf8')).toBe(text);
+      expect(jobs).toEqual([]);
+    });
+
+    it('já transcrita, não é refeita: transcrever de novo passaria por cima do texto', async () => {
+      leave('', { 'mic.wav': 32_000 });
+      writeFileSync(join(dir(), 'transcricao.json'), '{}');
+      expect(await recoverRecordings(deps)).toEqual([]);
+      expect(console.error).toHaveBeenCalled();
+    });
+
+    it('fora do nome do app, não há data de onde refazer', async () => {
+      const other = join(root, 'reunioes', 'ata-de-maio');
+      mkdirSync(other, { recursive: true });
+      writeFileSync(join(other, 'mic.wav'), new Uint8Array(32_044));
+      expect(await recoverRecordings(deps)).toEqual([]);
+      expect(existsSync(join(other, 'meta.yaml'))).toBe(false);
+    });
   });
 
   it('ao reabrir, acerta o cabeçalho pelo tamanho e fecha a ficha como interrompida', async () => {

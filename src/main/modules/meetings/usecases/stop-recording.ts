@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import type { MeetingSummary, StopRecordingInput } from '../../../../shared/contracts';
-import { commitMessage, meetingFiles, notesMarkdown, toSummary } from '../domain/meeting';
+import { commitMessage, meetingFiles, MEETINGS_FOLDER, notesMarkdown, toSummary } from '../domain/meeting';
 import { durationSec } from '../domain/wav';
 import type { ActiveRecording, MeetingsDeps } from '../ports';
-import { endInterrupted, saveEnded } from './recover-recordings';
+import { endInterrupted, saveEnded, unfinished } from './recover-recordings';
 
 /**
  * Fecha as trilhas, grava ficha, `captura.json` e notas, e faz o commit do que é texto. Parar duas
@@ -49,19 +49,22 @@ async function finish(deps: MeetingsDeps, recording: ActiveRecording, input: Sto
       ? endInterrupted(deps, projectDir, dir, recording.meta)
       : saveEnded(deps, projectDir, dir, meta, commitMessage.record(meta.id)),
   );
-  if (errors.length) throw await stopError(deps, dir, errors, notesLost);
+  if (errors.length) throw await stopError(deps, recording, errors, notesLost);
   // Quem já usava o app não passa mais pela tela dos modelos: o motor do ao vivo chega aqui, para a próxima.
   deps.live.prepare(() => undefined, new AbortController().signal).catch((error: unknown) => console.error('O texto ao vivo não baixou:', error));
   return toSummary(meta, await deps.files.audioTracks(recording.dir), { state: 'na-fila', progress: 0, error: null });
 }
 
 /** A primeira falha é a causa; o que vem junto diz onde o áudio ficou, conferido na ficha que está no disco. */
-async function stopError(deps: MeetingsDeps, dir: string, errors: readonly unknown[], notesLost: boolean): Promise<Error> {
+async function stopError(deps: MeetingsDeps, { dir, meta: { id } }: ActiveRecording, errors: readonly unknown[], notesLost: boolean): Promise<Error> {
   for (const error of errors) console.error('Parar a gravação:', error);
   const [cause] = errors;
   const saved = (await deps.files.readMeta(dir))?.endedAt;
+  const comesBack = !saved && (await unfinished(deps, dir, id).catch(() => null));
   const audio = saved
     ? 'O áudio foi guardado e a reunião está na lista.'
-    : 'O áudio já gravado continua na pasta da reunião e será recuperado quando você reabrir o Lintel.';
+    : comesBack
+      ? 'O áudio já gravado continua na pasta da reunião e será recuperado quando você reabrir o Lintel.'
+      : `O áudio já gravado continua na pasta ${MEETINGS_FOLDER}/${id}.`;
   return new Error(`A gravação parou com um erro: ${cause instanceof Error ? cause.message : String(cause)}. ${audio}${notesLost ? ' As notas não foram salvas.' : ''}`, { cause });
 }

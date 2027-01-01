@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, writeFile, type FileHandle } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, truncate, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Track } from '../../../../shared/contracts';
+import { unlocked } from '../../../platform/fs';
 import { meetingFiles, type CaptureEntry, type MeetingMeta } from '../domain/meeting';
 import { dataBytesFromFileSize, headerDataBytes, WAV_HEADER_BYTES, wavHeader } from '../domain/wav';
 import type { MeetingFiles, TrackWriter } from '../ports';
 
 const TRACKS: Track[] = ['mic', 'sistema'];
+const TEMP_SUFFIX = '.lintel-tmp';
 
 // Só dispensa o parser para a ficha inteira no formato simples de stopRecording.
 // Comentários, blocos, aspas e campos extras seguem pelo YAML normal.
@@ -23,6 +25,9 @@ const finishedMeta = new RegExp([
   /interrupted: (?:true|false)\r?\n$/,
 ].map((line) => line.source).join('\\r?\\n'), 'u');
 
+/** Um texto que acaba no meio de uma data foi cortado, mesmo que o YAML ainda se leia. */
+const cutDate = /^(?:startedAt|endedAt): \d[\dT:.-]*$(?![\s\S])/m;
+
 /** O `speakers` do `meta.yaml` é escrito à mão: só entra o número inteiro e positivo de cada trilha. */
 function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
   if (!value || typeof value !== 'object') return {};
@@ -32,6 +37,56 @@ function speakerCounts(value: unknown): Pick<MeetingMeta, 'speakers'> {
     if (typeof n === 'number' && Number.isInteger(n) && n > 0) counts[track] = n;
   }
   return Object.keys(counts).length ? { speakers: counts } : {};
+}
+
+/** A ficha do texto, ou null se faltar o essencial. Lança se o YAML não se lê. */
+function parseMeta(yaml: string): MeetingMeta | null {
+  const parsed = parse(yaml) as Partial<MeetingMeta> | null;
+  if (!parsed || typeof parsed.id !== 'string' || typeof parsed.startedAt !== 'string') return null;
+  return {
+    id: parsed.id,
+    mode: parsed.mode ?? 'online',
+    headphones: parsed.headphones ?? false,
+    micLabel: parsed.micLabel ?? '',
+    startedAt: parsed.startedAt,
+    endedAt: parsed.endedAt ?? null,
+    durationSec: parsed.durationSec ?? 0,
+    interrupted: parsed.interrupted ?? false,
+    ...speakerCounts(parsed.speakers),
+    ...(parsed.example === true ? { example: true } : {}),
+    ...(parsed.importedFrom === 'vtt' || parsed.importedFrom === 'audio' ? { importedFrom: parsed.importedFrom } : {}),
+  };
+}
+
+function readable(yaml: string): MeetingMeta | null {
+  try {
+    return parseMeta(yaml);
+  } catch {
+    return null;
+  }
+}
+
+/** O que se aproveita das linhas inteiras de uma ficha cortada antes da data. */
+function leftovers(yaml: string): Partial<MeetingMeta> {
+  let left: Record<string, unknown>;
+  try {
+    left = (parse(yaml) ?? {}) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+  const { id, mode, headphones, micLabel } = left;
+  return {
+    ...(typeof id === 'string' ? { id } : {}),
+    ...(mode === 'online' || mode === 'presencial' || mode === 'hibrida' ? { mode } : {}),
+    ...(typeof headphones === 'boolean' ? { headphones } : {}),
+    ...(typeof micLabel === 'string' ? { micLabel } : {}),
+  };
+}
+
+/** As cópias que `writeMeta` deixou ao lado da ficha. */
+async function metaCopies(dir: string): Promise<string[]> {
+  const names = await readdir(dir).catch(() => []);
+  return names.filter((name) => name.startsWith(`${meetingFiles.meta}.`) && name.endsWith(TEMP_SUFFIX)).map((name) => join(dir, name));
 }
 
 /** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
@@ -45,22 +100,8 @@ export class FsMeetingFiles implements MeetingFiles {
   async readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null> {
     try {
       const yaml = await readFile(join(dir, meetingFiles.meta), 'utf8');
-      if (options?.skipFinished && finishedMeta.test(yaml)) return null;
-      const parsed = parse(yaml) as Partial<MeetingMeta> | null;
-      if (!parsed || typeof parsed.id !== 'string' || typeof parsed.startedAt !== 'string') return null;
-      return {
-        id: parsed.id,
-        mode: parsed.mode ?? 'online',
-        headphones: parsed.headphones ?? false,
-        micLabel: parsed.micLabel ?? '',
-        startedAt: parsed.startedAt,
-        endedAt: parsed.endedAt ?? null,
-        durationSec: parsed.durationSec ?? 0,
-        interrupted: parsed.interrupted ?? false,
-        ...speakerCounts(parsed.speakers),
-        ...(parsed.example === true ? { example: true } : {}),
-        ...(parsed.importedFrom === 'vtt' || parsed.importedFrom === 'audio' ? { importedFrom: parsed.importedFrom } : {}),
-      };
+      if (options?.skipFinished && (finishedMeta.test(yaml) || cutDate.test(yaml))) return null;
+      return parseMeta(yaml);
     } catch {
       return null;
     }
@@ -70,15 +111,46 @@ export class FsMeetingFiles implements MeetingFiles {
     await mkdir(dir, { recursive: true });
     const file = join(dir, meetingFiles.meta);
     const text = stringify(meta);
-    // Gravada ao lado e trocada: o disco cheio ou uma queda deixariam a ficha vazia, e a gravação fora da recuperação.
-    const temp = `${file}.${randomUUID()}.lintel-tmp`;
+    // Gravada ao lado e trocada: o disco cheio ou uma queda deixariam a ficha vazia.
+    const temp = `${file}.${randomUUID()}${TEMP_SUFFIX}`;
     try {
       await writeFile(temp, text, { flush: true });
-      // Outro programa pode segurar o destino no Windows. A troca falha, mas gravar direto ainda funciona.
-      await rename(temp, file).catch(() => writeFile(file, text));
-    } finally {
+    } catch (error) {
       await rm(temp, { force: true }).catch(() => undefined);
+      throw error;
     }
+    // Um antivírus segura o destino por instantes: 10 tentativas cobrem 900 ms.
+    if (!(await unlocked(() => rename(temp, file), 10).catch(() => false))) {
+      // Preso contra a troca, ele ainda pode aceitar escrita. Abrir sem esvaziar: se esta escrita falhar, o texto
+      // anterior não some antes dela. A cópia completa fica ao lado, para a recuperação.
+      await writeFile(file, text, { flag: constants.O_RDWR | constants.O_CREAT, flush: true });
+      await truncate(file, Buffer.byteLength(text));
+    }
+    // Inclui as cópias que falhas anteriores deixaram: com a ficha boa, nenhuma serve mais.
+    for (const copy of await metaCopies(dir)) await rm(copy, { force: true }).catch(() => undefined);
+  }
+
+  async lostMeta(dir: string): Promise<Partial<MeetingMeta> | null> {
+    const text = await readFile(join(dir, meetingFiles.meta), 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    });
+    if (finishedMeta.test(text) || (readable(text) && !cutDate.test(text))) return null;
+    const copies: MeetingMeta[] = [];
+    for (const path of await metaCopies(dir)) {
+      const copy = await readFile(path, 'utf8');
+      // `interrupted` é a última linha que toda ficha tem: sem ela, a cópia foi cortada.
+      const meta = /^interrupted: (?:true|false)\r?\n/m.test(copy) ? readable(copy) : null;
+      if (meta) copies.push(meta);
+    }
+    const copy = copies.find((meta) => meta.endedAt) ?? copies[0];
+    if (copy) return copy;
+    const whole = text.slice(0, text.lastIndexOf('\n') + 1);
+    const beforeCut = readable(whole);
+    if (beforeCut) return beforeCut;
+    // Ela chegou à data, que o app grava de uma vez com o resto: quem a deixou assim foi uma edição à mão.
+    if (/^startedAt:/m.test(whole)) throw new Error(`A ficha ${meetingFiles.meta} não se lê e parece editada à mão. Corrija o arquivo.`);
+    return leftovers(whole);
   }
 
   async createFolder(dir: string): Promise<boolean> {
@@ -200,6 +272,7 @@ export class FsMeetingFiles implements MeetingFiles {
  */
 class WavWriter implements TrackWriter {
   dataBytes = 0;
+  private headerBytes = 0;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly handle: FileHandle) {}
@@ -208,13 +281,20 @@ class WavWriter implements TrackWriter {
     return this.enqueue(async () => {
       await this.handle.write(pcm, 0, pcm.byteLength, WAV_HEADER_BYTES + this.dataBytes);
       this.dataBytes += pcm.byteLength;
-      await this.handle.write(wavHeader(this.dataBytes), 0, WAV_HEADER_BYTES, 0);
+      await this.writeHeader();
     });
+  }
+
+  private async writeHeader(): Promise<void> {
+    await this.handle.write(wavHeader(this.dataBytes), 0, WAV_HEADER_BYTES, 0);
+    this.headerBytes = this.dataBytes;
   }
 
   close(): Promise<void> {
     return this.enqueue(async () => {
       try {
+        // O detector de fala lê o tamanho pelo cabeçalho: atrasado, ele cortaria o fim da reunião.
+        if (this.headerBytes !== this.dataBytes) await this.writeHeader();
         await this.handle.sync();
       } catch (error) {
         // A descarga que falhou é a causa: um erro ao fechar não pode escondê-la.

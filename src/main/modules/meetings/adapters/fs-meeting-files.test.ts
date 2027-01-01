@@ -1,13 +1,14 @@
 import type { FileHandle } from 'node:fs/promises';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MeetingMeta } from '../domain/meeting';
+import { headerDataBytes } from '../domain/wav';
 import { FsMeetingFiles } from './fs-meeting-files';
 
 const open = vi.hoisted(() => vi.fn());
-const disk = vi.hoisted(() => ({ full: false, locked: false }));
+const disk = vi.hoisted(() => ({ full: false, locked: false, busyUntil: 0, brokenTarget: false, direct: 0 }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return {
@@ -15,12 +16,20 @@ vi.mock('node:fs/promises', async (original) => {
     mkdir: vi.fn(),
     open,
     // Com o disco cheio, abrir para escrever já esvaziou o arquivo.
-    writeFile: async (path: string, text: string) => {
-      await real.writeFile(path, disk.full ? '' : text);
+    writeFile: async (path: string, text: string, options?: { flag?: string | number }) => {
+      if (path.endsWith('meta.yaml')) {
+        disk.direct++;
+        if (disk.brokenTarget) {
+          await real.writeFile(path, text.slice(0, 10), { flag: options?.flag });
+          throw new Error('falhou no meio');
+        }
+      }
+      await real.writeFile(path, disk.full ? '' : text, { flag: options?.flag });
       if (disk.full) throw new Error('disco cheio');
     },
     rename: async (from: string, to: string) => {
       if (disk.locked) throw new Error('arquivo em uso');
+      if (Date.now() < disk.busyUntil) throw Object.assign(new Error('antivírus'), { code: 'EBUSY' });
       await real.rename(from, to);
     },
   };
@@ -75,4 +84,98 @@ it('a ficha que não coube no disco deixa a anterior inteira, e a presa por outr
     Object.assign(disk, { full: false, locked: false });
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe('ficha presa por outro programa', () => {
+  const meta: MeetingMeta = {
+    id: 'a', mode: 'online', headphones: true, micLabel: 'USB', startedAt: '2026-12-17T14:30:00.000Z', endedAt: null, durationSec: 0, interrupted: false,
+  };
+  const ended = { ...meta, endedAt: '2026-12-17T15:30:00.000Z', durationSec: 3600 };
+  const files = new FsMeetingFiles();
+  let dir: string;
+  const file = () => join(dir, 'meta.yaml');
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'lintel-ficha-'));
+    await files.writeMeta(dir, meta);
+    disk.direct = 0;
+  });
+  afterEach(() => {
+    Object.assign(disk, { full: false, locked: false, busyUntil: 0, brokenTarget: false });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a escrita direta que falha no meio não esvazia a ficha boa nem apaga a cópia completa', async () => {
+    Object.assign(disk, { locked: true, brokenTarget: true });
+    await expect(files.writeMeta(dir, ended)).rejects.toThrow('falhou no meio');
+    expect(await files.readMeta(dir)).toEqual(meta);
+
+    // Uma segunda falha, agora já ao escrever a cópia, não pode levar a que ficou boa.
+    Object.assign(disk, { brokenTarget: false, full: true });
+    await expect(files.writeMeta(dir, ended)).rejects.toThrow('disco cheio');
+    writeFileSync(file(), '');
+    expect(await files.lostMeta(dir)).toEqual(ended);
+
+    Object.assign(disk, { locked: false, full: false });
+    await files.writeMeta(dir, ended);
+    expect(readdirSync(dir)).toEqual(['meta.yaml']);
+  });
+
+  it('a escrita direta não deixa sobra de uma ficha mais comprida', async () => {
+    await files.writeMeta(dir, { ...ended, micLabel: 'Microfone de nome bem comprido' });
+    disk.locked = true;
+    await files.writeMeta(dir, meta);
+    expect(await files.readMeta(dir)).toEqual(meta);
+  });
+
+  it('espera uma trava de 300 ms e troca, sem escrever por cima', async () => {
+    disk.busyUntil = Date.now() + 300;
+    await files.writeMeta(dir, ended);
+    expect(await files.readMeta(dir)).toEqual(ended);
+    expect(disk.direct).toBe(0);
+  });
+
+  it('a cópia cortada não vale, e da ficha cortada só saem as linhas inteiras', async () => {
+    writeFileSync(file(), 'id: a\nmode: presencial\nheadphones: true\nmicLabel: US');
+    writeFileSync(`${file()}.x.lintel-tmp`, 'id: a\nstartedAt: 2026-12-17T14:30:00.000Z\nendedAt: 2026-12');
+    expect(await files.lostMeta(dir)).toEqual({ id: 'a', mode: 'presencial', headphones: true });
+  });
+
+  it('a ficha que se lê não está perdida, e a mexida à mão não pode ser refeita', async () => {
+    writeFileSync(`${file()}.x.lintel-tmp`, 'id: a\n');
+    expect(await files.lostMeta(dir)).toBeNull();
+    writeFileSync(file(), '<<<<<<< HEAD\nid: a\nstartedAt: 2026-12-17T14:30:00.000Z\n=======\n');
+    await expect(files.lostMeta(dir)).rejects.toThrow('não se lê');
+  });
+});
+
+it('a ficha que não abre não conta como perdida: ela seria refeita por cima', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lintel-ficha-'));
+  try {
+    // Uma pasta no lugar do arquivo dá erro de leitura em qualquer sistema.
+    mkdirSync(join(dir, 'meta.yaml'));
+    await expect(new FsMeetingFiles().lostMeta(dir)).rejects.toThrow();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('a trilha que fecha acerta o cabeçalho que não tinha sido gravado', async () => {
+  const track = await new FsMeetingFiles().openTrack('mic.wav');
+  handle.write.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('disco ocupado'));
+  await expect(track.append(new Uint8Array(200))).rejects.toThrow('disco ocupado');
+  await track.close();
+  // Cabeçalho vazio, áudio, cabeçalho que falhou e o do fechamento.
+  expect(handle.write).toHaveBeenCalledTimes(4);
+  const [header, , size, at] = handle.write.mock.lastCall!;
+  expect([headerDataBytes(header), size, at]).toEqual([200, 44, 0]);
+  expect(handle.close).toHaveBeenCalledOnce();
+});
+
+it('o cabeçalho que não se acerta é a causa, e a trilha fecha mesmo assim', async () => {
+  const track = await new FsMeetingFiles().openTrack('mic.wav');
+  handle.write.mockResolvedValueOnce(undefined).mockRejectedValue(new Error('disco cheio'));
+  await track.append(new Uint8Array(200)).catch(() => undefined);
+  await expect(track.close()).rejects.toThrow('disco cheio');
+  expect(handle.close).toHaveBeenCalledOnce();
 });
