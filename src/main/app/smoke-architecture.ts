@@ -259,11 +259,12 @@ export async function architectureThroughUi(
   })()`);
   report['cartao'] = card;
   checks['cartaoDoGrupo'] = ['API de pedidos', 'Envio de e-mails', 'Fila de e-mails'].every((name) => card.includes(name)) && !card.includes('PostgreSQL');
+  const before = nativeTheme.themeSource;
   for (const source of ['light', 'dark'] as const) {
     nativeTheme.themeSource = source;
     await shot(source === 'light' ? 'geral-claro' : 'geral-escuro');
   }
-  nativeTheme.themeSource = 'system';
+  nativeTheme.themeSource = before;
   const drawn = await js<Record<string, unknown>>(`(async () => {
     const waitFor = ${waitForInRenderer};
     ${WHOLE};
