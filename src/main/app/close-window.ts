@@ -50,9 +50,8 @@ export function confirmCloseWithEdit(win: BrowserWindow): () => void {
   });
   // Tela que caiu ou recarregou já não tem o texto.
   win.webContents.on('render-process-gone', () => setUnsavedEdit(false));
-  win.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) setUnsavedEdit(false);
-  });
+  // Só a navegação concluída: a que `will-navigate` barra também começa, e o texto segue na tela.
+  win.webContents.on('did-navigate', () => setUnsavedEdit(false));
   return () => void (agreed = false);
 }
 

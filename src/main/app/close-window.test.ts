@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./window', () => ({ showMainWindow }));
 
-type Listener = (event: { defaultPrevented: boolean; preventDefault(): void; isMainFrame?: boolean; isSameDocument?: boolean }) => void;
+type Listener = (event: { defaultPrevented: boolean; preventDefault(): void }) => void;
 
 function emitter() {
   const listeners: [string, Listener][] = [];
@@ -126,17 +126,20 @@ it('quem descartou e voltou na pergunta do trabalho continua com o texto, e a pr
   expect(dialogs[2]!.message).toBe('Descartar o que você está editando?');
 });
 
-it.each(['render-process-gone', 'did-start-navigation'])('depois de %s não há mais texto para perder', (gone) => {
+it('a navegação que começa e é barrada deixa o texto na tela, e fechar ainda pergunta', () => {
   setUnsavedEdit(true);
   const { win } = setup();
-  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
-  win.webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+  win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
   win.close();
   expect([win.closed, dialogs.length]).toEqual([false, 1]);
-  const other = setup();
-  other.win.webContents.emit(gone, { isMainFrame: true, isSameDocument: false });
-  other.win.close();
-  expect([other.win.closed, dialogs.length]).toEqual([true, 1]);
+});
+
+it.each(['render-process-gone', 'did-navigate'])('depois de %s não há mais texto para perder', (gone) => {
+  setUnsavedEdit(true);
+  const { win } = setup();
+  win.webContents.emit(gone);
+  win.close();
+  expect([win.closed, dialogs.length]).toEqual([true, 0]);
 });
 
 it('a correção que termina de gravar com a pergunta aberta: voltar fica, e fechar de novo não pergunta', async () => {
