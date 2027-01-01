@@ -62,6 +62,11 @@ async function discardStart(deps: MeetingsDeps, dir: string, writers: readonly T
   const failed = (error: unknown) => console.error('Não foi possível desfazer o começo da gravação:', error);
   for (const writer of writers) await writer.close().catch(failed);
   // A ficha sai primeiro: se a pasta ficar presa, sem ficha ela não aparece como reunião.
-  await deps.files.removeFile(join(dir, meetingFiles.meta)).catch(failed);
+  // Presa contra apagar, ela ainda pode aceitar escrita: vazia, também não é reunião.
+  const meta = join(dir, meetingFiles.meta);
+  await deps.files.removeFile(meta).catch((error: unknown) => {
+    failed(error);
+    return deps.files.writeText(meta, '').catch(failed);
+  });
   await deps.files.removeFolder(dir).catch(failed);
 }

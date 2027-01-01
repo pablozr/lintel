@@ -1,10 +1,36 @@
 import { GitRepo } from '../../../platform/git';
 import type { MeetingCommits } from '../ports';
 
+const LIMIT_MS = 30_000;
+
 export class GitMeetingCommits implements MeetingCommits {
-  async commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
-    const git = new GitRepo(projectDir);
-    await git.stage(paths);
-    await git.commitStaged(message);
+  /** O último commit de cada projeto: dois juntos disputariam o `index.lock` do git. */
+  private readonly last = new Map<string, Promise<void>>();
+
+  commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
+    const run = () => withinLimit(commitPaths(projectDir, paths, message));
+    const last = this.last.get(projectDir);
+    const next = last ? last.then(run) : run();
+    this.last.set(projectDir, next.catch(() => undefined));
+    return next;
+  }
+}
+
+async function commitPaths(projectDir: string, paths: readonly string[], message: string): Promise<void> {
+  const git = new GitRepo(projectDir);
+  await git.stage(paths);
+  await git.commitStaged(message);
+}
+
+/** Só para de esperar: matar o git no meio deixaria o `index.lock` para trás, e ele ainda pode terminar. */
+async function withinLimit(work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`O git não respondeu em ${LIMIT_MS / 1000} s, e o commit pode não ter sido feito`)), LIMIT_MS);
+  });
+  try {
+    await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
   }
 }
