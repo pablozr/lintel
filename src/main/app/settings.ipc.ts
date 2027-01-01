@@ -8,6 +8,8 @@ export interface SettingsIpcDeps {
   applyTheme(theme: ThemeChoice): void;
   /** Liga ou desliga o aviso de chamada na hora. */
   detectCalls(on: boolean): void;
+  /** Ligaram o palpite privado: os projetos silenciados voltam a perguntar. */
+  unmuteHunches(): void;
   chooseFolder(): Promise<string | null>;
   /** Os projetos que podem ser liberados a outros agentes, com o estado da ocultação de cada um. */
   projects(): Promise<Omit<AgentAccessView['projects'][number], 'shared'>[]>;
@@ -16,8 +18,8 @@ export interface SettingsIpcDeps {
 
 export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): void {
   const view = (): Settings => {
-    const { defaultRoot, appearance, denoise, detectCalls } = deps.settings.get();
-    return { defaultRoot, appearance, denoise, detectCalls };
+    const { defaultRoot, appearance, denoise, detectCalls, hunches } = deps.settings.get();
+    return { defaultRoot, appearance, denoise, detectCalls, hunches };
   };
   const agentAccess = async (): Promise<AgentAccessView> => {
     const projects = await deps.projects();
@@ -68,6 +70,12 @@ export function registerSettingsIpc(ipc: IpcRegistry, deps: SettingsIpcDeps): vo
     if (typeof on !== 'boolean') throw new TypeError('Aviso de chamada inválido.');
     deps.settings.update({ detectCalls: on });
     deps.detectCalls(on);
+    return view();
+  });
+  ipc.handle(settingsChannels.setHunches, (_e, on) => {
+    if (typeof on !== 'boolean') throw new TypeError('Palpite inválido.');
+    deps.settings.update({ hunches: on });
+    if (on) deps.unmuteHunches();
     return view();
   });
 }

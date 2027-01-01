@@ -1,4 +1,5 @@
 import { catchUpThroughUi } from './smoke-catch-up';
+import { hunchThroughUi } from './smoke-hunch';
 import { miniThroughUi } from './smoke-mini';
 import { callThroughUi, smokeCalls } from './smoke-call';
 import { watchConsole } from './smoke-console';
@@ -79,7 +80,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente' | 'vistas' | 'ao-vivo' | 'o-que-perdi';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente' | 'vistas' | 'ao-vivo' | 'o-que-perdi' | 'palpite';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -139,6 +140,8 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
         const record = () => js(`(${recordInRenderer})(${JSON.stringify({ seconds: 3, stop: false })})`);
         const endPhrase = () => fakeLive.listener?.heard('mic', [{ type: 'fim', at: 0 }]);
         await catchUpThroughUi(win, js, waitForInRenderer, record, project.dir, services, endPhrase, report, checks);
+      } else if (step === 'palpite') {
+        await hunchThroughUi(win, js, waitForInRenderer, await createProject(js, services), services, report, checks);
       } else if (step === 'chamada') {
         await callThroughUi(win, js, waitForInRenderer, report, checks);
       } else if (step === 'diarizacao-queda') {

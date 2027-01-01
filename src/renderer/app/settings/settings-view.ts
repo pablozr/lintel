@@ -302,6 +302,35 @@ import { ThemePicker } from './theme-picker';
                 }
               </div>
             }
+            <h3>Seu palpite</h3>
+            <div class="grupo">
+              <div class="linha">
+                <div class="info">
+                  <span class="ui">Perguntar seu palpite na espera da arquitetura</span>
+                  <span class="nota">
+                    Faz uma chamada curta a mais, que conta no uso da sua assinatura: os requisitos aprovados vão ao mesmo provedor da
+                    arquitetura. Suas respostas ficam só neste computador. Ligar de novo volta a perguntar em todos os projetos.
+                  </span>
+                </div>
+                <button
+                  class="interruptor"
+                  role="switch"
+                  data-testid="hunches-toggle"
+                  aria-label="Perguntar seu palpite na espera da arquitetura"
+                  [attr.aria-checked]="hunches()"
+                  (click)="toggleHunches()"
+                >
+                  <span></span>
+                </button>
+              </div>
+              <div class="linha">
+                <div class="info">
+                  <span class="ui">Palpites guardados</span>
+                  <span class="nota" role="status">{{ hunchesNote() }}</span>
+                </div>
+                <button class="btn perigo" data-testid="hunches-clear" (click)="clearHunches()">Apagar palpites</button>
+              </div>
+            </div>
           </section>
 
           <section [hidden]="section() !== 'agentes'">
@@ -715,6 +744,8 @@ export class SettingsView {
   protected readonly voices = signal<SavedVoiceInfo[]>([]);
   protected readonly denoise = signal(false);
   protected readonly detectCalls = signal(false);
+  protected readonly hunches = signal(false);
+  protected readonly hunchesNote = signal('Apaga as perguntas e as respostas de todos os projetos.');
   protected readonly restoring = signal(false);
   protected readonly password = signal('');
   protected readonly voicesBusy = signal(false);
@@ -728,6 +759,7 @@ export class SettingsView {
       this.root.set(s.defaultRoot);
       this.denoise.set(s.denoise);
       this.detectCalls.set(s.detectCalls);
+      this.hunches.set(s.hunches);
     });
     void this.ws.run(async () => this.voices.set(await this.api.meetings.voices()));
     void this.api.workflow.getSettings().then((s) => this.settings.set(s));
@@ -808,6 +840,22 @@ export class SettingsView {
 
   protected async toggleDetectCalls(): Promise<void> {
     await this.ws.run(async () => this.detectCalls.set((await this.api.settings.setDetectCalls(!this.detectCalls())).detectCalls));
+  }
+
+  protected async toggleHunches(): Promise<void> {
+    await this.ws.run(async () => this.hunches.set((await this.api.settings.setHunches(!this.hunches())).hunches));
+  }
+
+  protected async clearHunches(): Promise<void> {
+    if (!(await this.confirm.ask({ title: 'Apagar os palpites?', text: 'As perguntas e as suas respostas saem deste computador, em todos os projetos.', action: 'Apagar palpites', danger: true }))) return;
+    await this.ws.run(async () => {
+      const wiped = await this.api.hunch.clear();
+      this.hunchesNote.set(
+        wiped
+          ? 'Palpites apagados.'
+          : 'Os palpites saíram do Lintel, mas outro programa está usando os dados do app e uma cópia pode ter ficado no disco. Feche os agentes ligados ao Lintel e apague de novo.',
+      );
+    });
   }
 
   protected async acceptAgentNotice(): Promise<void> {

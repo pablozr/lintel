@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { CONSENT_VERSION, type ProviderId, type WorkflowSettings } from '../../src/shared/contracts';
 import { FsArtifactFiles, refreshStage } from '../../src/main/modules/artifacts';
 import { MEETINGS_FOLDER, readTranscriptJson, transcriptFiles, transcriptMarkdown } from '../../src/main/modules/meetings';
-import { GitCodeSource, GitRedactedCopy, GitWorkspace, runAgent, sendMessage, SkillFiles, SqliteChatStore, SqliteRedactionStore, TempCodeWorkspace, type AgentPort, type WorkflowDeps } from '../../src/main/modules/workflow';
+import { GitCodeSource, GitRedactedCopy, GitWorkspace, runAgent, sendMessage, SkillFiles, SqliteChatStore, SqliteHunchStore, SqliteRedactionStore, TempCodeWorkspace, type AgentPort, type WorkflowDeps } from '../../src/main/modules/workflow';
 import type { openDatabase } from '../../src/main/platform/db';
 import { GitRepo } from '../../src/main/platform/git';
 import type { AnyEvalStage } from './checklist';
@@ -82,6 +82,8 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
     },
     queue: { enqueue: (runId) => (queue.push(runId), runId), cancel: async () => undefined },
     redaction: new SqliteRedactionStore(db, async () => options.hiddenNames ?? null),
+    // O palpite privado não faz parte do que o eval mede.
+    hunches: { enabled: () => false, store: new SqliteHunchStore(db) },
     redactedCopy: new GitRedactedCopy(`${project}-ocultos`),
     // Nenhum caso do eval tem repositório ligado.
     code: {

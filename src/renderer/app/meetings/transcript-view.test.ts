@@ -1,4 +1,6 @@
-import '@angular/compiler';
+import { parseTemplate, TmplAstRecursiveVisitor, tmplAstVisitAll, type TmplAstElement } from '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ChangeDetectorRef, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import type { Watch } from '@angular/core/primitives/signals';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -30,7 +32,7 @@ async function settle(): Promise<void> {
 
 afterEach(() => void vi.unstubAllGlobals());
 
-function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, play = vi.fn(async () => {}) } = {}) {
+function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, play = vi.fn(async () => {}), detectChanges = () => {} } = {}) {
   const pause = vi.fn();
   vi.stubGlobal('Audio', class {
     paused = true;
@@ -51,7 +53,8 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
     return due.length;
   };
   const requests: { arrive: () => void; fail: (message: string) => void }[] = [];
-  const api = { meetings: {
+  const setUnsaved = vi.fn(async (_: boolean) => {});
+  const api = { app: { setUnsaved }, meetings: {
     summary: () => new Promise((resolve, reject) =>
       requests.push({ arrive: () => resolve({ audio: ['a'], durationSec: 60 }), fail: (message) => reject(new Error(message)) })),
     transcript: async () => ({ lines: Array.from({ length: turns }, (_, i) => ({ index: i, speaker: `s${i % 2}`, startMs: i * 1000, endMs: i * 1000 + 900, text: 'oi' })), notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
@@ -73,14 +76,14 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
     { provide: MeetingNav, useValue: nav },
     { provide: Confirm, useValue: confirm },
     { provide: Appearance, useValue: { reducedMotion: signal(false) } },
-    { provide: ChangeDetectorRef, useValue: { detectChanges: () => {} } },
+    { provide: ChangeDetectorRef, useValue: { detectChanges } },
     { provide: ElementRef, useValue: { nativeElement: host } },
   ] });
   const view = runInInjectionContext(injector, () => new TranscriptView());
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, nav, confirm, frame, injector, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { view, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -233,6 +236,85 @@ it.each([1, 4])('salvar uma fala com %s quadro(s) desenhado(s) não recomeça os
   expect(view['drawn']()).toBe(Infinity);
 });
 
+it('a transcrição que chega com a reunião já aberta e vazia também entra em lotes', async () => {
+  const { view, nav, frame, injector, arrive } = setup();
+  nav.open('A', 'm');
+  await settle();
+  arrive();
+  await settle();
+  while (frame());
+  expect([view['items']().length, view['drawn']()]).toEqual([0, Infinity]);
+  const lines = Array.from({ length: 250 }, (_, i) => ({ speaker: `s${i % 2}`, start: i, end: i + 1, text: 'oi', words: [] }));
+  Object.assign(injector.get(LINTEL_API).meetings, { transcript: async () => ({ lines, notes: [], speakers: [] }) });
+  nav.touched('A', 'm');
+  await hear({ arrive } as never);
+  expect([view['items']().length, view['drawn']()]).toEqual([250, 0]);
+  frame();
+  frame();
+  expect(view['drawn']()).toBe(100);
+  while (frame());
+  expect(view['drawn']()).toBe(Infinity);
+});
+
+it('o lote que muda a altura do que está acima devolve o turno lido ao lugar, e a edição por desenhar não conta', async () => {
+  const box = { scrollTop: 500, scrollHeight: 9000, clientHeight: 700, parentElement: null, getBoundingClientRect: () => ({ top: 0 }) };
+  // A altura só muda na tela quando o Angular desenha: a edição empurra 40 px, e cada lote, 30.
+  let edit = 0;
+  let screen = 0;
+  const turn = { getBoundingClientRect: () => ({ top: screen, bottom: screen + 50 }) };
+  const mounted = setup({
+    turns: 250,
+    host: { parentElement: box, querySelectorAll: () => [turn] },
+    detectChanges: () => void (screen = edit + Math.min(mounted.view['drawn'](), 300) * 0.3),
+  });
+  vi.stubGlobal('getComputedStyle', () => ({ overflowY: 'auto' }));
+  mounted.nav.open('A', 'm');
+  await hear(mounted);
+  mounted.frame();
+  edit = 40;
+  mounted.frame();
+  expect([mounted.view['drawn'](), box.scrollTop]).toEqual([100, 530]);
+  mounted.frame();
+  expect([mounted.view['drawn'](), box.scrollTop]).toEqual([200, 560]);
+});
+
+it('sair da reunião antes do primeiro quadro cancela os lotes dela', async () => {
+  const mounted = setup({ turns: 250 });
+  mounted.nav.open('A', 'm');
+  await hear(mounted);
+  expect(mounted.frames.size).toBe(1);
+  mounted.nav.close();
+  await settle();
+  expect(mounted.frames.size).toBe(0);
+});
+
+/** O atributo de um elemento do template, avaliado com os valores dados. */
+function bound(match: (element: TmplAstElement) => boolean, name: string, scope: Record<string, unknown>): unknown {
+  const source = readFileSync(join(import.meta.dirname, 'transcript-view.ts'), 'utf8');
+  const html = /template: `([\s\S]*?)`,\r?\n/.exec(source)![1]!;
+  let found: string | undefined;
+  class Find extends TmplAstRecursiveVisitor {
+    override visitElement(element: TmplAstElement): void {
+      if (match(element)) found = (element.inputs.find((i) => i.name === name)?.value as { source?: string } | undefined)?.source;
+      super.visitElement(element);
+    }
+  }
+  tmplAstVisitAll(new Find(), parseTemplate(html, 'transcript-view.html').nodes);
+  return found && (new Function(...Object.keys(scope), `return ${found}`) as (...args: unknown[]) => unknown)(...Object.values(scope));
+}
+
+it('só os turnos depois do lote já desenhado ficam adiados', () => {
+  const late = (index: number, drawn: number) =>
+    bound((e) => e.attributes.some((a) => a.name === 'class' && a.value === 'turno'), 'adiado', { $index: index, drawn: () => drawn });
+  expect([late(0, 0), late(99, 100), late(100, 100), late(100, Infinity)]).toEqual([true, false, true, false]);
+});
+
+it('o lápis fica desabilitado enquanto uma correção é gravada', () => {
+  const disabled = (saving: boolean) =>
+    bound((e) => e.attributes.some((a) => a.value === 'line-edit'), 'disabled', { saving: () => saving });
+  expect([disabled(true), disabled(false)]).toEqual([true, false]);
+});
+
 async function hear(mounted: ReturnType<typeof setup>): Promise<void> {
   await settle();
   mounted.arrive();
@@ -271,7 +353,10 @@ it.each([
 
 const edits: [string, (view: TranscriptView) => void][] = [
   ['uma fala em correção', (view) => view['editing'].set({ index: 0, text: 'corrigida', speaker: 'me' } as never)],
-  ['a troca de palavra aberta', (view) => view['replacing'].set({ key: 'A/m' } as never)],
+  ['uma troca de palavra digitada', (view) => {
+    view['openReplace']({ term: '', replacement: '', skip: null });
+    view['replaceTyped'].set(true);
+  }],
   ['um nome digitado', (view) => view['setDraft']('me' as never, 'Ana')],
 ];
 
@@ -411,7 +496,7 @@ function disk() {
     view['openEditor'](0);
     view['editing'].update((e) => ({ ...e!, text: 'nova' }));
   };
-  return { view, nav, confirm: mounted.confirm, now, reads, last, open, correct };
+  return { ...mounted, now, reads, last, open, correct };
 }
 
 it.each(['cancelar', 'salvar'])('áudio apagado durante a correção de uma fala: ao %s, o player some', async (end) => {
@@ -764,4 +849,121 @@ it.each([
   end();
   await settle();
   expect([nav.reading()?.meetingId, view['data']()?.lines[0]?.text, view['replacing'](), view['saving']()]).toEqual([left ? 'n' : 'm', text, null, false]);
+});
+
+it.each([
+  ['a correção já entrou', async (m: Awaited<ReturnType<typeof twoLines>>) => {
+    m.now.lines = [said('digitado'), said('outra')];
+    m.view['saveLine']();
+    await settle();
+  }, null],
+  ['a correção ainda grava', async (m: Awaited<ReturnType<typeof twoLines>>) => {
+    Object.assign(m.view['api'].meetings, { correctLine: () => new Promise(() => {}) });
+    m.view['saveLine']();
+  }, 0],
+  ['a edição foi fechada', async (m: Awaited<ReturnType<typeof twoLines>>) => m.view['cancelEditor'](), null],
+])('"Descartar" respondido quando %s não abre a outra fala', async (_, meanwhile, index) => {
+  const mounted = await twoLines();
+  const { view, confirm } = mounted;
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  await meanwhile(mounted);
+  confirm.answer(true);
+  await settle();
+  expect(view['editing']()?.index ?? null).toBe(index);
+});
+
+it('o nome digitado volta depois do "Agora não", mesmo com a reunião relida ou reaberta', async () => {
+  const { view, nav, last, open } = disk();
+  await open('m');
+  view['setDraft']('me' as never, 'Ana');
+  view['closeNames']();
+  expect(view['nameRows']()).toBeNull();
+  nav.touched('A', 'm');
+  await last();
+  view['openNames']('me' as never);
+  expect.soft([view['drafts']()['me'], view['unsaved']()]).toEqual(['Ana', true]);
+  view['closeNames']();
+  await open('n');
+  expect(view['drafts']()['me']).toBe('');
+  await open('m');
+  view['openNames']('me' as never);
+  expect(view['drafts']()['me']).toBe('Ana');
+});
+
+it('o nome digitado para um falante que saiu da lista não vira edição escondida ao reabrir', async () => {
+  const { view, now, open } = disk();
+  const other = { ...me(), id: 's1', label: 'Falante 2' };
+  now.speakers = [me(), other];
+  await open('m');
+  view['setDraft']('s1' as never, 'Bia');
+  view['setDraft']('me' as never, 'Ana');
+  view['closeNames']();
+  now.speakers = [me()];
+  await open('n');
+  await open('m');
+  expect(view['drafts']()).toEqual({ me: 'Ana' });
+  view['setDraft']('me' as never, '');
+  expect(view['unsaved']()).toBe(false);
+});
+
+it('"Trocar palavra" aberta sem nada digitado não é edição: não avisa o app, não pergunta e fecha ao sair', async () => {
+  const { view, nav, confirm, setUnsaved, open } = disk();
+  await open('m');
+  view['openReplace']({ term: 'velha', replacement: 'nova', skip: 0 });
+  await settle();
+  expect(setUnsaved).not.toHaveBeenCalled();
+  view['replaceTyped'].set(true);
+  await settle();
+  expect(setUnsaved.mock.calls).toEqual([[true]]);
+  // Reaberta, começa do zero.
+  view['closeReplace']();
+  view['openReplace']({ term: '', replacement: '', skip: null });
+  await settle();
+  expect(setUnsaved.mock.calls).toEqual([[true], [false]]);
+  nav.close();
+  expect([confirm.question(), nav.reading(), view['replacing']()]).toEqual([null, null, null]);
+});
+
+it('a troca confirmada que falha continua por salvar, mesmo sem nada digitado', async () => {
+  const { view, nav, confirm, end } = await replacing();
+  nav.close();
+  end(new Error('disco cheio'));
+  await settle();
+  expect([confirm.question()?.action, view['replaceError']()]).toEqual(['Descartar', 'disco cheio']);
+});
+
+it.each(['descartado', 'salvo'])('o nome %s não volta ao reabrir a reunião', async (end) => {
+  const { view, confirm, now, open } = disk();
+  await open('m');
+  view['setDraft']('me' as never, 'Ana');
+  if (end === 'salvo') {
+    now.speakers = [me('Ana Maria')];
+    view['saveNames']();
+    await settle();
+  }
+  const leave = open('n');
+  if (end === 'descartado') confirm.answer(true);
+  await leave;
+  await open('m');
+  expect(view['drafts']()['me']).toBe(end === 'salvo' ? 'Ana Maria' : '');
+});
+
+it('avisa o app quando há algo por salvar, e quando deixa de haver', async () => {
+  const { view, setUnsaved, injector, now, open, correct } = disk();
+  await open('m');
+  view['openEditor'](0);
+  await settle();
+  expect(setUnsaved).not.toHaveBeenCalled();
+  correct();
+  await settle();
+  expect(setUnsaved.mock.calls).toEqual([[true]]);
+  now.lines = [said('nova')];
+  view['saveLine']();
+  await settle();
+  expect(setUnsaved.mock.calls).toEqual([[true], [false]]);
+  view['editing'].set({ index: 0, text: 'x', speaker: 'me' } as never);
+  await settle();
+  injector.destroy();
+  expect(setUnsaved.mock.calls).toEqual([[true], [false], [true], [false]]);
 });
