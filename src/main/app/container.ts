@@ -78,6 +78,7 @@ import {
   GitCodeSource,
   GitRedactedCopy,
   registerCodeIpc,
+  registerHunchIpc,
   TempCodeWorkspace,
   GitWorkspace,
   OpencodeAgent,
@@ -85,6 +86,7 @@ import {
   runAgent,
   SkillFiles,
   SqliteChatStore,
+  SqliteHunchStore,
   SqliteRedactionStore,
   type RunCheckpoint,
   type WorkflowDeps,
@@ -164,6 +166,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     whisper: null,
     denoise: false,
     detectCalls: false,
+    hunches: false,
     agentAccess: { projects: [], acceptedAt: null },
     codeLinks: {},
   });
@@ -241,6 +244,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     checks: { afterRun: (stage, dir, skill, changed) => refreshStage(artifacts, stage, dir, skill, changed) },
     redaction: new SqliteRedactionStore(db, (projectId) => getRedaction(projects, projectId)),
+    hunches: { enabled: () => settings.get().hunches, store: new SqliteHunchStore(db) },
     redactedCopy: new GitRedactedCopy(join(userData, 'ocultos')),
     code: {
       links: {
@@ -372,6 +376,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
     settings: services.settings,
     applyTheme,
     detectCalls: (on) => services.calls.set(on),
+    unmuteHunches: () => services.workflow.hunches.store.unmuteAll(),
     projects: () =>
       Promise.all(
         listProjects(services.projects).map(async ({ id, name }) => ({
@@ -399,6 +404,7 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   });
   registerWorkflowIpc(ipc, services.workflow);
   registerCodeIpc(ipc, services.workflow);
+  registerHunchIpc(ipc, services.workflow);
   registerMeetingsIpc(ipc, services.meetings);
   registerSearchIpc(ipc, services.search);
   registerArtifactsIpc(ipc, services.artifacts);

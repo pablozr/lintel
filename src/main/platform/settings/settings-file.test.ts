@@ -16,6 +16,7 @@ const defaults: AppSettings = {
   whisper: null,
   denoise: false,
   detectCalls: false,
+  hunches: false,
   agentAccess: { projects: [], acceptedAt: null },
   codeLinks: {},
 };

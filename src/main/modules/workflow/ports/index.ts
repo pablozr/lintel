@@ -2,12 +2,14 @@ import type { ProviderId, RunEvent, SkillInfo, StageId, WorkflowSettings } from 
 import type { AgentPort, Skill } from './agent-port';
 import type { ChatStore } from './chat-store';
 import type { ConsentRecord, LinkedCode } from './code';
+import type { HunchStore } from './hunch-store';
 import type { ProjectWorkspace } from './project-workspace';
 import type { RedactedCopy, RedactionStore } from './redaction';
 
 export type * from './agent-port';
 export type * from './chat-store';
 export type * from './code';
+export type * from './hunch-store';
 export type * from './project-workspace';
 export type * from './redaction';
 
@@ -76,6 +78,8 @@ export interface WorkflowDeps {
   checks: StageChecks;
   redaction: RedactionStore;
   redactedCopy: RedactedCopy;
+  /** O palpite privado (ADR-0054). */
+  hunches: { enabled(): boolean; store: HunchStore };
   /** O repositório ligado a um projeto que já tem código (ADR-0049). */
   code: LinkedCode;
   /** Manda um evento de execução para a tela. */

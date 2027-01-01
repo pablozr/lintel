@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ArchitectureDecision } from '../../../../shared/contracts';
-import { mentions } from './mentions';
+import { mentions } from '../../../../shared/mentions';
 import { text } from './yaml-source';
 
 /**

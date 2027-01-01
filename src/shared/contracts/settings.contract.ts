@@ -5,6 +5,7 @@ export const settingsChannels = {
   setAppearance: 'settings:set-appearance',
   setDenoise: 'settings:set-denoise',
   setDetectCalls: 'settings:set-detect-calls',
+  setHunches: 'settings:set-hunches',
   agentAccess: 'settings:agent-access',
   acceptAgentNotice: 'settings:accept-agent-notice',
   setAgentAccess: 'settings:set-agent-access',
@@ -27,6 +28,8 @@ export interface Settings {
   denoise: boolean;
   /** Avisa quando uma chamada começa, olhando quem usa o microfone (ADR-0045). Desligado de início. */
   detectCalls: boolean;
+  /** Pergunta o palpite da pessoa enquanto a arquitetura é gerada (ADR-0054). Desligado de início: gasta uma chamada a mais. */
+  hunches: boolean;
 }
 
 /** O que outros agentes podem ler pelo servidor MCP (ADR-0044). */
@@ -51,6 +54,8 @@ export interface SettingsApi {
   setAppearance(appearance: Appearance): Promise<Settings>;
   setDenoise(on: boolean): Promise<Settings>;
   setDetectCalls(on: boolean): Promise<Settings>;
+  /** Ligar volta a perguntar também nos projetos silenciados. */
+  setHunches(on: boolean): Promise<Settings>;
   agentAccess(): Promise<AgentAccessView>;
   acceptAgentNotice(): Promise<AgentAccessView>;
   setAgentAccess(projectId: string, shared: boolean): Promise<AgentAccessView>;

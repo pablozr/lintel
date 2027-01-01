@@ -33,6 +33,7 @@ import { CodeDialog } from './code-dialog';
 import { PdfTemplateDialog } from './pdf-template-dialog';
 import { VocabularyDialog } from './vocabulary-dialog';
 import { type ChatActivity, StageChat } from './stage-chat';
+import { HunchCard } from './hunch-card';
 import { HistoryTab } from './history-tab';
 import { SourcesTab } from './sources-tab';
 
@@ -63,7 +64,7 @@ const ASK: Record<StageId, string> = {
  */
 @Component({
   selector: 'app-project-view',
-  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab, ItemDetails],
+  imports: [StageChat, ArtifactPanel, AgendaPanel, ChangePanel, CoveragePanel, BackupDialog, CodeDialog, RedactionDialog, VocabularyDialog, PdfTemplateDialog, SourcesTab, HistoryTab, HunchCard, ItemDetails],
   host: {
     '(document:pointerdown)': 'closeMenu($event)',
     '(document:keydown)': 'shortcut($event)',
@@ -172,6 +173,9 @@ const ASK: Record<StageId, string> = {
               (history)="openTab('historico')"
               (requirement)="openSource($event)"
             />
+            @if (s.id === 'arquitetura') {
+              <app-hunch-card [projectId]="p.id" [runId]="activity()?.run?.id ?? null" />
+            }
             @if (docked(); as a) {
               <div class="doca" data-testid="dock" #doca>
                 @if (a.run; as run) {
