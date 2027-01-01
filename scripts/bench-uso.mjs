@@ -426,6 +426,10 @@ async function transcript(app) {
 async function streaming(app) {
   const seconds = Number(args.stream);
   await openMain(app, 0);
+  // Com o painel fechado a conversa não entra no layout, e o cenário não mediria o texto chegando nela.
+  const visible = () => app.js(`return !!$('[data-testid="chat-input"]').offsetParent;`);
+  if (!(await visible())) await app.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true })); await b.settle(() => {});`);
+  if (!(await visible())) throw new Error('a conversa não está visível');
   await app.bench(`stream(${seconds}, 100)`);
   const result = await measure(app, async () => {
     await app.js(`b.set($('[data-testid="chat-input"]'), 'Resuma as reuniões.');

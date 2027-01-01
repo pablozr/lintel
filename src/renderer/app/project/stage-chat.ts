@@ -377,6 +377,19 @@ export interface ChatActivity {
       flex-direction: column;
       gap: 20px;
     }
+    /* A mensagem antiga fora da vista não entra no layout a cada pedaço de texto. As últimas ficam de fora
+       para o fim da conversa ter altura real. A altura é estimada só até a mensagem ser desenhada uma vez
+       (auto), por isso vale para todas. A margem deixa o botão do raciocínio e o foco saírem da caixa. */
+    .rolagem .coluna > * {
+      contain-intrinsic-block-size: auto 120px;
+    }
+    .rolagem .coluna > .voce {
+      contain-intrinsic-block-size: auto 40px;
+    }
+    .rolagem .coluna > :nth-last-child(n + 9) {
+      content-visibility: auto;
+      overflow-clip-margin: var(--space-4);
+    }
     .voce {
       align-self: flex-end;
       max-width: 76%;
