@@ -37,6 +37,28 @@ describe('chooseLenses', () => {
     expect(chooseLenses(requirements(['O pagamento é feito no balcão, fora do sistema.', 'O sistema não se integra ao ERP.']))).toEqual(['pre-mortem']);
   });
 
+  it.each(['O relatório deve trazer o texto integral da ata.', 'Os integrantes da equipe veem o quadro.'])('%s não é integração', (text) => {
+    expect(chooseLenses(requirements([text]))).toEqual(['pre-mortem']);
+  });
+
+  it.each(['O sistema deve se integrar ao estoque.', 'A integração com o estoque roda à noite.', 'O sistema integrado ao estoque mostra o saldo.'])('%s é integração', (text) => {
+    expect(chooseLenses(requirements([text]))).toEqual(['falha', 'pre-mortem']);
+  });
+
+  it.each([
+    ['O sistema deve gravar o pedido no outro sistema pela API.', 'falha'],
+    ['O sistema deve mostrar o pagamento registrado em outro sistema.', 'dinheiro'],
+  ])('%s é trabalho do projeto, não exclusão', (text, lens) => {
+    expect(chooseLenses(requirements([text]))).toEqual([lens, 'pre-mortem']);
+  });
+
+  it.each(['O prontuário do paciente fica no outro sistema que a clínica já usa.', 'O pagamento é feito em outro sistema.', 'O sistema não deve cobrar: o pagamento é feito em outro sistema.'])(
+    '%s continua de fora',
+    (text) => {
+      expect(chooseLenses(requirements([text]))).toEqual(['pre-mortem']);
+    },
+  );
+
   it('o pedido cita só as lentes escolhidas', () => {
     const request = stressRequest(['falha', 'pre-mortem']);
     expect(request).toContain('- falha:');
