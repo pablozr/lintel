@@ -98,6 +98,23 @@ function project(files: Record<string, string>) {
 const full = (adrs: object = ADRS, roadmap: object = ROADMAP) => project({ 'adr/adrs.yaml': stringify(adrs), 'roadmap/roadmap.yaml': stringify(roadmap) });
 const problemsOf = async (adrs: object, roadmap: object = ROADMAP) => (await loadRoadmap(full(adrs, roadmap).deps, 'C:/p')).problems;
 
+it('a decisão com a ordem neutra (ADR-0052) gera as mesmas ADRs e o mesmo roadmap', async () => {
+  const sides = { ganha_se: 'a', perde_se: 'b' };
+  const framed = [decision('D-01', 'RF-01'), decision('D-02', 'RF-02')].map((d) => ({
+    ...d,
+    pergunta: 'Qual banco?',
+    escolhida: { opcao: 'PostgreSQL', ...sides },
+    alternativas: d.alternativas.map((a) => ({ ...a, ...sides })),
+    mudaria_se: 'Se a RF-01 sair, MySQL serve.',
+  }));
+  const before = full();
+  const after = full();
+  after.disk.set('arquitetura/decisoes.yaml', stringify({ decisoes: framed, componentes: [], chokepoints: [] }));
+  const view = await loadRoadmap(after.deps, 'C:/p');
+  expect(view.problems).toEqual([]);
+  expect(view).toEqual(await loadRoadmap(before.deps, 'C:/p'));
+});
+
 describe('loadRoadmap', () => {
   it('mantém a ordem das decisões na arquitetura e as origens de ADRs com número repetido', async () => {
     const { deps } = full({ modo: 'rapido', adrs: [adr('0001', ['D-02', 'D-01', 'D-02']), adr('0001', ['D-02'])] });

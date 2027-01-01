@@ -238,7 +238,7 @@ export function createServices(options: ServicesOptions = {}): Services {
       consents: () => settings.get().consents,
       acceptConsent: (provider, record) => settings.update({ consents: { ...settings.get().consents, [provider]: record } }),
     },
-    checks: { afterRun: (stage, dir, skill) => refreshStage(artifacts, stage, dir, skill) },
+    checks: { afterRun: (stage, dir, skill, changed) => refreshStage(artifacts, stage, dir, skill, changed) },
     redaction: new SqliteRedactionStore(db, (projectId) => getRedaction(projects, projectId)),
     redactedCopy: new GitRedactedCopy(join(userData, 'ocultos')),
     code: {
