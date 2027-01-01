@@ -52,3 +52,48 @@ it('erro fatal depois de cancelar não vira exceção no main nem troca o motivo
   await check;
   expect(children[0]!.kill).toHaveBeenCalledTimes(1);
 });
+
+it('cancelar antes de o processo nascer o mata assim que ele nasce, sem mandar o trabalho', async () => {
+  const abort = new AbortController();
+  const failed = new WebRtcEchoCanceller('echo-worker.js').cancel({} as EchoInput, () => {}, abort.signal);
+  const child = children[0]!;
+  // Como no Electron: antes do `spawn` não há processo, e o `kill` devolve false sem fazer nada.
+  let alive = false;
+  child.kill.mockImplementation(() => {
+    const killed = alive;
+    alive = false;
+    return killed;
+  });
+  abort.abort(new Error('cancelado'));
+  await expect(failed).rejects.toThrow('cancelado');
+  alive = true;
+  child.emit('spawn');
+  expect(alive).toBe(false);
+  expect(child.postMessage).not.toHaveBeenCalled();
+  expect(() => child.emit('exit', 0)).not.toThrow();
+});
+
+it('cancelar depois de o processo nascer o mata na hora', async () => {
+  const abort = new AbortController();
+  const failed = new WebRtcEchoCanceller('echo-worker.js').cancel({} as EchoInput, () => {}, abort.signal);
+  children[0]!.emit('spawn');
+  expect(children[0]!.postMessage).toHaveBeenCalledTimes(1);
+  abort.abort(new Error('cancelado'));
+  await expect(failed).rejects.toThrow('cancelado');
+  expect(children[0]!.kill).toHaveBeenCalledTimes(1);
+});
+
+it('com o sinal já cancelado, nenhum processo é aberto', () => {
+  expect(() => new WebRtcEchoCanceller('echo-worker.js').cancel({} as EchoInput, () => {}, AbortSignal.abort(new Error('cancelado')))).toThrow('cancelado');
+  expect(fork).not.toHaveBeenCalled();
+});
+
+it('um erro fatal antes de o processo nascer também não o deixa vivo', async () => {
+  const signal = new AbortController().signal;
+  const failed = new WebRtcEchoCanceller('echo-worker.js').cancel({} as EchoInput, () => {}, signal);
+  children[0]!.emit('error', 'FatalError', 'v8', '{}');
+  await expect(failed).rejects.toThrow('erro fatal no processo');
+  children[0]!.emit('spawn');
+  expect(children[0]!.kill).toHaveBeenCalledTimes(1);
+  expect(children[0]!.postMessage).not.toHaveBeenCalled();
+});

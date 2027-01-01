@@ -85,7 +85,13 @@ export class FsMeetingFiles implements MeetingFiles {
   async openTrack(path: string): Promise<TrackWriter> {
     await mkdir(dirname(path), { recursive: true });
     const handle = await open(path, 'w+');
-    await handle.write(wavHeader(0), 0, WAV_HEADER_BYTES, 0);
+    try {
+      await handle.write(wavHeader(0), 0, WAV_HEADER_BYTES, 0);
+    } catch (error) {
+      // Quem chamou não recebe a trilha para fechar: aberta, ela prenderia o arquivo no Windows.
+      await handle.close().catch(() => undefined);
+      throw error;
+    }
     return new WavWriter(handle);
   }
 
@@ -197,8 +203,11 @@ class WavWriter implements TrackWriter {
 
   close(): Promise<void> {
     return this.enqueue(async () => {
-      await this.handle.sync();
-      await this.handle.close();
+      try {
+        await this.handle.sync();
+      } finally {
+        await this.handle.close();
+      }
     });
   }
 
