@@ -54,6 +54,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0049](0049-projeto-que-ja-tem-codigo.md) | Projeto que já tem código: cópia filtrada e portão do estado atual | aceita |
 | [0050](0050-texto-ao-vivo-com-tinyasr.md) | Texto ao vivo com o TinyASR, com o Whisper de reserva (substitui em parte a 0009 e a 0026) | aceita |
 | [0051](0051-prova-de-estresse-dos-requisitos.md) | Uma skill faz a prova de estresse dos requisitos, com lentes escolhidas pelo código (complementa a 0016 e a 0036) | proposta |
+| [0053](0053-o-que-perdi-por-clique.md) | "O que perdi?" manda o texto ao vivo só no clique e não guarda a resposta (complementa a 0017, a 0025, a 0033 e a 0050) | aceita |
 
 ## Modelo
 
