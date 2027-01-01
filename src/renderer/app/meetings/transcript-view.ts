@@ -295,11 +295,9 @@ interface NameRow {
                       @for (w of f.line.words; track $index) {
                         <span class="palavra" [class.dita]="w.start <= time()">{{ $index ? w.text : w.text.trimStart() }}</span>
                       }
-                    } @else {
-                      {{ f.line.text }}
-                    }</span
+                    } @else {<ng-container>{{ f.line.text }}</ng-container>}</span
                   >@if (!readOnly()) {<span class="lapis"
-                    ><button class="btn btn-ghost icone" data-testid="line-edit" title="Corrigir a fala" aria-label="Corrigir a fala" (click)="openEditor(f.index)">
+                    ><button class="btn btn-ghost icone" data-testid="line-edit" title="Corrigir a fala" aria-label="Corrigir a fala" [disabled]="saving()" (click)="openEditor(f.index)">
                       <svg viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg></button></span>}</span
                   >{{ ' ' }}
                 }
@@ -430,6 +428,10 @@ interface NameRow {
         gap: 0;
         padding-right: var(--space-3);
         overflow-wrap: anywhere;
+      }
+      /* A folga do botão fica para fora: a hora alinha com o nome. */
+      .turno-topo .tempo {
+        margin-left: calc(var(--space-1) * -1);
       }
     }
     .falante {
@@ -647,7 +649,7 @@ interface NameRow {
       font-size: 11px;
     }
     .falha {
-      padding: var(--space-4) var(--space-5);
+      padding: var(--space-4) var(--space-6);
       color: var(--danger);
       overflow-wrap: anywhere;
     }
@@ -793,7 +795,11 @@ export class TranscriptView {
   });
   protected readonly hasAudio = computed(() => (this.data()?.meeting.audio.length ?? 0) > 0);
   protected readonly items = computed(() => itemsOf(this.data()?.lines ?? [], this.data()?.notes ?? []));
-  private readonly openKey = computed(() => this.data()?.key ?? null);
+  /** Muda também quando as falas chegam a uma reunião aberta vazia: elas entram em lotes como ao abrir. */
+  private readonly openKey = computed(() => {
+    const d = this.data();
+    return d && `${d.lines.length > 0}\n${d.key}`;
+  });
   /** Turnos que já não esperam para ser desenhados: zero ao abrir, todos pouco depois. */
   protected readonly drawn = linkedSignal({ source: this.openKey, computation: () => 0 });
   protected readonly labels = computed(() => new Map((this.data()?.speakers ?? []).map((s) => [s.id, s.label])));
@@ -820,7 +826,7 @@ export class TranscriptView {
   protected readonly drafts = linkedSignal<{ key: string | undefined; saved: Record<string, string> }, Record<string, string>>({
     source: () => ({ key: this.data()?.key, saved: this.savedNames() }),
     computation: (now, before) => {
-      if (!before || before.source.key !== now.key) return now.saved;
+      if (!before || before.source.key !== now.key) return { ...now.saved, ...this.nav.typedNames.get(now.key ?? '') };
       const typed = (id: string) => before.value[id] !== before.source.saved[id];
       return Object.fromEntries(Object.entries(now.saved).map(([id, name]) => [id, typed(id) ? before.value[id]! : name]));
     },
@@ -1056,6 +1062,15 @@ export class TranscriptView {
       if (fala) this.reveal.show(fala.nativeElement, 'nearest', !untracked(this.appearance.reducedMotion));
     });
 
+    // O processo principal pergunta antes de fechar a janela. A cópia da aba Fontes nunca tem o que avisar.
+    let told = false;
+    const tell = (on: boolean) => {
+      if (on === told) return;
+      told = on;
+      void this.api.app.setUnsaved(on);
+    };
+    effect(() => tell(this.data() !== null && this.changed()));
+
     const guard = (wanted: () => boolean) => this.discard(wanted);
     this.nav.guard = guard;
     this.ws.guard = guard;
@@ -1065,6 +1080,7 @@ export class TranscriptView {
     };
     this.nav.reload = reload;
     inject(DestroyRef).onDestroy(() => {
+      tell(false);
       this.stopTicking();
       this.reveal.stop();
       if (this.nav.guard === guard) this.nav.guard = null;
@@ -1079,7 +1095,10 @@ export class TranscriptView {
     // O que já foi enviado não dá para descartar; se a gravação falhar, o texto segue aqui e a pergunta vem.
     if (this.saving()) return this.writing.then(() => wanted() && this.discard(wanted));
     return this.askDiscard().then((yes) => {
-      if (yes) this.clearEdits();
+      if (yes) {
+        this.clearEdits();
+        this.forgetTypedNames();
+      }
       return yes;
     });
   }
@@ -1093,6 +1112,10 @@ export class TranscriptView {
     this.editing.set(null);
     this.replacing.set(null);
     this.offered.set(null);
+  }
+
+  private forgetTypedNames(): void {
+    this.nav.typedNames.delete(this.data()?.key ?? '');
     this.drafts.set(this.savedNames());
   }
 
@@ -1154,7 +1177,9 @@ export class TranscriptView {
   protected setDraft(id: TranscriptSpeaker, value: string): void {
     // O que entrasse agora não iria no que já foi enviado.
     if (this.saving()) return;
+    const { key } = this.data()!;
     this.drafts.update((all) => ({ ...all, [id]: value }));
+    this.nav.typedNames.set(key, { ...this.nav.typedNames.get(key), [id]: value });
   }
 
   protected openNames(id: TranscriptSpeaker): void {
@@ -1189,7 +1214,7 @@ export class TranscriptView {
         // Quem já trocou de reunião não a perde para a resposta da anterior.
         if (this.data()?.key !== d.key) return;
         this.loaded.set({ ...d, ...transcript });
-        this.drafts.set(this.savedNames());
+        this.forgetTypedNames();
         this.editingNames.set(false);
         this.dismissed.set(d.key);
       })

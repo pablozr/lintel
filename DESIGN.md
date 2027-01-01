@@ -527,12 +527,15 @@ fazer.
   mono, numa calha à esquerda quando há largura, texto em `body`. Notas
   digitadas pelo usuário durante a reunião aparecem destacadas e alinhadas ao
   tempo em que foram escritas. Trocar de reunião com uma fala editada e não
-  salva pergunta antes de descartar, e para o áudio.
+  salva pergunta antes de descartar, e para o áudio. Fechar a janela ou
+  atualizar o app também pergunta, no diálogo do sistema, com "Voltar" como
+  padrão. O lápis fica desabilitado enquanto uma correção é gravada.
 - **Quem falou?:** cartão `surface` acima das falas, abaixo do player, enquanto
   falta nome a algum falante. Cada linha traz ouvir (ghost), o campo de nome e a
   primeira fala em `caption`. Um nome certo pela voz já vem no campo; um nome em
   dúvida vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o
-  primário). Depois de fechar, o nome no turno reabre o cartão.
+  primário). Depois de fechar, o nome no turno reabre o cartão, com o que já
+  tinha sido digitado.
 - **Etapa Arquitetura:** abre no diagrama, que ocupa a área toda abaixo da
   barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
