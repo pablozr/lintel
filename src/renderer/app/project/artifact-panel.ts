@@ -191,6 +191,8 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       display: flex;
       flex-direction: column;
       min-height: 0;
+      /* Em janela estreita e muito ampliada a barra da etapa toma a altura toda: a coluna rola em vez de cortar. */
+      overflow: auto;
       background: var(--surface);
     }
     .rolagem {
@@ -230,6 +232,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     /* O diagrama ocupa a área toda, sem a coluna de leitura. */
     .desenhando {
       display: flex;
+      flex: 1 0 280px;
       flex-direction: column;
     }
     .desenhando .folha {

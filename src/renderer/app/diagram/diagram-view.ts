@@ -301,10 +301,13 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       display: flex;
       flex-direction: column;
       height: 100%;
+      /* Com o app muito ampliado, os controles sozinhos passam da área: rola em vez de cortar (WCAG 1.4.4 e 1.4.10). */
+      overflow: auto;
     }
     :host(.cheio) .quadro {
       flex: 1;
-      min-height: 0;
+      /* O desenho não some quando os controles tomam a altura toda. */
+      min-height: 160px;
       max-height: none;
       padding: 0 16px;
       border: 0;
@@ -358,6 +361,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.cheio) .grupo-barra {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 2px;
     }
@@ -526,8 +530,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     :host(.ampliado.cheio) {
       height: auto;
       padding: 0;
-      /* Com o app muito ampliado, os controles sozinhos passam da altura da janela. */
-      overflow: auto;
     }
     :host(.ampliado) .quadro {
       flex: 1;

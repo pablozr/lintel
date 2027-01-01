@@ -13,13 +13,6 @@ export const EXPECTED: ExpectedError[] = [
     /^Connecting to '(http:\/\/127\.0\.0\.1:\d+\/fetch|app:\/\/renderer\/index\.html|ws:\/\/127\.0\.0\.1:\d+\/socket)' violates the following Content Security Policy directive: .*preload-hostil\.js:\d+\)$/,
     /^Fetch API cannot load (http:\/\/127\.0\.0\.1:\d+\/fetch|app:\/\/renderer\/index\.html)\. Refused to connect .*preload-hostil\.js:\d+\)$/,
   ].map((message) => ({ step: 'importar-audio', message, reason: 'a CSP barra a sonda, como o passo confere' })),
-  // Defeito do app, ainda sem conserto: nas telas com diagrama, um ResizeObserver muda o tamanho do que observa
-  // (provável: o `reserve()` de diagram-view.ts) e o Angular registra o aviso do navegador como erro.
-  ...['arquitetura', 'codigo-existente', 'diagrama', 'vistas'].map((step) => ({
-    step,
-    message: /^ERROR Error: ResizeObserver loop completed with undelivered notifications\. \(app:\/\/renderer\/[\w-]+\.js:\d+\)$/,
-    reason: 'defeito conhecido do diagrama',
-  })),
 ];
 
 const crashing = new WeakSet<WebContents>();

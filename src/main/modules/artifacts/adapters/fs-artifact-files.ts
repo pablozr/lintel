@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { unlocked } from '../../../platform/fs';
 import { MEETINGS_FOLDER, quotableSegments, transcriptFiles } from '../../meetings';
 import type { MeetingSegments, QuotedSegment } from '../domain/requirements';
 import type { ArtifactFiles } from '../ports';
@@ -92,22 +93,6 @@ export class FsArtifactFiles implements ArtifactFiles {
     }
     return meetings;
   }
-}
-
-const LOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
-
-/** Insiste enquanto outro programa segura o arquivo. Falso se ele seguiu preso depois de algumas tentativas. */
-async function unlocked(action: () => Promise<void>): Promise<boolean> {
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    try {
-      await action();
-      return true;
-    } catch (error) {
-      if (!LOCKED.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
-      await new Promise((done) => setTimeout(done, attempt * 20));
-    }
-  }
-  return false;
 }
 
 function lstatOrNull(path: string) {

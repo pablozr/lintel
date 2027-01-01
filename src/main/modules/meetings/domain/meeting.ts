@@ -66,6 +66,32 @@ export function meetingFolder(start: Date, taken: readonly string[]): string {
   return `${base}-${n}`;
 }
 
+/** O começo que `meetingFolder` escreveu no nome da pasta, ou null se o nome não é dela. */
+function folderStart(folder: string): Date | null {
+  const match = /^((\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d))(?:-\d+)?$/.exec(folder);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(2).map(Number) as [number, number, number, number, number];
+  const start = new Date(year, month - 1, day, hour, minute);
+  return meetingFolder(start, []) === match[1] ? start : null;
+}
+
+/** A ficha de uma gravação que a perdeu, com o que sobrou dela, o nome da pasta e as trilhas. Null se ela não é desta pasta. */
+export function rebuildMeta(folder: string, left: Partial<MeetingMeta>, tracks: readonly Track[]): MeetingMeta | null {
+  const startedAt = left.startedAt ?? folderStart(folder)?.toISOString();
+  if (!startedAt || !Number.isFinite(Date.parse(startedAt)) || (left.id ?? folder) !== folder) return null;
+  return {
+    mode: tracks.includes('sistema') ? 'online' : 'presencial',
+    headphones: false,
+    micLabel: '',
+    endedAt: null,
+    durationSec: 0,
+    interrupted: false,
+    ...left,
+    id: folder,
+    startedAt,
+  };
+}
+
 /** `mm:ss`, ou `h:mm:ss` passando de uma hora. */
 export function formatClock(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
