@@ -20,7 +20,7 @@ Um teste prévio comparou 15 perguntas, escritas só com os requisitos de 5 proj
 - "Não perguntar neste projeto" silencia o projeto, e ligar a opção de novo desfaz. "Apagar palpites" limpa os de todos os projetos, inclusive as sobras no arquivo do banco. Se outro programa estiver lendo o banco, o app tenta por pouco mais de um segundo e, sem conseguir, diz que uma cópia pode ter ficado no disco.
 
 - Ao abrir a decisão que corresponde, na etapa Arquitetura, aparece a linha "Seu palpite: X", entre as opções e a escolha do arquiteto: é a ordem em que as coisas aconteceram, e a escolha continua vindo depois. A linha não diz quem acertou, não pontua, não tem cor e não pede nada.
-- A correspondência é mecânica e local, sem IA: compara as palavras da pergunta respondida com as da decisão, pesando mais as raras. Na dúvida, não mostra. Ficam de fora a decisão parecida de outro assunto, a pergunta que serve a duas decisões, duas respostas diferentes para a mesma decisão e a arquitetura antiga, sem a pergunta da decisão (ADR-0052).
+- A correspondência é mecânica e local, sem IA: compara as palavras da pergunta respondida com as da decisão, pesando mais as raras. Na dúvida, não mostra. Ficam de fora a decisão parecida de outro assunto, a pergunta que serve a duas decisões, duas respostas diferentes para a mesma decisão, as mesmas palavras em outra ordem ("a loja avisa o estoque" e "o estoque avisa a loja"), o ID repetido no arquivo e a arquitetura antiga, sem a pergunta da decisão (ADR-0052).
 - Só a tela da Arquitetura lê o palpite, pelo `window.api`. Com a opção desligada, a leitura vem vazia; se falhar, a arquitetura aparece sem a linha.
 
 ## Alternativas consideradas

@@ -34,8 +34,12 @@ export function matchHunches(hunches: readonly AnsweredHunch[], decisions: reado
     // Sem a pergunta da decisão (arquitetura antiga), o título já é a escolha: não há com que comparar.
     if (!first?.decision.framing || first.score < MIN_SCORE || first.score - (second?.score ?? 0) < MIN_LEAD) continue;
     const subject = words(first.decision.framing.question);
-    if (share(question, first.text) < MIN_QUESTION || ![...question].some((word) => subject.has(word))) continue;
+    const shared = [...question].filter((word) => subject.has(word));
+    // As mesmas palavras em outra ordem trocam os papéis: "a loja avisa o estoque" e "o estoque avisa a loja".
+    const sameOrder = [...subject].filter((word) => question.has(word)).every((word, i) => word === shared[i]);
+    if (share(question, first.text) < MIN_QUESTION || !shared.length || !sameOrder) continue;
     const { id } = first.decision;
+    if (decisions.filter((decision) => decision.id === id).length > 1) continue;
     if (found.has(id) && found.get(id)!.answer !== hunch.answer) disputed.add(id);
     found.set(id, hunch);
   }

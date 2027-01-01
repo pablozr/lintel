@@ -33,6 +33,16 @@ it('duas decisões que servem à mesma pergunta: não escolhe uma', () => {
   expect(match([aboutEmail], [...decisions, { ...email, id: 'D-09' }])).toEqual([]);
 });
 
+it('ID repetido no arquivo: a linha não aparece nas duas decisões', () => {
+  expect(match([aboutEmail], [email, orders, { ...hosting, id: 'D-01' }])).toEqual([]);
+});
+
+it('as mesmas palavras com os papéis trocados são outra pergunta', () => {
+  const warns = decision('D-04', 'Como o estoque avisa a loja?', 'Aviso por mensagem', 'Mensagem', 'Chamada direta');
+  expect(match([hunch('Como a loja avisa o estoque?', 'Mensagem', 'Chamada direta')], [...decisions, warns])).toEqual([]);
+  expect(match([hunch('De que forma o estoque avisa a loja?', 'Mensagem', 'Chamada direta')], [...decisions, warns])).toEqual([['D-04', 'Mensagem']]);
+});
+
 it('duas respostas diferentes para a mesma decisão: não escolhe uma', () => {
   const again = { ...aboutEmail, answer: 'Gravar numa fila' };
   expect(match([aboutEmail, again], decisions)).toEqual([]);
