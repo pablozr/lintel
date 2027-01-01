@@ -340,3 +340,61 @@ it('sair do projeto logo depois de corrigir não joga fora a releitura dele', as
   await refresh;
   expect([ws.projects()[0]!.name, ws.verification()]).toEqual(['Depois da correção', null]);
 });
+
+/** A lista é lida do disco no pedido, e o teste decide quando ela chega. */
+function listing() {
+  const mounted = setup();
+  const lists: ((list: ProjectSummary[]) => void)[] = [];
+  const created = { ...project, id: 'p3', name: 'Recém-criado' };
+  Object.assign((mounted.ws as unknown as { api: { projects: object } }).api, {
+    settings: { chooseFolder: async () => 'pasta' },
+  });
+  Object.assign((mounted.ws as unknown as { api: { projects: object } }).api.projects, {
+    list: () => new Promise<ProjectSummary[]>((resolve) => lists.push(resolve)),
+    create: async () => created,
+  });
+  const names = () => mounted.ws.projects().map((p) => p.name);
+  return { ...mounted, lists, names };
+}
+
+it('a lista pedida antes de uma releitura não volta o projeto relido, mas atualiza os outros', async () => {
+  const { ws, answers, lists, names } = listing();
+  const load = ws.load();
+  const refresh = ws.refresh('p1');
+  answers[0]!.resolve({ ...project, name: 'Depois da correção' });
+  await refresh;
+  lists[0]!([{ ...project, name: 'Antes da correção' }, { ...project, id: 'p2', name: 'Outro' }]);
+  await load;
+  expect(names()).toEqual(['Depois da correção', 'Outro']);
+});
+
+it('a releitura pedida antes da lista não volta o que a lista trouxe', async () => {
+  const { ws, answers, lists, names } = listing();
+  const refresh = ws.refresh('p1');
+  const load = ws.load();
+  lists[0]!([{ ...project, name: 'Da lista' }]);
+  await load;
+  answers[0]!.resolve({ ...project, name: 'Antigo' });
+  await refresh;
+  expect(names()).toEqual(['Da lista']);
+});
+
+it('de duas listas, vale a pedida por último, mesmo que a primeira chegue depois', async () => {
+  const { ws, lists, names } = listing();
+  const loads = [ws.load(), ws.load()];
+  lists[1]!([{ ...project, name: 'Nova' }]);
+  await loads[1];
+  lists[0]!([{ ...project, name: 'Velha' }, { ...project, id: 'p2', name: 'Já removido' }]);
+  await loads[0];
+  expect(names()).toEqual(['Nova']);
+});
+
+it('o projeto criado enquanto a lista era lida continua nela', async () => {
+  const { ws, lists, names } = listing();
+  const load = ws.load();
+  void ws.createFromFolder();
+  await vi.waitFor(() => expect(names()).toContain('Recém-criado'));
+  lists[0]!([project]);
+  await load;
+  expect(names()).toEqual(['Portal', 'Recém-criado']);
+});

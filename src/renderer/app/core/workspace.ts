@@ -19,6 +19,8 @@ export class Workspace {
   /** Cada leitura leva um número; a que começou antes da última aplicada no projeto traz dados velhos. */
   private reading = 0;
   private readonly applied = new Map<string, number>();
+  /** O número da última lista inteira aplicada. */
+  private listed = 0;
   private readonly inFlight = new Set<{ started: number }>();
   private pending: { id: string; seq: number } | undefined;
   private timeout?: ReturnType<typeof setTimeout>;
@@ -48,7 +50,17 @@ export class Workspace {
   });
 
   async load(): Promise<void> {
-    await this.run(async () => this.projects.set(await this.api.projects.list()));
+    const read = ++this.reading;
+    await this.run(async () => {
+      const list = await this.api.projects.list();
+      if (read < this.listed) return;
+      this.listed = read;
+      // O que mudou, ou foi criado, depois do pedido da lista vale mais do que ela.
+      const newer = new Map(this.projects().filter((p) => (this.applied.get(p.id) ?? 0) > read).map((p) => [p.id, p]));
+      const merged = list.map((p) => newer.get(p.id) ?? p);
+      for (const p of merged) if (!newer.delete(p.id)) this.applied.set(p.id, read);
+      this.projects.set([...merged, ...newer.values()]);
+    });
   }
 
   /** Vale o último clique: uma resposta que chega atrasada não tira a pessoa de onde ela já foi. */
@@ -176,7 +188,7 @@ export class Workspace {
     if (!dir) return false;
     return this.run(async () => {
       const project = await this.api.projects.create({ dir });
-      this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
+      this.add(project);
       await this.open(project.id);
     });
   }
@@ -185,7 +197,7 @@ export class Workspace {
   async restoreBackup(dir: string): Promise<boolean> {
     return this.run(async () => {
       const project = await this.api.projects.restoreBackup(dir);
-      this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
+      this.add(project);
       await this.open(project.id);
     });
   }
@@ -236,6 +248,11 @@ export class Workspace {
       this.error.set(errorMessage(error));
       return false;
     }
+  }
+
+  private add(project: ProjectSummary): void {
+    this.applied.set(project.id, ++this.reading);
+    this.projects.update((list) => [...list.filter((p) => p.id !== project.id), project]);
   }
 
   /** Sem `read`, é a resposta de uma gravação: vale como a mais nova. */
