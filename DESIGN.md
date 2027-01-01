@@ -16,7 +16,7 @@ colors:
     hover: "rgb(255 255 255 / .05)"
     selected: "rgb(255 255 255 / .085)"
     border: "#2A2D30"
-    border-strong: "#5C6066"
+    border-strong: "#6A6E75"
     text: "#ECEBE7"
     text-muted: "#A6A49D"
     text-subtle: "#8C8A84"
@@ -223,7 +223,7 @@ petróleo é a única cor de ação.
 | `raised` | O que se toca ou flutua: composer, input, botão, menu. |
 | `hover` / `selected` | Véus sobre qualquer fundo: passar por cima e item escolhido. |
 | `border` | Divisórias de 1px. Bordas separam; sombra só em coisa que flutua. |
-| `border-strong` | Borda de input e de controle (3:1 sobre `surface`). |
+| `border-strong` | Borda de input, de controle e do sinal de etapa por fazer (3:1 sobre `surface`). |
 | `text` / `text-muted` / `text-subtle` | Três níveis de texto, ≥4.5:1 nos quatro fundos. Sobre `hover` ou `selected`, use `text-muted` para cima: ali o `text-subtle` cai abaixo disso. |
 | `accent` / `on-accent` | Botão primário, etapa atual, anel de foco, som ao vivo na gravação. |
 | `accent-subtle` / `accent-ink` | Fundo e texto de seleção leve e da etapa atual. |
@@ -259,7 +259,7 @@ Uma família só: **Inter**, com `font-optical-sizing: auto`. Os títulos ganham
 presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
 **JetBrains Mono** para timestamps, IDs de requisito (RF-01), YAML e código.
 
-- Nome do app (`wordmark`): 92px, ou 56px quando a tela inicial tem projetos;
+- Nome do app (`wordmark`): 92px, ou 44px quando a tela inicial tem projetos;
   600, tracking −5,5%, sempre ao lado do símbolo.
 - Títulos de documento (`doc-title`): 600, 26px, −2,8%. Seções em 20/28 e
   16/24; na conversa, em 18 e 15px.
@@ -374,29 +374,41 @@ fazer.
   "Atualizar o roadmap", "Falta a ata", "Concluído"). A Reunião não tem
   aprovação e não conta. Recolhida, a linha tem 44px. Item ativo em `selected`.
 - **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
-  Aprovada em `text-subtle`, esperando você em `warning`, atual do projeto
-  aberto em `accent`, por fazer em `border`. Aberta, a etapa vem escrita ao
+  Aprovada em `text-muted`, esperando você em `warning` e atual do projeto
+  aberto em `accent`, com 2,5px; o resto em `text-subtle`, com 1px: a
+  espessura diz o mesmo que a cor. A Reunião conta como feita quando já há ata;
+  antes disso fica sem estado, porque a lista não sabe se há gravação. Aberta, a etapa vem escrita ao
   lado. Aberta e recolhida usam o mesmo anel na mesma coluna: ao
   recolher, só o texto some.
-- **Configurações:** índice de 188px e uma coluna de até 640px, centrados juntos
-  em `surface`; o índice não rola. Cada seção abre com título de 28px e uma
+- **Sinal de etapa (`app-stage-mark`):** 16px, uma forma por estado. Aprovada:
+  disco `text-subtle` com visto; revisar: anel `warning` com miolo; atualizar:
+  anel `warning` com exclamação; rodando: anel `accent` aberto; por fazer: anel
+  vazio em `border-strong`; sem estado (a Reunião antes da ata): ponto em
+  `text-subtle`, sem texto. O texto do estado fica sempre ao lado ou na frase.
+- **Configurações:** índice de 216px preso à moldura, em `canvas`, com filete à
+  direita; a página, de até 640px, fica centrada em `surface` e só ela rola. Com
+  menos de 640px (zoom alto), o índice vira uma faixa em cima. Cada seção abre com título de 28px e uma
   frase de 15px; blocos do mesmo assunto têm subtítulo de 15px e um painel
   `raised` de 12px, com filete entre as linhas: nome (14px, 550) e explicação
   curta (13px) à esquerda, controle à direita. O que vale para o painel todo vai
   numa frase embaixo dele. Comandos de instalação e login ficam fechados atrás de
   "Como instalar" ou "Como conectar". O tema se escolhe pela amostra, de 150px,
   com anel `accent` e o nome em 600 no escolhido.
-- **Início:** os projetos separados como na sidebar, em painéis `surface` de
-  raio 10px, na coluna central de 1040px junto com a marca, e quem rola é a
-  página inteira. A linha tem 64px: anel, nome, o que fazer e, em quem espera
-  você, "Revisar" ou "Atualizar". A linha inteira é o botão e abre a etapa
-  citada. O que não coube (seis) abre pela paleta, em "Ver os outros N". Os
-  primeiros passos vêm depois, num painel de 720px com o número de cada passo
+- **Início:** com projetos, a paisagem vira uma faixa de 200 a 280px (um quarto
+  da janela), com a marca e as ações à esquerda, e a lista começa na primeira
+  tela. Atrás da frase a paisagem fica a 12% e só
+  cresce depois dela: o texto mantém 4,5:1 em qualquer largura e zoom. Os projetos vêm separados como na sidebar, em painéis `surface`
+  de raio 10px, na coluna central de 1040px; quem rola é a página inteira. A
+  linha tem 64px: anel, nome com o que fazer embaixo, o sinal das cinco etapas
+  (com os nomes uma vez só, em cima) e, em quem espera você, "Revisar" ou
+  "Atualizar". Nome longo usa duas linhas. A linha inteira é o botão e abre a
+  etapa citada. O que não coube (seis) abre pela paleta, em "Ver os outros N".
+  Os primeiros passos vêm depois, na mesma largura, com o número de cada passo
   num círculo.
-- **Paleta de comandos:** campo de 52px e linhas de 40px, com os ícones na mesma
-  coluna. Os grupos vêm nesta ordem, que é a das setas: Projetos, etapas do
-  projeto aberto, Ações e Falas. O projeto leva o ícone de pasta e, à direita, a
-  mesma etapa da sidebar. A fala vem primeiro, em até duas linhas, com o começo
+- **Paleta de comandos:** campo de 52px e linhas de 40px, com ícones, anéis e sinais na
+  mesma coluna. Os grupos vêm nesta ordem, que é a das setas: Projetos, etapas do
+  projeto aberto, Ações e Falas. O projeto leva o anel e, à direita, a
+  mesma etapa da sidebar; a etapa leva o seu sinal e o estado por escrito. A fala vem primeiro, em até duas linhas, com o começo
   das palavras procuradas em `mark`; quem falou, onde e quando ficam embaixo.
   Sem resultado, a frase diz o que tentar. O rodapé mostra ↑↓, ↵ e Esc, e
   fechar devolve o foco a quem abriu.
