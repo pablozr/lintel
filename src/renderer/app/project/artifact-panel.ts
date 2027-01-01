@@ -29,6 +29,7 @@ import { MeetingNav } from '../meetings/meeting-nav';
 import { MeetingsPanel } from '../meetings/meetings-panel';
 import { TranscriptView } from '../meetings/transcript-view';
 import { Recorder } from '../meetings/recorder';
+import { RoadmapDocument } from '../roadmap/roadmap-document';
 import { RoadmapPanel } from '../roadmap/roadmap-panel';
 import { MarkdownView, type TimeRef } from './markdown-view';
 import { type RequirementsShown, requirementsShown } from './requirements-tab';
@@ -40,7 +41,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
 /** O documento da etapa, à esquerda da conversa: os `.md` dela, e as reuniões na Reunião. */
 @Component({
   selector: 'app-artifact-panel',
-  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapPanel, StageBar, StageIntro, TranscriptView],
+  imports: [NgTemplateOutlet, ArchitecturePanel, CurrentStatePanel, MeetingsPanel, MarkdownView, RoadmapDocument, RoadmapPanel, StageBar, StageIntro, TranscriptView],
   template: `
     @if (bar(); as view) {
       <app-stage-bar
@@ -77,7 +78,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       </app-meetings-panel>
     } @else {
       <div class="rolagem" [class.desenhando]="!texto() && archView() === 'diagrama' && !!doc()">
-        <div class="folha" [class.larga]="overview() && !!doc()">
+        <div class="folha" [class.larga]="viewed() === 'roadmap' && !!doc()">
           <ng-container [ngTemplateOutlet]="corpo" />
         </div>
       </div>
@@ -92,6 +93,22 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
 
       @if (doc(); as d) {
         <article class="doc" data-testid="artifact-doc">
+          <ng-template #arquivo>
+            @if (docs().length > 1) {
+              <select class="input arquivo" [class.fora]="!texto()" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
+                @if (viewed() === 'roadmap') {
+                  <option value="" [selected]="overview()">Visão geral</option>
+                }
+                @for (option of docs(); track option.path) {
+                  <option [value]="option.path" [selected]="!overview() && option.path === d.path">{{ optionLabel(option) }}</option>
+                }
+              </select>
+            }
+          </ng-template>
+          <!-- No Roadmap o seletor vem antes do título: um título em duas linhas não o tira do lugar. -->
+          @if (viewed() === 'roadmap') {
+            <ng-container [ngTemplateOutlet]="arquivo" />
+          }
           <h2 class="doc-title" [class.fora]="!texto()" [title]="d.path">{{ overview() ? overviewTitle() : d.title }}</h2>
           @if (viewed() === 'arquitetura') {
             <app-architecture-panel class="dados" [shown]="archView()" [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
@@ -103,24 +120,29 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
               <button class="btn" (click)="resolvePending.emit()">Resolver</button>
             </div>
           }
-          @if (docs().length > 1) {
-            <select class="input arquivo" [class.fora]="!texto()" aria-label="Arquivo" (change)="selected.set($any($event.target).value || null)">
-              @if (viewed() === 'roadmap') {
-                <option value="" [selected]="overview()">Visão geral</option>
-              }
-              @for (option of docs(); track option.path) {
-                <option [value]="option.path" [selected]="!overview() && option.path === d.path">{{ optionLabel(option) }}</option>
-              }
-            </select>
+          @if (viewed() !== 'roadmap') {
+            <ng-container [ngTemplateOutlet]="arquivo" />
           }
           @if (viewed() === 'roadmap') {
             <app-roadmap-panel [shown]="overview()" [projectId]="projectId()" [revision]="versions()" [canAsk]="reviewable()" (ask)="reviewed.emit($event)" (requirement)="requirement.emit($event)" (file)="openFile($event)" (time)="openTime($event)" />
           }
-          @if (!overview()) {
+          @if (viewed() === 'roadmap' && !overview()) {
+            <app-roadmap-document
+              [blocks]="d.blocks"
+              [docs]="docs()"
+              [resolve]="resolve"
+              [comments]="reviewable()"
+              [marked]="marked()"
+              (document)="openDocument($event)"
+              (requirement)="requirement.emit($event)"
+              (time)="openTime($event)"
+              (comment)="addComment($event)"
+            />
+          } @else if (!overview()) {
             <app-markdown-view
               [class.fora]="!texto()"
               [blocks]="d.blocks"
-              [times]="!!notesOf() || viewed() === 'requisitos' || viewed() === 'roadmap'"
+              [times]="!!notesOf() || viewed() === 'requisitos'"
               [resolve]="resolve"
               (document)="openDocument($event)"
               [comments]="reviewable()"
@@ -210,11 +232,22 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
     .folha.larga {
       max-width: 1040px;
     }
+    /* O lugar da barra de rolagem fica guardado: uma página curta não empurra a coluna. */
+    .rolagem:has(> .larga) {
+      scrollbar-gutter: stable;
+    }
+    /* As decisões e os fatos da fase descem para a coluna de leitura, que volta à largura de um documento. */
+    @media (max-width: 1240px) {
+      .folha.larga {
+        max-width: 808px;
+      }
+    }
     /* No Roadmap o documento já abre pela visão geral: trocar de arquivo é o caminho secundário. */
     .larga .arquivo {
-      width: auto;
-      max-width: 180px;
+      width: 100%;
+      max-width: 320px;
       height: 28px;
+      text-overflow: ellipsis;
       border-color: var(--hair);
       background-color: transparent;
       color: var(--text-muted);
