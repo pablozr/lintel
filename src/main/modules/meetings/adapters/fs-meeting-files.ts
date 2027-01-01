@@ -25,16 +25,20 @@ const finishedMeta = new RegExp([
   /interrupted: (?:true|false)\r?\n$/,
 ].map((line) => line.source).join('\\r?\\n'), 'u');
 
+/** Um texto que acaba no meio de uma data foi cortado, mesmo que o YAML ainda se leia. */
+const cutDate = /^(?:startedAt|endedAt): \d[\dT:.-]*$(?![\s\S])/m;
+
 /**
- * Uma ficha que acaba sem quebra de linha, da data de início em diante e antes de `interrupted` inteiro, foi
- * cortada, mesmo que o YAML ainda se leia. `interrupted` é a última linha que toda ficha do app tem.
+ * A escrita direta de `writeMeta` que parou no meio deixa o começo da ficha nova e, depois dele, o que sobrou da que
+ * estava lá, ainda sem o fim. Muitas vezes isso se lê como YAML, e só a cópia completa mostra que não é a ficha.
  */
-function wasCut(yaml: string): boolean {
-  const end = yaml.lastIndexOf('\n') + 1;
-  return (
-    !/^interrupted:/m.test(yaml.slice(0, end)) &&
-    /^(?:startedAt: \d[\dT:.-]*|endedAt: \d.*|durationSec:.*|interrupted:(?! (?:true|false)\s*$).*)$/.test(yaml.slice(end))
-  );
+function cutFrom(copy: string, text: string): boolean {
+  const before = copy.replace(/^endedAt: .*\ndurationSec: .*\ninterrupted: .*$/m, 'endedAt: null\ndurationSec: 0\ninterrupted: false');
+  if (text === copy || text === before) return false;
+  let same = 0;
+  while (same < text.length && text[same] === copy[same]) same++;
+  const rest = text.slice(same);
+  return !rest || rest === before.slice(same);
 }
 
 /** O `speakers` do `meta.yaml` é escrito à mão: só entra o número inteiro e positivo de cada trilha. */
@@ -98,6 +102,17 @@ async function metaCopies(dir: string): Promise<string[]> {
   return names.filter((name) => name.startsWith(`${meetingFiles.meta}.`) && name.endsWith(TEMP_SUFFIX)).map((name) => join(dir, name));
 }
 
+async function wholeCopies(dir: string): Promise<{ text: string; meta: MeetingMeta }[]> {
+  const copies: { text: string; meta: MeetingMeta }[] = [];
+  for (const path of await metaCopies(dir)) {
+    const text = await readFile(path, 'utf8');
+    // `interrupted` é a última linha que toda ficha tem: sem ela, a cópia foi cortada.
+    const meta = /^interrupted: (?:true|false)\r?\n/m.test(text) ? readable(text) : null;
+    if (meta) copies.push({ text, meta });
+  }
+  return copies;
+}
+
 /** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
 export class FsMeetingFiles implements MeetingFiles {
   async folders(meetingsDir: string): Promise<string[]> {
@@ -109,8 +124,10 @@ export class FsMeetingFiles implements MeetingFiles {
   async readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null> {
     try {
       const yaml = await readFile(join(dir, meetingFiles.meta), 'utf8');
-      if (options?.skipFinished && (finishedMeta.test(yaml) || wasCut(yaml))) return null;
-      return parseMeta(yaml);
+      if (finishedMeta.test(yaml)) return options?.skipFinished ? null : parseMeta(yaml);
+      if (options?.skipFinished && cutDate.test(yaml)) return null;
+      // Cortada, ela não vale para ninguém: transcrever pela duração errada perderia quase toda a reunião.
+      return (await wholeCopies(dir)).some((copy) => cutFrom(copy.text, yaml)) ? null : parseMeta(yaml);
     } catch {
       return null;
     }
@@ -144,16 +161,11 @@ export class FsMeetingFiles implements MeetingFiles {
       if (error.code === 'ENOENT') return '';
       throw error;
     });
-    if (finishedMeta.test(text) || (readable(text) && !wasCut(text))) return null;
-    const copies: MeetingMeta[] = [];
-    for (const path of await metaCopies(dir)) {
-      const copy = await readFile(path, 'utf8');
-      // `interrupted` é a última linha que toda ficha tem: sem ela, a cópia foi cortada.
-      const meta = /^interrupted: (?:true|false)\r?\n/m.test(copy) ? readable(copy) : null;
-      if (meta) copies.push(meta);
-    }
-    const copy = copies.find((meta) => meta.endedAt) ?? copies[0];
-    if (copy) return copy;
+    if (finishedMeta.test(text)) return null;
+    const copies = await wholeCopies(dir);
+    if (readable(text) && !cutDate.test(text) && !copies.some((copy) => cutFrom(copy.text, text))) return null;
+    const copy = copies.find(({ meta }) => meta.endedAt) ?? copies[0];
+    if (copy) return copy.meta;
     const whole = text.slice(0, text.lastIndexOf('\n') + 1);
     const beforeCut = /^interrupted:/m.test(whole) ? null : readable(whole);
     // A duração pode ter se perdido no corte: sem `endedAt`, ela e o fim saem do tamanho das trilhas.

@@ -20,7 +20,8 @@ export class GitMeetingCommits implements MeetingCommits {
 async function commitPaths(projectDir: string, paths: readonly string[], message: string): Promise<void> {
   const git = new GitRepo(projectDir);
   await git.stage(paths);
-  await git.commitStaged(message);
+  // Só os caminhos da reunião: o que a pessoa deixou preparado continua dela.
+  await git.commitStaged(message, paths);
 }
 
 /** Só desiste de esperar: matar o git no meio deixaria o `index.lock` para trás, e ele ainda pode terminar. */

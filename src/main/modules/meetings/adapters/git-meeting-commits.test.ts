@@ -6,7 +6,7 @@ vi.mock('../../../platform/git', () => ({
   GitRepo: class {
     constructor(private readonly dir: string) {}
     stage = (paths: string[]) => repo.stage(this.dir, paths);
-    commitStaged = (message: string) => repo.commitStaged(this.dir, message);
+    commitStaged = (message: string, paths: string[]) => repo.commitStaged(this.dir, message, paths);
   },
 }));
 
@@ -28,7 +28,7 @@ it('o git que não responde vira erro, e o commit seguinte ainda é tentado', as
   await vi.advanceTimersByTimeAsync(1_000);
   await stuck;
   await next;
-  expect(repo.commitStaged.mock.calls).toEqual([['p', 'transcreve a']]);
+  expect(repo.commitStaged.mock.calls).toEqual([['p', 'transcreve a', ['a']]]);
   expect(vi.getTimerCount()).toBe(0);
 });
 

@@ -1,5 +1,5 @@
 import type { FileHandle } from 'node:fs/promises';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -119,6 +119,21 @@ describe('ficha presa por outro programa', () => {
     Object.assign(disk, { locked: false, full: false });
     await files.writeMeta(dir, ended);
     expect(readdirSync(dir)).toEqual(['meta.yaml']);
+  });
+
+  it('a escrita direta que para em qualquer byte não passa por ficha boa, e a cópia a refaz', async () => {
+    const before = readFileSync(file(), 'utf8');
+    await files.writeMeta(dir, ended);
+    const after = readFileSync(file(), 'utf8');
+    writeFileSync(`${file()}.x.lintel-tmp`, after);
+    const passed: string[] = [];
+    for (let n = after.indexOf('endedAt: ') + 10; n < after.length; n++) {
+      // O que já estava no arquivo fica depois do que foi escrito.
+      const text = after.slice(0, n) + before.slice(n);
+      writeFileSync(file(), text);
+      if ((await files.readMeta(dir)) || (await files.lostMeta(dir))?.durationSec !== 3600) passed.push(text);
+    }
+    expect(passed).toEqual([]);
   });
 
   it('a escrita direta não deixa sobra de uma ficha mais comprida', async () => {

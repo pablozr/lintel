@@ -21,7 +21,10 @@ export interface TrackWriter {
 export interface MeetingFiles {
   /** As pastas de reunião que já existem. */
   folders(meetingsDir: string): Promise<string[]>;
-  /** Com `skipFinished`, na recuperação, omite a ficha já encerrada e a cortada. */
+  /**
+   * Null se a ficha falta, não se lê ou ficou cortada com a cópia completa ao lado. Com `skipFinished`, na
+   * recuperação, omite também a já encerrada e a cortada no meio de uma data.
+   */
   readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
   /**
    * O que dá para saber de uma ficha vazia, cortada ou ausente: a cópia completa que `writeMeta` deixou ao lado ou, sem
