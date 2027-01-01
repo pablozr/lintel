@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { settingsChannels, type ThemeChoice } from '../../shared/contracts';
 import type { IpcRegistry } from '../platform/ipc';
 import { SettingsFile } from '../platform/settings';
@@ -25,20 +25,23 @@ function setup() {
     whisper: null,
     denoise: false,
     detectCalls: false,
+    hunches: false,
     agentAccess: { projects: [], acceptedAt: null }, codeLinks: {},
   });
   const applied: ThemeChoice[] = [];
   const detected: boolean[] = [];
+  const unmuteHunches = vi.fn();
   registerSettingsIpc(ipc, {
     settings,
     applyTheme: (t) => applied.push(t),
     detectCalls: (on) => detected.push(on),
+    unmuteHunches,
     chooseFolder: async () => null,
     projects: async () => [{ id: 'p1', name: 'Loja', redacting: false }],
     agentCommand: () => 'comando',
   });
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)?.({}, ...args);
-  return { settings, applied, detected, invoke };
+  return { settings, applied, detected, unmuteHunches, invoke };
 }
 
 describe('registerSettingsIpc', () => {
@@ -49,6 +52,7 @@ describe('registerSettingsIpc', () => {
       appearance: { theme: 'claro', materials: false },
       denoise: false,
       detectCalls: false,
+      hunches: false,
     });
     expect(settings.get().appearance).toEqual({ theme: 'claro', materials: false });
     expect(applied).toEqual(['claro']);
@@ -75,6 +79,17 @@ describe('registerSettingsIpc', () => {
     expect(detected).toEqual([true]);
     expect(() => invoke(settingsChannels.setDetectCalls, 'sim')).toThrow('Aviso de chamada inválido.');
     expect(detected).toEqual([true]);
+  });
+
+  it('o palpite vem desligado; só ligar volta a perguntar nos projetos silenciados', () => {
+    const { settings, unmuteHunches, invoke } = setup();
+    expect(invoke(settingsChannels.get)).toMatchObject({ hunches: false });
+    expect(invoke(settingsChannels.setHunches, false)).toMatchObject({ hunches: false });
+    expect(unmuteHunches).not.toHaveBeenCalled();
+    expect(invoke(settingsChannels.setHunches, true)).toMatchObject({ hunches: true });
+    expect(settings.get().hunches).toBe(true);
+    expect(unmuteHunches).toHaveBeenCalledOnce();
+    expect(() => invoke(settingsChannels.setHunches, 'sim')).toThrow('Palpite inválido.');
   });
 
   it('só libera um projeto que existe e depois de o aviso ser aceito', async () => {

@@ -30,6 +30,8 @@ export interface AppSettings {
   denoise: boolean;
   /** Avisa quando um programa de chamada começa a usar o microfone (ADR-0045). */
   detectCalls: boolean;
+  /** Pergunta o palpite da pessoa enquanto a arquitetura é gerada (ADR-0054). */
+  hunches: boolean;
   /** Os projetos que um agente de fora pode ler por MCP (ADR-0044). Só aqui, nunca na pasta do projeto. */
   agentAccess: AgentAccess;
   /** A pasta do repositório ligado a cada projeto nesta máquina, com os aceites (ADR-0049). */
@@ -94,7 +96,7 @@ export class SettingsFile {
     try {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!parsed || typeof parsed !== 'object') return {};
-      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, detectCalls, agentAccess, codeLinks } = parsed as Partial<
+      const { defaultRoot, knownRoots, defaultProvider, stageProviders, consents, recording, appearance, whisper, denoise, detectCalls, hunches, agentAccess, codeLinks } = parsed as Partial<
         Record<keyof AppSettings, unknown>
       >;
       return {
@@ -108,6 +110,7 @@ export class SettingsFile {
         ...readWhisper(whisper),
         ...(typeof denoise === 'boolean' ? { denoise } : {}),
         ...(typeof detectCalls === 'boolean' ? { detectCalls } : {}),
+        ...(typeof hunches === 'boolean' ? { hunches } : {}),
         agentAccess: readAgentAccess(agentAccess),
         codeLinks: readCodeLinks(codeLinks),
       };

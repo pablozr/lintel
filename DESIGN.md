@@ -546,12 +546,17 @@ fazer.
   mono, numa calha à esquerda quando há largura, texto em `body`. Notas
   digitadas pelo usuário durante a reunião aparecem destacadas e alinhadas ao
   tempo em que foram escritas. Trocar de reunião com uma fala editada e não
-  salva pergunta antes de descartar, e para o áudio.
+  salva pergunta antes de descartar, e para o áudio. Fechar a janela ou
+  atualizar o app também pergunta, no diálogo do sistema, com "Voltar" como
+  padrão; "Trocar palavra" aberta sem nada digitado não pergunta. O lápis
+  começa onde o texto da fala acaba, sem cobrir o ponto final, e fica
+  desabilitado enquanto uma correção é gravada.
 - **Quem falou?:** cartão `surface` acima das falas, abaixo do player, enquanto
   falta nome a algum falante. Cada linha traz ouvir (ghost), o campo de nome e a
   primeira fala em `caption`. Um nome certo pela voz já vem no campo; um nome em
   dúvida vira botão ghost "Ana?". "Agora não" (ghost) e "Salvar nomes" (o
-  primário). Depois de fechar, o nome no turno reabre o cartão.
+  primário). Depois de fechar, o nome no turno reabre o cartão, com o que já
+  tinha sido digitado.
 - **Etapa Arquitetura:** abre no diagrama, que ocupa a área toda abaixo da
   barra da etapa, no mesmo `surface` dela e sem moldura. Um controle segmentado na barra troca entre
   "Diagrama", "Decisões" (decisões técnicas, mudanças no código e constituição)
@@ -576,6 +581,12 @@ fazer.
   opções têm a mesma moldura `hair`, largura e cor, em ordem alfabética, e
   nenhuma marca diz qual foi a escolhida; no painel estreito, uma embaixo da
   outra. Sem esses campos, a decisão mostra o título e começa pela escolha.
+- **Palpite** (ADR-0054): cartão opcional acima da doca, na mesma largura, com uma
+  pergunta por vez. As opções têm a mesma moldura, em ordem alfabética; "Não sei"
+  e as saídas são `btn-ghost`. Não mostra quantas faltam, não toma o foco e some
+  sem aviso. O leitor de tela ouve uma vez que há uma pergunta opcional. Sem a
+  doca, guarda `space-4` até o fim da janela. O filtro do texto reduz perguntas
+  que induzem, não garante.
 - **Diagrama:** nós `raised` com borda `border`; chokepoint com borda
   e ícone `warning`; serviço externo com borda tracejada; arestas em
   `border-strong`, com o rótulo interrompendo a linha, sem pílula. Três setas ou
