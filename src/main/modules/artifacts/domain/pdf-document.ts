@@ -1,5 +1,5 @@
 import type { PdfTemplate } from '../../../../shared/contracts';
-import { documentTitle, listTree, parseMarkdown, type Block, type Inline, type ListNode } from '../../../../shared/markdown';
+import { documentTitle, listRuns, listTree, parseMarkdown, type Block, type Inline, type ListNode } from '../../../../shared/markdown';
 
 /** O que vai na capa e no rodapé do PDF formal (ADR-0011). */
 export interface PdfDocumentInput {
@@ -64,12 +64,21 @@ function inline(parts: Inline[], formal: boolean): string {
     .join('');
 }
 
-function list(nodes: ListNode[], tag: 'ol' | 'ul', formal: boolean): string {
+function list(nodes: ListNode[], formal: boolean): string {
+  return listRuns(nodes)
+    .map(({ start, nodes: items }) => {
+      if (start === null) return `<ul>${listItems(items, formal)}</ul>`;
+      return `<ol${start === 1 ? '' : ` start="${start}"`}>${listItems(items, formal)}</ol>`;
+    })
+    .join('');
+}
+
+function listItems(nodes: ListNode[], formal: boolean): string {
   const items = nodes.map(({ item, checked, children }) => {
-    const html = inline(item, formal) + (children.length ? list(children, tag, formal) : '');
+    const html = inline(item, formal) + (children.length ? list(children, formal) : '');
     return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
   });
-  return `<${tag}>${items.join('')}</${tag}>`;
+  return items.join('');
 }
 
 function row(cells: Inline[][], tag: 'th' | 'td', formal: boolean): string {
@@ -83,7 +92,7 @@ function block(b: Block, formal: boolean): string {
     case 'paragraph':
       return `<p>${inline(b.inline, formal)}</p>`;
     case 'list':
-      return list(listTree(b), b.ordered ? 'ol' : 'ul', formal);
+      return list(listTree(b), formal);
     case 'table':
       return `<table><thead>${row(b.header, 'th', formal)}</thead><tbody>${b.rows.map((cells) => row(cells, 'td', formal)).join('')}</tbody></table>`;
     case 'code':

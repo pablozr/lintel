@@ -43,6 +43,12 @@ describe('pdf-document', () => {
     expect(html).toContain('th, td {');
   });
 
+  it('a lista numerada com marcadores dentro não recomeça a contagem, e começa no número escrito', () => {
+    const html = pdfHtml({ ...input, markdown: '1. um\n   - dentro\n2. dois\n\nDepois:\n\n3. três\n4. quatro' });
+    expect(html).toContain('<ol><li>um<ul><li>dentro</li></ul></li><li>dois</li></ol>');
+    expect(html).toContain('<ol start="3"><li>três</li><li>quatro</li></ol>');
+  });
+
   it.each([
     ['crase dupla', '| Nome | ``a`` | ``b`` | não |', ['Nome', 'a', 'b', 'não']],
     ['crase tripla', '| Nome | ```a``` | ```b``` | não |', ['Nome', 'a', 'b', 'não']],

@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { icons } from '../core/icons';
 import { clockSeconds, humanizeMeetingIds, meetingBefore } from '../core/format';
-import { listTree, type Block } from '../../../shared/markdown';
+import { listRuns, listTree, type Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
 const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
@@ -55,7 +55,17 @@ export interface TimeRef {
       }
     </ng-template>
 
-    <ng-template #itens let-nodes let-ordered="ordered">
+    <ng-template #listas let-runs>
+      @for (run of runs; track $index) {
+        @if (run.start === null) {
+          <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: run.nodes }" /></ul>
+        } @else {
+          <ol [attr.start]="run.start === 1 ? null : run.start"><ng-container *ngTemplateOutlet="itens; context: { $implicit: run.nodes }" /></ol>
+        }
+      }
+    </ng-template>
+
+    <ng-template #itens let-nodes>
       @for (node of nodes; track $index) {
         <li [class.tarefa]="node.checked !== null">
           @if (node.checked !== null) {
@@ -67,11 +77,7 @@ export interface TimeRef {
           }
           <ng-container *ngTemplateOutlet="inline; context: { $implicit: node.item }" />
           @if (node.children.length) {
-            @if (ordered) {
-              <ol><ng-container *ngTemplateOutlet="itens; context: { $implicit: node.children, ordered }" /></ol>
-            } @else {
-              <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: node.children, ordered }" /></ul>
-            }
+            <ng-container *ngTemplateOutlet="listas; context: { $implicit: listRuns(node.children) }" />
           }
         </li>
       }
@@ -103,11 +109,7 @@ export interface TimeRef {
           <blockquote><ng-container *ngTemplateOutlet="inline; context: { $implicit: block.inline }" /></blockquote>
         }
         @case ('list') {
-          @if (block.ordered) {
-            <ol><ng-container *ngTemplateOutlet="itens; context: { $implicit: trees()[i], ordered: block.ordered }" /></ol>
-          } @else {
-            <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: trees()[i], ordered: block.ordered }" /></ul>
-          }
+          <ng-container *ngTemplateOutlet="listas; context: { $implicit: trees()[i] }" />
         }
         @case ('table') {
           <!-- A tabela larga rola sozinha; com foco, as setas a rolam. -->
@@ -389,7 +391,8 @@ export class MarkdownView {
   /** O id da reunião no texto (`2026-12-17-1430`) aparece como no resto do app: "reunião de ontem, 14:30". */
   protected readonly human = (text: string) => humanizeMeetingIds(text);
   readonly blocks = input.required<Block[]>();
-  protected readonly trees = computed(() => this.blocks().map((block) => (block.kind === 'list' ? listTree(block) : [])));
+  protected readonly trees = computed(() => this.blocks().map((block) => (block.kind === 'list' ? listRuns(listTree(block)) : [])));
+  protected readonly listRuns = listRuns;
   /**
    * Os tempos em código (`12:34`) viram botão: as notas de uma reunião e a origem de um requisito
    * levam ao trecho do áudio.
