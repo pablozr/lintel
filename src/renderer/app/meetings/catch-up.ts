@@ -10,9 +10,6 @@ const NAMES: Record<ProviderId, string> = { claude: 'Claude', codex: 'Codex', op
 /** Gravando há este tempo sem nenhum texto, o motivo já pode ser outro que não o silêncio. */
 const NO_TEXT_AFTER_S = 30;
 
-/** Dois toques mais próximos que isto são um só: o duplo clique, ou o Enter segurado, não cancela o que acabou de pedir. */
-const SAME_PRESS_MS = 500;
-
 /** Quanto texto há: muda com fala nova e com fala que cresceu, seja qual for o tempo dela. */
 const sizeOf = (lines: readonly { text: string }[]) => lines.reduce((sum, line) => sum + line.text.length, 0);
 
@@ -160,7 +157,13 @@ export class CatchUps {
 @Component({
   selector: 'app-catch-up',
   imports: [ConsentDialog],
-  host: { 'data-testid': 'catch-up', '(pointerenter)': 'catchUps.prepare()', '(focusin)': 'catchUps.prepare()' },
+  host: {
+    'data-testid': 'catch-up',
+    '(pointerenter)': 'catchUps.prepare()',
+    '(focusin)': 'catchUps.prepare()',
+    '(keydown)': 'holdKey($event)',
+    '(keyup)': 'releaseKey($event)',
+  },
   template: `
     <div class="linha">
       <!-- Um botão só, e aria-disabled em vez de disabled: quem usa o teclado não perde o foco a cada troca. -->
@@ -170,7 +173,7 @@ export class CatchUps {
         aria-describedby="catch-up-hint"
         [attr.data-testid]="waiting() === null ? 'catch-up-ask' : 'catch-up-cancel'"
         [attr.aria-disabled]="waiting() === null && !ready()"
-        (click)="press()"
+        (click)="press($event.detail)"
       >
         {{ waiting() === null ? 'O que perdi?' : 'Cancelar' }}
       </button>
@@ -344,24 +347,34 @@ export class CatchUpCard {
 
   private readonly injector = inject(Injector);
   private readonly main = viewChild<ElementRef<HTMLButtonElement>>('main');
-  private pressedAt = -Infinity;
+  private spaceOn: EventTarget | null = null;
 
   constructor() {
     void this.catchUps.loadProvider();
   }
 
-  protected press(): void {
-    const now = performance.now();
-    const repeated = now - this.pressedAt < SAME_PRESS_MS;
-    this.pressedAt = now;
-    if (repeated) return;
+  /** `clicks`: 2 no segundo toque de um duplo clique, que não pode virar outro envio. Cancelar vale sempre. */
+  protected press(clicks: number): void {
     if (this.waiting() !== null) this.catchUps.cancel();
-    else if (this.ready()) void this.catchUps.ask();
+    else if (this.ready() && clicks < 2) void this.catchUps.ask();
   }
 
-  /** O botão clicado vai sumir: o foco volta para o que fica. Conta como toque: o Enter ainda segurado cairia nele e enviaria. */
+  /** A tecla segurada vale um toque: o foco muda de botão, e a repetição acionaria o outro, enviando ou cancelando. */
+  protected holdKey(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.repeat) event.preventDefault();
+    else if (event.key === ' ') this.spaceOn = event.target;
+  }
+
+  /** O Espaço aciona ao soltar: só vale no botão em que foi apertado. */
+  protected releaseKey(event: KeyboardEvent): void {
+    if (event.key !== ' ') return;
+    if (event.target !== this.spaceOn) event.preventDefault();
+    this.spaceOn = null;
+  }
+
+  /** O botão clicado vai sumir: o foco volta para o que fica. */
   protected refocus(): void {
-    this.pressedAt = performance.now();
     afterNextRender(() => this.main()?.nativeElement.focus(), { injector: this.injector });
   }
 }

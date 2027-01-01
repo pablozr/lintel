@@ -55,6 +55,28 @@ export async function catchUpThroughUi(
     await sleep(200);
     focus[when] = await js<string>(`document.activeElement?.dataset.testid ?? document.activeElement?.tagName`);
   };
+  /** Teclas de verdade: só o Chromium mostra o que a repetição aciona. Ela começa depois de 700 ms, acima do padrão do Windows. */
+  const key = (type: 'keyDown' | 'keyUp', keyCode: 'Return' | 'Space', repeat = false) => {
+    const modifiers: 'isautorepeat'[] = repeat ? ['isautorepeat'] : [];
+    win.webContents.sendInputEvent({ type, keyCode, modifiers });
+    if (type === 'keyDown') win.webContents.sendInputEvent({ type: 'char', keyCode: keyCode === 'Return' ? '\r' : ' ', modifiers });
+  };
+  const focusOn = (selector: string) => js(`(${waitFor})(${JSON.stringify(selector)}).then((el) => { el.focus(); return true; })`);
+  const repeatKey = async (keyCode: 'Return' | 'Space') => {
+    await sleep(700);
+    for (let i = 0; i < 5; i++) {
+      key('keyDown', keyCode, true);
+      await sleep(40);
+    }
+  };
+  const hold = async (selector: string, keyCode: 'Return' | 'Space') => {
+    await focusOn(selector);
+    key('keyDown', keyCode);
+    await repeatKey(keyCode);
+    key('keyUp', keyCode);
+    await sleep(400);
+  };
+  const gone = (selector: string) => js<boolean>(`!document.querySelector(${JSON.stringify(selector)})`);
   const lastTime = (prompt: string) => prompt.match(/^\[([\d:]+)\]/gm)?.at(-1) ?? '';
 
   const fake = new FakeAgent('claude', () => []);
@@ -82,7 +104,6 @@ export async function catchUpThroughUi(
 
   fake.answer = ({ prompt }) =>
     answer(`A conversa é sobre o prazo: ${SECRET}.\n- ${lastTime(prompt)} A data mudou por causa da homologação.\n- [59:59] A Ana envia o contrato até sexta.`);
-  await sleep(500);
   await press(ready);
   const first = await text('[data-testid="catch-up-result"]');
   report['resumo'] = first;
@@ -94,14 +115,40 @@ export async function catchUpThroughUi(
 
   endPhrase();
   await sleep(2500);
+  // Espaço apertado em "Fechar" e solto depois que o foco já foi para "O que perdi?".
+  await has(ready);
+  const asked = fake.asks.length;
+  await focusOn('[data-testid="catch-up-close"]');
+  key('keyDown', 'Space');
+  key('keyDown', 'Return');
+  key('keyUp', 'Return');
+  await repeatKey('Space');
+  await noteFocus('espacoCruzado');
+  key('keyUp', 'Space');
+  await sleep(400);
+  checks['espacoSoltoEmOutroNaoEnvia'] = (await gone('[data-testid="catch-up-result"]')) && fake.asks.length === asked;
+
   fake.answer = ({ prompt }) => answer(`Agora falam da equipe.\n- [00:00] O prazo ficou para maio.\n- ${lastTime(prompt)} O João entra no projeto.`);
   await click(ready);
   checks['destacaNovidade'] = await has('[data-testid="catch-up-fresh"]');
   await shot('novidade');
-  await press('[data-testid="catch-up-close"]');
+
+  endPhrase();
+  await sleep(2500);
+  fake.answer = () => [{ type: 'esperar-cancelar' }];
+  const held = fake.asks.length;
+  await hold(ready, 'Return');
+  await until('o pedido com Enter', () => fake.asks.length === held + 1);
+  checks['enterSeguradoNaoCancela'] = !fake.asks.at(-1)!.signal.aborted;
+  await focusOn('[data-testid="catch-up-cancel"]');
+  key('keyDown', 'Return');
+  key('keyUp', 'Return');
+  await until('cancelar com Enter', () => fake.asks.at(-1)!.signal.aborted);
+  await has(ready);
+  await hold('[data-testid="catch-up-close"]', 'Return');
+  checks['enterSeguradoNaoEnvia'] = (await gone('[data-testid="catch-up-result"]')) && fake.asks.length === held + 1;
   await noteFocus('fechado');
 
-  await sleep(1500);
   fake.answer = () => [{ type: 'erro', message: 'O limite do plano foi atingido. Tente de novo às 18h.' }];
   await click(ready);
   report['falha'] = await text('[data-testid="catch-up-error"]');
@@ -110,12 +157,13 @@ export async function catchUpThroughUi(
 
   fake.answer = () => [{ type: 'esperar-cancelar' }];
   const before = fake.asks.length;
-  await press('[data-testid="catch-up-retry"]');
+  await hold('[data-testid="catch-up-retry"]', 'Space');
   await until('o último pedido', () => fake.asks.length === before + 1);
+  checks['espacoSeguradoPedeUmaVez'] = !fake.asks.at(-1)!.signal.aborted;
   await noteFocus('deNovo');
   checks['focoFica'] =
     JSON.stringify(focus) ===
-    JSON.stringify({ durante: 'catch-up-cancel', cancelado: 'catch-up-ask', pronto: 'catch-up-ask', fechado: 'catch-up-ask', deNovo: 'catch-up-cancel' });
+    JSON.stringify({ durante: 'catch-up-cancel', cancelado: 'catch-up-ask', pronto: 'catch-up-ask', espacoCruzado: 'catch-up-ask', fechado: 'catch-up-ask', deNovo: 'catch-up-cancel' });
   const [mm, ss] = (await text('[data-testid="rec-timer"]')).split(':').map(Number);
   const shown = mm! * 60 + ss!;
   const stopping = Date.now();

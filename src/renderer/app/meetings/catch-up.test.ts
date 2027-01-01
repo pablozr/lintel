@@ -7,11 +7,15 @@ import { Models } from '../core/models';
 import { CatchUpCard, CatchUps } from './catch-up';
 import { Recorder } from './recorder';
 
-// Fora de um componente não há desenho de tela; o foco de verdade é conferido no smoke.
-vi.mock('@angular/core', async (original) => ({ ...(await original<typeof import('@angular/core')>()), afterNextRender: () => undefined }));
+// Fora de um componente não há desenho de tela: roda na hora. O foco e as teclas de verdade são conferidos no smoke.
+vi.mock('@angular/core', async (original) => ({ ...(await original<typeof import('@angular/core')>()), afterNextRender: (run: () => void) => run() }));
 
 beforeEach(() => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const line = (at: number, text: string, partial = ''): DraftLine => ({ id: `l${at}`, track: 'mic', at, text, partial });
 const result = (until: number, ...times: (number | null)[]): CatchUp => ({ summary: 's', points: times.map((at) => ({ at, text: 'p' })), until });
@@ -53,18 +57,55 @@ function setup({ consent = true } = {}) {
 }
 
 it('só envia no clique, só as falas firmes, ao provedor da Ata e com o raciocínio mais leve', async () => {
-  const { catchUps, workflow, rec, changed, sent } = setup();
+  const { catchUps, workflow, rec, sent } = setup();
   rec.draft.update((lines) => [...lines, line(20, 'mais')]);
-  changed();
-  // Um envio automático passaria por várias promessas antes de sair: espera de verdade.
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(workflow.catchUp).not.toHaveBeenCalled();
   void catchUps.ask();
   await sent(1);
   expect(workflow.catchUp.mock.calls[0]![0]).toEqual({
     projectId: 'p1', provider: 'claude', model: null, effort: 'low', since: null,
     lines: [{ at: 5, track: 'mic', text: 'oi' }, { at: 20, track: 'mic', text: 'mais' }],
   });
+});
+
+it('meia hora de gravação não envia nada sozinha, nem antes nem depois de um resumo', async () => {
+  vi.useFakeTimers();
+  const { catchUps, workflow, rec, changed, replies, sent } = setup();
+  const talk = async () => {
+    for (let minute = 1; minute <= 30; minute++) {
+      rec.elapsed.update((s) => s + 60);
+      rec.draft.update((lines) => [...lines, line(rec.elapsed(), 'mais')]);
+      changed();
+      await catchUps.prepare();
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+  };
+  await talk();
+  expect(workflow.catchUp).not.toHaveBeenCalled();
+  const asking = catchUps.ask();
+  await sent(1);
+  replies[0]!.resolve(result(5, 5));
+  await asking;
+  await talk();
+  expect(workflow.catchUp).toHaveBeenCalledOnce();
+});
+
+it('o resumo fica só na memória: nada no console nem no armazenamento da janela', async () => {
+  const written: unknown[] = [];
+  const setItem = (...args: unknown[]) => void written.push(args);
+  for (const store of ['localStorage', 'sessionStorage']) vi.stubGlobal(store, { getItem: () => null, setItem });
+  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, level).mockImplementation(setItem);
+  const { catchUps, card, rec, changed, replies, sent } = setup();
+  rec.draft.set([line(5, 'SEGREDO dito')]);
+  const asking = catchUps.ask();
+  await sent(1);
+  replies[0]!.resolve({ summary: 'SEGREDO', points: [{ at: 5, text: 'SEGREDO' }], until: 5 });
+  await asking;
+  expect(catchUps.result()?.summary).toBe('SEGREDO');
+  card['groups']();
+  rec.state.set('parando');
+  changed();
+  expect(catchUps.result()).toBeNull();
+  expect(JSON.stringify(written)).not.toContain('SEGREDO');
 });
 
 it('o segundo clique enquanto responde não abre outro pedido', async () => {
@@ -125,31 +166,59 @@ it('parar enquanto a lista de modelos carrega também não deixa o texto sair', 
   expect(workflow.catchUp).not.toHaveBeenCalled();
 });
 
-it('o mesmo botão pede e cancela, e o duplo clique não cancela o que acabou de pedir', async () => {
-  const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
-  const { card, workflow, rec, sent } = setup();
-  card['press']();
-  now.mockReturnValue(10_200);
-  card['press']();
+it('o mesmo botão pede e cancela na hora, e o duplo clique em Cancelar não envia de novo', async () => {
+  const { card, workflow, sent } = setup();
+  card['press'](1);
   await sent(1);
-  expect(workflow.cancelCatchUp).not.toHaveBeenCalled();
-  now.mockReturnValue(11_000);
-  card['press']();
+  card['press'](2);
   expect(workflow.cancelCatchUp).toHaveBeenCalledOnce();
-  rec.draft.set([]);
-  now.mockReturnValue(12_000);
-  card['press']();
+  card['press'](2);
   expect(card['waiting']()).toBeNull();
-  now.mockRestore();
+  card['press'](1);
+  await sent(2);
 });
 
-it('o Enter segurado em Fechar não aciona o botão que recebe o foco', async () => {
-  const { card, catchUps, workflow } = setup();
-  catchUps.close();
-  card['refocus']();
-  card['press']();
+it('o botão desabilitado não envia, porque aria-disabled não impede o clique', async () => {
+  const { card, catchUps, workflow, replies, sent } = setup();
+  card['press'](1);
+  await sent(1);
+  replies[0]!.resolve(result(5, 5));
+  await vi.waitFor(() => expect(catchUps.result()).not.toBeNull());
+  expect(card['ready']()).toBe(false);
+  card['press'](1);
+  expect(card['waiting']()).toBeNull();
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(workflow.catchUp).not.toHaveBeenCalled();
+  expect(workflow.catchUp).toHaveBeenCalledOnce();
+});
+
+it('a tecla segurada não aciona o botão que recebe o foco, demore quanto demorar', () => {
+  const { card } = setup();
+  const [close, main] = ['Fechar', 'O que perdi?'];
+  /** Se o navegador ainda acionaria o botão. */
+  const acts = (type: 'holdKey' | 'releaseKey', key: string, target: string, repeat = false) => {
+    const preventDefault = vi.fn();
+    card[type]({ key, target, repeat, preventDefault } as unknown as KeyboardEvent);
+    return !preventDefault.mock.calls.length;
+  };
+  expect(acts('holdKey', 'Enter', close)).toBe(true);
+  expect(acts('holdKey', 'Enter', main, true)).toBe(false);
+  expect(acts('holdKey', 'Enter', main)).toBe(true);
+  // Espaço: apertado e solto no mesmo botão vale, mesmo segurado; solto em outro, não.
+  expect(acts('holdKey', ' ', close)).toBe(true);
+  expect(acts('holdKey', ' ', close, true)).toBe(false);
+  expect(acts('releaseKey', ' ', close)).toBe(true);
+  expect(acts('holdKey', ' ', close)).toBe(true);
+  expect(acts('releaseKey', ' ', main)).toBe(false);
+  expect(acts('releaseKey', ' ', main)).toBe(false);
+  expect(acts('holdKey', 'Tab', main, true)).toBe(true);
+});
+
+it('ao fechar, o foco vai para o botão que fica', () => {
+  const { card } = setup();
+  const focus = vi.fn();
+  Object.assign(card, { main: () => ({ nativeElement: { focus } }) });
+  card['refocus']();
+  expect(focus).toHaveBeenCalledOnce();
 });
 
 it('o resumo some no fim e não passa para a gravação seguinte', async () => {

@@ -13,6 +13,19 @@ import type { AgentPort, ConsentRecord, WorkflowDeps } from '../ports';
 import { registerWorkflowIpc } from '../workflow.ipc';
 import { catchUp } from './catch-up';
 
+// Tudo o que vai para arquivo, em qualquer pasta, e para o console.
+const written = vi.hoisted((): unknown[] => []);
+const recordWrites = vi.hoisted(() => <T extends object>(fs: T): T => {
+  const copy = { ...fs } as Record<string, unknown>;
+  for (const name of ['writeFile', 'writeFileSync', 'appendFile', 'appendFileSync', 'write', 'writeSync', 'createWriteStream', 'open', 'openSync']) {
+    const real = copy[name] as ((...args: unknown[]) => unknown) | undefined;
+    if (real) copy[name] = (...args: unknown[]) => (written.push([name, ...args.map(String)]), real(...args));
+  }
+  return { ...copy, default: copy } as T;
+});
+vi.mock('node:fs', async (original) => recordWrites(await original<typeof import('node:fs')>()));
+vi.mock('node:fs/promises', async (original) => recordWrites(await original<typeof import('node:fs/promises')>()));
+
 let dir: string;
 let db: Database;
 let claude: FakeAgent;
@@ -70,6 +83,19 @@ it('resume as falas com o modelo escolhido, numa pasta sem nada do projeto, que 
   // O git vazio impede o CLI de subir até um repositório de verdade.
   expect(inside).toEqual(['.git']);
   await soon(() => expect(folders()).toEqual([]));
+});
+
+it('nem as falas nem o resumo vão para arquivo ou console', async () => {
+  written.length = 0;
+  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void written.push(args.map(String))),
+  );
+  claude.answer = () => answer('SEGREDO do resumo.\n- [00:09] SEGREDO do ponto.');
+  const { summary } = await ask({ lines: [{ at: 9, track: 'mic', text: 'SEGREDO dito.' }] });
+  expect(summary).toBe('SEGREDO do resumo.');
+  await soon(() => expect(folders()).toEqual([]));
+  spies.forEach((spy) => spy.mockRestore());
+  expect(JSON.stringify(written)).not.toContain('SEGREDO');
 });
 
 it('sem o consentimento desta versão nada sai do computador', async () => {

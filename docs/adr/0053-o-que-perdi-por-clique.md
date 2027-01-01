@@ -1,6 +1,6 @@
 # 0053. "O que perdi?" manda o texto ao vivo só no clique e não guarda a resposta
 
-Estado: aceita
+Estado: proposta
 Data: 2027-01-01
 
 Complementa as ADRs 0017, 0025, 0033 e 0050.
