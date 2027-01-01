@@ -1,0 +1,24 @@
+flowchart LR
+  navegador["Navegador do fiscal"]:::client
+  subgraph sistema["Entrada de notas"]
+    web["Aplicação web"]:::service
+    worker["Worker"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  subgraph sefaz["SEFAZ"]
+    sefaz_nfe["NF-e: notas e eventos"]:::external
+    sefaz_cte["CT-e: distribuição"]:::external
+  end
+  subgraph ambiente_erp["ERP da empresa"]
+    erp["API do ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  navegador -->|"HTTPS"| web
+  web -->|"grava decisões e pedidos"| banco
+  web -->|"baixa XML"| storage
+  worker -->|"agenda, NSU e fila"| banco
+  worker -->|"consulta e manifesta"| sefaz_nfe
+  worker -->|"consulta CT-e"| sefaz_cte
+  worker -->|"lê cadastros, lança nota"| erp
+  worker -->|"guarda XML"| storage
+  class banco,worker,storage chokepoint

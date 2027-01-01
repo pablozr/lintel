@@ -1,0 +1,28 @@
+flowchart LR
+  fiscal["Fiscal"]:::client
+  almoxarifado["Almoxarifado"]:::client
+  subgraph servidor["Servidor da aplicação"]
+    web["Aplicação web"]:::service
+    worker["Worker"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  subgraph sistema_erp["ERP da empresa"]
+    erp["ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  subgraph sefaz["SEFAZ"]
+    dist_nfe["Distribuição NF-e"]:::external
+    dist_cte["Distribuição CT-e"]:::external
+    eventos["Recepção de eventos"]:::external
+  end
+  fiscal -->|"analisa e manifesta"| web
+  almoxarifado -->|"dá entrada física"| erp
+  web -->|"grava decisões e tarefas"| banco
+  web -->|"baixa XML"| storage
+  worker -->|"lê tarefas, grava notas"| banco
+  worker -->|"consulta por NSU"| dist_nfe
+  worker -->|"consulta por NSU"| dist_cte
+  worker -->|"envia manifestações"| eventos
+  worker -->|"guarda XML"| storage
+  worker -->|"lê cadastro, lança nota"| erp
+  class banco,worker,storage chokepoint

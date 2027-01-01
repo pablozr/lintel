@@ -77,6 +77,14 @@ export interface ArchitectureDecision {
   alternatives: { option: string; rejected: string }[];
   tradeoffs: string[];
   sources: { title: string; url: string }[];
+  /** O que a pessoa lê antes de ver a escolha (ADR-0052). Nulo na arquitetura escrita antes desses campos. */
+  framing: {
+    question: string;
+    /** Todas as opções, a escolhida também, numa ordem que não depende dela. */
+    options: { option: string; wins: string; loses: string }[];
+    chosen: string;
+    changesIf: string;
+  } | null;
 }
 
 export interface Architecture {
