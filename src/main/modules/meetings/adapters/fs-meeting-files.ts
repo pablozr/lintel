@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, rm, stat, statfs, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Track } from '../../../../shared/contracts';
@@ -67,7 +68,17 @@ export class FsMeetingFiles implements MeetingFiles {
 
   async writeMeta(dir: string, meta: MeetingMeta): Promise<void> {
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, meetingFiles.meta), stringify(meta));
+    const file = join(dir, meetingFiles.meta);
+    const text = stringify(meta);
+    // Gravada ao lado e trocada: o disco cheio ou uma queda deixariam a ficha vazia, e a gravação fora da recuperação.
+    const temp = `${file}.${randomUUID()}.lintel-tmp`;
+    try {
+      await writeFile(temp, text, { flush: true });
+      // Outro programa pode segurar o destino no Windows. A troca falha, mas gravar direto ainda funciona.
+      await rename(temp, file).catch(() => writeFile(file, text));
+    } finally {
+      await rm(temp, { force: true }).catch(() => undefined);
+    }
   }
 
   async createFolder(dir: string): Promise<boolean> {
@@ -205,9 +216,12 @@ class WavWriter implements TrackWriter {
     return this.enqueue(async () => {
       try {
         await this.handle.sync();
-      } finally {
-        await this.handle.close();
+      } catch (error) {
+        // A descarga que falhou é a causa: um erro ao fechar não pode escondê-la.
+        await this.handle.close().catch(() => undefined);
+        throw error;
       }
+      await this.handle.close();
     });
   }
 

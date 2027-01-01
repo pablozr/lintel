@@ -13,7 +13,7 @@ const CAPTURE_EVERY = 30;
  */
 export async function appendAudioChunk(deps: MeetingsDeps, chunk: AudioChunk): Promise<AudioChunkAck> {
   const recording = deps.recordings.get(chunk.meetingId);
-  if (!recording) throw new Error(`Nenhuma gravação em andamento com o id ${chunk.meetingId}.`);
+  if (!recording || recording.stopping) throw new Error(`Nenhuma gravação em andamento com o id ${chunk.meetingId}.`);
   await recording.writers.mic?.append(new Uint8Array(chunk.mic));
   if (chunk.sistema) await recording.writers.sistema?.append(new Uint8Array(chunk.sistema));
   recording.capture.push({ sample: chunk.sampleIndex, perfNow: chunk.perfNow });

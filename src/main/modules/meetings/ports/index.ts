@@ -1,4 +1,4 @@
-import type { DraftLine, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
+import type { DraftLine, MeetingSummary, RecordingPrefs, Track, VoiceChannel, WhisperBenchmark } from '../../../../shared/contracts';
 import type { LiveEvent, LiveLines } from '../domain/live-lines';
 import type { CaptureEntry, MeetingMeta } from '../domain/meeting';
 import type { Diarization, SavedVoice } from '../domain/speakers';
@@ -23,6 +23,7 @@ export interface MeetingFiles {
   folders(meetingsDir: string): Promise<string[]>;
   /** Na recuperação, pode omitir fichas já encerradas. */
   readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
+  /** Troca a ficha de uma vez: se falhar, a anterior continua inteira. */
   writeMeta(dir: string, meta: MeetingMeta): Promise<void>;
   /** Cria a pasta só se ela ainda não existe. False se já existia. */
   createFolder(dir: string): Promise<boolean>;
@@ -92,6 +93,8 @@ export interface ActiveRecording {
   captions: LiveCaptions | null;
   /** A reserva, o rascunho do Whisper, ou null quando o benchmark não liberou (ADR-0009). */
   live: LiveDraft | null;
+  /** A parada em curso: pedaços novos são recusados, e outro pedido de parar espera esta. */
+  stopping?: Promise<MeetingSummary>;
 }
 
 /** O estado do texto ao vivo de uma gravação. */

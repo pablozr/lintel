@@ -13,7 +13,7 @@ import type { TranscribeCheckpoint } from '../domain/transcript';
 import { echoOf, pcm, speechLike } from '../domain/test-signals';
 import { meetingKey } from '../domain/speakers';
 import { headerDataBytes } from '../domain/wav';
-import type { MeetingsDeps, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
+import type { MeetingsDeps, TrackWriter, TranscribeContext, TranscribeInput, TranscriptJob } from '../ports';
 import { appendAudioChunk } from './append-audio-chunk';
 import { deleteExpiredAudio } from './delete-expired-audio';
 import { correctLine } from './correct-line';
@@ -248,6 +248,14 @@ describe('começo da gravação', () => {
       expect(await listMeetings(deps, 'p')).toEqual([]);
       expect(await recoverRecordings(deps)).toEqual([]);
       await expect(start()).resolves.toMatchObject({ mode: 'online' });
+    });
+
+    it('com a ficha e a pasta presas, a ficha fica vazia e não sobra uma reunião fantasma', async () => {
+      for (const step of ['removeFile', 'removeFolder'] as const) vi.spyOn(deps.files, step).mockRejectedValue(new Error('arquivo preso'));
+      failures['na ficha, já escrita']!();
+      await expect(start()).rejects.toBe(original);
+      expect(await listMeetings(deps, 'p')).toEqual([]);
+      expect(await recoverRecordings(deps)).toEqual([]);
     });
 
     it('durante a limpeza, outro começo é recusado e a pasta que uma importação reservou fica', async () => {
@@ -624,6 +632,145 @@ describe('texto ao vivo', () => {
     await stopRecording(deps, { meetingId: second.meeting.id, notes: [] });
     expect(prepare).toHaveBeenCalledTimes(2);
     expect(await live.missing()).toBe(0);
+  });
+});
+
+describe('parar que falha', () => {
+  const full = new Error('ENOSPC: disco cheio');
+  const folder = (id: string) => join(root, 'reunioes', id);
+  const notes = [{ at: 1, text: 'prazo é março' }];
+  const second = (meetingId: string, i: number) =>
+    appendAudioChunk(deps, { meetingId, sampleIndex: i * 16_000, perfNow: i * 1000, mic: SECOND, sistema: SECOND });
+
+  async function recording() {
+    const { id } = await start();
+    await second(id, 0);
+    return { id, active: deps.recordings.get(id)! };
+  }
+
+  /** O arquivo fecha, mas o sistema avisa que a descarga no disco falhou. */
+  function failClose(writer: TrackWriter) {
+    const close = writer.close.bind(writer);
+    return vi.spyOn(writer, 'close').mockImplementation(async () => {
+      await close();
+      throw full;
+    });
+  }
+
+  beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefined));
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(['mic', 'sistema'] as const)('ao fechar %s: fecha a outra trilha, guarda áudio e notas e transcreve como interrompida', async (track) => {
+    const { id, active } = await recording();
+    const other = vi.spyOn(active.writers[track === 'mic' ? 'sistema' : 'mic']!, 'close');
+    const failed = failClose(active.writers[track]!);
+    const stopping = stopRecording(deps, { meetingId: id, notes });
+    await expect(stopping).rejects.toThrow('ENOSPC: disco cheio');
+    await expect(stopping).rejects.toThrow('O áudio foi guardado');
+    await expect(stopping).rejects.toMatchObject({ cause: full });
+
+    // Fechar de novo depois de um erro não é seguro: uma vez só cada trilha.
+    expect(failed).toHaveBeenCalledOnce();
+    expect(other).toHaveBeenCalledOnce();
+    for (const name of ['mic.wav', 'sistema.wav']) expect(header(join(folder(id), name))).toBe(32_000);
+    expect(readFileSync(join(folder(id), 'notas.md'), 'utf8')).toContain('prazo é março');
+    expect(await readMeeting(deps, 'p', id)).toMatchObject({ interrupted: true, durationSec: 1, endedAt: expect.any(String) });
+    expect(jobs).toHaveLength(1);
+    // A reunião não fica presa: outra gravação começa, e reabrir o app não mexe nela.
+    await expect(start()).resolves.toMatchObject({ mode: 'online' });
+    expect(await recoverRecordings(deps)).toEqual([]);
+  });
+
+  it('ao gravar a ficha: avisa que volta ao reabrir, e a recuperação traz áudio e notas', async () => {
+    const { id } = await recording();
+    vi.spyOn(deps.files, 'writeMeta').mockRejectedValueOnce(full);
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow(/ENOSPC: disco cheio.*reabrir/);
+    expect(commits).toEqual([]);
+    expect(jobs).toEqual([]);
+    expect(deps.recordings.size).toBe(0);
+
+    expect(await recoverRecordings(deps)).toEqual([id]);
+    expect(await readMeeting(deps, 'p', id)).toMatchObject({ interrupted: true, durationSec: 1 });
+    expect(readFileSync(join(folder(id), 'notas.md'), 'utf8')).toContain('prazo é março');
+    expect(jobs).toHaveLength(1);
+  });
+
+  it.each(['writeCapture', 'writeText'] as const)('em %s: a reunião fecha inteira, entra na fila e o erro aparece', async (step) => {
+    const { id } = await recording();
+    vi.spyOn(deps.files, step).mockRejectedValueOnce(full);
+    const lost = step === 'writeText' ? ' As notas não foram salvas.' : '';
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow(
+      `A gravação parou com um erro: ENOSPC: disco cheio. O áudio foi guardado e a reunião está na lista.${lost}`,
+    );
+    expect(await readMeeting(deps, 'p', id)).toMatchObject({ interrupted: false, durationSec: 1, endedAt: expect.any(String) });
+    expect(commits).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
+  });
+
+  it('no commit: a transcrição entra na fila mesmo assim, ao parar e ao recuperar', async () => {
+    const { id } = await recording();
+    const commit = vi.spyOn(deps.git, 'commit').mockRejectedValue(new Error('index.lock'));
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow('index.lock');
+    expect(jobs).toHaveLength(1);
+
+    const next = await recording();
+    for (const writer of Object.values(next.active.writers)) await writer.close();
+    deps.recordings.clear();
+    await recoverRecordings(deps);
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(jobs.map((job) => job.input.meetingId)).toEqual([id, next.id]);
+  });
+
+  it('parar duas vezes juntas é uma parada só, e até ela acabar outra gravação não começa', async () => {
+    const { id } = await recording();
+    const both = [stopRecording(deps, { meetingId: id, notes }), stopRecording(deps, { meetingId: id, notes: [] })];
+    await expect(start()).rejects.toThrow('Já há uma gravação');
+    const [first, again] = await Promise.all(both);
+    expect(again).toEqual(first);
+    expect(commits).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow('Nenhuma gravação em andamento');
+  });
+
+  it('o pedaço que já chegou entra nas duas trilhas; o que chega durante a parada é recusado', async () => {
+    const { id } = await recording();
+    const arrived = [second(id, 1), second(id, 2)];
+    const stopping = stopRecording(deps, { meetingId: id, notes });
+    await expect(second(id, 3)).rejects.toThrow('Nenhuma gravação em andamento');
+    await Promise.all(arrived);
+    expect((await stopping).durationSec).toBe(3);
+    for (const name of ['mic.wav', 'sistema.wav']) expect(statSync(join(folder(id), name)).size).toBe(44 + 96_000);
+    expect(JSON.parse(readFileSync(join(folder(id), 'captura.json'), 'utf8')).pedacos).toHaveLength(3);
+  });
+
+  it('um pedaço que falhou ao gravar não impede parar', async () => {
+    const { id, active } = await recording();
+    vi.spyOn(active.writers.sistema!, 'append').mockRejectedValueOnce(full);
+    const failed = expect(second(id, 1)).rejects.toBe(full);
+    expect((await stopRecording(deps, { meetingId: id, notes })).durationSec).toBe(2);
+    await failed;
+  });
+
+  it('o app que fecha enquanto as trilhas fecham deixa notas e áudio para a recuperação', async () => {
+    const { id, active } = await recording();
+    vi.spyOn(active.writers.sistema!, 'close').mockReturnValue(new Promise(() => undefined));
+    void stopRecording(deps, { meetingId: id, notes });
+    await vi.waitFor(() => expect(active.writers.sistema!.close).toHaveBeenCalled());
+    // O processo novo só tem o que ficou no disco.
+    deps.recordings = new Map();
+    expect(await recoverRecordings(deps)).toEqual([id]);
+    expect(await readMeeting(deps, 'p', id)).toMatchObject({ interrupted: true, durationSec: 1 });
+    expect(readFileSync(join(folder(id), 'notas.md'), 'utf8')).toContain('prazo é março');
+  });
+
+  it('o texto ao vivo que não fecha não impede guardar a gravação', async () => {
+    const { id, active } = await recording();
+    const close = vi.fn(() => {
+      throw new Error('motor preso');
+    });
+    active.captions = { session: { push: vi.fn(), behindMs: () => 0, close }, lines: null!, separate: true, failed: false };
+    expect((await stopRecording(deps, { meetingId: id, notes })).durationSec).toBe(1);
+    expect(jobs).toHaveLength(1);
   });
 });
 
