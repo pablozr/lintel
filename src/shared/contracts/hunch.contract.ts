@@ -4,6 +4,7 @@ export const hunchChannels = {
   skip: 'hunch:skip',
   mute: 'hunch:mute',
   clear: 'hunch:clear',
+  answered: 'hunch:answered',
 } as const;
 
 /** Uma pergunta do palpite privado (ADR-0054). */
@@ -34,4 +35,6 @@ export interface HunchApi {
   mute(projectId: string): Promise<void>;
   /** Apaga os palpites de todos os projetos. False: saíram do app, mas uma cópia pode ter ficado no disco. */
   clear(): Promise<boolean>;
+  /** O que a pessoa respondeu neste projeto, para mostrar só a ela. Com a opção desligada, nada. */
+  answered(projectId: string): Promise<AnsweredHunch[]>;
 }

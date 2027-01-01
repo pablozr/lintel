@@ -19,7 +19,9 @@ Um teste prévio comparou 15 perguntas, escritas só com os requisitos de 5 proj
 - As respostas ficam só no SQLite do app. Não vão para o repositório, commit, evento, log nem pedido a agente. É uma exceção consciente à ADR-0005: o palpite é uma nota pessoal, não uma decisão do projeto.
 - "Não perguntar neste projeto" silencia o projeto, e ligar a opção de novo desfaz. "Apagar palpites" limpa os de todos os projetos, inclusive as sobras no arquivo do banco. Se outro programa estiver lendo o banco, o app tenta por pouco mais de um segundo e, sem conseguir, diz que uma cópia pode ter ficado no disco.
 
-Mostrar o palpite ao lado da decisão fica para a próxima mudança.
+- Ao abrir a decisão que corresponde, na etapa Arquitetura, aparece a linha "Seu palpite: X", entre as opções e a escolha do arquiteto: é a ordem em que as coisas aconteceram, e a escolha continua vindo depois. A linha não diz quem acertou, não pontua, não tem cor e não pede nada.
+- A correspondência é mecânica e local, sem IA: compara as palavras da pergunta respondida com as da decisão, pesando mais as raras. Na dúvida, não mostra. Ficam de fora a decisão parecida de outro assunto, a pergunta que serve a duas decisões, duas respostas diferentes para a mesma decisão e a arquitetura antiga, sem a pergunta da decisão (ADR-0052).
+- Só a tela da Arquitetura lê o palpite, pelo `window.api`. Com a opção desligada, a leitura vem vazia; se falhar, a arquitetura aparece sem a linha.
 
 ## Alternativas consideradas
 - Ligado de início: gastaria a assinatura sem a pessoa saber.
@@ -29,7 +31,8 @@ Mostrar o palpite ao lado da decisão fica para a próxima mudança.
 
 ## Consequências
 - Um elogio ou uma crítica com palavra fora da lista do filtro ainda chega ao cartão, mesmo que seja evidente para quem lê.
-- Até a próxima mudança, o palpite é registrado mas não reaparece na tela.
+- Um palpite respondido pode não reaparecer: se o arquiteto escreve a pergunta com outras palavras, a linha não aparece, e o app não avisa.
+- Os limites da correspondência foram medidos em 96 decisões de arquiteturas sintéticas dos evals: tirando a decisão certa, nenhuma outra foi ligada por engano. As perguntas do teste eram as das próprias decisões, não as do cartão, e sinônimos não são reconhecidos.
 - A chamada extra disputa o mesmo limite de uso da geração.
 - Não há como saber quantas pessoas pulam sem gente usando, e o app não envia uso a ninguém.
 - As perguntas só saem para o provedor; as respostas não saem. O Codex e o OpenCode guardam a sessão da pergunta nas pastas deles, como na ADR-0053.

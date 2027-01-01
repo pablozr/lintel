@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import type { ArchitectureView, DiagramFormat } from '../../../shared/contracts';
+import type { AnsweredHunch, ArchitectureView, DiagramFormat } from '../../../shared/contracts';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
+import { matchHunches } from '../../../shared/hunch-match';
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
@@ -87,10 +88,10 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
           @if (tab === null) {
             <section data-testid="architecture-details">
               <h3 class="titulo">Decisões</h3>
-              <app-decision-list [decisions]="a.decisions" [textOf]="textOf" (requirement)="requirement.emit($event)" />
+              <app-decision-list [decisions]="a.decisions" [hunches]="hunches()" [textOf]="textOf" (requirement)="requirement.emit($event)" />
             </section>
           } @else if (tab === 'decisoes') {
-            <app-decision-list [decisions]="a.decisions" [textOf]="textOf" (requirement)="requirement.emit($event)" />
+            <app-decision-list [decisions]="a.decisions" [hunches]="hunches()" [textOf]="textOf" (requirement)="requirement.emit($event)" />
           }
         }
         <app-constitution-editor [projectId]="projectId()" [rules]="v.constitution" [suggestions]="v.suggestions" (saved)="load()" />
@@ -201,6 +202,9 @@ export class ArchitecturePanel {
   readonly requirement = output<string>();
 
   protected readonly view = signal<ArchitectureView | null>(null);
+  private readonly answered = signal<AnsweredHunch[]>([]);
+  /** Casa com todas as decisões, não só as da caixa: a que melhor corresponde pode não estar nela. */
+  protected readonly hunches = computed(() => matchHunches(this.answered(), this.view()?.architecture?.decisions ?? []));
   protected readonly selected = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly exported = signal('');
@@ -246,12 +250,14 @@ export class ArchitecturePanel {
       const moves = this.moves;
       // Ler antes de a última posição ser gravada traria a caixa de volta.
       await this.saver.write();
-      const view = await this.api.artifacts.architecture(id);
+      // O palpite é um extra: se a leitura dele falhar, a arquitetura aparece sem ele.
+      const [view, answered] = await Promise.all([this.api.artifacts.architecture(id), this.api.hunch.answered(id).catch(() => [])]);
       if (id !== this.projectId()) return;
       // O mesmo diagrama continua o mesmo objeto: não desenha de novo nem recolhe os grupos.
       const shown = this.view()?.diagram;
       if (shown && JSON.stringify(shown) === JSON.stringify(view.diagram)) view.diagram = shown;
       this.view.set(view);
+      this.answered.set(answered);
       // Item que sumiu sai da escolha: voltando depois, não abre os detalhes sozinho.
       if (!view.architecture || !view.diagram?.nodes.some((n) => n.id === this.selected())) this.selected.set(null);
       if (moves === this.moves) this.positions.set(view.positions);
@@ -281,6 +287,7 @@ export class ArchitecturePanel {
       component: view.architecture.components.find((c) => c.node === node.id) ?? null,
       chokepoints,
       decisions: view.architecture.decisions.filter((d) => d.nodes.includes(node.id) || cited.has(d.id)),
+      hunches: this.hunches(),
     };
   }
 

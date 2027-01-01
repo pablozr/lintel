@@ -8,7 +8,7 @@ import { skipHunches } from './usecases/skip-hunches';
 
 /** O palpite privado (ADR-0054). */
 export function registerHunchIpc(ipc: IpcRegistry, deps: WorkflowDeps): void {
-  const { store } = deps.hunches;
+  const { enabled, store } = deps.hunches;
   ipc.handle(hunchChannels.ask, (_e, projectId) => askHunches(deps, expectString(projectId, 'projeto')));
   ipc.handle(hunchChannels.answer, (_e, runId, question, choice) =>
     answerHunch(deps, expectString(runId, 'execução'), expectString(question, 'pergunta'), choice === null ? null : expectString(choice, 'opção')),
@@ -16,4 +16,8 @@ export function registerHunchIpc(ipc: IpcRegistry, deps: WorkflowDeps): void {
   ipc.handle(hunchChannels.skip, (_e, runId) => skipHunches(deps, expectString(runId, 'execução')));
   ipc.handle(hunchChannels.mute, (_e, projectId) => store.mute(expectString(projectId, 'projeto')));
   ipc.handle(hunchChannels.clear, () => clearHunches(deps));
+  ipc.handle(hunchChannels.answered, (_e, projectId) => {
+    const id = expectString(projectId, 'projeto');
+    return enabled() ? store.answered(id) : [];
+  });
 }

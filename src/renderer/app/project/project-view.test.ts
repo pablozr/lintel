@@ -336,10 +336,12 @@ it('o item que some do arquivo e volta não tira a pessoa da Conversa', async ()
   const drawn = { problems: [], requirements: [], diagram: { nodes: [{ id: 'api' }] }, architecture: { components: [], chokepoints: [], decisions: [] } };
   let file: object = drawn;
   const state = {
-    api: { artifacts: { architecture: async () => structuredClone(file) } },
+    api: { artifacts: { architecture: async () => structuredClone(file) }, hunch: { answered: async () => [] } },
     ws: { run: (action: () => Promise<void>) => action() },
     projectId: () => 'p',
     view: signal<unknown>(null),
+    answered: signal([]),
+    hunches: () => new Map(),
     selected: signal<string | null>(null),
     positions: signal(null),
     moves: 0,

@@ -260,10 +260,31 @@ it('o palpite não chega ao arquiteto, a outro agente, à pasta, ao git, aos eve
   expect(deps.hunches.store.answered('p1')[0]!.answer).toBe(SECRET);
 });
 
-it('o canal recusa o que não é texto', () => {
+function channels(): Map<string, (...args: unknown[]) => unknown> {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   registerHunchIpc({ handle: (channel: string, handler: (...args: unknown[]) => unknown) => void handlers.set(channel, handler) } as never, deps);
+  return handlers;
+}
+
+it('a tela lê só o que foi respondido no projeto, e nada com a opção desligada ou depois de apagar', async () => {
+  const answered = (id: string) => channels().get(hunchChannels.answered)!(null, id);
+  expect(answered('p1')).toEqual([]);
+  const runId = generate();
+  await ask();
+  answerHunch(deps, runId, WHERE[0], 'Na nuvem');
+  answerHunch(deps, runId, DOWN[0], null);
+  expect(answered('p1')).toEqual([{ question: WHERE[0], options: WHERE[1], answer: 'Na nuvem' }]);
+  expect(answered('p2')).toEqual([]);
+  enabled = false;
+  expect(answered('p1')).toEqual([]);
+  enabled = true;
+  deps.hunches.store.clear();
+  expect(answered('p1')).toEqual([]);
+});
+
+it('o canal recusa o que não é texto', () => {
+  const handlers = channels();
   expect([...handlers.keys()].sort()).toEqual(Object.values(hunchChannels).sort());
   expect(() => handlers.get(hunchChannels.answer)!(null, 'r1', 'x?', 3)).toThrow();
-  expect(() => handlers.get(hunchChannels.ask)!(null, { id: 'p1' })).toThrow();
+  for (const channel of [hunchChannels.ask, hunchChannels.answered]) expect(() => handlers.get(channel)!(null, { id: 'p1' })).toThrow();
 });

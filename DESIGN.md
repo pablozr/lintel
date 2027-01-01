@@ -568,6 +568,8 @@ fazer.
   opções têm a mesma moldura `hair`, largura e cor, em ordem alfabética, e
   nenhuma marca diz qual foi a escolhida; no painel estreito, uma embaixo da
   outra. Sem esses campos, a decisão mostra o título e começa pela escolha.
+  Quando a pessoa respondeu a essa pergunta (ADR-0054), "Seu palpite: X" fica
+  entre as opções e a escolha, em `text-muted`, sem ícone, cor nem comparação.
 - **Palpite** (ADR-0054): cartão opcional acima da doca, na mesma largura, com uma
   pergunta por vez. As opções têm a mesma moldura, em ordem alfabética; "Não sei"
   e as saídas são `btn-ghost`. Não mostra quantas faltam, não toma o foco e some
