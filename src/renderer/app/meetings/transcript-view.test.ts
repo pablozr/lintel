@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { ChangeDetectorRef, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import type { Watch } from '@angular/core/primitives/signals';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
@@ -30,7 +30,7 @@ async function settle(): Promise<void> {
 
 afterEach(() => void vi.unstubAllGlobals());
 
-function setup({ nav = new MeetingNav(), real = false, host = {} as object, play = vi.fn(async () => {}) } = {}) {
+function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, play = vi.fn(async () => {}) } = {}) {
   const pause = vi.fn();
   vi.stubGlobal('Audio', class {
     paused = true;
@@ -40,12 +40,21 @@ function setup({ nav = new MeetingNav(), real = false, host = {} as object, play
     removeAttribute = vi.fn();
     addEventListener = vi.fn();
   });
-  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const frames = new Map<number, () => void>();
+  let frameId = 0;
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.set(++frameId, run), frameId));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void frames.delete(id));
+  const frame = () => {
+    const due = [...frames.values()];
+    frames.clear();
+    due.forEach((run) => run());
+    return due.length;
+  };
   const requests: { arrive: () => void; fail: (message: string) => void }[] = [];
   const api = { meetings: {
     summary: () => new Promise((resolve, reject) =>
       requests.push({ arrive: () => resolve({ audio: ['a'], durationSec: 60 }), fail: (message) => reject(new Error(message)) })),
-    transcript: async () => ({ lines: [], notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
+    transcript: async () => ({ lines: Array.from({ length: turns }, (_, i) => ({ index: i, speaker: `s${i % 2}`, startMs: i * 1000, endMs: i * 1000 + 900, text: 'oi' })), notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
     waveform: async () => [],
   } };
   const project = { id: 'A', stages: [] };
@@ -64,13 +73,14 @@ function setup({ nav = new MeetingNav(), real = false, host = {} as object, play
     { provide: MeetingNav, useValue: nav },
     { provide: Confirm, useValue: confirm },
     { provide: Appearance, useValue: { reducedMotion: signal(false) } },
+    { provide: ChangeDetectorRef, useValue: { detectChanges: () => {} } },
     { provide: ElementRef, useValue: { nativeElement: host } },
   ] });
   const view = runInInjectionContext(injector, () => new TranscriptView());
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, nav, confirm, injector, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { view, nav, confirm, frame, injector, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -163,6 +173,23 @@ it('resposta atrasada de um pedido não mostra nem apaga a falha de outro', asyn
   requests[1]!.arrive();
   await settle();
   expect(view['failure']()).toBe('da terceira');
+});
+
+it('nenhuma fala fica escondida do leitor de tela: os turnos adiados ao abrir acabam todos desenhados', async () => {
+  const { view, nav, frame, arrive } = setup({ turns: 250 });
+  for (const meeting of ['m', 'n']) {
+    nav.open('A', meeting);
+    await settle();
+    arrive();
+    await settle();
+    expect([view['items']().length, view['drawn']()]).toEqual([250, 0]);
+    frame();
+    expect(view['drawn']()).toBe(0);
+    frame();
+    expect(view['drawn']()).toBe(100);
+    while (frame());
+    expect(view['drawn']()).toBe(Infinity);
+  }
 });
 
 async function hear(mounted: ReturnType<typeof setup>): Promise<void> {

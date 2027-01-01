@@ -74,6 +74,8 @@ export async function correctionThroughUi(
 
   await click('[data-testid="open-transcript"]');
   await js(`(${waitForInRenderer})('[data-testid="transcript-line"]')`);
+  // Turno que fica com content-visibility some do leitor de tela ligado depois de o app abrir.
+  checks['falasNoLeitorDeTela'] = await until(`[...document.querySelectorAll('.turno')].every((e) => getComputedStyle(e).contentVisibility === 'visible')`);
   await shot('corrigir-antes');
   await captureLayouts(win, js, shot, click);
   // O lápis só aparece com o ponteiro na fala.

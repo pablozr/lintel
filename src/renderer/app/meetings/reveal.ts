@@ -6,8 +6,24 @@ const LIMIT = 120;
 const TAKEOVER = ['wheel', 'pointerdown', 'keydown'] as const;
 
 /**
- * Leva uma fala à vista. Os turnos fora dela têm só altura estimada (content-visibility) e ganham a
- * real quando a rolagem chega perto, o que empurra o destino: confere a cada quadro até ele parar.
+ * Faz uma mudança que altera a altura dos turnos sem tirar do lugar o que a pessoa lê: o primeiro turno
+ * à vista volta para onde estava. A ancoragem do próprio Chromium não segura a posição nesse caso.
+ */
+export function keepPlace(host: HTMLElement, change: () => void): void {
+  let box = host.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  const edge = box?.getBoundingClientRect().top ?? 0;
+  const turn = box && [...host.querySelectorAll('.turno')].find((t) => t.getBoundingClientRect().bottom > edge);
+  if (!box || !turn) return change();
+  const before = turn.getBoundingClientRect().top;
+  change();
+  const moved = turn.getBoundingClientRect().top - before;
+  if (moved) box.scrollTop += moved;
+}
+
+/**
+ * Leva uma fala à vista. Logo ao abrir, os turnos fora dela têm só altura estimada (content-visibility)
+ * e ganham a real aos poucos, o que empurra o destino: confere a cada quadro até ele parar.
  */
 export class Reveal {
   private frame = 0;
