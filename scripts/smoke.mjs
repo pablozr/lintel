@@ -38,6 +38,7 @@
 // `npm run smoke -- mini` grava, anota e para pela mini janela, com a principal minimizada.
 // `npm run smoke -- o-que-perdi` resume a gravação em curso com um provedor falso, cancela, falha e para no meio de um pedido.
 // `npm run smoke -- palpite` responde, pula, silencia e apaga o palpite privado com um provedor falso, e procura vazamento no disco.
+// `npm run smoke -- historico` passa pelos estados das abas Histórico e Fontes: lendo, recusa, falha, zoom e a volta a uma versão.
 // provedores lê os estados nas configurações. tour também troca o tema.
 // Todo passo falha com erro no console de qualquer janela; o que é esperado fica em src/main/app/smoke-console.ts.
 // Com LINTEL_SMOKE_APP=<Lintel.exe>, roda o app já empacotado, sem o node_modules do repositório.

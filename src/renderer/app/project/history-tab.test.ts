@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { DiffFile, StageId, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Workspace } from '../core/workspace';
-import { HistoryTab } from './history-tab';
+import { describeVersion, HistoryTab } from './history-tab';
 
 vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn(), afterNextRender: vi.fn() }));
 
@@ -139,4 +139,19 @@ it('o motivo some ao tentar de novo, trocar de versão ou trocar de etapa', () =
   moved.refuse();
   moved.stage.set('ata');
   expect(moved.tab['refusal']()).toBeNull();
+});
+
+it.each([
+  ['requisitos: requisitos via claude', 'Escrita pelo agente, com Claude Code'],
+  ['ata: ata via codex', 'Escrita pelo agente, com Codex'],
+  ['requisitos: requisitos via outro', 'Requisitos via outro'],
+  ['projeto: alterações feitas fora do Lintel', 'Alterações feitas fora do Lintel'],
+  ['projeto: cria "Portal"', 'Cria "Portal"'],
+  ['requisitos: tira RF-01 da mudança', 'Tira RF-01 da mudança'],
+  ['arruma: dois-pontos de quem escreveu à mão', 'Arruma: dois-pontos de quem escreveu à mão'],
+  ['requisitos: volta para a versão aaaaaaa', 'Volta para a versão 1'],
+  ['requisitos: volta para a versão 3f2a91c', 'Volta para uma versão anterior'],
+  ['requisitos: ', 'Requisitos: '],
+])('a mensagem "%s" vira "%s"', (message, title) => {
+  expect(describeVersion(message, [version('bbbbbbbbbb'), version('aaaaaaaaaa')])).toBe(title);
 });
