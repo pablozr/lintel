@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { ArchitectureView, DiagramFormat } from '../../../shared/contracts';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { LINTEL_API } from '../core/api';
@@ -63,12 +63,12 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
             (moved)="move($event)"
           >
             @if (v.problems.length) {
-              <span aviso class="flutua" data-testid="architecture-problems" (keydown.escape)="closeFloat($event, problemList, problemButton)">
-                <button #problemButton type="button" class="btn btn-ghost alerta" popovertarget="pontos-a-corrigir">
+              <span aviso class="flutua" data-testid="architecture-problems">
+                <button type="button" class="btn btn-ghost alerta" popovertarget="pontos-a-corrigir">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.alert" /></svg>
                   {{ problemsTitle(v.problems.length) }}
                 </button>
-                <div #problemList id="pontos-a-corrigir" class="menu lista" popover tabindex="-1" role="group" aria-label="Pontos a corrigir">
+                <div id="pontos-a-corrigir" class="menu lista" popover tabindex="0" role="group" aria-label="Pontos a corrigir">
                   <ng-container [ngTemplateOutlet]="problems" />
                 </div>
               </span>
@@ -81,8 +81,8 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
             @if (!drawn.viewName()) {
               <span aviso class="caption dica" [class.calada]="node()">Clique num nó para ver as decisões dele; arraste para mudar de lugar.</span>
             }
-            <span class="flutua" (keydown.escape)="closeFloat($event, formatList, saveButton)">
-              <button #saveButton type="button" class="btn btn-ghost" data-testid="diagram-save" popovertarget="salvar-diagrama">
+            <span class="flutua">
+              <button type="button" class="btn btn-ghost" data-testid="diagram-save" popovertarget="salvar-diagrama">
                 Salvar<span class="so-leitor"> diagrama</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.chevronDown" /></svg>
               </button>
@@ -190,11 +190,11 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
       max-height: calc(100% - 2 * var(--space-1));
       overflow-y: auto;
     }
-    .menu:focus {
-      outline: 0;
-    }
     .formatos {
       position-area: bottom span-left;
+    }
+    .formatos:focus {
+      outline: 0;
     }
     .formatos small {
       margin-left: auto;
@@ -208,6 +208,10 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
       min-width: min(320px, 100vw);
       max-height: min(50vh, 100% - 2 * var(--space-1));
       padding: var(--space-3) var(--space-4);
+    }
+    /* A lista recebe o foco para rolar pelo teclado; por dentro, o anel não é cortado pela janela. */
+    .lista:focus-visible {
+      outline-offset: -2px;
     }
     .lista ul {
       padding-left: 18px;
@@ -260,6 +264,7 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
 export class ArchitecturePanel {
   private readonly api = inject(LINTEL_API);
   private readonly ws = inject(Workspace);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly icons = icons;
   protected readonly formats = FORMATS;
   protected readonly busyReason = BUSY;
@@ -305,8 +310,12 @@ export class ArchitecturePanel {
     const stop = this.api.workflow.onEvent((e) => {
       if (e.event.type === 'estado' && e.projectId === this.projectId()) this.load();
     });
+    // Na captura: chega antes do Esc que sobe um nível ou sai da tela ampliada.
+    const escape = (event: KeyboardEvent) => this.closeFloat(event);
+    document.addEventListener('keydown', escape, true);
     inject(DestroyRef).onDestroy(() => {
       stop();
+      document.removeEventListener('keydown', escape, true);
       void this.saver.leave();
     });
   }
@@ -315,13 +324,14 @@ export class ArchitecturePanel {
     return count === 1 ? '1 ponto a corrigir' : `${count} pontos a corrigir`;
   }
 
-  /** Esc fecha só o que está aberto por cima, sem sair da tela ampliada nem da vista do grupo. */
-  protected closeFloat(event: Event, float: HTMLElement, trigger: HTMLElement): void {
-    if (!float.matches(':popover-open')) return;
+  /** Esc com um flutuante aberto fecha só ele, onde quer que esteja o foco. */
+  protected closeFloat(event: KeyboardEvent): void {
+    const float = event.key === 'Escape' ? this.host.nativeElement.querySelector<HTMLElement>('.menu:popover-open') : null;
+    if (!float) return;
     event.preventDefault();
     event.stopPropagation();
     float.hidePopover();
-    trigger.focus();
+    (float.previousElementSibling as HTMLElement).focus();
   }
 
   protected load(): void {

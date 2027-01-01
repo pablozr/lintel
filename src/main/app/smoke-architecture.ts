@@ -694,6 +694,46 @@ export async function architectureThroughUi(
       if (performance.now() > limit) throw new Error('não aconteceu: ' + what);
     }
   }`;
+  // A lista de pontos pelo teclado, com teclas de verdade: Tab entra nela e End vai ao fim. O Esc fecha só a lista,
+  // mesmo com o foco já adiante, e a tela ampliada e a vista do grupo ficam.
+  const key = (keyCode: string, text?: string) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+    if (text) win.webContents.sendInputEvent({ type: 'char', keyCode: text });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+  };
+  const keyed = <T>(what: string, done: string) => js<T>(`(async () => {
+    const button = document.querySelector('[data-testid="architecture-problems"] button');
+    const list = document.querySelector('#pontos-a-corrigir');
+    return (${settled})('${what}', () => ${done});
+  })()`);
+  const keyboard: Record<string, unknown> = {};
+  win.webContents.focus();
+  for (const where of ['na coluna', 'ampliado']) {
+    if (where === 'ampliado') await js(`document.querySelector('[data-testid="diagram-expand"]').click()`);
+    const place = `!!document.querySelector('app-diagram-view.ampliado') === ${where === 'ampliado'} && !!document.querySelector('[data-testid="view-back"]')`;
+    await keyed(`o botão dos pontos com o foco (${where})`, `${place} && (button.focus(), document.activeElement === button)`);
+    for (const beyond of [false, true]) {
+      key('Return', '\r');
+      await keyed(`Enter abre a lista (${where})`, `list.matches(':popover-open')`);
+      key('Tab');
+      await keyed(`Tab entra na lista (${where})`, 'document.activeElement === list');
+      const ring = await keyed(`o anel de foco da lista (${where})`, `getComputedStyle(list).outlineStyle === 'solid' && parseFloat(getComputedStyle(list).outlineWidth) >= 2`);
+      const hidden = await keyed<number>(`a lista maior que o lugar dela (${where})`, 'list.scrollHeight - list.clientHeight');
+      key('End');
+      await keyed(`End chega ao fim da lista (${where})`, 'list.scrollTop >= list.scrollHeight - list.clientHeight - 1');
+      if (!beyond) await shot(`pontos-teclado-${where === 'ampliado' ? 'ampliado' : 'coluna'}`);
+      if (beyond) {
+        key('Tab');
+        await keyed(`outro Tab passa da lista aberta (${where})`, `list.matches(':popover-open') && document.activeElement !== document.body && !list.contains(document.activeElement) && document.activeElement !== button`);
+      }
+      key('Escape');
+      await keyed(`Esc fecha a lista e devolve o foco (${where}${beyond ? ', foco adiante' : ''})`, `!list.matches(':popover-open') && document.activeElement === button`);
+      keyboard[`${where}${beyond ? ', foco adiante' : ''}`] = { anel: ring, rolou: hidden, ficouOndeEstava: await js(place) };
+    }
+  }
+  await js(`document.querySelector('[data-testid="diagram-expand"]').click()`);
+  report['listaPeloTeclado'] = keyboard;
+  checks['listaPeloTeclado'] = Object.values(keyboard).every((k) => (k as { ficouOndeEstava: boolean }).ficouOndeEstava);
   const drags: Record<string, unknown> = {};
   win.webContents.debugger.attach('1.3');
   for (const motion of ['no-preference', 'reduce']) {

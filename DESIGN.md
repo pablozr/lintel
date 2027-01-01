@@ -574,7 +574,10 @@ fazer.
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
   sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
-  estreita e o painel aberto fica ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+  estreita e o painel aberto fica ao lado. Com a lista de pontos ou o menu
+  Salvar aberto, Esc fecha só ele e devolve o foco ao botão. Sem eles, Esc sai
+  do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha
+  o painel.
 - **Decisão da arquitetura** (ADR-0052): fechada, mostra a pergunta, não a
   escolha. Aberta: as opções lado a lado, com "Ganha se" e "Perde se"; a escolha
   e o motivo; "Mudaria se"; e então requisitos, descartado, custo e fontes. As

@@ -376,6 +376,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       user-select: none;
     }
     .quadro > svg {
+      /* Com movimento reduzido, a duração global de 1ms faria o tamanho mudar um quadro depois, e o foco rolaria pela medida velha. */
+      transition-property: none;
       flex: none;
       margin: auto;
       font-family: var(--font-sans);

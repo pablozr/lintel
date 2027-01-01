@@ -1,4 +1,6 @@
 import '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ChangeDetectorRef, computed, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { noPositions } from '../../../shared/diagram-positions';
@@ -215,4 +217,9 @@ it('o quadro que muda de tamanho reencaixa o desenho sem escrever no próprio es
   frame.offsetHeight = 600;
   resized();
   expect(diagram['zoom']()).toBeCloseTo((450 / 500) * 1.2);
+});
+
+it('o tamanho do desenho não anima: com movimento reduzido, o foco ao voltar rolaria pela medida velha', () => {
+  const source = readFileSync(join(import.meta.dirname, 'diagram-view.ts'), 'utf8');
+  expect(/\.quadro > svg \{([^}]*)\}/.exec(source)![1]).toContain('transition-property: none;');
 });

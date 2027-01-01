@@ -131,8 +131,7 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
-    /* Zero, e não 1ms: com duração, até a largura muda um quadro depois, e medir ou rolar logo em seguida erra. */
-    transition-duration: 0s !important;
+    transition-duration: 1ms !important;
   }
 }
 

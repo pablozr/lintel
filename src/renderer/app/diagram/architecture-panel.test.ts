@@ -81,3 +81,14 @@ it('sem arquitetura válida, ou com o nó fora do diagrama, não há detalhe', (
   gone.selected.set('sumiu');
   expect(gone.item()).toBeNull();
 });
+
+it.each([['Escape', true, 1], ['Escape', false, 0], ['End', true, 0]])('%s com um flutuante aberto (%s) fecha só ele e devolve o foco ao botão', (key, open, times) => {
+  const button = { focus: vi.fn() };
+  const float = { hidePopover: vi.fn(), previousElementSibling: button };
+  const event = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+  ArchitecturePanel.prototype['closeFloat'].call(
+    { host: { nativeElement: { querySelector: () => (open ? float : null) } } } as never,
+    event as never,
+  );
+  for (const call of [float.hidePopover, button.focus, event.preventDefault, event.stopPropagation]) expect(call).toHaveBeenCalledTimes(times);
+});
