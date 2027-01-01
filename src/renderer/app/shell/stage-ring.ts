@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { currentStage, initial, needsYou } from '../core/format';
+import { currentStage, initial, stageMark } from '../core/format';
 
 /** Vão entre as etapas, em % da volta. */
 const GAP = 5;
@@ -31,15 +31,21 @@ const GAP = 5;
       position: absolute;
       inset: 0;
       fill: none;
-      stroke-width: 2;
       transform: rotate(-90deg);
     }
     circle {
-      stroke: var(--border);
+      stroke: var(--text-subtle);
+      stroke-width: 1;
       transition: stroke var(--motion-base) var(--motion-easing);
     }
+    /* O que já andou é mais grosso: o estado não depende só da cor. */
+    .feito,
+    .atual,
+    .esperando {
+      stroke-width: 2.5;
+    }
     .feito {
-      stroke: var(--text-subtle);
+      stroke: var(--text-muted);
     }
     .atual {
       stroke: var(--accent);
@@ -59,11 +65,14 @@ export class StageRing {
     const { stages } = this.project();
     const current = currentStage(stages);
     const size = 100 / stages.length;
-    return stages.map((stage, i) => ({
-      id: stage.id,
-      dash: `${size - GAP} ${100 - size + GAP}`,
-      offset: -(i * size + GAP / 2),
-      state: needsYou(stage.status) ? 'esperando' : stage.status === 'aprovada' ? 'feito' : this.open() && stage === current ? 'atual' : '',
-    }));
+    return stages.map((stage, i) => {
+      const mark = stageMark(stage, stages);
+      return {
+        id: stage.id,
+        dash: `${size - GAP} ${100 - size + GAP}`,
+        offset: -(i * size + GAP / 2),
+        state: mark === 'revisar' || mark === 'atualizar' ? 'esperando' : mark === 'feito' ? 'feito' : this.open() && stage === current ? 'atual' : '',
+      };
+    });
   });
 }

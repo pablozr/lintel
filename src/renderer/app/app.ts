@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { STAGES } from '../../shared/contracts';
 import { LINTEL_API } from './core/api';
 import { groupProjects, standing } from './core/format';
 import { icons, lintelMark } from './core/icons';
@@ -13,13 +14,14 @@ import { Palette } from './shell/palette';
 import { Shader } from './shell/shader';
 import { Sidebar } from './shell/sidebar';
 import { StageRing } from './shell/stage-ring';
+import { StageTrack } from './shell/stage-track';
 import { MiniBridge } from './meetings/mini-bridge';
 
 const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader, ConfirmDialog, StageRing],
+  imports: [Sidebar, ProjectView, SettingsView, FirstStepsView, Palette, Shader, ConfirmDialog, StageRing, StageTrack],
   host: { '(window:focus)': 'checkGitAgain()' },
   template: `
     @if (gitMissing()) {
@@ -69,14 +71,26 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
                     @if (recent().length) {
                       <section class="projetos" aria-label="Seus projetos" data-testid="home-projects">
                         @for (group of recentGroups(); track group.id) {
-                          <h2>{{ group.label }}</h2>
+                          <div class="cabeca">
+                            <h2>{{ group.label }}</h2>
+                            @if ($first) {
+                              <div class="etapas" aria-hidden="true">
+                                @for (stage of stageNames; track stage) {
+                                  <span>{{ stage }}</span>
+                                }
+                              </div>
+                            }
+                          </div>
                           <div class="painel">
                             @for (project of group.projects; track project.id) {
                               @let at = standing(project.stages);
                               <button class="linha" [title]="project.dir" (click)="ws.open(project.id)">
                                 <app-stage-ring [project]="project" />
-                                <b>{{ project.name }}</b>
-                                <span class="frase">{{ at.phrase }}</span>
+                                <span class="quem">
+                                  <b>{{ project.name }}</b>
+                                  <span class="frase">{{ at.phrase }}</span>
+                                </span>
+                                <app-stage-track [stages]="project.stages" />
                                 @if (at.action) {
                                   <span class="btn" aria-hidden="true">{{ at.action }}</span>
                                 }
@@ -213,24 +227,35 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     }
     /* Com projetos, a marca cede o lugar ao trabalho. */
     .com-projetos .abertura {
-      min-height: 240px;
-      padding-bottom: var(--space-8);
+      flex: none;
+      min-height: clamp(200px, 25vh, 280px);
+      padding-block: 24px 28px;
+    }
+    .com-projetos .acoes {
+      margin-top: 18px;
     }
     /* A água se dissolve antes da lista, em vez de acabar num corte reto. */
     .com-projetos app-shader {
       mask-image: linear-gradient(#000 60%, transparent);
     }
+    /* Estreita (zoom alto), o texto passa por cima da paisagem: ela recua para a frase se ler. */
+    @media (max-width: 760px) {
+      app-shader {
+        opacity: 0.25;
+      }
+    }
     .com-projetos h1 {
       gap: 14px;
-      font-size: 52px;
+      font-size: 44px;
     }
     .com-projetos h1 svg {
-      width: 36px;
-      height: 36px;
+      width: 32px;
+      height: 32px;
       margin-left: -3px;
     }
     .com-projetos .abertura p {
-      margin-top: 14px;
+      margin-top: var(--space-3);
+      font-size: 15px;
     }
     .abaixo {
       flex: none;
@@ -241,12 +266,32 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       margin: 0 auto;
       padding: 0 40px 64px;
     }
+    .projetos {
+      container-type: inline-size;
+      --colunas: 28px minmax(0, 1fr) minmax(0, 380px) 84px;
+    }
+    .cabeca {
+      display: grid;
+      grid-template-columns: var(--colunas);
+      align-items: baseline;
+      gap: var(--space-4);
+      margin: 28px 0 10px;
+      padding: 0 17px;
+    }
+    .cabeca:first-child {
+      margin-top: 0;
+    }
     .projetos h2 {
-      margin: var(--space-8) 0 10px;
+      grid-column: 1 / 3;
+      margin: 0 0 0 -17px;
       font: 600 15px/22px var(--font-sans);
     }
-    .projetos h2:first-child {
-      margin-top: 0;
+    .etapas {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      font: var(--font-caption);
+      color: var(--text-muted);
+      text-align: center;
     }
     .painel {
       overflow: hidden;
@@ -259,7 +304,7 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     }
     .linha {
       display: grid;
-      grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) 100px;
+      grid-template-columns: var(--colunas);
       align-items: center;
       gap: var(--space-4);
       width: 100%;
@@ -285,19 +330,40 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       --text-subtle: var(--text-muted);
       background: var(--hover);
     }
-    .linha b,
-    .frase {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .quem {
+      display: grid;
+      gap: 1px;
     }
+    /* Nome longo quebra em duas linhas antes de ser cortado. */
     .linha b {
-      font: 600 14.5px/21px var(--font-sans);
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      font: 600 14.5px/20px var(--font-sans);
       color: var(--text);
     }
     /* Parece um botão, mas quem clica é a linha inteira. */
     .linha .btn {
       justify-self: end;
+    }
+    /* Sem largura para os nomes das etapas, ficam os sinais; com menos ainda, só a frase. */
+    @container (max-width: 800px) {
+      .projetos > * {
+        --colunas: 28px minmax(0, 1fr) 160px 84px;
+      }
+      .etapas {
+        display: none;
+      }
+    }
+    @container (max-width: 560px) {
+      .projetos > * {
+        --colunas: 28px minmax(0, 1fr) auto;
+      }
+      app-stage-track {
+        display: none;
+      }
     }
     /* Erro de qualquer tela (criar projeto pela sidebar ou pela paleta não tem onde mostrar). */
     .erro-flutuante {
@@ -351,6 +417,7 @@ export class App {
   });
   protected readonly recent = computed(() => this.recentGroups().flatMap((group) => group.projects));
   protected readonly standing = standing;
+  protected readonly stageNames = STAGES.map((stage) => (stage.id === 'roadmap' ? 'Roadmap' : stage.label));
 
   constructor() {
     inject(MiniBridge);

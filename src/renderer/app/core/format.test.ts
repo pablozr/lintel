@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES, type StageStatus, type StageSummary } from '../../../shared/contracts';
 import { parseMarkdown } from '../../../shared/markdown';
-import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, landingStage, meetingBefore, meetingName, meetingStart, standing } from './format';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, landingStage, stageMark, stageNote, meetingBefore, meetingName, meetingStart, standing } from './format';
 
 describe('initial', () => {
   it('não corta emoji nem acento', () => {
@@ -92,6 +92,25 @@ describe('documentLabel', () => {
 function stages(statuses: Partial<Record<StageSummary['id'], StageStatus>> = {}): StageSummary[] {
   return STAGES.map(({ id, label }) => ({ id, label, status: statuses[id] ?? 'nao-iniciada' }));
 }
+
+describe('o sinal de cada etapa', () => {
+  const marks = (list: StageSummary[]) => list.map((stage) => stageMark(stage, list));
+
+  it('separa o que espera revisão do que ficou desatualizado', () => {
+    const list = stages({ ata: 'aprovada', requisitos: 'esperando-voce', arquitetura: 'desatualizada', roadmap: 'rodando' });
+    expect(marks(list)).toEqual(['feito', 'feito', 'revisar', 'atualizar', 'rodando']);
+  });
+
+  it('a Reunião não tem aprovação: conta como feita quando alguma etapa depois dela já começou', () => {
+    expect(marks(stages())).toEqual(['falta', 'falta', 'falta', 'falta', 'falta']);
+    expect(marks(stages({ ata: 'esperando-voce' }))[0]).toBe('feito');
+  });
+
+  it('o texto ao lado não chama de "não iniciada" a Reunião que já rendeu uma ata', () => {
+    const list = stages({ ata: 'aprovada' });
+    expect(list.map((stage) => stageNote(stage, list))).toEqual(['Feita', 'Aprovada', 'Não iniciada', 'Não iniciada', 'Não iniciada']);
+  });
+});
 
 describe('standing', () => {
   it('uma etapa esperando: manda revisar essa etapa, e é ela que abre', () => {
