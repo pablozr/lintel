@@ -62,9 +62,9 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
         <p class="erro" role="alert">{{ message }}</p>
       }
       <div class="acoes">
-        <button class="btn" data-testid="replace-cancel" [disabled]="busy()" (click)="close()">Cancelar</button>
+        <button class="btn" data-testid="replace-cancel" (click)="close()">Cancelar</button>
         <button class="btn btn-primary" data-testid="replace-confirm" [disabled]="busy() || blocked()" (click)="confirm()">
-          {{ chosen().length === 1 ? 'Substituir em 1 fala' : 'Substituir em ' + chosen().length + ' falas' }}
+          {{ confirmLabel() }}
         </button>
       </div>
     </dialog>
@@ -163,6 +163,11 @@ export class ReplaceWordsDialog {
   );
   protected readonly chosen = computed(() => this.items().filter((i) => !this.skipped().has(i.line)));
   protected readonly blocked = computed(() => !this.chosen().length || this.chosen().some((i) => i.problem));
+  protected readonly confirmLabel = computed(() => {
+    if (this.busy()) return 'Salvando…';
+    const count = this.chosen().length;
+    return count === 1 ? 'Substituir em 1 fala' : `Substituir em ${count} falas`;
+  });
   protected readonly summary = computed(() => {
     if (!this.term().trim()) return 'Escreva a palavra ou expressão errada. Só a palavra inteira conta.';
     const items = this.items();
@@ -189,8 +194,9 @@ export class ReplaceWordsDialog {
     });
   }
 
+  /** Também com o salvamento em andamento: quem usa não fica preso a uma resposta que pode não vir. */
   protected close(): void {
-    if (!this.busy()) this.closed.emit();
+    this.closed.emit();
   }
 
   protected confirm(): void {

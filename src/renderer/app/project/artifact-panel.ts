@@ -686,8 +686,10 @@ export class ArtifactPanel implements OnInit {
     const done = await this.ws.approve(id, stage, by);
     this.busy.set(false);
     if (!done) return;
+    // Quem já saiu desta etapa não tem campo para fechar aqui.
+    if (done === 'aprovada' && (id !== this.projectId() || stage !== this.viewed())) return;
     this.approving.set(false);
     this.reload();
-    this.approved.emit(stage);
+    if (done === 'avancar') this.approved.emit(stage);
   }
 }
