@@ -37,6 +37,7 @@
 // `npm run smoke -- chamada` liga o aviso de chamada pela tela, com o registro e a notificação falsos, e confere o aviso único.
 // `npm run smoke -- mini` grava, anota e para pela mini janela, com a principal minimizada.
 // provedores lê os estados nas configurações. tour também troca o tema.
+// Todo passo falha com erro no console de qualquer janela; o que é esperado fica em src/main/app/smoke-console.ts.
 // Com LINTEL_SMOKE_APP=<Lintel.exe>, roda o app já empacotado, sem o node_modules do repositório.
 // deriva usa captura REAL de microfone e sistema por LINTEL_SMOKE_SECONDS (bench:audio).
 import { spawn } from 'node:child_process';

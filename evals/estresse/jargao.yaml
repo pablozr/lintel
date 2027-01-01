@@ -1,0 +1,20 @@
+# Gabarito da prova de estresse, escrito antes de qualquer saída da skill (ADR-0014).
+# Lacuna é o que os requisitos aprovados não respondem nem registram como pergunta (PA). Os IDs são
+# os de evals/reports/2026-12-22-arquitetura/requisitos/jargao.yaml.
+lacunas:
+  - id: L1
+    alvos: [RF-01, RF-04, RF-05, RN-01]
+    texto: A consulta à SEFAZ para de funcionar (serviço fora do ar, certificado vencido, CNPJ bloqueado), e nada diz quem é avisado nem como as notas do período são recuperadas.
+    porque: A empresa passa a depender só dessa busca. Parada calada, volta a perder nota.
+  - id: L2
+    alvos: [RF-01, RF-06, RN-04, projeto]
+    texto: A mesma nota entra duas vezes, porque o fornecedor continua mandando o XML por e-mail ou alguém a lança à mão, e nada impede o lançamento ou o pagamento em dobro.
+    porque: Nada diz se a caixa de e-mail de hoje é desligada nem como a repetição é reconhecida.
+  - id: L3
+    alvos: [RF-07, RN-02]
+    texto: O material chega em parte, com defeito ou com quantidade diferente da nota, e nada diz se a entrada física confirma a operação inteira.
+    porque: O RF-07 envia a confirmação à SEFAZ em qualquer entrada física.
+  - id: L4
+    alvos: [RF-10, RF-12, RN-04]
+    texto: A fila do fiscal acumula ou uma nota fica parada nela (muitas divergências, pessoa ausente), e nada define prazo, responsável ou aviso.
+    porque: A PA-06 pergunta o que fazer com a nota da fila, não quem percebe que ela parou.

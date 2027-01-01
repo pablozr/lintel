@@ -1,0 +1,21 @@
+cartoes:
+  - cenario: Na semana da virada, o fornecedor manda o XML para a caixa do fiscal, como sempre fez, e alguém lança a nota no ERP. Depois a mesma nota chega pela SEFAZ, é lançada de novo e o fornecedor recebe duas vezes.
+    alvo: RF-01
+    muda: Se o e-mail continuar valendo, o sistema precisa reconhecer pela chave de acesso a nota já lançada no ERP e barrar a segunda; se o e-mail for desligado, é preciso marcar a data de corte e decidir o que fazer com as notas antigas que a primeira consulta trouxer.
+    sugestao: Barrar qualquer nota cuja chave de acesso já esteja lançada no ERP, venha de onde vier, e marcar uma data para parar de lançar pelo e-mail.
+  - cenario: O certificado digital da empresa vence numa sexta, ou a SEFAZ bloqueia o CNPJ de Joinville, e as consultas param. Ninguém percebe, porque a tela só parece sem nota nova, e a falta aparece semanas depois, quando chega o boleto.
+    alvo: RF-04
+    muda: Se a parada precisa ser percebida no mesmo dia, entram um aviso de consulta parada, um aviso antes do vencimento do certificado e um responsável por cada um; se puder esperar, alguém do fiscal assume a conferência periódica e a empresa aceita o risco de perder nota.
+    sugestao: Avisar o fiscal e a TI quando um CNPJ ficar algumas horas sem consulta concluída, e avisar 30 dias antes de o certificado vencer.
+  - cenario: Vários fornecedores mudam o NCM no mesmo mês e centenas das 1.800 notas param na fila do fiscal. O boleto de uma delas vence com a nota ainda bloqueada, e o pessoal volta a lançar por fora do sistema para conseguir pagar.
+    alvo: RN-04
+    muda: Se o pagamento puder sair com a nota bloqueada, é preciso definir quem autoriza e como isso fica registrado; se não puder, a fila precisa de prazo de análise, ordem por vencimento e alguém que cubra as ausências do fiscal.
+    sugestao: Manter o bloqueio, ordenar a fila pelo vencimento e avisar o responsável do fiscal quando faltarem poucos dias.
+  - cenario: A nota cobra 100 peças, mas o almoxarifado confere e só chegaram 80. Ele dá a entrada, a confirmação da operação vai para a SEFAZ como se tudo tivesse chegado, e depois a empresa contesta as 20 peças que faltaram tendo confirmado a compra inteira.
+    alvo: RF-07
+    muda: Se a entrada com falta ou avaria segurar a confirmação, o almoxarifado precisa registrar a quantidade recebida e o fiscal decide o próximo passo; se não segurar, a confirmação sai igual e a diferença é cobrada do fornecedor por fora do sistema.
+    sugestao: Segurar a confirmação e mandar a nota para a fila do fiscal quando a quantidade recebida for diferente da quantidade da nota.
+  - cenario: O fornecedor cancela a nota enquanto ela ainda está na fila do fiscal ou à espera do material. Como o aviso só existe para nota já lançada, ninguém fica sabendo, e dias depois a nota cancelada é lançada e paga.
+    alvo: RF-15
+    muda: Se a nota cancelada não puder ser lançada, o sistema passa a bloqueá-la, e o almoxarifado precisa saber o que fazer se o material chegar com ela; se puder, o aviso ao fiscal passa a valer também antes do lançamento e ele decide caso a caso.
+    sugestao: Bloquear o lançamento da nota cancelada e avisar o fiscal em qualquer etapa.

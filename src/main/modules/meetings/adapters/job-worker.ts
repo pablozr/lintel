@@ -113,11 +113,17 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
         }
       };
       if (!fresh) return send();
+      let fatal: string | undefined;
+      // Sem quem ouça, o `error` do Electron (falta de memória no processo) vira exceção no main. A
+      // saída vem depois dele e trata como queda. Só ela tira o ouvinte: o `error` pode chegar depois do `stop`.
+      const onError = (type: string) => (fatal = type);
+      current.on('error', onError);
+      current.once('exit', () => current.removeListener('error', onError));
       function onExit(code: number) {
         detach?.();
         child = undefined;
         spawned = false;
-        rejectPending?.(new WorkerCrash(name, code));
+        rejectPending?.(new WorkerCrash(name, code, fatal));
       }
       detach = () => {
         current.removeListener('spawn', onSpawn);
@@ -158,7 +164,7 @@ export function createJobWorker<Job, Result>(workerPath: string, { name, service
 
 /** O processo saiu sem responder: o addon caiu ou alguém o matou. Vale começar de novo. */
 class WorkerCrash extends Error {
-  constructor(name: string, code: number) {
-    super(`${name} parou no meio (código ${code}).`);
+  constructor(name: string, code: number, fatal?: string) {
+    super(`${name} parou no meio (${fatal ? `erro fatal no processo: ${fatal}, ` : ''}código ${code}).`);
   }
 }

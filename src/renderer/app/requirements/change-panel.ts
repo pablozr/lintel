@@ -3,6 +3,8 @@ import type { RequirementChange, RequirementSnapshot, RequirementsChangeView, Sp
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, formatDate, meetingName } from '../core/format';
 import { icons } from '../core/icons';
+import { newBudget, pairWords } from '../../../shared/word-diff';
+import { Words } from '../core/words';
 import { Workspace } from '../core/workspace';
 import type { TimeRef } from '../project/markdown-view';
 import { holdFocus, PendingState } from './pending-state';
@@ -10,6 +12,7 @@ import { holdFocus, PendingState } from './pending-state';
 /** O que mudou desde a versão aprovada, para mandar ao cliente e aprovar de uma vez (ADR-0037). */
 @Component({
   selector: 'app-change-panel',
+  imports: [Words],
   template: `
     @if (view(); as v) {
       @if (v.approved && (v.problem || v.items.length || v.others.length)) {
@@ -40,15 +43,16 @@ import { holdFocus, PendingState } from './pending-state';
                 <p>{{ item.after?.text }}</p>
                 <p class="fraco">O texto não mudou, só a fala de origem.</p>
               } @else {
+                @let w = words().get(item);
                 <dl>
                   @if (item.before; as before) {
                     <dt>Antes</dt>
                     <dd class="fraco" data-testid="change-before">
-                      {{ before.text }}
+                      @if (w?.before; as s) {<app-words [segments]="s" [removed]="true" />} @else {{{ before.text }}}
                       @if (item.after && criteriaChanged(item)) {
                         <ul>
                           @for (c of before.criteria; track $index) {
-                            <li>{{ c }}</li>
+                            <li>@if (w?.removed?.[$index]; as s) {<app-words [segments]="s" [removed]="true" />} @else {{{ c }}}</li>
                           }
                         </ul>
                       }
@@ -57,11 +61,11 @@ import { holdFocus, PendingState } from './pending-state';
                   @if (item.after; as after) {
                     <dt>{{ item.before ? 'Depois' : 'Novo' }}</dt>
                     <dd data-testid="change-after">
-                      {{ after.text }}
+                      @if (w?.after; as s) {<app-words [segments]="s" />} @else {{{ after.text }}}
                       @if (criteriaChanged(item)) {
                         <ul>
                           @for (c of after.criteria; track $index) {
-                            <li>{{ c }}</li>
+                            <li>@if (w?.added?.[$index]; as s) {<app-words [segments]="s" />} @else {{{ c }}}</li>
                           }
                         </ul>
                       }
@@ -129,6 +133,10 @@ import { holdFocus, PendingState } from './pending-state';
     ul {
       padding-left: 18px;
     }
+    dd[data-testid='change-after'] {
+      --word-bg: var(--accent-subtle);
+      --word-ink: var(--accent-ink);
+    }
     .cabeca {
       display: flex;
       align-items: center;
@@ -190,6 +198,18 @@ export class ChangePanel {
   readonly pending = computed(() => {
     const v = this.view();
     return v?.approved && (v.problem || v.items.length || v.others.length) ? v.items.length || 1 : 0;
+  });
+  /** As palavras que mudaram no texto e nos critérios de cada item. */
+  protected readonly words = computed(() => {
+    const budget = newBudget();
+    return new Map(
+      (this.view()?.items ?? []).map((item) => {
+        const { before, after } = item;
+        const text = before && after ? pairWords([before.text], [after.text], budget) : null;
+        const criteria = before && after ? pairWords(before.criteria, after.criteria, budget) : null;
+        return [item, { before: text?.removed[0], after: text?.added[0], removed: criteria?.removed, added: criteria?.added }];
+      }),
+    );
   });
   /** Lido, sem nada por decidir e sem aviso na tela. */
   readonly clear = computed(() => !!this.view() && !this.pending());

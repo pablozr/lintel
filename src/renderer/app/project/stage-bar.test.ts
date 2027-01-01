@@ -1,13 +1,16 @@
 import { expect, it } from 'vitest';
-import type { StageStatus } from '../../../shared/contracts';
+import type { StageStatus, StageSummary } from '../../../shared/contracts';
 import { barView, type BarState } from './stage-bar';
 
 const approval = { version: 3, by: 'Ana', date: '2026-12-29T12:00:00Z' };
 
+const after = (status: StageStatus, behind = false): StageSummary => ({ id: 'arquitetura', label: 'Arquitetura', status, behind });
+
 function state(over: Partial<BarState> = {}): BarState {
   return {
     stage: 'requisitos',
-    next: 'nao-iniciada' as StageStatus,
+    behind: false,
+    next: after('nao-iniciada'),
     status: 'esperando-voce',
     hasDocument: true,
     approval: null,
@@ -25,13 +28,19 @@ const text = (over: Partial<BarState>) => {
 };
 
 it('para revisar: diz o próximo passo e oferece Aprovar em destaque', () => {
-  expect(text({})).toBe('Leia e aprove para seguir para a Arquitetura.');
+  expect(text({})).toBe('Leia e aprove: o agente gera a arquitetura em seguida.');
+  expect(text({ next: after('desatualizada') })).toBe('Leia e aprove: o agente atualiza a arquitetura em seguida.');
+  expect(text({ next: after('esperando-voce') })).toBe('Leia e aprove para seguir para a Arquitetura.');
+  expect(text({ next: after('esperando-voce', true) })).toBe('Leia e aprove: o agente atualiza a arquitetura em seguida.');
+  // Esta versão é mais velha que a etapa anterior: aprovar não começa a seguinte, e a barra não promete.
+  expect(text({ behind: true })).toBe('Leia e aprove para seguir para a Arquitetura.');
   expect(barView(state())).toMatchObject({ tone: 'revisar', approve: { disabled: false, primary: true }, retry: false });
   expect(text({ stage: 'roadmap', next: undefined })).toBe('Leia e aprove para entregar aos devs.');
 });
 
 it('com comentários por enviar, Aprovar perde o destaque', () => {
-  expect(text({ comments: 2 })).toBe('Há 2 comentários por enviar. Envie antes de aprovar.');
+  expect(text({ comments: 2 })).toBe('Há 2 comentários por enviar. Envie antes de aprovar: o agente gera a arquitetura em seguida.');
+  expect(text({ comments: 2, next: after('aprovada') })).toBe('Há 2 comentários por enviar. Envie antes de aprovar.');
   expect(barView(state({ comments: 1 }))?.approve).toEqual({ disabled: false, primary: false });
 });
 
@@ -40,7 +49,7 @@ it('aprovada: diz quem aprovou, o que dá para fazer e não oferece Aprovar', ()
   expect(view.strong).toContain('Aprovada por Ana, ');
   expect(view.rest).toBe('. Agora dá para gerar a arquitetura.');
   expect(view).toMatchObject({ tone: 'feita', approve: null });
-  expect(barView(state({ status: 'aprovada', approval, next: 'aprovada' }))?.rest).toBe('.');
+  expect(barView(state({ status: 'aprovada', approval, next: after('aprovada') }))?.rest).toBe('.');
   expect(barView(state({ stage: 'roadmap', next: undefined, status: 'aprovada', approval }))?.rest).toBe(
     '. O projeto está pronto para os devs.',
   );
@@ -72,7 +81,7 @@ it('sem documento não há barra', () => {
 });
 
 it('gravando uma reunião, a Reunião fica sem barra; as outras etapas não mudam', () => {
-  expect(barView(state({ stage: 'reunioes', next: 'nao-iniciada', recording: true }))).toBeNull();
+  expect(barView(state({ stage: 'reunioes', next: after('nao-iniciada'), recording: true }))).toBeNull();
   expect(barView(state({ recording: true }))).not.toBeNull();
 });
 

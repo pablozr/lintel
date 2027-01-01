@@ -46,7 +46,7 @@ import { VersionDiff } from './version-diff';
                     class="btn"
                     data-testid="version-restore"
                     [disabled]="busy() || agentBusy()"
-                    [attr.aria-describedby]="agentBusy() ? 'historico-agente' : null"
+                    [attr.aria-describedby]="agentBusy() ? 'historico-agente' : refusal() ? 'historico-recusa' : null"
                     title="Volta o documento a esta versão; a atual continua no histórico"
                     (click)="askRestore(version)"
                   >
@@ -54,6 +54,8 @@ import { VersionDiff } from './version-diff';
                   </button>
                   @if (agentBusy()) {
                     <p class="caption espera" id="historico-agente" data-testid="restore-blocked">O agente está trabalhando neste projeto. Espere ele terminar para voltar a uma versão.</p>
+                  } @else if (refusal()) {
+                    <p class="erro recusa" id="historico-recusa" role="alert" data-testid="restore-refused">{{ refusal() }}</p>
                   }
                 }
               </div>
@@ -147,6 +149,9 @@ import { VersionDiff } from './version-diff';
       margin: var(--space-2) 0 0;
       color: var(--text-muted);
     }
+    .recusa {
+      margin-top: var(--space-2);
+    }
     .vazio {
       margin: var(--space-6) 0;
       color: var(--text-muted);
@@ -168,6 +173,8 @@ export class HistoryTab {
   /** Antes da primeira leitura, "Nenhuma versão" seria um palpite. */
   readonly loaded = input(false);
   readonly busy = input(false);
+  /** A última volta aconteceu. A lista não serve de sinal: uma versão nova pode vir de fora durante a recusa. */
+  readonly restored = input(false);
   /** Um agente escreve na etapa aberta. Se for noutra, quem recusa a volta é o processo principal. */
   readonly agentBusy = input(false);
   readonly restore = output<StageVersion>();
@@ -176,18 +183,26 @@ export class HistoryTab {
   /** A versão expandida e o que ela mudou; outra etapa começa fechada. */
   protected readonly open = linkedSignal({ source: this.key, computation: (): string | null => null });
   protected readonly files = linkedSignal({ source: this.key, computation: (): DiffFile[] | null => null });
-  /** A versão que era a atual quando a volta foi pedida, para saber se ela aconteceu. */
-  private asked: string | null = null;
+  /** Por que a última volta não aconteceu: a tela não prevê tudo o que o processo principal recusa. */
+  protected readonly refusal = linkedSignal({ source: () => [this.key(), this.open()], computation: (): string | null => null });
+  /** A volta pedida: onde e para qual versão. */
+  private asked: { key: string; version: string } | null = null;
 
   constructor() {
     // O botão clicado some ou fica travado durante a volta: o foco de teclado não pode sumir com ele.
     effect(() => {
       if (this.busy() || this.asked === null) return;
-      const before = this.asked;
+      const asked = this.asked;
       this.asked = null;
       untracked(() => {
-        const done = this.versions()[0]?.hash !== before;
-        if (done) this.open.set(null);
+        const done = this.restored();
+        const here = this.key() === asked.key && this.open() === asked.version;
+        if (done && here) this.open.set(null);
+        else if (!done && here && this.host.nativeElement.offsetParent !== null) {
+          // O aviso flutuante fica longe do botão: a recusa passa para baixo dele. Se a pessoa saiu dali, fica no aviso.
+          this.refusal.set(this.ws.error());
+          this.ws.error.set(null);
+        }
         afterNextRender(
           () => {
             const host = this.host.nativeElement;
@@ -215,7 +230,8 @@ export class HistoryTab {
   }
 
   protected askRestore(version: StageVersion): void {
-    this.asked = this.versions()[0]?.hash ?? '';
+    this.asked = { key: this.key(), version: version.hash };
+    this.refusal.set(null);
     this.restore.emit(version);
   }
 }

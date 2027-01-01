@@ -1,0 +1,20 @@
+# Gabarito da prova de estresse, escrito antes de qualquer saída da skill (ADR-0014).
+# Lacuna é o que os requisitos aprovados não respondem nem registram como pergunta (PA). Os IDs são
+# os de evals/reports/2026-12-22-arquitetura/requisitos/presencial-3p.yaml.
+lacunas:
+  - id: L1
+    alvos: [RF-08, RNF-02]
+    texto: O ERP está fora do ar ou recusa o pedido na hora de gravar, e nada diz se o sistema tenta de novo nem quem fica sabendo que o pedido não entrou.
+    porque: O vendedor já prometeu a entrega ao cliente e acha que o pedido entrou.
+  - id: L2
+    alvos: [RN-01, RF-01, RF-02]
+    texto: A tabela de preço muda enquanto o vendedor está sem internet, e o pedido sobe com o preço antigo; nada diz qual preço vale.
+    porque: A PA-09 só trata do bloqueio desatualizado, e a PA-11 só pergunta o que consultar sem internet.
+  - id: L3
+    alvos: [RF-07, RF-02, RF-08]
+    texto: O estoque mostrado está desatualizado e o pedido sobe com produto que já acabou, ou dois vendedores vendem a mesma mercadoria; nada diz o que acontece com o pedido.
+    porque: O RF-07 avisa que o número pode estar velho, mas não diz o que fazer quando ele estava.
+  - id: L4
+    alvos: [RF-01, RF-02, RF-09, projeto]
+    texto: O aparelho do vendedor é perdido, roubado ou quebra com pedidos ainda não enviados ou com dados de clientes gravados, e nada diz como recuperar os pedidos ou proteger os dados.
+    porque: O pedido fica só no aparelho a manhã inteira.

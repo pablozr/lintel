@@ -96,6 +96,7 @@ npm run eval -- --etapa ata --reserva
 npm run eval -- --etapa arquitetura --vezes 3
 npm run eval -- --etapa roadmap --arquitetura evals/reports/<relatório da arquitetura> --vezes 3
 npm run eval -- --etapa cobertura --requisitos evals/reports/<relatório da arquitetura>/requisitos --vezes 3
+npm run eval -- --etapa estresse --vezes 2
 npm run eval -- --etapa mudanca --vezes 3
 npm run eval -- --etapa injecao --vezes 2
 ```
@@ -142,6 +143,16 @@ O eval não julga se a divisão em fases é boa. Isso continua com quem aprova a
 Um item conta como achado quando a lista traz a fala de origem dele ou a vizinha imediata. A rodada passa com 80% ou mais achados, somando os casos, sem erro de execução nem de checagem. O relatório mostra também quantos caíram na fala exata, o tamanho da lista e a fração de falas que contaria como acerto por acaso: uma lista enorme acharia tudo sem ajudar ninguém.
 
 O que ele não mede: quantas falas da lista são mesmo pedidos. Os requisitos de partida podem já ter faltas próprias, então uma fala a mais não é, por si, um erro.
+
+### Prova de estresse
+
+`--etapa estresse` mede a skill que procura o que ninguém pensou (ADR-0051, `evals/estresse.ts`). Cada execução parte de requisitos prontos, os mesmos da mudança de requisito (`--requisitos <pasta>` troca a origem). O gabarito fica em `evals/estresse/<caso>.yaml`: situações que os requisitos não respondem nem registram como pergunta, escritas antes da skill. O caso `sem-lacuna` é sintético, com os requisitos e a transcrição ao lado; nele, a resposta certa é nenhum cartão.
+
+O código confere o formato, os IDs, o limite de cinco cartões e que houve uma só chamada ao agente. O juiz (`evals/juiz-estresse/SKILL.md`) recebe os requisitos, os cartões e as lacunas, sem a conversa. Ele diz qual cartão achou cada lacuna, com um trecho do cartão, e se cada cartão é útil ou por que não serve. Nota que falta, se repete ou cita um trecho que não existe conta contra a skill.
+
+A rodada passa com 60% ou mais das lacunas achadas, no máximo 1 em 5 cartões inúteis, nenhum ID inexistente, no máximo cinco cartões por execução e no máximo um no caso sem lacuna. Os cartões ficam em `evals/reports/AAAA-MM-DD-estresse/`, para conferir as notas à mão.
+
+O que ele não mede: se a pessoa muda algo no projeto depois de ler o cartão. Um cartão fora do gabarito pode ser bom, e só a nota de utilidade o avalia.
 
 ### Mudança de requisito
 

@@ -113,13 +113,14 @@ it('o erro de restaurar fica na tela: a releitura do projeto não o apaga', asyn
   projects.documents.mockRejectedValueOnce(new Error('EBUSY'));
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toMatch(/^A versão voltou, mas não deu para reler o documento\./);
-  expect([panel.versions().length, panel.busy()]).toEqual([3, false]);
+  expect([panel.versions().length, panel.busy(), panel.restored()]).toEqual([3, false, true]);
   expect(api.projects.open).toHaveBeenCalledWith('A');
   // A releitura do projeto também falha: o aviso que importa é o da restauração.
   api.projects.open.mockRejectedValueOnce(new Error('fatal: not a git repository'));
   projects.restore.mockRejectedValueOnce(new Error('fatal: pathspec'));
   await panel.restore(version('requisitos-a'));
   expect(ws.error()).toMatch(/^Não deu para voltar a esta versão\./);
+  expect(panel.restored()).toBe(false);
 });
 
 it('a Arquitetura abre no Diagrama, e volta a ele ao trocar de etapa ou de projeto', async () => {
@@ -185,4 +186,19 @@ it('perguntar pelos requisitos antes de o painel receber o projeto não quebra a
   panel.ngOnInit();
   await settle();
   expect(panel.requirements()).not.toBeNull();
+});
+
+it('aprovar avisa a tela uma vez, mesmo com Enter repetido; recusado, não avisa', async () => {
+  const { panel } = restoring();
+  const approve = vi.fn(async () => true);
+  Object.assign(panel['ws'], { approve });
+  const approved: StageId[] = [];
+  panel.approved.subscribe((stage) => approved.push(stage));
+  await Promise.all([panel['approve']('Ana'), panel['approve']('Ana'), panel['approve']('Ana')]);
+  expect(approve).toHaveBeenCalledTimes(1);
+  expect(approved).toEqual(['requisitos']);
+
+  approve.mockResolvedValue(false);
+  await panel['approve']('Ana');
+  expect(approved).toHaveLength(1);
 });

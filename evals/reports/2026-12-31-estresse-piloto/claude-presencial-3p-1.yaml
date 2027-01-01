@@ -1,0 +1,21 @@
+cartoes:
+  - cenario: O vendedor passa a manhã na Serra com a tabela de ontem no aparelho e fecha um pedido com o cliente. Quando o pedido sobe, às 18h, a tabela da Serra já aumentou.
+    alvo: RN-01
+    muda: Se vale o preço combinado, a empresa absorve a diferença e o ERP precisa aceitar o preço antigo; se vale a tabela nova, o pedido para e o vendedor renegocia com o cliente antes do faturamento.
+    sugestao: Manter o preço mostrado ao vendedor no fechamento, com um prazo máximo de validade para a tabela guardada no aparelho.
+  - cenario: Às 18h o ERP recusa um pedido já aprovado, por exemplo porque um produto saiu de linha. O vendedor acha que está tudo certo, o escritório não vê nada no ERP, e a falta só aparece quando o cliente cobra a entrega.
+    alvo: RF-08
+    muda: Se quem resolve é o vendedor, o app precisa mostrar a recusa e deixar corrigir o pedido; se é o escritório, é preciso uma lista de pedidos recusados e alguém responsável por olhar todo dia.
+    sugestao: Mostrar ao vendedor se cada pedido entrou no ERP e deixar o escritório tratar os recusados numa lista diária.
+  - cenario: O vendedor não tem certeza de que o pedido subiu e, por garantia, manda também a foto pelo WhatsApp, como sempre fez. O escritório digita, o app envia, e o cliente recebe e é cobrado duas vezes pela mesma carga.
+    alvo: projeto
+    muda: Se o WhatsApp for desligado numa data, é preciso combinar o corte, o treinamento e um plano para quando o app falhar; se os dois caminhos convivem, o escritório precisa conferir se o pedido já entrou pelo app antes de digitar.
+    sugestao: Começar com uma região e, na data combinada, o escritório deixa de digitar pedidos de WhatsApp dela, salvo falha do app confirmada pela TI.
+  - cenario: Um pedido com 8% de desconto sobe às 18h, e o supervisor da Capital está de férias ou só olha o celular no dia seguinte. O pedido fica parado, e ninguém mais pode aprovar, nem fica sabendo da espera.
+    alvo: RF-04
+    muda: Se houver prazo e substituto, o sistema precisa avisar o supervisor e passar o pedido a outra pessoa quando o prazo vencer; se só o supervisor aprova, o comercial aceita que o pedido volte a perder um dia, o problema que o projeto quer resolver.
+    sugestao: Avisar o supervisor no celular assim que o pedido chegar e permitir um substituto nomeado pelo comercial para férias e ausências.
+  - cenario: Na entrega, o cliente diz que pediu 10 caixas de óleo com 7% de desconto, mas a nota veio com 20 caixas e 5%. O pedido foi fechado de boca com o vendedor, e a empresa não tem nada que o cliente tenha confirmado.
+    alvo: projeto
+    muda: Se o cliente precisar confirmar, o app ganha um resumo enviado a ele ou uma assinatura na tela, que tem de funcionar sem sinal; se não, a empresa define quem decide a disputa e quem paga a devolução.
+    sugestao: Enviar ao cliente um resumo com itens, preços e desconto quando o pedido subir, antes do faturamento.

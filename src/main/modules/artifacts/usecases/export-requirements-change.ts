@@ -1,6 +1,6 @@
 import { stageInfo } from '../../../../shared/stage-paths';
 import { pdfFooter, pdfHtml, type PdfDocumentInput } from '../domain/pdf-document';
-import { changeMarkdown } from '../domain/requirements-change';
+import { changeBlocks } from '../domain/requirements-change';
 import type { ArtifactsDeps } from '../ports';
 import { exportFileName } from './export-pdf';
 import { loadRequirementsChange } from './load-requirements-change';
@@ -20,7 +20,7 @@ export async function exportRequirementsChange(deps: ArtifactsDeps, projectId: s
   const document: PdfDocumentInput = {
     projectName,
     stageLabel: stageInfo('requisitos').label,
-    markdown: changeMarkdown(projectName, change.approved, change),
+    markdown: changeBlocks(projectName, change.approved, change),
     fallbackTitle: 'Mudança nos requisitos',
     version: versions.length,
     hash: versions[0]?.hash ?? null,

@@ -225,6 +225,12 @@ O consentimento está fora do escopo por decisão (fase 3a). Vale o dono do proj
 - **Base:** é como o [OpenSpec](https://github.com/Fission-AI/OpenSpec/blob/main/docs/getting-started.md) trabalha (ADDED, MODIFIED, REMOVED).
 - **Toca:** ADR-0005, ADR-0011 e ADR-0016.
 
+### Palavras mudadas na comparação
+
+- **Objetivo:** ver o que mudou dentro da frase, sem caçar a diferença.
+- **Pronto em 2026-12-31:** no Histórico e na mudança para aprovar, só as palavras mudadas ficam marcadas, em código próprio, sem dependência nova. `word-diff.test.ts` cobre palavra trocada, acento, inserção no meio, linha sem par, linhas idênticas, texto enorme e texto com HTML; `npm run smoke -- aprovar` e `-- mudanca` foram vistos nos temas claro e escuro. Não medido: leitor de tela de verdade.
+- **PDF da mudança, em 2026-12-31:** marca as mesmas palavras, riscadas no "Antes" e sublinhadas no "Depois", com o mesmo algoritmo (`src/shared/word-diff.ts`). `requirements-change.test.ts` cobre texto e critérios, item sem par, texto acima do limite, HTML no requisito e marca dentro de negrito, link, código e id de reunião. Em `npm run smoke -- mudanca`, o PDF gerado foi visto em cor e em tons de cinza, e o texto extraído saiu sem espaço a mais. Limite: mudança dentro de bloco de código (três crases) sai inteira nos dois lados, sem marca. Não medido: impressão em papel, leitor de tela e um cliente de verdade lendo o PDF.
+
 ### Contradição entre reuniões
 
 - **Objetivo:** avisar quando a reunião nova desmente uma decisão antiga ("era 30 dias, agora é 15").
@@ -384,9 +390,9 @@ Dentro das metas na mesma máquina: parado sem foco ou minimizado (nenhum timer 
 
 Ainda fora das metas, por consertar:
 
-- [ ] Abrir a transcrição de 2 h cria 1800 falas e 20 746 nós de uma vez: tarefa de 324 a 525 ms na interface. Caminho: `content-visibility: auto` com `contain-intrinsic-size` na linha da fala (`meetings/transcript-view.ts`), que mantém a busca, o foco e o leitor de tela; medir antes de pensar em virtualizar.
+- [x] Abrir a transcrição de 2 h travava a interface (324 a 525 ms). Feito em 2026-12-31 com `content-visibility: auto` no turno (`meetings/transcript-view.ts`; na fala não age, por ser caixa inline). Antes e depois alternados, 3 rodadas, mediana (pior): clique até pintar de 353 (447) para 144 (252) ms; maior tarefa de 230 (273) para 103 (185) ms, ainda no limite dos 100 ms. As 1800 falas e os nós continuam no DOM. Custo: rolar até o fim agora desenha os turnos na hora (0 para 179 layouts, pior quadro de 17 para 34 ms), com a CPU de 2,6 para 2,3 s.
 - [ ] Abrir projeto e trocar de etapa ainda passam dos 100 ms. Em 2026-12-31 saíram as consultas repetidas ao git e a releitura do mesmo `requisitos.yaml`. Com um commit depois das aprovações, mediana de 3 rodadas alternadas: requisitos 544 → 287 ms (27 → 10 processos git), arquitetura 581 → 513 (13 → 4), roadmap 268 → 180 (15 → 6), ata 198 → 165 (11 → 4). A primeira abertura depois de um commit novo não melhorou: 11 → 12 processos, tempo empatado dentro do ruído. Resta: `requirements-change`, cobertura e pauta são pedidas duas vezes ao entrar em requisitos (`project/artifact-panel.ts`), as transcrições são relidas a cada pedido (199 leituras de arquivo) e a arquitetura tem uma tarefa de cerca de 150 ms na interface.
-- [ ] Gravando, a interface gasta 3,6 s de CPU a cada 5 s, com 562 pinturas. Hipótese pelo código, ainda sem perfil: `transition: height` nas barras da onda (`meetings/rec-strip.ts` e `meetings/meetings-panel.ts`) e `transition: width` no medidor fazem layout a cada quadro; trocar por `transform: scaleY/scaleX` ou tirar a transição.
+- [x] Gravando, a interface gastava CPU animando `height` e `width` (layout a cada quadro). Feito em 2026-12-31 com `transform` na onda da faixa de gravação e na do título e nos medidores, também na mini janela. Antes e depois alternados, 3 rodadas, mediana, 5 s na janela principal: CPU da interface de 1,2 para 0,8 s, pinturas de 651 para 210, layouts de 318 para 9; na mini janela, layouts de 387 para 7. Os 3,6 s anotados antes foram com a máquina carregada.
 - [ ] Abrir o diagrama de 40 nós e todos os grupos: tarefa de 114 a 189 ms.
 - [ ] Salvar a correção de uma fala leva de 0,8 a 1,2 s: é o commit no git antes de responder. Mostrar o texto antes do commit muda a garantia de dados e pede decisão.
 - [ ] Na conversa longa, cada atualização do texto ainda refaz o layout de todas as mensagens. `content-visibility: auto` nas mensagens antigas (`project/stage-chat.ts`) é o próximo corte.

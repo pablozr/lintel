@@ -298,8 +298,16 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   com um ponto (cheio na atual). Clicar numa abre ali o que ela mudou (o que
   entrou em `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores,
   "Voltar para esta versão", que grava uma versão nova; com o agente trabalhando
-  no projeto, o botão fica desligado e o motivo vem embaixo. Sem versão,
+  no projeto, o botão fica desligado e o motivo vem embaixo. Se a volta for
+  recusada mesmo assim, o motivo vem no mesmo lugar, em `danger`. Sem versão,
   "Nenhuma versão ainda.".
+- **Palavras mudadas.** No Histórico e na mudança para aprovar, quando a linha
+  que saiu e a que entrou são a mesma frase (metade das palavras em comum), as
+  palavras mudadas ficam em `<del>` ou `<ins>` dentro dela: peso 600, riscadas
+  ou sublinhadas, sobre `selected` (no "Depois" da mudança, `accent-subtle`),
+  para não depender só de cor. A frase continua inteira para o leitor de tela.
+  Sem par, ou num documento longo demais, fica só a marca da linha. O PDF da
+  mudança usa a mesma marca, com as cores do tema claro; sem par, fica sem marca.
 - **Pendências.** Três seções em lista, separadas por filete: mudança para
   aprovar, falas sem requisito e pauta da próxima reunião. A aba leva a soma do
   que espera uma decisão; sem nada, fica sem número e a lista diz "Nada
@@ -425,6 +433,12 @@ fazer.
   uma frase e, nas etapas que o agente gera, o botão primário "Gerar …", que
   abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não
   há campo embaixo, salvo execução ou erro.
+- **Depois de aprovar:** a tela vai para a etapa seguinte na hora. Se ela falta
+  gerar, ficou desatualizada ou espera aprovação numa versão anterior à mudança,
+  a conversa abre e o pedido sai sozinho; a barra avisa antes ("Leia e aprove: o
+  agente gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
+  muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
+  rascunho do composer fica guardado em cada etapa.
 - **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
   e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
@@ -448,7 +462,10 @@ fazer.
   de onde sai o texto. Nada é reenviado sozinho.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
-  enviar à direita (`button-primary`, Ctrl+Enter).
+  enviar à direita, um círculo de 30px em `text` com uma seta para cima, que
+  vira um quadrado de parar durante a execução. Enter envia e Shift+Enter quebra
+  a linha. Sem espaço, os chips encurtam com reticências; o botão nunca sai da
+  caixa.
 - **Seletor de modelo:** o chip do provedor abre um popover só, no molde do
   T3 Code: provedores numa coluna de ícones à esquerda (o aberto com um traço
   `accent`), busca com sublinhado `accent` e os modelos com Ctrl+1 a 9 no meio,
@@ -458,7 +475,7 @@ fazer.
   (rascunho, em revisão, aprovado com hash).
 - **Barra da etapa:** 56px no alto do documento, com filete embaixo; não rola
   com o texto. À esquerda, a situação e o próximo passo numa frase ("**Leia e
-  aprove** para seguir para a Arquitetura."); à direita, "Versão N" (abre a
+  aprove**: o agente gera a arquitetura em seguida."); à direita, "Versão N" (abre a
   aba Histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
   nome na própria barra. Aprovada: visto em `success`, quem aprovou e quando.
   Desatualizada: alerta em `warning`. Conferindo as aprovações, "Aprovar" fica

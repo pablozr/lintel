@@ -64,9 +64,11 @@ const FILTER_FROM = 8;
     :host {
       position: relative;
       display: inline-flex;
+      min-width: 0;
     }
     .chip {
       display: inline-flex;
+      min-width: 0;
       align-items: center;
       gap: 6px;
       height: 28px;
@@ -90,7 +92,14 @@ const FILTER_FROM = 8;
     .mono {
       font-family: var(--font-mono);
     }
+    .texto {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .seta {
+      flex: none;
       width: 12px;
       height: 12px;
       fill: none;

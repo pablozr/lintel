@@ -1,5 +1,6 @@
 import { miniThroughUi } from './smoke-mini';
 import { callThroughUi, smokeCalls } from './smoke-call';
+import { watchConsole } from './smoke-console';
 import { approvePrevious } from './smoke-fixture';
 import { audioOutsideGit, repairedWav } from './smoke-checks';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -82,6 +83,7 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
   const step = (process.env['LINTEL_SMOKE_STEP'] ?? 'criar') as Step;
   // O teste clica por código: um clique de verdade na janela (quem está usando o PC) mudaria a tela no meio dele.
   win.setIgnoreMouseEvents(true);
+  const consoleErrors = watchConsole(app, [win.webContents], step);
   // Antes de a página carregar: ela confere os logins assim que abre.
   const logins = step === 'primeiros-passos' ? fakeLogins(services) : null;
   win.webContents.once('did-finish-load', async () => {
@@ -265,6 +267,10 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       await services.jobs.discard();
       report['jobCheckpoint'] = services.jobs.get(countJobId)?.checkpoint;
     }
+    // A mensagem vem do renderer por outro canal: dá tempo de a última chegar.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    checks['consoleSemErro'] = consoleErrors.length === 0;
+    if (consoleErrors.length) report['console'] = consoleErrors;
     const ok = Object.values(checks).every(Boolean);
     console.log(`LINTEL_SMOKE ${JSON.stringify({ ok, checks, ...report })}`);
     app.exit(ok ? 0 : 1);
@@ -367,11 +373,12 @@ async function approveThroughUi(
   await approvePrevious(js, project, 'requisitos');
   await save('requisitos/requisitos.md', '# Requisitos\n\n### RF-01\n\nO sistema deve emitir o boleto.');
 
-  const result = await js<{ approved: string; rail: string }>(`(${approveInRenderer})()`);
+  const result = await js<{ approved: string; rail: string; next: string }>(`(${approveInRenderer})()`);
   report['aprovar'] = result;
   checks['aprovadaNaTela'] = result.approved.includes('Aprovada por Marina (Financeiro)');
   checks['tag'] = (await git.annotatedTags('*')).some((t) => t.name === 'requisitos-aprovado-v1');
   checks['trilhoFeito'] = result.rail === 'feito';
+  checks['seguinteComeca'] = result.next === 'Proponha a arquitetura';
 
   const pdf = join(dirname(app.getPath('userData')), 'smoke.pdf');
   const saved = await js<string>(`(${exportPdfInRenderer})()`);
@@ -942,6 +949,10 @@ const approveInRenderer = `async () => {
   const input = await waitFor('[data-testid="approver-input"]');
   input.value = 'Marina (Financeiro)';
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  // Aprovar troca de etapa e já pede a arquitetura: aqui, para no aviso de envio.
+  await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
+  const next = await waitFor('[data-testid="consent-dialog"][open]').then(() => document.querySelector('[data-testid="chat-input"]').value, () => '');
+  document.querySelectorAll('.trilho .passo')[2].click();
   const started = Date.now();
   let approved = '';
   while (!approved.includes('Aprovada por') && Date.now() - started < 10000) {
@@ -952,7 +963,7 @@ const approveInRenderer = `async () => {
   document.querySelectorAll('.trilho .passo')[3].click();
   await waitFor('.trilho .passo:nth-of-type(4)[aria-current]');
   const rail = document.querySelectorAll('.trilho .passo .n')[2]?.className.includes('feito') ? 'feito' : '';
-  return { approved, rail };
+  return { approved, rail, next };
 }`;
 
 const exportPdfInRenderer = `async () => {
@@ -1225,8 +1236,8 @@ const recordInRenderer = `async ({ seconds, stop }) => {
   let wave = 0;
   // Pelo relógio: contando voltas, uma hora de gravação passaria minutos do pedido.
   for (const began = Date.now() - 1500; Date.now() - began < seconds * 1000; ) {
-    level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.width) || 0);
-    for (const bar of document.querySelectorAll('[data-testid="rec-composer"] .onda i')) wave = Math.max(wave, parseFloat(bar.style.height) || 0);
+    level = Math.max(level, parseFloat(document.querySelector('[data-testid="rec-live"] .barra span').style.transform.slice(7)) * 100 || 0);
+    for (const bar of document.querySelectorAll('[data-testid="rec-composer"] .onda i')) wave = Math.max(wave, parseFloat(bar.style.transform.slice(7)) * 100 || 0);
     await sleep(100);
   }
   const timer = document.querySelector('[data-testid="rec-timer"]').textContent.trim();

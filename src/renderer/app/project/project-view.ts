@@ -15,7 +15,7 @@ import {
 import type { StageId, StageSummary, StageVersion } from '../../../shared/contracts';
 import { Confirm } from '../core/confirm';
 import { LINTEL_API } from '../core/api';
-import { needsYou, statusLabel } from '../core/format';
+import { needsYou, pendingWork, statusLabel } from '../core/format';
 import { icons } from '../core/icons';
 import { providerIcons } from '../core/provider-icons';
 import { Workspace } from '../core/workspace';
@@ -104,7 +104,7 @@ const ASK: Record<StageId, string> = {
           <button class="ao-vivo" data-testid="rec-titlebar" title="Voltar para a gravação" (click)="openRecording()">
             <span class="onda" aria-hidden="true">
               @for (bar of rec.wave(); track $index) {
-                <i [style.height.%]="25 + bar * 0.75"></i>
+                <i [style.transform]="'scaleY(' + (0.25 + bar * 0.0075) + ')'"></i>
               }
             </span>
             {{ clock(rec.elapsed()) }}
@@ -166,6 +166,7 @@ const ASK: Record<StageId, string> = {
               [revision]="revision()"
               (reviewed)="sendReview($event)"
               (generate)="startStage()"
+              (approved)="advance($event)"
               [pending]="notice()"
               (resolvePending)="openPending()"
               (history)="openTab('historico')"
@@ -257,7 +258,7 @@ const ASK: Record<StageId, string> = {
           }
           @if (viewed(); as s) {
             <app-sources-tab role="tabpanel" id="painel-fontes" aria-labelledby="aba-fontes" [class.fora]="tab() !== 'fontes'" [projectId]="p.id" [stages]="p.stages" [viewed]="s.id" [revision]="revision()" [active]="open() && tab() === 'fontes'" />
-            <app-history-tab role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" [class.fora]="tab() !== 'historico'" [projectId]="p.id" [stage]="s.id" [versions]="panel()?.versions() ?? []" [loaded]="panel()?.loaded() ?? false" [busy]="panel()?.busy() ?? false" [agentBusy]="!!activity()?.run" (restore)="restore($event)" />
+            <app-history-tab role="tabpanel" id="painel-historico" aria-labelledby="aba-historico" [class.fora]="tab() !== 'historico'" [projectId]="p.id" [stage]="s.id" [versions]="panel()?.versions() ?? []" [loaded]="panel()?.loaded() ?? false" [busy]="panel()?.busy() ?? false" [restored]="panel()?.restored() ?? false" [agentBusy]="!!activity()?.run" (restore)="restore($event)" />
             <app-stage-chat role="tabpanel" id="painel-conversa" aria-labelledby="aba-conversa" [class.fora]="tab() !== 'conversa'" [projectId]="p.id" [stage]="s.id" [stageLabel]="s.label" [hasDocument]="hasDocument()" [approved]="!ws.verification() && s.status === 'aprovada'" [codeLinked]="codeLinked()" (finished)="changed(p.id)" (activityChange)="activity.set($event)" />
           }
           <!-- Montado com o documento, mesmo atrás da Conversa: é dele a contagem do aviso e da aba. -->
@@ -579,11 +580,13 @@ const ASK: Record<StageId, string> = {
       gap: 2px;
       height: 14px;
     }
+    /* Só transform: animar a altura refaria o layout a cada quadro. */
     .onda i {
+      height: 100%;
       width: 2px;
       border-radius: 1px;
       background: var(--danger);
-      transition: height var(--motion-fast) linear;
+      transition: transform var(--motion-fast) linear;
     }
     .menu-host {
       position: relative;
@@ -917,6 +920,25 @@ export class ProjectView {
     this.chosenTab.set('conversa');
     this.open.set(true);
     this.whenDrawn(() => this.chat()?.startStage());
+  }
+
+  /** Aprovou: a tela vai para a etapa seguinte e, se falta gerar ou atualizar, o agente já começa. */
+  protected advance(stage: StageId): void {
+    const project = this.project();
+    const at = project?.stages.findIndex((s) => s.id === stage) ?? -1;
+    const next = at < 0 ? undefined : project!.stages[at + 1];
+    // Aprovou uma versão feita antes de a anterior mudar: ela já nasce desatualizada, e a barra diz isso.
+    if (!next || project!.stages[at]!.status !== 'aprovada') return;
+    const work = pendingWork(next);
+    void this.ws.open(project!.id, next.id);
+    if (!work) {
+      // O campo que tinha o foco saiu da tela.
+      this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('.trilho [aria-current]')?.focus());
+      return;
+    }
+    this.chosenTab.set('conversa');
+    this.open.set(true);
+    this.whenDrawn(() => void this.chat()?.generate(work === 'atualiza'));
   }
 
   protected retry(): void {

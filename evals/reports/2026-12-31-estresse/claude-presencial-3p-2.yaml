@@ -1,0 +1,21 @@
+cartoes:
+  - cenario: A tabela da Serra é reajustada às 10h, e o vendedor, sem sinal desde cedo, fecha às 11h um pedido com o preço antigo. O pedido sobe às 18h e o cliente já ouviu um valor que não é mais o da tabela.
+    alvo: RN-01
+    muda: Se vale o preço combinado com o cliente, o pedido leva o preço do momento da venda e o ERP precisa aceitá-lo; se vale a tabela nova, o pedido para e o vendedor confirma o valor com o cliente antes de seguir.
+    sugestao: Honrar o preço que o vendedor mostrou ao cliente e avisar o escritório da diferença.
+  - cenario: Às 18h o ERP está fora do ar ou recusa um pedido, por exemplo por um produto que saiu de linha. O vendedor já foi para casa achando que vendeu, e ninguém percebe até o cliente cobrar a entrega.
+    alvo: RF-08
+    muda: Se o escritório cuida disso, é preciso uma lista de pedidos não gravados com um responsável por ela; se é o vendedor, o app mostra a situação de cada pedido e deixa corrigir e reenviar.
+    sugestao: Tentar de novo sozinho quando o ERP estiver fora do ar e, se ele recusar o pedido, avisar o vendedor e o escritório com o motivo.
+  - cenario: Na dúvida se o pedido subiu, o vendedor também manda a foto do talão pelo WhatsApp, como faz hoje. O escritório digita, o pedido entra duas vezes no ERP e o cliente recebe carga e cobrança em dobro.
+    alvo: projeto
+    muda: Se o WhatsApp acaba, é preciso uma data de corte e um plano para quando o app falhar; se os dois convivem, alguém precisa conferir pedidos repetidos antes de faturar.
+    sugestao: Encerrar o WhatsApp em data marcada, região por região, e só aceitar pedido fora do app com autorização do comercial.
+  - cenario: O supervisor da Serra entra de férias ou passa o dia sem sinal, e um pedido com 8% de desconto fica parado sem ninguém saber. O cliente espera a entrega, e volta o atraso de um dia que o app deveria acabar.
+    alvo: RF-03
+    muda: Se houver prazo e substituto, o sistema precisa avisar o supervisor, contar o tempo e passar o pedido para outra pessoa; se não houver, o pedido espera sem limite e o vendedor precisa avisar isso ao cliente.
+    sugestao: Avisar o supervisor na hora e passar o pedido a um substituto definido se ele não responder em duas horas.
+  - cenario: Dois vendedores veem 10 caixas de óleo no estoque das 08h e, sem sinal, cada um vende as 10. Às 18h sobem 20 caixas vendidas e só existem 10.
+    alvo: RF-07
+    muda: Se o pedido entra mesmo assim, o escritório decide quem recebe e avisa o outro cliente; se o sistema confere o estoque na chegada, o pedido sem saldo para ou é atendido em parte, e é preciso definir quem tem prioridade.
+    sugestao: Aceitar o pedido, marcar o item sem saldo e deixar o escritório combinar com o vendedor a entrega parcial ou a troca.

@@ -41,8 +41,15 @@ const LEAD_WORDS = 4;
 export function searchExcerpt(text: string, terms: readonly string[]): string {
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length <= EXCERPT_WORDS) return text;
-  const starts = terms.flatMap((term) => plain(term).match(/[\p{L}\p{N}]+/u) ?? []);
-  const at = words.findIndex((word) => plain(word).split(/[^\p{L}\p{N}]+/u).some((part) => starts.some((start) => part.startsWith(start))));
+  // Termo com pontuação, como "e-mail", vale como sequência de palavras: o começo só conta na última.
+  const phrases = terms.map((term) => plain(term).match(/[\p{L}\p{N}]+/gu) ?? []).filter((phrase) => phrase.length);
+  const parts = words.flatMap((word, index) => (plain(word).match(/[\p{L}\p{N}]+/gu) ?? []).map((text) => ({ text, index })));
+  const found = parts.findIndex((_, i) =>
+    phrases.some((phrase) =>
+      phrase.every((term, n) => (n < phrase.length - 1 ? parts[i + n]?.text === term : parts[i + n]?.text.startsWith(term))),
+    ),
+  );
+  const at = parts[found]?.index ?? 0;
   const first = Math.max(0, Math.min(at - LEAD_WORDS, words.length - EXCERPT_WORDS));
   const end = first + EXCERPT_WORDS;
   return `${first > 0 ? '…' : ''}${words.slice(first, end).join(' ')}${end < words.length ? '…' : ''}`;

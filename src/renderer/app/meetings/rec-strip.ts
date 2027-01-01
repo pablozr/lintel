@@ -15,7 +15,7 @@ import { clock, Recorder } from './recorder';
       <span class="mono tempo">{{ time() }}</span>
       <span class="onda" aria-hidden="true">
         @for (bar of rec.trace(); track $index) {
-          <i [style.height.%]="8 + bar * 0.92" [style.opacity]="0.25 + ($index / rec.trace().length) * 0.75"></i>
+          <i [style.transform]="'scaleY(' + (0.08 + bar * 0.0092) + ')'" [style.opacity]="0.25 + ($index / rec.trace().length) * 0.75"></i>
         }
       </span>
       <span class="caption rotulo">{{ rec.state() === 'parando' ? 'Salvando…' : 'Gravando' }}</span>
@@ -74,13 +74,15 @@ import { clock, Recorder } from './recorder';
       height: 20px;
       overflow: hidden;
     }
+    /* Só transform: animar a altura refaria o layout a cada quadro. */
     .onda i {
+      height: 100%;
       flex: 1;
       max-width: 3px;
       min-width: 2px;
       border-radius: 1px;
       background: var(--accent);
-      transition: height 90ms linear;
+      transition: transform 90ms linear;
     }
     .rotulo {
       flex: none;

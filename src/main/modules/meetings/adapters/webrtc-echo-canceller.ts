@@ -17,17 +17,21 @@ export class WebRtcEchoCanceller implements EchoCanceller {
     return new Promise((resolve, reject) => {
       const child = utilityProcess.fork(this.workerPath, [], { serviceName: 'Lintel: cancelamento de eco', stdio: 'ignore' });
       let settled = false;
+      let spawned = false;
       const finish = (error?: Error) => {
         if (settled) return;
         settled = true;
         signal.removeEventListener('abort', abort);
-        child.kill();
+        // Antes do spawn o `kill` não faz nada, e o processo ainda nasce: o ouvinte de spawn o mata.
+        if (spawned) child.kill();
         if (error) reject(error);
         else resolve();
       };
       const abort = () => finish(signal.reason instanceof Error ? signal.reason : new Error('Cancelado.'));
       signal.addEventListener('abort', abort, { once: true });
       child.once('spawn', () => {
+        spawned = true;
+        if (settled) return void child.kill();
         try {
           if (child.pid) setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
         } catch {
@@ -40,6 +44,8 @@ export class WebRtcEchoCanceller implements EchoCanceller {
         else if ('done' in message) finish();
         else finish(new Error(`O cancelamento de eco falhou: ${message.error}`));
       });
+      // Sem quem ouça, o `error` do Electron (falta de memória no processo) vira exceção no main.
+      child.on('error', (type) => finish(new Error(`O cancelamento de eco parou no meio (erro fatal no processo: ${type}).`)));
       child.once('exit', (code) => finish(new Error(`O cancelamento de eco parou no meio (código ${code}).`)));
     });
   }

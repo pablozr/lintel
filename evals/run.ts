@@ -12,13 +12,12 @@ import {
   ClaudeAgent,
   CodexAgent,
   OpencodeAgent,
-  SkillFiles,
   type AgentPort,
 } from '../src/main/modules/workflow';
 import { Redactor } from '../src/main/modules/workflow/domain/redaction';
-import { GitRepo } from '../src/main/platform/git';
 import { runArchitectureEval } from './arquitetura';
 import { runCoverageEval } from './cobertura';
+import { runStressEval, stressCases } from './estresse';
 import { INJECTION_STAGES, runInjectionEval } from './injecao';
 import { changeCases, runChangeEval } from './mudanca';
 import { EVAL_STAGES, judgeItems, parseChecklist, type EvalStage, type StageChecklist } from './lib/checklist';
@@ -26,6 +25,7 @@ import { JUDGE_FILES, judgeRequest, readVerdicts } from './lib/judge';
 import { PROJECT_ID, runStage } from './lib/project';
 import { reportMarkdown, type CaseResult, type RunResult } from './lib/report';
 import { ataSourceProblems, requirementsCheck, scoreRun, summarize, type DocumentCheck } from './lib/score';
+import { runJudge } from './lib/run-judge';
 import { saveReport, withProject, type EvalOptions as CommonOptions } from './rodadas';
 import { runRoadmapEval } from './roadmap';
 
@@ -157,7 +157,18 @@ async function runCase(options: RunOptions, agents: Record<ProviderId, AgentPort
     const check = { ...output.check, sourceProblems: output.check.sourceProblems.map(mask) };
     const items = judgeItems(options.stage, checklist).map(({ id, kind, texto }) => ({ id: mask(id), kind, texto: mask(texto) }));
     if (new Set(items.map((item) => item.id)).size !== items.length) throw new Error('IDs repetidos após ocultar dados.');
-    const raw = await judge(options, agents[options.judgeId], join(tmp, 'juiz'), document, items);
+    const raw = await runJudge(agents[options.judgeId], {
+      root: options.root,
+      skill: 'juiz',
+      dir: join(tmp, 'juiz'),
+      files: {
+        [JUDGE_FILES.document]: document,
+        [JUDGE_FILES.items]: JSON.stringify(items.map(({ id, kind, texto }) => ({ id, tipo: kind, texto })), null, 2),
+      },
+      prompt: judgeRequest(),
+      model: options.judgeModel,
+      signal: options.signal,
+    });
     const judged = readVerdicts(raw, items, document).map((item) => ({
       ...item,
       trecho: item.trecho && mask(item.trecho),
@@ -184,39 +195,6 @@ async function readOutput(project: string, meeting: string, stage: EvalStage): P
   return { document, check: requirementsCheck(readFileSync(yamlPath, 'utf8'), problems) };
 }
 
-/** Roda o juiz numa pasta só dele, sem a transcrição nem a conversa da geração. Devolve o JSON das notas. */
-async function judge(options: EvalOptions, agent: AgentPort, dir: string, document: string, items: ReturnType<typeof judgeItems>): Promise<string> {
-  const skill = new SkillFiles(join(options.root, 'evals')).get('juiz');
-  if (!skill) throw new Error('Falta evals/juiz/SKILL.md.');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, JUDGE_FILES.document), document);
-  writeFileSync(join(dir, JUDGE_FILES.items), JSON.stringify(items.map(({ id, kind, texto }) => ({ id, tipo: kind, texto })), null, 2));
-  // O Codex recusa trabalhar fora de um repositório git.
-  await new GitRepo(dir).init();
-  let text = '';
-  let finished = false;
-  const events = agent.run({
-    cwd: dir,
-    prompt: judgeRequest(),
-    skill,
-    scope: [JUDGE_FILES.verdicts],
-    resume: null,
-    loadSkill: true,
-    model: options.judgeModel,
-    effort: null,
-    signal: options.signal,
-  });
-  for await (const event of events) {
-    if (event.type === 'fim') finished = true;
-    else if (event.type === 'texto') text += event.text;
-    else if (event.type === 'erro') throw new Error(`Juiz (${agent.provider}): ${event.message}`);
-  }
-  options.signal.throwIfAborted();
-  if (!finished) throw new Error('O juiz interrompeu a resposta antes de terminar.');
-  const file = join(dir, JUDGE_FILES.verdicts);
-  return existsSync(file) ? readFileSync(file, 'utf8') : text;
-}
-
 function listCases(dataset: string): string[] {
   if (!existsSync(dataset)) return [];
   return readdirSync(dataset, { withFileTypes: true })
@@ -225,7 +203,7 @@ function listCases(dataset: string): string[] {
     .sort();
 }
 
-const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|mudanca|arquitetura|roadmap|injecao> [opções]
+const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|estresse|mudanca|arquitetura|roadmap|injecao> [opções]
   --agente <claude,codex,opencode>   quem gera o documento; vários, separados por vírgula (padrão: claude)
   --juiz <claude|codex|opencode>     quem julga (padrão: codex para o claude, claude para os outros)
   --vezes <n>                        execuções por caso (padrão: 3)
@@ -236,12 +214,12 @@ const USAGE = `Uso: npm run eval -- --etapa <ata|requisitos|cobertura|mudanca|ar
   --reserva                          os casos lacrados de evals/reserva: o relatório traz só os números
   --requisitos <pasta>               arquitetura: usa <caso>.yaml daqui em vez de gerar os requisitos antes;
                                      cobertura: de onde os requisitos são tirados (obrigatória);
-                                     mudanca: a versão aprovada (padrão: a rodada que o gabarito cita)
+                                     mudanca e estresse: a versão aprovada (padrão: a rodada que o gabarito cita)
   --arquitetura <pasta>              roadmap: a pasta de uma rodada do eval da arquitetura (obrigatória)
   --dataset <pasta>                  padrão: evals/dataset
   --saida <pasta>                    padrão: evals/reports`;
 
-/** Os requisitos aprovados do eval da mudança: os IDs do gabarito de `evals/mudanca/` são os daqui. */
+/** Os requisitos aprovados dos evals da mudança e da prova de estresse: os IDs dos gabaritos são os daqui. */
 export const APPROVED_REQUIREMENTS = 'evals/reports/2026-12-22-arquitetura/requisitos';
 
 /** A linha de comando, chamada por `scripts/eval.mjs`. Devolve o código de saída. */
@@ -268,7 +246,8 @@ export async function main(argv: string[], root: string): Promise<number> {
   if (stage !== 'injecao') allowed.add('--dataset');
   if (judged || stage === 'arquitetura') allowed.add('--reserva');
   if (judged) for (const flag of ['--ocultar', '--juiz', '--modelo-juiz']) allowed.add(flag);
-  if (stage === 'arquitetura' || stage === 'mudanca' || stage === 'cobertura') allowed.add('--requisitos');
+  if (stage === 'estresse') for (const flag of ['--juiz', '--modelo-juiz']) allowed.add(flag);
+  if (stage && ['arquitetura', 'mudanca', 'cobertura', 'estresse'].includes(stage)) allowed.add('--requisitos');
   if (stage === 'roadmap') allowed.add('--arquitetura');
   if ([...args.keys()].some((flag) => !allowed.has(flag))) return invalid();
 
@@ -285,7 +264,7 @@ export async function main(argv: string[], root: string): Promise<number> {
   const requirements = args.get('--requisitos') ?? null;
   const architecture = args.get('--arquitetura');
   if (
-    !stage || (!judged && !['arquitetura', 'injecao', 'mudanca', 'roadmap', 'cobertura'].includes(stage)) ||
+    !stage || (!judged && !['arquitetura', 'injecao', 'mudanca', 'roadmap', 'cobertura', 'estresse'].includes(stage)) ||
     !evaluated.every((id) => providers.includes(id)) || (judge && !providers.includes(judge)) ||
     !/^\d+$/.test(count) || !Number.isSafeInteger(vezes) || vezes < 1 ||
     cases?.includes('') || hiddenNames?.includes('') || (reserva && args.has('--dataset')) ||
@@ -295,8 +274,10 @@ export async function main(argv: string[], root: string): Promise<number> {
   const sealed = stage !== 'injecao' && existsSync(join(dataset, SEALED_MARK));
   if ((reserva && !sealed) || (sealed && !judged && stage !== 'arquitetura')) return invalid();
   const changes = join(root, 'evals', 'mudanca');
+  const stress = join(root, 'evals', 'estresse');
   const available: readonly string[] = stage === 'injecao' ? INJECTION_STAGES
-    : stage === 'mudanca' ? changeCases(changes, listCases(dataset)) : listCases(dataset);
+    : stage === 'mudanca' ? changeCases(changes, listCases(dataset))
+    : stage === 'estresse' ? stressCases(stress) : listCases(dataset);
   if (!available.length || cases?.some((c) => !available.includes(c))) return invalid();
 
   if (judge && evaluated.includes(judge))
@@ -309,7 +290,7 @@ export async function main(argv: string[], root: string): Promise<number> {
     model: args.get('--modelo') ?? null, date: new Date().toLocaleDateString('sv-SE'), signal: controller.signal,
   };
   const agents = { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() };
-  const judges = judged ? evaluated.map((a) => judge ?? defaultJudge(a)) : [];
+  const judges = judged || stage === 'estresse' ? evaluated.map((a) => judge ?? defaultJudge(a)) : [];
   for (const id of new Set([...evaluated, ...judges])) {
     const login = await agents[id].checkLogin();
     if (!login.installed || !login.loggedIn) {
@@ -330,6 +311,9 @@ export async function main(argv: string[], root: string): Promise<number> {
       result = await runInjectionEval({ ...options, stages }, agents);
     } else if (stage === 'cobertura' && requirements) {
       result = await runCoverageEval({ ...options, requirements }, agents);
+    } else if (stage === 'estresse') {
+      const judgeFor = (agent: ProviderId) => judge ?? defaultJudge(agent);
+      result = await runStressEval({ ...options, answers: stress, requirements: requirements ?? join(root, APPROVED_REQUIREMENTS), judgeFor, judgeModel: args.get('--modelo-juiz') ?? null }, agents);
     } else if (stage === 'mudanca') {
       result = await runChangeEval({ ...options, changes, requirements: requirements ?? join(root, APPROVED_REQUIREMENTS) }, agents);
     } else if (stage === 'arquitetura') {
