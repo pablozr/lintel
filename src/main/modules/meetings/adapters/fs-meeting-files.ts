@@ -103,6 +103,15 @@ function leftovers(yaml: string): Partial<MeetingMeta> {
   };
 }
 
+/** Uma escrita pode aceitar só parte dos bytes sem dar erro, como no fim do disco: o resto vai nas seguintes. */
+async function writeAll(handle: FileHandle, data: Uint8Array, at: number): Promise<void> {
+  for (let done = 0; done < data.byteLength; ) {
+    const { bytesWritten } = await handle.write(data, done, data.byteLength - done, at + done);
+    if (!bytesWritten) throw new Error('O disco não gravou tudo. Confira se há espaço livre.');
+    done += bytesWritten;
+  }
+}
+
 /** O texto inteiro num arquivo ao lado, para a troca. Se não couber no disco, não sobra nada. */
 async function writeCopy(file: string, text: string): Promise<string> {
   const copy = `${file}.${randomUUID()}${TEMP_SUFFIX}`;
@@ -230,7 +239,7 @@ export class FsMeetingFiles implements MeetingFiles {
     await mkdir(dirname(path), { recursive: true });
     const handle = await open(path, 'w+');
     try {
-      await handle.write(wavHeader(0), 0, WAV_HEADER_BYTES, 0);
+      await writeAll(handle, wavHeader(0), 0);
     } catch (error) {
       // Quem chamou não recebe a trilha para fechar: aberta, ela prenderia o arquivo no Windows.
       await handle.close().catch(() => undefined);
@@ -248,7 +257,7 @@ export class FsMeetingFiles implements MeetingFiles {
       const current = Buffer.alloc(WAV_HEADER_BYTES);
       await handle.read(current, 0, WAV_HEADER_BYTES, 0);
       if (size < WAV_HEADER_BYTES || headerDataBytes(current) !== dataBytes) {
-        await handle.write(wavHeader(dataBytes), 0, WAV_HEADER_BYTES, 0);
+        await writeAll(handle, wavHeader(dataBytes), 0);
         await handle.truncate(WAV_HEADER_BYTES + dataBytes);
       }
       return dataBytes;
@@ -351,14 +360,14 @@ class WavWriter implements TrackWriter {
 
   append(pcm: Uint8Array): Promise<void> {
     return this.enqueue(async () => {
-      await this.handle.write(pcm, 0, pcm.byteLength, WAV_HEADER_BYTES + this.dataBytes);
+      await writeAll(this.handle, pcm, WAV_HEADER_BYTES + this.dataBytes);
       this.dataBytes += pcm.byteLength;
       await this.writeHeader();
     });
   }
 
   private async writeHeader(): Promise<void> {
-    await this.handle.write(wavHeader(this.dataBytes), 0, WAV_HEADER_BYTES, 0);
+    await writeAll(this.handle, wavHeader(this.dataBytes), 0);
     this.headerBytes = this.dataBytes;
   }
 
