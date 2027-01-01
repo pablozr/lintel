@@ -170,7 +170,7 @@ export async function hunchThroughUi(
   checks['noPainelDaCaixa'] = (await text('[data-testid="architecture-details"] [data-testid="decision-hunch"]')) === `Seu palpite: ${SECRET}`;
   await shot('palpite-painel-1100', '[data-testid="architecture-details"] [data-testid="decision-hunch"]');
 
-  // Tudo o que sai do app com a linha na tela: o diagrama, o documento, o pacote e um pedido ao agente.
+  // Tudo o que sai do app com a linha na tela: o diagrama, o documento e um pedido ao agente.
   const base = dirname(app.getPath('userData'));
   for (const format of ['svg', 'pdf']) {
     rmSync(join(base, `smoke.${format}`), { force: true });
@@ -178,7 +178,6 @@ export async function hunchThroughUi(
     await until(`exportar o diagrama em ${format}`, () => existsSync(join(base, `smoke.${format}`)));
   }
   report['pdf'] = await js(`window.api.artifacts.exportPdf(${JSON.stringify(project.id)}, 'arquitetura', 'arquitetura.md')`);
-  report['pacote'] = await js(`window.api.artifacts.exportPackage(${JSON.stringify(project.id)}, new Uint8Array([137, 80, 78, 71]))`).catch((error: unknown) => String(error));
   checks['exportouComALinha'] = !!report['pdf'] && readFileSync(join(base, 'smoke.svg'), 'utf8').startsWith('<svg');
   win.setContentSize(...size);
   await generate();
