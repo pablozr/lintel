@@ -1,0 +1,279 @@
+decisoes:
+  - id: D-01
+    pergunta: Quem conversa com os serviços da SEFAZ em nome da empresa?
+    titulo: O próprio sistema fala com a SEFAZ
+    decisao: O processo de rotinas usa uma biblioteca aberta de NF-e e CT-e e chama os serviços da SEFAZ com o certificado A1 da empresa.
+    motivo: São dois CNPJs e três serviços, e o certificado não sai da empresa. Supõe que matriz e filial têm o mesmo CNPJ-base, caso em que a SEFAZ aceita um certificado para os dois.
+    requisitos: [RF-01, RF-02, RF-05, RF-06, RF-13]
+    nos: [rotinas, dist_nfe, dist_cte, eventos]
+    escolhida:
+      opcao: Biblioteca aberta dentro do sistema
+      ganha_se: A empresa quer manter o certificado com ela e tem quem atualize a biblioteca quando a SEFAZ muda uma regra.
+      perde_se: A SEFAZ muda uma regra e não há ninguém designado para atualizar o sistema.
+    alternativas:
+      - opcao: API paga de um intermediário fiscal
+        ganha_se: Não há equipe para acompanhar as notas técnicas, e pagar por documento custa menos que essa manutenção.
+        perde_se: A empresa não aceita entregar o certificado e a senha a um terceiro.
+        descartada_porque: Exige entregar o certificado A1 e cobra por documento recebido, e nenhum requisito pede esse serviço.
+    mudaria_se: Se ninguém puder ser nomeado para acompanhar as notas técnicas da SEFAZ depois da entrega, a API paga de um intermediário passa a ganhar.
+    tradeoffs:
+      - Mudança de regra da SEFAZ vira manutenção deste sistema.
+      - O certificado A1 vale um ano, e a troca precisa entrar na rotina da empresa.
+    fontes:
+      - titulo: "NT 2014.002 v1.40, Distribuição de DF-e (cópia em site de terceiros)"
+        url: https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf
+      - titulo: sped-nfe, biblioteca aberta de NF-e
+        url: https://github.com/nfephp-org/sped-nfe
+      - titulo: "Focus NFe, manifestação do destinatário"
+        url: https://focusnfe.com.br/produtos/manifestacao-destinatario-mde/
+      - titulo: "Focus NFe, envio do certificado A1"
+        url: https://focusnfe.com.br/blog/como-vincular-o-certificado-digital-modelo-a1-a-empresa-cadastrada/
+  - id: D-02
+    pergunta: O que determina a hora da próxima consulta de cada CNPJ?
+    titulo: O horário da próxima consulta fica no banco
+    decisao: Uma tabela no PostgreSQL guarda, por CNPJ e por serviço (NF-e e CT-e), o último NSU e o horário da próxima consulta, que é o fim da anterior mais uma hora.
+    motivo: A espera de uma hora continua valendo depois de reinício ou falha. O CT-e é outro serviço da SEFAZ, por isso cada CNPJ tem dois NSUs.
+    requisitos: [RF-02, RF-03, RF-04, RF-13, RN-01]
+    nos: [rotinas, banco]
+    escolhida:
+      opcao: Agenda gravada no PostgreSQL
+      ganha_se: O processo reinicia no meio da hora e precisa saber quanto falta esperar.
+      perde_se: A tarefa roda em hora fixa e não depende do resultado da execução anterior.
+    alternativas:
+      - opcao: Agendador do sistema operacional
+        ganha_se: A tarefa roda em hora fixa, num servidor só, sem depender da execução anterior.
+        perde_se: A consulta anterior terminou atrasada e a próxima sai antes de completar uma hora.
+        descartada_porque: O agendador dispara pelo relógio, sem olhar o fim da última consulta, e a RN-01 ainda exigiria o controle no banco.
+    mudaria_se: Se a RN-01 deixar de exigir uma hora desde a última consulta vazia e sobrar só o ritmo da RF-04, o agendador do sistema operacional basta.
+    tradeoffs:
+      - O horário da consulta desliza alguns segundos por rodada, porque conta a partir do fim da anterior.
+      - Não há botão de consultar agora, pois ele poderia causar a rejeição 656.
+    fontes:
+      - titulo: "NT 2014.002 v1.40, regras de NSU e consumo indevido (cópia em site de terceiros)"
+        url: https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf
+      - titulo: "NT 2015.002 v1.05, Distribuição de CT-e"
+        url: https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=LLSQYxGtwv0=
+      - titulo: "cron(8), manual do Linux"
+        url: https://man7.org/linux/man-pages/man8/cron.8.html
+  - id: D-03
+    pergunta: Onde fica o conteúdo dos XMLs durante os anos de guarda?
+    titulo: XML no storage do ERP, com índice no banco
+    decisao: O arquivo XML vai para o storage do ERP. O PostgreSQL guarda a chave de acesso, o caminho, a data e um hash (código que revela se o arquivo mudou). Nenhuma rotina apaga XML.
+    motivo: A RNF-02 pede o storage do ERP, que já tem espaço. O arquivo é gravado antes do registro e do NSU, então uma falha no meio faz a consulta repetir, sem perder a nota.
+    requisitos: [RF-06, RNF-01, RNF-02]
+    nos: [rotinas, storage, banco, portal]
+    escolhida:
+      opcao: Arquivo no storage do ERP
+      ganha_se: Já existe um storage com espaço e cópia de segurança, e outros sistemas precisam abrir os arquivos.
+      perde_se: Alguém move ou apaga arquivos no storage sem passar pelo sistema.
+    alternativas:
+      - opcao: Conteúdo dentro do PostgreSQL
+        ganha_se: Nota e XML precisam ser gravados juntos e voltar juntos da mesma cópia de segurança.
+        perde_se: Quem precisa do arquivo procura no storage do ERP e não acessa este banco.
+        descartada_porque: O XML não estaria no storage do ERP, como a RNF-02 exige.
+    mudaria_se: Se a RNF-02 for retirada, ou se o storage do ERP não tiver cópia de segurança, guardar o conteúdo dentro do PostgreSQL passa a ganhar.
+    tradeoffs:
+      - Banco e storage podem divergir, e uma rotina precisa comparar os dois.
+      - Sem exclusão automática, o espaço usado só cresce até o contador definir a data de início da guarda (PA-10).
+    fontes:
+      - titulo: "PostgreSQL Wiki, arquivos binários no banco"
+        url: https://wiki.postgresql.org/wiki/BinaryFilesInDB
+      - titulo: "CONFAZ, Ajuste SINIEF 07/05"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ_007_05
+      - titulo: "Código Tributário Nacional, arts. 173 e 195"
+        url: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
+  - id: D-04
+    pergunta: Como uma manifestação ou um lançamento chega ao sistema de destino quando ele está fora do ar?
+    titulo: Envios pendentes numa tabela do PostgreSQL
+    decisao: Cada manifestação ou pedido de lançamento vira uma linha numa tabela de pendências, gravada junto com o fato que a causou. O processo de rotinas envia e tenta de novo até ter resposta.
+    motivo: A queda da SEFAZ ou do ERP não perde o envio. Antes de enviar, o processo confere a entrada física, o NCM e, no desconhecimento ou operação não realizada, o usuário do fiscal que decidiu.
+    requisitos: [RF-05, RF-07, RF-08, RN-02, RN-03, RN-04]
+    nos: [portal, rotinas, envios, eventos, erp]
+    escolhida:
+      opcao: Tabela de pendências no PostgreSQL
+      ganha_se: O destino cai por um tempo e o envio precisa sair depois, sem alguém refazer o pedido.
+      perde_se: O usuário precisa ver a resposta do destino antes de sair da tela.
+    alternativas:
+      - opcao: Envio direto na ação do usuário
+        ganha_se: O usuário precisa ver a resposta do destino na mesma tela.
+        perde_se: O destino cai ou demora, e fica a dúvida se o envio chegou.
+        descartada_porque: A ciência e a confirmação não partem de uma tela, e a queda da SEFAZ obrigaria o fiscal a repetir a ação.
+      - opcao: Servidor de mensagens dedicado
+        ganha_se: Vários sistemas independentes consomem as mesmas mensagens.
+        perde_se: Há um só consumidor, e alguém precisa operar mais um servidor.
+        descartada_porque: Um único processo consome os envios de cerca de 1.800 notas por mês, e a tabela no banco atende.
+    mudaria_se: Se a PA-11 definir que o fiscal manifesta por fora e a PA-09 que o lançamento também é feito por fora, restam só a ciência e a confirmação, e o envio direto pela rotina, com nova tentativa a cada rodada, basta.
+    tradeoffs:
+      - O fiscal vê o envio como pendente até a SEFAZ responder.
+      - Um envio pode se repetir após falha de rede, e a resposta de evento duplicado (rejeição 573) precisa ser tratada como já registrado.
+    fontes:
+      - titulo: "PostgreSQL, SELECT e SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "Microservices.io, Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+      - titulo: "Brandur, chaves de idempotência"
+        url: https://brandur.org/idempotency-keys
+      - titulo: "RabbitMQ, Quorum Queues"
+        url: https://www.rabbitmq.com/docs/quorum-queues
+  - id: D-05
+    pergunta: Como o sistema troca produtos, entradas físicas e lançamentos com o ERP?
+    titulo: Consulta periódica à API do ERP
+    decisao: O processo de rotinas consulta a API do ERP em intervalos para ler NCM dos produtos, entradas físicas e notas lançadas. O lançamento também é pedido por essa API.
+    motivo: O almoxarifado continua dando entrada no ERP, sem tela nova. Supõe que o ERP tem API para essas operações, o que o ambiente de teste prometido na reunião vai confirmar.
+    requisitos: [RF-07, RF-10, RF-15, RN-02, RN-04, RN-06]
+    nos: [rotinas, erp, almoxarifado]
+    escolhida:
+      opcao: Consulta periódica à API
+      ganha_se: O ERP tem API e alguns minutos de atraso não atrapalham ninguém.
+      perde_se: O ERP não oferece API para entrada física ou lançamento.
+    alternativas:
+      - opcao: Leitura direta do banco do ERP
+        ganha_se: O ERP não tem API, mas libera uma visão só de leitura dos dados.
+        perde_se: Uma atualização do ERP muda as tabelas e quebra a leitura sem aviso.
+        descartada_porque: Prende o sistema às tabelas internas do ERP e não serve para lançar nota com segurança.
+      - opcao: Aviso enviado pelo ERP a cada evento
+        ganha_se: O ERP já emite avisos de entrada física e a confirmação precisa sair em segundos.
+        perde_se: Um aviso se perde e ninguém percebe que a entrada não chegou.
+        descartada_porque: Nenhum requisito pede segundos, e ainda seria preciso uma consulta para achar avisos perdidos.
+    mudaria_se: Se o ambiente de teste do ERP mostrar que não há API para ler entrada física e produto, a leitura direta por uma visão liberada pelo ERP assume essa parte.
+    tradeoffs:
+      - A confirmação sai alguns minutos depois da entrada física.
+      - O bloqueio da RN-04 só vale para lançamento pedido por aqui; quem digitar a nota direto no ERP passa por fora, a menos que o ERP também bloqueie.
+    fontes:
+      - titulo: "Microsoft Learn, Async Request-Reply"
+        url: https://learn.microsoft.com/en-us/azure/architecture/patterns/asynchronous-request-reply
+      - titulo: "Microservices.io, Shared database"
+        url: https://microservices.io/patterns/data/shared-database.html
+      - titulo: "Stripe, entrega de webhooks"
+        url: https://docs.stripe.com/webhooks
+  - id: D-06
+    pergunta: Como dividir em programas as regras de entrada, a tela do fiscal e as rotinas?
+    titulo: Um código, dois processos e um banco
+    decisao: Um só projeto de código roda como dois processos, o portal e as rotinas, com o mesmo PostgreSQL. As regras de NCM, CFOP e vínculo de CT-e ficam nesse código.
+    motivo: A consulta à SEFAZ continua mesmo com o portal parado, e as regras existem em um lugar só.
+    requisitos: [RF-10, RF-11, RF-12, RF-14, RN-05, RN-07]
+    nos: [portal, rotinas, banco]
+    escolhida:
+      opcao: Aplicação única em dois processos
+      ganha_se: Uma equipe pequena cuida de tudo e as partes usam os mesmos dados.
+      perde_se: Equipes diferentes precisam publicar cada parte em datas diferentes.
+    alternativas:
+      - opcao: Serviços separados por assunto
+        ganha_se: Equipes diferentes mantêm captura, validação e frete com prazos próprios.
+        perde_se: Uma equipe pequena precisa publicar e vigiar vários programas.
+        descartada_porque: Nenhum requisito pede partes independentes, e cada serviço seria mais uma peça para operar.
+      - opcao: Módulo dentro do ERP
+        ganha_se: O ERP aceita extensões e a equipe dele mantém as regras fiscais.
+        perde_se: O ERP não permite rotinas próprias ou cobra por cada mudança.
+        descartada_porque: A reunião não diz se o ERP aceita extensões, e o projeto ficaria preso a essa resposta.
+    mudaria_se: Se a equipe do ERP confirmar que ele aceita rotinas e telas próprias usando só PostgreSQL, como pede a C-01, o módulo dentro do ERP passa a ganhar, pois a D-05 deixa de ser necessária.
+    tradeoffs:
+      - Uma versão nova publica o portal e as rotinas juntos.
+      - O fiscal passa a usar duas telas, a do portal e a do ERP.
+    fontes:
+      - titulo: "Martin Fowler, MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+  - id: D-07
+    pergunta: Por onde chegam o alerta de 30 dias e o aviso de nota cancelada?
+    titulo: Avisos numa lista do portal
+    decisao: O processo de rotinas grava o aviso no PostgreSQL, e o portal mostra a lista de avisos abertos na tela inicial até alguém do fiscal tratar.
+    motivo: O fiscal já usa o portal para a fila de notas. A PA-05 está aberta; a suposição é que o fiscal recebe os dois avisos na tela.
+    requisitos: [RF-09, RF-15, RN-06]
+    nos: [rotinas, banco, portal]
+    escolhida:
+      opcao: Lista de avisos no portal
+      ganha_se: Quem trata o aviso abre o sistema todo dia e precisa marcar o que já foi visto.
+      perde_se: Quem precisa agir passa dias sem abrir o sistema.
+    alternativas:
+      - opcao: E-mail para cada aviso
+        ganha_se: Quem precisa agir não usa o sistema no dia a dia.
+        perde_se: A caixa recebe muita mensagem e ninguém sabe qual aviso já foi tratado.
+        descartada_porque: Não mostra o que já foi tratado e acrescenta um serviço de e-mail sem requisito que o peça.
+    mudaria_se: Se a resposta da PA-05 incluir o almoxarifado, que não usa o portal, o e-mail passa a ganhar para o alerta de 30 dias.
+    tradeoffs:
+      - Se ninguém abrir o portal, o aviso fica sem leitura.
+    fontes:
+      - titulo: "Nielsen Norman Group, indicadores, validações e notificações"
+        url: https://www.nngroup.com/articles/indicators-validations-notifications/
+      - titulo: "Nielsen Norman Group, notificações transacionais"
+        url: https://www.nngroup.com/articles/transactional-notifications/
+  - id: D-08
+    pergunta: Como o sistema sabe quem do fiscal está agindo?
+    titulo: Usuário e senha do próprio portal
+    decisao: Cada pessoa do fiscal tem usuário próprio no portal, com a senha guardada como hash Argon2id no PostgreSQL. Toda manifestação manual registra quem a fez.
+    motivo: A RN-03 exige uma pessoa por trás do desconhecimento e da operação não realizada. A reunião não diz se a empresa tem um login corporativo; a suposição é que não.
+    requisitos: [RF-08, RF-11, RN-03]
+    nos: [fiscal, portal, banco]
+    escolhida:
+      opcao: Login próprio do portal
+      ganha_se: São poucos usuários e a empresa não tem um serviço de login central.
+      perde_se: Alguém sai da empresa e esquecem de desativar o usuário no portal.
+    alternativas:
+      - opcao: Login único da empresa
+        ganha_se: Os usuários já têm conta corporativa e a TI corta o acesso num lugar só.
+        perde_se: O serviço de login cai ou a TI demora a cadastrar o sistema.
+        descartada_porque: Não há informação de que a empresa tenha esse serviço, e contratar um só para o portal seria peça extra.
+    mudaria_se: Se Thiago confirmar que o fiscal já usa conta corporativa compatível com OpenID Connect (padrão de login único), o login único passa a ganhar.
+    tradeoffs:
+      - O portal passa a cuidar de senha, limite de tentativas e desativação de usuário.
+    fontes:
+      - titulo: "OWASP, Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "OWASP, Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+      - titulo: "Microsoft Learn, login único no Entra"
+        url: https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/what-is-single-sign-on
+componentes:
+  - no: fiscal
+    papel: Analisa a fila, mantém a tabela de CFOP, manifesta desconhecimento ou operação não realizada e trata os avisos.
+    requisitos: [RF-08, RF-11, RN-03, RN-06]
+  - no: almoxarifado
+    papel: Registra no ERP que o material chegou e foi conferido.
+    requisitos: [RF-07, RN-02]
+  - no: portal
+    papel: Mostra notas, CT-es, fila do fiscal e avisos; mantém a tabela de CFOP e recebe as decisões do fiscal. Não emite nota nem gera SPED.
+    requisitos: [RF-08, RF-10, RF-11, RF-12, RF-15, RN-03, RN-07]
+  - no: rotinas
+    papel: Consulta a SEFAZ, guarda os XMLs, confere NCM e CFOP, vincula CT-es, lê o ERP, gera avisos e envia as pendências.
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RF-07, RF-09, RF-10, RF-12, RF-13, RF-14, RF-15, RN-01, RN-02, RN-04, RN-05, RN-06]
+  - no: envios
+    papel: Tabela dentro do mesmo PostgreSQL com as manifestações e os lançamentos a enviar, e o resultado de cada tentativa.
+    requisitos: [RF-05, RF-07, RF-08, RN-02, RN-03]
+  - no: banco
+    papel: Guarda notas, CT-es e seus vínculos, NSUs, agenda, registro de consultas, tabela de CFOP, fila do fiscal, avisos e usuários.
+    requisitos: [RF-03, RF-04, RF-09, RF-11, RF-14, RN-01, RN-05]
+  - no: erp
+    papel: Fornece o cadastro de produtos, as entradas físicas e a situação da nota, e recebe o pedido de lançamento.
+    requisitos: [RF-07, RF-10, RN-02, RN-04]
+  - no: storage
+    papel: Guarda os arquivos XML por pelo menos cinco anos.
+    requisitos: [RF-06, RNF-01, RNF-02]
+  - no: dist_nfe
+    papel: Serviço da SEFAZ que entrega resumos, XMLs completos e cancelamentos de NF-e.
+    requisitos: [RF-01, RF-06, RF-15]
+  - no: dist_cte
+    papel: Serviço da SEFAZ que entrega os CT-es, com NSU próprio.
+    requisitos: [RF-13]
+  - no: eventos
+    papel: Serviço da SEFAZ que recebe ciência, confirmação, desconhecimento e operação não realizada.
+    requisitos: [RF-05, RF-07, RF-08]
+chokepoints:
+  - no: banco
+    risco: Guarda notas, NSUs, agenda e envios; se parar, portal e rotinas param.
+    mitigacao: Backup diário com restauração testada e alerta de espaço em disco.
+    decisoes: [D-02, D-04, D-06]
+  - no: rotinas
+    risco: Só ele fala com a SEFAZ e o ERP; se parar ou o certificado A1 vencer, nenhuma nota entra e nenhuma manifestação sai.
+    mitigacao: Reinício automático, aviso no portal quando a última consulta passar de duas horas e aviso antes do vencimento do certificado.
+    decisoes: [D-01, D-02, D-04]
+  - no: storage
+    risco: É a única cópia do XML; arquivo perdido ou apagado não volta pela distribuição depois de 90 dias.
+    mitigacao: Incluir a pasta na cópia de segurança do ERP e comparar os arquivos com o hash do banco periodicamente.
+    decisoes: [D-03]
+constituicao:
+  - regra: C-01
+    como: Notas, NSUs, agenda, envios pendentes, avisos e usuários ficam no PostgreSQL. Não há outro banco no sistema.
+constituicao_sugerida:
+  - regra: Os XMLs ficam no storage do ERP, que já tem espaço para isso.
+    proibe: []
+    origem: "Thiago, reunião 2026-01-14-0930, 04:36"

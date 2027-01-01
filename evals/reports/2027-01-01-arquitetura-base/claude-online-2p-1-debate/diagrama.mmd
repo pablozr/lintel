@@ -1,0 +1,24 @@
+flowchart LR
+  paciente["Celular do paciente"]:::client
+  equipe["Navegador da equipe"]:::client
+  subgraph processo["Processo único no Render"]
+    app["Aplicação web"]:::service
+    lembretes["Rotina de lembretes"]:::service
+    executor["Executor da fila"]:::service
+  end
+  subgraph dados["Um só PostgreSQL"]
+    banco["PostgreSQL gerenciado"]:::db
+    fila["Fila de tarefas"]:::queue
+  end
+  whatsapp["WhatsApp Cloud API"]:::external
+  paciente -->|"marca e cancela"| app
+  equipe -->|"cuida das agendas"| app
+  app -->|"lê e grava"| banco
+  app -->|"enfileira links e respostas"| fila
+  lembretes -->|"busca sessões"| banco
+  lembretes -->|"enfileira lembretes"| fila
+  fila -->|"entrega tarefas"| executor
+  executor -->|"registra envios e respostas"| banco
+  executor -->|"envia mensagens"| whatsapp
+  whatsapp -->|"entrega respostas"| app
+  class app,banco,whatsapp chokepoint
