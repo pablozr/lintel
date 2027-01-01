@@ -190,7 +190,7 @@ it('perguntar pelos requisitos antes de o painel receber o projeto não quebra a
 
 it('aprovar avisa a tela uma vez, mesmo com Enter repetido; recusado, não avisa', async () => {
   const { panel } = restoring();
-  const approve = vi.fn(async () => true);
+  const approve = vi.fn(async (): Promise<'avancar' | false> => 'avancar');
   Object.assign(panel['ws'], { approve });
   const approved: StageId[] = [];
   panel.approved.subscribe((stage) => approved.push(stage));
@@ -201,4 +201,16 @@ it('aprovar avisa a tela uma vez, mesmo com Enter repetido; recusado, não avisa
   approve.mockResolvedValue(false);
   await panel['approve']('Ana');
   expect(approved).toHaveLength(1);
+});
+
+it('aprovada depois de a pessoa ir a outro lugar: fecha o campo e relê, sem avançar', async () => {
+  const { panel } = restoring();
+  Object.assign(panel['ws'], { approve: vi.fn(async () => 'aprovada') });
+  const reload = vi.fn();
+  Object.assign(panel, { reload });
+  const approved: StageId[] = [];
+  panel.approved.subscribe((stage) => approved.push(stage));
+  panel['approving'].set(true);
+  await panel['approve']('Ana');
+  expect([panel['approving'](), reload.mock.calls.length, approved]).toEqual([false, 1, []]);
 });

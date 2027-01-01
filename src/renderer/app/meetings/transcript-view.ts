@@ -325,7 +325,7 @@ interface NameRow {
             [busy]="saving()"
             [error]="replaceError()"
             (confirmed)="replaceEverywhere($event)"
-            (closed)="replacing.set(null)"
+            (closed)="closeReplace()"
           />
         }
       }
@@ -852,13 +852,14 @@ export class TranscriptView {
   });
   /** Uma fala em correção ou um nome digitado e não salvo: reler a transcrição os apagaria. */
   protected readonly unsaved = computed(() => this.editing() !== null || this.replacing() !== null || this.typedNames());
-  /** O que sair daqui perderia: o lápis aberto sem mudar nada não conta. */
-  private readonly changed = computed(() => {
+  /** O lápis aberto sem mudar nada não conta como edição. */
+  private readonly lineChanged = computed(() => {
     const editing = this.editing();
     const line = editing && this.data()?.lines[editing.index];
-    const edited = editing !== null && (!line || editing.text !== line.text || editing.speaker !== line.speaker);
-    return edited || this.replacing() !== null || this.typedNames();
+    return editing !== null && (!line || editing.text !== line.text || editing.speaker !== line.speaker);
   });
+  /** O que sair daqui perderia. */
+  private readonly changed = computed(() => this.lineChanged() || this.replacing() !== null || this.typedNames());
   /** O salvamento em andamento: quem vai sair espera por ele. */
   private writing: Promise<unknown> = Promise.resolve();
   /** Só com a transcrição na tela: sem ela, não há onde salvar nem cancelar. */
@@ -1040,12 +1041,14 @@ export class TranscriptView {
     if (!this.data() || !this.changed()) return true;
     // O que já foi enviado não dá para descartar; se a gravação falhar, o texto segue aqui e a pergunta vem.
     if (this.saving()) return this.writing.then(() => wanted() && this.discard(wanted));
-    return this.confirm
-      .ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true })
-      .then((yes) => {
-        if (yes) this.clearEdits();
-        return yes;
-      });
+    return this.askDiscard().then((yes) => {
+      if (yes) this.clearEdits();
+      return yes;
+    });
+  }
+
+  private askDiscard(): Promise<boolean> {
+    return this.confirm.ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true });
   }
 
   private clearEdits(): void {
@@ -1163,11 +1166,24 @@ export class TranscriptView {
   }
 
   protected openEditor(index: number): void {
-    const line = this.data()?.lines[index];
-    if (!line || this.saving()) return;
-    this.offered.set(null);
-    this.editing.set({ index, text: line.text, speaker: line.speaker });
-    requestAnimationFrame(() => this.lineInput()?.nativeElement.focus());
+    const d = this.data();
+    const line = d?.lines[index];
+    if (!d || !line || this.saving()) return;
+    const open = this.editing();
+    const focus = () => requestAnimationFrame(() => this.lineInput()?.nativeElement.focus());
+    // O lápis da fala já aberta não joga fora o que se digitou nela.
+    if (open?.index === index) return void focus();
+    const show = () => {
+      this.offered.set(null);
+      this.editing.set({ index, text: line.text, speaker: line.speaker });
+      focus();
+    };
+    if (!this.lineChanged()) return show();
+    void this.askDiscard().then((yes) => {
+      if (!yes) focus();
+      // Enquanto a pergunta estava aberta, a edição ou a reunião podem ter mudado.
+      else if (this.data() === d && this.editing() === open && !this.saving()) show();
+    });
   }
 
   protected editLine(change: { text?: string; speaker?: TranscriptSpeaker }): void {
@@ -1200,6 +1216,16 @@ export class TranscriptView {
     this.replacing.set({ key: d.key, term, replacement, skip });
   }
 
+  protected closeReplace(): void {
+    // Fechar no meio do salvamento não o desfaz: só desiste da saída que esperava por ele.
+    if (this.saving()) {
+      click();
+      // Quem abriu a caixa está desabilitado até o fim, e o foco não pode sair do painel.
+      requestAnimationFrame(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="transcript-back"]')?.focus());
+    }
+    this.replacing.set(null);
+  }
+
   protected replaceEverywhere(change: Replacement): void {
     const reading = this.nav.reading();
     const d = this.data();
@@ -1217,8 +1243,8 @@ export class TranscriptView {
         }
         void this.ws.refresh(projectId);
       })
-      // O erro aparece dentro da caixa: o aviso do app ficaria atrás dela.
-      .catch((error: unknown) => this.replaceError.set(errorMessage(error)))
+      // Com a caixa aberta, o erro aparece dentro dela, porque o aviso do app ficaria atrás; fechada, só o aviso sobra.
+      .catch((error: unknown) => (this.replacing() ? this.replaceError : this.ws.error).set(errorMessage(error)))
       .finally(() => this.saving.set(false));
   }
 

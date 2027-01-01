@@ -138,7 +138,7 @@ export class Workspace {
     }
   }
 
-  async approve(id: string, stage: StageId, by: string): Promise<boolean> {
+  async approve(id: string, stage: StageId, by: string): Promise<'avancar' | 'aprovada' | false> {
     if (this.openProject()?.id !== id || this.verification()) return false;
     const seq = this.navigation;
     const revision = this.revision;
@@ -146,15 +146,16 @@ export class Workspace {
     this.error.set(null);
     try {
       const project = await this.api.projects.approve(id, stage, by);
-      if (this.openProject()?.id !== id) return false;
+      // Daqui em diante a aprovação está gravada; falta saber se a pessoa ainda quer ir adiante.
+      if (this.openProject()?.id !== id) return 'aprovada';
       // A leitura iniciada durante a aprovação pode ter consultado o git antes da nova tag.
       // E quem já clicou para outro lugar não é levado à etapa seguinte.
       if (seq !== this.navigation || revision !== this.revision || !stayed()) {
         void this.refresh(id);
-        return false;
+        return 'aprovada';
       }
       this.replace(project);
-      return true;
+      return 'avancar';
     } catch (error) {
       if (seq === this.navigation && revision === this.revision) this.error.set(errorMessage(error));
       return false;

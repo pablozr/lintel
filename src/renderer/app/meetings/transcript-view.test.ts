@@ -585,3 +585,81 @@ it('enquanto salva, o texto, o falante e os nomes não mudam', async () => {
   view['setDraft']('me' as never, 'Ana');
   expect([view['editing']()?.text, view['drafts']()['me'] ?? '']).toEqual(['nova', '']);
 });
+
+async function twoLines() {
+  const mounted = disk();
+  mounted.now.lines = [said('velha'), said('outra')];
+  await mounted.open('m');
+  mounted.view['openEditor'](0);
+  return mounted;
+}
+
+it.each([
+  [false, 0, 'digitado'],
+  [true, 1, 'outra'],
+])('o lápis de outra fala pergunta antes de apagar o que se digitou (%s)', async (discard, index, text) => {
+  const { view, confirm } = await twoLines();
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  expect([confirm.question()?.action, view['editing']()?.index]).toEqual(['Descartar', 0]);
+  confirm.answer(discard);
+  await settle();
+  expect([view['editing']()?.index, view['editing']()?.text]).toEqual([index, text]);
+});
+
+it('o lápis de outra fala, sem nada mudado, troca direto; o da mesma fala não apaga o digitado', async () => {
+  const { view, confirm } = await twoLines();
+  view['openEditor'](1);
+  expect([confirm.question(), view['editing']()?.index]).toEqual([null, 1]);
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  expect([confirm.question(), view['editing']()?.text]).toEqual([null, 'digitado']);
+});
+
+it('"Agora não" desiste da saída que esperava o salvamento dos nomes', async () => {
+  const { view, nav, open } = disk();
+  await open('m');
+  view['setDraft']('me' as never, 'Ana');
+  let saved!: () => void;
+  Object.assign(view['api'].meetings, { nameSpeakers: () => new Promise((resolve) => (saved = () => resolve({ lines: [], notes: [], speakers: [] }))) });
+  view['saveNames']();
+  nav.close();
+  view['closeNames']();
+  saved();
+  await settle();
+  expect(nav.reading()?.meetingId).toBe('m');
+});
+
+// A troca em todas as falas fica pendurada até o teste mandar.
+async function replacing() {
+  const mounted = disk();
+  await mounted.open('m');
+  mounted.view['openReplace']({ term: 'velha', replacement: 'nova', skip: null });
+  let end!: (error?: Error) => void;
+  Object.assign(mounted.view['api'].meetings, { correctEverywhere: () => new Promise((resolve, reject) => (end = (error) => (error ? reject(error) : resolve({ lines: [said('nova')], notes: [], speakers: [] })))) });
+  mounted.view['replaceEverywhere']({ term: 'velha', replacement: 'nova', caseSensitive: false, lines: [0] } as never);
+  return { ...mounted, end: (error?: Error) => end(error) };
+}
+
+it.each([
+  ['grava', undefined, null],
+  ['falha', new Error('disco cheio'), 'disco cheio'],
+])('fechar "Trocar palavra" no meio do salvamento deixa sair, e depois ele %s', async (_, error, shown) => {
+  const { view, nav, confirm, end } = await replacing();
+  view['closeReplace']();
+  expect(view['replacing']()).toBeNull();
+  nav.close();
+  expect([confirm.question(), nav.reading()]).toEqual([null, null]);
+  end(error);
+  await settle();
+  expect(view['ws'].error()).toBe(shown);
+});
+
+it('fechar "Trocar palavra" desiste da saída que esperava o salvamento', async () => {
+  const { view, nav, end } = await replacing();
+  nav.close();
+  view['closeReplace']();
+  end();
+  await settle();
+  expect(nav.reading()?.meetingId).toBe('m');
+});

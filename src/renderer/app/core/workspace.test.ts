@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { ProjectSummary } from '../../../shared/contracts';
 import { MeetingNav } from '../meetings/meeting-nav';
 import { LINTEL_API } from './api';
+import { click } from './last-click';
 import { Workspace } from './workspace';
 
 const project: ProjectSummary = {
@@ -61,7 +62,7 @@ it('seleciona já, mas só libera a aprovação depois de conferir a pasta e as 
   await Promise.resolve();
   expect(ws.openProject()).toBe(external);
   expect(ws.verification()).toBeNull();
-  expect(await ws.approve('p1', 'ata', 'Ana')).toBe(true);
+  expect(await ws.approve('p1', 'ata', 'Ana')).toBe('avancar');
 });
 
 it('com uma chamada sem resposta, cem cliques selecionam a última etapa e deixam só uma releitura pendente', async () => {
@@ -269,7 +270,7 @@ it('aprovação que chega depois de um clique em outro projeto não leva a pesso
   const { ws } = setup(true);
   const approval = ws.approve('p1', 'ata', 'Ana');
   void ws.open('p2');
-  expect(await approval).toBe(false);
+  expect(await approval).toBe('aprovada');
 });
 
 it('arquivar com algo por salvar pergunta antes de arquivar, e o "não" não arquiva', async () => {
@@ -282,4 +283,15 @@ it('arquivar com algo por salvar pergunta antes de arquivar, e o "não" não arq
   await done;
   expect(archive).not.toHaveBeenCalled();
   expect(ws.view()).toEqual(here);
+});
+
+it('aprovação gravada depois de um clique diz que foi aprovada, sem pedir para avançar', async () => {
+  const { ws, approve } = setup(true);
+  let finish!: (project: ProjectSummary) => void;
+  approve.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  click();
+  finish(project);
+  expect(await approval).toBe('aprovada');
+  ws.show({ kind: 'inicio' });
 });
