@@ -297,10 +297,26 @@ describe('numeração das listas (CommonMark 5.2 e 5.3)', () => {
     ['três níveis', '1. a\n   - x\n     1. fundo\n   - y\n2. b', '1(a-(x1(fundo) y) b)'],
     ['recuo que não chega ao texto do item', '10. a\n  - x\n11. b', '10(a) -(x) 11(b)'],
     ['número com mais de nove dígitos é texto', '1234567890. a', 'paragraph'],
+    ['sublista depois de linha em branco tem a contagem dela', '1. a\n\n   1. x\n   2. y\n\n2. b', '1(a) 1(x y) 2(b)'],
+    ['a sublista continua depois de outra linha em branco, e a de fora retoma', '1. a\n   1. x\n\n   2. y\n\n2. b', '1(a1(x)) 2(y) 2(b)'],
+    ['números dentro dos marcadores de dentro', '1. a\n   - p\n\n     1. q\n\n2. b', '1(a-(p)) 1(q) 2(b)'],
+    ['a de fora retoma sem linha em branco', '1. a\n\n   1. x\n   2. y\n2. b\n   1. z\n3. c', '1(a) 1(x y) 2(b1(z) c)'],
+    ['a de fora retoma com todos os números iguais', '1. a\n\n   1. x\n   1. y\n\n1. b\n\n   1. z\n\n1. c', '1(a) 1(x y) 2(b) 1(z) 3(c)'],
+    ['volta dois níveis', '1. a\n\n   1. x\n\n      1. m\n      2. n\n\n2. b\n\n   1. z', '1(a) 1(x) 1(m n) 2(b) 1(z)'],
+    ['volta um nível de cada vez', '1. a\n\n   1. x\n\n      1. m\n\n   2. y\n\n2. b', '1(a) 1(x) 1(m) 2(y) 2(b)'],
+    ['recuo por tabulação', '1. a\n\n\t1. x\n\t2. y\n\n2. b', '1(a) 1(x y) 2(b)'],
+    ['marcadores depois de linha em branco, entre os itens', '1. a\n\n   - p\n   - q\n\n2. b', '1(a) -(p q) 2(b)'],
+    ['depois de um parágrafo, a de dentro não conta para a de fora', '1. a\n\n   texto\n\n   1. x\n   2. y\n\n2. b', '1(a) paragraph 1(x y) 2(b)'],
   ])('%s', (_, source, expected) => {
     expect(drawn(source)).toBe(expected);
     const stream = createMarkdownStream();
     for (let end = 0; end <= source.length; end++) expect(stream(source.slice(0, end))).toEqual(parseMarkdown(source.slice(0, end)));
+  });
+
+  it('recuo sem fim para de aprofundar, sem perder item', () => {
+    const list = parseMarkdown(Array.from({ length: 1500 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n'))[0] as ListBlock;
+    expect(list.items).toHaveLength(1500);
+    expect(Math.max(...list.levels!)).toBe(499);
   });
 
   it('a caixa de tarefa continua no item dela com listas misturadas', () => {

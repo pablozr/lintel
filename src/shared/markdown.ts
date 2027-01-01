@@ -25,7 +25,7 @@ export interface ListBlock {
   checked?: (boolean | null)[];
   /** Numa lista com itens dentro de itens: a profundidade de cada um, a partir de 0. */
   levels?: number[];
-  /** Numa lista com itens numerados: o número escrito em cada um, ou null no que tem marcador. */
+  /** Numa lista com itens numerados: o número escrito em cada um (no primeiro, o que continua a contagem), ou null no que tem marcador. */
   numbers?: (number | null)[];
 }
 
@@ -147,29 +147,36 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       const items: string[] = [];
       const levels: number[] = [];
       const numbers: (number | null)[] = [];
-      const open: OpenItem[] = [];
+      let open: OpenItem[] = [];
+      let counted = resumeCount(blocks.at(-1), first);
+      const base = nest(counted, first).length;
       while (i < lines.length && at(i).trim()) {
         const item = ITEM.exec(at(i));
         if (item) {
-          const level = nest(open, item);
-          // No nível de fora, trocar de número para marcador começa outra lista.
-          if (level === 0 && open[0]!.ordered !== ordered) break;
+          const path = nest(open, item);
+          const count = nest(counted, item);
+          // No nível de fora, trocar de número para marcador começa outra lista, e voltar à numeração de antes também.
+          if (path.length === 1 && ((item[2] !== undefined) !== ordered || (ordered && count.length < base))) break;
+          // O primeiro continua a contagem que a linha em branco interrompeu; nos outros vale o que está escrito.
+          numbers.push(items.length ? writtenNumber(item) : count.at(-1)!.number);
           items.push(item[4] ?? '');
-          levels.push(level);
-          numbers.push(item[2] === undefined ? null : Number(item[2]));
+          levels.push(path.length - 1);
+          open = path;
+          counted = count;
         }
         // Linha sem marcador continua o item de cima.
         else if (!isBlockStart(at(i))) items[items.length - 1] += ' ' + at(i).trim();
         else break;
         i++;
       }
-      if (ordered) numbers[0] = nextNumber(blocks.at(-1)) ?? numbers[0]!;
       const checked = items.map((item) => {
         const box = TASK.exec(item)?.[1];
         return box === undefined ? null : box !== ' ';
       });
       const inline = items.map((item) => parseInline(item.replace(TASK, '')));
-      blocks.push({ kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }), ...(levels.some(Boolean) && { levels }), ...(numbers.some((n) => n !== null) && { numbers }) });
+      const list: ListBlock = { kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }), ...(levels.some(Boolean) && { levels }), ...(numbers.some((n) => n !== null) && { numbers }) };
+      openItems.set(list, counted);
+      blocks.push(list);
       continue;
     }
     const body: string[] = [];
@@ -249,37 +256,51 @@ function splitCells(inner: string, keepCode: boolean): string[] {
   return parts.map((cell) => cell.trim().replaceAll('\\|', '|'));
 }
 
-/** Um item que ainda pode receber outros dentro: onde começa a linha dele e onde começa o texto. */
+/** Um item que ainda pode receber outros dentro: onde começa a linha dele, onde começa o texto e que número ele mostra. */
 interface OpenItem {
   indent: number;
   content: number;
-  ordered: boolean;
+  number: number | null;
+}
+
+/** Acima disso o item fica no último nível: a tela e o PDF descem a árvore por recursão, e a pilha estouraria. */
+const MAX_LIST_DEPTH = 500;
+
+/** Os itens abertos no fim de cada lista: uma linha em branco a divide em blocos, mas não encerra a contagem. */
+const openItems = new WeakMap<Block, readonly OpenItem[]>();
+
+const indentOf = (space = '') => space.replaceAll('\t', '    ').length;
+const writtenNumber = (item: RegExpExecArray) => (item[2] === undefined ? null : Number(item[2]));
+
+/** A contagem que o item encontra aberta. Se o bloco anterior começou mais recuado, a de fora já se perdeu: vale o número escrito. */
+function resumeCount(previous: Block | undefined, item: RegExpExecArray): readonly OpenItem[] {
+  const open = (previous && openItems.get(previous)) ?? [];
+  return open.length === 1 && indentOf(item[1]) + 2 <= open[0]!.indent ? [] : open;
 }
 
 /**
- * A profundidade do item pelo recuo: dois espaços a mais que o de cima o põem dentro dele. Se um é numerado e o
- * outro não, vale a regra do CommonMark: o recuo precisa chegar ao texto do de cima.
+ * Os itens abertos depois deste, que é o último; o tamanho é a profundidade dele. Dois espaços a mais que o de cima
+ * o põem dentro dele. Se um é numerado e o outro não, vale a regra do CommonMark: o recuo precisa chegar ao texto do
+ * de cima.
  */
-function nest(open: OpenItem[], [line, space = '', number, gap = '', text = '']: RegExpExecArray): number {
-  const indent = space.replaceAll('\t', '    ').length;
-  const ordered = number !== undefined;
+function nest(open: readonly OpenItem[], match: RegExpExecArray): OpenItem[] {
+  const [line, space = '', , gap = '', text = ''] = match;
+  const indent = indentOf(space);
+  const written = writtenNumber(match);
   const marker = line.length - space.length - gap.length - text.length;
-  const item: OpenItem = { indent, content: indent + marker + (gap.length > 4 ? 1 : gap.length), ordered };
-  while (open.length > 1 && indent < open.at(-1)!.indent) open.pop();
-  const above = open.at(-1);
-  if (!above || indent >= (above.ordered === ordered ? above.indent + 2 : above.content)) open.push(item);
-  else {
+  const path = open.slice();
+  let sibling: OpenItem | undefined;
+  while (path.length > 1 && indent < path.at(-1)!.indent) sibling = path.pop();
+  const above = path.at(-1);
+  const inside = !above || (path.length < MAX_LIST_DEPTH && indent >= ((above.number === null) === (written === null) ? above.indent + 2 : above.content));
+  if (!inside) sibling = path.pop();
+  path.push({
     // Irmão do de cima: fica o recuo do primeiro, salvo no nível de fora, que aceita começar torto.
-    item.indent = open.length === 1 ? Math.min(above.indent, indent) : above.indent;
-    open[open.length - 1] = item;
-  }
-  return open.length - 1;
-}
-
-/** Uma linha em branco não encerra a lista numerada: o número que vem depois de `block`, se ele é uma. */
-function nextNumber(block: Block | undefined): number | null {
-  if (block?.kind !== 'list' || !block.ordered) return null;
-  return (block.numbers?.[0] ?? 1) + block.items.filter((_, i) => !block.levels?.[i]).length;
+    indent: inside ? indent : path.length ? above.indent : Math.min(above.indent, indent),
+    content: indent + marker + (gap.length > 4 ? 1 : gap.length),
+    number: written === null ? null : sibling && sibling.number !== null ? sibling.number + 1 : written,
+  });
+  return path;
 }
 
 export interface ListNode {

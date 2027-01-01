@@ -49,6 +49,16 @@ describe('pdf-document', () => {
     expect(html).toContain('<ol start="3"><li>três</li><li>quatro</li></ol>');
   });
 
+  it('a sublista depois de linha em branco tem a contagem dela, e a de fora retoma', () => {
+    const html = pdfHtml({ ...input, markdown: '1. Preparar\n\n   1. Criar\n   2. Configurar\n\n2. Publicar' });
+    expect(html).toContain('<ol><li>Preparar</li></ol>\n<ol><li>Criar</li><li>Configurar</li></ol>\n<ol start="2"><li>Publicar</li></ol>');
+  });
+
+  it('uma lista com recuo sem fim não estoura a pilha', () => {
+    const markdown = Array.from({ length: 3000 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n');
+    expect(pdfHtml({ ...input, markdown }).match(/<li>a/g)).toHaveLength(3000);
+  });
+
   it.each([
     ['crase dupla', '| Nome | ``a`` | ``b`` | não |', ['Nome', 'a', 'b', 'não']],
     ['crase tripla', '| Nome | ```a``` | ```b``` | não |', ['Nome', 'a', 'b', 'não']],
