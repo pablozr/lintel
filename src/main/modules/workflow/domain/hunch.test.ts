@@ -75,6 +75,8 @@ it.each<[string, string[]]>([
   ...['rápida e simples', 'sem dor de cabeça', 'difícil de manter', 'fácil de manter', 'lenta', 'complicada', 'econômica', 'eficiente', 'vantajosa', 'superior', 'inferior', 'excelente'].map(
     (words): [string, string[]] => ['Onde roda?', [`Nuvem ${words}`, own]],
   ),
+  ['Onde roda o clube de vantagens com mais vantagens?', ['Na nuvem', own]],
+  ['Quais as vantagens da fila?', ['Com fila', 'Sem fila']],
   ['Onde convém rodar?', ['Na nuvem', own]],
   ['Onde é aconselhável rodar?', ['Na nuvem', own]],
   ['Qual é o lugar correto para rodar?', ['Na nuvem', own]],
@@ -105,6 +107,7 @@ it.each<[string, string[]]>([
   ['Onde ficam os arquivos?', ['S3 Standard', 'Disco do servidor']],
   ['Como o app lê o código de barras?', ['Leitura pela câmera', 'Leitor externo']],
   ['Como o cliente paga?', ['Simples Nacional', 'Lucro presumido']],
+  ['Como o cliente usa o clube de vantagens?', ['Aplicativo', 'Site']],
   ['Como avisar o convênio?', ['Mensagem', 'E-mail']],
   ['Por onde a notificação sai?', ['Amazon Simple Queue Service', 'Firebase']],
 ])('a pergunta neutra passa: %s', (question, options) => {

@@ -66,9 +66,9 @@ const WORDS = String.raw`[\p{L}\p{N}]+(?:[-./'’&][\p{L}\p{N}]+)*[+#]*(?: [\p{L
 const NAME = new RegExp(`^${WORDS}$`, 'u');
 /** Uma frase só, que já começa perguntando. */
 const QUESTION = new RegExp(String.raw`^(?:(?:a|até|com|de|em|para|por) )?(?:aonde|onde|como|quando|quem|qual|quais|que|quantos?|quantas?) ${WORDS}\?$|^o que ${WORDS}\?$`, 'iu');
-/** Sem acento. Comparação, elogio e crítica. "Simples Nacional" é nome. */
+/** Sem acento. Comparação, elogio e crítica. "Simples Nacional" e "clube de vantagens" são nomes. */
 const JUDGES =
-  /\b(mais|menos|maior(es)?|menor(es)?|melhor(es)?|pior(es)?|recomend\w*|aconselh\w*|sugest\w*|suger\w*|prefer\w*|ideal|ideais|padrao|padroes|(corret|cert|errad|indicad|adequad|apropriad|otim|segur|insegur|arriscad|perigos|barat|car|robust|modern|ultrapassad|obsolet|rapid|lent|complicad|economic)(o|a|os|as|amente)|confiave(l|is)|(facil|dificil)(mente)?|(fac|dific)eis|simples(?! nacional)|simplesmente|eficien\w*|excelentes?|superior(es)?|inferior(es)?|(des)?vanta(gem|gens|jos\w+)|convem|convenientes?|dor(es)? de cabeca)\b/;
+  /\b(mais|menos|maior(es)?|menor(es)?|melhor(es)?|pior(es)?|recomend\w*|aconselh\w*|sugest\w*|suger\w*|prefer\w*|ideal|ideais|padrao|padroes|(corret|cert|errad|indicad|adequad|apropriad|otim|segur|insegur|arriscad|perigos|barat|car|robust|modern|ultrapassad|obsolet|rapid|lent|complicad|economic)(o|a|os|as|amente)|confiave(l|is)|(facil|dificil)(mente)?|(fac|dific)eis|simples(?! nacional)|simplesmente|eficien\w*|excelentes?|superior(es)?|inferior(es)?|(?<!\bclube de )(des)?vanta(gem|gens|jos\w+)|convem|convenientes?|dor(es)? de cabeca)\b/;
 /** O que não é nome: explicação, sim ou não, e o "Não sei" que o cartão já tem. */
 const NOT_A_NAME = /\b(que|porque|pois|por ser)\b|^(sim|nao|concordo|discordo|outr[oa]s?|nenhuma?|tanto faz)\b/;
 
