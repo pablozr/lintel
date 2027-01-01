@@ -63,6 +63,9 @@ class FakeStore implements ProjectStore {
     return false;
   }
   async commitPending() {}
+  async head() {
+    return null;
+  }
   async changedSince() {
     return false;
   }

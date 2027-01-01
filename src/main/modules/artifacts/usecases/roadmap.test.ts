@@ -83,7 +83,7 @@ function project(files: Record<string, string>) {
       remove: async (_dir, path) => void disk.delete(path),
       meetingSegments: async () => new Map([['2026-12-10-1400', [{ clock: '12:34', speaker: 'Marina', text: 'O cliente pede pelo site.' }]]]),
     },
-    stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions: [{ hash: 'h', date: '', message: '' }] }) },
+    stages: { dir: async () => 'C:/p', stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions: [{ hash: 'h', date: '', message: '' }] }) },
     printer: { print: async () => new Uint8Array([37, 80, 68, 70]) },
     pdf: { choose: async (name) => name, write: async () => undefined },
     zip: (entries) => (zipped.push(...entries), new Uint8Array([1])),

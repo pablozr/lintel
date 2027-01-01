@@ -24,6 +24,8 @@ export interface ArtifactFiles {
 
 /** O projeto e as versões de uma etapa, que o módulo projects conhece. */
 export interface StageSource {
+  /** Só a pasta do projeto, sem consultar o git. */
+  dir(projectId: string): Promise<string>;
   /** Versões do mais novo para o mais antigo, com as aprovações. */
   stage(projectId: string, stage: StageId): Promise<{ dir: string; projectName: string; versions: StageVersion[] }>;
 }

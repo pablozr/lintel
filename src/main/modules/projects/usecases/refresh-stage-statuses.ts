@@ -12,7 +12,9 @@ import type { IndexedProject, ProjectsDeps, ProjectStore } from '../ports';
  */
 export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'index'>, project: Project): Promise<IndexedProject & { behind: ReadonlySet<StageId> }> {
   const previous = deps.index.get(project.id)?.stages ?? initialStageStatuses();
-  const latest = latestApprovals(await deps.store.approvals(project.dir));
+  const [tags, commit] = await Promise.all([deps.store.approvals(project.dir), deps.store.head(project.dir)]);
+  const latest = latestApprovals(tags);
+  const head = commit ?? undefined;
   const stages = { ...previous };
   const behind = new Set<StageId>();
   // As consultas só leem o git e não dependem uma da outra: em série, abrir o projeto somava um
@@ -23,15 +25,15 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
       if (!tag) {
         const review = await toReview(deps.store, project.dir, stage);
         stages[stage.id] = stageStatus(previous[stage.id], null, review);
-        if (review && (await isBehind(deps.store, project.dir, stage))) behind.add(stage.id);
+        if (review && (await isBehind(deps.store, project.dir, stage, head))) behind.add(stage.id);
         return;
       }
       const [ownChanged, earlierChanged] = await Promise.all([
-        deps.store.changedSince(project.dir, tag.commit, stagePaths(stage.id)),
-        deps.store.changedSince(project.dir, tag.commit, earlierPaths(stage.id)),
+        deps.store.changedSince(project.dir, tag.commit, stagePaths(stage.id), head),
+        deps.store.changedSince(project.dir, tag.commit, earlierPaths(stage.id), head),
       ]);
       stages[stage.id] = stageStatus(previous[stage.id], { ownChanged, earlierChanged });
-      if (ownChanged && earlierChanged && (await isBehind(deps.store, project.dir, stage))) behind.add(stage.id);
+      if (ownChanged && earlierChanged && (await isBehind(deps.store, project.dir, stage, head))) behind.add(stage.id);
     }),
   );
   // Só registra a pasta depois de conseguir abrir o Git e conferir todas as aprovações.
@@ -39,10 +41,10 @@ export async function refreshStageStatuses(deps: Pick<ProjectsDeps, 'store' | 'i
 }
 
 /** Uma etapa anterior mudou depois da versão atual desta, aprovada ou não. */
-async function isBehind(store: ProjectStore, dir: string, stage: StageInfo): Promise<boolean> {
+async function isBehind(store: ProjectStore, dir: string, stage: StageInfo, head: string | undefined): Promise<boolean> {
   try {
     const [current] = await store.history(dir, stagePaths(stage.id));
-    return !!current && (await store.changedSince(dir, current.hash, earlierPaths(stage.id)));
+    return !!current && (await store.changedSince(dir, current.hash, earlierPaths(stage.id), head));
   } catch (error) {
     // Só decide se a etapa seguinte se atualiza sozinha: não pode impedir de abrir o projeto.
     console.error(`Comparar a etapa com as anteriores: ${dir}`, error);

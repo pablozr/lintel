@@ -1,7 +1,10 @@
-import { GitRepo } from '../../../platform/git';
+import { CommitMemo, GitRepo } from '../../../platform/git';
 import type { ArtifactCommits } from '../ports';
 
 export class GitArtifactCommits implements ArtifactCommits {
+  /** Só a versão aprovada de cada projeto é lida: poucas bastam. */
+  private readonly texts = new CommitMemo<string | null>(8);
+
   async commit(dir: string, paths: readonly string[], message: string): Promise<void> {
     const git = new GitRepo(dir);
     await git.stage(paths);
@@ -23,6 +26,6 @@ export class GitArtifactCommits implements ArtifactCommits {
   }
 
   read(dir: string, hash: string, path: string): Promise<string | null> {
-    return new GitRepo(dir).fileAt(hash, path);
+    return this.texts.get([hash], [dir, path], () => new GitRepo(dir).fileAt(hash, path));
   }
 }
