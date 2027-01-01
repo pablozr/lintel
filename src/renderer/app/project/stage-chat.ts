@@ -33,7 +33,7 @@ import { Appearance } from '../core/appearance';
 import { type Ask, ChatDrafts, type Composer, type Destination, destinationKey, type Sending } from '../core/chat-drafts';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
-import { Models } from '../core/models';
+import { effortLabel, Models } from '../core/models';
 import { slashCommand } from '../core/slash-command';
 import { StickToEnd } from '../core/stick-to-end';
 import { Workspace } from '../core/workspace';
@@ -973,8 +973,13 @@ export class StageChat {
     return `Repete “${text.length > 60 ? text.slice(0, 59) + '…' : text}”${input ? ` com ${this.how(input)}` : ''}.${inField ? '' : ' O campo não muda.'}`;
   }
 
-  protected how({ skill, provider }: SendMessageInput): string {
-    return `/${skill} no ${this.shortName(provider)}`;
+  /** O modelo e o raciocínio só aparecem quando não são os escolhidos agora para o provedor. */
+  protected how({ skill, provider, model, effort }: SendMessageInput): string {
+    const how = `/${skill} no ${this.shortName(provider)}`;
+    const now = this.models.choice(provider);
+    if ((model ?? null) === (now.model ?? null) && (effort ?? null) === (now.effort ?? null)) return how;
+    const level = effort ? effortLabel(effort).toLowerCase() : 'padrão';
+    return `${how} (modelo ${model ? this.modelLabel(provider, model) : 'padrão'}, raciocínio ${level})`;
   }
 
   /** Pede de novo a última mensagem da pessoa, pelo mesmo caminho do envio; o campo não muda. */
@@ -1003,26 +1008,36 @@ export class StageChat {
     this.drafts.patch(at, { sending: ask, ...(again ? {} : { failed: null }) });
     this.localFailure.set(null);
     this.reveal();
+    // Lido antes de esperar: a recarga da conversa resolve o envio sem resposta e o apaga daqui.
+    const lost = this.drafts.of(at).unsure;
     try {
-      await this.deliver(ask, again, accept);
+      await this.deliver(ask, lost, again, accept);
     } catch (error) {
       // O provedor pode ter saído do ar ou perdido o login: a próxima tentativa pergunta de novo.
       this.providersLoad = null;
       if (this.onScreen(at)) this.localFailure.set(null);
-      this.drafts.patch(at, { failed: { ask, detail: errorMessage(error) } });
+      // A pessoa pode ter saído depois de uma leitura achar o pedido: ele foi feito, não há o que acusar.
+      if (!this.landed(ask, lost)) this.drafts.patch(at, { failed: { ask, detail: errorMessage(error) } });
     }
     this.drafts.patch(at, { sending: null });
   }
 
+  /** O envio sem resposta já foi achado, e é este pedido: ele termina aqui, sem outro envio. */
+  private landed(ask: Ask, lost: Sending | null): boolean {
+    // Repetir a execução que falhou só vale enquanto ela for a última da conversa.
+    if (!lost?.arrived || (ask.original !== null && !matches(ask, lost))) return false;
+    this.drafts.patch(ask.at, { failed: null });
+    this.clearField(ask.at, ask.original);
+    return true;
+  }
+
   /** Termina com o pedido feito, ou com a tela mostrando por que ele espera; fora disso, lança. */
-  private async deliver(ask: Ask, again: boolean, accept: boolean): Promise<void> {
+  private async deliver(ask: Ask, lost: Sending | null, again: boolean, accept: boolean): Promise<void> {
     const { at, original } = ask;
     // Quem saiu não vê o aviso do provedor nem o que já está rodando: o pedido espera a pessoa voltar.
     const stay = () => {
       if (!this.onScreen(at)) throw new Error('Você saiu da etapa antes de o pedido ser enviado.');
     };
-    // Lido antes de esperar: a recarga da conversa resolve o envio sem resposta e o apaga daqui.
-    const lost = this.drafts.of(at).unsure;
     if (accept && ask.input) this.providers.set(await this.api.workflow.acceptConsent(ask.input.provider));
     else await this.loadProviders();
     await this.loadCatalogs();
@@ -1036,18 +1051,11 @@ export class StageChat {
     }
     const input = (ask.input ??= this.firstInput(original ?? ''));
     // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
-    if (lost) {
-      if (!lost.arrived) {
-        await this.read(at);
-        stay();
-      }
-      const same = sameRequest(lost.input, input);
-      // Repetir a execução que falhou só vale enquanto ela for a última da conversa.
-      if (lost.arrived && (same || original === null)) {
-        this.drafts.patch(at, { failed: null });
-        return this.clearField(at, original);
-      }
+    if (lost && !lost.arrived) {
+      await this.read(at);
+      stay();
     }
+    if (this.landed(ask, lost)) return;
     const before = this.thread()!;
     if (before.activeRun) {
       if (original === null || original === this.text()) return;

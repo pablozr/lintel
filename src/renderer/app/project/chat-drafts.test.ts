@@ -39,7 +39,7 @@ function setup() {
   const providers = [
     { provide: LINTEL_API, useValue: { workflow } },
     { provide: Workspace, useValue: {} },
-    { provide: Models, useValue: { choice: () => ({ ...choice }) } },
+    { provide: Models, useValue: { choice: () => ({ ...choice }), option: () => undefined } },
     { provide: Appearance, useValue: { reducedMotion: () => true } },
     ...[Recorder, ElementRef].map((provide) => ({ provide, useValue: {} })),
   ];
@@ -345,14 +345,19 @@ it('resposta perdida e releitura fora do ar, com a pessoa fora: cada repetição
   thread.mockRejectedValue(new Error('caiu'));
   hold.go();
   await sent;
-  const { chat } = await open('A', false);
+  const screen = await open('A', false);
+  const { chat } = screen;
   for (let i = 0; i < 3; i++) await chat['failure']()!.retry();
   expect([saved.length, chat['text']()]).toEqual([1, 'Gere a ata']);
   // Saiu de novo, no meio da conferência que acha o pedido.
   const check = gate();
   thread.mockImplementation((p, s) => check.wait.then(() => read(p, s)));
+  const calls = thread.mock.calls.length;
   const again = chat['failure']()!.retry();
-  chat['stage' as never] = (() => 'requisitos') as never;
+  await vi.waitFor(() => expect(thread).toHaveBeenCalledTimes(calls + 1));
+  screen.stage.set('requisitos');
+  screen.switched();
+  screen.leave();
   check.go();
   await again;
   const back = await open();
@@ -522,6 +527,107 @@ it.each(
   await back.chat['failure']()?.retry();
   expect(saved).toEqual([{ projectId: 'A', stage: 'ata', text, skill: 'pendencias', provider: 'codex', model: 'grande', effort: 'high' }]);
   expect([error(back.chat), back.chat['sending'](), back.chat['text']()]).toEqual([null, false, kind === 'mensagem' ? '' : 'RASCUNHO']);
+});
+
+// A outra metade da matriz: o pedido chegou sem a tela saber, e a pessoa sai enquanto ele é repetido.
+it.each(
+  combine(
+    ['mensagem', 'mensagem pelo botão de enviar', 'execução repetida'] as const,
+    ['Início', 'outra etapa', 'outro projeto'] as const,
+    ['a consulta aos provedores', 'a releitura'] as const,
+    ['fora', 'de volta'] as const,
+  ),
+)('repetir %s e sair para %s durante %s, terminando com a pessoa %s: sem erro falso nem segundo pedido', async (kind, way, step, where) => {
+  const { open, workflow, thread, saved, history, losing, read } = recorder();
+  const rerun = kind === 'execução repetida';
+  if (rerun) history.push(said('0', 'Gere a ata'), broken);
+  let screen = await open();
+  const settle = async () => {
+    screen.switched();
+    await screen.chat['loading'];
+  };
+  const goOut = async () => {
+    if (way === 'Início') return screen.leave();
+    if (way === 'outra etapa') screen.stage.set('requisitos');
+    else screen.projectId.set('B');
+    await settle();
+  };
+  const comeBack = async () => {
+    if (way === 'Início') screen = await open();
+    screen.stage.set('ata');
+    screen.projectId.set('A');
+    await settle();
+  };
+  await settle();
+  workflow.send.mockImplementationOnce(losing);
+  thread.mockRejectedValueOnce(new Error('releitura caiu'));
+  screen.chat['text'].set(rerun ? 'RASCUNHO' : 'Gere a ata');
+  await (rerun ? screen.chat['retryRun']() : screen.chat['send']());
+  expect([saved.length, error(screen.chat)]).toEqual([1, 'resposta perdida']);
+
+  const hold = gate();
+  const providers = workflow.providers;
+  const calls = thread.mock.calls.length;
+  if (step === 'a releitura') thread.mockImplementationOnce((p, s) => hold.wait.then(() => read(p, s)));
+  else workflow.providers = () => hold.wait.then(providers);
+  const again = kind === 'mensagem pelo botão de enviar' ? screen.chat['send']() : screen.chat['failure']()!.retry();
+  if (step === 'a releitura') await vi.waitFor(() => expect(thread).toHaveBeenCalledTimes(calls + 1));
+  await goOut();
+  // Ao voltar, a leitura da conversa acha o pedido enquanto a repetição ainda espera.
+  await comeBack();
+  if (where === 'fora') await goOut();
+  hold.go();
+  await again;
+  if (where === 'fora') await comeBack();
+  expect([error(screen.chat), screen.chat['sending'](), screen.chat['text']()]).toEqual([null, false, rerun ? 'RASCUNHO' : '']);
+  await screen.chat['failure']()?.retry();
+  expect(saved).toHaveLength(1);
+});
+
+it.each(['Início', 'outra etapa', 'outro projeto'])('sai para %s, e a própria releitura da repetição acha o pedido: sem erro falso', async (way) => {
+  const { open, workflow, thread, saved, losing, read } = recorder();
+  const screen = await open();
+  workflow.send.mockImplementationOnce(losing);
+  thread.mockRejectedValueOnce(new Error('releitura caiu'));
+  screen.chat['text'].set('Gere a ata');
+  await screen.chat['send']();
+  const hold = gate();
+  const calls = thread.mock.calls.length;
+  thread.mockImplementationOnce((p, s) => hold.wait.then(() => read(p, s)));
+  const again = screen.chat['failure']()!.retry();
+  await vi.waitFor(() => expect(thread).toHaveBeenCalledTimes(calls + 1));
+  if (way === 'Início') screen.leave();
+  else {
+    if (way === 'outra etapa') screen.stage.set('requisitos');
+    else screen.projectId.set('B');
+    screen.switched();
+  }
+  hold.go();
+  await again;
+  thread.mockRejectedValue(new Error('fora do ar'));
+  const back = await open();
+  expect([saved.length, error(back.chat), back.chat['text']()]).toEqual([1, null, '']);
+});
+
+it('só o modelo ou o raciocínio mudou: a legenda diz qual será usado', async () => {
+  const { open, workflow, choice, history } = recorder();
+  workflow.send.mockRejectedValueOnce(new Error('caiu'));
+  Object.assign(choice, { model: 'grande', effort: 'high' });
+  const { chat } = await open();
+  chat['text'].set('Liste');
+  await chat['send']();
+  expect(chat['failure']()!.hint).toBe('O texto continua no campo.');
+  Object.assign(choice, { effort: 'low' });
+  chat['text'].set('Liste ');
+  chat['text'].set('Liste');
+  expect(chat['failure']()!.hint).toBe('Repete “Liste” com /ata no Claude (modelo grande, raciocínio alto).');
+  Object.assign(choice, { model: undefined, effort: undefined });
+  await chat['send']();
+  history.push(said('m0', 'Liste'), broken);
+  chat['thread'].set(view([said('m0', 'Liste'), broken]));
+  expect(chat['how'](chat['rerun']()!)).toBe('/ata no Claude');
+  Object.assign(choice, { model: 'pequeno' });
+  expect(chat['how'](chat['rerun']()!)).toBe('/ata no Claude (modelo padrão, raciocínio padrão)');
 });
 
 it('sair e voltar com rascunho traz a skill e o provedor escolhidos; sem rascunho, os da etapa', async () => {
