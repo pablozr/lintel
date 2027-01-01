@@ -680,37 +680,68 @@ export async function architectureThroughUi(
   report['flutuantes'] = floats;
   report['lugarDosFlutuantes'] = places;
   checks['flutuantes'] = Object.values(floats).every((f) => (f as boolean[]).every(Boolean));
-  // Entrar num grupo pelo clique e arrastar o fundo só rola o desenho: a dica é de quem arrasta uma caixa.
+  // Voltar mostra a caixa do grupo; clicar nela entra; arrastar o fundo só rola: a dica é de quem arrasta uma caixa.
+  // Com e sem movimento reduzido: sem a animação, a vista nova é medida em outra ordem.
   const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', at: { x: number; y: number }) =>
     win.webContents.sendInputEvent(type === 'mouseMove' ? { type, ...at, button: 'left', modifiers: ['leftbuttondown'] } : { type, ...at, button: 'left', clickCount: 1 });
-  const group = await js<{ x: number; y: number }>(`(async () => {
-    const pause = () => new Promise((r) => setTimeout(r, 500));
-    await pause();
-    while (document.querySelector('[data-testid="view-back"]')) { document.querySelector('[data-testid="view-back"]').click(); await pause(); }
-    const b = document.querySelector('[data-node="dinheiro"]').getBoundingClientRect();
-    return { x: Math.round(b.left + 20), y: Math.round(b.top + 12) };
-  })()`);
-  mouse('mouseDown', group);
-  mouse('mouseUp', group);
-  const empty = await js<{ x: number; y: number; entrou: boolean }>(`(async () => {
-    await new Promise((r) => setTimeout(r, 600));
-    const quadro = document.querySelector('app-diagram-view .quadro');
-    const b = quadro.getBoundingClientRect();
-    for (let y = Math.round(b.top) + 10; y < b.bottom - 30; y += 8) for (let x = Math.round(b.left) + 10; x < b.right - 80; x += 8) {
-      const hit = document.elementFromPoint(x, y);
-      if (quadro.contains(hit) && !hit.closest('.no')) return { x, y, entrou: !!document.querySelector('[data-testid="view-back"]') };
+  const settled = `async (what, done) => {
+    const limit = performance.now() + 15000;
+    for (;;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const moving = document.querySelector('app-diagram-view svg[data-testid="diagram"]')?.getAnimations().some((a) => a.playState === 'running');
+      const found = !moving && done();
+      if (found) return found;
+      if (performance.now() > limit) throw new Error('não aconteceu: ' + what);
     }
-    return { x: 0, y: 0, entrou: false };
-  })()`);
-  const from = { x: empty.x, y: empty.y };
-  const to = { x: empty.x + 40, y: empty.y + 10 };
-  mouse('mouseDown', from);
-  mouse('mouseMove', to);
-  mouse('mouseUp', to);
-  await shot('arraste-do-fundo');
-  const quiet = await js<boolean>(`!!document.querySelector('[data-testid="view-notes"]')`);
-  report['arrasteDoFundo'] = { ...empty, quiet };
-  checks['arrasteDoFundoNaoExplica'] = empty.entrou && quiet;
+  }`;
+  const drags: Record<string, unknown> = {};
+  win.webContents.debugger.attach('1.3');
+  for (const motion of ['no-preference', 'reduce']) {
+    await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+    const group = await js<{ x: number; y: number }>(`(async () => {
+      const settled = ${settled};
+      document.querySelector('[data-testid="view-back"]').click();
+      return settled('a caixa do grupo com o foco e à vista (${motion})', () => {
+        const node = document.querySelector('[data-node="dinheiro"]');
+        if (!node || document.activeElement !== node) return null;
+        const b = node.getBoundingClientRect();
+        const at = { x: Math.round(b.left + 20), y: Math.round(b.top + 12) };
+        return node.contains(document.elementFromPoint(at.x, at.y)) ? at : null;
+      });
+    })()`);
+    mouse('mouseDown', group);
+    mouse('mouseUp', group);
+    const from = await js<{ x: number; y: number }>(`(async () => {
+      const settled = ${settled};
+      return settled('a vista do grupo (${motion})', () => {
+        if (!document.querySelector('[data-testid="view-back"]') || !document.querySelector('[data-node="pagamentos"]')) return null;
+        const quadro = document.querySelector('app-diagram-view .quadro');
+        const b = quadro.getBoundingClientRect();
+        for (let y = Math.round(b.top) + 10; y < b.bottom - 30; y += 8) for (let x = Math.round(b.left) + 10; x < b.right - 80; x += 8) {
+          const hit = document.elementFromPoint(x, y);
+          if (quadro.contains(hit) && !hit.closest('.no')) {
+            window.fundo = [];
+            for (const type of ['pointermove', 'pointerup']) quadro.addEventListener(type, (e) => window.fundo.push(type + e.buttons), { once: true });
+            return { x, y };
+          }
+        }
+        return null;
+      });
+    })()`);
+    const to = { x: from.x + 40, y: from.y + 10 };
+    mouse('mouseDown', from);
+    mouse('mouseMove', to);
+    mouse('mouseUp', to);
+    drags[motion] = await js(`(async () => {
+      const settled = ${settled};
+      await settled('o arraste do fundo (${motion})', () => window.fundo.includes('pointerup0'));
+      return { eventos: window.fundo.join(), notas: !!document.querySelector('[data-testid="view-notes"]') };
+    })()`);
+    await shot(`arraste-do-fundo-${motion}`);
+  }
+  win.webContents.debugger.detach();
+  report['arrasteDoFundo'] = drags;
+  checks['arrasteDoFundoNaoExplica'] = Object.values(drags).every((d) => JSON.stringify(d) === JSON.stringify({ eventos: 'pointermove1,pointerup0', notas: true }));
   // Arrastar uma caixa na vista não a abre: explica onde dá para mover.
   const spot = await js<{ x: number; y: number }>(`(() => { const b = document.querySelector('[data-node="pagamentos"]').getBoundingClientRect(); return { x: Math.round(b.left + 20), y: Math.round(b.top + 12) }; })()`);
   win.webContents.sendInputEvent({ type: 'mouseDown', ...spot, button: 'left', clickCount: 1 });
