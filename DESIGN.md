@@ -433,6 +433,12 @@ fazer.
   uma frase e, nas etapas que o agente gera, o botão primário "Gerar …", que
   abre o painel com o pedido escrito no composer: quem envia é a pessoa. Não
   há campo embaixo, salvo execução ou erro.
+- **Depois de aprovar:** a tela vai para a etapa seguinte na hora. Se ela falta
+  gerar, ficou desatualizada ou espera aprovação numa versão anterior à mudança,
+  a conversa abre e o pedido sai sozinho; a barra avisa antes ("Leia e aprove: o
+  agente gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
+  muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
+  rascunho do composer fica guardado em cada etapa.
 - **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
   e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
@@ -456,7 +462,10 @@ fazer.
   de onde sai o texto. Nada é reenviado sozinho.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
-  enviar à direita (`button-primary`, Ctrl+Enter).
+  enviar à direita, um círculo de 30px em `text` com uma seta para cima, que
+  vira um quadrado de parar durante a execução. Enter envia e Shift+Enter quebra
+  a linha. Sem espaço, os chips encurtam com reticências; o botão nunca sai da
+  caixa.
 - **Seletor de modelo:** o chip do provedor abre um popover só, no molde do
   T3 Code: provedores numa coluna de ícones à esquerda (o aberto com um traço
   `accent`), busca com sublinhado `accent` e os modelos com Ctrl+1 a 9 no meio,
@@ -466,7 +475,7 @@ fazer.
   (rascunho, em revisão, aprovado com hash).
 - **Barra da etapa:** 56px no alto do documento, com filete embaixo; não rola
   com o texto. À esquerda, a situação e o próximo passo numa frase ("**Leia e
-  aprove** para seguir para a Arquitetura."); à direita, "Versão N" (abre a
+  aprove**: o agente gera a arquitetura em seguida."); à direita, "Versão N" (abre a
   aba Histórico), "Exportar PDF" e "Aprovar", o portão humano. "Aprovar" pede o
   nome na própria barra. Aprovada: visto em `success`, quem aprovou e quando.
   Desatualizada: alerta em `warning`. Conferindo as aprovações, "Aprovar" fica

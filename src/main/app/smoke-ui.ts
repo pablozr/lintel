@@ -16,12 +16,19 @@ export function smokeUi(win: BrowserWindow, js: Js, waitFor: string) {
   const click = (selector: string) => js(`${find(selector)}.then((el) => { el.click(); return true; })`);
   const has = (selector: string) => js<boolean>(`(${waitFor})(${JSON.stringify(selector)}, 10000).then(() => true, () => false)`);
   const text = (selector: string) => js<string>(`${find(selector)}.then((el) => el.innerText)`);
+  /** Aprovar leva para a etapa seguinte; o smoke confere isso e volta para a aprovada. */
   const approve = async (by: string) => {
     await click('[data-testid="approve"]:not(:disabled)');
     return js<boolean>(`(async () => {
       const el = await ${find('[data-testid="approver-input"]')};
+      const steps = [...document.querySelectorAll('.trilho .passo')];
+      const at = steps.findIndex((s) => s.hasAttribute('aria-current'));
       el.value = ${JSON.stringify(by)};
       el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      if (at < steps.length - 1) {
+        await (${waitFor})('.trilho .passo:nth-of-type(' + (at + 2) + ')[aria-current]', 10000);
+        document.querySelectorAll('.trilho .passo')[at].click();
+      }
       for (let i = 0; i < 100; i++) {
         if (document.querySelector('[data-testid="approval"]')?.textContent.includes(${JSON.stringify('Aprovada por ' + by)})) return true;
         await new Promise((r) => setTimeout(r, 100));

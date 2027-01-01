@@ -1,6 +1,6 @@
 import { Component, effect, ElementRef, input, model, output, viewChild } from '@angular/core';
-import type { StageApproval, StageId, StageStatus } from '../../../shared/contracts';
-import { formatDate } from '../core/format';
+import type { StageApproval, StageId, StageStatus, StageSummary } from '../../../shared/contracts';
+import { formatDate, pendingWork } from '../core/format';
 import { icons } from '../core/icons';
 import { DeliverMenu } from './deliver-menu';
 
@@ -24,8 +24,10 @@ const NEXT: Record<StageId, { name: string; artifact: string } | null> = {
 export type BarState = {
   stage: StageId;
   status: StageStatus | undefined;
-  /** O estado da etapa seguinte; o Roadmap não tem. */
-  next: StageStatus | undefined;
+  /** O documento é anterior à última mudança de uma etapa antes dele: aprovar não começa a seguinte. */
+  behind: boolean;
+  /** A etapa seguinte; o Roadmap não tem. */
+  next: StageSummary | undefined;
   hasDocument: boolean;
   /** A aprovação da versão atual, quando ela vale ou ficou desatualizada. */
   approval: StageApproval | null;
@@ -70,15 +72,18 @@ export function barView(state: BarState): BarView | null {
   if (approval && state.status === 'desatualizada')
     return view('velha', 'Uma etapa anterior mudou', ` depois da aprovação de ${approval.by}. Atualize o documento e aprove de novo.`);
   if (approval) {
-    const after = !next ? ' O projeto está pronto para os devs.' : state.next === 'nao-iniciada' ? ` Agora dá para gerar ${next.artifact}.` : '';
+    const after = !next ? ' O projeto está pronto para os devs.' : state.next?.status === 'nao-iniciada' ? ` Agora dá para gerar ${next.artifact}.` : '';
     return view('feita', `Aprovada por ${approval.by}, ${formatDate(approval.date)}`, `.${after}`);
   }
   const approve = { disabled: state.busy, primary: !state.comments };
+  // Aprovar já dispara a etapa seguinte: a barra avisa antes do clique.
+  const work = state.behind ? null : pendingWork(state.next);
+  const starts = next && work ? `: o agente ${work} ${next.artifact} em seguida.` : null;
   if (state.comments) {
     const comments = state.comments === 1 ? '1 comentário' : `${state.comments} comentários`;
-    return view('revisar', `Há ${comments} por enviar.`, ' Envie antes de aprovar.', approve);
+    return view('revisar', `Há ${comments} por enviar.`, ` Envie antes de aprovar${starts ?? '.'}`, approve);
   }
-  return view('revisar', 'Leia e aprove', next ? ` para seguir para ${next.name}.` : ' para entregar aos devs.', approve);
+  return view('revisar', 'Leia e aprove', starts ?? (next ? ` para seguir para ${next.name}.` : ' para entregar aos devs.'), approve);
 }
 
 /** A barra fixa no alto da etapa: situação, próximo passo, versão, exportar e o portão humano. */

@@ -153,6 +153,18 @@ const REVIEW_ASKS: Record<StageId, string[]> = {
   roadmap: ['Confira a ordem e as dependências das fases', 'Detalhe a primeira fase'],
 };
 
+/** O pedido que sai quando a etapa anterior é aprovada de novo e esta já tem documento. */
+type Destination = { projectId: string; stage: StageId };
+const destinationKey = ({ projectId, stage }: Destination) => `${projectId}/${stage}`;
+
+const UPDATE_ASKS: Record<StageId, string> = {
+  reunioes: HINTS.reunioes.asks[0]!,
+  ata: 'Atualize a ata com o que mudou nas reuniões',
+  requisitos: 'Atualize os requisitos com o que mudou na ata aprovada',
+  arquitetura: 'Atualize a arquitetura com o que mudou nos requisitos aprovados',
+  roadmap: 'Atualize o roadmap com o que mudou na arquitetura aprovada',
+};
+
 /** A skill com que a etapa começa, quando não tem o nome dela. As ADRs vêm antes e chamam o roadmap. */
 const MAIN_SKILL: Partial<Record<StageId, string>> = { arquitetura: 'arquiteto', roadmap: 'adr' };
 
@@ -306,27 +318,27 @@ export interface ChatActivity {
           placeholder="Peça uma mudança ou pergunte sobre a etapa…"
           [value]="text()"
           (input)="text.set($any($event.target).value)"
-          (keydown.control.enter)="send()"
+          (keydown.enter)="sendByKey($event)"
+          (keydown.control.enter)="sendByKey($event)"
         ></textarea>
         <div class="controles">
           <app-model-picker [provider]="provider()" [providers]="providers()" (picked)="chosen.set($event.provider)" />
           <app-chat-picker label="Skill" testid="chat-skill" [mono]="true" [items]="skillItems()" [value]="skill()" (picked)="pickSkill($event)" />
           <span class="espaco"></span>
           @if (thread()?.activeRun; as run) {
-            <button class="btn" data-testid="chat-cancel" (click)="cancel(run.id)">
-              <svg viewBox="0 0 24 24"><path [attr.d]="icons.stop" /></svg>
-              Cancelar
+            <button class="enviar parar" data-testid="chat-cancel" title="Parar" aria-label="Parar a execução" (click)="cancel(run.id)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.stop" /></svg>
             </button>
           } @else {
             <button
               class="enviar"
               data-testid="chat-send"
-              title="Enviar (Ctrl ↵)"
+              title="Enviar (Enter)"
               aria-label="Enviar"
               [disabled]="!text().trim() || sending()"
               (click)="send()"
             >
-              <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.send" /></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.arrowUp" /></svg>
             </button>
           }
         </div>
@@ -522,15 +534,31 @@ export interface ChatActivity {
     }
     .enviar {
       display: grid;
+      flex: none;
       place-items: center;
       width: 30px;
       height: 30px;
+      padding: 0;
       border: 0;
-      border-radius: 8px;
+      border-radius: 50%;
       background: var(--text);
       color: var(--canvas);
       cursor: pointer;
       transition: opacity var(--motion-fast) var(--motion-easing);
+    }
+    .enviar svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.25;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .enviar.parar svg {
+      width: 11px;
+      height: 11px;
+      fill: currentColor;
     }
     .enviar:hover:not(:disabled) {
       opacity: 0.85;
@@ -588,19 +616,24 @@ export class StageChat {
     this.pickedSkill.set(name);
   }
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly text = linkedSignal({ source: this.destination, computation: () => '' });
+  /** O que ficou escrito em cada etapa de cada projeto: trocar de tela, até sozinha ao aprovar, não apaga rascunho. */
+  private readonly saved = { text: new Map<string, string>(), kept: new Map<string, string>() };
+  protected readonly text = this.remembered(this.saved.text);
   /** O rascunho que deu lugar à revisão no campo: volta quando ela sai. */
-  protected readonly kept = linkedSignal({ source: this.destination, computation: () => '' });
+  protected readonly kept = this.remembered(this.saved.kept);
   protected readonly draft = signal<Draft | null>(null);
   protected readonly consentFor = signal<{ status: ProviderStatus; input: SendMessageInput; original: string | null } | null>(null);
-  protected readonly sending = linkedSignal({ source: this.destination, computation: () => false });
+  /** Os destinos com envio a caminho: quem sai e volta antes da resposta não envia o mesmo rascunho de novo. */
+  private readonly outgoing = signal<ReadonlySet<string>>(new Set());
+  protected readonly sending = computed(() => this.outgoing().has(destinationKey(this.destination())));
   /** Some ao trocar de etapa ou de projeto na mesma hora: o botão dela nunca vale para outra. */
   protected readonly failure = linkedSignal<object, Failure | null>({ source: this.destination, computation: () => null });
   protected readonly shownFailure = computed(() => {
     const failure = this.failure();
     return failure?.composer && !this.text().trim() ? null : failure;
   });
-  private unsure: Sending | null = null;
+  /** Por destino, o envio que ficou sem resposta: ao voltar à etapa, a conversa diz se ele chegou. */
+  private readonly unsure = new Map<string, Sending>();
   /** O erro que encerrou a conversa: só ele pode ser repetido, e nunca com uma execução em curso. */
   protected readonly retryable = computed<ChatMessage | null>(() => {
     const thread = this.thread();
@@ -625,6 +658,8 @@ export class StageChat {
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
   private readonly rodape = viewChild.required<ElementRef<HTMLElement>>('rodape');
   private providersLoad: Promise<void> | null = null;
+  /** A leitura da conversa da etapa aberta. */
+  private loading: Promise<void> = Promise.resolve();
   private readonly deltas = coalescer<Delta>((items) => this.applyDeltas(items), STREAM_FRAME_MS);
   /** Gravando a reunião deste projeto: a onda aparece em cima do composer, em qualquer etapa. */
   protected readonly recordingHere = computed(
@@ -690,7 +725,7 @@ export class StageChat {
         this.draft.set(null);
         this.chosen.set(null);
         this.consentFor.set(null);
-        void this.reload(projectId, stage);
+        this.loading = this.reload(projectId, stage);
       });
     });
 
@@ -735,10 +770,56 @@ export class StageChat {
     else this.suggest(HINTS[this.stage()].asks[0]!);
   }
 
+  /**
+   * A etapa anterior acabou de ser aprovada: o pedido desta sai sozinho, pelo mesmo caminho do envio.
+   * Sem a conversa carregada, ele só fica escrito no campo, e o rascunho de antes volta depois dele.
+   */
+  async generate(update: boolean): Promise<void> {
+    const destination = this.destination();
+    await this.loading;
+    if (this.destroyRef.destroyed || destination !== this.destination() || this.thread()?.activeRun) return;
+    const first = HINTS[destination.stage].asks[0]!;
+    const again = UPDATE_ASKS[destination.stage];
+    const ask = update ? again : first;
+    // Um pedido automático que não saiu dá lugar ao novo: ele não é rascunho da pessoa.
+    if ([first, again].includes(this.text())) this.text.set('');
+    if (this.thread()) return this.sendReview(ask);
+    this.kept.set(joined(this.kept(), this.text()));
+    this.suggest(ask);
+  }
+
+  /** Enter envia e Shift+Enter quebra a linha. O Enter que fecha uma composição de texto não é envio, nem a tecla presa. */
+  protected sendByKey(event: Event): void {
+    if ((event as KeyboardEvent).isComposing) return;
+    event.preventDefault();
+    if (!(event as KeyboardEvent).repeat) void this.send();
+  }
+
   /** Sugestão do estado vazio: vai para o composer, para a pessoa ajustar antes de enviar. */
   protected suggest(ask: string): void {
     this.write(ask);
     this.focusComposer();
+  }
+
+  private remembered(saved: Map<string, string>) {
+    return linkedSignal<Destination, string>({
+      source: this.destination,
+      computation: (destination, previous) => {
+        if (previous) saved.set(destinationKey(previous.source), previous.value);
+        return saved.get(destinationKey(destination)) ?? '';
+      },
+    });
+  }
+
+  /** O pedido saiu depois que a pessoa trocou de tela: ao voltar, ele não está mais no campo. */
+  private forget(sent: Destination, original: string | null): void {
+    // Lidos, os dois campos já guardaram o que havia na etapa de onde a pessoa saiu.
+    this.text();
+    this.kept();
+    const key = destinationKey(sent);
+    if (this.saved.text.get(key) !== original) return;
+    this.saved.text.set(key, this.saved.kept.get(key) ?? '');
+    this.saved.kept.delete(key);
   }
 
   private write(text: string): void {
@@ -816,9 +897,9 @@ export class StageChat {
   }
 
   private async submit(input: SendMessageInput, original: string | null, accept: boolean): Promise<void> {
-    const destination = this.destination();
-    const current = () => !this.destroyRef.destroyed && destination === this.destination();
-    this.sending.set(true);
+    const key = destinationKey(input);
+    const current = () => !this.destroyRef.destroyed && key === destinationKey(this.destination());
+    this.outgoing.update((keys) => new Set(keys).add(key));
     const failed =
       original === null
         ? { hint: 'O campo não foi mudado.', composer: false, retry: () => this.retryRun() }
@@ -826,6 +907,8 @@ export class StageChat {
     await this.attempt({ title: 'Não deu para enviar o pedido', ...failed }, async () => {
       if (accept) this.providers.set(await this.api.workflow.acceptConsent(input.provider));
       else await this.loadProviders();
+      // Quem saiu e voltou espera a conversa: sem ela, uma resposta perdida não teria como ser reconhecida.
+      for (let seen: unknown; seen !== this.loading; ) await (seen = this.loading);
       if (!current() || this.thread()?.activeRun) return;
       const status = this.providers().find((p) => p.id === input.provider);
       if (!status) return;
@@ -834,8 +917,8 @@ export class StageChat {
         return;
       }
       // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
-      const lost = this.unsure;
-      if (lost?.input.projectId === input.projectId && lost.input.stage === input.stage) {
+      const lost = this.unsure.get(key);
+      if (lost) {
         const same = sameRequest(lost.input, input);
         // Pedido diferente: o que está no campo ainda não saiu, então não é apagado.
         const arrived = await this.arrived(same ? lost : { ...lost, original: null }, current);
@@ -852,16 +935,18 @@ export class StageChat {
         // Antes de conferir a etapa: o pedido foi feito mesmo que a pessoa já tenha saído dela.
         rememberSkill(input, lastAsked(thread)?.runId ?? null);
         if (current()) this.delivered(thread, input, original);
+        else this.forget(input, original);
       } catch (error) {
         // Sem a conversa de antes, não há como reconhecer o pedido novo.
         if (loaded) {
-          this.unsure = { input, original, seen };
-          if (await this.arrived(this.unsure, current).catch(() => false)) return;
+          const sent = { input, original, seen };
+          this.unsure.set(key, sent);
+          if (await this.arrived(sent, current).catch(() => false)) return;
         }
         throw error;
       }
     });
-    if (current()) this.sending.set(false);
+    this.outgoing.update((keys) => new Set([...keys].filter((k) => k !== key)));
   }
 
   /** Relê a conversa: o pedido sem resposta foi gravado? Se foi, a tela segue como num envio que deu certo. */
@@ -871,7 +956,7 @@ export class StageChat {
   }
 
   private reconcile(sent: Sending, thread: ThreadView): boolean {
-    this.unsure = null;
+    this.unsure.delete(destinationKey(sent.input));
     const found = thread.messages.some((m) => m.role === 'voce' && !sent.seen.has(m.id) && m.text === sent.input.text.trim());
     if (found) {
       rememberSkill(sent.input, lastAsked(thread)?.runId ?? null);
@@ -961,8 +1046,8 @@ export class StageChat {
       if (projectId !== this.projectId() || stage !== this.stage()) return;
       const thread = await this.api.workflow.thread(projectId, stage);
       if (projectId !== this.projectId() || stage !== this.stage()) return;
-      const lost = this.unsure;
-      if (lost?.input.projectId === projectId && lost.input.stage === stage) this.reconcile(lost, thread);
+      const lost = this.unsure.get(destinationKey({ projectId, stage }));
+      if (lost) this.reconcile(lost, thread);
       else this.thread.set(thread);
       if (!thread.activeRun) this.draft.set(null);
     });
@@ -990,12 +1075,12 @@ export class StageChat {
 
   /** Roda a ação; se ela falhar, a conversa mostra o que falhou e como repetir. */
   private async attempt(failed: Omit<Failure, 'detail'>, action: () => Promise<unknown>): Promise<void> {
-    const destination = this.destination();
+    const key = destinationKey(this.destination());
     this.failure.set(null);
     try {
       await action();
     } catch (error) {
-      if (destination === this.destination()) this.fail(failed, error);
+      if (key === destinationKey(this.destination())) this.fail(failed, error);
     }
   }
 }

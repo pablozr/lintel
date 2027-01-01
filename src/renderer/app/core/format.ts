@@ -41,6 +41,12 @@ export function needsYou(status: StageStatus): boolean {
   return status === 'esperando-voce' || status === 'desatualizada';
 }
 
+/** O que o agente faz numa etapa quando a anterior é aprovada; `null` quando o documento dela está em dia. */
+export function pendingWork(stage: StageSummary | undefined): 'gera' | 'atualiza' | null {
+  if (stage?.status === 'nao-iniciada') return 'gera';
+  return stage?.status === 'desatualizada' || (stage?.status === 'esperando-voce' && stage.behind) ? 'atualiza' : null;
+}
+
 /** A etapa atual é a primeira ainda não aprovada; com todas aprovadas, a última. */
 export function currentStage(stages: StageSummary[]): StageSummary | undefined {
   return stages.find((s) => s.status !== 'aprovada') ?? stages.at(-1);

@@ -45,8 +45,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => showMainWindow());
 
   void app.whenReady().then(async () => {
-    // As notificações do Windows saem com o nome do app, também em dev.
-    app.setAppUserModelId('io.github.pablozr.lintel');
+    // Em dev o id é outro: com o mesmo, o Windows liga o atalho do Electron ao app instalado e troca o nome e o ícone dele.
+    app.setAppUserModelId(app.isPackaged ? 'io.github.pablozr.lintel' : 'io.github.pablozr.lintel.dev');
     const options = bench ? benchOptions() : smoke ? smokeOptions : {};
     const services = createServices(options);
     applyTheme(services.settings.get().appearance.theme);
