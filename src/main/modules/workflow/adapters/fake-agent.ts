@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ModelOption, ProviderId } from '../../../../shared/contracts';
 import { CLI_DEFAULT_MODEL } from '../domain/providers';
-import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+import type { AgentAskInput, AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 
 /** Um passo do roteiro do falso: emitir um evento, escrever um arquivo ou esperar o cancelamento. */
 export type FakeStep = AgentEvent | { type: 'escrever'; path: string; content: string } | { type: 'esperar-cancelar' };
@@ -13,6 +13,9 @@ export type FakeStep = AgentEvent | { type: 'escrever'; path: string; content: s
  */
 export class FakeAgent implements AgentPort {
   readonly runs: AgentRunInput[] = [];
+  readonly asks: AgentAskInput[] = [];
+  /** O que o falso responde a uma pergunta. */
+  answer: (input: AgentAskInput) => FakeStep[] = () => [{ type: 'fim' }];
   private sessions = 0;
 
   constructor(
@@ -25,7 +28,17 @@ export class FakeAgent implements AgentPort {
     if (input.signal.aborted) return;
     this.runs.push(input);
     yield { type: 'sessao', session: input.resume ?? `${this.provider}-${++this.sessions}` };
-    for (const step of this.script(input)) {
+    yield* this.play(this.script(input), input);
+  }
+
+  async *ask(input: AgentAskInput): AsyncIterable<AgentEvent> {
+    if (input.signal.aborted) return;
+    this.asks.push(input);
+    yield* this.play(this.answer(input), input);
+  }
+
+  private async *play(steps: FakeStep[], input: { cwd: string; signal: AbortSignal }): AsyncIterable<AgentEvent> {
+    for (const step of steps) {
       if (input.signal.aborted) return;
       if (step.type === 'escrever') {
         const file = join(input.cwd, step.path);
