@@ -110,7 +110,7 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
           @if (viewed() === 'roadmap') {
             <ng-container [ngTemplateOutlet]="arquivo" />
           }
-          <h2 class="doc-title" [class.fora]="!texto()" [title]="d.path">{{ overview() ? overviewTitle() : d.title }}</h2>
+          <h2 #titulo class="doc-title" tabindex="-1" [class.fora]="!texto()" [title]="d.path">{{ overview() ? overviewTitle() : d.title }}</h2>
           @if (viewed() === 'arquitetura') {
             <app-architecture-panel class="dados" [shown]="archView()" [projectId]="projectId()" [revision]="versions()" (requirement)="requirement.emit($event)" />
           }
@@ -516,8 +516,12 @@ export class ArtifactPanel implements OnInit {
     return title?.replace(/^(\d{4})\. /, 'ADR $1: ') ?? documentLabel(doc.path);
   }
 
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('titulo');
+
+  /** Por botão ou link, que some com a página de antes: o foco vai para o título da que abriu. */
   protected openDocument(path: string): void {
     this.selected.set(path);
+    afterNextRender(() => this.heading()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
     // Na Reunião rola a lista, o lado dela ou os dois juntos, conforme a largura.
     this.host.nativeElement.querySelectorAll('.rolagem:not(.lista)').forEach((el) => el.scrollTo({ top: 0 }));
   }
