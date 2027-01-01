@@ -772,4 +772,13 @@ const stat = (runs, metric) => {
 const metrics = [...new Set(Object.values(results).flatMap((runs) => runs.flatMap((r) => Object.keys(r))))];
 console.log(`\nmediana (pior) de ${args.rodadas} rodadas\n\n| medida | ${variants.map(([n]) => n).join(' | ')} |\n|---|${variants.map(() => '---|').join('')}`);
 for (const metric of metrics) console.log(`| ${metric} | ${variants.map(([n]) => stat(results[n], metric)).join(' | ')} |`);
+// Travada no processo principal atrasa a tela por fora dela: sem olhar a rodada, a mediana atribui isso à mudança.
+const stalled = variants.flatMap(([name]) =>
+  results[name].flatMap((round, i) =>
+    Object.entries(round)
+      .filter(([metric, value]) => metric.endsWith('travadas > 50 ms (principal)') && value > 0)
+      .map(([metric, value]) => `- ${name}, rodada ${i + 1}, ${metric.split(' · ')[0]}: ${value}`),
+  ),
+);
+if (stalled.length) console.log(`\natenção: rodadas com travada no processo principal (compare uma a uma antes de concluir)\n${stalled.join('\n')}`);
 console.log(`\nnúmeros brutos em ${args.saida}`);
