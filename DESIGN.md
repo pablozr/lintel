@@ -16,7 +16,7 @@ colors:
     hover: "rgb(255 255 255 / .05)"
     selected: "rgb(255 255 255 / .085)"
     border: "#2A2D30"
-    border-strong: "#5C6066"
+    border-strong: "#6A6E75"
     text: "#ECEBE7"
     text-muted: "#A6A49D"
     text-subtle: "#8C8A84"
@@ -373,15 +373,16 @@ fazer.
   aprovação e não conta. Recolhida, a linha tem 44px. Item ativo em `selected`.
 - **Anel de etapas:** a inicial do projeto dentro de cinco arcos, um por etapa.
   Aprovada em `text-muted`, esperando você em `warning` e atual do projeto
-  aberto em `accent`, com 2,5px; por fazer em `text-subtle`, com 1px: a
-  espessura diz o mesmo que a cor. A Reunião conta como feita quando alguma
-  etapa depois dela já começou. Aberta, a etapa vem escrita ao
+  aberto em `accent`, com 2,5px; o resto em `text-subtle`, com 1px: a
+  espessura diz o mesmo que a cor. A Reunião conta como feita quando já há ata;
+  antes disso fica sem estado, porque a lista não sabe se há gravação. Aberta, a etapa vem escrita ao
   lado. Aberta e recolhida usam o mesmo anel na mesma coluna: ao
   recolher, só o texto some.
 - **Sinal de etapa (`app-stage-mark`):** 16px, uma forma por estado. Aprovada:
   disco `text-subtle` com visto; revisar: anel `warning` com miolo; atualizar:
   anel `warning` com exclamação; rodando: anel `accent` aberto; por fazer: anel
-  vazio em `border-strong`. O texto do estado fica sempre ao lado ou na frase.
+  vazio em `border-strong`; sem estado (a Reunião antes da ata): ponto em
+  `text-subtle`, sem texto. O texto do estado fica sempre ao lado ou na frase.
 - **Configurações:** índice de 216px preso à moldura, em `canvas`, com filete à
   direita; a página, de até 640px, fica centrada em `surface` e só ela rola. Com
   menos de 640px (zoom alto), o índice vira uma faixa em cima. Cada seção abre com título de 28px e uma
@@ -393,7 +394,8 @@ fazer.
   com anel `accent` e o nome em 600 no escolhido.
 - **Início:** com projetos, a paisagem vira uma faixa de 200 a 280px (um quarto
   da janela), com a marca e as ações à esquerda, e a lista começa na primeira
-  tela. Abaixo de 760px de janela a paisagem cai para 25%, para a frase se ler. Os projetos vêm separados como na sidebar, em painéis `surface`
+  tela. Atrás da frase a paisagem fica a 12% e só
+  cresce depois dela: o texto mantém 4,5:1 em qualquer largura e zoom. Os projetos vêm separados como na sidebar, em painéis `surface`
   de raio 10px, na coluna central de 1040px; quem rola é a página inteira. A
   linha tem 64px: anel, nome com o que fazer embaixo, o sinal das cinco etapas
   (com os nomes uma vez só, em cima) e, em quem espera você, "Revisar" ou

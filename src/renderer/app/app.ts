@@ -192,8 +192,11 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       padding: 32px max(40px, calc((100% - 960px) / 2)) 48px;
       overflow: hidden;
     }
+    /* Atrás da frase a paisagem fica a 12% e só cresce depois dela: o texto se lê em qualquer largura e zoom. */
     .abertura app-shader {
+      --fim: calc(max(40px, (100% - 960px) / 2) + 450px);
       z-index: -1;
+      mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.12) var(--fim), #000 calc(var(--fim) + 220px));
     }
     h1 {
       display: flex;
@@ -236,13 +239,8 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
     }
     /* A água se dissolve antes da lista, em vez de acabar num corte reto. */
     .com-projetos app-shader {
-      mask-image: linear-gradient(#000 60%, transparent);
-    }
-    /* Estreita (zoom alto), o texto passa por cima da paisagem: ela recua para a frase se ler. */
-    @media (max-width: 760px) {
-      app-shader {
-        opacity: 0.25;
-      }
+      mask-image: linear-gradient(#000 60%, transparent), linear-gradient(90deg, rgb(0 0 0 / 0.12) var(--fim), #000 calc(var(--fim) + 220px));
+      mask-composite: intersect;
     }
     .com-projetos h1 {
       gap: 14px;

@@ -11,7 +11,7 @@ import { StageMarkIcon } from './stage-mark';
   template: `
     @for (stage of stages(); track stage.id) {
       @let mark = stageMark(stage, stages());
-      <span [class.feito]="mark === 'feito'" [title]="stage.label + ': ' + stageNote(stage, stages()).toLowerCase()">
+      <span [class.feito]="mark === 'feito'" [title]="title(stage)">
         <app-stage-mark [mark]="mark" />
       </span>
     }
@@ -45,5 +45,9 @@ import { StageMarkIcon } from './stage-mark';
 export class StageTrack {
   readonly stages = input.required<StageSummary[]>();
   protected readonly stageMark = stageMark;
-  protected readonly stageNote = stageNote;
+
+  protected title(stage: StageSummary): string {
+    const note = stageNote(stage, this.stages());
+    return note ? `${stage.label}: ${note.toLowerCase()}` : stage.label;
+  }
 }

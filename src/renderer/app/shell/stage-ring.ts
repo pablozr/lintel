@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { ProjectSummary } from '../../../shared/contracts';
-import { currentStage, initial, stageMark } from '../core/format';
+import { initial, ringStates } from '../core/format';
 
 /** Vão entre as etapas, em % da volta. */
 const GAP = 5;
@@ -63,16 +63,13 @@ export class StageRing {
   protected readonly initial = computed(() => initial(this.project().name).toUpperCase());
   protected readonly arcs = computed(() => {
     const { stages } = this.project();
-    const current = currentStage(stages);
+    const states = ringStates(stages, this.open());
     const size = 100 / stages.length;
-    return stages.map((stage, i) => {
-      const mark = stageMark(stage, stages);
-      return {
-        id: stage.id,
-        dash: `${size - GAP} ${100 - size + GAP}`,
-        offset: -(i * size + GAP / 2),
-        state: mark === 'revisar' || mark === 'atualizar' ? 'esperando' : mark === 'feito' ? 'feito' : this.open() && stage === current ? 'atual' : '',
-      };
-    });
+    return stages.map((stage, i) => ({
+      id: stage.id,
+      dash: `${size - GAP} ${100 - size + GAP}`,
+      offset: -(i * size + GAP / 2),
+      state: states[i],
+    }));
   });
 }

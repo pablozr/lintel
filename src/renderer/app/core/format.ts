@@ -42,7 +42,7 @@ export function needsYou(status: StageStatus): boolean {
 }
 
 /** O sinal de uma etapa fora do projeto aberto: na paleta, no anel e no início. */
-export type StageMark = 'feito' | 'revisar' | 'atualizar' | 'rodando' | 'falta';
+export type StageMark = 'feito' | 'revisar' | 'atualizar' | 'rodando' | 'falta' | 'neutro';
 
 const MARKS: Record<StageStatus, StageMark> = {
   aprovada: 'feito',
@@ -52,26 +52,29 @@ const MARKS: Record<StageStatus, StageMark> = {
   'nao-iniciada': 'falta',
 };
 
-/** A Reunião não tem aprovação: está feita quando alguma etapa depois dela já começou. */
+/** A Reunião não tem aprovação: está feita quando já há ata. Antes, pode haver reunião gravada e a lista não sabe: fica sem estado. */
 export function stageMark(stage: StageSummary, stages: readonly StageSummary[]): StageMark {
-  const used = stage.id === 'reunioes' && stages.some((s) => s.id !== 'reunioes' && s.status !== 'nao-iniciada');
-  return used ? 'feito' : MARKS[stage.status];
+  if (stage.id !== 'reunioes') return MARKS[stage.status];
+  return stages.some((s) => s.id === 'ata' && s.status !== 'nao-iniciada') ? 'feito' : 'neutro';
 }
 
-/** O mesmo estado do sinal, por escrito. */
+/** O mesmo estado do sinal, por escrito; vazio quando não há o que afirmar. */
 export function stageNote(stage: StageSummary, stages: readonly StageSummary[]): string {
-  return stage.id === 'reunioes' && stageMark(stage, stages) === 'feito' ? 'Feita' : statusLabel[stage.status];
+  if (stage.id !== 'reunioes') return statusLabel[stage.status];
+  return stageMark(stage, stages) === 'feito' ? 'Feita' : '';
+}
+
+/** Os arcos do anel, um por etapa. `atual` é a primeira que falta, só no projeto aberto. */
+export function ringStates(stages: readonly StageSummary[], open: boolean): ('feito' | 'esperando' | 'atual' | '')[] {
+  const marks = stages.map((stage) => stageMark(stage, stages));
+  const current = open ? marks.findIndex((mark) => mark !== 'feito') : -1;
+  return marks.map((mark, i) => (mark === 'feito' ? 'feito' : mark === 'revisar' || mark === 'atualizar' ? 'esperando' : i === current ? 'atual' : ''));
 }
 
 /** O que o agente faz numa etapa quando a anterior é aprovada; `null` quando o documento dela está em dia. */
 export function pendingWork(stage: StageSummary | undefined): 'gera' | 'atualiza' | null {
   if (stage?.status === 'nao-iniciada') return 'gera';
   return stage?.status === 'desatualizada' || (stage?.status === 'esperando-voce' && stage.behind) ? 'atualiza' : null;
-}
-
-/** A etapa atual é a primeira ainda não aprovada; com todas aprovadas, a última. */
-export function currentStage(stages: StageSummary[]): StageSummary | undefined {
-  return stages.find((s) => s.status !== 'aprovada') ?? stages.at(-1);
 }
 
 export type StandingGroup = 'espera' | 'andamento' | 'concluido';

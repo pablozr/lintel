@@ -82,7 +82,7 @@ interface Entry {
             >
               <span class="sinal">
                 @if (entry.project; as project) {
-                  <app-stage-ring [project]="project" />
+                  <app-stage-ring [project]="project" [open]="ws.openProject()?.id === project.id" />
                 } @else if (entry.stage; as stage) {
                   <app-stage-mark [mark]="stageMark(stage, ws.openProject()?.stages ?? [])" />
                 } @else if (entry.icon) {

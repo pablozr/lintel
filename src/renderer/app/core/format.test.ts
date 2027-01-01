@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAGES, type StageStatus, type StageSummary } from '../../../shared/contracts';
 import { parseMarkdown } from '../../../shared/markdown';
-import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, landingStage, stageMark, stageNote, meetingBefore, meetingName, meetingStart, standing } from './format';
+import { documentLabel, formatDate, humanDate, humanizeMeetingIds, initial, landingStage, stageMark, stageNote, meetingBefore, meetingName, meetingStart, ringStates, standing } from './format';
 
 describe('initial', () => {
   it('não corta emoji nem acento', () => {
@@ -101,14 +101,22 @@ describe('o sinal de cada etapa', () => {
     expect(marks(list)).toEqual(['feito', 'feito', 'revisar', 'atualizar', 'rodando']);
   });
 
-  it('a Reunião não tem aprovação: conta como feita quando alguma etapa depois dela já começou', () => {
-    expect(marks(stages())).toEqual(['falta', 'falta', 'falta', 'falta', 'falta']);
+  it('a Reunião não tem aprovação: conta como feita quando já há ata; antes disso, fica sem estado', () => {
+    expect(marks(stages())).toEqual(['neutro', 'falta', 'falta', 'falta', 'falta']);
     expect(marks(stages({ ata: 'esperando-voce' }))[0]).toBe('feito');
   });
 
-  it('o texto ao lado não chama de "não iniciada" a Reunião que já rendeu uma ata', () => {
-    const list = stages({ ata: 'aprovada' });
-    expect(list.map((stage) => stageNote(stage, list))).toEqual(['Feita', 'Aprovada', 'Não iniciada', 'Não iniciada', 'Não iniciada']);
+  it('o texto ao lado não diz que a Reunião não começou: pode haver reunião transcrita e ainda sem ata', () => {
+    const notes = (list: StageSummary[]) => list.map((stage) => stageNote(stage, list));
+    expect(notes(stages())).toEqual(['', 'Não iniciada', 'Não iniciada', 'Não iniciada', 'Não iniciada']);
+    expect(notes(stages({ ata: 'aprovada' }))[0]).toBe('Feita');
+  });
+
+  it('o anel do projeto aberto marca a primeira etapa que falta, e a Reunião enquanto não há ata', () => {
+    expect(ringStates(stages(), true)).toEqual(['atual', '', '', '', '']);
+    expect(ringStates(stages(), false)).toEqual(['', '', '', '', '']);
+    expect(ringStates(stages({ ata: 'aprovada' }), true)).toEqual(['feito', 'feito', 'atual', '', '']);
+    expect(ringStates(stages({ ata: 'esperando-voce' }), true)).toEqual(['feito', 'esperando', '', '', '']);
   });
 });
 

@@ -23,6 +23,9 @@ import type { StageMark } from '../core/format';
         @case ('rodando') {
           <circle cx="8" cy="8" r="6.25" pathLength="100" stroke-dasharray="70 30" />
         }
+        @case ('neutro') {
+          <circle class="cheio" cx="8" cy="8" r="2.5" />
+        }
         @default {
           <circle cx="8" cy="8" r="6.25" />
         }
@@ -37,7 +40,8 @@ import type { StageMark } from '../core/format';
       height: 16px;
       color: var(--border-strong);
     }
-    :host(.feito) {
+    :host(.feito),
+    :host(.neutro) {
       color: var(--text-subtle);
     }
     :host(.revisar),
