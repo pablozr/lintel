@@ -536,6 +536,12 @@ fazer.
   sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
   estreita e o painel aberto fica ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+- **Decisão da arquitetura** (ADR-0052): fechada, mostra a pergunta, não a
+  escolha. Aberta: as opções lado a lado, com "Ganha se" e "Perde se"; a escolha
+  e o motivo; "Mudaria se"; e então requisitos, descartado, custo e fontes. As
+  opções têm a mesma moldura `hair`, largura e cor, em ordem alfabética, e
+  nenhuma marca diz qual foi a escolhida; no painel estreito, uma embaixo da
+  outra. Sem esses campos, a decisão mostra o título e começa pela escolha.
 - **Diagrama:** nós `raised` com borda `border`; chokepoint com borda
   e ícone `warning`; serviço externo com borda tracejada; arestas em
   `border-strong`, com o rótulo interrompendo a linha, sem pílula. Três setas ou

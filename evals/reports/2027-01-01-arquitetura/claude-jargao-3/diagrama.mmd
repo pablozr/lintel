@@ -1,0 +1,26 @@
+flowchart LR
+  fiscal["Fiscal no navegador"]:::client
+  almoxarifado["Almoxarifado"]:::client
+  subgraph servidor["Servidor na rede da empresa"]
+    web["Telas do fiscal"]:::service
+    rotinas["Rotinas em segundo plano"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  subgraph sefaz["SEFAZ"]
+    sefaz_nfe["NF-e e manifestação"]:::external
+    sefaz_cte["Distribuição de CT-e"]:::external
+  end
+  subgraph ambiente_erp["Ambiente do ERP"]
+    erp["ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  fiscal -->|"HTTPS"| web
+  almoxarifado -->|"registra entrada física"| erp
+  web -->|"grava decisões e tarefas"| banco
+  web -->|"lê XML"| storage
+  rotinas -->|"agenda, NSU e fila"| banco
+  rotinas -->|"consulta e manifesta"| sefaz_nfe
+  rotinas -->|"consulta CT-e"| sefaz_cte
+  rotinas -->|"lê entradas e lança"| erp
+  rotinas -->|"grava e confere XML"| storage
+  class banco,rotinas,storage chokepoint

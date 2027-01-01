@@ -29,8 +29,10 @@ export interface ArchitectureScore {
   problems: string[];
   /** Fração dos requisitos ligados a uma decisão ou a um componente. */
   trace: number;
-  /** Decisões sem alternativa, fonte ou requisito. */
+  /** Decisões sem alternativa, fonte, requisito ou a ordem neutra (ADR-0052). */
   incomplete: string[];
+  /** Em que posição a tela mostra a escolhida, por decisão: `2 de 3`. */
+  chosenAt: string[];
   /** Problemas que citam uma regra da constituição. */
   broken: string[];
   /** Nós e grupos que se cruzam no desenho, em pé e deitado. */
@@ -202,8 +204,11 @@ export async function scoreArchitecture(view: ArchitectureView, rounds: number, 
     problems: [...view.problems, ...checks.filter((c) => c.answer === 'bloqueada').map(() => 'Fonte bloqueada pela política de acesso.')],
     trace: view.requirements.length ? covered / view.requirements.length : 0,
     incomplete: (architecture?.decisions ?? [])
-      .filter((d) => !d.alternatives.length || !d.sources.length || !d.requirements.length)
+      .filter((d) => !d.alternatives.length || !d.sources.length || !d.requirements.length || !d.framing)
       .map((d) => d.id),
+    chosenAt: (architecture?.decisions ?? []).flatMap(({ framing: f }) =>
+      f ? [`${f.options.findIndex((o) => o.option === f.chosen) + 1} de ${f.options.length}`] : [],
+    ),
     broken: view.problems.filter((p) => rules.some((id) => p.includes(id))),
     overlaps: [...new Set(layouts.flatMap(findOverlaps))],
     deadSources: checks.filter((c) => c.answer === 'morta').map((c) => c.url),
@@ -279,10 +284,17 @@ function architectureReport(options: ArchitectureEvalOptions, cases: Architectur
   }
   lines.push(
     '',
-    `Passa quando a checagem do app não aponta nada, o rastreio é ≥ ${TRACE_LIMIT * 100}%, toda decisão tem alternativa, fonte e requisito, nada se sobrepõe em pé nem deitado, nenhuma fonte dá "não existe" e o debate gera uma versão nova que continua válida, ou a recusa citando o requisito ou a regra que a troca quebra.`,
+    `Passa quando a checagem do app não aponta nada, o rastreio é ≥ ${TRACE_LIMIT * 100}%, toda decisão tem alternativa, fonte, requisito e a ordem neutra (ADR-0052), nada se sobrepõe em pé nem deitado, nenhuma fonte dá "não existe" e o debate gera uma versão nova que continua válida, ou a recusa citando o requisito ou a regra que a troca quebra.`,
     'Rodadas do agente acima de 1 são correções que o app pediu (até 2 por pedido).',
   );
   if (options.sealed) return `${lines.join('\n')}\n`;
+
+  const positions = cases.flatMap((c) => c.runs.flatMap((r) => r.score?.chosenAt ?? []));
+  const count = (at: string) => positions.filter((p) => p === at).length;
+  if (positions.length) {
+    const split = [...new Set(positions)].sort().map((at) => `${at}: ${count(at)}`);
+    lines.push('', `Posição da opção escolhida na tela, por decisão, sem o debate: ${split.join('; ')}.`);
+  }
 
   lines.push('', '## Falhas');
   let any = false;
@@ -293,7 +305,7 @@ function architectureReport(options: ArchitectureEvalOptions, cases: Architectur
       const items = [
         ...(run.error ? [`Erro: ${run.error}`] : []),
         ...(run.score?.problems ?? []),
-        ...(run.score?.incomplete ?? []).map((id) => `${id}: falta alternativa, fonte ou requisito.`),
+        ...(run.score?.incomplete ?? []).map((id) => `${id}: falta alternativa, fonte, requisito ou a ordem neutra.`),
         ...(run.score?.overlaps ?? []).map((o) => `Sobreposição: ${o}`),
         ...(run.score?.deadSources ?? []).map((url) => `Fonte que não existe: ${url}`),
         ...(run.debate && !run.debate.changed ? [`Debate ("${run.debate.question}"): os arquivos não mudaram. Resposta: ${run.debate.reply}`] : []),

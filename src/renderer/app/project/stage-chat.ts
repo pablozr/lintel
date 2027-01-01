@@ -900,6 +900,8 @@ export class StageChat {
     const key = destinationKey(input);
     const current = () => !this.destroyRef.destroyed && key === destinationKey(this.destination());
     this.outgoing.update((keys) => new Set(keys).add(key));
+    // Lido antes de esperar: a recarga da conversa resolve o envio sem resposta e o apaga daqui.
+    const lost = this.unsure.get(key);
     const failed =
       original === null
         ? { hint: 'O campo não foi mudado.', composer: false, retry: () => this.retryRun() }
@@ -917,7 +919,6 @@ export class StageChat {
         return;
       }
       // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
-      const lost = this.unsure.get(key);
       if (lost) {
         const same = sameRequest(lost.input, input);
         // Pedido diferente: o que está no campo ainda não saiu, então não é apagado.

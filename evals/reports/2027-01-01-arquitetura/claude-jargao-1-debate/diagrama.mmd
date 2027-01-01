@@ -1,0 +1,31 @@
+flowchart LR
+  fiscal["Fiscal"]:::client
+  almoxarifado["Almoxarifado"]:::client
+  subgraph entrada["Sistema de entrada de notas"]
+    portal["Portal do fiscal"]:::service
+    rotinas["Processo de rotinas"]:::service
+    envio_cron["Envio por cron"]:::service
+    banco["PostgreSQL"]:::db
+  end
+  subgraph empresa["ERP da empresa"]
+    erp["ERP"]:::external
+    storage["Storage do ERP"]:::external
+  end
+  subgraph sefaz["SEFAZ"]
+    dist_nfe["Distribuição de NF-e"]:::external
+    dist_cte["Distribuição de CT-e"]:::external
+    eventos["Recepção de eventos"]:::external
+  end
+  fiscal -->|"analisa e manifesta"| portal
+  almoxarifado -->|"registra entrada física"| erp
+  portal -->|"lê e grava"| banco
+  portal -->|"baixa XML"| storage
+  rotinas -->|"consulta por NSU"| dist_nfe
+  rotinas -->|"consulta por NSU"| dist_cte
+  rotinas -->|"grava notas e NSU"| banco
+  rotinas -->|"guarda XML"| storage
+  rotinas -->|"lê produtos e entradas"| erp
+  envio_cron -->|"busca envios faltando"| banco
+  envio_cron -->|"envia manifestação"| eventos
+  envio_cron -->|"pede lançamento"| erp
+  class banco,rotinas,envio_cron,storage chokepoint

@@ -1,0 +1,53 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { GitMeetingCommits } from './git-meeting-commits';
+
+const repo = vi.hoisted(() => ({ stage: vi.fn(), commitStaged: vi.fn() }));
+vi.mock('../../../platform/git', () => ({
+  GitRepo: class {
+    constructor(private readonly dir: string) {}
+    stage = (paths: string[]) => repo.stage(this.dir, paths);
+    commitStaged = (message: string) => repo.commitStaged(this.dir, message);
+  },
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  for (const fn of Object.values(repo)) fn.mockReset().mockResolvedValue(undefined);
+});
+afterEach(() => vi.useRealTimers());
+
+const never = () => new Promise<void>(() => undefined);
+
+it('o git que não responde vira erro, e o commit seguinte ainda é tentado', async () => {
+  const git = new GitMeetingCommits();
+  repo.stage.mockImplementationOnce(never);
+  const stuck = expect(git.commit('p', ['a'], 'grava a')).rejects.toThrow('O git não respondeu em 30 s');
+  const next = git.commit('p', ['a'], 'transcreve a');
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(repo.stage).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1_000);
+  await stuck;
+  await next;
+  expect(repo.commitStaged.mock.calls).toEqual([['p', 'transcreve a']]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('no mesmo projeto, um commit por vez e na ordem; outro projeto não espera', async () => {
+  const git = new GitMeetingCommits();
+  let release!: () => void;
+  repo.commitStaged.mockImplementationOnce(() => new Promise<void>((done) => (release = done)));
+  const first = git.commit('p', ['a'], 'grava a');
+  const second = git.commit('p', ['a'], 'transcreve a');
+  await git.commit('outro', ['b'], 'grava b');
+  expect(repo.stage.mock.calls.map(([dir]) => dir)).toEqual(['p', 'outro']);
+  release();
+  await Promise.all([first, second]);
+  expect(repo.commitStaged.mock.calls.map(([, message]) => message)).toEqual(['grava a', 'grava b', 'transcreve a']);
+});
+
+it('um commit que falha não impede o seguinte', async () => {
+  const git = new GitMeetingCommits();
+  repo.stage.mockRejectedValueOnce(new Error('index.lock'));
+  await expect(git.commit('p', ['a'], 'grava a')).rejects.toThrow('index.lock');
+  await expect(git.commit('p', ['a'], 'transcreve a')).resolves.toBeUndefined();
+});

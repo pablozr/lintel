@@ -124,9 +124,11 @@ O eval de transcrição (WER, falante, DER) não está no `npm run eval`: quem m
 
 `--etapa arquitetura` não tem juiz: tudo é conferido por código (`evals/arquitetura.ts`). Os requisitos de cada caso são gerados uma vez, ou lidos de `--requisitos <pasta>`, com um `<caso>.yaml` por caso. Todos os casos usam a constituição de `evals/constituicao.md` (só PostgreSQL).
 
-Uma execução passa quando a checagem do app não aponta nada, o rastreio é de 90% ou mais, toda decisão tem alternativa, fonte e requisito, nada se sobrepõe no desenho e nenhuma fonte dá "não existe". Fonte que recusa o acesso do eval aparece em "sem conferir" e não reprova.
+Uma execução passa quando a checagem do app não aponta nada, o rastreio é de 90% ou mais, toda decisão tem alternativa, fonte, requisito e a ordem neutra (ADR-0052), nada se sobrepõe no desenho e nenhuma fonte dá "não existe". Fonte que recusa o acesso do eval aparece em "sem conferir" e não reprova.
 
 Na primeira execução de cada caso, o eval pede "E se trocar a fila por cron?". Passa uma versão nova que continua válida, ou uma recusa que cita um requisito ou uma regra que existe. A recusa foi aceita depois do piloto, quando se viu que a troca quebraria um requisito de uso sem internet; ela aparece no relatório como recusa, não como versão nova.
+
+O código confere que os campos da ordem neutra existem, não se dizem algo. Se o `mudaria_se` cita o projeto, só lendo: o critério, escrito antes da rodada, está em [`2027-01-01-arquitetura-criterio.md`](../../evals/reports/2027-01-01-arquitetura-criterio.md). O relatório também conta em que posição a tela mostrou a escolhida.
 
 ### Roadmap
 

@@ -1,0 +1,228 @@
+decisoes:
+  - id: D-01
+    titulo: Um só programa e um banco PostgreSQL
+    decisao: As telas e as rotinas automáticas são dois módulos do mesmo programa, instalado em uma máquina que alcança o ERP e o storage dele. Todo o estado fica em um PostgreSQL.
+    motivo: "São cerca de 1.800 notas por mês (reunião, 00:16) e uma rodada de consulta por hora para cada CNPJ. Esse volume não exige dividir o sistema. Suposição: a empresa tem ou contrata uma máquina com acesso ao ERP; a reunião não disse onde hospedar."
+    requisitos: [RF-04, RN-07]
+    nos: [telas, rotinas, banco]
+    alternativas:
+      - opcao: Microsserviços separados para captura, manifestação e telas
+        descartada_porque: Traz mais instalações, rede e monitoramento, e nenhum requisito pede escala ou equipe separada por parte.
+      - opcao: Módulo escrito dentro do ERP
+        descartada_porque: Depende do que o ERP permite estender, o que não foi dito, e prende o projeto à versão dele.
+    tradeoffs:
+      - Se o programa cair, as telas e as consultas param juntas.
+      - Atualizar uma tela reinicia também as rotinas, que retomam pelo estado gravado no banco.
+    fontes:
+      - titulo: "Martin Fowler: MonolithFirst"
+        url: https://martinfowler.com/bliki/MonolithFirst.html
+      - titulo: "Martin Fowler: MicroservicePremium"
+        url: https://martinfowler.com/bliki/MicroservicePremium.html
+  - id: D-02
+    titulo: Uma rodada de consulta por hora para cada CNPJ
+    decisao: Cada rodada consulta a NF-e e o CT-e do CNPJ e segue pedindo lotes enquanto a SEFAZ indicar que há mais documentos. A próxima rodada do CNPJ sai uma hora depois da última resposta. O NSU fica guardado por CNPJ e por serviço, na mesma transação que grava os documentos. Uma trava do PostgreSQL garante um só executor.
+    motivo: "A SEFAZ entrega até 50 documentos por lote e exige espera de uma hora quando não há mais nada. Consultar fora da sequência ou antes da hora gera a rejeição 656. O horário da próxima rodada fica no banco, então reiniciar o programa não antecipa a consulta. Suposição: nenhum outro sistema consulta esses dois CNPJs, porque todos teriam de seguir a mesma sequência de NSU."
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-06, RF-13, RN-01]
+    nos: [rotinas, banco, sefaz_nfe, sefaz_cte]
+    alternativas:
+      - opcao: Consultar a cada cinco minutos
+        descartada_porque: Fere a RN-01 e bloqueia o CNPJ com a rejeição 656.
+      - opcao: Cron do sistema operacional em hora cheia
+        descartada_porque: O cron não sabe quando veio a última resposta. Uma rodada que termina às 10:03 seria repetida às 11:00, antes de completar uma hora.
+      - opcao: Baixar cada XML por consulta de chave depois da ciência
+        descartada_porque: O limite é de 20 consultas por hora, e o XML completo já chega sozinho em um NSU novo.
+    tradeoffs:
+      - A nota aparece até cerca de uma hora depois de ficar disponível, e o XML completo só vem em rodada posterior à ciência.
+      - O horário da rodada atrasa alguns segundos a cada hora, porque a espera conta a partir da última resposta.
+      - Se o programa cair entre a resposta da SEFAZ e a gravação, a repetição pode levar uma rejeição 656 e esperar mais uma hora.
+    fontes:
+      - titulo: "NT 2014.002 v1.40, NFeDistribuicaoDFe (cópia em site de terceiro)"
+        url: https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf
+      - titulo: "NFE.io: processamento e periodicidade da distribuição"
+        url: https://nfe.io/docs/distribuicao-processamento-e-periodicidade/
+      - titulo: "Portal do CT-e: web services"
+        url: https://www.cte.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=wpdBtfbTMrw=
+      - titulo: "PostgreSQL: Explicit Locking"
+        url: https://www.postgresql.org/docs/current/explicit-locking.html
+  - id: D-03
+    titulo: Manifestações saem por uma tabela de tarefas
+    decisao: O resumo recebido, a entrada física ou a escolha do fiscal grava a mudança e a tarefa de manifestação na mesma transação do PostgreSQL. As rotinas enviam a tarefa à SEFAZ e guardam a resposta. Antes de enviar uma confirmação, conferem de novo a entrada física.
+    motivo: "A SEFAZ pode estar fora do ar, e a manifestação não pode se perder. A ciência tem prazo de 10 dias e as demais de 90 dias, contados da autorização da nota. Desconhecimento e operação não realizada só viram tarefa por ação de um usuário do fiscal, que fica registrado. Suposição: a confirmação sai sozinha depois da entrada física, como diz o RF-07; a PA-04 segue aberta."
+    requisitos: [RF-05, RF-07, RF-08, RN-02, RN-03]
+    nos: [telas, rotinas, banco, sefaz_nfe]
+    alternativas:
+      - opcao: Enviar a manifestação na hora, dentro da tela ou da consulta
+        descartada_porque: Uma falha da SEFAZ faria perder a manifestação ou deixaria a tela esperando.
+      - opcao: Fila em um serviço separado, como RabbitMQ ou SQS
+        descartada_porque: É mais uma peça para manter, e também entrega mensagem repetida. O volume cabe em uma tabela.
+    tradeoffs:
+      - A mesma manifestação pode ser enviada duas vezes após uma queda. A resposta 573 (evento já registrado) conta como sucesso só se o evento registrado for o mesmo.
+      - Entre a escolha do fiscal e a resposta da SEFAZ há um estado "enviando", que a tela precisa mostrar.
+    fontes:
+      - titulo: "PostgreSQL: SELECT, cláusula SKIP LOCKED"
+        url: https://www.postgresql.org/docs/current/sql-select.html
+      - titulo: "microservices.io: Transactional outbox"
+        url: https://microservices.io/patterns/data/transactional-outbox.html
+      - titulo: "RabbitMQ: Reliability Guide"
+        url: https://www.rabbitmq.com/docs/reliability
+      - titulo: "Confaz: Ajuste SINIEF 7/05"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ007_05
+      - titulo: "Confaz: Ajuste SINIEF 14/26"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2026/AJ014_26
+      - titulo: "Omie: rejeição 573, duplicidade de evento"
+        url: https://ajuda.omie.com.br/pt-BR/articles/6612089-573-rejeicao-duplicidade-de-evento
+  - id: D-04
+    titulo: XML no storage do ERP, índice no PostgreSQL
+    decisao: O XML recebido entra primeiro no PostgreSQL, junto com o NSU. Uma tarefa copia os bytes originais para o storage do ERP e confere o hash. Só então a cópia temporária sai do banco, que mantém a chave, o caminho e o hash. O sistema não tem rotina que apague XML do storage.
+    motivo: "O storage é o lugar pedido no RNF-02. A passagem pelo banco evita perder um documento se o storage estiver fora do ar, já que voltar o NSU pode gerar a rejeição 656. Não apagar nada cumpre os cinco anos sem depender da data em que a contagem começa (PA-10). O XML do CT-e segue o mesmo caminho."
+    requisitos: [RF-06, RNF-01, RNF-02]
+    nos: [rotinas, telas, banco, storage]
+    alternativas:
+      - opcao: Guardar o XML só no PostgreSQL
+        descartada_porque: Seria mais simples, com um só backup, mas não cumpre o RNF-02.
+      - opcao: Gravar direto no storage e só depois avançar o NSU
+        descartada_porque: Com o storage fora do ar, a consulta teria de ser repetida com NSU antigo.
+    tradeoffs:
+      - O arquivo e o índice podem divergir se alguém mexer no storage por fora. O hash mostra a divergência, mas não recupera o arquivo.
+      - O storage cresce sempre, até alguém decidir uma regra de descarte.
+    fontes:
+      - titulo: "Wiki do PostgreSQL: BinaryFilesInDB"
+        url: https://wiki.postgresql.org/wiki/BinaryFilesInDB
+      - titulo: "Confaz: Ajuste SINIEF 7/05, guarda pelo destinatário"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ007_05
+      - titulo: "Código Tributário Nacional, arts. 173, 174 e 195"
+        url: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
+  - id: D-05
+    titulo: Conversa com o ERP pela API dele
+    decisao: As rotinas leem periodicamente, pela API do ERP, o cadastro de produtos, as entradas físicas e os lançamentos. O fiscal lança a nota pela tela, que confere o NCM e o CFOP e só então chama a API. Um módulo único traduz os dados do ERP.
+    motivo: "O NCM do cadastro fica no ERP, e o bloqueio do RN-04 precisa acontecer antes do lançamento. Suposições: o ERP tem API para essas operações, o almoxarifado registra a entrada física nele, e um usuário do fiscal comanda o lançamento (PA-09). Item sem ligação com um produto do cadastro vai para a fila do fiscal (PA-07)."
+    requisitos: [RF-07, RF-10, RN-02, RN-04, RN-05, RN-06]
+    nos: [telas, rotinas, erp]
+    alternativas:
+      - opcao: Ler e gravar direto no banco do ERP
+        descartada_porque: Prende o sistema às tabelas internas do ERP e pula as validações dele. Se faltar API, uma visão só de leitura atende a leitura, mas não o lançamento.
+      - opcao: O ERP avisa por webhook a cada mudança
+        descartada_porque: Não se sabe se o ERP oferece isso, e avisos repetidos ou perdidos ainda exigiriam uma leitura periódica.
+    tradeoffs:
+      - A entrada física chega ao sistema com o atraso do intervalo de leitura.
+      - O bloqueio só vale se a nota de fornecedor não puder ser lançada por fora, direto no ERP.
+    fontes:
+      - titulo: "Martin Fowler: IntegrationDatabase"
+        url: https://martinfowler.com/bliki/IntegrationDatabase.html
+      - titulo: "Microsoft: Anti-Corruption Layer"
+        url: https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer
+      - titulo: "Recurly: boas práticas de webhook"
+        url: https://docs.recurly.com/recurly-subscriptions/v2.29/docs/best-practices
+  - id: D-06
+    titulo: Acesso direto à SEFAZ com a biblioteca nfelib
+    decisao: O programa é escrito em Python e usa a nfelib para consultar NF-e e CT-e e para manifestar, com o certificado A1 da empresa. A biblioteca fica atrás de um módulo próprio. O certificado e a senha ficam cifrados no servidor, com a chave guardada fora do banco, e o sistema avisa antes do vencimento.
+    motivo: "A nfelib declara cobrir as três operações. O acesso direto deixa com o sistema o controle do NSU e da espera de uma hora. Suposição: matriz e filial têm a mesma raiz de CNPJ, e então um certificado atende as duas. A reunião citou só o A1 de homologação; o de produção precisa ser confirmado."
+    requisitos: [RF-01, RF-02, RF-05, RF-08, RF-13]
+    nos: [rotinas, sefaz_nfe, sefaz_cte]
+    alternativas:
+      - opcao: Contratar uma API paga de captura, como NFE.io ou Focus NFe
+        descartada_porque: Tira do projeto o trabalho com NSU e notas técnicas, mas cria mensalidade sem orçamento definido e deixa certificado e notas com um terceiro.
+      - opcao: Biblioteca sped-nfe, em PHP
+        descartada_porque: O projeto dela declara NF-e e NFC-e. O CT-e exigiria outra biblioteca.
+    tradeoffs:
+      - A transmissão da nfelib está em beta. Consulta, manifestação e CT-e precisam ser provados em homologação antes do resto.
+      - A equipe precisa acompanhar as notas técnicas da SEFAZ e atualizar a biblioteca.
+      - "Segundo a cópia lida da Resolução 211/2024, o tipo A1 foi extinto, com transição até 02/03/2029. A troca do certificado precisa entrar no plano."
+    fontes:
+      - titulo: "nfelib no GitHub"
+        url: https://github.com/akretion/nfelib
+      - titulo: "sped-nfe no GitHub"
+        url: https://github.com/nfephp-org/sped-nfe
+      - titulo: "NFE.io: endpoints de distribuição e manifestação"
+        url: https://nfe.io/docs/distribuicao-nfe-cte-endpoints-nfe/
+      - titulo: "Focus NFe: NF-e recebidas"
+        url: https://doc.focusnfe.com.br/reference/nfe-recebidas.md
+      - titulo: "OWASP: Key Management Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html
+      - titulo: "Resolução CG ICP-Brasil 211/2024 (cópia não oficial)"
+        url: https://www.normasbrasil.com.br/norma/resolucao-211-2024_467990.html
+  - id: D-07
+    titulo: Pendências e alertas em uma tela do fiscal
+    decisao: Ao receber o XML, o sistema compara o NCM, busca o CFOP na tabela de-para e grava cada problema como pendência da nota. Uma verificação diária cria o alerta da nota com ciência há mais de 30 dias e sem confirmação. O cancelamento recebido cria um aviso e mantém o lançamento como está. Tudo aparece na tela inicial do fiscal.
+    motivo: "Uma tabela e uma tela atendem a fila, o alerta e o aviso. Sem manifestação conclusiva em 90 dias da autorização, a operação é considerada confirmada, então o alerta de 30 dias ainda deixa tempo para agir. Suposição: o aviso chega só pela tela e só ao fiscal, até a resposta da PA-05."
+    requisitos: [RF-09, RF-10, RF-11, RF-12, RF-15, RN-04, RN-05, RN-06]
+    nos: [telas, rotinas, banco]
+    alternativas:
+      - opcao: Mandar os avisos por e-mail
+        descartada_porque: Exige um serviço de e-mail que nenhum requisito pede. Entra depois se a PA-05 pedir.
+      - opcao: Motor de regras ou de fluxo de trabalho
+        descartada_porque: São duas conferências fixas e uma tabela de-para. Código comum resolve.
+    tradeoffs:
+      - Quem não abre a tela não vê o aviso.
+      - A verificação diária pode mostrar o alerta até um dia depois do prazo.
+    fontes:
+      - titulo: "Confaz: Ajuste SINIEF 14/26, prazo de 90 dias"
+        url: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2026/AJ014_26
+      - titulo: "NT 2014.002 v1.40, eventos de cancelamento (cópia em site de terceiro)"
+        url: https://www.reformatributaria.com/wp-content/uploads/2026/07/NT2014.002_v1.40-WsNFeDistribuicaoDFe-CNPJ-alfa.pdf
+  - id: D-08
+    titulo: Login próprio com perfil fiscal
+    decisao: Cada pessoa tem usuário e senha no sistema, com a senha guardada em hash Argon2id. O servidor confere o perfil fiscal a cada pedido e nega por padrão. Manifestações manuais e mudanças na tabela de-para registram quem fez e quando.
+    motivo: "Só o fiscal pode desconhecer uma nota, recusar a operação ou mudar a tabela de CFOP, então o sistema precisa saber quem é a pessoa. Suposição: poucos usuários internos e nenhum login único na empresa, já que a reunião não citou nenhum."
+    requisitos: [RF-08, RF-11, RN-03]
+    nos: [fiscal, telas, banco]
+    alternativas:
+      - opcao: Login único da empresa por OpenID Connect
+        descartada_porque: Depende de um provedor de identidade que ninguém citou. Se existir, é a melhor opção, pois centraliza o desligamento de pessoas.
+      - opcao: Um usuário compartilhado pelo setor fiscal
+        descartada_porque: Não mostraria quem manifestou o desconhecimento de uma nota.
+    tradeoffs:
+      - É mais uma senha para cada usuário.
+      - Alguém precisa remover o acesso de quem sai da empresa.
+    fontes:
+      - titulo: "OWASP: Password Storage Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+      - titulo: "OWASP: Authorization Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+      - titulo: "OWASP: Authentication Cheat Sheet"
+        url: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+componentes:
+  - no: fiscal
+    papel: Navegador de quem analisa pendências, manifesta, lança notas e mantém a tabela de CFOP.
+    requisitos: [RF-08, RF-11, RN-03]
+  - no: telas
+    papel: Mostra notas, CT-es, pendências e avisos, mantém a tabela de-para, baixa XML e bloqueia o lançamento de nota com pendência. Não emite nota de saída nem gera SPED.
+    requisitos: [RF-08, RF-11, RF-15, RNF-01, RN-03, RN-04, RN-06, RN-07]
+  - no: rotinas
+    papel: Consulta a SEFAZ, envia manifestações, copia XML, confere NCM e CFOP, liga CT-e às NF-es pelas chaves, lê o ERP e verifica prazos.
+    requisitos: [RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RF-07, RF-09, RF-10, RF-12, RF-13, RF-14, RN-01, RN-02, RN-05]
+  - no: banco
+    papel: Guarda notas, CT-es e seus vínculos, NSU, tarefas, pendências, tabela de-para, usuários e o índice dos XMLs.
+    requisitos: [RF-03, RF-11, RF-14, RNF-01]
+  - no: sefaz_nfe
+    papel: Entrega resumos, XMLs e cancelamentos de NF-e e recebe as manifestações.
+    requisitos: [RF-01, RF-05, RF-06, RF-07, RF-08, RF-15]
+  - no: sefaz_cte
+    papel: Entrega os CT-es em um serviço separado do da NF-e.
+    requisitos: [RF-13]
+  - no: erp
+    papel: Fornece o cadastro de produtos e as entradas físicas, e recebe o lançamento da nota.
+    requisitos: [RF-07, RF-10, RN-02, RN-04]
+  - no: storage
+    papel: Guarda os arquivos XML por pelo menos cinco anos.
+    requisitos: [RNF-01, RNF-02]
+chokepoints:
+  - no: rotinas
+    risco: É o único executor. Se parar, ou se um CNPJ for bloqueado pela rejeição 656, nenhuma nota nova entra. A SEFAZ guarda os documentos por cerca de 90 dias, e 60 dias sem consulta interrompem a geração de NSU.
+    mitigacao: Reinício automático do programa, vigia externo que avisa se uma rodada atrasar, e retomada pelo NSU gravado.
+    decisoes: [D-01, D-02, D-06]
+  - no: banco
+    risco: Guarda o NSU, as tarefas e as pendências. Se parar, tudo para. Restaurar um backup antigo volta o NSU e pode causar a rejeição 656.
+    mitigacao: Backup contínuo com teste de restauração, e conferência do NSU antes de religar as rotinas.
+    decisoes: [D-01, D-03]
+  - no: storage
+    risco: Passa a ter a única cópia do XML. Perda ou exclusão por fora quebra a guarda de cinco anos.
+    mitigacao: Confirmar o backup do storage, restringir a exclusão na pasta dos XMLs e conferir os hashes periodicamente.
+    decisoes: [D-04]
+constituicao:
+  - regra: C-01
+    como: Dados, tarefas, NSU e travas ficam no PostgreSQL. Não há outro banco nem cache.
+constituicao_sugerida:
+  - regra: Os XMLs ficam no storage do ERP.
+    proibe: []
+    origem: Thiago, reunião 2026-01-14-0930, 04:36
