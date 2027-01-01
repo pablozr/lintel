@@ -50,7 +50,7 @@ const SIGNS: readonly [Exclude<Lens, 'pre-mortem'>, RegExp][] = [
 /** O que o projeto deixou de fora não traz risco dele. */
 const EXCLUDED = /fora d[oe] (sistema|projeto|escopo)|não se integra|não (deve )?(se )?integrar/iu;
 /** "Em outro sistema" só deixa de fora quando a frase não manda o sistema fazer algo com ele. */
-const ELSEWHERE = /^(?!.*sistema deve).*(?<!\p{L})(em|por|no) outro sistema/isu;
+const ELSEWHERE = /^(?!.*(?<!\p{L})(sistemas?|app|aplicativo) (também )?(deve|precisa)).*(?<!\p{L})(em|por|no) outro sistema/isu;
 
 function words(starts: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])(${starts})`, 'iu');

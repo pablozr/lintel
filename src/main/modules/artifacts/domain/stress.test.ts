@@ -48,11 +48,15 @@ describe('chooseLenses', () => {
   it.each([
     ['O sistema deve gravar o pedido no outro sistema pela API.', 'falha'],
     ['O sistema deve mostrar o pagamento registrado em outro sistema.', 'dinheiro'],
+    ['O sistema também deve mostrar o pagamento registrado em outro sistema.', 'dinheiro'],
+    ['O app deve mostrar o pagamento registrado em outro sistema.', 'dinheiro'],
+    ['O sistema precisa mostrar o pagamento registrado em outro sistema.', 'dinheiro'],
+    ['Os sistemas devem mostrar o pagamento registrado em outro sistema.', 'dinheiro'],
   ])('%s é trabalho do projeto, não exclusão', (text, lens) => {
     expect(chooseLenses(requirements([text]))).toEqual([lens, 'pre-mortem']);
   });
 
-  it.each(['O prontuário do paciente fica no outro sistema que a clínica já usa.', 'O pagamento é feito em outro sistema.', 'O sistema não deve cobrar: o pagamento é feito em outro sistema.'])(
+  it.each(['O prontuário do paciente fica no outro sistema que a clínica já usa.', 'O pagamento é feito em outro sistema.', 'O pagamento pelo WhatsApp deve ficar em outro sistema.', 'O sistema não deve cobrar: o pagamento é feito em outro sistema.'])(
     '%s continua de fora',
     (text) => {
       expect(chooseLenses(requirements([text]))).toEqual(['pre-mortem']);

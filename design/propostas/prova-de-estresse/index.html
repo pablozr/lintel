@@ -221,7 +221,7 @@ function desenha(){
     <label class="campo"><span>Sua resposta</span><textarea data-r="${i}" placeholder="Se não souber, deixe em branco">${esc(k.r)}</textarea></label>
     ${k.v?`<div class="sugestao"><p><b>O Claude sugere:</b> ${esc(k.s)}</p><button class="btn btn-ghost" data-usa="${i}">${k.r.trim()?'Trocar pela sugestão':'Usar esta resposta'}</button></div>`:`<button class="btn btn-ghost ver" data-ver="${i}" aria-expanded="false">Ver a sugestão do Claude</button>`}
     <div class="acoes"><label class="btn"><input type="checkbox" data-levar="${i}" ${k.f==='levar'?'checked':''}>Levar aos requisitos</label><button class="btn btn-ghost" data-nao="${i}">Não muda nada</button></div></div>`}
-  h+=`<div class="pe${levar?' preso':''}"><p class="fraco">${enviado&&!levar?(enviado===1?'1 situação pedida':enviado+' situações pedidas')+' ao Claude.':levar?'Em branco, vai como pergunta em aberto.':n?'':'Nenhuma situação por decidir.'}</p>${levar?`<button class="btn btn-primary" data-envia>Levar ${levar} aos requisitos</button>`:'<button class="btn btn-ghost">Procurar de novo</button>'}</div>`;
+  h+=`<div class="pe${levar?' preso':''}"><p class="fraco" tabindex="-1" data-aviso>${enviado&&!levar?(enviado===1?'1 situação pedida':enviado+' situações pedidas')+' ao Claude.':levar?'Em branco, vai como pergunta em aberto.':n?'':'Nenhuma situação por decidir.'}</p>${levar?`<button class="btn btn-primary" data-envia>Levar ${levar} aos requisitos</button>`:'<button class="btn btn-ghost">Procurar de novo</button>'}</div>`;
   if(fora.length)h+=`<details><summary class="caption">Não mudam nada · ${fora.length}</summary>${fora.map(k=>`<div class="linha"><span class="fraco">${esc(k.c.split('. ')[0])}</span><button class="btn btn-ghost" data-volta="${CARDS.indexOf(k)}">Voltar à lista</button></div>`).join('')}</details>`;
   $('#prova').innerHTML=h}
 const proximo=i=>{const r=CARDS.findIndex((k,j)=>j>i&&!k.f);return r<0?CARDS.findIndex(k=>!k.f):r};
@@ -232,7 +232,7 @@ $('#prova').addEventListener('click',e=>{const b=e.target.closest('button,input'
   else if(d.levar){const k=CARDS[d.levar];k.f=b.checked?'levar':null;ultimo=null;if(b.checked)aberto=proximo(+d.levar);foco=aberto<0?'[data-envia]':`[data-levar="${aberto}"]`}
   else if(d.nao)CARDS[d.nao].f='nao',ultimo=+d.nao,aberto=proximo(+d.nao),foco='[data-volta]';
   else if(d.volta)CARDS[d.volta].f=null,aberto=+d.volta,ultimo=null,foco=`[data-nao="${d.volta}"]`;
-  else if('envia'in d){for(const k of CARDS)if(k.f==='levar')k.f='foi',enviado++;ultimo=null}
+  else if('envia'in d){for(const k of CARDS)if(k.f==='levar')k.f='foi',enviado++;ultimo=null;if(CARDS[aberto]?.f!==null)aberto=proximo(-1);foco=aberto<0?'[data-aviso]':`[data-levar="${aberto}"]`}
   else return;
   desenha();if(foco)$('#prova '+foco)?.focus()});
 function tema(t){document.documentElement.dataset.tema=t;document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t))}

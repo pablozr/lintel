@@ -51,7 +51,7 @@ Não achei estudo com pessoas respondendo a lacunas de requisitos com ajuda de I
 | Fonte | O que mostra | Força aqui |
 |---|---|---|
 | [Buçinca e outros, 2021](https://arxiv.org/abs/2102.09692), resumo e resultados, 199 pessoas | Obrigar a pensar antes, inclusive com sugestão só ao clicar, reduziu parte da confiança cega na IA. As pessoas gostaram menos. | Média: experimento, mas uma tarefa só |
-| [Fogliato e outros, 2022](https://arxiv.org/abs/2205.09696), resumo e trechos, 19 radiologistas | Quem respondeu antes concordou menos com a IA, estivesse ela certa ou errada, e quis usá-la menos. | Fraca a média: amostra pequena |
+| [Fogliato e outros, 2022](https://arxiv.org/abs/2205.09696), resumo e trechos, 19 radiologistas veterinários | Quem respondeu antes concordou menos com a IA, estivesse ela certa ou errada. Também quis usá-la menos (nota 3,2 contra 4,2), mas essa diferença não é estatisticamente significativa. | Fraca a média: amostra pequena |
 | [Ashktorab e outros, 2024](https://arxiv.org/abs/2409.08937), resumo, 34 pessoas | Obrigar a pensar nem sempre protege dos erros da IA. | Contrária à ideia |
 
 Por isso a tela esconde a sugestão, mas não obriga a escrever.
@@ -62,7 +62,7 @@ Sobre imaginar que o projeto já deu errado:
 |---|---|---|
 | [Mitchell e outros, 1989](https://doi.org/10.1002/bdm.3960020103), resumo | Tratar o fato como certo muda o tipo de explicação. O resumo não fala em acerto. | Fraca: laboratório, indireta |
 | [Gallop e outros, 2016](https://doi.org/10.1080/19488289.2016.1240118), resumo | Equipes acharam riscos melhores assim do que com tempestade de ideias. | Média para equipes, sem dado para IA |
-| [Tese da Michigan Tech, 2017](https://doi.org/10.37099/mtu.dc.etdr/374), resumo | Um experimento a favor e outro sem diferença contra "pense no pior caso". | Mista |
+| [Tese da Michigan Tech, 2017](https://doi.org/10.37099/mtu.dc.etdr/374), resumo | Três experimentos. Com 52 cadetes em equipes, menos faltas do que com a avaliação militar padrão. Com 72 pessoas, sem diferença significativa no número de razões e soluções contra "pense no pior caso". Com 82 pessoas, mais razões do que com "pense no pior caso". | Mista, mais a favor do que contra; conta razões, não acerto |
 | [Klein, 2007](https://hbr.org/2007/09/performing-a-project-premortem), só a parte aberta | Descreve o método para grupos. | Fraca: prática, não experimento |
 
 O "30% a mais de acerto" que circula sobre a técnica não deve ser usado: segundo [Jason Collins](https://corporate.jasoncollins.blog/premortem), o estudo de 1989 mediu mais razões, não razões melhores.

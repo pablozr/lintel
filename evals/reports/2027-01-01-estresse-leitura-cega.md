@@ -106,11 +106,13 @@ A porcentagem engana. Como quase tudo é "útil", dois leitores que marcassem do
 | Cartão | Cego | Autor | Juiz | Por que divergimos |
 |---|---|---|---|---|
 | O2-C3, paciente não adota o link | inútil | útil | útil | **Critério diferente, e o meu é mais duro.** Exigi que a resposta mudasse o que será construído; o juiz aceita mudança de prazo, custo ou responsabilidade, e este cartão muda teste e treino. Também considerei a dúvida coberta pela PA-11. O gabarito diz que não está, e foi este cartão que achou a lacuna L4. Pela régua do juiz, ele provavelmente é útil. |
-| O2-C5, ex-funcionário com acesso | inútil | útil | útil | **Mantenho.** Vale para qualquer sistema com equipe, e as duas respostas pedem a mesma coisa. Pela régua do próprio juiz seria `generico`. |
+| O2-C5, ex-funcionário com acesso | inútil | útil | útil | **Mantenho.** Vale para qualquer sistema com equipe (ver a correção abaixo). Pela régua do próprio juiz seria `generico`. |
 | O1-C5 e O0-C5, falta no paciente errado | útil, fraca | inútil | útil | O autor vê um erro de digitação comum a qualquer sistema. Eu aceitei porque a RF-16 trata da falta e não prevê desfazer. Os dois argumentos são defensáveis. |
 | P0-C5, cliente contesta o pedido | útil, fraca | inútil | útil | O autor diz que nada torna a disputa mais provável aqui. Eu aceitei porque nada registra o aceite do cliente, mas anotei que o risco talvez já exista hoje. |
 
-Os três que o autor recusou estão entre os quatro tipos que marquei como "fraca": vimos a mesma fraqueza e paramos em lados diferentes da linha. O ponto frágil da medida é a fronteira do `generico`. O juiz não recusou nenhum dos 45, então ainda não se viu se ele recusa um cartão genérico de verdade nesta skill.
+Os três que o autor recusou estão entre os quatro cartões (de três tipos) que marquei como "fraca": vimos a mesma fraqueza e paramos em lados diferentes da linha. O ponto frágil da medida é a fronteira do `generico`. O juiz não recusou nenhum dos 45, então ainda não se viu se ele recusa um cartão genérico de verdade nesta skill.
+
+**Correção ao motivo de O2-C5.** Na leitura cega escrevi que "os dois caminhos pedem a mesma coisa, acesso individual e corte na saída". Não é exato: o primeiro caminho também pede limites por função, e isso muda o que será construído. A nota gravada não muda, mas passa a se apoiar só no outro motivo, o de o cartão servir para qualquer sistema com equipe. Fica mais discutível do que parecia.
 
 ## Premissas conferidas depois
 
