@@ -28,7 +28,7 @@ export interface MeetingFiles {
   readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
   /**
    * O que dá para saber de uma ficha vazia, cortada ou ausente: a cópia completa que `writeMeta` deixou ao lado ou, sem
-   * ela, os campos que sobraram. Null se a ficha se lê. Lança se ela não abre ou parece editada à mão.
+   * ela, os campos que sobraram. Null se a ficha se lê. Lança se ela ou a cópia não abre, ou se parece editada à mão.
    */
   lostMeta(dir: string): Promise<Partial<MeetingMeta> | null>;
   /** Troca a ficha de uma vez. Se falhar, a anterior ou uma cópia completa da nova fica no disco (`lostMeta`). */
@@ -83,7 +83,8 @@ export interface AudioDecoding {
 export interface MeetingCommits {
   /**
    * `paths` relativos à pasta do projeto, como `reunioes/2026-12-17-1430`. No mesmo projeto, um commit
-   * por vez, na ordem dos pedidos. A espera tem limite, contado do pedido: o git que não responde vira erro.
+   * por vez, na ordem dos pedidos. Com um merge, rebase, cherry-pick ou revert da pessoa em andamento, recusa. Se falha, o
+   * stage dos caminhos volta ao que era. A espera tem limite, contado do pedido: o git que não responde vira erro.
    */
   commit(projectDir: string, paths: readonly string[], message: string): Promise<void>;
 }

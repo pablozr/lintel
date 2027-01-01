@@ -5,6 +5,10 @@ const repo = vi.hoisted(() => ({ stage: vi.fn(), commitStaged: vi.fn() }));
 vi.mock('../../../platform/git', () => ({
   GitRepo: class {
     constructor(private readonly dir: string) {}
+    underway = async () => null;
+    head = async () => 'h';
+    staged = async () => new Map();
+    restoreStaged = async () => undefined;
     stage = (paths: string[]) => repo.stage(this.dir, paths);
     commitStaged = (message: string, paths: string[]) => repo.commitStaged(this.dir, message, paths);
   },
@@ -12,7 +16,7 @@ vi.mock('../../../platform/git', () => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
-  for (const fn of Object.values(repo)) fn.mockReset().mockResolvedValue(undefined);
+  for (const fn of Object.values(repo)) fn.mockReset().mockResolvedValue('h');
 });
 afterEach(() => vi.useRealTimers());
 

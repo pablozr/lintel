@@ -8,7 +8,7 @@ import { headerDataBytes } from '../domain/wav';
 import { FsMeetingFiles } from './fs-meeting-files';
 
 const open = vi.hoisted(() => vi.fn());
-const disk = vi.hoisted(() => ({ full: false, locked: false, busyUntil: 0, brokenTarget: false, direct: 0 }));
+const disk = vi.hoisted(() => ({ full: false, locked: false, busyUntil: 0, brokenTarget: false, direct: 0, copyError: '', copyReads: 0 }));
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>();
   return {
@@ -26,6 +26,13 @@ vi.mock('node:fs/promises', async (original) => {
       }
       await real.writeFile(path, disk.full ? '' : text, { flag: options?.flag });
       if (disk.full) throw new Error('disco cheio');
+    },
+    readFile: async (path: string, encoding: BufferEncoding) => {
+      if (path.endsWith('.lintel-tmp')) {
+        disk.copyReads++;
+        if (disk.copyError) throw Object.assign(new Error('cópia presa'), { code: disk.copyError });
+      }
+      return real.readFile(path, encoding);
     },
     rename: async (from: string, to: string) => {
       if (disk.locked) throw new Error('arquivo em uso');
@@ -101,7 +108,7 @@ describe('ficha presa por outro programa', () => {
     disk.direct = 0;
   });
   afterEach(() => {
-    Object.assign(disk, { full: false, locked: false, busyUntil: 0, brokenTarget: false });
+    Object.assign(disk, { full: false, locked: false, busyUntil: 0, brokenTarget: false, copyError: '' });
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -127,13 +134,68 @@ describe('ficha presa por outro programa', () => {
     const after = readFileSync(file(), 'utf8');
     writeFileSync(`${file()}.x.lintel-tmp`, after);
     const passed: string[] = [];
-    for (let n = after.indexOf('endedAt: ') + 10; n < after.length; n++) {
+    // Faltar só a última quebra de linha não é corte.
+    for (let n = after.indexOf('endedAt: ') + 10; n < after.length - 1; n++) {
       // O que já estava no arquivo fica depois do que foi escrito.
       const text = after.slice(0, n) + before.slice(n);
       writeFileSync(file(), text);
       if ((await files.readMeta(dir)) || (await files.lostMeta(dir))?.durationSec !== 3600) passed.push(text);
     }
     expect(passed).toEqual([]);
+  });
+
+  it.each(['EBUSY', 'ENOENT'])('a cópia que dá %s não derruba a ficha boa', async (code) => {
+    // Com comentário, a ficha não é dispensada da conferência.
+    const text = `${readFileSync(file(), 'utf8')}# conferida\n`;
+    writeFileSync(file(), text);
+    writeFileSync(`${file()}.x.lintel-tmp`, text);
+    disk.copyError = code;
+    expect(await files.readMeta(dir)).toEqual(meta);
+    expect(await files.lostMeta(dir)).toBeNull();
+  });
+
+  it('a ficha perdida com a cópia presa não é refeita sem ela', async () => {
+    writeFileSync(`${file()}.x.lintel-tmp`, readFileSync(file(), 'utf8'));
+    disk.copyError = 'EBUSY';
+    for (const text of ['', 'id: a\nmode: online\n', 'id: a\nstartedAt: 2026-12-17T14:30:00.000Z\nendedAt: 2026-12']) {
+      writeFileSync(file(), text);
+      await expect(files.lostMeta(dir)).rejects.toThrow('cópia presa');
+    }
+  });
+
+  it.each(['USB', 'Microfone: USB "2"'])('ler enquanto a ficha é trocada nunca a dá como ausente (%s)', async (micLabel) => {
+    await files.writeMeta(dir, { ...ended, micLabel });
+    let writing = true;
+    const writes = (async () => {
+      for (let i = 0; i < 60; i++) await files.writeMeta(dir, { ...ended, micLabel, speakers: { mic: i + 1 } });
+      writing = false;
+    })();
+    let reads = 0;
+    let missing = 0;
+    while (writing) {
+      reads++;
+      if (!(await files.readMeta(dir))) missing++;
+    }
+    await writes;
+    expect(reads).toBeGreaterThan(0);
+    expect(missing).toBe(0);
+  });
+
+  it.each([ended, { ...ended, speakers: { mic: 2 } }])('igual à cópia, só sem a última quebra de linha, a ficha vale', async (whole) => {
+    await files.writeMeta(dir, whole);
+    const text = readFileSync(file(), 'utf8');
+    writeFileSync(`${file()}.x.lintel-tmp`, text);
+    writeFileSync(file(), text.trimEnd());
+    expect(await files.readMeta(dir)).toEqual(whole);
+    expect(await files.lostMeta(dir)).toBeNull();
+  });
+
+  it('a ficha que chega à última linha não precisa da cópia', async () => {
+    await files.writeMeta(dir, { ...ended, micLabel: 'Microfone: USB' });
+    writeFileSync(`${file()}.x.lintel-tmp`, readFileSync(file(), 'utf8'));
+    disk.copyReads = 0;
+    await files.readMeta(dir);
+    expect(disk.copyReads).toBe(0);
   });
 
   it('a escrita direta não deixa sobra de uma ficha mais comprida', async () => {

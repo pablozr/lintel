@@ -1035,6 +1035,20 @@ describe('queda no meio da gravação', () => {
       expect(console.error).toHaveBeenCalled();
     });
 
+    it.each([
+      ['com o áudio', { 'mic.wav': 64_000 }],
+      ['sem o áudio, já apagado', {}],
+    ])('já transcrita e cortada, %s: volta pela cópia, sem outro job', async (_, tracks: Record<string, number>) => {
+      leave(ended.slice(0, ended.indexOf('32\n') + 1), tracks);
+      writeFileSync(`${metaFile()}.x.lintel-tmp`, ended);
+      writeFileSync(join(dir(), 'transcricao.json'), '{}');
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(readFileSync(metaFile(), 'utf8')).toBe(ended);
+      expect(readFileSync(join(dir(), 'transcricao.json'), 'utf8')).toBe('{}');
+      expect(jobs).toEqual([]);
+      expect(commits.map((commit) => commit.message)).toEqual([`reunioes: grava ${id}`]);
+    });
+
     it('fora do nome do app, não há data de onde refazer', async () => {
       const other = join(root, 'reunioes', 'ata-de-maio');
       mkdirSync(other, { recursive: true });

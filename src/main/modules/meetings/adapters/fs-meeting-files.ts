@@ -29,12 +29,19 @@ const finishedMeta = new RegExp([
 const cutDate = /^(?:startedAt|endedAt): \d[\dT:.-]*$(?![\s\S])/m;
 
 /**
+ * As três últimas linhas inteiras, no fim do texto. A escrita direta que parou no meio nunca as deixa assim: a ficha
+ * encerrada é mais comprida que a aberta, e o resto da antiga não cai no começo de uma linha.
+ */
+const wholeEnd = /^endedAt: (?:null|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\r?\ndurationSec: \d+(?:\.\d+)?\r?\ninterrupted: (?:true|false)(?:\r?\n)?$(?![\s\S])/m;
+
+/**
  * A escrita direta de `writeMeta` que parou no meio deixa o começo da ficha nova e, depois dele, o que sobrou da que
  * estava lá, ainda sem o fim. Muitas vezes isso se lê como YAML, e só a cópia completa mostra que não é a ficha.
  */
 function cutFrom(copy: string, text: string): boolean {
   const before = copy.replace(/^endedAt: .*\ndurationSec: .*\ninterrupted: .*$/m, 'endedAt: null\ndurationSec: 0\ninterrupted: false');
-  if (text === copy || text === before) return false;
+  // Sem a última quebra de linha não falta nada.
+  if (text.trimEnd() === copy.trimEnd() || text === before) return false;
   let same = 0;
   while (same < text.length && text[same] === copy[same]) same++;
   const rest = text.slice(same);
@@ -102,15 +109,20 @@ async function metaCopies(dir: string): Promise<string[]> {
   return names.filter((name) => name.startsWith(`${meetingFiles.meta}.`) && name.endsWith(TEMP_SUFFIX)).map((name) => join(dir, name));
 }
 
-async function wholeCopies(dir: string): Promise<{ text: string; meta: MeetingMeta }[]> {
+/** As cópias inteiras, e o erro da que não se deixou ler: presa por outro programa ou trocada de nome no meio. */
+async function wholeCopies(dir: string): Promise<{ copies: { text: string; meta: MeetingMeta }[]; unread: unknown }> {
   const copies: { text: string; meta: MeetingMeta }[] = [];
+  let unread: unknown = null;
   for (const path of await metaCopies(dir)) {
-    const text = await readFile(path, 'utf8');
+    const text = await readFile(path, 'utf8').catch((error: unknown) => {
+      unread = error;
+      return '';
+    });
     // `interrupted` é a última linha que toda ficha tem: sem ela, a cópia foi cortada.
     const meta = /^interrupted: (?:true|false)\r?\n/m.test(text) ? readable(text) : null;
     if (meta) copies.push({ text, meta });
   }
-  return copies;
+  return { copies, unread };
 }
 
 /** Reuniões como pastas com `meta.yaml`, WAVs e texto (ADR-0008, ADR-0018). */
@@ -126,8 +138,9 @@ export class FsMeetingFiles implements MeetingFiles {
       const yaml = await readFile(join(dir, meetingFiles.meta), 'utf8');
       if (finishedMeta.test(yaml)) return options?.skipFinished ? null : parseMeta(yaml);
       if (options?.skipFinished && cutDate.test(yaml)) return null;
+      if (wholeEnd.test(yaml)) return parseMeta(yaml);
       // Cortada, ela não vale para ninguém: transcrever pela duração errada perderia quase toda a reunião.
-      return (await wholeCopies(dir)).some((copy) => cutFrom(copy.text, yaml)) ? null : parseMeta(yaml);
+      return (await wholeCopies(dir)).copies.some((copy) => cutFrom(copy.text, yaml)) ? null : parseMeta(yaml);
     } catch {
       return null;
     }
@@ -162,10 +175,13 @@ export class FsMeetingFiles implements MeetingFiles {
       throw error;
     });
     if (finishedMeta.test(text)) return null;
-    const copies = await wholeCopies(dir);
-    if (readable(text) && !cutDate.test(text) && !copies.some((copy) => cutFrom(copy.text, text))) return null;
-    const copy = copies.find(({ meta }) => meta.endedAt) ?? copies[0];
-    if (copy) return copy.meta;
+    const { copies, unread } = await wholeCopies(dir);
+    if (readable(text) && !cutDate.test(text) && (wholeEnd.test(text) || !copies.some((copy) => cutFrom(copy.text, text)))) return null;
+    const ended = copies.find(({ meta }) => meta.endedAt);
+    if (ended) return ended.meta;
+    // A que está presa pode ser a completa: refazer pelo áudio agora a apagaria. Fica para a próxima abertura.
+    if (unread) throw unread;
+    if (copies[0]) return copies[0].meta;
     const whole = text.slice(0, text.lastIndexOf('\n') + 1);
     const beforeCut = /^interrupted:/m.test(whole) ? null : readable(whole);
     // A duração pode ter se perdido no corte: sem `endedAt`, ela e o fim saem do tamanho das trilhas.
