@@ -486,7 +486,9 @@ fazer.
   com uma execução em curso. Quando repetir envia um pedido, a legenda diz
   de onde sai o texto. Nada é reenviado sozinho. O erro de um envio espera na
   etapa dele, mesmo que a pessoa tenha saído, e some ao enviar de novo ou apagar
-  o texto.
+  o texto com o erro à vista. "Tentar de novo" repete o mesmo pedido (texto,
+  skill, provedor e modelo); se o campo ou os chips mudaram, a legenda diz qual
+  é, e o que eles mostram sai pelo botão de enviar.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita, um círculo de 30px em `text` com uma seta para cima, que

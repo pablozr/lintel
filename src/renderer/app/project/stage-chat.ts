@@ -30,7 +30,7 @@ import { CURRENT_STATE_SKILL } from '../../../shared/current-state';
 import { LINTEL_API } from '../core/api';
 import { coalescer } from '../core/coalesce';
 import { Appearance } from '../core/appearance';
-import { ChatDrafts, type Sending, type Texts } from '../core/chat-drafts';
+import { type Ask, ChatDrafts, type Composer, type Destination, destinationKey, type Sending } from '../core/chat-drafts';
 import { errorMessage } from '../core/format';
 import { icons } from '../core/icons';
 import { Models } from '../core/models';
@@ -81,19 +81,21 @@ interface Failure {
 
 const skillKey = (projectId: string, stage: StageId) => `lintel.pedido.${projectId}/${stage}`;
 
-/** A mensagem gravada não diz com que skill foi pedida; guardada aqui, repetir roda a mesma. */
-function rememberSkill(input: SendMessageInput, runId: string | null): void {
+type Remembered = Pick<SendMessageInput, 'skill' | 'model' | 'effort'> & { provider?: ProviderId };
+
+/** A mensagem gravada não diz com que skill, modelo e raciocínio foi pedida; guardados aqui, repetir pede o mesmo. */
+function rememberRequest({ projectId, stage, skill, provider, model, effort }: SendMessageInput, runId: string | null): void {
   try {
-    localStorage.setItem(skillKey(input.projectId, input.stage), JSON.stringify({ runId, skill: input.skill }));
+    localStorage.setItem(skillKey(projectId, stage), JSON.stringify({ runId, skill, provider, model, effort }));
   } catch {
     // Sem armazenamento, repetir usa a skill da etapa.
   }
 }
 
-function rememberedSkill(projectId: string, stage: StageId, runId: string | null): string | null {
+function rememberedRequest({ projectId, stage }: Destination, runId: string | null): Remembered | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(skillKey(projectId, stage)) ?? 'null') as { runId: string; skill: string } | null;
-    return saved && saved.runId === runId ? saved.skill : null;
+    const saved = JSON.parse(localStorage.getItem(skillKey(projectId, stage)) ?? 'null') as (Remembered & { runId: string }) | null;
+    return saved && saved.runId === runId ? saved : null;
   } catch {
     return null;
   }
@@ -101,6 +103,9 @@ function rememberedSkill(projectId: string, stage: StageId, runId: string | null
 
 const sameRequest = (a: SendMessageInput, b: SendMessageInput) =>
   a.text.trim() === b.text.trim() && a.skill === b.skill && a.provider === b.provider && a.model === b.model && a.effort === b.effort;
+
+/** O pedido que esperava é o que acabou de ser achado. Sem a skill e o provedor ainda, vale o texto. */
+const matches = (ask: Ask, sent: Sending) => (ask.input ? sameRequest(ask.input, sent.input) : ask.original === sent.ask.original);
 
 const joined = (...parts: string[]) => parts.filter((part) => part.trim()).join('\n\n');
 
@@ -148,9 +153,6 @@ const REVIEW_ASKS: Record<StageId, string[]> = {
 };
 
 /** O pedido que sai quando a etapa anterior é aprovada de novo e esta já tem documento. */
-type Destination = { projectId: string; stage: StageId };
-const destinationKey = ({ projectId, stage }: Destination) => `${projectId}/${stage}`;
-
 const UPDATE_ASKS: Record<StageId, string> = {
   reunioes: HINTS.reunioes.asks[0]!,
   ata: 'Atualize a ata com o que mudou nas reuniões',
@@ -222,7 +224,7 @@ export interface ChatActivity {
                 @if (retryable()?.id === message.id && !failure()) {
                   <div class="repetir">
                     <button class="btn" data-testid="chat-retry" [disabled]="sending()" (click)="retryRun()">Tentar de novo</button>
-                    <span class="caption">Pede de novo a sua última mensagem.</span>
+                    <span class="caption">Pede de novo a sua última mensagem, com {{ how(rerun()!) }}.</span>
                   </div>
                 }
               </div>
@@ -623,16 +625,22 @@ export class StageChat {
   protected readonly providers = signal<ProviderStatus[]>([]);
   protected readonly skills = signal<SkillInfo[]>([]);
   private readonly settings = signal<WorkflowSettings | null>(null);
-  protected readonly chosen = signal<ProviderId | null>(null);
   /** As skills desta etapa, na ordem do catálogo. */
   protected readonly stageSkills = computed(() => {
     const stage = this.stage();
     const linked = this.codeLinked();
     return this.skills().filter((s) => (!s.stages || s.stages.includes(stage)) && (linked || s.name !== CURRENT_STATE_SKILL));
   });
-  private readonly destination = computed(() => ({ projectId: this.projectId(), stage: this.stage() }));
-  /** O que a pessoa escolheu no seletor, até trocar de etapa ou de projeto. */
-  private readonly pickedSkill = linkedSignal<object, string | null>({ source: this.destination, computation: () => null });
+  private readonly destination = computed<Destination>(() => ({ projectId: this.projectId(), stage: this.stage() }));
+  private readonly drafts = inject(ChatDrafts);
+  /** O que foi escrito, escolhido e pedido na etapa aberta. */
+  private readonly composer = computed(() => this.drafts.of(this.destination()));
+  protected readonly text = this.field('text', (text) => this.drafts.write(this.destination(), text));
+  /** O rascunho que deu lugar à revisão no campo: volta quando ela sai. */
+  protected readonly kept = this.field('kept');
+  /** O provedor escolhido no seletor; null é o da etapa. */
+  protected readonly chosen = this.field('provider');
+  private readonly pickedSkill = this.field('skill');
   /** A skill do composer: a escolhida, se ainda existe na lista; senão a da etapa, senão `eco`. */
   protected readonly skill = computed(() => {
     const names = this.stageSkills().map((s) => s.name);
@@ -645,24 +653,19 @@ export class StageChat {
     this.pickedSkill.set(name);
   }
   private readonly destroyRef = inject(DestroyRef);
-  private readonly drafts = inject(ChatDrafts);
-  protected readonly text = this.remembered(this.drafts.text);
-  /** O rascunho que deu lugar à revisão no campo: volta quando ela sai. */
-  protected readonly kept = this.remembered(this.drafts.kept);
   protected readonly draft = signal<Draft | null>(null);
-  protected readonly consentFor = signal<{ status: ProviderStatus; input: SendMessageInput; original: string | null } | null>(null);
-  protected readonly sending = computed(() => this.drafts.outgoing().has(destinationKey(this.destination())));
+  protected readonly consentFor = signal<{ status: ProviderStatus; ask: Ask } | null>(null);
+  protected readonly sending = computed(() => !!this.composer().sending);
+  private readonly busy = computed(() => this.sending() || !!this.consentFor() || !!this.thread()?.activeRun);
   /** Some ao trocar de etapa ou de projeto na mesma hora: o botão dela nunca vale para outra. */
   private readonly localFailure = linkedSignal<object, Failure | null>({ source: this.destination, computation: () => null });
   protected readonly failure = computed<Failure | null>(() => this.localFailure() ?? this.sendFailure());
   /** A do envio espera na etapa dele, mesmo que a pessoa não estivesse aqui quando ele falhou. */
   private readonly sendFailure = computed<Failure | null>(() => {
-    const failed = this.drafts.failed().get(destinationKey(this.destination()));
-    if (!failed) return null;
-    const again = failed.fromField
-      ? { hint: 'O texto continua no campo.', retry: () => this.send() }
-      : { hint: 'O campo não foi mudado.', retry: () => this.retryRun() };
-    return { title: 'Não deu para enviar o pedido', detail: failed.detail, ...again };
+    const { failed } = this.composer();
+    if (!failed || this.sending() || this.consentFor()) return null;
+    const { ask, detail } = failed;
+    return { title: 'Não deu para enviar o pedido', detail, hint: this.repeatHint(ask), retry: () => this.repeat(ask) };
   });
   /** O erro que encerrou a conversa: só ele pode ser repetido, e nunca com uma execução em curso. */
   protected readonly retryable = computed<ChatMessage | null>(() => {
@@ -707,6 +710,8 @@ export class StageChat {
     return error ? 'Ver o erro' : 'Ver resposta nova';
   });
   private providersLoad: Promise<void> | null = null;
+  private catalogsLoad: Promise<unknown> | null = null;
+  private readonly catalogs = signal(false);
   /** A leitura da conversa da etapa aberta. */
   private loading: Promise<void> = Promise.resolve();
   private readonly deltas = coalescer<Delta>((items) => this.applyDeltas(items), STREAM_FRAME_MS);
@@ -714,6 +719,17 @@ export class StageChat {
   protected readonly recordingHere = computed(
     () => (this.rec.state() === 'gravando' || this.rec.state() === 'parando') && this.rec.projectId() === this.projectId(),
   );
+
+  /** O pedido que "Tentar de novo" repete quando a execução falhou: o mesmo, não o que os seletores mostram agora. */
+  protected readonly rerun = computed<SendMessageInput | null>(() => {
+    const asked = this.retryable() && lastAsked(this.thread()!);
+    if (!asked) return null;
+    const at = this.destination();
+    const saved = rememberedRequest(at, asked.runId);
+    const provider = saved?.provider ?? asked.provider ?? this.provider();
+    const model = saved?.provider ? { model: saved.model ?? null, effort: saved.effort ?? null } : this.models.choice(provider);
+    return { ...at, text: asked.text, provider, skill: saved?.skill ?? this.skill(), ...model };
+  });
 
   /** O escolhido no composer; senão o da sessão, o da etapa e o padrão, nessa ordem. */
   protected readonly provider = computed<ProviderId>(() => {
@@ -761,8 +777,8 @@ export class StageChat {
   );
 
   constructor() {
-    void this.api.workflow.skills().then((skills) => this.skills.set(skills));
-    void this.api.workflow.getSettings().then((settings) => this.settings.set(settings));
+    // Se falhar, o envio tenta de novo e diz o que houve.
+    void this.loadCatalogs().catch(() => undefined);
     void this.loadProviders().catch((error: unknown) => this.fail(this.providersFailure(), error));
 
     effect(() => {
@@ -773,7 +789,7 @@ export class StageChat {
         this.end.reset();
         this.thread.set(null);
         this.draft.set(null);
-        this.chosen.set(null);
+        this.drafts.open({ projectId, stage });
         this.consentFor.set(null);
         this.loading = this.reload(projectId, stage);
       });
@@ -869,12 +885,9 @@ export class StageChat {
     this.focusComposer();
   }
 
-  /** O texto da etapa aberta, guardado fora da conversa. */
-  private remembered(texts: Texts) {
-    const key = computed(() => destinationKey(this.destination()));
-    return Object.assign(computed(() => texts().get(key()) ?? ''), {
-      set: (text: string) => this.drafts.write(texts, key(), text),
-    });
+  /** Um campo do composer da etapa aberta, guardado fora da conversa. */
+  private field<K extends keyof Composer>(name: K, set = (value: Composer[K]) => this.drafts.patch(this.destination(), { [name]: value })) {
+    return Object.assign(computed(() => this.composer()[name]), { set });
   }
 
   private write(text: string): void {
@@ -908,7 +921,7 @@ export class StageChat {
    * estava lá volta depois. Com um pedido em andamento, ela espera no composer, embaixo do que já havia.
    */
   async sendReview(text: string): Promise<void> {
-    const busy = this.sending() || this.consentFor() || this.thread()?.activeRun;
+    const busy = this.busy();
     // A barra só chama a skill no começo do campo: esse pedido nunca vai para baixo de outro texto.
     if (busy && !text.startsWith('/')) return this.suggest(joined(this.text(), text));
     this.kept.set(joined(this.kept(), this.text()));
@@ -919,29 +932,61 @@ export class StageChat {
 
   protected async send(): Promise<void> {
     const original = this.text();
-    if (!original.trim() || this.sending() || this.consentFor() || this.thread()?.activeRun) return;
+    if (!original.trim() || this.busy()) return;
+    const at = this.destination();
+    // Antes de a conversa e as listas chegarem, os seletores ainda não mostram a skill e o provedor da etapa.
+    const known = this.catalogs() && !!this.shown(at) && !this.missingSkill();
+    await this.submit({ at, original, input: known ? this.compose(original) : null });
+  }
+
+  /** O pedido que o campo e os seletores mostram. */
+  private compose(original: string): SendMessageInput {
     const provider = this.provider();
-    const { skill, text } = slashCommand(original, this.skill(), this.stageSkills());
-    const input = { ...this.destination(), text, provider, skill, ...this.models.choice(provider) };
-    await this.submit(input, original, false);
+    return { ...this.destination(), ...slashCommand(original, this.skill(), this.stageSkills()), provider, ...this.models.choice(provider) };
+  }
+
+  private missingSkill(): string | null {
+    const picked = this.pickedSkill();
+    return picked && !this.stageSkills().some((s) => s.name === picked) ? picked : null;
   }
 
   protected async accept(): Promise<void> {
     const pending = this.consentFor();
-    if (!pending || pending.input.projectId !== this.projectId() || pending.input.stage !== this.stage()) return;
+    if (!pending || !this.onScreen(pending.ask.at)) return;
     this.consentFor.set(null);
-    await this.submit(pending.input, pending.original, true);
+    await this.submit(pending.ask, true);
+  }
+
+  /** O mesmo pedido que falhou, mesmo que o campo e os seletores tenham mudado: o que eles mostram sai pelo botão de enviar. */
+  private async repeat(ask: Ask): Promise<void> {
+    if (!this.onScreen(ask.at) || this.busy() || this.composer().failed?.ask !== ask) return;
+    await this.submit(ask);
+  }
+
+  private repeatHint({ original, input }: Ask): string {
+    const choice = { skill: this.skill(), provider: this.provider() };
+    const now = input && slashCommand(this.text(), choice.skill, this.stageSkills());
+    const same = !input || (now?.skill === input.skill && sameRequest(input, { ...input, provider: choice.provider, ...this.models.choice(choice.provider) }));
+    const inField = original !== null && original === this.text();
+    if (inField && same) return 'O texto continua no campo.';
+    const text = (input?.text ?? original ?? '').trim().replace(/\s+/g, ' ');
+    return `Repete “${text.length > 60 ? text.slice(0, 59) + '…' : text}”${input ? ` com ${this.how(input)}` : ''}.${inField ? '' : ' O campo não muda.'}`;
+  }
+
+  protected how({ skill, provider }: SendMessageInput): string {
+    return `/${skill} no ${this.shortName(provider)}`;
   }
 
   /** Pede de novo a última mensagem da pessoa, pelo mesmo caminho do envio; o campo não muda. */
   async retryRun(): Promise<void> {
-    if (!this.retryable() || this.sending() || this.consentFor()) return;
-    const asked = lastAsked(this.thread()!)!;
-    const provider = this.provider();
-    const { projectId, stage } = this.destination();
-    const skill = rememberedSkill(projectId, stage, asked.runId) ?? this.skill();
-    const input = { projectId, stage, text: asked.text, provider, skill, ...this.models.choice(provider) };
-    await this.submit(input, null, false);
+    const at = this.destination();
+    const failed = { title: 'Não deu para enviar o pedido', hint: 'O campo não foi mudado.', retry: () => this.retryRun() };
+    await this.attempt(failed, async () => {
+      await this.loadCatalogs();
+      const input = this.rerun();
+      if (!input || !this.onScreen(at) || this.busy()) return;
+      await this.submit({ at, original: null, input });
+    });
   }
 
   async cancel(runId: string): Promise<void> {
@@ -951,73 +996,98 @@ export class StageChat {
     );
   }
 
-  private async submit(input: SendMessageInput, original: string | null, accept: boolean): Promise<void> {
-    const key = destinationKey(input);
-    this.drafts.outgoing.update((keys) => new Set(keys).add(key));
+  private async submit(ask: Ask, accept = false): Promise<void> {
+    const { at } = ask;
+    // Repetir só dispensa o erro quando o pedido sai: recusar o aviso do provedor não pode perdê-lo.
+    const again = this.drafts.of(at).failed?.ask === ask;
+    this.drafts.patch(at, { sending: ask, ...(again ? {} : { failed: null }) });
     this.localFailure.set(null);
-    this.drafts.fail(key, null);
     this.reveal();
     try {
-      await this.deliver(input, original, accept);
+      await this.deliver(ask, again, accept);
     } catch (error) {
-      this.drafts.fail(key, { detail: errorMessage(error), fromField: original !== null });
+      // O provedor pode ter saído do ar ou perdido o login: a próxima tentativa pergunta de novo.
+      this.providersLoad = null;
+      if (this.onScreen(at)) this.localFailure.set(null);
+      this.drafts.patch(at, { failed: { ask, detail: errorMessage(error) } });
     }
-    this.drafts.outgoing.update((keys) => new Set([...keys].filter((k) => k !== key)));
+    this.drafts.patch(at, { sending: null });
   }
 
   /** Termina com o pedido feito, ou com a tela mostrando por que ele espera; fora disso, lança. */
-  private async deliver(input: SendMessageInput, original: string | null, accept: boolean): Promise<void> {
+  private async deliver(ask: Ask, again: boolean, accept: boolean): Promise<void> {
+    const { at, original } = ask;
     // Quem saiu não vê o aviso do provedor nem o que já está rodando: o pedido espera a pessoa voltar.
     const stay = () => {
-      if (!this.onScreen(input)) throw new Error('Você saiu da etapa antes de o pedido ser enviado.');
+      if (!this.onScreen(at)) throw new Error('Você saiu da etapa antes de o pedido ser enviado.');
     };
     // Lido antes de esperar: a recarga da conversa resolve o envio sem resposta e o apaga daqui.
-    const lost = this.drafts.unsure.get(destinationKey(input));
-    if (accept) this.providers.set(await this.api.workflow.acceptConsent(input.provider));
+    const lost = this.drafts.of(at).unsure;
+    if (accept && ask.input) this.providers.set(await this.api.workflow.acceptConsent(ask.input.provider));
     else await this.loadProviders();
+    await this.loadCatalogs();
     // Quem saiu e voltou espera a conversa: sem ela, uma resposta perdida não teria como ser reconhecida.
     for (let seen: unknown; seen !== this.loading; ) await (seen = this.loading);
     stay();
-    if (this.thread()?.activeRun) return;
-    const status = this.providers().find((p) => p.id === input.provider);
-    if (!status) return;
-    if (!status.consentAcceptedAt) {
-      this.consentFor.set({ status, input, original });
-      return;
+    // Sem saber o que já havia na conversa, uma resposta perdida viraria pedido em dobro: se não der para ler, não envia.
+    if (!this.shown(at)) {
+      await this.read(at);
+      stay();
     }
+    const input = (ask.input ??= this.firstInput(original ?? ''));
     // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
     if (lost) {
+      if (!lost.arrived) {
+        await this.read(at);
+        stay();
+      }
       const same = sameRequest(lost.input, input);
-      // Pedido diferente: o que está no campo ainda não saiu, então não é apagado.
-      const arrived = await this.arrived(same ? lost : { ...lost, original: null });
       // Repetir a execução que falhou só vale enquanto ela for a última da conversa.
-      if (arrived && (same || original === null)) return;
-      stay();
-      if (this.thread()?.activeRun) return;
+      if (lost.arrived && (same || original === null)) {
+        this.drafts.patch(at, { failed: null });
+        return this.clearField(at, original);
+      }
     }
-    // Logo depois de trocar de etapa, a conversa na memória ainda é a da anterior.
-    let before = this.shown(input);
-    if (!before) {
-      // Sem saber o que já havia na conversa, uma resposta perdida viraria pedido em dobro: se não der para ler, não envia.
-      before = await this.api.workflow.thread(input.projectId, input.stage);
-      stay();
-      if (before.activeRun) return this.thread.set(before);
+    const before = this.thread()!;
+    if (before.activeRun) {
+      if (original === null || original === this.text()) return;
+      throw new Error('O agente já está trabalhando nesta etapa.');
     }
-    const sent = { input, original, seen: new Set(before.messages.filter((m) => m.role === 'voce').map((m) => m.id)) };
+    const status = this.providers().find((p) => p.id === input.provider);
+    // O alerta em cima do campo é sobre o provedor do seletor; o deste pedido pode ser outro.
+    const alerted = !again && input.provider === this.provider();
+    if (!status || (!alerted && (status.installed === false || status.loggedIn === false)))
+      throw new Error(`O ${this.shortName(input.provider)} não está instalado ou logado. O pedido não foi mandado a outro.`);
+    if (!status.consentAcceptedAt) {
+      this.consentFor.set({ status, ask });
+      return;
+    }
+    const seen = new Set(before.messages.filter((m) => m.role === 'voce').map((m) => m.id));
+    const sent: Sending = { ask, input, seen, arrived: false };
     let thread: ThreadView;
     try {
       thread = await this.api.workflow.send(input);
     } catch (error) {
-      this.drafts.unsure.set(destinationKey(input), sent);
-      // Sem conseguir reler, vale a conversa que a tela já recebeu pelo evento da execução.
-      const arrived = await this.arrived(sent).catch(() => {
-        const shown = this.onScreen(input) ? this.shown(input) : null;
-        return !!shown && has(sent, shown) && this.reconcile(sent, shown);
+      this.drafts.patch(at, { unsure: sent });
+      await this.read(at).catch(() => {
+        // Sem conseguir reler, vale a conversa que a tela já recebeu pelo evento da execução.
+        const shown = this.onScreen(at) ? this.shown(at) : null;
+        if (shown && has(sent, shown)) this.delivered(shown, sent);
       });
-      if (arrived) return;
+      // Outra tela também pode tê-lo achado, e já ter limpado o campo.
+      if (sent.arrived) return;
       throw error;
     }
-    this.delivered(thread, input, original);
+    this.delivered(thread, sent);
+  }
+
+  /** O pedido feito antes de a tela saber a skill e o provedor da etapa. */
+  private firstInput(original: string): SendMessageInput {
+    const gone = this.missingSkill();
+    const input = this.compose(original);
+    if (!gone || input.skill !== this.skill()) return input;
+    this.pickedSkill.set(null);
+    throw new Error(`A skill /${gone} não está disponível nesta etapa. Sem ela, o pedido sai com /${input.skill}.`);
   }
 
   private onScreen(destination: Destination): boolean {
@@ -1030,35 +1100,47 @@ export class StageChat {
     return thread?.projectId === projectId && thread.stage === stage ? thread : null;
   }
 
-  /** Relê a conversa: o pedido sem resposta foi gravado? Se foi, tudo segue como num envio que deu certo. */
-  private async arrived(sent: Sending): Promise<boolean> {
-    return this.reconcile(sent, await this.api.workflow.thread(sent.input.projectId, sent.input.stage));
-  }
-
-  private reconcile(sent: Sending, thread: ThreadView): boolean {
-    const key = destinationKey(sent.input);
-    const found = has(sent, thread);
+  /** Lê a conversa do main. Se ela já tem o envio que ficou sem resposta, tudo segue como num que deu certo. */
+  private async read(at: Destination): Promise<void> {
+    const asked = this.drafts.of(at).unsure;
+    const thread = await this.api.workflow.thread(at.projectId, at.stage);
+    const lost = this.drafts.of(at).unsure;
+    if (lost && has(lost, thread)) return this.delivered(thread, lost);
     // Com a pessoa fora, o que não foi achado continua em dúvida até ela voltar.
-    if (!found && !this.onScreen(sent.input)) return false;
-    this.drafts.unsure.delete(key);
-    if (found) {
-      // O erro que dizia que ele não saiu deixou de ser verdade.
-      this.drafts.fail(key, null);
-      this.delivered(thread, sent.input, sent.original);
-    } else this.thread.set(thread);
-    return found;
+    if (!this.onScreen(at)) return;
+    // Uma leitura pedida antes do envio não prova que ele não chegou.
+    if (lost && lost === asked) this.drafts.patch(at, { unsure: null });
+    this.thread.set(thread);
   }
 
-  private delivered(thread: ThreadView, input: SendMessageInput, original: string | null): void {
-    // Antes de conferir a etapa: o pedido foi feito mesmo que a pessoa já tenha saído dela.
-    rememberSkill(input, lastAsked(thread)?.runId ?? null);
-    this.drafts.sent(destinationKey(input), original);
-    if (!this.onScreen(input)) return;
+  /** O pedido foi gravado, mesmo que a pessoa já tenha saído da etapa. */
+  private delivered(thread: ThreadView, sent: Sending): void {
+    const { ask, input } = sent;
+    const { at } = ask;
+    sent.arrived = true;
+    const last = lastAsked(thread);
+    if (last?.text === input.text.trim()) rememberRequest(input, last.runId);
+    const { unsure, failed, provider, sending } = this.drafts.of(at);
+    this.drafts.patch(at, {
+      unsure: unsure === sent ? null : unsure,
+      // O erro que dizia que ele não saiu deixou de ser verdade; o de outro pedido continua.
+      failed: failed && matches(failed.ask, sent) ? null : failed,
+      provider: provider === input.provider ? null : provider,
+    });
+    // Com outro pedido a caminho, o texto é dele: quem o envia decide.
+    if (!sending || sending === ask) this.clearField(at, ask.original);
+    if (!this.onScreen(at)) return;
+    this.localFailure.set(null);
+    // Uma resposta atrasada não desfaz o que a tela já leu depois dela.
+    if ((this.shown(at)?.messages.length ?? 0) > thread.messages.length) return;
     this.settle(() => this.thread.set(thread));
-    this.write(this.text());
-    if (this.provider() === input.provider) this.chosen.set(null);
     const run = thread.activeRun;
     if (run && this.draft()?.runId !== run.id) this.draft.set(newDraft(run.id));
+  }
+
+  private clearField(at: Destination, original: string | null): void {
+    this.drafts.sent(at, original);
+    if (this.onScreen(at)) this.entrada().nativeElement.value = this.text();
   }
 
   /** A primeira mensagem tira o composer do meio: ele desce até o rodapé em vez de pular. */
@@ -1127,15 +1209,27 @@ export class StageChat {
   private async reload(projectId: string, stage: StageId): Promise<void> {
     const failed = { title: 'Não deu para carregar a conversa', hint: '', retry: () => this.reload(projectId, stage) };
     await this.attempt(failed, async () => {
+      const at = { projectId, stage };
       // O "Tentar de novo" de uma etapa que já saiu da tela não lê nada.
-      if (projectId !== this.projectId() || stage !== this.stage()) return;
-      const thread = await this.api.workflow.thread(projectId, stage);
-      if (projectId !== this.projectId() || stage !== this.stage()) return;
-      const lost = this.drafts.unsure.get(destinationKey({ projectId, stage }));
-      if (lost) this.reconcile(lost, thread);
-      else this.thread.set(thread);
-      if (!thread.activeRun) this.draft.set(null);
+      if (!this.onScreen(at)) return;
+      await this.read(at);
+      if (this.onScreen(at) && !this.thread()?.activeRun) this.draft.set(null);
     });
+  }
+
+  /** As skills e o provedor padrão de cada etapa. */
+  private loadCatalogs(): Promise<unknown> {
+    const { workflow } = this.api;
+    this.catalogsLoad ??= Promise.all([
+      workflow.skills().then((skills) => this.skills.set(skills)),
+      workflow.getSettings().then((settings) => this.settings.set(settings)),
+    ])
+      .then(() => this.catalogs.set(true))
+      .catch((error: unknown) => {
+        this.catalogsLoad = null;
+        throw error;
+      });
+    return this.catalogsLoad;
   }
 
   private loadProviders(): Promise<void> {

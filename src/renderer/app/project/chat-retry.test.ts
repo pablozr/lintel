@@ -194,7 +194,7 @@ it('falha ao repetir aparece no mesmo bloco, e repetir de novo funciona', async 
   workflow.send.mockRejectedValueOnce(new Error('caiu'));
   await chat['retryRun']();
   expect(chat['failure']()?.title).toBe('Não deu para enviar o pedido');
-  expect(chat['failure']()?.hint).toBe('O campo não foi mudado.');
+  expect(chat['failure']()?.hint).toBe('Repete “Gere a ata” com /ata no Claude. O campo não muda.');
   await retry(chat);
   expect(workflow.send).toHaveBeenCalledTimes(2);
   expect(chat['failure']()).toBeNull();
@@ -298,7 +298,7 @@ it('mesmo texto com outra skill é outro pedido', async () => {
   await chat['send']();
   workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Confira tudo'), said('6', 'agente', 'Feito.')]));
   chat['pickSkill']('pendencias');
-  await retry(chat);
+  await chat['send']();
   expect(workflow.send).toHaveBeenLastCalledWith(expect.objectContaining({ skill: 'pendencias' }));
 });
 
@@ -325,7 +325,7 @@ it.each([
   await chat['send']();
   workflow.thread.mockResolvedValue(view([said('5', 'voce', 'Confira tudo')], { activeRun }));
   chat['pickSkill']('pendencias');
-  await retry(chat);
+  await chat['send']();
   expect(workflow.send).toHaveBeenCalledTimes(sends);
   expect(chat['text']()).toBe('Confira tudo');
   expect(chat['failure']() === null).toBe(activeRun !== null);

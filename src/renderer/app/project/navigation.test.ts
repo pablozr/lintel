@@ -86,6 +86,8 @@ it('uma resposta atrasada não substitui a outra conversa ou o texto novo', asyn
   const pending = chat['send']();
   await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'A', stage: 'ata', text: 'Dados de A' })));
   stage.set('requisitos');
+  // O efeito da troca, que não roda aqui, tira a conversa anterior da tela.
+  chat['thread'].set(null);
   chat['text'].set('Nova pergunta');
   result.resolve({ messages: [], activeRun: null });
   await pending;
