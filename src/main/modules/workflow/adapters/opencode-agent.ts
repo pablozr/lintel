@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { ModelOption } from '../../../../shared/contracts';
 import { MODELS_TTL_MS } from '../domain/providers';
 import { toProjectPath } from '../domain/write-scope';
-import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+import type { AgentAskInput, AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { findExecutable, killTree, runCommand } from './executables';
 import { cacheFor, toOpencodeModelRef, toOpencodeModels } from './model-lists';
 import { promptWithSkill } from './skill-files';
@@ -12,6 +12,11 @@ const serverConfig = (web: boolean) => {
   const net = web ? 'allow' : 'deny';
   return { permission: { edit: 'allow', bash: 'deny', webfetch: net, websearch: net, external_directory: 'deny' } };
 };
+
+/** Pergunta de texto: nenhuma ação, nem ler (ADR-0053). */
+export const DENY_ALL = { permission: { '*': 'deny' } };
+
+type Permissions = { action: string; resource: string; effect: 'allow' | 'deny' }[];
 
 /** Tempo para o `opencode serve` dizer onde está ouvindo. */
 const START_TIMEOUT_MS = 30_000;
@@ -25,6 +30,31 @@ export class OpencodeAgent implements AgentPort {
   readonly listModels = cacheFor(MODELS_TTL_MS, () => this.loadModels());
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
+    const text = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
+    // Na sessão, a última regra que casa vale: nega tudo e libera o escopo da etapa.
+    const permissions: Permissions = [
+      { action: 'edit', resource: '*', effect: 'deny' },
+      ...input.scope.map((entry) => ({
+        action: 'edit',
+        resource: entry.endsWith('/') ? `${entry}*` : entry,
+        effect: 'allow' as const,
+      })),
+    ];
+    yield* this.session(input, text, serverConfig(input.skill.web), permissions, input.resume);
+  }
+
+  async *ask(input: AgentAskInput): AsyncIterable<AgentEvent> {
+    const text = `${input.instructions}\n\n${input.prompt}`;
+    yield* this.session(input, text, DENY_ALL, [{ action: '*', resource: '*', effect: 'deny' }], null);
+  }
+
+  private async *session(
+    input: Pick<AgentRunInput, 'cwd' | 'model' | 'signal'>,
+    text: string,
+    config: object,
+    permissions: Permissions,
+    resume: string | null,
+  ): AsyncIterable<AgentEvent> {
     if (input.signal.aborted) return;
     const exe = await findExecutable('opencode');
     if (!exe) return yield { type: 'erro', message: 'O OpenCode não está instalado. Veja os comandos em Configurações.' };
@@ -33,7 +63,7 @@ export class OpencodeAgent implements AgentPort {
     const server = spawn(exe, ['serve', '--hostname=127.0.0.1', '--port=0'], {
       cwd: input.cwd,
       windowsHide: true,
-      env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(serverConfig(input.skill.web)) },
+      env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
     });
     try {
       const { url, password } = await waitForServer(server, input.signal);
@@ -42,32 +72,23 @@ export class OpencodeAgent implements AgentPort {
         headers: { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` },
       });
 
-      // Na sessão, a última regra que casa vale: nega tudo e libera o escopo da etapa.
       const model = input.model ? toOpencodeModelRef(input.model) : null;
       const sessionID =
-        input.resume ??
+        resume ??
         (
           await client.session.create({
             location: { directory: input.cwd },
             ...(model ? { model } : {}),
-            permissions: [
-              { action: 'edit', resource: '*', effect: 'deny' },
-              ...input.scope.map((entry) => ({
-                action: 'edit',
-                resource: entry.endsWith('/') ? `${entry}*` : entry,
-                effect: 'allow' as const,
-              })),
-            ],
+            permissions,
           })
         ).id;
       yield { type: 'sessao', session: sessionID };
-      if (input.resume && model) await client.session.switchModel({ sessionID, model });
+      if (resume && model) await client.session.switchModel({ sessionID, model });
 
       if (input.signal.aborted) return;
       const onAbort = () => void client.session.interrupt({ sessionID }).catch(() => undefined);
       input.signal.addEventListener('abort', onAbort, { once: true });
       try {
-        const text = !input.loadSkill ? input.prompt : promptWithSkill(input.skill, input.scope, input.prompt);
         yield* promptEvents(
           (signal) => client.event.subscribe({ signal }),
           () => client.session.prompt({ sessionID, text }),
