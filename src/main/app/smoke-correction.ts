@@ -92,6 +92,11 @@ export async function correctionThroughUi(
   await shot('corrigir-descartar');
   await click('[data-testid="confirm-no"]');
   checks['avisaAntesDePerder'] = asked && (await until(`document.querySelector('[data-testid="line-text"]')?.value === ${JSON.stringify(RIGHT)} && !document.querySelector('[data-testid="confirm-dialog"][open]')`));
+  // O lápis de outra fala trocaria o editor: a mesma pergunta, e o "não" devolve o foco ao que se digitava.
+  await edit(2);
+  const askedPencil = await until(`!!document.querySelector('[data-testid="confirm-dialog"][open]')`);
+  await click('[data-testid="confirm-no"]');
+  checks['avisaAoTrocarDeFala'] = askedPencil && (await until(`document.activeElement?.dataset.testid === 'line-text' && document.activeElement.value === ${JSON.stringify(RIGHT)}`));
   // Trocar de etapa também desmonta o editor: a mesma pergunta.
   await step(1);
   const askedStage = await until(`!!document.querySelector('[data-testid="confirm-dialog"][open]')`);
@@ -110,6 +115,14 @@ export async function correctionThroughUi(
   await set('[data-testid="line-speaker"]', 'sistema:1', 'change');
   await click('[data-testid="line-save"]');
   checks['falanteNaTela'] = await until(`document.querySelectorAll('.turno').length === 2 && document.querySelectorAll('.turno')[1].textContent.includes('março')`);
+  // Já falhou uma vez sem dizer por quê: guarda o que a tela mostrava.
+  if (!checks['falanteNaTela'])
+    report['falanteNaTelaFalhou'] = await js(`({
+      avisos: [...document.querySelectorAll('[role="alert"]')].map((el) => el.textContent.trim()),
+      editor: document.querySelector('[data-testid="line-editor"]')?.textContent.trim() ?? null,
+      pergunta: document.querySelector('[data-testid="confirm-dialog"][open]')?.textContent.trim() ?? null,
+      turnos: [...document.querySelectorAll('.turno')].map((el) => el.textContent.trim()),
+    })`);
   await shot('corrigir-depois');
   // O lápis aberto sem mudar nada não segura ninguém.
   await until(`!document.querySelector('[data-testid="line-editor"]')`);
@@ -175,8 +188,10 @@ export async function correctionThroughUi(
   await js(`document.querySelector('[data-testid="replace-item"] input').click()`);
   await confirmLabel('em 2 falas');
   await shot('corrigir-todas');
-  await click('[data-testid="replace-confirm"]');
-  await until(`!document.querySelector('[data-testid="replace-dialog"]')`);
+  // Cancelar logo depois de confirmar, com a gravação no ar: a caixa fecha, o foco fica no painel e a troca chega igual.
+  await js(`(() => { document.querySelector('[data-testid="replace-confirm"]').click(); document.querySelector('[data-testid="replace-cancel"]').click(); })()`);
+  checks['fechaSalvando'] = await until(`!document.querySelector('[data-testid="replace-dialog"]') && document.activeElement?.dataset.testid === 'transcript-back'`);
+  await until(`document.querySelectorAll('[data-testid="transcript-line"]')[3].textContent.includes('pela nota.')`);
   checks['trocouEmTodas'] = texts()[1] === 'A nota vem do çape, e o boleto vem do banco.' && texts()[3] === 'Combinado, a gente começa pela nota.';
   checks['umCommitPeloLote'] = (await git.log()).length === commits + 1;
 }

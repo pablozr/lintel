@@ -295,3 +295,18 @@ it('aprovação gravada depois de um clique diz que foi aprovada, sem pedir para
   expect(await approval).toBe('aprovada');
   ws.show({ kind: 'inicio' });
 });
+
+it('aprovação gravada depois de um clique relê o projeto, para a barra não pedir aprovação de novo', async () => {
+  const { ws, answers, approve } = setup(true);
+  let finish!: (project: ProjectSummary) => void;
+  approve.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const approval = ws.approve('p1', 'ata', 'Ana');
+  click();
+  const before = answers.length;
+  finish(project);
+  await approval;
+  expect(answers.length).toBe(before + 1);
+  answers.at(-1)!.resolve({ ...project, name: 'Relido' });
+  await vi.waitFor(() => expect(ws.openProject()?.name).toBe('Relido'));
+  ws.show({ kind: 'inicio' });
+});

@@ -214,3 +214,17 @@ it('aprovada depois de a pessoa ir a outro lugar: fecha o campo e relê, sem ava
   await panel['approve']('Ana');
   expect([panel['approving'](), reload.mock.calls.length, approved]).toEqual([false, 1, []]);
 });
+
+it('aprovada depois de a pessoa ir a outro projeto: não mexe no campo nem relê o de lá', async () => {
+  const { panel } = restoring();
+  let finish!: (done: 'aprovada') => void;
+  Object.assign(panel['ws'], { approve: () => new Promise((resolve) => (finish = resolve)) });
+  const reload = vi.fn();
+  Object.assign(panel, { reload });
+  const pending = panel['approve']('Ana');
+  Object.assign(panel, { projectId: () => 'outro' });
+  panel['approving'].set(true);
+  finish('aprovada');
+  await pending;
+  expect([panel['approving'](), reload.mock.calls.length, panel['busy']()]).toEqual([true, 0, false]);
+});

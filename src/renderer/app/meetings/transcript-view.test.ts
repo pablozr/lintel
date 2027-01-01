@@ -663,3 +663,37 @@ it('fechar "Trocar palavra" desiste da saída que esperava o salvamento', async 
   await settle();
   expect(nav.reading()?.meetingId).toBe('m');
 });
+
+it('sair enquanto o lápis de outra fala pergunta: a pergunta nova vale, e a velha não reabre nada', async () => {
+  const { view, nav, confirm } = await twoLines();
+  view['editLine']({ text: 'digitado' });
+  view['openEditor'](1);
+  nav.close();
+  await settle();
+  confirm.answer(true);
+  await settle();
+  expect([confirm.question(), view['editing'](), nav.reading()]).toEqual([null, null, null]);
+});
+
+it('trocar de fala só descarta a fala: o nome digitado fica, e só o falante mudado já pergunta', async () => {
+  const { view, confirm } = await twoLines();
+  view['setDraft']('me' as never, 'Ana');
+  view['editLine']({ speaker: 'sistema:1' as never });
+  view['openEditor'](1);
+  expect(confirm.question()?.action).toBe('Descartar');
+  confirm.answer(true);
+  await settle();
+  expect([view['editing']()?.index, view['drafts']()['me']]).toEqual([1, 'Ana']);
+});
+
+it.each([
+  ['na mesma reunião, mostra o texto novo', false, 'nova'],
+  ['já em outra reunião, não escreve nela', true, 'velha'],
+])('o salvamento de "Trocar palavra" que termina com a caixa fechada, %s', async (_, left, text) => {
+  const { view, nav, open, end } = await replacing();
+  view['closeReplace']();
+  if (left) await open('n');
+  end();
+  await settle();
+  expect([nav.reading()?.meetingId, view['data']()?.lines[0]?.text, view['replacing'](), view['saving']()]).toEqual([left ? 'n' : 'm', text, null, false]);
+});
