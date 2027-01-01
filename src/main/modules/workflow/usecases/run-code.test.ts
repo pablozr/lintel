@@ -14,6 +14,7 @@ import { GitRedactedCopy } from '../adapters/git-redacted-copy';
 import { GitWorkspace } from '../adapters/git-workspace';
 import { SkillFiles } from '../adapters/skill-files';
 import { SqliteChatStore } from '../adapters/sqlite-chat-store';
+import { SqliteHunchStore } from '../adapters/sqlite-hunch-store';
 import { SqliteRedactionStore } from '../adapters/sqlite-redaction-store';
 import { TempCodeWorkspace } from '../adapters/temp-code-workspace';
 import type { AgentRunInput, CodeLink, RunContext, WorkflowDeps } from '../ports';
@@ -97,6 +98,7 @@ beforeEach(async () => {
     queue: { enqueue: (runId) => (queued.push(runId), `job-${runId}`), cancel: async () => undefined },
     checks: { afterRun: async () => ({ written: [], problems: [], reviewFindings: null, next: null }) },
     redaction: new SqliteRedactionStore(db, async () => hidden),
+    hunches: { enabled: () => false, store: new SqliteHunchStore(db) },
     redactedCopy: new GitRedactedCopy(join(base, 'ocultos')),
     code: {
       links: { get: () => link, set: () => undefined },

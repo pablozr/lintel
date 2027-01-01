@@ -122,4 +122,12 @@ export const migrations: string[] = [
    CREATE TRIGGER search_lines_delete AFTER DELETE ON search_lines BEGIN
      INSERT INTO search_text (search_text, rowid, text) VALUES ('delete', old.id, old.text);
    END;`,
+  // Palpite privado (ADR-0054): uma linha por geração, gravada antes de perguntar, para a queda não gastar outra chamada.
+  `CREATE TABLE hunch_rounds (
+     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     questions TEXT NOT NULL DEFAULT '[]'
+   );
+   CREATE INDEX hunch_rounds_project ON hunch_rounds(project_id);
+   CREATE TABLE hunch_muted (project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE);`,
 ];
