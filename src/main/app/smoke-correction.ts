@@ -97,9 +97,15 @@ export async function correctionThroughUi(
   const askedStage = await until(`!!document.querySelector('[data-testid="confirm-dialog"][open]')`);
   await click('[data-testid="confirm-no"]');
   checks['avisaAoTrocarDeEtapa'] = askedStage && (await until(`document.querySelector('[data-testid="line-text"]')?.value === ${JSON.stringify(RIGHT)} && !document.querySelector('[data-testid="confirm-dialog"][open]')`));
+  // O salvamento é rápido demais para olhar depois: anota se o editor chegou a ficar travado.
+  await js(`window.__travou = false; new MutationObserver(() => {
+    const save = document.querySelector('[data-testid="line-save"]');
+    if (save?.textContent.includes('Salvando…') && document.querySelector('[data-testid="line-text"]').readOnly && document.querySelector('[data-testid="line-speaker"]').disabled) window.__travou = true;
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })`);
   await click('[data-testid="line-save"]');
   checks['textoNaTela'] = await until(`document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('SAP')`);
   await until(`!document.querySelector('[data-testid="line-editor"]')`);
+  checks['travaEnquantoSalva'] = await js<boolean>(`window.__travou`);
   await edit(2);
   await set('[data-testid="line-speaker"]', 'sistema:1', 'change');
   await click('[data-testid="line-save"]');

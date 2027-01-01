@@ -504,27 +504,3 @@ it('sair da tela antes de as preferências chegarem não abre o microfone', asyn
   await preparing;
   expect(open).not.toHaveBeenCalled();
 });
-
-it('apagado o áudio, o botão de ações some e o foco do teclado vai para a reunião', async () => {
-  const confirm = new Confirm();
-  const focus = vi.fn();
-  const body = {};
-  vi.stubGlobal('document', { activeElement: body, body });
-  vi.stubGlobal('requestAnimationFrame', (run: () => void) => run());
-  const querySelector = vi.fn(() => ({ focus }));
-  const state = {
-    confirm,
-    api: { meetings: { deleteAudio: vi.fn(async () => {}) } },
-    visit: {},
-    projectId: signal('A'),
-    error: signal<string | null>(null),
-    refresh: vi.fn(),
-    host: { nativeElement: { querySelector } },
-  };
-  const done = MeetingsPanel.prototype['deleteAudio'].call(state, meeting('2026-12-17-1430'));
-  confirm.answer(true);
-  await done;
-  expect(querySelector).toHaveBeenCalledWith('[data-meeting="2026-12-17-1430"]:enabled, [data-testid="new-recording"]');
-  expect(focus).toHaveBeenCalled();
-  vi.unstubAllGlobals();
-});

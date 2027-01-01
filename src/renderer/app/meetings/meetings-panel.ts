@@ -1199,7 +1199,9 @@ export class MeetingsPanel {
       // Sem áudio, o botão de ações que tinha o foco some da linha.
       requestAnimationFrame(() => {
         if (document.activeElement !== document.body) return;
-        this.host.nativeElement.querySelector<HTMLElement>(`[data-meeting="${meeting.id}"]:enabled, [data-testid="new-recording"]`)?.focus();
+        // Duas buscas: numa lista de seletores viria o primeiro da página, que é "Nova gravação".
+        const find = (selector: string) => this.host.nativeElement.querySelector<HTMLElement>(selector);
+        (find(`[data-meeting="${meeting.id}"]:enabled`) ?? find('[data-testid="new-recording"]'))?.focus();
       });
     } catch (error) {
       if (visit === this.visit) this.error.set(errorMessage(error));

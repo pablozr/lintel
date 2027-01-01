@@ -544,3 +544,44 @@ it('salvos os nomes, o espaço que sobrou no campo não conta como mudança', as
   await settle();
   expect([view['drafts']()['me'], view['unsaved']()]).toEqual(['Ana', false]);
 });
+
+// O salvamento fica pendurado até o teste mandar.
+async function saving() {
+  const mounted = disk();
+  const { view, open, correct } = mounted;
+  await open('m');
+  correct();
+  let end!: (error?: Error) => void;
+  Object.assign(view['api'].meetings, { correctLine: () => new Promise((resolve, reject) => (end = (error) => (error ? reject(error) : resolve({ lines: [], notes: [], speakers: [] })))) });
+  Object.assign(view['ws'], { run: (action: () => Promise<void>) => action().catch(() => {}) });
+  view['saveLine']();
+  return { ...mounted, end: (error?: Error) => end(error) };
+}
+
+it.each([
+  ['grava', undefined],
+  ['falha', new Error('disco cheio')],
+])('cancelar a edição desiste da saída que esperava o salvamento, que depois %s', async (_, error) => {
+  const { view, nav, confirm, end } = await saving();
+  nav.close();
+  view['cancelEditor']();
+  end(error);
+  await settle();
+  expect([nav.reading()?.meetingId, confirm.question()]).toEqual(['m', null]);
+});
+
+it('saída de que a pessoa já desistiu não pergunta quando o salvamento falha', async () => {
+  const { nav, confirm, end } = await saving();
+  nav.open('A', 'n');
+  nav.open('A', 'm');
+  end(new Error('disco cheio'));
+  await settle();
+  expect(confirm.question()).toBeNull();
+});
+
+it('enquanto salva, o texto, o falante e os nomes não mudam', async () => {
+  const { view } = await saving();
+  view['editLine']({ text: 'digitado depois' });
+  view['setDraft']('me' as never, 'Ana');
+  expect([view['editing']()?.text, view['drafts']()['me'] ?? '']).toEqual(['nova', '']);
+});

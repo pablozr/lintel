@@ -64,7 +64,7 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
       <div class="acoes">
         <button class="btn" data-testid="replace-cancel" [disabled]="busy()" (click)="close()">Cancelar</button>
         <button class="btn btn-primary" data-testid="replace-confirm" [disabled]="busy() || blocked()" (click)="confirm()">
-          {{ chosen().length === 1 ? 'Substituir em 1 fala' : 'Substituir em ' + chosen().length + ' falas' }}
+          {{ busy() ? 'Salvando…' : chosen().length === 1 ? 'Substituir em 1 fala' : 'Substituir em ' + chosen().length + ' falas' }}
         </button>
       </div>
     </dialog>

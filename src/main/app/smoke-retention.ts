@@ -105,6 +105,25 @@ export async function retentionThroughUi(
     return document.activeElement.dataset.testid ?? document.activeElement.tagName;
   })()`);
   checks['focoVoltaAoMenu'] = report['focoAoCancelar'] === 'meeting-menu';
+  // Apagado o áudio, o botão do menu some: o foco vai para a reunião, e não para "Nova gravação", que vem antes na página.
+  report['focoAposApagar'] = await js(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const press = (el) => { el.focus(); el.click(); };
+    // Com a preparação aberta "Nova gravação" não está na tela, e a checagem não provaria nada.
+    document.querySelector('[data-testid="rec-cancel"]')?.click();
+    for (let i = 0; i < 100 && !document.querySelector('[data-testid="new-recording"]'); i++) await wait(100);
+    if (!document.querySelector('[data-testid="new-recording"]')) return 'sem Nova gravação';
+    const item = document.querySelector('[data-meeting="${recent}"]').closest('.item');
+    press(item.querySelector('[data-testid="meeting-menu"]'));
+    await wait(100);
+    press(item.querySelector('[data-testid="delete-audio"]'));
+    await wait(300);
+    press([...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.includes('Apagar áudio')));
+    for (let i = 0; i < 100 && item.querySelector('[data-testid="meeting-menu"]'); i++) await wait(100);
+    await wait(300);
+    return document.activeElement.dataset.meeting ?? document.activeElement.dataset.testid ?? document.activeElement.tagName;
+  })()`);
+  checks['focoVaiParaAReuniao'] = report['focoAposApagar'] === recent;
 }
 
 function meeting(dir: string, id: string, transcribed: boolean): void {

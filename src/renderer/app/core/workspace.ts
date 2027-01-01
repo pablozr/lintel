@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import type { ProjectSummary, StageId } from '../../../shared/contracts';
 import { LINTEL_API } from './api';
 import { errorMessage, landingStage } from './format';
+import { click, stillLast } from './last-click';
 
 export type View = { kind: 'inicio' } | { kind: 'configuracoes' } | { kind: 'projeto'; id: string; stage: StageId };
 const SLOW_READ_MS = 15_000;
@@ -11,7 +12,7 @@ const SLOW_READ_MS = 15_000;
 export class Workspace {
   private readonly api = inject(LINTEL_API);
 
-  /** Sobe a cada pedido de troca de tela. */
+  /** Sobe a cada troca de tela. */
   private navigation = 0;
   /** Uma atualização explícita ou aprovação pode ultrapassar a leitura da navegação. */
   private revision = 0;
@@ -34,8 +35,7 @@ export class Workspace {
   /** Paleta Ctrl+K aberta. */
   readonly paletteOpen = signal(false);
   /** Pergunta antes de a tela trocar e levar junto o que está por salvar; registrada pela transcrição. */
-  guard: (() => true | Promise<boolean>) | null = null;
-  private asked = 0;
+  guard: ((wanted: () => boolean) => true | Promise<boolean>) | null = null;
 
   readonly active = computed(() => this.projects().filter((p) => !p.archived));
   readonly archived = computed(() => this.projects().filter((p) => p.archived));
@@ -50,6 +50,7 @@ export class Workspace {
 
   /** Vale o último clique: uma resposta que chega atrasada não tira a pessoa de onde ela já foi. */
   async open(id: string, stage?: StageId): Promise<void> {
+    const wanted = click();
     const sameProject = this.openProject()?.id === id;
     if (stage && sameProject) {
       this.leaving({ kind: 'projeto', id, stage }, (view) => {
@@ -58,26 +59,29 @@ export class Workspace {
         this.view.set(view);
         this.pending = { id, seq };
         void this.checkStages();
-      });
+      }, wanted);
       return;
     }
-    const seq = ++this.navigation;
     this.error.set(null);
+    const seq = this.navigation;
     const revision = this.revision;
-    const current = () => seq === this.navigation && (!sameProject || revision === this.revision);
+    // A leitura do projeto aberto vale para ele mesmo que a pessoa desista do pedido.
+    const checksThis = () => sameProject && seq === this.navigation && revision === this.revision;
+    const current = () => wanted() && (!sameProject || checksThis());
     if (sameProject) this.setVerification('checking');
     try {
       const project = await this.api.projects.open(id);
+      if (checksThis()) this.acceptVerifiedProject(project);
       if (!current()) return;
-      this.acceptVerifiedProject(project);
       this.leaving({ kind: 'projeto', id, stage: stage ?? landingStage(project.stages) }, (view) => {
-        // Com a pergunta na tela, outro pedido pode ter passado na frente.
-        if (seq === this.navigation) this.view.set(view);
-      });
+        this.navigation++;
+        // Só na troca: desistir dela não pode apagar o que a conferência do projeto aberto barrou.
+        if (!sameProject) this.acceptVerifiedProject(project);
+        this.view.set(view);
+      }, wanted);
     } catch (error) {
-      if (!current()) return;
-      if (this.verification()) this.setVerification('failed');
-      this.error.set(errorMessage(error));
+      if (checksThis()) this.setVerification('failed');
+      if (current()) this.error.set(errorMessage(error));
     }
   }
 
@@ -138,12 +142,14 @@ export class Workspace {
     if (this.openProject()?.id !== id || this.verification()) return false;
     const seq = this.navigation;
     const revision = this.revision;
+    const stayed = stillLast();
     this.error.set(null);
     try {
       const project = await this.api.projects.approve(id, stage, by);
       if (this.openProject()?.id !== id) return false;
       // A leitura iniciada durante a aprovação pode ter consultado o git antes da nova tag.
-      if (seq !== this.navigation || revision !== this.revision) {
+      // E quem já clicou para outro lugar não é levado à etapa seguinte.
+      if (seq !== this.navigation || revision !== this.revision || !stayed()) {
         void this.refresh(id);
         return false;
       }
@@ -186,6 +192,10 @@ export class Workspace {
   }
 
   async archive(id: string): Promise<boolean> {
+    const wanted = click();
+    // A pergunta vem antes de arquivar: depois, o "não" só deixaria a pessoa num projeto já arquivado.
+    const answer = !this.guard || this.guard(wanted);
+    if (answer !== true && !(await answer)) return false;
     return this.run(async () => {
       this.replace(await this.api.projects.archive(id));
       this.show({ kind: 'inicio' });
@@ -198,17 +208,16 @@ export class Workspace {
       this.setVerification(null);
       this.error.set(null);
       this.view.set(view);
-    });
+    }, click());
   }
 
   /** Ficar onde está não perde nada; sair só depois de a guarda deixar, e só para o último pedido. */
-  private leaving(next: View, go: (next: View) => void): void {
-    const mine = ++this.asked;
+  private leaving(next: View, go: (next: View) => void, wanted: () => boolean): void {
     const now = this.view();
     const stays = next.kind === now.kind && (next.kind !== 'projeto' || (now.kind === 'projeto' && next.id === now.id && next.stage === now.stage));
-    const answer = stays || !this.guard || this.guard();
+    const answer = stays || !this.guard || this.guard(wanted);
     if (answer === true) go(next);
-    else void answer.then((yes) => yes && mine === this.asked && go(next));
+    else void answer.then((yes) => yes && wanted() && go(next));
   }
 
   /** Roda a ação e mostra o erro na tela em vez de deixar a promessa rejeitar. */

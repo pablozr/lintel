@@ -22,6 +22,7 @@ import {
   type TranscriptSpeakerInfo,
 } from '../../../shared/contracts';
 import { changedTerm, linesToReplace } from '../../../shared/replace-words';
+import { click } from '../core/last-click';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { Confirm } from '../core/confirm';
@@ -182,6 +183,7 @@ interface NameRow {
                 [attr.aria-label]="'Nome de ' + row.speaker.label"
                 [placeholder]="defaultLabel(row.speaker)"
                 [value]="drafts()[row.speaker.id] ?? ''"
+                [readOnly]="saving()"
                 (input)="setDraft(row.speaker.id, $any($event.target).value)"
                 (keydown.enter)="saveNames()"
               />
@@ -195,6 +197,7 @@ interface NameRow {
               <button
                 class="btn btn-ghost sugestao"
                 data-testid="speaker-suggestion"
+                [disabled]="saving()"
                 [title]="row.speaker.suggestion?.source === 'voz' ? 'A voz parece a de ' + row.ask : row.ask + ' se apresentou assim'"
                 (click)="setDraft(row.speaker.id, row.ask)"
               >
@@ -205,7 +208,7 @@ interface NameRow {
         }
         <div class="nomes-acoes">
           <button class="btn btn-ghost" (click)="closeNames()">Agora não</button>
-          <button class="btn btn-primary" data-testid="save-speaker-names" [disabled]="saving()" (click)="saveNames()">Salvar nomes</button>
+          <button class="btn btn-primary" data-testid="save-speaker-names" [disabled]="saving()" (click)="saveNames()">{{ saving() ? 'Salvando…' : 'Salvar nomes' }}</button>
         </div>
       </section>
     }
@@ -238,12 +241,13 @@ interface NameRow {
                 @for (f of item.falas; track f.index) {
                   @if (editing(); as e) {
                     @if (e.index === f.index) {
-                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); closeEditor()">
+                      <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); cancelEditor()">
                         <textarea
                           #correcao
                           class="input"
                           data-testid="line-text"
                           aria-label="Texto da fala"
+                          [readOnly]="saving()"
                           rows="3"
                           maxlength="5000"
                           [value]="e.text"
@@ -254,7 +258,7 @@ interface NameRow {
                           <button type="button" class="btn btn-ghost icone" title="Ouvir a fala" aria-label="Ouvir a fala" [disabled]="!hasAudio()" (click)="playFrom(f.line)">
                             <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>
                           </button>
-                          <select class="input quem" data-testid="line-speaker" aria-label="Quem falou" (change)="editLine({ speaker: $any($event.target).value })">
+                          <select class="input quem" data-testid="line-speaker" aria-label="Quem falou" [disabled]="saving()" (change)="editLine({ speaker: $any($event.target).value })">
                             @for (s of speakerOptions(); track s.id) {
                               <option [value]="s.id" [selected]="s.id === e.speaker">{{ s.label }}</option>
                             }
@@ -265,8 +269,8 @@ interface NameRow {
                             </button>
                           }
                           <span class="folga"></span>
-                          <button type="button" class="btn btn-ghost" (click)="closeEditor()">Cancelar</button>
-                          <button type="submit" class="btn btn-primary" data-testid="line-save" [disabled]="saving() || !e.text.trim()">Salvar</button>
+                          <button type="button" class="btn btn-ghost" (click)="cancelEditor()">Cancelar</button>
+                          <button type="submit" class="btn btn-primary" data-testid="line-save" [disabled]="saving() || !e.text.trim()">{{ saving() ? 'Salvando…' : 'Salvar' }}</button>
                         </div>
                       </form>
                     }
@@ -1014,7 +1018,7 @@ export class TranscriptView {
       if (fala) this.reveal.show(fala.nativeElement, 'nearest', !untracked(this.appearance.reducedMotion));
     });
 
-    const guard = () => this.discard();
+    const guard = (wanted: () => boolean) => this.discard(wanted);
     this.nav.guard = guard;
     this.ws.guard = guard;
     const reload = () => {
@@ -1032,10 +1036,10 @@ export class TranscriptView {
   }
 
   /** Antes de sair desta reunião: `true` se não há nada por salvar, ou a resposta de quem está editando. */
-  private discard(): true | Promise<boolean> {
+  private discard(wanted: () => boolean): true | Promise<boolean> {
     if (!this.data() || !this.changed()) return true;
     // O que já foi enviado não dá para descartar; se a gravação falhar, o texto segue aqui e a pergunta vem.
-    if (this.saving()) return this.writing.then(() => this.discard());
+    if (this.saving()) return this.writing.then(() => wanted() && this.discard(wanted));
     return this.confirm
       .ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true })
       .then((yes) => {
@@ -1108,6 +1112,8 @@ export class TranscriptView {
   }
 
   protected setDraft(id: TranscriptSpeaker, value: string): void {
+    // O que entrasse agora não iria no que já foi enviado.
+    if (this.saving()) return;
     this.drafts.update((all) => ({ ...all, [id]: value }));
   }
 
@@ -1122,6 +1128,8 @@ export class TranscriptView {
   }
 
   protected closeNames(): void {
+    // Desistir no meio do salvamento desiste também da saída que esperava por ele.
+    if (this.saving()) click();
     this.editingNames.set(false);
     this.dismissed.set(this.data()?.key ?? null);
   }
@@ -1163,7 +1171,14 @@ export class TranscriptView {
   }
 
   protected editLine(change: { text?: string; speaker?: TranscriptSpeaker }): void {
+    if (this.saving()) return;
     this.editing.update((e) => e && { ...e, ...change });
+  }
+
+  protected cancelEditor(): void {
+    // Desistir no meio do salvamento desiste também da saída que esperava por ele: a tela não muda sozinha depois.
+    if (this.saving()) click();
+    this.closeEditor();
   }
 
   /** Fecha e devolve o foco à fala, para quem usa o teclado não voltar ao começo. */
