@@ -290,19 +290,33 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   fecha antes dele.
 - **Fontes.** De onde o documento veio, só para ler: ele não sai da tela. Um
   controle segmentado escolhe a Reunião ou uma das duas etapas anteriores, e
-  abre na mais próxima. A fonte tem título de 18px e a situação da aprovação em
-  `caption`. Um tempo citado ou um requisito citado pela arquitetura abre a aba
+  abre na mais próxima; no painel estreito ele quebra a linha, sem cortar nome.
+  Leitura que passa de 400ms diz "Lendo a fonte…". A fonte tem título de 18px e a
+  situação da aprovação em `caption`. Um tempo citado ou um requisito citado pela arquitetura abre a aba
   já no trecho. Na Reunião não há fonte anterior, e a transcrição é o próprio
   documento. A transcrição aberta aqui é para ler e ouvir: corrigir fala, trocar
   palavra e dar nome ficam na etapa Reunião. O áudio para quando a aba sai da
   vista.
 - **Histórico.** As versões da etapa aberta, da mais nova para a mais antiga,
-  com um ponto (cheio na atual). Clicar numa abre ali o que ela mudou (o que
-  entrou em `accent-subtle`, o que saiu em `text-subtle`) e, nas anteriores,
-  "Voltar para esta versão", que grava uma versão nova; com o agente trabalhando
-  no projeto, o botão fica desligado e o motivo vem embaixo. Se a volta for
+  numa linha do tempo: um fio de 2px em `selected` liga os marcos. O marco é um
+  ponto (cheio na atual) e, na versão aprovada, um círculo de 18px com um visto:
+  cheio em `success` só se ela for a atual e a etapa estiver aprovada (ADR-0011);
+  nas antigas, na desatualizada e enquanto as aprovações são conferidas, só o
+  contorno. Na desatualizada, uma linha diz "Essa aprovação não vale mais: uma
+  etapa anterior mudou". O título diz o que a versão fez, sem a
+  pasta nem o hash da mensagem gravada ("Escrita pelo agente, com Claude Code"),
+  em até duas linhas até abrir. Embaixo, em `caption`, número e data, e quem
+  aprovou e quando. Clicar numa abre ali, nas anteriores, "Voltar para esta
+  versão", que grava uma versão nova, e depois o que ela mudou: o botão vem antes
+  para não ficar no fim de uma comparação longa. Com o agente trabalhando no
+  projeto, o botão fica desligado e o motivo vem embaixo dele. Se a volta for
   recusada mesmo assim, o motivo vem no mesmo lugar, em `danger`. Sem versão,
   "Nenhuma versão ainda.".
+- **Comparação de versões.** Cada documento diz quantas linhas entraram e
+  saíram. Na margem, "+" no que entrou (sobre `accent-subtle`) e "−" no que saiu
+  (sobre `hover`): o sinal diz o mesmo que a cor. O hífen de lista aparece como
+  "•", para não parecer outro sinal. A linha que saiu não é riscada
+  inteira, para continuar legível; só as palavras mudadas são.
 - **Palavras mudadas.** No Histórico e na mudança para aprovar, quando a linha
   que saiu e a que entrou são a mesma frase (metade das palavras em comum), as
   palavras mudadas ficam em `<del>` ou `<ins>` dentro dela: peso 600, riscadas
@@ -539,7 +553,7 @@ fazer.
   `mark`. Tabela com cabeçalho em 600, filete entre linhas e rolagem própria: a
   página não rola para o lado. Lista dentro de lista recua um nível.
 - **Versões:** "Versão 3", nunca o hash (que fica no tooltip), com "atual" em
-  selo e "aprovada" quando foi. Ficam na aba Histórico.
+  selo e "Aprovada por" quando foi. Ficam na aba Histórico.
 - **Reuniões:** sem nenhuma, a abertura das etapas com "Nova gravação",
   "Importar..." e os três modos numa lista com borda: cada um abre a preparação
   já no modo. Com reuniões, a lista é uma coluna de 272px ao lado da
