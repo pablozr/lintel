@@ -2,7 +2,7 @@ import type { CorrectLineInput, MeetingTranscript } from '../../../../shared/con
 import { MAX_LINE_LENGTH, tidyLine } from '../../../../shared/replace-words';
 import { correctionOf, correctSegment } from '../domain/corrections';
 import type { MeetingsDeps } from '../ports';
-import { lineProblem, oneAtATime, openCorrections, retryCommit, saveCorrections } from './correction-files';
+import { CHANGED, finishCorrections, lineProblem, oneAtATime, openCorrections, saveCorrections } from './correction-files';
 import { readTranscript } from './read-transcript';
 
 /**
@@ -15,9 +15,7 @@ export function correctLine(deps: MeetingsDeps, input: CorrectLineInput): Promis
     const segment = transcript.segments[input.line];
     const text = tidyLine(input.text);
     const done = segment?.text === text && segment.speaker === input.speaker;
-    if (done && (await retryCommit(deps, input.projectId, input.meetingId))) return readTranscript(deps, input.projectId, input.meetingId);
-    // A reunião foi transcrita de novo com a tela aberta: a fala deste número já é outra.
-    if (!segment || segment.text !== input.current) throw new Error('A transcrição mudou. Abra a reunião de novo para corrigir.');
+    if (!segment || (!done && segment.text !== input.current)) throw new Error(CHANGED);
     const problem = lineProblem(text);
     if (problem === 'vazia') throw new Error('A fala não pode ficar vazia.');
     if (problem === 'longa') throw new Error(`A fala pode ter até ${MAX_LINE_LENGTH} caracteres.`);
@@ -25,10 +23,11 @@ export function correctLine(deps: MeetingsDeps, input: CorrectLineInput): Promis
     if (!speakers.has(input.speaker) && correctionOf(corrections, segment)?.original.speaker !== input.speaker)
       throw new Error('Este falante não está na reunião.');
 
-    if (!done) {
+    if (done) await finishCorrections(deps, input.projectId, input.meetingId, transcript, corrections, segment.text !== input.current);
+    else {
       const fixed = correctSegment(corrections, segment, { text, speaker: input.speaker });
       const next = { ...transcript, segments: transcript.segments.map((s) => (s === segment ? fixed.segment : s)) };
-      await saveCorrections(deps, input.projectId, input.meetingId, next, fixed.corrections);
+      await saveCorrections(deps, input.projectId, input.meetingId, next, corrections, fixed.corrections);
     }
     return readTranscript(deps, input.projectId, input.meetingId);
   });

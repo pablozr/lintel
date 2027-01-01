@@ -3,10 +3,8 @@ import { linesToReplace, MAX_LINE_LENGTH, tidyLine } from '../../../../shared/re
 import { correctSegment } from '../domain/corrections';
 import { formatClock } from '../domain/meeting';
 import type { MeetingsDeps } from '../ports';
-import { lineProblem, oneAtATime, openCorrections, retryCommit, saveCorrections } from './correction-files';
+import { CHANGED, finishCorrections, lineProblem, oneAtATime, openCorrections, saveCorrections } from './correction-files';
 import { readTranscript } from './read-transcript';
-
-const CHANGED = 'A transcrição mudou. Abra a reunião de novo para corrigir.';
 
 /**
  * Troca uma palavra ou expressão nas falas que a pessoa escolheu na prévia. Cada fala vira uma
@@ -20,7 +18,10 @@ export function correctEverywhere(deps: MeetingsDeps, input: CorrectEverywhereIn
     const { transcript, corrections } = await openCorrections(deps, input.projectId, input.meetingId);
     const after = (current: string) => linesToReplace([current], input.term, input.replacement, input.caseSensitive)[0]?.after;
     const done = input.lines.every(({ line, current }) => transcript.segments[line] && transcript.segments[line].text === after(current));
-    if (done && (await retryCommit(deps, input.projectId, input.meetingId))) return readTranscript(deps, input.projectId, input.meetingId);
+    if (done) {
+      await finishCorrections(deps, input.projectId, input.meetingId, transcript, corrections, true);
+      return readTranscript(deps, input.projectId, input.meetingId);
+    }
 
     let saved = corrections;
     const segments = [...transcript.segments];
@@ -38,7 +39,7 @@ export function correctEverywhere(deps: MeetingsDeps, input: CorrectEverywhereIn
       saved = fixed.corrections;
     }
 
-    await saveCorrections(deps, input.projectId, input.meetingId, { ...transcript, segments }, saved);
+    await saveCorrections(deps, input.projectId, input.meetingId, { ...transcript, segments }, corrections, saved);
     return readTranscript(deps, input.projectId, input.meetingId);
   });
 }

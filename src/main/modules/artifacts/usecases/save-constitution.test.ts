@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GitRepo } from '../../../platform/git';
 import { FsArtifactFiles } from '../adapters/fs-artifact-files';
 import { GitArtifactCommits } from '../adapters/git-artifact-commits';
@@ -44,4 +44,15 @@ it('o hook que recusa sem dizer nada também vira erro, e não deixa nada prepar
   writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   await expect(save()).rejects.toThrow('O commit foi recusado sem explicação');
   expect(await git.changes()).toEqual([{ path: CONSTITUTION_FILE, untracked: true }]);
+});
+
+it('o texto cru do git não chega à tela, e o do hook chega', async () => {
+  const hook = join(dir, '.git/hooks/pre-commit');
+  writeFileSync(hook, '#!/bin/sh\necho "error: falta a regra 3" >&2\nexit 1\n', { mode: 0o755 });
+  await expect(save()).rejects.toThrow('error: falta a regra 3');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  writeFileSync(join(dir, '.git/index'), 'lixo');
+  await expect(save()).rejects.toThrow(/Motivo: O git recusou o registro\. [^:]*$/);
+  expect(log).toHaveBeenCalled();
+  log.mockRestore();
 });

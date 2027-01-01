@@ -1,13 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { readable } from '../../../platform/errors';
 import { GitRepo } from '../../../platform/git';
 import { MemoryVoiceStore } from '../adapters/memory-voice-store';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import { GitMeetingCommits } from '../adapters/git-meeting-commits';
-import { transcriptJson } from '../domain/transcript';
+import { readTranscriptJson, transcriptJson } from '../domain/transcript';
 import type { MeetingsDeps } from '../ports';
 import { correctEverywhere } from './correct-everywhere';
 import { correctLine } from './correct-line';
@@ -167,3 +168,163 @@ it('com o git passando de 30 s, repetir funciona e não cria dois commits', asyn
   expect(await subjects()).toHaveLength(2);
   expect(await status()).toBe('');
 }, 30_000);
+
+type Save = () => Promise<unknown>;
+const FILES = ['correcoes.json', 'transcricao.json', 'transcricao.md'] as const;
+const meeting = () => Object.fromEntries(FILES.map((file) => [file, existsSync(path(A, file)) ? read(A, file) : null]));
+/** A próxima gravação do arquivo falha, como com o antivírus segurando ele. Devolve se ela aconteceu. */
+const failOnce = (file: string) => {
+  const write = deps.files.writeText.bind(deps.files);
+  let failed = false;
+  const spy = vi.spyOn(deps.files, 'writeText').mockImplementation(async (target, text) => {
+    if (failed || !target.endsWith(file)) return write(target, text);
+    failed = true;
+    throw new Error(`EBUSY: resource busy or locked, open '${target}'`);
+  });
+  return () => (spy.mockRestore(), failed);
+};
+/** Reabrir: o app esqueceu o commit pendente, e a tela mostra o que está no disco. */
+const reopen = () => void (deps.git = new GitMeetingCommits());
+const shown = (index: number) => readTranscriptJson(read(A, 'transcricao.json'))!.segments[index]!;
+/** Salvar a fala como a tela reaberta a mostra, com o texto que a pessoa queria. */
+const fromScreen = (text: string, speaker = 'sistema:0') => correctLine(deps, line({ current: shown(0).text, text, speaker }));
+const everywhereBack = () => ({ ...everywhere(), term: 'SAP', replacement: 'çape', lines: [{ line: 0, current: 'O SAP caiu.' }, { line: 1, current: 'O SAP voltou.' }] });
+
+// Antes, o que já estava salvo; o pedido; e o mesmo pedido pela tela reaberta.
+const SAVES: [string, Save | null, Save, Save][] = [
+  ['corrigir fala', null, () => correctLine(deps, line()), () => fromScreen('O SAP caiu.')],
+  ['corrigir de novo', () => correctLine(deps, line()), () => correctLine(deps, line({ current: 'O SAP caiu.', text: 'Caiu.' })), () => fromScreen('Caiu.')],
+  ['trocar falante', null, () => correctLine(deps, line({ text: 'O çape caiu.', speaker: 'sistema:1' })), () => fromScreen('O çape caiu.', 'sistema:1')],
+  ['desfazer correção', () => correctLine(deps, line()), () => correctLine(deps, line({ current: 'O SAP caiu.', text: 'O çape caiu.' })), () => fromScreen('O çape caiu.')],
+  // Com as falas já trocadas, a tela reaberta não oferece a troca: a pessoa salva uma delas.
+  ['trocar palavra', null, () => correctEverywhere(deps, everywhere()), () => (shown(0).text === 'O SAP caiu.' ? fromScreen('O SAP caiu.') : correctEverywhere(deps, everywhere()))],
+  ['desfazer a troca', () => correctEverywhere(deps, everywhere()), () => correctEverywhere(deps, everywhereBack()), () => (shown(0).text === 'O çape caiu.' ? fromScreen('O çape caiu.') : correctEverywhere(deps, everywhereBack()))],
+  ['dar nome a falante', null, () => nameSpeakers(deps, names(A)), () => nameSpeakers(deps, names(A))],
+];
+
+it.each(SAVES.flatMap(([name, before, save, again]) => FILES.flatMap((file) => [[name, file, 'na mesma tela', before, save, save] as const, [name, file, 'reabrindo', before, save, again] as const])))(
+  '%s, com falha em %s, e repetir %s: os três arquivos combinam, num commit só',
+  async (_name, file, how, before, save, again) => {
+    await before?.();
+    const start = meeting();
+    const commits = (await subjects()).length;
+    // Sem falha nenhuma, é assim que fica.
+    deps.git = { commit: async () => undefined, retry: async () => false };
+    await save();
+    const expected = meeting();
+    for (const [name, text] of Object.entries(start)) {
+      if (text === null) rmSync(path(A, name), { force: true });
+      else writeFileSync(path(A, name), text);
+    }
+    reopen();
+
+    const failed = failOnce(file);
+    const first = await save().catch((error: Error) => error);
+    // Um arquivo que este pedido não grava não tem como falhar.
+    if (!failed()) return expect(expected[file]).toBe(start[file]);
+    expect(first).toMatchObject({ message: expect.stringMatching(/^EBUSY/) });
+    expect(await subjects()).toHaveLength(commits);
+    if (how === 'reabrindo') reopen();
+    await again();
+    expect(meeting()).toEqual(expected);
+    expect(await status()).toBe('');
+    expect(await subjects()).toHaveLength(commits + 1);
+  },
+  30_000,
+);
+
+it.each(FILES)('com falha em %s, a fala que mudou por outro caminho não é sobrescrita', async (file) => {
+  const failed = failOnce(file);
+  await expect(correctLine(deps, line())).rejects.toThrow('EBUSY');
+  failed();
+  writeFileSync(path(A, 'transcricao.json'), read(A, 'transcricao.json').replace(/O (çape|SAP) caiu\./, 'Outro texto.'));
+  const before = meeting();
+  await expect(correctLine(deps, line())).rejects.toThrow('A transcrição mudou');
+  await expect(correctEverywhere(deps, everywhere())).rejects.toThrow('A transcrição mudou');
+  expect(meeting()).toEqual(before);
+  expect(await subjects()).toHaveLength(1);
+});
+
+it('commit pendente e depois o .md preso: repetir grava o .md antes do commit', async () => {
+  lock();
+  await expect(correctLine(deps, line())).rejects.toThrow(SAVED);
+  unlock();
+  const failed = failOnce('transcricao.md');
+  const second = () => correctLine(deps, line({ line: 1, current: 'O çape voltou.', text: 'Voltou.', speaker: 'sistema:1' }));
+  await expect(second()).rejects.toThrow('EBUSY');
+  failed();
+  await second();
+  expect(read(A, 'transcricao.md')).toContain('Voltou.');
+  expect(await status()).toBe('');
+  expect(await subjects()).toHaveLength(2);
+});
+
+it('reabrir o app com o commit pendente e salvar sem mudar registra o que faltou', async () => {
+  lock();
+  await expect(correctLine(deps, line())).rejects.toThrow(SAVED);
+  unlock();
+  reopen();
+  await fromScreen('O SAP caiu.');
+  expect(await status()).toBe('');
+  expect(await subjects()).toHaveLength(2);
+  // E sem nada a registrar, nada é criado, nem o arquivo de correções.
+  await correctLine(deps, { ...line({ current: 'O çape caiu.', text: 'O çape caiu.' }), meetingId: B });
+  expect(existsSync(path(B, 'correcoes.json'))).toBe(false);
+});
+
+// Direto no arquivo: o simple-git não deixa configurar o programa do gpg.
+const brokenGpg = () => appendFileSync(join(root, '.git/config'), '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = nao-existe\n');
+
+it.each<[string, () => unknown]>([
+  ['sem a pasta .git', () => rmSync(join(root, '.git'), { recursive: true, force: true, maxRetries: 5 })],
+  ['índice estragado', () => writeFileSync(join(root, '.git/index'), 'lixo')],
+  ['gpg quebrado', () => brokenGpg()],
+  ['gpg quebrado depois de um hook que fala', () => (hook('echo "error: aviso do hook" >&2'), brokenGpg())],
+  ['hook que o git não consegue abrir', () => (mkdirSync(join(root, '.git/hooks'), { recursive: true }), writeFileSync(join(root, '.git/hooks/pre-commit'), '#!/nao/existe\n', { mode: 0o755 }))],
+])('%s: o texto do git vai para o log, e a tela recebe uma frase', async (_, spoil) => {
+  await spoil();
+  const error = (await correctLine(deps, line()).catch(readable)) as Error;
+  expect(error.message).toMatch(SAVED);
+  expect(error.message).toMatch(/Motivo: O git recusou o registro\. Confira se o repositório e a configuração do git deste projeto estão em ordem\.$/);
+  expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/fatal: |error: /) }));
+});
+
+it('o hook que escreve como o git continua explicando por que recusou', async () => {
+  hook('echo "error: lint ruim" >&2; echo "fatal: conserte" >&2; exit 1');
+  const error = (await correctLine(deps, line()).catch(readable)) as Error;
+  expect(error.message).toMatch(SAVED);
+  expect(error.message).toContain('error: lint ruim\nfatal: conserte.');
+});
+
+it('sem o git no computador, a tela não recebe o texto do sistema', async () => {
+  vi.stubEnv('PATH', root);
+  const error = (await correctLine(deps, line()).catch(readable).finally(() => vi.unstubAllEnvs())) as Error;
+  expect(error.message).toMatch(/^A mudança foi salva.* Motivo: O git recusou o registro\./);
+});
+
+it('falhas seguidas ao desfazer não perdem o original, e outra correção depois parte dele', async () => {
+  await correctEverywhere(deps, everywhere());
+  for (const file of ['transcricao.json', 'correcoes.json', 'transcricao.md']) {
+    const failed = failOnce(file);
+    await expect(correctLine(deps, line({ current: 'O SAP caiu.', text: 'O çape caiu.' }))).rejects.toThrow('EBUSY');
+    expect(failed()).toBe(true);
+  }
+  const { lines } = await fromScreen('Caiu.');
+  expect(lines[0]!.original?.text).toBe('O çape caiu.');
+  expect(lines[1]!.original?.text).toBe('O çape voltou.');
+  expect(read(A, 'transcricao.md')).toContain('Caiu.');
+  expect(await status()).toBe('');
+});
+
+it('uma troca que corrige uma fala e desfaz outra guarda os dois originais se o .json falhar', async () => {
+  await correctLine(deps, line());
+  await correctLine(deps, line({ line: 1, current: 'O çape voltou.', text: 'O SAP voltou ontem.', speaker: 'sistema:1' }));
+  const mixed = () => correctEverywhere(deps, { ...everywhereBack(), lines: [{ line: 0, current: 'O SAP caiu.' }, { line: 1, current: 'O SAP voltou ontem.' }] });
+  const failed = failOnce('transcricao.json');
+  await expect(mixed()).rejects.toThrow('EBUSY');
+  failed();
+  const { lines } = await mixed();
+  expect(lines[0]!.original).toBeUndefined();
+  expect(lines[1]).toMatchObject({ text: 'O çape voltou ontem.', original: { text: 'O çape voltou.' } });
+  expect(await status()).toBe('');
+});

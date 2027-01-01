@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
+import { HookRefusal } from '../errors';
 import { refreshPath } from '../path';
 
 export interface CommitInfo {
@@ -305,9 +306,15 @@ export class GitRepo {
       const list = join(folder, 'caminhos');
       await writeFile(list, [...found].map((file) => `:(literal)${file}\0`).join(''), 'utf8');
       const refused = 'O commit foi recusado sem explicação. Confira os hooks do git deste projeto';
-      const result = await this.git.commit(message, undefined, { '--only': null, '--pathspec-from-file': list, '--pathspec-file-nul': null }).catch((error: Error) => {
+      let exitCode = 0;
+      const git = simpleGit({ baseDir: this.dir, errors: (error, result) => ((exitCode = result.exitCode), error) });
+      const result = await git.commit(message, undefined, { '--only': null, '--pathspec-from-file': list, '--pathspec-file-nul': null }).catch((error: Error) => {
         // Só avisos, como o da quebra de linha no Windows, não dizem por que ele recusou.
-        throw error.message.split('\n').every((line) => !line.trim() || line.startsWith('warning: ')) ? new Error(refused, { cause: error }) : error;
+        if (error.message.split('\n').every((line) => !line.trim() || line.startsWith('warning: '))) throw new Error(refused, { cause: error });
+        // O git sai com 1 quando um hook recusa, e com 128 nas falhas dele. As exceções são o hook que
+        // ele não conseguiu abrir e o arquivo que sumiu do stage no meio.
+        const hook = exitCode === 1 && !/^error: (cannot (spawn|run|exec) |pathspec )/m.test(error.message);
+        throw hook ? new HookRefusal(error.message, { cause: error }) : error;
       });
       // O hook que sai com erro e calado não vira erro no simple-git.
       if (!result.commit && (await prepared()).size) throw new Error(refused);

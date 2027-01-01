@@ -46,8 +46,19 @@ export function readable(error: unknown): unknown {
   return text === error.message ? error : new Error(text, { cause: error });
 }
 
+/** O commit que um hook da pessoa recusou. O texto é do hook, mesmo quando as linhas parecem do git. */
+export class HookRefusal extends Error {}
+
+/** O texto que o próprio git escreveu: começa assim em alguma linha, ou veio do simple-git, que anota a `task`. */
+const fromGit = (error: unknown) => error instanceof Error && !(error instanceof HookRefusal) && ('task' in error || /^(fatal|error): /m.test(error.message));
+
 /** O arquivo já está no disco, e só o commit falhou: quem lê precisa saber que não perdeu o que fez. `next` diz como registrar. */
 export function savedWithoutCommit(error: unknown, next: string): Error {
-  const why = error instanceof Error ? error.message.trim() : String(error);
+  let why = readableText(error).trim();
+  // Uma falha do git sem frase própria: o texto cru não ajuda a pessoa e pode mostrar caminhos dela.
+  if (fromGit(error) && why === (error as Error).message.trim()) {
+    console.error(error);
+    why = 'O git recusou o registro. Confira se o repositório e a configuração do git deste projeto estão em ordem';
+  }
   return new Error(`A mudança foi salva, mas falta registrá-la no histórico do projeto (git). ${next} Motivo: ${why.replace(/\.$/, '')}.`, { cause: error });
 }
