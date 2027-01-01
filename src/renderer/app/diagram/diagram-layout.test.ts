@@ -67,6 +67,36 @@ describe('layoutDiagram', () => {
     expect(nodes.find((n) => n.node.id === 'g')!.card!.items[0]!.label).toMatch(/^Servico.+…$/);
   });
 
+  it.each(['LR', 'TB'])('%s: título longo quebra e cabe no grupo, sem tocar nas caixas dele', async (direction) => {
+    const { diagram } = parseDiagram(`flowchart ${direction}\n  subgraph g["Faturamento, cobrança e conciliação bancária"]\n    a["A"]:::service\n  end\n  b["B"]:::client\n  b -->|"chama"| a`);
+    const { groups: [g], nodes } = await layoutDiagram(diagram);
+    const title = titleBox(g!);
+    expect(title.x + title.width).toBeLessThanOrEqual(g!.x + g!.width);
+    expect(title.height).toBeGreaterThan(19);
+    expect(overlap(title, nodes.find((n) => n.node.id === 'a')!)).toBe(false);
+  });
+
+  it('três setas iguais do mesmo nó saem de um ponto só; rótulos diferentes continuam separados', async () => {
+    const starts = async (labels: string[]) => {
+      const { diagram } = parseDiagram(`flowchart LR\n  o["Origem"]:::service\n${labels.map((l, i) => `  n${i}["N${i}"]:::db\n  o -->|"${l}"| n${i}`).join('\n')}`);
+      const { edges } = await layoutDiagram({ ...diagram, context: new Set() });
+      return new Set(edges.map((e) => e.path.split('L')[0])).size;
+    };
+    expect(await starts(['chama', 'chama', 'chama', 'chama'])).toBe(1);
+    expect(await starts(['lê', 'grava', 'apaga'])).toBe(3);
+  });
+
+  it.each(['LR', 'TB'])('%s: nenhuma seta sai do canto arredondado de um cartão', async (direction) => {
+    const { diagram } = parseDiagram(MMD(direction));
+    const { nodes, edges } = await layoutDiagram({ ...foldGroups(diagram, new Set(['nuvem', 'fora'])), context: new Set() });
+    for (const e of edges) {
+      const [x, y] = e.path.slice(1).split('L')[0]!.split(' ').map(Number) as [number, number];
+      const from = nodes.find((n) => n.node.id === e.from)!;
+      const corner = direction === 'LR' ? Math.min(y - from.y, from.y + from.height - y) : Math.min(x - from.x, from.x + from.width - x);
+      expect(corner, `${e.from} → ${e.to}`).toBeGreaterThanOrEqual(12);
+    }
+  });
+
   it('acusa sobreposição quando existe', async () => {
     const layout = await layoutDiagram(parseDiagram(MMD('LR')).diagram);
     layout.nodes[1]!.x = layout.nodes[0]!.x;

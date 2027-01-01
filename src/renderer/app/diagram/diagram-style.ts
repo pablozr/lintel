@@ -9,7 +9,7 @@ export const DIAGRAM_CSS = `
 .titulo text { fill: var(--text-muted); font-size: 12px; font-weight: 600; }
 .seta path { fill: none; stroke: var(--border-strong); stroke-width: 1.25; }
 .seta .ponta { fill: var(--border-strong); stroke: none; }
-.rotulo rect { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.rotulo rect { fill: var(--surface); }
 .rotulo text { fill: var(--text-muted); font-size: 11px; font-weight: 400; text-anchor: middle; }
 .no .caixa { fill: var(--raised); stroke: var(--border); stroke-width: 1; }
 .no.external .caixa { fill: none; stroke: var(--border-strong); stroke-dasharray: 3 4; }
@@ -37,6 +37,7 @@ export const DIAGRAM_CSS = `
 .nota { fill: var(--text-muted); font-size: 12px; }
 .no.contexto .ladrilho, .no.contexto .simbolo { opacity: 0.6; }
 .no.chokepoint .caixa { stroke: var(--warning); stroke-width: 1.5; }
+.no.contexto.chokepoint .caixa { stroke: var(--border); stroke-width: 1; }
 .no .aviso { fill: none; stroke: var(--warning); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 `;
 

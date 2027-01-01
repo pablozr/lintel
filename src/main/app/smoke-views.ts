@@ -50,6 +50,31 @@ function source(): string {
   ].join('\n');
 }
 
+/** Nomes e rótulos compridos, como saem de um projeto de verdade: nada pode vazar da caixa nem cair em cima de outro texto. */
+const LONG = `flowchart LR
+  portal["Portal do cliente corporativo e das filiais"]:::client
+  subgraph atendimento["Atendimento e relacionamento com o cliente"]
+    triagem["Serviço de triagem e distribuição de chamados"]:::service
+    historico["Histórico consolidado de interações"]:::service
+    base["PostgreSQL de atendimento e auditoria"]:::db
+  end
+  subgraph faturamento["Faturamento, cobrança e conciliação bancária"]
+    emissor["Emissor de notas fiscais eletrônicas"]:::service
+    conciliador["Conciliador de extratos bancários"]:::service
+    fila["Fila de eventos financeiros pendentes"]:::queue
+  end
+  prefeitura["Webservice da prefeitura para emissão de NFS-e"]:::external
+  portal -->|"abre e acompanha chamados"| triagem
+  portal -->|"baixa a segunda via da nota"| emissor
+  triagem -->|"registra cada mudança de estado"| historico
+  historico -->|"lê e grava"| base
+  triagem -->|"pede a revisão da cobrança"| conciliador
+  conciliador -->|"publica a diferença encontrada"| fila
+  fila -->|"dispara a correção da nota"| emissor
+  emissor -->|"transmite o lote e consulta a situação"| prefeitura
+  class emissor chokepoint
+`;
+
 /** Um sistema de 40 serviços pelas vistas: até 12 caixas em cada, ida e volta, e um nome trocado no .mmd. */
 export async function viewsThroughUi(
   win: BrowserWindow,
@@ -275,4 +300,23 @@ export async function viewsThroughUi(
   if (shots) writeFileSync(join(shots, 'vistas-mais.svg'), readFileSync(exported));
   report['nota'] = note;
   checks['notaExportada'] = note === more;
+
+  await rewrite(LONG, '[data-node="prefeitura"]');
+  const leaking = () =>
+    js<string[]>(`[...document.querySelectorAll('.no')].filter((no) => {
+      const box = no.querySelector('.caixa').getBoundingClientRect();
+      return [...no.querySelectorAll('text')].some((t) => t.getBoundingClientRect().right > box.right + 1);
+    }).map((no) => no.dataset.node)`);
+  if (!(await seen()).name.startsWith('Geral')) throw new Error('os nomes longos não abriram pela Geral');
+  await shot('longos-geral');
+  const long = [...(await leaking())];
+  await open('faturamento');
+  await shot('longos-bloco');
+  long.push(...(await leaking()));
+  await click('[data-testid="view-all"]');
+  await pause(800);
+  await shot('longos-tudo');
+  long.push(...(await leaking()));
+  report['textoVazando'] = long;
+  checks['nomesLongosCabem'] = long.length === 0;
 }
