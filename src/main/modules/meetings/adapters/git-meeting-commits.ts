@@ -10,9 +10,10 @@ export class GitMeetingCommits implements MeetingCommits {
   commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
     const run = () => withinLimit(commitPaths(projectDir, paths, message));
     const last = this.last.get(projectDir);
-    const next = last ? last.then(run) : run();
-    this.last.set(projectDir, next.catch(() => undefined));
-    return next;
+    const turn = last ? last.then(run) : run();
+    this.last.set(projectDir, turn.catch(() => undefined));
+    // Quem pediu espera 30 s ao todo, com a fila. O commit que passou disso ainda é tentado na vez dele.
+    return last ? withinLimit(turn) : turn;
   }
 }
 
@@ -22,7 +23,7 @@ async function commitPaths(projectDir: string, paths: readonly string[], message
   await git.commitStaged(message);
 }
 
-/** Só para de esperar: matar o git no meio deixaria o `index.lock` para trás, e ele ainda pode terminar. */
+/** Só desiste de esperar: matar o git no meio deixaria o `index.lock` para trás, e ele ainda pode terminar. */
 async function withinLimit(work: Promise<void>): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<never>((_, reject) => {

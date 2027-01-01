@@ -729,6 +729,21 @@ describe('parar que falha', () => {
     expect(jobs.map((job) => job.input.meetingId)).toEqual([id]);
   });
 
+  it('a ficha encerrada que deu erro depois de escrita ainda vai para a transcrição', async () => {
+    const { id } = await recording();
+    const write = deps.files.writeMeta.bind(deps.files);
+    vi.spyOn(deps.files, 'writeMeta').mockImplementationOnce(async (dir, meta) => {
+      await write(dir, meta);
+      throw full;
+    });
+    // O commit que também falha não esconde a causa.
+    vi.spyOn(deps.git, 'commit').mockRejectedValueOnce(new Error('index.lock'));
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow(/ENOSPC: disco cheio.*está na lista/);
+    expect(jobs.map((job) => job.input.meetingId)).toEqual([id]);
+    expect(deps.git.commit).toHaveBeenCalledOnce();
+    expect(await recoverRecordings(deps)).toEqual([]);
+  });
+
   it('a fila que falha não impede o commit', async () => {
     const { id } = await recording();
     vi.spyOn(deps.transcripts, 'enqueue').mockImplementationOnce(() => {
@@ -907,6 +922,43 @@ describe('queda no meio da gravação', () => {
       leave(`id: ${id}\nmode: online\nheadphones: true\nmicLabel: USB\nstartedAt: ${startedAt}\nendedAt: 2026-12-1`, { 'mic.wav': 32_000 });
       expect(await recoverRecordings(deps)).toEqual([id]);
       expect(await deps.files.readMeta(dir())).toMatchObject({ startedAt, headphones: true, durationSec: 1, interrupted: true });
+    });
+
+    const upToStart = `id: ${id}\nmode: online\nheadphones: true\nmicLabel: USB\nstartedAt: ${startedAt}\n`;
+    it.each([
+      ['logo depois da data do fim', 'endedAt: 2026-12-17T14:30:02.000Z'],
+      ['depois do nome da duração', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec:'],
+      ['no meio da duração', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 3'],
+      ['no meio da última linha', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 2\ninterrupted: fal'],
+      ['no nome da última linha', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 2\ninterr'],
+    ])('cortada %s: não passa por encerrada', async (_, rest) => {
+      leave(upToStart + rest, { 'mic.wav': 64_000 });
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(await deps.files.readMeta(dir())).toMatchObject({ startedAt, micLabel: 'USB', durationSec: 2, interrupted: true });
+      expect(jobs).toHaveLength(1);
+    });
+
+    it.each([
+      ['sem a quebra de linha no fim', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 2\ninterrupted: false'],
+      ['com as linhas em outra ordem', 'interrupted: false\ndurationSec: 2\nendedAt: 2026-12-17T14:30:02.000Z'],
+      ['só com o fim', 'endedAt: 2026-12-17T14:30:02.000Z\n'],
+      ['com uma linha solta no fim', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 2\ninterrupted: false\nobs'],
+    ])('editada à mão %s: fica como está', async (_, rest) => {
+      leave(upToStart + rest, { 'mic.wav': 64_000 });
+      expect(await recoverRecordings(deps)).toEqual([]);
+      expect(readFileSync(metaFile(), 'utf8')).toBe(upToStart + rest);
+      expect(jobs).toEqual([]);
+    });
+
+    it('o git que não responde não segura a abertura do app', async () => {
+      leave('', { 'mic.wav': 32_000 });
+      const other = join(root, 'reunioes', '2026-12-17-1500');
+      mkdirSync(other);
+      writeFileSync(join(other, 'mic.wav'), new Uint8Array(32_044));
+      vi.spyOn(deps.git, 'commit').mockReturnValue(new Promise(() => undefined));
+      expect(await recoverRecordings(deps)).toEqual([id, '2026-12-17-1500']);
+      expect(jobs).toHaveLength(2);
+      expect(deps.git.commit).toHaveBeenCalledTimes(2);
     });
 
     it('só com o microfone, volta como presencial; o que se lê da ficha é mantido', async () => {

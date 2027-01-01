@@ -32,6 +32,34 @@ it('o git que não responde vira erro, e o commit seguinte ainda é tentado', as
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('o limite conta desde o pedido: preso atrás de outro, ninguém espera mais de 30 s', async () => {
+  const git = new GitMeetingCommits();
+  repo.stage.mockImplementation(never);
+  const results = Promise.allSettled([git.commit('p', ['a'], 'grava a'), git.commit('p', ['a'], 'transcreve a'), git.commit('p', ['b'], 'grava b')]);
+  let settled = false;
+  void results.then(() => (settled = true));
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(settled).toBe(true);
+  expect((await results).map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected']);
+});
+
+it('o commit que cansou de esperar ainda é feito na vez dele, em série', async () => {
+  const git = new GitMeetingCommits();
+  const release: (() => void)[] = [];
+  repo.stage.mockImplementationOnce(never);
+  repo.commitStaged.mockImplementation(() => new Promise<void>((done) => release.push(done)));
+  const all = Promise.allSettled(['grava a', 'transcreve a', 'grava b'].map((message) => git.commit('p', ['a'], message)));
+  await vi.advanceTimersByTimeAsync(30_000);
+  await all;
+  expect(repo.commitStaged.mock.calls.map(([, message]) => message)).toEqual(['transcreve a']);
+  release[0]!();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(repo.commitStaged.mock.calls.map(([, message]) => message)).toEqual(['transcreve a', 'grava b']);
+  release[1]!();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it('no mesmo projeto, um commit por vez e na ordem; outro projeto não espera', async () => {
   const git = new GitMeetingCommits();
   let release!: () => void;

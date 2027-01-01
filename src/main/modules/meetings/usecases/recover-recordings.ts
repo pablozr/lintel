@@ -8,9 +8,16 @@ import { discardImport } from './import-recording';
 /**
  * Ao abrir o app: uma reunião sem `endedAt`, ou que perdeu a ficha, é uma gravação que caiu no meio. O cabeçalho dos WAVs
  * é acertado pelo tamanho do arquivo, a ficha é fechada como interrompida e o que foi gravado entra
- * na fila da transcrição. Devolve os ids recuperados.
+ * na fila da transcrição. Devolve os ids recuperados, sem esperar os commits: a janela só abre depois daqui.
  */
-export async function recoverRecordings(deps: MeetingsDeps): Promise<string[]> {
+export async function recoverRecordings(services: MeetingsDeps): Promise<string[]> {
+  const deps: MeetingsDeps = {
+    ...services,
+    git: {
+      commit: async (...args) =>
+        void services.git.commit(...args).catch((error: unknown) => console.error('Commit da reunião recuperada:', error)),
+    },
+  };
   const recovered: string[] = [];
   for (const projectDir of deps.projectDirs()) {
     const meetingsDir = join(projectDir, MEETINGS_FOLDER);
@@ -60,14 +67,25 @@ export async function endInterrupted(deps: MeetingsDeps, projectDir: string, dir
 
 /** Grava a ficha encerrada, põe a passada final na fila durável (ADR-0021) e faz o commit. */
 export async function saveEnded(deps: MeetingsDeps, projectDir: string, dir: string, meta: MeetingMeta, message: string): Promise<void> {
-  await deps.files.writeMeta(dir, meta);
+  try {
+    await deps.files.writeMeta(dir, meta);
+  } catch (error) {
+    // O texto pode ter chegado ao disco antes do erro. Encerrada, a próxima abertura não olha mais esta reunião.
+    if ((await deps.files.readMeta(dir))?.endedAt)
+      await publish(deps, projectDir, meta.id, message).catch((next: unknown) => console.error(`Depois da ficha de ${meta.id}:`, next));
+    throw error;
+  }
+  await publish(deps, projectDir, meta.id, message);
+}
+
+async function publish(deps: MeetingsDeps, projectDir: string, meetingId: string, message: string): Promise<void> {
   try {
     // Antes do git: com a ficha encerrada, a próxima abertura não olha mais esta reunião. Preso ou com o app fechado
     // no meio do commit, ela é transcrita mesmo assim.
-    deps.transcripts.enqueue({ projectDir, meetingId: meta.id });
+    deps.transcripts.enqueue({ projectDir, meetingId });
   } finally {
     // Pedido sem espera no meio: entra na fila do git antes do commit da transcrição.
-    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], message);
+    await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meetingId}`], message);
   }
 }
 

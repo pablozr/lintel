@@ -21,7 +21,7 @@ export interface TrackWriter {
 export interface MeetingFiles {
   /** As pastas de reunião que já existem. */
   folders(meetingsDir: string): Promise<string[]>;
-  /** Com `skipFinished`, na recuperação, omite a ficha já encerrada e a cortada no meio de uma data. */
+  /** Com `skipFinished`, na recuperação, omite a ficha já encerrada e a cortada. */
   readMeta(dir: string, options?: { skipFinished: boolean }): Promise<MeetingMeta | null>;
   /**
    * O que dá para saber de uma ficha vazia, cortada ou ausente: a cópia completa que `writeMeta` deixou ao lado ou, sem
@@ -80,7 +80,7 @@ export interface AudioDecoding {
 export interface MeetingCommits {
   /**
    * `paths` relativos à pasta do projeto, como `reunioes/2026-12-17-1430`. No mesmo projeto, um commit
-   * por vez, na ordem dos pedidos. Tem limite de tempo: o git que não responde vira erro.
+   * por vez, na ordem dos pedidos. A espera tem limite, contado do pedido: o git que não responde vira erro.
    */
   commit(projectDir: string, paths: readonly string[], message: string): Promise<void>;
 }
