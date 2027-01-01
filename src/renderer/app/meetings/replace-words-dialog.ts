@@ -25,11 +25,11 @@ export type Replacement = Omit<CorrectEverywhereInput, 'projectId' | 'meetingId'
       <div class="campos">
         <label class="campo">
           <span>Trocar</span>
-          <input class="input" data-testid="replace-term" maxlength="200" [disabled]="busy()" [value]="term()" (input)="term.set($any($event.target).value)" />
+          <input class="input" data-testid="replace-term" maxlength="200" [disabled]="busy()" [value]="term()" (input)="term.set($any($event.target).value); tellTyped()" />
         </label>
         <label class="campo">
           <span>Por</span>
-          <input class="input" data-testid="replace-with" maxlength="200" [disabled]="busy()" [value]="replacement()" (input)="replacement.set($any($event.target).value)" />
+          <input class="input" data-testid="replace-with" maxlength="200" [disabled]="busy()" [value]="replacement()" (input)="replacement.set($any($event.target).value); tellTyped()" />
         </label>
       </div>
       <label class="opcao">
@@ -130,6 +130,8 @@ export class ReplaceWordsDialog {
   readonly error = input<string | null>(null);
   readonly confirmed = output<Replacement>();
   readonly closed = output();
+  /** Se os campos têm algo diferente de como a caixa abriu. */
+  readonly typed = output<boolean>();
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly clock = clock;
@@ -184,6 +186,11 @@ export class ReplaceWordsDialog {
     });
     // Fechar antes de sair da tela devolve o foco a quem abriu.
     inject(DestroyRef).onDestroy(() => this.dialog().nativeElement.close());
+  }
+
+  protected tellTyped(): void {
+    const { term, replacement } = this.start();
+    this.typed.emit(this.term().trim() !== term.trim() || this.replacement().trim() !== replacement.trim());
   }
 
   protected toggle(line: number): void {
