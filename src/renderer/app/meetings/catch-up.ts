@@ -24,7 +24,7 @@ export class CatchUps {
   private readonly models = inject(Models);
 
   readonly provider = signal<ProviderId>('claude');
-  /** Quem respondeu (ou falhou) por último. */
+  /** Quem recebeu o último pedido. */
   readonly askedTo = signal<ProviderId>('claude');
   readonly result = signal<CatchUp | null>(null);
   readonly error = signal<string | null>(null);
@@ -33,11 +33,16 @@ export class CatchUps {
   readonly askedAt = signal<number | null>(null);
   /** Até onde ia o resumo anterior ao que está na tela: o que vem depois é novidade. */
   readonly since = signal<number | null>(null);
+  /** Quem fez o resumo que está na tela: um pedido posterior pode ir a outro. */
+  readonly author = signal<ProviderId>('claude');
+  /** O segundo da gravação em que saíram as falas do resumo que está na tela. */
+  readonly upTo = signal(0);
   readonly lines = computed(() => this.rec.draft().filter((line) => line.text.trim()));
   /** Nenhuma fala firme chegou depois do resumo que está na tela. */
   readonly upToDate = computed(() => this.result() !== null && sizeOf(this.lines()) === this.sentSize());
   private readonly sentSize = signal(0);
   private read: number | null = null;
+  private statuses: Promise<ProviderStatus[]> | null = null;
   private meetingId: string | null = null;
   /** O pedido em curso. Uma resposta de outro não entra na tela. */
   private current = 0;
@@ -65,6 +70,24 @@ export class CatchUps {
     if (settings) this.provider.set(settings.stageProviders.ata ?? settings.defaultProvider);
   }
 
+  /** Adianta, quando a pessoa chega ao botão, o que o clique teria de esperar. Não envia nada. */
+  async prepare(): Promise<void> {
+    await this.loadProvider();
+    void this.checkProviders().catch(() => undefined);
+    void this.models.load(this.provider());
+  }
+
+  /** Consultar abre os três CLIs e leva segundos: uma vez basta, porque o main confere o consentimento a cada pedido. */
+  private checkProviders(accepted: ProviderId | null = null): Promise<ProviderStatus[]> {
+    if (this.statuses && !accepted) return this.statuses;
+    const check = accepted ? this.api.workflow.acceptConsent(accepted) : this.api.workflow.providers();
+    this.statuses = check;
+    check.catch(() => {
+      if (this.statuses === check) this.statuses = null;
+    });
+    return check;
+  }
+
   /** `accepted`: o provedor cujo aviso a pessoa acabou de aceitar. */
   async ask(accepted: ProviderId | null = null): Promise<void> {
     const projectId = this.rec.projectId();
@@ -79,10 +102,12 @@ export class CatchUps {
       const provider = accepted ?? this.provider();
       if (stale()) return;
       this.askedTo.set(provider);
-      const providers = await (accepted ? this.api.workflow.acceptConsent(provider) : this.api.workflow.providers());
-      const status = providers.find((p) => p.id === provider);
+      const status = (await this.checkProviders(accepted)).find((p) => p.id === provider);
       if (stale()) return;
-      if (status && !status.consentAcceptedAt) return void this.consentFor.set(status);
+      if (status && !status.consentAcceptedAt) {
+        this.statuses = null; // A pessoa pode aceitar em outra tela.
+        return void this.consentFor.set(status);
+      }
       await this.models.load(provider);
       if (stale()) return;
       const { model } = this.models.choice(provider);
@@ -91,10 +116,13 @@ export class CatchUps {
       const lines = this.lines().map(({ at, track, text }) => ({ at, track, text }));
       const since = this.read;
       const size = sizeOf(lines);
+      const upTo = this.rec.elapsed();
       const result = await this.api.workflow.catchUp({ projectId, provider, model, effort, lines, since });
       if (stale()) return;
       this.result.set(result);
       this.sentSize.set(size);
+      this.upTo.set(upTo);
+      this.author.set(provider);
       this.since.set(since);
       this.read = result.until;
     } catch (error) {
@@ -129,7 +157,7 @@ export class CatchUps {
 @Component({
   selector: 'app-catch-up',
   imports: [ConsentDialog],
-  host: { 'data-testid': 'catch-up', '(pointerenter)': 'catchUps.loadProvider()', '(focusin)': 'catchUps.loadProvider()' },
+  host: { 'data-testid': 'catch-up', '(pointerenter)': 'catchUps.prepare()', '(focusin)': 'catchUps.prepare()' },
   template: `
     <div class="linha">
       @if (waiting() === null) {
@@ -153,7 +181,7 @@ export class CatchUps {
       @if (catchUps.result(); as result) {
         <section class="cartao" data-testid="catch-up-result" aria-label="Resumo até agora" [class.antigo]="waiting() !== null">
           <header>
-            <h4>Até <span class="mono">{{ clock(result.until) }}</span></h4>
+            <h4>Até <span class="mono">{{ clock(catchUps.upTo()) }}</span></h4>
             <button class="btn btn-ghost" data-testid="catch-up-close" (click)="catchUps.close()">Fechar</button>
           </header>
           @if (result.summary) {
@@ -177,7 +205,7 @@ export class CatchUps {
               }
             </ul>
           }
-          <p class="apoio rodape">Feito por {{ asked() }} sobre o rascunho, pode ter erros. Some quando a gravação parar e não entra na ata.</p>
+          <p class="apoio rodape">Feito por {{ author() }} sobre o rascunho, pode ter erros. Some quando a gravação parar e não entra na ata.</p>
         </section>
       }
     </div>
@@ -189,7 +217,7 @@ export class CatchUps {
   styles: `
     :host {
       display: block;
-      margin-top: var(--space-5);
+      margin-top: var(--space-6);
     }
     .linha {
       display: flex;
@@ -274,6 +302,7 @@ export class CatchUpCard {
   private readonly rec = inject(Recorder);
   protected readonly clock = clock;
   protected readonly asked = computed(() => NAMES[this.catchUps.askedTo()]);
+  protected readonly author = computed(() => NAMES[this.catchUps.author()]);
   /** Há quantos segundos o pedido saiu, pelo relógio da gravação. */
   protected readonly waiting = computed(() => {
     const at = this.catchUps.askedAt();

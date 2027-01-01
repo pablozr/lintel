@@ -21,12 +21,14 @@ export async function catchUpThroughUi(
   record: () => Promise<unknown>,
   projectDir: string,
   services: Services,
+  /** Termina a frase do transcritor falso: a palavra seguinte abre outra fala. */
+  endPhrase: () => void,
   report: Record<string, unknown>,
   checks: Record<string, boolean>,
 ): Promise<void> {
   const { shots, click, has, text } = smokeUi(win, js, waitFor);
   const until = async (name: string, check: () => boolean | Promise<boolean>) => {
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 400; i++) {
       if (await check()) return;
       await sleep(100);
     }
@@ -53,7 +55,9 @@ export async function catchUpThroughUi(
 
   checks['nadaSemClique'] = fake.asks.length === 0;
   await click(ready);
-  checks['pedeConsentimento'] = (await has('[data-testid="consent-dialog"][open]')) && fake.asks.length === 0;
+  // A primeira consulta abre os CLIs desta máquina, que podem demorar.
+  await until('o aviso de dados', () => js<boolean>(`!!document.querySelector('[data-testid="consent-dialog"][open]')`));
+  checks['pedeConsentimento'] = fake.asks.length === 0;
   fake.answer = () => [{ type: 'esperar-cancelar' }];
   await click('[data-testid="consent-accept"]');
   await until('o primeiro pedido', () => fake.asks.length === 1);
@@ -71,9 +75,11 @@ export async function catchUpThroughUi(
   const first = await text('[data-testid="catch-up-result"]');
   report['resumo'] = first;
   checks['resumo'] = first.includes(SECRET) && /\d\d:\d\d\s+A data mudou/.test(first);
+  checks['dizAteOnde'] = /Até\s+\d\d:(?!00)\d\d/.test(first);
   checks['tempoInventadoNaoPassa'] = !first.includes('59:59') && first.includes('(sem tempo conferido)');
   await shot('resumo');
 
+  endPhrase();
   await sleep(2500);
   fake.answer = ({ prompt }) => answer(`Agora falam da equipe.\n- [00:00] O prazo ficou para maio.\n- ${lastTime(prompt)} O João entra no projeto.`);
   await click(ready);

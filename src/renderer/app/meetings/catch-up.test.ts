@@ -19,7 +19,7 @@ function setup({ consent = true } = {}) {
   const replies: { resolve: (value: CatchUp) => void; reject: (error: Error) => void }[] = [];
   const workflow = {
     getSettings: vi.fn(async () => ({ defaultProvider: 'codex', stageProviders: { ata: 'claude' } })),
-    providers: async () => ['claude', 'codex'].map(status),
+    providers: vi.fn(async () => ['claude', 'codex'].map(status)),
     acceptConsent: vi.fn(async (id: string) => (accepted.push(id), ['claude', 'codex'].map(status))),
     models: async () => ({ models: [{ id: null, label: 'Padrão', description: '', efforts: ['low', 'high'] }], error: null }),
     catchUp: vi.fn((_input: CatchUpInput) => new Promise<CatchUp>((resolve, reject) => replies.push({ resolve, reject }))),
@@ -160,6 +160,41 @@ it('cancelar mantém o resumo anterior; a falha mostra o motivo e deixa tentar d
   await asking;
   expect(catchUps.error()).toBe('Limite atingido.');
   expect(card['ready']()).toBe(true);
+});
+
+it('a consulta aos CLIs é adiantada e feita uma vez só; a que falhou é refeita', async () => {
+  const { catchUps, workflow, rec, replies, sent } = setup();
+  workflow.providers.mockRejectedValueOnce(new Error('CLI preso'));
+  await catchUps.prepare();
+  await vi.waitFor(() => expect(workflow.providers).toHaveBeenCalledOnce());
+  await new Promise((resolve) => setTimeout(resolve));
+  await catchUps.prepare();
+  expect(workflow.catchUp).not.toHaveBeenCalled();
+  for (const count of [1, 2]) {
+    const asking = catchUps.ask();
+    await sent(count);
+    replies[count - 1]!.resolve(result(5, 5));
+    await asking;
+    rec.draft.update((lines) => [...lines, line(90, 'nova')]);
+  }
+  expect(workflow.providers).toHaveBeenCalledTimes(2);
+});
+
+it('diz até que segundo o resumo foi e quem o fez, mesmo que outro provedor falhe depois', async () => {
+  const { catchUps, card, workflow, rec, replies, sent } = setup();
+  let asking = catchUps.ask();
+  await sent(1);
+  rec.elapsed.set(630);
+  replies[0]!.resolve(result(5, 5));
+  await asking;
+  expect(catchUps.upTo()).toBe(600);
+  workflow.getSettings.mockResolvedValue({ defaultProvider: 'codex', stageProviders: {} } as never);
+  rec.draft.update((lines) => [...lines, line(620, 'nova')]);
+  asking = catchUps.ask();
+  await sent(2);
+  replies[1]!.reject(new Error('Limite atingido.'));
+  await asking;
+  expect([card['author'](), card['asked'](), catchUps.upTo()]).toEqual(['Claude', 'Codex', 600]);
 });
 
 it('sem texto o botão fica desabilitado e diz por quê', () => {

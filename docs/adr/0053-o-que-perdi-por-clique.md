@@ -29,6 +29,7 @@ O prompt é interno do app, não uma skill, e por isso não entra no eval da ADR
 
 ## Consequências
 - O resumo herda os erros do rascunho. Um tempo conferido prova que a fala existe, não que o resumo dela está certo.
+- A novidade é contada pelo começo da fala: o resto de uma fala que já tinha começado no resumo anterior entra no resumo novo, mas não é separado como novo.
 - O Codex e o OpenCode guardam a sessão nas pastas deles, como nos outros pedidos. No Claude, a sessão não vai ao disco.
 - No Codex, o sandbox é só de leitura e o shell fica desligado, mas a trava depende do CLI respeitar essa configuração.
 - Depois do envio, cancelar não desfaz o que o provedor já recebeu.
