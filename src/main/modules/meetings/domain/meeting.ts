@@ -79,16 +79,17 @@ function folderStart(folder: string): Date | null {
 export function rebuildMeta(folder: string, left: Partial<MeetingMeta>, tracks: readonly Track[]): MeetingMeta | null {
   const startedAt = left.startedAt ?? folderStart(folder)?.toISOString();
   if (!startedAt || !Number.isFinite(Date.parse(startedAt)) || (left.id ?? folder) !== folder) return null;
+  // Na ordem da ficha que o app grava: é por ela que uma escrita cortada se reconhece.
   return {
+    id: folder,
     mode: tracks.includes('sistema') ? 'online' : 'presencial',
     headphones: false,
     micLabel: '',
+    startedAt,
     endedAt: null,
     durationSec: 0,
     interrupted: false,
     ...left,
-    id: folder,
-    startedAt,
   };
 }
 

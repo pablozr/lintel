@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import { refreshPath } from '../path';
 
@@ -190,6 +192,39 @@ export class GitRepo {
   /** Tira os caminhos do que está preparado para o commit, sem mexer nos arquivos. */
   async unstage(paths: readonly string[]): Promise<void> {
     if (paths.length) await this.git.raw(['reset', '-q', '--', ...paths]);
+  }
+
+  /** O que a pessoa começou e não terminou. Cancelado, ele apaga do disco o que entrou no stage ou em commit depois. */
+  async underway(): Promise<'merge' | 'rebase' | 'cherry-pick' | 'revert' | null> {
+    const marks = [['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'], ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']] as const;
+    const out = await this.git.raw(['rev-parse', ...marks.flatMap(([file]) => ['--git-path', file])]);
+    const paths = out.split('\n');
+    return marks.find((_, i) => existsSync(resolve(this.dir, paths[i]!)))?.[1] ?? null;
+  }
+
+  /** O que está preparado em cada arquivo dos caminhos, contado da raiz do repositório. Em conflito, são até três linhas. */
+  async staged(paths: readonly string[]): Promise<Map<string, string[]>> {
+    const out = await this.git.raw(['ls-files', '-s', '-z', '--full-name', '--', ...paths]);
+    const entries = new Map<string, string[]>();
+    for (const line of out.split('\0').filter(Boolean)) {
+      const path = line.slice(line.indexOf('\t') + 1);
+      entries.set(path, [...(entries.get(path) ?? []), line]);
+    }
+    return entries;
+  }
+
+  /** Põe o stage desses caminhos como `staged` o devolveu, sem mexer nos arquivos nem no resto do stage. */
+  async restoreStaged(paths: readonly string[], before: Map<string, string[]>): Promise<void> {
+    const now = await this.staged(paths);
+    const changed = [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path)?.join() !== now.get(path)?.join());
+    if (!changed.length) return;
+    // O modo 0 tira o caminho. Numa chamada só, o git troca o stage inteiro ou nada.
+    const lines = changed.flatMap((path) => [`0 ${'0'.repeat(40)}\t${path}`, ...(before.get(path) ?? [])]);
+    await new Promise<void>((done, fail) => {
+      const child = execFile('git', ['update-index', '-z', '--index-info'], { cwd: this.dir, windowsHide: true }, (error) => (error ? fail(error) : done()));
+      // Se o git sai antes de ler tudo, o erro que conta é o dele.
+      child.stdin!.on('error', () => undefined).end(lines.map((line) => `${line}\0`).join(''));
+    });
   }
 
   /**
