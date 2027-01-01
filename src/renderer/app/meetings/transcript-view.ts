@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -33,13 +34,15 @@ import { lineAt } from './line-at';
 import { MeetingNav, type MeetingReading } from './meeting-nav';
 import { clock } from './recorder';
 import { ReplaceWordsDialog, type ReplaceStart, type Replacement } from './replace-words-dialog';
-import { Reveal } from './reveal';
+import { keepPlace, Reveal, scrollBox } from './reveal';
 
 const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
 const RATES = [1, 1.25, 1.5, 2];
 const SKIP_SEC = 5;
 /** Largura de cada barra da onda com o vão, em px: a onda mostra quantas cabem. */
 const BAR_PX = 4;
+/** Turnos desenhados por quadro depois que a transcrição abre. */
+const DRAW_BATCH = 100;
 
 /** Um turno: falas seguidas do mesmo falante, lidas como um parágrafo. Uma nota no meio corta o turno. */
 type Item =
@@ -226,7 +229,7 @@ interface NameRow {
               <span class="nota-texto">{{ item.note.text }}</span>
             </button>
           } @else {
-            <section class="turno" [class.tocando]="isCurrentTurn(item)">
+            <section class="turno" [class.adiado]="$index >= drawn()" [class.tocando]="isCurrentTurn(item)">
               <p class="turno-topo">
                 @if (!readOnly() && nameable().has(item.speaker)) {
                   <button class="falante falante-btn" title="Dar nome" (click)="openNames(item.speaker)">{{ labels().get(item.speaker) }}</button>
@@ -401,9 +404,10 @@ interface NameRow {
       padding: var(--space-4) 0 var(--space-6);
       container-type: inline-size;
     }
-    /* Fora da vista o turno não é desenhado (2 h são mais de mil). Vai no turno, e não na fala:
-       content-visibility não age em caixa inline. A margem deixa o lápis e o anel de foco saírem dele. */
-    .turno {
+    /* Só ao abrir: o turno fora da vista espera a vez de ser desenhado (2 h são mais de mil; ver drawn).
+       Se a regra ficasse, o leitor de tela ligado depois não veria essas falas. Vai no turno, e não na
+       fala: content-visibility não age em caixa inline. A margem deixa o lápis e o anel de foco saírem dele. */
+    .turno.adiado {
       content-visibility: auto;
       contain-intrinsic-block-size: auto 48px;
       overflow-clip-margin: var(--space-6);
@@ -767,6 +771,7 @@ export class TranscriptView {
   private readonly ws = inject(Workspace);
   private readonly appearance = inject(Appearance);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changes = inject(ChangeDetectorRef);
   protected readonly nav = inject(MeetingNav);
   private readonly confirm = inject(Confirm);
   protected readonly icons = icons;
@@ -788,6 +793,9 @@ export class TranscriptView {
   });
   protected readonly hasAudio = computed(() => (this.data()?.meeting.audio.length ?? 0) > 0);
   protected readonly items = computed(() => itemsOf(this.data()?.lines ?? [], this.data()?.notes ?? []));
+  private readonly openKey = computed(() => this.data()?.key ?? null);
+  /** Turnos que já não esperam para ser desenhados: zero ao abrir, todos pouco depois. */
+  protected readonly drawn = linkedSignal({ source: this.openKey, computation: () => 0 });
   protected readonly labels = computed(() => new Map((this.data()?.speakers ?? []).map((s) => [s.id, s.label])));
   protected readonly nameable = computed(() => new Set((this.data()?.speakers ?? []).filter((s) => s.nameable).map((s) => s.id)));
   protected readonly speakers = computed(() => {
@@ -946,6 +954,35 @@ export class TranscriptView {
         const reading = this.nav.reading();
         if (reading && keyOf(reading.projectId, reading.meetingId) === key) void this.read(reading);
       });
+    });
+
+    // Aberta a transcrição, a primeira pintura sai só com o que está à vista; o resto vem em partes.
+    effect((onCleanup) => {
+      if (this.openKey() === null) return;
+      // O primeiro quadro é o da primeira pintura e só anota a rolagem; os lotes começam no seguinte.
+      let top = NaN;
+      const next = (): void => {
+        const box = scrollBox(this.host.nativeElement);
+        const now = box?.scrollTop ?? 0;
+        // A pessoa está rolando: devolver a posição agora cortaria a rolagem dela. O lote espera parar.
+        if (now !== top) {
+          top = now;
+          frame = requestAnimationFrame(next);
+          return;
+        }
+        // Uma edição ainda por desenhar entra antes: o que ela move não é do lote.
+        this.changes.detectChanges();
+        const drawn = this.drawn() + DRAW_BATCH;
+        const done = drawn >= this.items().length;
+        keepPlace(this.host.nativeElement, box, () => {
+          this.drawn.set(done ? Infinity : drawn);
+          this.changes.detectChanges();
+        });
+        top = box?.scrollTop ?? 0;
+        if (!done) frame = requestAnimationFrame(next);
+      };
+      let frame = requestAnimationFrame(next);
+      onCleanup(() => cancelAnimationFrame(frame));
     });
 
     // O motor de áudio da reunião lida; troca de reunião ou apagar o áudio o desmonta.
