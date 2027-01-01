@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
 import type { StageVersion } from '../../../../shared/contracts';
 import { parseRepository, type TrackedIssue } from '../domain/issue-export';
@@ -69,6 +69,7 @@ class MemoryIssues implements IssueTracker {
 let github: MemoryIssues;
 let disk: Map<string, string>;
 let commits: string[];
+let committed: Map<string, string>;
 let versions: StageVersion[];
 let roadmaps: Record<string, object>;
 let deps: ArtifactsDeps;
@@ -77,13 +78,19 @@ beforeEach(() => {
   github = new MemoryIssues();
   disk = new Map();
   commits = [];
+  committed = new Map();
   versions = [approval(1, 'h1')];
   roadmaps = { h1: FIRST() };
   deps = {
     stages: { stage: async () => ({ dir: 'C:/p', projectName: 'Loja', versions }) },
     files: { read: async (_d: string, path: string) => disk.get(path) ?? null, write: async (_d: string, path: string, text: string) => void disk.set(path, text) },
     commits: {
-      commit: async (_d: string, paths: string[], message: string) => void commits.push(`${message}|${paths.join()}`),
+      // Como o git: sem mudança desde o último, não há commit.
+      commit: async (_d: string, paths: string[], message: string) => {
+        if (paths.every((path) => committed.get(path) === disk.get(path))) return;
+        for (const path of paths) committed.set(path, disk.get(path)!);
+        commits.push(`${message}|${paths.join()}`);
+      },
       read: async (_d: string, hash: string, path: string) => (path === 'roadmap/roadmap.yaml' ? stringify(roadmaps[hash]) : path === 'requisitos/requisitos.yaml' ? REQUIREMENTS : null),
     },
     issues: github,
@@ -231,4 +238,13 @@ it('lê o repositório como a pessoa cola', () => {
   for (const value of ['ana/loja', ' https://github.com/ana/loja ', 'https://github.com/ana/loja.git', 'git@github.com:ana/loja.git', 'https://github.com/ana/loja/'])
     expect(parseRepository(value)).toBe('ana/loja');
   for (const value of ['loja', '--web/x', 'ana/loja/issues', 'ana/..', 'ana/lo ja']) expect(parseRepository(value)).toBeNull();
+});
+
+it('se o commit do repositório escolhido falha, diz o que foi salvo, e enviar de novo refaz o commit', async () => {
+  const commit = vi.spyOn(deps.commits, 'commit').mockRejectedValueOnce(new Error('preso'));
+  await expect(send()).rejects.toThrow('A mudança foi salva, mas falta registrá-la no histórico do projeto (git). Nenhuma issue foi enviada: envie de novo para registrar e continuar. Motivo: preso.');
+  expect(github.issues).toHaveLength(0);
+  await send();
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(github.issues).toHaveLength(6);
 });

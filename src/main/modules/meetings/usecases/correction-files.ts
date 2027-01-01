@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { MAX_LINE_LENGTH } from '../../../../shared/replace-words';
+import { savedWithoutCommit } from '../../../platform/errors';
 import { correctionsFile, correctionsJson, readCorrections, type Correction } from '../domain/corrections';
 import { assertMeetingId, commitMessage, MEETINGS_FOLDER } from '../domain/meeting';
 import { readTranscriptJson, transcriptFiles, transcriptJson, transcriptMarkdown, type Transcript } from '../domain/transcript';
@@ -61,11 +62,7 @@ export async function saveCorrections(
 
 /** Os arquivos já estão no disco: quem lê o erro precisa saber que não perdeu o que escreveu. */
 export function onlyCommitFailed(error: unknown): never {
-  const why = error instanceof Error ? error.message.trim() : String(error);
-  throw new Error(
-    `A mudança foi salva. Só falta registrá-la no histórico do projeto (git), e o Lintel tenta de novo no próximo registro. Motivo: ${why.replace(/\.$/, '')}.`,
-    { cause: error },
-  );
+  throw savedWithoutCommit(error, 'Para registrar, repita o pedido ou salve algo de novo nesta reunião.');
 }
 
 /** "Tentar de novo" com a mudança já no disco: refaz só o commit que falhou. Devolve false se não há nenhum. */

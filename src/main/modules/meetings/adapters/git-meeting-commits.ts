@@ -1,31 +1,31 @@
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { GitRepo } from '../../../platform/git';
 import type { MeetingCommits } from '../ports';
 
 const LIMIT_MS = 30_000;
 
-/** Um commit que falhou. `files` é como cada arquivo estava: o que mudar depois disso pode ser da pessoa. */
-interface Pending {
-  paths: readonly string[];
-  message: string;
-  files: Map<string, string>;
-}
-
 export class GitMeetingCommits implements MeetingCommits {
   /** O último commit de cada projeto: dois juntos disputariam o `index.lock` do git. */
   private readonly last = new Map<string, Promise<void>>();
-  /** O que ficou sem commit em cada projeto, pelos caminhos. Só na memória. */
-  private readonly pending = new Map<string, Map<string, Pending>>();
+  /** A mensagem de cada commit que terminou em erro para quem pediu, pelo projeto e caminhos. Só na memória. */
+  private readonly failed = new Map<string, string>();
 
-  commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
-    return this.enqueue(projectDir, () => this.commitOrRemember(projectDir, paths, message));
+  async commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
+    const key = [projectDir, ...paths].join('\0');
+    try {
+      await this.enqueue(projectDir, () => commitPaths(projectDir, paths, message));
+      this.failed.delete(key);
+    } catch (error) {
+      // O git que passou do limite ainda pode terminar bem. Fica anotado assim mesmo: quem viu o erro
+      // vai repetir, e sem nada a gravar a repetição dá certo sem criar outro commit.
+      this.failed.set(key, message);
+      throw error;
+    }
   }
 
   async retry(projectDir: string, paths: readonly string[]): Promise<boolean> {
-    const failed = this.pending.get(projectDir)?.get(paths.join('\0'));
-    if (!failed) return false;
-    await this.commit(projectDir, paths, failed.message);
+    const message = this.failed.get([projectDir, ...paths].join('\0'));
+    if (message === undefined) return false;
+    await this.commit(projectDir, paths, message);
     return true;
   }
 
@@ -37,52 +37,9 @@ export class GitMeetingCommits implements MeetingCommits {
     // Quem pediu espera 30 s ao todo, com a fila. O commit que passou disso ainda é tentado na vez dele.
     return last ? withinLimit(turn) : turn;
   }
-
-  private async commitOrRemember(projectDir: string, paths: readonly string[], message: string): Promise<void> {
-    const pending = this.pending.get(projectDir) ?? new Map<string, Pending>();
-    this.pending.set(projectDir, pending);
-    const key = paths.join('\0');
-    try {
-      if (!(await commitPaths(projectDir, paths, message))) {
-        // Nada a gravar, ou um hook que recusou calado: aí sobram arquivos.
-        const files = await unsaved(projectDir, paths);
-        if (files.size) pending.set(key, { paths, message, files });
-        else pending.delete(key);
-        return;
-      }
-    } catch (error) {
-      pending.set(key, { paths, message, files: await unsaved(projectDir, paths) });
-      throw error;
-    }
-    pending.delete(key);
-    // O git voltou a aceitar. Cada um na sua vez da fila, sem quem pediu este commit esperar por eles.
-    for (const [other, failed] of pending)
-      this.enqueue(projectDir, async () => {
-        // Nesse meio-tempo, um commit pedido para os mesmos caminhos pode ter resolvido ou falhado de novo.
-        if (pending.get(other) !== failed) return;
-        await commitUntouched(projectDir, failed);
-        if (pending.get(other) === failed) pending.delete(other);
-      }).catch((error: unknown) => console.error('O commit pendente da reunião falhou de novo:', error));
-  }
 }
 
-/** Os arquivos sem commit nos caminhos, com o tamanho e a data de cada um. */
-async function unsaved(projectDir: string, paths: readonly string[]): Promise<Map<string, string>> {
-  // Sem a lista, o commit ainda pode ser pedido de novo; só não é refeito sozinho.
-  const files = await new GitRepo(projectDir).unstaged(paths).catch((error: unknown) => (console.error(error), []));
-  const stamp = (file: string) => stat(join(projectDir, file)).then((s) => `${s.size} ${s.mtimeMs}`, () => 'apagado');
-  return new Map(await Promise.all(files.map(async (file) => [file, await stamp(file)] as const)));
-}
-
-/** Só os arquivos que continuam como o app os deixou: o que a pessoa mudou por fora espera por ela. */
-async function commitUntouched(projectDir: string, { paths, message, files }: Pending): Promise<void> {
-  const now = await unsaved(projectDir, paths);
-  const same = [...files].filter(([file, stamp]) => now.get(file) === stamp).map(([file]) => `:(literal)${file}`);
-  if (same.length) await commitPaths(projectDir, same, message);
-}
-
-/** Devolve o hash, ou null se não houve commit. */
-async function commitPaths(projectDir: string, paths: readonly string[], message: string): Promise<string | null> {
+async function commitPaths(projectDir: string, paths: readonly string[], message: string): Promise<void> {
   const git = new GitRepo(projectDir);
   const underway = await git.underway();
   // Antes de preparar: cancelar a operação apagaria do disco a reunião preparada ou já em commit.
@@ -94,10 +51,8 @@ async function commitPaths(projectDir: string, paths: readonly string[], message
     // Só os caminhos da reunião: o que a pessoa deixou preparado continua dela.
     commit = await git.commitStaged(message, paths);
   } finally {
-    // Sem erro também: o hook que recusa calado não vira erro.
     if (!commit) await undoStage(git, paths, head, before).catch((next: unknown) => console.error('O stage da reunião não voltou:', next));
   }
-  return commit;
 }
 
 /** Preparada e sem commit, a reunião sumiria do disco num `merge --abort` ou `reset --hard` da pessoa. */

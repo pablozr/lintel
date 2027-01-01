@@ -1,4 +1,5 @@
 import type { IssueExportResult } from '../../../../shared/contracts';
+import { savedWithoutCommit } from '../../../platform/errors';
 import { GITHUB_FILE, issueBody, issueChange } from '../domain/issue-export';
 import type { ArtifactsDeps } from '../ports';
 import { inspectIssues, repositoryFile } from './plan-issue-export';
@@ -29,10 +30,11 @@ async function sendIssues(deps: ArtifactsDeps, projectId: string, repository: st
   if (current !== version) throw new Error('O roadmap teve outra versão aprovada depois desta lista. Confira a lista de novo.');
 
   const config = repositoryFile(target.name);
-  if ((await deps.files.read(dir, GITHUB_FILE)) !== config) {
-    await deps.files.write(dir, GITHUB_FILE, config);
-    await deps.commits.commit(dir, [GITHUB_FILE], 'projeto: escolhe o repositório das issues');
-  }
+  if ((await deps.files.read(dir, GITHUB_FILE)) !== config) await deps.files.write(dir, GITHUB_FILE, config);
+  // Mesmo sem mudança no disco: o commit anterior pode ter falhado. Sem nada a gravar, não cria commit.
+  await deps.commits.commit(dir, [GITHUB_FILE], 'projeto: escolhe o repositório das issues').catch((error: unknown) => {
+    throw savedWithoutCommit(error, 'Nenhuma issue foi enviada: envie de novo para registrar e continuar.');
+  });
 
   const urls = new Map(plan.urls);
   const result: IssueExportResult = { created: 0, updated: 0, url: `${target.url}/issues` };

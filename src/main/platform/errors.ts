@@ -2,16 +2,17 @@
 const PHRASES: readonly (readonly [RegExp, string])[] = [
   [
     /^ENOSPC: |^(fatal|error): .*No space left on device|^database or disk is full/m,
-    'O disco está cheio. Libere espaço no disco do projeto e tente de novo.',
+    'O disco está cheio. Libere espaço e tente de novo.',
   ],
   [
-    /^(fatal|error): .*\.lock': File exists/m,
+    // As duas últimas: a configuração presa, e as referências num repositório reftable.
+    /^(fatal|error): (.*\.lock': File exists|could not lock config file .*: File exists|(.*: )?cannot lock references)/m,
     'O git deste projeto está ocupado. Feche o que estiver usando o repositório e tente de novo. Se nada estiver, um git interrompido pode ter deixado para trás um arquivo .lock na pasta .git.',
   ],
   [
     // No fim da linha: `Permission denied (publickey)` é do servidor, e não do disco.
     /^(EBUSY|EPERM|EACCES): |^(fatal|error): .*: Permission denied\r?$/m,
-    'Outro programa está usando um arquivo do projeto, ou falta permissão para gravar nele. Feche o programa (pode ser o antivírus ou a sincronização da pasta) e tente de novo.',
+    'Outro programa está usando um arquivo, ou falta permissão para gravar nele. Feche o programa (pode ser o antivírus ou a sincronização da pasta) e tente de novo.',
   ],
 ];
 
@@ -43,4 +44,10 @@ export function readable(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
   const text = readableText(error);
   return text === error.message ? error : new Error(text, { cause: error });
+}
+
+/** O arquivo já está no disco, e só o commit falhou: quem lê precisa saber que não perdeu o que fez. `next` diz como registrar. */
+export function savedWithoutCommit(error: unknown, next: string): Error {
+  const why = error instanceof Error ? error.message.trim() : String(error);
+  return new Error(`A mudança foi salva, mas falta registrá-la no histórico do projeto (git). ${next} Motivo: ${why.replace(/\.$/, '')}.`, { cause: error });
 }

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GitRepo } from '../../../platform/git';
 import { MemoryVoiceStore } from '../adapters/memory-voice-store';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
@@ -17,7 +17,7 @@ import { nameSpeakers } from './name-speakers';
 
 const A = '2026-12-17-1430';
 const B = '2026-12-18-0900';
-const SAVED = /^A mudança foi salva\. Só falta registrá-la no histórico do projeto \(git\).* Motivo: /;
+const SAVED = /^A mudança foi salva, mas falta registrá-la no histórico do projeto \(git\)\. Para registrar, repita o pedido ou salve algo de novo nesta reunião\. Motivo: /;
 let root: string;
 let git: SimpleGit;
 let deps: MeetingsDeps;
@@ -90,76 +90,80 @@ it('se nem o arquivo foi gravado, não diz que salvou', async () => {
   expect(await status()).toBe('');
 });
 
-describe('o que ficou pendente entra depois do próximo commit do app', () => {
-  const pendingInMerge = async () => {
-    await git.checkoutLocalBranch('outra');
-    writeFileSync(join(root, 'texto.md'), 'outra');
-    await git.add('.').commit('outra');
-    await git.checkout('main');
-    await git.raw(['merge', '--no-ff', '--no-commit', 'outra']);
-    await expect(nameSpeakers(deps, names(A))).rejects.toThrow(/Motivo: Há um merge em andamento.*cancele-o\.$/);
-  };
+const hook = (script: string) => {
+  mkdirSync(join(root, '.git/hooks'), { recursive: true });
+  writeFileSync(join(root, '.git/hooks/pre-commit'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+};
+const inHead = async () => fileNames(await git.raw(['show', '--format=', '--name-only', '-z', 'HEAD']));
 
-  it('terminado o merge, sem levar o que a pessoa fez por fora', async () => {
-    await pendingInMerge();
-    await git.commit('merge da pessoa');
-    writeFileSync(path(A, 'transcricao.md'), 'mudado por fora');
-    writeFileSync(path(A, 'rascunho.md'), 'da pessoa');
-    await nameSpeakers(deps, names(B));
-    await vi.waitFor(async () => expect((await subjects())[0]).toBe(`reunioes: dá nome aos falantes de ${A}`), 10_000);
-    expect((await git.raw(['show', '--format=', '--name-only', 'HEAD'])).trim()).toBe(`reunioes/${A}/transcricao.json`);
-    expect((await status()).trim().split('\n').sort()).toEqual([`?? reunioes/${A}/rascunho.md`, `?? reunioes/${A}/transcricao.md`]);
-  });
+it('depois de um merge, o commit de outra reunião não leva o pendente nem os arquivos da pessoa', async () => {
+  writeFileSync(path(A, 'antes.md'), 'da pessoa');
+  await git.checkoutLocalBranch('outra');
+  writeFileSync(join(root, 'texto.md'), 'outra');
+  await git.add('texto.md').commit('outra');
+  await git.checkout('main');
+  await git.raw(['merge', '--no-ff', '--no-commit', 'outra']);
+  writeFileSync(path(A, 'notas.md'), 'da pessoa');
+  await expect(nameSpeakers(deps, names(A))).rejects.toThrow(/Motivo: Há um merge em andamento.*cancele-o\.$/);
+  await git.commit('merge da pessoa');
+  writeFileSync(path(A, 'rascunho.md'), 'da pessoa');
 
-  it('se a pessoa já fez o commit dela, não sobra nada a fazer', async () => {
-    await pendingInMerge();
-    await git.add('.').commit('a pessoa levou tudo');
-    await nameSpeakers(deps, names(B));
-    // Uma volta inteira da fila: o pendente já teve a vez dele.
-    await deps.git.commit(root, [`reunioes/${B}`], 'nada');
-    expect((await subjects())[0]).toBe(`reunioes: dá nome aos falantes de ${B}`);
-    expect(await deps.git.retry(root, [`reunioes/${A}`])).toBe(false);
-  });
+  await nameSpeakers(deps, names(B));
+  // Uma volta inteira da fila: nada ficou agendado para depois.
+  await deps.git.commit(root, [`reunioes/${B}`], 'nada');
+  expect((await inHead()).every((file) => file.startsWith(`reunioes/${B}/`))).toBe(true);
+  expect((await subjects())[0]).toBe(`reunioes: dá nome aos falantes de ${B}`);
+  const left = ['antes.md', 'notas.md', 'rascunho.md', 'transcricao.json', 'transcricao.md'].map((file) => `reunioes/${A}/${file}`);
+  expect((await status()).trim().split('\n').map((entry) => entry.trim().slice(entry.trim().indexOf(' ') + 1)).sort()).toEqual(left);
 
-  it('com nome que parece padrão, arquivo apagado, hook calado e o stage da pessoa', async () => {
-    writeFileSync(path(A, 'some.md'), 'x');
-    await git.add('.').commit('mais um');
-    rmSync(path(A, 'some.md'));
-    for (const file of ['[ab].md', 'à mão.md']) writeFileSync(path(A, file), file);
-    mkdirSync(join(root, '.git/hooks'), { recursive: true });
-    writeFileSync(join(root, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    await deps.git.commit(root, [`reunioes/${A}`], 'reunião A');
-    expect((await subjects())[0]).toBe('mais um');
-    rmSync(join(root, '.git/hooks/pre-commit'));
-
-    writeFileSync(path(A, 'a.md'), 'da pessoa: casa com [ab].md');
-    writeFileSync(join(root, 'meu.md'), 'preparado');
-    await git.add('meu.md');
-    await nameSpeakers(deps, names(B));
-    await vi.waitFor(async () => expect((await subjects())[0]).toBe('reunião A'), 10_000);
-    expect(fileNames(await git.raw(['show', '--format=', '--name-only', '-z', 'HEAD']))).toEqual(['[ab].md', 'some.md', 'à mão.md'].map((file) => `reunioes/${A}/${file}`));
-    expect((await status()).trim().split('\n').sort()).toEqual(['?? reunioes/' + A + '/a.md', 'A  meu.md']);
-  });
-
-  it('a pessoa começa outro merge antes da vez dele: nada entra, e continua pendente', async () => {
-    await pendingInMerge();
-    await git.commit('merge da pessoa');
-    const real = GitRepo.prototype.underway;
-    const underway = vi.spyOn(GitRepo.prototype, 'underway').mockImplementationOnce(real).mockResolvedValueOnce('merge');
-    await nameSpeakers(deps, names(B));
-    await vi.waitFor(() => expect(underway).toHaveBeenCalledTimes(2));
-    await deps.git.commit(root, [`reunioes/${B}`], 'nada');
-    expect((await subjects())[0]).toBe(`reunioes: dá nome aos falantes de ${B}`);
-    expect(await deps.git.retry(root, [`reunioes/${A}`])).toBe(true);
-    expect(await status()).toBe('');
-  });
-
-  it('um pedido novo na mesma reunião, antes da vez do pendente, não vira dois commits', async () => {
-    await pendingInMerge();
-    await git.commit('merge da pessoa');
-    await Promise.all([nameSpeakers(deps, names(B)), nameSpeakers(deps, names(A))]);
-    await deps.git.commit(root, [`reunioes/${B}`], 'nada');
-    expect((await subjects()).filter((subject) => subject.includes(A))).toHaveLength(1);
-    expect(await status()).toBe('');
-  });
+  // A pessoa repete: aí sim.
+  await nameSpeakers(deps, names(A));
+  expect(await status()).toBe('');
 });
+
+it('salvar outra coisa na mesma reunião registra o que ficou pendente, num commit só', async () => {
+  lock();
+  await expect(correctLine(deps, line())).rejects.toThrow(SAVED);
+  unlock();
+  await correctLine(deps, line({ line: 1, current: 'O çape voltou.', text: 'Voltou.', speaker: 'sistema:1' }));
+  expect(await status()).toBe('');
+  expect(await subjects()).toHaveLength(2);
+  expect(await deps.git.retry(root, [`reunioes/${A}`])).toBe(false);
+});
+
+it('o hook que recusa sem dizer nada vira erro, e o que a pessoa preparou continua preparado', async () => {
+  writeFileSync(join(root, 'meu.md'), 'preparado');
+  await git.add('meu.md');
+  hook('exit 1');
+  await expect(correctLine(deps, line())).rejects.toThrow(/Motivo: O commit foi recusado sem explicação/);
+  hook('exit 0');
+  await correctLine(deps, line());
+  expect(await status()).toBe('A  meu.md\n');
+});
+
+it('com o git passando de 30 s, repetir funciona e não cria dois commits', async () => {
+  // O hook só termina quando o teste manda. O relógio falso vale só para o limite do app.
+  const go = join(root, '.git/segue');
+  hook('touch .git/comecou; while [ ! -f .git/segue ]; do sleep 0.1; done');
+  const realTimeout = globalThis.setTimeout;
+  const limits: (() => void)[] = [];
+  const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number, ...args: unknown[]) => {
+    if (ms !== 30_000) return realTimeout(run, ms, ...args);
+    limits.push(run);
+    return realTimeout(() => undefined, 0);
+  }) as typeof setTimeout);
+  const saving = expect(correctLine(deps, line())).rejects.toThrow(/^A mudança foi salva.*O git não respondeu em 30 s/);
+  await vi.waitFor(() => expect(existsSync(join(root, '.git/comecou'))).toBe(true), 10_000);
+  for (const expire of limits) expire();
+  await saving;
+  // O primeiro commit ainda anda e segura o `index.lock`.
+  await expect(correctLine(deps, line())).rejects.toThrow(SAVED);
+  writeFileSync(go, '');
+  await vi.waitFor(async () => expect(await subjects()).toHaveLength(2), 10_000);
+  await vi.waitFor(() => expect(existsSync(join(root, '.git/index.lock'))).toBe(false), 10_000);
+  timers.mockRestore();
+
+  expect((await correctLine(deps, line())).lines[0]!.text).toBe('O SAP caiu.');
+  expect(await subjects()).toHaveLength(2);
+  expect(await status()).toBe('');
+}, 30_000);

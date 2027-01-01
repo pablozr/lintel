@@ -11,6 +11,9 @@ it.each([
   ["EACCES: permission denied, open 'C:\\fora\\a.json'", /^Outro programa/],
   [lock, /^O git deste projeto está ocupado/],
   ["fatal: cannot lock ref 'HEAD': Unable to create 'C:/fora/.git/HEAD.lock': File exists.", /^O git deste projeto está ocupado/],
+  ['error: could not lock config file C:/fora/.git/config: File exists', /^O git deste projeto está ocupado/],
+  ['fatal: cannot lock references', /^O git deste projeto está ocupado/],
+  ['error: could not lock config file C:/fora/.git/config: Permission denied', /^Outro programa/],
   ['error: unable to write file x: No space left on device', /^O disco está cheio/],
   ["fatal: Unable to create 'C:/fora/.git/index.lock': Permission denied\n", /^Outro programa/],
 ])('%s vira uma frase, e o original fica no log', (raw, phrase) => {
@@ -18,6 +21,8 @@ it.each([
   const error = new Error(raw);
   const shown = (readable(error) as Error).message;
   expect(shown).toMatch(phrase);
+  // O arquivo pode ser o banco do app ou um PDF em qualquer pasta.
+  expect(shown).not.toMatch(/disco do projeto|arquivo do projeto/);
   expect(shown).not.toMatch(/C:|fatal|\n|E[A-Z]{4}/);
   expect(log).toHaveBeenCalledWith(error);
 });
