@@ -43,9 +43,10 @@ export async function firstStepsThroughUi(
   report['semIA'] = await commands();
   checks['ensinaAInstalar'] = JSON.stringify(report['semIA']) === JSON.stringify(['winget install -e --id Anthropic.ClaudeCode', 'claude auth login']);
   await shot('vazio');
+  const theme = nativeTheme.themeSource;
   nativeTheme.themeSource = 'light';
   await shot('claro');
-  nativeTheme.themeSource = 'dark';
+  nativeTheme.themeSource = theme;
   win.setContentSize(1100, 700);
   checks['semRolagemX'] = await js<boolean>(`document.documentElement.scrollWidth <= innerWidth && (() => { const el = document.querySelector('.abaixo'); return el.scrollWidth <= el.clientWidth; })()`);
   await shot('minimo');
