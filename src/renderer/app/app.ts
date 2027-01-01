@@ -264,6 +264,10 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
       margin: 0 auto;
       padding: 0 40px 64px;
     }
+    /* Sem lista nem primeiros passos, a paisagem vai até o fim da janela. */
+    .inicio:not(.com-projetos) .abaixo {
+      display: none;
+    }
     .projetos {
       container-type: inline-size;
       --colunas: 28px minmax(0, 1fr) minmax(0, 380px) 84px;
