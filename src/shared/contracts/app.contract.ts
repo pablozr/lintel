@@ -1,6 +1,7 @@
 export const appChannels = {
   version: 'app:version',
   prerequisites: 'app:prerequisites',
+  setUnsaved: 'app:unsaved',
 } as const;
 
 export interface Prerequisites {
@@ -11,4 +12,6 @@ export interface Prerequisites {
 export interface AppApi {
   version(): Promise<string>;
   prerequisites(): Promise<Prerequisites>;
+  /** Há uma edição por salvar na tela: fechar a janela pergunta antes. */
+  setUnsaved(on: boolean): Promise<void>;
 }

@@ -91,6 +91,7 @@ import {
 } from '../modules/workflow';
 import { openDatabase, type Database } from '../platform/db';
 import { dialogParent } from '../platform/dialog-parent';
+import { setUnsavedEdit } from './close-window';
 import { GitRepo, gitVersion } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
@@ -366,7 +367,7 @@ export async function startServices(services: Services): Promise<void> {
 export function registerIpc(services: Services, options: ServicesOptions = {}): void {
   // Todo canal passa por aqui: só as janelas do app são atendidas.
   const ipc = appWindows.guard(ipcMain);
-  registerAppIpc(ipc, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }) });
+  registerAppIpc(ipc, { getVersion: () => app.getVersion(), prerequisites: async () => ({ git: await gitVersion() }), setUnsaved: setUnsavedEdit });
   registerProjectsIpc(ipc, services.projects);
   registerSettingsIpc(ipc, {
     settings: services.settings,
@@ -402,31 +403,4 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   registerMeetingsIpc(ipc, services.meetings);
   registerSearchIpc(ipc, services.search);
   registerArtifactsIpc(ipc, services.artifacts);
-}
-
-/**
- * Fechar com um job rodando pergunta o que fazer (ADR-0021):
- * "continuar depois" pausa e retoma ao abrir; "cancelar" para e deixa o job como falhou.
- */
-export function confirmCloseWithJobs(win: BrowserWindow, queues: readonly SqliteJobQueue[]): void {
-  let asked = false;
-  win.on('close', (event) => {
-    if (asked || !queues.some((q) => q.hasRunning())) return;
-    event.preventDefault();
-    void (async () => {
-      const { response } = await dialog.showMessageBox(win, {
-        type: 'question',
-        buttons: ['Continuar depois', 'Cancelar o trabalho', 'Voltar'],
-        defaultId: 0,
-        cancelId: 2,
-        title: 'Trabalho em andamento',
-        message: 'Há um trabalho em andamento.',
-        detail: 'Continuar depois guarda onde ele parou e retoma quando você abrir o Lintel de novo.',
-      });
-      if (response === 2) return;
-      await Promise.all(queues.map((q) => (response === 0 ? q.pause() : q.cancel())));
-      asked = true;
-      win.close();
-    })();
-  });
 }

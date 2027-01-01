@@ -23,6 +23,7 @@ const api: LintelApi = {
   app: {
     version: () => ipcRenderer.invoke(appChannels.version),
     prerequisites: () => ipcRenderer.invoke(appChannels.prerequisites),
+    setUnsaved: (on) => ipcRenderer.invoke(appChannels.setUnsaved, on),
   },
   projects: {
     list: () => ipcRenderer.invoke(projectsChannels.list),
