@@ -1,15 +1,22 @@
-import { CommitMemo, GitRepo } from '../../../platform/git';
+import { CommitMemo, GitRepo, type IgnoredNotice } from '../../../platform/git';
 import type { ArtifactCommits } from '../ports';
 
 export class GitArtifactCommits implements ArtifactCommits {
   /** Só a versão aprovada de cada projeto é lida: poucas bastam. */
   private readonly texts = new CommitMemo<string | null>(8);
 
+  constructor(private readonly notice?: IgnoredNotice) {}
+
   async commit(dir: string, paths: readonly string[], message: string): Promise<void> {
     const git = new GitRepo(dir);
     // Ler não precisa do `index.lock`: sem nada a registrar, um git preso não atrapalha quem chamou.
-    if (!(await git.hasChanges(paths))) return;
-    await git.stage(paths);
+    if (!(await git.hasChanges(paths))) return this.notice?.check(git, paths);
+    const before = await git.staged(paths);
+    await git.stage(paths).catch(async (error: unknown) => {
+      // Com erro, o `add` pode ter preparado uma parte. O que a pessoa já tinha preparado ali continua.
+      await git.restoreStaged(paths, before).catch(() => undefined);
+      throw error;
+    });
     try {
       await git.commitStaged(message, paths);
     } catch (error) {

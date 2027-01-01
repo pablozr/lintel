@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { SAMPLE_RATE, type ImportedTranscript } from '../../../../shared/contracts';
-import { readableText } from '../../../platform/errors';
+import { commitFailure, readableText } from '../../../platform/errors';
 import { bytesNeeded, incomplete, MAX_RECORDING_SECONDS, readableError, recordingError } from '../domain/audio-import';
 import { commitMessage, meetingFiles, MEETINGS_FOLDER, type MeetingMeta } from '../domain/meeting';
 import { meetingKey } from '../domain/speakers';
@@ -129,7 +129,7 @@ async function publish(deps: MeetingsDeps, projectId: string, projectDir: string
   try {
     await deps.git.commit(projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.importRecording(meta.id));
   } catch (error) {
-    warnings.push(`A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${reason(error)}`.trim());
+    warnings.push(`A reunião foi importada e já está na lista, mas o git não gravou a versão dela. Não importe de novo. ${commitFailure(error)}`);
   }
   try {
     deps.transcripts.enqueue({ projectDir, meetingId: meta.id });

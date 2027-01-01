@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit } from 'simple-git';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HookRefusal, readableText } from '../errors';
 import { GitRepo, gitVersion } from './git';
 
 let dir: string;
@@ -187,6 +189,70 @@ describe('GitRepo', () => {
     await git.restoreStaged(['.'], before);
     expect(await raw('status', '--porcelain')).toBe(status);
     expect(names(await raw('diff', '--cached', '--name-only', '-z'))).toEqual(['preparado.md', 'vazio.md']);
+  });
+
+  it.each(['--object-format=sha1', '--object-format=sha256'])('%s: a primeira versão se compara com a árvore vazia', async (format) => {
+    await simpleGit(dir).raw('init', '-q', '--initial-branch=main', format);
+    const git = new GitRepo(dir);
+    writeFileSync(join(dir, 'a.md'), 'primeira\n');
+    await git.commitAll('a');
+    expect(await git.diff(null, 'HEAD', ['a.md'])).toContain('+primeira');
+  });
+
+  describe('commit que sai com 1', () => {
+    const prepare = async () => {
+      const git = new GitRepo(dir);
+      await git.init({ anonymous: true });
+      writeFileSync(join(dir, 'a.md'), 'a');
+      await git.stage(['a.md']);
+      return git;
+    };
+    const refusal = (git: GitRepo) => git.commitStaged('a', ['a.md']).then(() => null, (error: unknown) => error);
+
+    it('sem permissão em .git/objects: a culpa não vai para um hook', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const git = await prepare();
+      const objects = join(dir, '.git/objects');
+      const windows = process.platform === 'win32';
+      if (windows) execFileSync('icacls', [objects, '/deny', '*S-1-1-0:(WD,AD)']);
+      else chmodSync(objects, 0o555);
+      try {
+        const error = await refusal(git);
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(HookRefusal);
+        expect(readableText(error)).toMatch(/^Outro programa está usando um arquivo, ou falta permissão/);
+      } finally {
+        if (windows) execFileSync('icacls', [objects, '/remove:d', '*S-1-1-0']);
+        else chmodSync(objects, 0o755);
+      }
+    });
+
+    it('o hook que cita o mesmo erro do git no meio do texto continua com o texto dele', async () => {
+      const git = await prepare();
+      mkdirSync(join(dir, '.git/hooks'), { recursive: true });
+      const script = '#!/bin/sh\necho "error: insufficient permission for adding an object to repository database x" >&2\necho "error: Error building trees" >&2\necho "rode o lint" >&2\nexit 1\n';
+      writeFileSync(join(dir, '.git/hooks/pre-commit'), script, { mode: 0o755 });
+      const error = await refusal(git);
+      expect(error).toBeInstanceOf(HookRefusal);
+      expect(readableText(error)).toContain('rode o lint');
+    });
+  });
+
+  it('ver o que mudou não regrava o índice: a pessoa pode estar usando o git na mesma hora', async () => {
+    const git = new GitRepo(dir);
+    await git.init();
+    writeFileSync(join(dir, 'a.md'), 'a');
+    await git.commitAll('a');
+    const index = () => readFileSync(join(dir, '.git/index'));
+    const old = new Date(Date.now() - 60_000);
+    for (const look of [() => git.hasChanges(['a.md']), () => git.changes()]) {
+      // Mesmo conteúdo com outra data: é o que faz o `git status` querer atualizar o índice.
+      old.setSeconds(old.getSeconds() - 5);
+      utimesSync(join(dir, 'a.md'), old, old);
+      const before = index();
+      expect(await look()).toSatisfy((found) => found === false || (Array.isArray(found) && !found.length));
+      expect(index().equals(before)).toBe(true);
+    }
   });
 
   it('num projeto dentro de outro repositório, o anunciado volta mesmo ignorado e com nome que parece padrão', async () => {

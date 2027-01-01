@@ -1,0 +1,67 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { simpleGit } from 'simple-git';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { GitRepo } from './git';
+import { IgnoredNotice } from './ignored-notice';
+
+let dir: string;
+let git: GitRepo;
+let shown: string[];
+let notice: IgnoredNotice;
+const write = (path: string, text = 'x') => {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+};
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'lintel-ignored-'));
+  git = new GitRepo(dir);
+  await git.init({ anonymous: true });
+  shown = [];
+  notice = new IgnoredNotice((text) => shown.push(text));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
+it.each(['reunioes/', 'reunioes/**', '/reunioes/*', '*'])('com `%s` no .gitignore, avisa uma vez por pasta que o git ignora o que foi salvo', async (pattern) => {
+  write('.gitignore', `${pattern}\n`);
+  write('reunioes/a/notas.md');
+  write('reunioes/b/notas.md');
+  await notice.check(git, ['reunioes/a']);
+  await notice.check(git, ['reunioes/a']);
+  await notice.check(git, ['reunioes/b']);
+  expect(shown).toEqual(['A mudança foi salva no disco, mas este projeto manda o git ignorar “reunioes/a”: ela não entra no histórico.']);
+});
+
+it('mostra o nome com acento como ele é', async () => {
+  write('.gitignore', 'reuniões/\n');
+  write('reuniões/a/notas.md');
+  await notice.check(git, ['reuniões/a']);
+  expect(shown.join()).toContain('“reuniões/a”');
+});
+
+it('não avisa quando não há o que registrar: nada ignorado, arquivo versionado ou arquivo que não existe', async () => {
+  write('reunioes/a/notas.md');
+  await git.commitAll('base');
+  await notice.check(git, ['reunioes/a']);
+  write('.gitignore', 'reunioes/\npauta.yaml\n');
+  await notice.check(git, ['reunioes/a', 'pauta.yaml']);
+  expect(shown).toEqual([]);
+  expect((await simpleGit(dir).raw(['ls-files'])).trim()).toBe('reunioes/a/notas.md');
+});
+
+it('se a consulta ou o aviso falha, quem salvou não recebe erro', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  write('.gitignore', 'reunioes/\n');
+  write('reunioes/a/notas.md');
+  await new IgnoredNotice(() => {
+    throw new Error('sem notificação');
+  }).check(git, ['reunioes/a']);
+  vi.spyOn(git, 'ignored').mockRejectedValue(new Error('git preso'));
+  await notice.check(git, ['reunioes/a']);
+  expect(shown).toEqual([]);
+  expect(log).toHaveBeenCalledTimes(2);
+});
