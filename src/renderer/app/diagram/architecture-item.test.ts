@@ -47,6 +47,38 @@ it('Esc no diagrama inteiro desmarca o item; dentro de um grupo, sobe um nível'
   expect(inside.up).toHaveBeenCalled();
 });
 
+it('só arrastar uma caixa explica por que ela não sai do lugar; o fundo nunca', () => {
+  const frame = { setPointerCapture: vi.fn(), scrollTo: vi.fn(), scrollLeft: 0, scrollTop: 0 };
+  const at = (x: number, buttons: number, box: boolean) =>
+    ({ type: 'pointermove', button: 0, buttons, pointerId: 1, clientX: x, clientY: 0, target: { closest: () => (box ? {} : null) } });
+  const press = (ends: 'pointerUp' | 'cancelDrag' | null) => {
+    const state = Object.assign(Object.create(DiagramView.prototype) as object, view({ view: signal({ path: [], targets: new Map() }) }), {
+      movable: () => true, draggable: () => false, frame: () => ({ nativeElement: frame }), panning: signal(null), tried: signal(false), held: null,
+    });
+    // O clique no grupo passa pela caixa e chega ao quadro.
+    call('startDrag', state, at(0, 1, true), {});
+    call('startPan', state, at(0, 1, true));
+    if (ends) call(ends, state, at(0, 0, true));
+    return state;
+  };
+  for (const ends of ['pointerUp', 'cancelDrag', null] as const) {
+    const state = press(ends);
+    // Sem fim, o botão foi solto fora do quadro: quem limpa é o arraste do fundo.
+    if (ends !== 'cancelDrag') call('startPan', state, at(200, 1, false));
+    call('pointerMove', state, at(260, 1, false));
+    expect([ends, state.tried()]).toEqual([ends, false]);
+  }
+  const box = press(null);
+  call('pointerMove', box, at(60, 1, true));
+  expect(box.tried()).toBe(true);
+});
+
+it('pointerUp sozinho já esquece a caixa', () => {
+  const state = { ...view(), panning: signal(null), held: { x: 0, y: 0 } };
+  call('pointerUp', state, {});
+  expect(state.held).toBeNull();
+});
+
 it('sem nada para sair, o Esc segue adiante', () => {
   const event = { stopPropagation: vi.fn() };
   call('escapeView', view(), event);

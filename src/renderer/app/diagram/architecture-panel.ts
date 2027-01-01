@@ -177,21 +177,24 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
     .btn:has(+ :popover-open) {
       background: var(--selected);
     }
-    /* Na camada de cima do navegador: nem o quadro nem a coluna cortam. */
+    /* Na camada de cima do navegador: nem o quadro nem a coluna cortam. Abre para o lado com mais altura
+       e rola dentro dela; se não cabe alinhado ao botão, vira para o outro lado ou desliza até caber. */
     .menu {
       position: fixed;
       position-anchor: auto;
       inset: auto;
       margin: var(--space-1) 0;
       color: var(--text);
-      position-try-fallbacks: flip-block;
+      position-try: most-height flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all;
+      max-width: 100%;
+      max-height: calc(100% - 2 * var(--space-1));
+      overflow-y: auto;
     }
     .menu:focus {
       outline: 0;
     }
     .formatos {
-      top: anchor(bottom);
-      right: anchor(right);
+      position-area: bottom span-left;
     }
     .formatos small {
       margin-left: auto;
@@ -200,11 +203,10 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
       color: var(--text-muted);
     }
     .lista {
-      top: anchor(bottom);
-      left: anchor(left);
-      width: min(480px, 90vw);
-      max-height: 50vh;
-      overflow-y: auto;
+      position-area: bottom span-right;
+      width: 480px;
+      min-width: min(320px, 100vw);
+      max-height: min(50vh, 100% - 2 * var(--space-1));
       padding: var(--space-3) var(--space-4);
     }
     .lista ul {

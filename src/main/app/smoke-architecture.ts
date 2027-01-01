@@ -644,15 +644,31 @@ export async function architectureThroughUi(
   });
   await shot('comentarios-fechados');
   // Os dois flutuantes do desenho: abrem por cima, sem tirar altura dele, e o Esc fecha só o flutuante.
+  // Em 200% sobra pouca janela: inteiros do mesmo jeito, de qualquer lado do botão, e com altura de uso.
   const floats: Record<string, unknown> = {};
-  for (const [name, trigger, list] of [['salvar', '[data-testid="diagram-save"]', '#salvar-diagrama'], ['pontos', '[data-testid="architecture-problems"] button', '#pontos-a-corrigir']] as const) {
-    await js(`(() => { const button = document.querySelector('${trigger}'); button.focus(); button.click(); })()`);
-    await shot(`flutuante-${name}`);
-    floats[name] = await js(`(async () => {
+  const places: Record<string, unknown> = {};
+  for (const zoom of [1, 2]) for (const [name, trigger, list] of [['salvar', '[data-testid="diagram-save"]', '#salvar-diagrama'], ['pontos', '[data-testid="architecture-problems"] button', '#pontos-a-corrigir']] as const) {
+    win.webContents.setZoomFactor(zoom);
+    await js(`(async () => {
+      await new Promise((r) => setTimeout(r, 400));
+      const button = document.querySelector('${trigger}');
+      button.scrollIntoView({ block: 'nearest' });
+      button.focus();
+      button.click();
+    })()`);
+    await shot(`flutuante-${name}-${zoom}00`);
+    places[`${name}-${zoom}00`] = await js(`(() => {
+      const box = (selector) => { const { left, top, right, bottom } = document.querySelector(selector).getBoundingClientRect(); return [left, top, right, bottom].map(Math.round).join(); };
+      return { janela: [innerWidth, innerHeight].join(), botao: box('${trigger}'), menu: box('${list}') };
+    })()`);
+    floats[`${name}-${zoom}00`] = await js(`(async () => {
       const list = document.querySelector('${list}');
       const box = list.getBoundingClientRect();
       const botao = document.querySelector('${trigger}').getBoundingClientRect();
-      const juntoDoBotao = Math.abs(box.top - botao.bottom) <= 8 && (Math.abs(box.left - botao.left) < 2 || Math.abs(box.right - botao.right) < 2);
+      const alinhado = Math.abs(box.left - botao.left) < 2 || Math.abs(box.right - botao.right) < 2;
+      const juntoDoBotao = ${zoom} === 1
+        ? Math.abs(box.top - botao.bottom) <= 8 && alinhado
+        : Math.min(Math.abs(box.top - botao.bottom), Math.abs(botao.top - box.bottom)) <= 8 && box.left < botao.right && box.right > botao.left && box.height >= 90;
       const naJanela = juntoDoBotao && box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
       const aberto = list.matches(':popover-open');
       document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -660,8 +676,41 @@ export async function architectureThroughUi(
       return [aberto, naJanela, !list.matches(':popover-open'), document.activeElement === document.querySelector('${trigger}'), !!document.querySelector('[data-testid="view-back"]')];
     })()`);
   }
+  win.webContents.setZoomFactor(1);
   report['flutuantes'] = floats;
+  report['lugarDosFlutuantes'] = places;
   checks['flutuantes'] = Object.values(floats).every((f) => (f as boolean[]).every(Boolean));
+  // Entrar num grupo pelo clique e arrastar o fundo só rola o desenho: a dica é de quem arrasta uma caixa.
+  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', at: { x: number; y: number }) =>
+    win.webContents.sendInputEvent(type === 'mouseMove' ? { type, ...at, button: 'left', modifiers: ['leftbuttondown'] } : { type, ...at, button: 'left', clickCount: 1 });
+  const group = await js<{ x: number; y: number }>(`(async () => {
+    const pause = () => new Promise((r) => setTimeout(r, 500));
+    await pause();
+    while (document.querySelector('[data-testid="view-back"]')) { document.querySelector('[data-testid="view-back"]').click(); await pause(); }
+    const b = document.querySelector('[data-node="dinheiro"]').getBoundingClientRect();
+    return { x: Math.round(b.left + 20), y: Math.round(b.top + 12) };
+  })()`);
+  mouse('mouseDown', group);
+  mouse('mouseUp', group);
+  const empty = await js<{ x: number; y: number; entrou: boolean }>(`(async () => {
+    await new Promise((r) => setTimeout(r, 600));
+    const quadro = document.querySelector('app-diagram-view .quadro');
+    const b = quadro.getBoundingClientRect();
+    for (let y = Math.round(b.top) + 10; y < b.bottom - 30; y += 8) for (let x = Math.round(b.left) + 10; x < b.right - 80; x += 8) {
+      const hit = document.elementFromPoint(x, y);
+      if (quadro.contains(hit) && !hit.closest('.no')) return { x, y, entrou: !!document.querySelector('[data-testid="view-back"]') };
+    }
+    return { x: 0, y: 0, entrou: false };
+  })()`);
+  const from = { x: empty.x, y: empty.y };
+  const to = { x: empty.x + 40, y: empty.y + 10 };
+  mouse('mouseDown', from);
+  mouse('mouseMove', to);
+  mouse('mouseUp', to);
+  await shot('arraste-do-fundo');
+  const quiet = await js<boolean>(`!!document.querySelector('[data-testid="view-notes"]')`);
+  report['arrasteDoFundo'] = { ...empty, quiet };
+  checks['arrasteDoFundoNaoExplica'] = empty.entrou && quiet;
   // Arrastar uma caixa na vista não a abre: explica onde dá para mover.
   const spot = await js<{ x: number; y: number }>(`(() => { const b = document.querySelector('[data-node="pagamentos"]').getBoundingClientRect(); return { x: Math.round(b.left + 20), y: Math.round(b.top + 12) }; })()`);
   win.webContents.sendInputEvent({ type: 'mouseDown', ...spot, button: 'left', clickCount: 1 });

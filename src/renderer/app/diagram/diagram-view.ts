@@ -967,6 +967,7 @@ export class DiagramView {
   }
 
   protected pointerUp(event: PointerEvent): void {
+    this.held = null;
     this.panning.set(null);
     if (!this.drag()) return;
     this.pointerMove(event);
@@ -983,6 +984,7 @@ export class DiagramView {
   }
 
   protected cancelDrag(): void {
+    this.held = null;
     if (this.drag()?.moving) this.swallowClick = true;
     this.drag.set(null);
   }
@@ -1045,6 +1047,8 @@ export class DiagramView {
 
   protected startPan(event: PointerEvent): void {
     if (event.button !== 0 || (event.target as Element).closest('.no')) return;
+    // O botão pode ter sido solto fora do quadro.
+    this.held = null;
     const frame = this.frame().nativeElement;
     frame.setPointerCapture(event.pointerId);
     this.panning.set({ x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop });
