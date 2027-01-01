@@ -310,3 +310,33 @@ it('aprovação gravada depois de um clique relê o projeto, para a barra não p
   await vi.waitFor(() => expect(ws.openProject()?.name).toBe('Relido'));
   ws.show({ kind: 'inicio' });
 });
+
+it('a leitura antiga de um projeto fora da tela não desfaz a mais nova', async () => {
+  const { ws, answers } = setup();
+  const reads = [ws.refresh('p2'), ws.refresh('p2')];
+  answers[1]!.resolve({ ...project, id: 'p2', name: 'Depois da correção' });
+  await reads[1];
+  answers[0]!.resolve({ ...project, id: 'p2', name: 'Antes da correção' });
+  await reads[0];
+  expect(ws.projects().find((p) => p.id === 'p2')?.name).toBe('Depois da correção');
+});
+
+it('abrir um projeto com uma leitura de antes da correção fica com o que já se sabe dele', async () => {
+  const { ws, answers } = setup();
+  const opening = ws.open('p2', 'ata');
+  const refresh = ws.refresh('p2');
+  answers[1]!.resolve({ ...project, id: 'p2', name: 'Depois da correção' });
+  await refresh;
+  answers[0]!.resolve({ ...project, id: 'p2', name: 'Antes da correção' });
+  await opening;
+  expect([ws.view().kind, ws.openProject()?.name]).toEqual(['projeto', 'Depois da correção']);
+});
+
+it('sair do projeto logo depois de corrigir não joga fora a releitura dele', async () => {
+  const { ws, answers } = setup(true);
+  const refresh = ws.refresh('p1');
+  ws.show({ kind: 'inicio' });
+  answers[0]!.resolve({ ...project, name: 'Depois da correção' });
+  await refresh;
+  expect([ws.projects()[0]!.name, ws.verification()]).toEqual(['Depois da correção', null]);
+});
