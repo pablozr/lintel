@@ -165,6 +165,27 @@ const LARGE = `flowchart LR
 /** Com grupos, a etapa abre pela Geral (ADR-0048): espera por ela e passa ao desenho inteiro. Roda na tela, com `waitFor`. */
 export const WHOLE = `(await waitFor('[data-testid="view-name"]'), document.querySelector('[data-testid="view-all"]').click())`;
 
+/**
+ * Os botões do diagrama que a pessoa não alcança. Roda só o que ela consegue rolar (`overflow` auto ou
+ * scroll): o `scrollIntoView` rola também o que tem `hidden`, e passava com o botão fora de alcance.
+ */
+const UNREACHABLE_BUTTONS = `(() => {
+  const buttons = [...document.querySelectorAll('app-diagram-view :is(.topo, .rodape) button')];
+  if (!buttons.length) return ['nenhum botão'];
+  const scrolls = (value) => value === 'auto' || value === 'scroll';
+  return buttons.filter((button) => {
+    for (let el = button.parentElement; el; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      const box = button.getBoundingClientRect();
+      const frame = el.getBoundingClientRect();
+      if (scrolls(style.overflowX)) el.scrollLeft += box.left + box.width / 2 - (frame.left + frame.width / 2);
+      if (scrolls(style.overflowY)) el.scrollTop += box.top + box.height / 2 - (frame.top + frame.height / 2);
+    }
+    const { left, top, width, height } = button.getBoundingClientRect();
+    return !button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  }).map((button) => button.getAttribute('aria-label') || button.textContent.trim());
+})()`;
+
 /** A etapa Arquitetura pela tela: a constituição, o diagrama, um nó, os três formatos e a volta ao requisito. */
 export async function architectureThroughUi(
   win: BrowserWindow,
@@ -456,10 +477,10 @@ export async function architectureThroughUi(
   await shot('grande-aberto');
   await js(`document.querySelector('[data-node="pedidos"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await shot('grande-escolhido');
-  // Ampliado em 200%, com a vista de um grupo e o painel aberto, não cabe tudo: a tela rola até os botões de baixo.
+  // Em 200%, com a vista de um grupo e o painel aberto, não cabe tudo: todo botão do diagrama tem de ser alcançável.
   win.setContentSize(1100, 700);
   win.webContents.setZoomFactor(2);
-  const unreachable = await js<string[]>(`(async () => {
+  const ready = await js<string[]>(`(async () => {
     const pause = () => new Promise((r) => setTimeout(r, 800));
     document.querySelector('[data-testid="view-all"]').click();
     await pause();
@@ -468,20 +489,30 @@ export async function architectureThroughUi(
     const out = [];
     if (!document.querySelector('[data-testid="view-back"]')) out.push('fora da vista de um grupo');
     if (!document.querySelector('[data-testid="panel-close"]')) out.push('painel fechado');
-    const buttons = [...document.querySelectorAll('app-diagram-view.ampliado .rodape button')];
-    if (!buttons.length) out.push('nenhum botão');
-    for (const button of buttons) {
-      button.scrollIntoView({ block: 'nearest' });
-      const { left, top, width, height } = button.getBoundingClientRect();
-      if (!button.contains(document.elementFromPoint(left + width / 2, top + height / 2))) out.push(button.textContent.trim());
-    }
+    if (!document.querySelector('app-diagram-view.ampliado')) out.push('sem ampliar');
     return out;
   })()`);
+  const expandedReach = [...ready, ...(await js<string[]>(UNREACHABLE_BUTTONS))];
+  const drawingHeight = () => js<number>(`document.querySelector('app-diagram-view .quadro').clientHeight`);
+  const expandedHeight = await drawingHeight();
   await shot('ampliado-200');
+  await js(`(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 800));
+  })()`);
+  const inlineReady = await js<boolean>(
+    `!document.querySelector('app-diagram-view.ampliado') && !!document.querySelector('[data-testid="view-back"]') && !!document.querySelector('[data-testid="panel-close"]')`,
+  );
+  const inlineReach = [...(inlineReady ? [] : ['cenário sem ampliar não montou']), ...(await js<string[]>(UNREACHABLE_BUTTONS))];
+  const inlineHeight = await drawingHeight();
+  await shot('sem-ampliar-200');
   win.webContents.setZoomFactor(1);
   win.setContentSize(1440, 900);
-  report['foraDoAlcance'] = unreachable;
-  checks['rodapeAlcancavel'] = unreachable.length === 0;
+  report['foraDoAlcance'] = { ampliado: expandedReach, semAmpliar: inlineReach };
+  report['alturaDoQuadro'] = { ampliado: expandedHeight, semAmpliar: inlineHeight };
+  checks['desenhoNaoSome'] = expandedHeight >= 100 && inlineHeight >= 100;
+  checks['rodapeAlcancavel'] = expandedReach.length === 0;
+  checks['controlesAlcancaveisSemAmpliar'] = inlineReach.length === 0;
   report['grande'] = large;
   checks['grande'] = JSON.stringify(large) === JSON.stringify({ recolhido: 12, umGrupoAberto: 14, aberto: 28 });
 

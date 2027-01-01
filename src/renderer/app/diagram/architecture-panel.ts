@@ -144,6 +144,7 @@ const FORMATS: { id: DiagramFormat; label: string }[] = [
     }
     .exportar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 2px;
       margin-left: auto;
