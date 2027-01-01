@@ -75,6 +75,8 @@ export async function historyThroughUi(
     await click(`#aba-${tab}`);
     await pause(900);
   };
+  /** Conta na hora, também o que não tem texto, como o marco: `has` só acha elemento com texto. */
+  const count = (selector: string) => js<number>(`document.querySelectorAll('app-history-tab ${selector}').length`);
   const version = (n: number) => `[data-testid="stage-version"]:nth-of-type(${n})`;
   const openVersion = async (n: number) => {
     await click(`${version(n)} [data-testid="version-diff"]:not(:disabled)`);
@@ -168,6 +170,7 @@ export async function historyThroughUi(
   checks['focoVoltou'] = await js<boolean>(`document.activeElement?.matches('app-history-tab .linha') ?? false`);
   git(['tag', '-a', 'requisitos-aprovado-v3', '-m', 'Aprovado por Helena Prado'], new Date());
   await reload();
+  checks['aprovacaoVale'] = (await has(`${version(1)} [data-testid="version-approval"].vale`)) && (await count('.marco.vale')) === 1 && (await count('[data-testid="version-outdated"]')) === 0;
   await shot('historico-atual-aprovada');
 
   // As Fontes: uma, duas e três, com várias reuniões, sem nenhuma lida ainda e com falha.
@@ -209,4 +212,11 @@ export async function historyThroughUi(
   await click('#painel-fontes .seg button:nth-of-type(1)');
   checks['reunioes'] = await has('#painel-fontes [data-testid="source-meeting"]');
   await shot('fontes-reunioes');
+
+  // A ata muda depois da aprovação: os requisitos ficam na mesma versão, mas a aprovação não vale mais.
+  write('ata/2026-12-17-1430.md', '# Ata\n\n## Decisões\n\n- O portal mostra só a nota fiscal. `00:05`\n');
+  commit('ata: muda a decisão', new Date());
+  await reload();
+  checks['aprovacaoNaoVale'] = (await has(`${version(1)} [data-testid="version-outdated"]`)) && (await count('.vale')) === 0;
+  await shot('historico-aprovada-desatualizada');
 }

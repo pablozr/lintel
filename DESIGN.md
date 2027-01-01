@@ -300,8 +300,10 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
 - **Histórico.** As versões da etapa aberta, da mais nova para a mais antiga,
   numa linha do tempo: um fio de 2px em `selected` liga os marcos. O marco é um
   ponto (cheio na atual) e, na versão aprovada, um círculo de 18px com um visto:
-  cheio em `success` só se ela for a atual, a única em que a aprovação vale
-  (ADR-0011); nas antigas, só o contorno. O título diz o que a versão fez, sem a
+  cheio em `success` só se ela for a atual e a etapa estiver aprovada (ADR-0011);
+  nas antigas, na desatualizada e enquanto as aprovações são conferidas, só o
+  contorno. Na desatualizada, uma linha diz "Essa aprovação não vale mais: uma
+  etapa anterior mudou". O título diz o que a versão fez, sem a
   pasta nem o hash da mensagem gravada ("Escrita pelo agente, com Claude Code"),
   em até duas linhas até abrir. Embaixo, em `caption`, número e data, e quem
   aprovou e quando. Clicar numa abre ali, nas anteriores, "Voltar para esta

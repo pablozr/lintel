@@ -7,11 +7,13 @@ import { Workspace } from '../core/workspace';
 import { VersionDiff } from './version-diff';
 
 const SCOPE = /^(?:projeto|reunioes|ata|requisitos|arquitetura|roadmap): (?=\S)/;
+/** O que sobra de `runCommitMessage`: a skill, numa palavra só, e o provedor. Frase escrita à mão não casa. */
+const RUN = /^\S+ via (\S+)$/;
 
 /** A mensagem do commit como título: sem a pasta, com o agente pelo nome e a versão pelo número, nunca pelo hash. */
 export function describeVersion(message: string, versions: readonly StageVersion[]): string {
   const text = message.replace(SCOPE, '');
-  const provider = PROVIDERS.find((p) => text.endsWith(` via ${p.id}`));
+  const provider = PROVIDERS.find((p) => p.id === RUN.exec(text)?.[1]);
   if (provider && SCOPE.test(message)) return `Escrita pelo agente, com ${provider.label}`;
   const hash = /^volta para a versão ([0-9a-f]{7,40})$/.exec(text)?.[1];
   if (hash) {
@@ -30,7 +32,7 @@ export function describeVersion(message: string, versions: readonly StageVersion
     <ol>
       @for (version of versions(); track version.hash; let first = $first; let i = $index) {
         <li data-testid="stage-version">
-          <span class="marco" [class.atual]="first" [class.aprovada]="version.approval" aria-hidden="true">
+          <span class="marco" [class.atual]="first" [class.aprovada]="version.approval" [class.vale]="first && approved()" aria-hidden="true">
             @if (version.approval) {
               <svg viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
             }
@@ -52,7 +54,10 @@ export function describeVersion(message: string, versions: readonly StageVersion
                 }
               </span>
               @if (version.approval; as a) {
-                <span class="quando" [class.vale]="first" data-testid="version-approval">Aprovada por {{ a.by }}, {{ formatDate(a.date) }}</span>
+                <span class="quando" [class.vale]="first && approved()" data-testid="version-approval">Aprovada por {{ a.by }}, {{ formatDate(a.date) }}</span>
+                @if (first && outdated()) {
+                  <span class="quando" data-testid="version-outdated">Essa aprovação não vale mais: uma etapa anterior mudou</span>
+                }
               }
             </button>
             @if (open() === version.hash) {
@@ -144,7 +149,7 @@ export function describeVersion(message: string, versions: readonly StageVersion
       background: transparent;
       box-shadow: inset 0 0 0 1.5px var(--border-strong);
     }
-    .marco.aprovada.atual::before {
+    .marco.aprovada.vale::before {
       background: var(--success);
       box-shadow: none;
     }
@@ -159,7 +164,7 @@ export function describeVersion(message: string, versions: readonly StageVersion
       stroke-linejoin: round;
       stroke-width: 3;
     }
-    .marco.atual svg {
+    .marco.vale svg {
       stroke: var(--surface);
     }
     .versao {
@@ -203,7 +208,7 @@ export function describeVersion(message: string, versions: readonly StageVersion
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
-    .vale {
+    .quando.vale {
       color: var(--text);
     }
     .selo {
@@ -259,6 +264,15 @@ export class HistoryTab {
   readonly restore = output<StageVersion>();
 
   private readonly key = computed(() => `${this.projectId()}/${this.stage()}`);
+  /** O estado da etapa, ou null enquanto as aprovações são conferidas. */
+  private readonly status = computed(() => {
+    const project = this.ws.openProject();
+    if (this.ws.verification() || project?.id !== this.projectId()) return null;
+    return project.stages.find((s) => s.id === this.stage())?.status ?? null;
+  });
+  /** A aprovação da versão atual vale. Se uma etapa anterior mudou, a versão continua a mesma, mas ela não vale mais. */
+  protected readonly approved = computed(() => this.status() === 'aprovada');
+  protected readonly outdated = computed(() => this.status() === 'desatualizada');
   /** A versão expandida e o que ela mudou; outra etapa começa fechada. */
   protected readonly open = linkedSignal({ source: this.key, computation: (): string | null => null });
   protected readonly files = linkedSignal({ source: this.key, computation: (): DiffFile[] | null => null });

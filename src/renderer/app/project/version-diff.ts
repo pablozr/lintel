@@ -17,9 +17,9 @@ export function changeSummary({ change, lines }: DiffFile): string {
   return removed ? `${entered}, ${removed} ${left}` : entered;
 }
 
-/** O hífen de lista do Markdown, ao lado do sinal da margem, parecia outra linha que saiu. */
+/** O hífen de lista do Markdown, ao lado do sinal da margem, parecia outra linha que saiu. O asterisco fica: trocar um pelo outro é uma mudança. */
 export function bulleted(files: readonly DiffFile[]): DiffFile[] {
-  return files.map((file) => ({ ...file, lines: file.lines.map((line) => ({ ...line, text: line.text.replace(/^(\s*)[-*](?= )/, '$1•') })) }));
+  return files.map((file) => ({ ...file, lines: file.lines.map((line) => ({ ...line, text: line.text.replace(/^(\s*)-(?= )/, '$1•') })) }));
 }
 
 /** O que uma versão da etapa mudou nos documentos: linhas que entraram e saíram, com o contexto. */

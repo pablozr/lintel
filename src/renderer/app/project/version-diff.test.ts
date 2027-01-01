@@ -28,6 +28,12 @@ it('linha em branco não entra na conta', () => {
 
 it('o hífen da lista vira marcador, para não parecer o sinal de linha que saiu', () => {
   const changed = file('mudou', 'saiu', 'entrou', 'igual', 'igual');
-  ['- RF-01 a - b', '  * filho', '-sem espaço', '---'].forEach((text, i) => (changed.lines[i]!.text = text));
+  ['- RF-01 a - b', '  - filho', '-sem espaço', '---'].forEach((text, i) => (changed.lines[i]!.text = text));
   expect(bulleted([changed])[0]!.lines.map((line) => line.text)).toEqual(['• RF-01 a - b', '  • filho', '-sem espaço', '---']);
+});
+
+it('trocar o asterisco da lista por hífen continua visível', () => {
+  const changed = file('mudou', 'saiu', 'entrou');
+  ['* o boleto', '- o boleto'].forEach((text, i) => (changed.lines[i]!.text = text));
+  expect(bulleted([changed])[0]!.lines.map((line) => line.text)).toEqual(['* o boleto', '• o boleto']);
 });
