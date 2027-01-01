@@ -194,7 +194,7 @@ it('falha ao repetir aparece no mesmo bloco, e repetir de novo funciona', async 
   workflow.send.mockRejectedValueOnce(new Error('caiu'));
   await chat['retryRun']();
   expect(chat['failure']()?.title).toBe('Não deu para enviar o pedido');
-  expect(chat['failure']()?.composer).toBe(false);
+  expect(chat['failure']()?.hint).toBe('O campo não foi mudado.');
   await retry(chat);
   expect(workflow.send).toHaveBeenCalledTimes(2);
   expect(chat['failure']()).toBeNull();
@@ -307,9 +307,9 @@ it('apagar o texto que não foi enviado devolve o botão da execução que falho
   workflow.send.mockRejectedValueOnce(new Error('caiu'));
   chat['text'].set('Outro pedido');
   await chat['send']();
-  expect(chat['shownFailure']()).not.toBeNull();
+  expect(chat['failure']()).not.toBeNull();
   chat['text'].set('');
-  expect(chat['shownFailure']()).toBeNull();
+  expect(chat['failure']()).toBeNull();
   expect(chat['retryable']()?.id).toBe('2');
 });
 
@@ -328,7 +328,7 @@ it.each([
   await retry(chat);
   expect(workflow.send).toHaveBeenCalledTimes(sends);
   expect(chat['text']()).toBe('Confira tudo');
-  expect(chat['shownFailure']() === null).toBe(activeRun !== null);
+  expect(chat['failure']() === null).toBe(activeRun !== null);
 });
 
 it('não repete a execução antiga se a conversa andou sem a tela saber', async () => {
@@ -773,14 +773,19 @@ it('sem a conversa carregada, um pedido antigo igual não esconde a falha de ver
   expect(chat['text']()).toBe('Gere a ata');
 });
 
-it('com tudo fora do ar, mostra o erro, guarda o texto e deixa tentar de novo', async () => {
+it('com tudo fora do ar, não envia, mostra o erro, guarda o texto e deixa tentar de novo', async () => {
   const { chat, workflow } = setup();
   chat['thread'].set(null);
   workflow.thread.mockRejectedValue(new Error('caiu'));
-  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
   chat['text'].set('Gere a ata');
   await chat['send']();
-  expect(chat['failure']()?.detail).toBe('sem conexão');
+  expect(chat['failure']()?.detail).toBe('caiu');
   expect(chat['text']()).toBe('Gere a ata');
   expect(chat['sending']()).toBe(false);
+  await retry(chat);
+  expect(workflow.send).not.toHaveBeenCalled();
+  workflow.thread.mockResolvedValue(view());
+  await retry(chat);
+  expect(workflow.send).toHaveBeenCalledTimes(1);
+  expect(chat['failure']()).toBeNull();
 });

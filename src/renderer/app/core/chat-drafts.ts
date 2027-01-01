@@ -10,6 +10,13 @@ export interface Sending {
   seen: ReadonlySet<string>;
 }
 
+/** Por que o pedido não saiu. */
+export interface FailedSend {
+  detail: string;
+  /** Repetir é enviar o que está no campo; sem isto, é pedir de novo a execução que falhou. */
+  fromField: boolean;
+}
+
 export type Texts = WritableSignal<ReadonlyMap<string, string>>;
 
 /**
@@ -26,6 +33,14 @@ export class ChatDrafts {
   /** O envio que ficou sem resposta: ao voltar à etapa, a conversa diz se ele chegou. */
   readonly unsure = new Map<string, Sending>();
 
+  /** O envio que não saiu, até a pessoa enviar de novo ou apagar o texto. */
+  readonly failed = signal<ReadonlyMap<string, FailedSend>>(new Map());
+
+  fail(key: string, failure: FailedSend | null): void {
+    const shown = failure && (!failure.fromField || this.text().get(key)?.trim());
+    this.failed.update((all) => new Map([...[...all].filter(([k]) => k !== key), ...(shown ? [[key, failure] as const] : [])]));
+  }
+
   write(texts: Texts, key: string, text: string): void {
     texts.update((all) => {
       const next = new Map(all);
@@ -33,6 +48,7 @@ export class ChatDrafts {
       else next.delete(key);
       return next;
     });
+    if (texts === this.text && !text.trim() && this.failed().get(key)?.fromField) this.fail(key, null);
   }
 
   /** O pedido saiu: o campo fica com o rascunho que esperava. O que foi escrito depois do envio não se apaga. */

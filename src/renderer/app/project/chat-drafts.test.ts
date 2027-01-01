@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import '@angular/compiler';
 import { ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest';
 import type { ChatMessage, RunEvent, SendMessageInput, StageId, ThreadView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
@@ -201,4 +201,232 @@ it('dois projetos enviando, respostas fora de ordem: cada um limpa só o seu ras
   answers.get('A')!(view([said('1', 'Pedido de A')], running));
   await sentA;
   expect(back.chat['text']()).toBe('');
+});
+
+/** O main guarda o que recebeu; o teste decide quando cada chamada anda e o que se perde no caminho. */
+function recorder() {
+  const env = setup();
+  const saved: SendMessageInput[] = [];
+  const conversation = (projectId: string, stage: StageId): ThreadView => ({
+    ...view(saved.flatMap((s, i) => (s.projectId === projectId && s.stage === stage ? [said(`m${i}`, s.text)] : []))),
+    projectId,
+    stage,
+  });
+  const read = async (projectId: string, stage: StageId) => conversation(projectId, stage);
+  const record = async (input: SendMessageInput) => (saved.push(input), conversation(input.projectId, input.stage));
+  const losing = async (input: SendMessageInput) => (await record(input), Promise.reject(new Error('resposta perdida')));
+  const thread = env.workflow.thread as unknown as Mock<typeof read>;
+  thread.mockImplementation(read);
+  env.workflow.send.mockImplementation(record);
+  const open = async (project = 'A', loaded = true) => {
+    const screen = env.open(project);
+    screen.chat['thread'].set(loaded ? conversation(project, 'ata') : null);
+    await vi.waitFor(() => expect(screen.chat['stageSkills']()).toHaveLength(1));
+    return screen;
+  };
+  return { ...env, thread, open, saved, read, record, losing };
+}
+const gate = () => {
+  let go!: () => void;
+  let fail!: (error: Error) => void;
+  const wait = new Promise<void>((resolve, reject) => ([go, fail] = [resolve, reject]));
+  return { wait, go, fail };
+};
+const error = (chat: StageChat) => chat['failure']()?.detail ?? null;
+
+it('sem conseguir ler a conversa, não envia; tentar de novo envia uma vez, mesmo perdendo a resposta', async () => {
+  const { open, thread, workflow, saved, losing, read } = recorder();
+  const { chat } = await open('A', false);
+  thread.mockRejectedValue(new Error('leitura caiu'));
+  workflow.send.mockImplementation(losing);
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect([saved.length, error(chat), chat['text']()]).toEqual([0, 'leitura caiu', 'Gere a ata']);
+  thread.mockImplementation(read);
+  await chat['failure']()!.retry();
+  expect([saved.length, error(chat), chat['text']()]).toEqual([1, null, '']);
+});
+
+it.each(['antes de voltar', 'depois de voltar'])('o envio falha %s: o erro espera na etapa dele, e repetir envia uma vez', async (when) => {
+  const { open, workflow, saved } = recorder();
+  const hold = gate();
+  workflow.send.mockImplementationOnce(() => hold.wait as Promise<never>);
+  const first = await open();
+  first.chat['text'].set('Gere a ata');
+  const sent = first.chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  first.leave();
+  const early = when === 'depois de voltar' ? await open() : null;
+  hold.fail(new Error('sem conexão'));
+  await sent;
+  const back = early ?? (await open());
+  await back.chat['reload']('A', 'ata');
+  expect([error(back.chat), back.chat['text'](), back.chat['sending']()]).toEqual(['sem conexão', 'Gere a ata', false]);
+  expect(error((await open('B')).chat)).toBeNull();
+  back.stage.set('requisitos');
+  expect(error(back.chat)).toBeNull();
+  back.stage.set('ata');
+  await back.chat['failure']()!.retry();
+  expect([saved.length, error(back.chat), back.chat['text']()]).toEqual([1, null, '']);
+});
+
+it('apagar o texto dispensa o erro: ele não volta com o próximo', async () => {
+  const { open, workflow } = recorder();
+  const { chat } = await open();
+  workflow.send.mockRejectedValueOnce(new Error('sem conexão'));
+  chat['text'].set('Gere a ata');
+  await chat['send']();
+  expect(error(chat)).toBe('sem conexão');
+  chat['text'].set('');
+  expect(error(chat)).toBeNull();
+  chat['text'].set('Outro');
+  expect(error(chat)).toBeNull();
+});
+
+it.each(['provedores', 'leitura'] as const)('sair e voltar durante a espera de %s: avisa que não saiu, e repetir envia uma vez', async (step) => {
+  const { open, workflow, thread, saved, read } = recorder();
+  const hold = gate();
+  const providers = workflow.providers;
+  if (step === 'provedores') workflow.providers = () => hold.wait.then(providers);
+  const first = await open('A', step === 'provedores');
+  if (step === 'leitura') thread.mockImplementationOnce((p, s) => hold.wait.then(() => read(p, s)));
+  first.chat['text'].set('Gere a ata');
+  const sent = first.chat['send']();
+  if (step === 'leitura') await vi.waitFor(() => expect(thread).toHaveBeenCalled());
+  first.leave();
+  const { chat } = await open();
+  hold.go();
+  await sent;
+  expect([saved.length, chat['text'](), chat['sending']()]).toEqual([0, 'Gere a ata', false]);
+  expect(error(chat)).toBe('Você saiu da etapa antes de o pedido ser enviado.');
+  await chat['failure']()!.retry();
+  expect([saved.length, error(chat), chat['text']()]).toEqual([1, null, '']);
+});
+
+it('resposta perdida com a pessoa fora: a releitura que acha o pedido limpa o campo sem acusar erro', async () => {
+  const { open, workflow, thread, saved, losing } = recorder();
+  const hold = gate();
+  workflow.send.mockImplementationOnce((input) => hold.wait.then(() => losing(input)));
+  const first = await open();
+  first.chat['text'].set('Gere a ata');
+  const sent = first.chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  first.leave();
+  hold.go();
+  await sent;
+  // Voltar sem conseguir ler a conversa não pode dizer que o pedido não saiu.
+  thread.mockRejectedValue(new Error('caiu'));
+  const { chat } = await open();
+  expect([saved.length, error(chat), chat['text']()]).toEqual([1, null, '']);
+});
+
+it('resposta perdida e releitura fora do ar, com a pessoa fora: cada repetição confere antes, e fica um pedido só', async () => {
+  const { open, workflow, thread, saved, losing, read } = recorder();
+  const hold = gate();
+  workflow.send.mockImplementation((input) => hold.wait.then(() => losing(input)));
+  const first = await open();
+  first.chat['text'].set('Gere a ata');
+  const sent = first.chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  first.leave();
+  thread.mockRejectedValue(new Error('caiu'));
+  hold.go();
+  await sent;
+  const { chat } = await open('A', false);
+  for (let i = 0; i < 3; i++) await chat['failure']()!.retry();
+  expect([saved.length, chat['text']()]).toEqual([1, 'Gere a ata']);
+  // Saiu de novo, no meio da conferência que acha o pedido.
+  const check = gate();
+  thread.mockImplementation((p, s) => check.wait.then(() => read(p, s)));
+  const again = chat['failure']()!.retry();
+  chat['stage' as never] = (() => 'requisitos') as never;
+  check.go();
+  await again;
+  const back = await open();
+  expect([saved.length, error(back.chat), back.chat['text']()]).toEqual([1, null, '']);
+});
+
+it('dois destinos ao mesmo tempo, um perde a resposta e o outro falha: um pedido de cada, e o erro só no que falhou', async () => {
+  const { open, workflow, saved, losing } = recorder();
+  const hold = gate();
+  workflow.send
+    .mockImplementationOnce((input) => hold.wait.then(() => losing(input)))
+    .mockImplementationOnce(() => hold.wait.then(() => Promise.reject(new Error('sem conexão'))));
+  const a = await open('A');
+  a.chat['text'].set('Pedido de A');
+  const sentA = a.chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalledTimes(1));
+  a.leave();
+  const b = await open('B');
+  b.chat['text'].set('Pedido de B');
+  const sentB = b.chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalledTimes(2));
+  hold.go();
+  await Promise.all([sentA, sentB]);
+  expect([error(b.chat), b.chat['text']()]).toEqual(['sem conexão', 'Pedido de B']);
+  await Promise.all([b.chat['failure']()!.retry(), b.chat['send']()]);
+  const back = await open('A');
+  expect([error(back.chat), back.chat['text']()]).toEqual([null, '']);
+  expect(saved.map((s) => s.text)).toEqual(['Pedido de A', 'Pedido de B']);
+});
+
+it('campo apagado com o envio a caminho: a falha não aparece no texto seguinte', async () => {
+  const { open, workflow } = recorder();
+  const hold = gate();
+  workflow.send.mockImplementationOnce(() => hold.wait as Promise<never>);
+  const { chat } = await open();
+  chat['text'].set('Gere a ata');
+  const sent = chat['send']();
+  await vi.waitFor(() => expect(workflow.send).toHaveBeenCalled());
+  chat['text'].set('');
+  hold.fail(new Error('sem conexão'));
+  await sent;
+  chat['text'].set('Outro');
+  expect(error(chat)).toBeNull();
+});
+
+it.each(['aceite', 'conversa'])('sair durante a espera de %s: nada sai, o erro explica, e repetir envia uma vez', async (step) => {
+  const { open, workflow, saved } = recorder();
+  const hold = gate();
+  const accepted = await workflow.providers();
+  const first = await open();
+  first.chat['text'].set('Gere a ata');
+  let sent: Promise<void>;
+  if (step === 'aceite') {
+    Object.assign(workflow, { acceptConsent: () => hold.wait.then(() => accepted) });
+    await vi.waitFor(() => expect(first.chat['providers']()).toHaveLength(1));
+    first.chat['providers'].update((all) => all.map((p) => ({ ...p, consentAcceptedAt: null })));
+    await first.chat['send']();
+    expect(first.chat['consentFor']()).not.toBeNull();
+    sent = first.chat['accept']();
+  } else {
+    first.chat['loading'] = hold.wait;
+    sent = first.chat['send']();
+  }
+  first.leave();
+  const { chat } = await open();
+  hold.go();
+  await sent;
+  expect([saved.length, chat['text'](), error(chat)]).toEqual([0, 'Gere a ata', 'Você saiu da etapa antes de o pedido ser enviado.']);
+  await chat['failure']()!.retry();
+  expect([saved.length, chat['text']()]).toEqual([1, '']);
+});
+
+it('repetir a execução que falhou, com a resposta perdida: insistir não grava outro pedido nem mexe no campo', async () => {
+  const { open, workflow, thread, saved, losing, read } = recorder();
+  const { chat } = await open();
+  const broken = { ...said('e', 'Caiu.'), role: 'erro' } as ChatMessage;
+  chat['thread'].set(view([said('0', 'Gere a ata'), broken]));
+  chat['text'].set('rascunho');
+  workflow.send.mockImplementation(losing);
+  thread.mockRejectedValue(new Error('caiu'));
+  await chat['retryRun']();
+  expect(error(chat)).toBe('resposta perdida');
+  await chat['failure']()!.retry();
+  thread.mockImplementation(async (p, s) => {
+    const now = await read(p, s);
+    return { ...now, messages: [said('0', 'Gere a ata'), broken, ...now.messages.map((m) => ({ ...m, id: 'novo' }))] };
+  });
+  await chat['failure']()!.retry();
+  expect([saved.length, error(chat), chat['text']()]).toEqual([1, null, 'rascunho']);
 });

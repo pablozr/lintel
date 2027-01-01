@@ -76,8 +76,6 @@ interface Failure {
   title: string;
   hint: string;
   detail: string;
-  /** O que se repete é o que está no campo: com ele vazio, o aviso some. */
-  composer: boolean;
   retry: () => Promise<unknown>;
 }
 
@@ -218,10 +216,10 @@ export interface ChatActivity {
               <p class="sistema caption">{{ message.text }}</p>
             }
             @case ('erro') {
-              <div class="falhou" data-testid="chat-error" [attr.role]="retryable()?.id === message.id && !shownFailure() ? 'alert' : null">
+              <div class="falhou" data-testid="chat-error" [attr.role]="retryable()?.id === message.id && !failure() ? 'alert' : null">
                 <b>O {{ shortName(message.provider) }} não terminou o pedido</b>
                 <p>{{ message.text }}</p>
-                @if (retryable()?.id === message.id && !shownFailure()) {
+                @if (retryable()?.id === message.id && !failure()) {
                   <div class="repetir">
                     <button class="btn" data-testid="chat-retry" [disabled]="sending()" (click)="retryRun()">Tentar de novo</button>
                     <span class="caption">Pede de novo a sua última mensagem.</span>
@@ -252,7 +250,7 @@ export interface ChatActivity {
           </div>
         }
 
-        @if (shownFailure(); as f) {
+        @if (failure(); as f) {
           <div class="falhou" role="alert" data-testid="chat-failure">
             <b>{{ f.title }}</b>
             <p>{{ f.detail }}</p>
@@ -273,7 +271,7 @@ export interface ChatActivity {
       <span class="so-leitor" role="status">{{ endLabel() === 'Ver resposta nova' ? 'Resposta nova no fim da conversa.' : '' }}</span>
       @if (end.away()) {
         <!-- Sem o mousedown padrão, o clique não tira o foco de quem está escrevendo. -->
-        <button class="btn" data-testid="chat-end" (mousedown)="$event.preventDefault()" (click)="goToEnd($event)">
+        <button #irAoFim class="btn" data-testid="chat-end" (mousedown)="$event.preventDefault()" (click)="reveal()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.arrowDown" /></svg>
           {{ endLabel() }}
         </button>
@@ -655,10 +653,16 @@ export class StageChat {
   protected readonly consentFor = signal<{ status: ProviderStatus; input: SendMessageInput; original: string | null } | null>(null);
   protected readonly sending = computed(() => this.drafts.outgoing().has(destinationKey(this.destination())));
   /** Some ao trocar de etapa ou de projeto na mesma hora: o botão dela nunca vale para outra. */
-  protected readonly failure = linkedSignal<object, Failure | null>({ source: this.destination, computation: () => null });
-  protected readonly shownFailure = computed(() => {
-    const failure = this.failure();
-    return failure?.composer && !this.text().trim() ? null : failure;
+  private readonly localFailure = linkedSignal<object, Failure | null>({ source: this.destination, computation: () => null });
+  protected readonly failure = computed<Failure | null>(() => this.localFailure() ?? this.sendFailure());
+  /** A do envio espera na etapa dele, mesmo que a pessoa não estivesse aqui quando ele falhou. */
+  private readonly sendFailure = computed<Failure | null>(() => {
+    const failed = this.drafts.failed().get(destinationKey(this.destination()));
+    if (!failed) return null;
+    const again = failed.fromField
+      ? { hint: 'O texto continua no campo.', retry: () => this.send() }
+      : { hint: 'O campo não foi mudado.', retry: () => this.retryRun() };
+    return { title: 'Não deu para enviar o pedido', detail: failed.detail, ...again };
   });
   /** O erro que encerrou a conversa: só ele pode ser repetido, e nunca com uma execução em curso. */
   protected readonly retryable = computed<ChatMessage | null>(() => {
@@ -671,7 +675,7 @@ export class StageChat {
   protected readonly activity = computed<ChatActivity>(() => {
     const run = this.thread()?.activeRun;
     const failed = this.retryable();
-    const failure = this.shownFailure();
+    const failure = this.failure();
     return {
       provider: this.provider(),
       run: run ? { id: run.id, name: this.shortName(run.provider) } : null,
@@ -684,10 +688,11 @@ export class StageChat {
   private readonly coluna = viewChild.required<ElementRef<HTMLElement>>('coluna');
   private readonly entrada = viewChild.required<ElementRef<HTMLTextAreaElement>>('entrada');
   private readonly rodape = viewChild.required<ElementRef<HTMLElement>>('rodape');
+  private readonly irAoFim = viewChild<ElementRef<HTMLElement>>('irAoFim');
   protected readonly end = new StickToEnd(() => this.scroller().nativeElement);
   /** A última resposta ou erro da conversa. */
   private readonly latest = computed(() => {
-    const failure = this.shownFailure();
+    const failure = this.failure();
     const last = this.thread()?.messages.filter((m) => m.role === 'agente' || m.role === 'erro').at(-1);
     return { id: failure ?? last?.id, error: !!failure || last?.role === 'erro' };
   });
@@ -785,6 +790,11 @@ export class StageChat {
       requestAnimationFrame(() => this.end.settle());
     });
     effect(() => this.watchScroll(this.scroller().nativeElement, this.coluna().nativeElement));
+    // O botão some ao chegar ao fim, por clique ou rolagem: o foco que estava nele passa para a conversa.
+    effect(() => {
+      const button = this.irAoFim()?.nativeElement;
+      if (button && !this.end.away() && button.matches(':focus')) this.scroller().nativeElement.focus();
+    });
     effect(() => this.activityChange.emit(this.activity()));
 
     const stop = this.api.workflow.onEvent((event) => this.onEvent(event));
@@ -802,12 +812,6 @@ export class StageChat {
   /** Vai para o fim da conversa. Com o painel fechado não há o que rolar: quem abre chama de novo. */
   reveal(): void {
     this.end.reveal();
-  }
-
-  /** O botão some ao chegar ao fim: o foco de quem usa o teclado passa para a conversa, em vez de se perder. */
-  protected goToEnd(event: Event): void {
-    if (event.currentTarget === document.activeElement) this.scroller().nativeElement.focus();
-    this.reveal();
   }
 
   /** O fim muda com a rolagem e com qualquer mudança de tamanho: texto, bloco aberto, zoom ou painel. */
@@ -942,74 +946,82 @@ export class StageChat {
 
   async cancel(runId: string): Promise<void> {
     await this.attempt(
-      { title: 'Não deu para cancelar a execução', hint: '', composer: false, retry: () => this.cancel(runId) },
+      { title: 'Não deu para cancelar a execução', hint: '', retry: () => this.cancel(runId) },
       () => this.api.workflow.cancel(runId),
     );
   }
 
   private async submit(input: SendMessageInput, original: string | null, accept: boolean): Promise<void> {
     const key = destinationKey(input);
-    const current = () => !this.destroyRef.destroyed && key === destinationKey(this.destination());
     this.drafts.outgoing.update((keys) => new Set(keys).add(key));
+    this.localFailure.set(null);
+    this.drafts.fail(key, null);
     this.reveal();
-    // Lido antes de esperar: a recarga da conversa resolve o envio sem resposta e o apaga daqui.
-    const lost = this.drafts.unsure.get(key);
-    const failed =
-      original === null
-        ? { hint: 'O campo não foi mudado.', composer: false, retry: () => this.retryRun() }
-        : { hint: 'O texto continua no campo.', composer: true, retry: () => this.send() };
-    await this.attempt({ title: 'Não deu para enviar o pedido', ...failed }, async () => {
-      if (accept) this.providers.set(await this.api.workflow.acceptConsent(input.provider));
-      else await this.loadProviders();
-      // Quem saiu e voltou espera a conversa: sem ela, uma resposta perdida não teria como ser reconhecida.
-      for (let seen: unknown; seen !== this.loading; ) await (seen = this.loading);
-      if (!current() || this.thread()?.activeRun) return;
-      const status = this.providers().find((p) => p.id === input.provider);
-      if (!status) return;
-      if (!status.consentAcceptedAt) {
-        this.consentFor.set({ status, input, original });
-        return;
-      }
-      // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
-      if (lost) {
-        const same = sameRequest(lost.input, input);
-        // Pedido diferente: o que está no campo ainda não saiu, então não é apagado.
-        const arrived = await this.arrived(same ? lost : { ...lost, original: null }, current);
-        // Repetir a execução que falhou só vale enquanto ela for a última da conversa.
-        if (arrived && (same || original === null)) return;
-        if (!current() || this.thread()?.activeRun) return;
-      }
-      // Logo depois de trocar de etapa, a conversa na memória ainda é a da anterior.
-      let loaded = this.shown(input);
-      if (!loaded) {
-        // A leitura da conversa falhou: sem saber o que já havia nela, uma resposta perdida viraria pedido em dobro.
-        loaded = await this.api.workflow.thread(input.projectId, input.stage).catch(() => null);
-        if (!current()) return;
-        if (loaded?.activeRun) return this.thread.set(loaded);
-      }
-      const seen = new Set(loaded?.messages.filter((m) => m.role === 'voce').map((m) => m.id));
-      try {
-        const thread = await this.api.workflow.send(input);
-        // Antes de conferir a etapa: o pedido foi feito mesmo que a pessoa já tenha saído dela.
-        rememberSkill(input, lastAsked(thread)?.runId ?? null);
-        if (current()) this.delivered(thread, input, original);
-        else this.drafts.sent(key, original);
-      } catch (error) {
-        // Sem a conversa de antes, não há como reconhecer o pedido novo.
-        if (loaded) {
-          const sent = { input, original, seen };
-          this.drafts.unsure.set(key, sent);
-          // Sem conseguir reler, vale a conversa que a tela já recebeu pelo evento da execução.
-          const arrived = await this.arrived(sent, current).catch(() => {
-            const shown = current() ? this.shown(input) : null;
-            return !!shown && has(sent, shown) && this.reconcile(sent, shown);
-          });
-          if (arrived) return;
-        }
-        throw error;
-      }
-    });
+    try {
+      await this.deliver(input, original, accept);
+    } catch (error) {
+      this.drafts.fail(key, { detail: errorMessage(error), fromField: original !== null });
+    }
     this.drafts.outgoing.update((keys) => new Set([...keys].filter((k) => k !== key)));
+  }
+
+  /** Termina com o pedido feito, ou com a tela mostrando por que ele espera; fora disso, lança. */
+  private async deliver(input: SendMessageInput, original: string | null, accept: boolean): Promise<void> {
+    // Quem saiu não vê o aviso do provedor nem o que já está rodando: o pedido espera a pessoa voltar.
+    const stay = () => {
+      if (!this.onScreen(input)) throw new Error('Você saiu da etapa antes de o pedido ser enviado.');
+    };
+    // Lido antes de esperar: a recarga da conversa resolve o envio sem resposta e o apaga daqui.
+    const lost = this.drafts.unsure.get(destinationKey(input));
+    if (accept) this.providers.set(await this.api.workflow.acceptConsent(input.provider));
+    else await this.loadProviders();
+    // Quem saiu e voltou espera a conversa: sem ela, uma resposta perdida não teria como ser reconhecida.
+    for (let seen: unknown; seen !== this.loading; ) await (seen = this.loading);
+    stay();
+    if (this.thread()?.activeRun) return;
+    const status = this.providers().find((p) => p.id === input.provider);
+    if (!status) return;
+    if (!status.consentAcceptedAt) {
+      this.consentFor.set({ status, input, original });
+      return;
+    }
+    // O envio anterior ficou sem resposta: antes de mandar outro, confere se ele chegou.
+    if (lost) {
+      const same = sameRequest(lost.input, input);
+      // Pedido diferente: o que está no campo ainda não saiu, então não é apagado.
+      const arrived = await this.arrived(same ? lost : { ...lost, original: null });
+      // Repetir a execução que falhou só vale enquanto ela for a última da conversa.
+      if (arrived && (same || original === null)) return;
+      stay();
+      if (this.thread()?.activeRun) return;
+    }
+    // Logo depois de trocar de etapa, a conversa na memória ainda é a da anterior.
+    let before = this.shown(input);
+    if (!before) {
+      // Sem saber o que já havia na conversa, uma resposta perdida viraria pedido em dobro: se não der para ler, não envia.
+      before = await this.api.workflow.thread(input.projectId, input.stage);
+      stay();
+      if (before.activeRun) return this.thread.set(before);
+    }
+    const sent = { input, original, seen: new Set(before.messages.filter((m) => m.role === 'voce').map((m) => m.id)) };
+    let thread: ThreadView;
+    try {
+      thread = await this.api.workflow.send(input);
+    } catch (error) {
+      this.drafts.unsure.set(destinationKey(input), sent);
+      // Sem conseguir reler, vale a conversa que a tela já recebeu pelo evento da execução.
+      const arrived = await this.arrived(sent).catch(() => {
+        const shown = this.onScreen(input) ? this.shown(input) : null;
+        return !!shown && has(sent, shown) && this.reconcile(sent, shown);
+      });
+      if (arrived) return;
+      throw error;
+    }
+    this.delivered(thread, input, original);
+  }
+
+  private onScreen(destination: Destination): boolean {
+    return !this.destroyRef.destroyed && destinationKey(destination) === destinationKey(this.destination());
   }
 
   /** A conversa na tela, se for a do destino do pedido. */
@@ -1018,27 +1030,31 @@ export class StageChat {
     return thread?.projectId === projectId && thread.stage === stage ? thread : null;
   }
 
-  /** Relê a conversa: o pedido sem resposta foi gravado? Se foi, a tela segue como num envio que deu certo. */
-  private async arrived(sent: Sending, current: () => boolean): Promise<boolean> {
-    const thread = await this.api.workflow.thread(sent.input.projectId, sent.input.stage);
-    return current() && this.reconcile(sent, thread);
+  /** Relê a conversa: o pedido sem resposta foi gravado? Se foi, tudo segue como num envio que deu certo. */
+  private async arrived(sent: Sending): Promise<boolean> {
+    return this.reconcile(sent, await this.api.workflow.thread(sent.input.projectId, sent.input.stage));
   }
 
   private reconcile(sent: Sending, thread: ThreadView): boolean {
-    this.drafts.unsure.delete(destinationKey(sent.input));
+    const key = destinationKey(sent.input);
     const found = has(sent, thread);
+    // Com a pessoa fora, o que não foi achado continua em dúvida até ela voltar.
+    if (!found && !this.onScreen(sent.input)) return false;
+    this.drafts.unsure.delete(key);
     if (found) {
       // O erro que dizia que ele não saiu deixou de ser verdade.
-      this.failure.set(null);
-      rememberSkill(sent.input, lastAsked(thread)?.runId ?? null);
+      this.drafts.fail(key, null);
       this.delivered(thread, sent.input, sent.original);
     } else this.thread.set(thread);
     return found;
   }
 
   private delivered(thread: ThreadView, input: SendMessageInput, original: string | null): void {
-    this.settle(() => this.thread.set(thread));
+    // Antes de conferir a etapa: o pedido foi feito mesmo que a pessoa já tenha saído dela.
+    rememberSkill(input, lastAsked(thread)?.runId ?? null);
     this.drafts.sent(destinationKey(input), original);
+    if (!this.onScreen(input)) return;
+    this.settle(() => this.thread.set(thread));
     this.write(this.text());
     if (this.provider() === input.provider) this.chosen.set(null);
     const run = thread.activeRun;
@@ -1109,7 +1125,7 @@ export class StageChat {
   }
 
   private async reload(projectId: string, stage: StageId): Promise<void> {
-    const failed = { title: 'Não deu para carregar a conversa', hint: '', composer: false, retry: () => this.reload(projectId, stage) };
+    const failed = { title: 'Não deu para carregar a conversa', hint: '', retry: () => this.reload(projectId, stage) };
     await this.attempt(failed, async () => {
       // O "Tentar de novo" de uma etapa que já saiu da tela não lê nada.
       if (projectId !== this.projectId() || stage !== this.stage()) return;
@@ -1135,17 +1151,17 @@ export class StageChat {
 
   private providersFailure(): Omit<Failure, 'detail'> {
     const retry = () => this.attempt(this.providersFailure(), () => this.loadProviders());
-    return { title: 'Não deu para consultar os provedores', hint: '', composer: false, retry };
+    return { title: 'Não deu para consultar os provedores', hint: '', retry };
   }
 
   private fail(failed: Omit<Failure, 'detail'>, error: unknown): void {
-    this.failure.set({ ...failed, detail: errorMessage(error) });
+    this.localFailure.set({ ...failed, detail: errorMessage(error) });
   }
 
   /** Roda a ação; se ela falhar, a conversa mostra o que falhou e como repetir. */
   private async attempt(failed: Omit<Failure, 'detail'>, action: () => Promise<unknown>): Promise<void> {
     const key = destinationKey(this.destination());
-    this.failure.set(null);
+    this.localFailure.set(null);
     try {
       await action();
     } catch (error) {

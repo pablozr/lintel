@@ -484,7 +484,9 @@ fazer.
   conversa em que falhou: o que não deu certo em destaque, o detalhe em
   `text-muted` e "Tentar de novo". Só o erro mais recente tem o botão, nunca
   com uma execução em curso. Quando repetir envia um pedido, a legenda diz
-  de onde sai o texto. Nada é reenviado sozinho.
+  de onde sai o texto. Nada é reenviado sozinho. O erro de um envio espera na
+  etapa dele, mesmo que a pessoa tenha saído, e some ao enviar de novo ou apagar
+  o texto.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita, um círculo de 30px em `text` com uma seta para cima, que

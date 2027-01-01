@@ -127,6 +127,15 @@ export async function chatThroughUi(
   await press('Enter');
   checks['peloTecladoOFocoFicaNaConversa'] = (await at()).gap <= 1 && (await focused()) === 'log';
 
+  await wheel(-700);
+  await js(`document.querySelector('[data-testid="chat-end"]').focus()`);
+  await wheel(5000);
+  checks['rolarAoFimPassaOFocoParaAConversa'] = (await at()).gap <= 1 && (await focused()) === 'log';
+  await wheel(-700);
+  await js(`document.querySelector('[data-testid="chat-input"]').focus()`);
+  await wheel(5000);
+  checks['rolarAoFimNaoTiraOFocoDoCampo'] = (await at()).gap <= 1 && (await focused()) === 'chat-input';
+
   await reopen();
   report['rascunho'] = await draft();
   checks['rascunhoVolta'] = report['rascunho'] === 'Uma dúvida que ainda estou escrevendo';
