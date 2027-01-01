@@ -471,7 +471,8 @@ fazer.
   a conversa abre e o pedido sai sozinho; a barra avisa antes ("O agente
   gera a arquitetura em seguida."). Se já tem documento em dia, só a tela
   muda. Aprovar uma versão que já nasce desatualizada não sai da etapa. O
-  rascunho do composer fica guardado em cada etapa.
+  rascunho do composer fica guardado em cada etapa, também ao ir ao Início ou às
+  Configurações e voltar. Só na memória: fechar o app o apaga.
 - **Conversa vazia:** o título e as sugestões ficam embaixo, sobre o composer,
   e seguem o estado da etapa. Sem
   documento, convida a gerar; com documento, a revisar ("O que mudar em
@@ -479,6 +480,11 @@ fazer.
 - **Conversa:** mensagens da IA sem balão; do usuário, balão `hover` à
   direita. Citações da transcrição viram chip mono com o timestamp e o falante,
   que leva ao trecho do áudio.
+- **Acompanhar o fim:** a conversa só desce sozinha para quem está no fim. Quem
+  subiu, ou abriu um bloco, fica onde está, e um botão `raised` com borda e
+  `shadow-low` flutua sobre o fim dela: "Ir para o fim", "Ver resposta nova" ou
+  "Ver o erro". Chegar perto do fim, enviar, trocar de etapa ou abrir o painel
+  volta a acompanhar. O botão não tira o foco do campo.
 - **Turno da IA:** cabeçalho em `caption` (símbolo da empresa, o modelo e o
   que está fazendo: na fila, trabalhando nos arquivos, escrevendo). O raciocínio vem num bloco
   "Pensando 4s" com brilho correndo pelas letras; o texto dele em `ui`
@@ -492,7 +498,11 @@ fazer.
   conversa em que falhou: o que não deu certo em destaque, o detalhe em
   `text-muted` e "Tentar de novo". Só o erro mais recente tem o botão, nunca
   com uma execução em curso. Quando repetir envia um pedido, a legenda diz
-  de onde sai o texto. Nada é reenviado sozinho.
+  de onde sai o texto. Nada é reenviado sozinho. O erro de um envio espera na
+  etapa dele, mesmo que a pessoa tenha saído, e some ao enviar de novo ou apagar
+  o texto com o erro à vista. "Tentar de novo" repete o mesmo pedido (texto,
+  skill, provedor e modelo); se o campo ou os chips mudaram, a legenda diz qual
+  é, e o que eles mostram sai pelo botão de enviar.
 - **Composer:** caixa `raised` com borda e `shadow-low`; provedor e modelo
   ("Claude · Opus") e o recipe ativo ("/requisitos") em chips à esquerda;
   enviar à direita, um círculo de 30px em `text` com uma seta para cima, que
