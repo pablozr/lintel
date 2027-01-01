@@ -729,6 +729,39 @@ describe('parar que falha', () => {
     expect(jobs.map((job) => job.input.meetingId)).toEqual([id]);
   });
 
+  it('a ficha encerrada que deu erro depois de escrita ainda vai para a transcrição', async () => {
+    const { id } = await recording();
+    const write = deps.files.writeMeta.bind(deps.files);
+    vi.spyOn(deps.files, 'writeMeta').mockImplementationOnce(async (dir, meta) => {
+      await write(dir, meta);
+      throw full;
+    });
+    // O commit que também falha não esconde a causa.
+    vi.spyOn(deps.git, 'commit').mockRejectedValueOnce(new Error('index.lock'));
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow(/ENOSPC: disco cheio.*está na lista/);
+    expect(jobs.map((job) => job.input.meetingId)).toEqual([id]);
+    expect(deps.git.commit).toHaveBeenCalledOnce();
+    expect(await recoverRecordings(deps)).toEqual([]);
+  });
+
+  it('a ficha encerrada que ficou cortada não é transcrita pela metade: volta inteira ao reabrir, com um job só', async () => {
+    const { id } = await recording();
+    const write = deps.files.writeMeta.bind(deps.files);
+    vi.spyOn(deps.files, 'writeMeta').mockImplementationOnce(async (dir, meta) => {
+      await write(dir, { ...meta, durationSec: 3600 });
+      const file = join(dir, 'meta.yaml');
+      const whole = readFileSync(file, 'utf8');
+      writeFileSync(`${file}.x.lintel-tmp`, whole);
+      writeFileSync(file, whole.slice(0, whole.indexOf('3600') + 2));
+      throw full;
+    });
+    await expect(stopRecording(deps, { meetingId: id, notes })).rejects.toThrow('será recuperado quando você reabrir');
+    expect(jobs).toEqual([]);
+    expect(await recoverRecordings(deps)).toEqual([id]);
+    expect(await deps.files.readMeta(folder(id))).toMatchObject({ durationSec: 3600, interrupted: false });
+    expect(jobs.map((job) => job.input.meetingId)).toEqual([id]);
+  });
+
   it('a fila que falha não impede o commit', async () => {
     const { id } = await recording();
     vi.spyOn(deps.transcripts, 'enqueue').mockImplementationOnce(() => {
@@ -909,6 +942,58 @@ describe('queda no meio da gravação', () => {
       expect(await deps.files.readMeta(dir())).toMatchObject({ startedAt, headphones: true, durationSec: 1, interrupted: true });
     });
 
+    const upToStart = `id: ${id}\nmode: online\nheadphones: true\nmicLabel: USB\nstartedAt: ${startedAt}\n`;
+    const ended = `${upToStart}endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 32\ninterrupted: false\n`;
+    it.each([
+      ['logo depois da data do fim', 'endedAt: 2026-12-17T14:30:02.000Z'],
+      ['depois da linha do fim', 'endedAt: 2026-12-17T14:30:02.000Z\n'],
+      ['depois da linha da duração', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 32\n'],
+      ['depois do nome da duração', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec:'],
+      ['no meio da duração', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 3'],
+      ['no meio da última linha', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 32\ninterrupted: fal'],
+      ['no nome da última linha', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 32\ninterr'],
+    ])('cortada %s, com a cópia completa ao lado: não passa por encerrada', async (_, rest) => {
+      leave(upToStart + rest, { 'mic.wav': 64_000 });
+      writeFileSync(`${metaFile()}.x.lintel-tmp`, ended);
+      expect(await deps.files.readMeta(dir())).toBeNull();
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(await deps.files.readMeta(dir())).toMatchObject({ startedAt, micLabel: 'USB', durationSec: 32, interrupted: false });
+      expect(jobs).toHaveLength(1);
+    });
+
+    it.each([
+      ['sem a quebra de linha no fim', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 2\ninterrupted: false'],
+      ['com as linhas em outra ordem', 'interrupted: false\ndurationSec: 2\nendedAt: 2026-12-17T14:30:02.000Z'],
+      ['só com o fim', 'endedAt: 2026-12-17T14:30:02.000Z\n'],
+      ['só com o fim, sem a quebra de linha', 'endedAt: 2026-12-17T14:30:02.000Z'],
+      ['sem a última linha, com comentário e campo extra', 'endedAt: 2026-12-17T14:30:02.000Z\nsala: 3\ndurationSec: 3600 # conferi no Teams'],
+      ['com uma linha solta no fim', 'endedAt: 2026-12-17T14:30:02.000Z\ndurationSec: 2\ninterrupted: false\nobs'],
+    ])('editada à mão %s: fica como está', async (_, rest) => {
+      leave(upToStart + rest, { 'mic.wav': 64_000 });
+      expect(await recoverRecordings(deps)).toEqual([]);
+      expect(jobs).toEqual([]);
+    });
+
+    it('editada à mão, fica como está mesmo com uma cópia velha que não saiu', async () => {
+      const text = ended.replace('durationSec: 32', 'durationSec: 1 # conferi no Teams');
+      leave(text, { 'mic.wav': 64_000 });
+      writeFileSync(`${metaFile()}.x.lintel-tmp`, ended);
+      expect(await recoverRecordings(deps)).toEqual([]);
+      expect(readFileSync(metaFile(), 'utf8')).toBe(text);
+      expect(await deps.files.readMeta(dir())).toMatchObject({ durationSec: 1 });
+    });
+
+    it('o git que não responde não segura a abertura do app', async () => {
+      leave('', { 'mic.wav': 32_000 });
+      const other = join(root, 'reunioes', '2026-12-17-1500');
+      mkdirSync(other);
+      writeFileSync(join(other, 'mic.wav'), new Uint8Array(32_044));
+      vi.spyOn(deps.git, 'commit').mockReturnValue(new Promise(() => undefined));
+      expect(await recoverRecordings(deps)).toEqual([id, '2026-12-17-1500']);
+      expect(jobs).toHaveLength(2);
+      expect(deps.git.commit).toHaveBeenCalledTimes(2);
+    });
+
     it('só com o microfone, volta como presencial; o que se lê da ficha é mantido', async () => {
       leave('', { 'mic.wav': 32_000 });
       await recoverRecordings(deps);
@@ -948,6 +1033,20 @@ describe('queda no meio da gravação', () => {
       writeFileSync(join(dir(), 'transcricao.json'), '{}');
       expect(await recoverRecordings(deps)).toEqual([]);
       expect(console.error).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['com o áudio', { 'mic.wav': 64_000 }],
+      ['sem o áudio, já apagado', {}],
+    ])('já transcrita e cortada, %s: volta pela cópia, sem outro job', async (_, tracks: Record<string, number>) => {
+      leave(ended.slice(0, ended.indexOf('32\n') + 1), tracks);
+      writeFileSync(`${metaFile()}.x.lintel-tmp`, ended);
+      writeFileSync(join(dir(), 'transcricao.json'), '{}');
+      expect(await recoverRecordings(deps)).toEqual([id]);
+      expect(readFileSync(metaFile(), 'utf8')).toBe(ended);
+      expect(readFileSync(join(dir(), 'transcricao.json'), 'utf8')).toBe('{}');
+      expect(jobs).toEqual([]);
+      expect(commits.map((commit) => commit.message)).toEqual([`reunioes: grava ${id}`]);
     });
 
     it('fora do nome do app, não há data de onde refazer', async () => {
