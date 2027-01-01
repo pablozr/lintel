@@ -1,10 +1,13 @@
 import { smokeUi } from './smoke-ui';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type BrowserWindow, nativeTheme } from 'electron';
+import { type BrowserWindow, dialog, nativeTheme } from 'electron';
 import { GitRepo } from '../platform/git';
 
 const MEETING = '2026-01-05-1000';
+/** Mais turnos do que cabem num lote de desenho. */
+const LONG_MEETING = '2026-01-04-1000';
+const LONG_TURNS = 320;
 const LINES = [
   { speaker: 'sistema:0', text: 'Bom dia, pessoal. Hoje a gente fecha o escopo do portal.' },
   { speaker: 'sistema:0', text: 'A nota fiscal vem do çape, e o boleto vem do banco.' },
@@ -23,6 +26,7 @@ async function captureLayouts(
 ): Promise<void> {
   if (!process.env['LINTEL_SMOKE_SCREENSHOT']) return;
   const [width, height] = win.getContentSize() as [number, number];
+  const chosen = nativeTheme.themeSource;
   for (const theme of ['light', 'dark'] as const) {
     nativeTheme.themeSource = theme;
     for (const [w, h] of [[1440, 900], [1100, 700]] as const) {
@@ -37,7 +41,7 @@ async function captureLayouts(
     await click('[data-testid="toggle-conversation"]');
     await js(`new Promise((r) => setTimeout(r, 300))`);
   }
-  nativeTheme.themeSource = 'system';
+  nativeTheme.themeSource = chosen;
   win.setContentSize(width, height);
 }
 
@@ -57,6 +61,16 @@ export async function correctionThroughUi(
     js<boolean>(`(async () => {
       for (let i = 0; i < 100; i++) { if (${condition}) return true; await new Promise((r) => setTimeout(r, 100)); }
       return false;
+    })()`);
+  // Cada correção é um commit, e o app espera o git por até 30 s: dar 10 s à tela reprovava o passo numa
+  // máquina ocupada. O salvamento acabou quando "Trocar palavra" destrava, ou quando a falha aparece.
+  const saveDone = () =>
+    js(`(async () => {
+      for (let i = 0; i < 350; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        if (document.querySelector('[data-testid="replace-open"]:not(:disabled)')) return;
+        if (document.querySelector('[role="alert"]') && !document.querySelector('[data-testid="line-save"]')?.textContent.includes('Salvando…')) return;
+      }
     })()`);
   const step = (n: number) => js(`document.querySelectorAll('.trilho .passo')[${n}].click()`);
   const edit = (line: number) => js(`document.querySelectorAll('[data-testid="line-edit"]')[${line}].click()`);
@@ -110,12 +124,14 @@ export async function correctionThroughUi(
     if (save?.textContent.includes('Salvando…') && document.querySelector('[data-testid="line-text"]').readOnly && document.querySelector('[data-testid="line-speaker"]').disabled) window.__travou = true;
   }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })`);
   await click('[data-testid="line-save"]');
+  await saveDone();
   checks['textoNaTela'] = await until(`document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('SAP')`);
   await until(`!document.querySelector('[data-testid="line-editor"]')`);
   checks['travaEnquantoSalva'] = await js<boolean>(`window.__travou`);
   await edit(2);
   await set('[data-testid="line-speaker"]', 'sistema:1', 'change');
   await click('[data-testid="line-save"]');
+  await saveDone();
   checks['falanteNaTela'] = await until(`document.querySelectorAll('.turno').length === 2 && document.querySelectorAll('.turno')[1].textContent.includes('março')`);
   // Já falhou uma vez sem dizer por quê: guarda o que a tela mostrava.
   if (!checks['falanteNaTela'])
@@ -161,22 +177,24 @@ export async function correctionThroughUi(
   await js(`(${waitForInRenderer})('[data-testid="transcript-line"]')`);
   await edit(1);
   await click('[data-testid="line-restore"]');
+  await saveDone();
   checks['voltouAoOriginal'] = await until(`document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('çape')`);
   checks['soFicouUmaCorrecao'] = (JSON.parse(file('correcoes.json')) as { correcoes: unknown[] }).correcoes.length === 1;
 
   // Corrigir uma palavra numa fala oferece a mesma troca na outra que a tem.
   const texts = () => (JSON.parse(file('transcricao.json')) as { segmentos: { texto: string }[] }).segmentos.map((s) => s.texto);
   const confirmLabel = (label: string) => until(`document.querySelector('[data-testid="replace-confirm"]')?.textContent.includes('${label}')`);
-  await until(`!document.querySelector('[data-testid="line-editor"]')`);
   await edit(3);
   await set('[data-testid="line-text"]', 'Combinado, a gente começa pela NF.', 'input');
   // "nota fiscal." virou "NF.": a oferta é da expressão, sem o ponto.
   await click('[data-testid="line-save"]');
+  await saveDone();
   checks['ofereceTrocarNasOutras'] = await until(`document.querySelector('[data-testid="replace-offer"]')?.textContent.includes('em mais 1 fala')`);
   await shot('corrigir-oferta');
   await click('[data-testid="replace-offer-open"]');
   checks['ofertaNaoTrocaSozinha'] = (await confirmLabel('em 1 fala')) && texts()[1] === WRONG;
   await click('[data-testid="replace-confirm"]');
+  await saveDone();
   checks['trocouPelaOferta'] = await until(`!document.querySelector('[data-testid="replace-dialog"]') && document.querySelectorAll('[data-testid="transcript-line"]')[1].textContent.includes('A NF vem')`);
 
   // Pela ação do painel: a prévia mostra cada fala, e dá para desmarcar.
@@ -193,20 +211,83 @@ export async function correctionThroughUi(
   // Cancelar logo depois de confirmar, com a gravação no ar: a caixa fecha, o foco fica no painel e a troca chega igual.
   await js(`(() => { document.querySelector('[data-testid="replace-confirm"]').click(); document.querySelector('[data-testid="replace-cancel"]').click(); })()`);
   checks['fechaSalvando'] = await until(`!document.querySelector('[data-testid="replace-dialog"]') && document.activeElement?.dataset.testid === 'transcript-back'`);
+  await saveDone();
   await until(`document.querySelectorAll('[data-testid="transcript-line"]')[3].textContent.includes('pela nota.')`);
   checks['trocouEmTodas'] = texts()[1] === 'A nota vem do çape, e o boleto vem do banco.' && texts()[3] === 'Combinado, a gente começa pela nota.';
   checks['umCommitPeloLote'] = (await git.log()).length === commits + 1;
+  await closeWithEdit(win, js, until, edit, set, checks);
+  await longMeeting(win, js, until, click, shot, checks);
+}
+
+/** Fechar a janela de verdade com uma fala mudada: a pergunta é a nativa, e "Voltar" deixa tudo como estava. */
+async function closeWithEdit(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  until: (condition: string) => Promise<boolean>,
+  edit: (line: number) => Promise<unknown>,
+  set: (selector: string, value: string, event: string) => Promise<unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const typed = 'texto por salvar';
+  await until(`!document.querySelector('[data-testid="replace-dialog"]') && !document.querySelector('[data-testid="line-edit"]').disabled`);
+  await edit(0);
+  await set('[data-testid="line-text"]', typed, 'input');
+  await js(`new Promise((r) => setTimeout(r, 300))`);
+  const asked: string[] = [];
+  const original = dialog.showMessageBox;
+  dialog.showMessageBox = (async (...args: unknown[]) => {
+    asked.push((args.at(-1) as { message: string }).message);
+    return { response: 0, checkboxChecked: false };
+  }) as typeof dialog.showMessageBox;
+  try {
+    win.close();
+    await js(`new Promise((r) => setTimeout(r, 300))`);
+  } finally {
+    dialog.showMessageBox = original;
+  }
+  checks['fecharPerguntaPelaEdicao'] =
+    asked.join() === 'Descartar o que você está editando?' && !win.isDestroyed() && (await js<string>(`document.querySelector('[data-testid="line-text"]')?.value`)) === typed;
+  await js(`document.querySelector('[data-testid="line-editor"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+  await until(`!document.querySelector('[data-testid="line-editor"]')`);
+}
+
+/** A primeira pintura de uma reunião longa adia os turnos de baixo, e logo depois não sobra nenhum adiado. */
+async function longMeeting(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  until: (condition: string) => Promise<boolean>,
+  click: (selector: string) => Promise<unknown>,
+  shot: (name: string) => Promise<void>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  await click('[data-testid="transcript-back"]');
+  await until(`document.querySelectorAll('[data-testid="open-transcript"]').length === 2`);
+  await js(`window.__adiados = 0; new MutationObserver(() => {
+    window.__adiados = Math.max(window.__adiados, document.querySelectorAll('.turno.adiado').length);
+  }).observe(document.body, { subtree: true, childList: true })`);
+  await js(`document.querySelectorAll('[data-testid="open-transcript"]')[1].click()`);
+  const drawn = await until(`document.querySelectorAll('.turno').length === ${LONG_TURNS} && !document.querySelector('.turno.adiado')`);
+  checks['reuniaoLongaEmLotes'] = drawn && (await js<number>(`window.__adiados`)) === LONG_TURNS;
+  for (const [w, h] of [[1440, 900], [1100, 700]] as const) {
+    if (process.env['LINTEL_SMOKE_SCREENSHOT']) win.setContentSize(w, h);
+    await shot(`reuniao-longa-${w}`);
+  }
 }
 
 function seed(dir: string): void {
-  const folder = join(dir, 'reunioes', MEETING);
+  seedMeeting(dir, MEETING, LINES);
+  seedMeeting(dir, LONG_MEETING, Array.from({ length: LONG_TURNS }, (_, i) => LINES[i % 2 ? 3 : (i / 2) % 3]!));
+}
+
+function seedMeeting(dir: string, id: string, lines: typeof LINES): void {
+  const folder = join(dir, 'reunioes', id);
   mkdirSync(folder, { recursive: true });
   mkdirSync(join(dir, 'ata'), { recursive: true });
   writeFileSync(
     join(folder, 'meta.yaml'),
-    `id: ${MEETING}\nmode: online\nheadphones: true\nmicLabel: Microfone\nstartedAt: 2026-01-05T10:00:00\nendedAt: 2026-01-05T10:00:24\ndurationSec: 24\ninterrupted: false\n`,
+    `id: ${id}\nmode: online\nheadphones: true\nmicLabel: Microfone\nstartedAt: ${id.slice(0, 10)}T10:00:00\nendedAt: ${id.slice(0, 10)}T10:${String(Math.floor((lines.length * 6) / 60)).padStart(2, '0')}:${String((lines.length * 6) % 60).padStart(2, '0')}\ndurationSec: ${lines.length * 6}\ninterrupted: false\n`,
   );
-  const segmentos = LINES.map(({ speaker, text }, i) => {
+  const segmentos = lines.map(({ speaker, text }, i) => {
     const words = text.split(' ');
     const at = (n: number) => i * 6_000 + Math.round((n * 5_000) / words.length);
     return {
