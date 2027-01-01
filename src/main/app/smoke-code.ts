@@ -109,6 +109,7 @@ export async function existingCodeThroughUi(
     provider: 'claude',
     checkLogin: () => claude.checkLogin(),
     listModels: () => claude.listModels(),
+    ask: (input) => claude.ask(input),
     async *run(input) {
       inspect(input);
       for await (const event of claude.run(input)) {

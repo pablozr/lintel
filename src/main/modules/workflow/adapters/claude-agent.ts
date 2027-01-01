@@ -1,11 +1,11 @@
-import type { AgentDefinition, CanUseTool, EffortLevel } from '@anthropic-ai/claude-agent-sdk';
+import type { AgentDefinition, CanUseTool, EffortLevel, Options } from '@anthropic-ai/claude-agent-sdk';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ModelOption } from '../../../../shared/contracts';
 import { accessProblem } from '../domain/agent-access';
 import { MODELS_TTL_MS } from '../domain/providers';
 import { isInScope, toProjectPath } from '../domain/write-scope';
-import type { AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
+import type { AgentAskInput, AgentEvent, AgentPort, AgentRunInput, LoginCheck } from '../ports';
 import { ClaudeEventMapper, WRITE_TOOLS } from './claude-events';
 import { findExecutable, runCommand } from './executables';
 import { cacheFor, toClaudeModels } from './model-lists';
@@ -24,6 +24,16 @@ const RESEARCHER: AgentDefinition = {
 };
 
 const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'] satisfies EffortLevel[];
+
+/** Pergunta de texto: nenhuma ferramenta, nada das configurações da pessoa e nenhuma sessão em disco (ADR-0053). */
+const TEXT_ONLY = {
+  tools: [] as string[],
+  settingSources: [],
+  strictMcpConfig: true,
+  persistSession: false,
+  includePartialMessages: true,
+  maxTurns: 1,
+} satisfies Options;
 
 /** Claude Code pelo Claude Agent SDK, com o CLI que a pessoa já instalou e logou (ADR-0006, ADR-0025). */
 export class ClaudeAgent implements AgentPort {
@@ -87,6 +97,31 @@ export class ClaudeAgent implements AgentPort {
       yield* mapper.map(message);
     }
     yield* blocked.splice(0).map((path): AgentEvent => ({ type: 'bloqueado', path }));
+  }
+
+  async *ask(input: AgentAskInput): AsyncIterable<AgentEvent> {
+    if (input.signal.aborted) return;
+    const exe = await findExecutable('claude');
+    if (!exe) return yield { type: 'erro', message: 'O Claude Code não está instalado. Veja os comandos em Configurações.' };
+    const { query } = await import('@anthropic-ai/claude-agent-sdk');
+    const abort = new AbortController();
+    if (input.signal.aborted) abort.abort();
+    input.signal.addEventListener('abort', () => abort.abort(), { once: true });
+    const messages = query({
+      prompt: input.prompt,
+      options: {
+        cwd: input.cwd,
+        abortController: abort,
+        ...claudeModelOptions(input),
+        ...TEXT_ONLY,
+        systemPrompt: input.instructions,
+        pathToClaudeCodeExecutable: exe,
+        canUseTool: async () => ({ behavior: 'deny', message: 'Responda só com texto.' }),
+        env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'lintel' },
+      },
+    });
+    const mapper = new ClaudeEventMapper(input.cwd);
+    for await (const message of messages) yield* mapper.map(message);
   }
 
   async checkLogin(): Promise<LoginCheck> {

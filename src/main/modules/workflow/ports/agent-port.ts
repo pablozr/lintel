@@ -28,6 +28,18 @@ export interface AgentRunInput {
   signal: AbortSignal;
 }
 
+/** Uma pergunta de texto, sem ferramenta, sem skill e sem conversa (ADR-0053). */
+export interface AgentAskInput {
+  /** Uma pasta sem nada do projeto: o CLI precisa de uma. */
+  cwd: string;
+  /** O que o provedor deve fazer. Vai separado do material quando ele aceita. */
+  instructions: string;
+  prompt: string;
+  model: string | null;
+  effort: string | null;
+  signal: AbortSignal;
+}
+
 export type AgentEvent =
   /** O provedor criou (ou confirmou) a sessão. Guarde para retomar. */
   | { type: 'sessao'; session: string }
@@ -56,6 +68,8 @@ export interface LoginCheck {
 export interface AgentPort {
   readonly provider: ProviderId;
   run(input: AgentRunInput): AsyncIterable<AgentEvent>;
+  /** Pergunta e resposta: o provedor não lê arquivo, não escreve e não usa a rede. Termina como o `run`. */
+  ask(input: AgentAskInput): AsyncIterable<AgentEvent>;
   checkLogin(): Promise<LoginCheck>;
   /** Os modelos que o CLI oferece, com o padrão dele (`id` null) primeiro. Lança se o CLI não responder. */
   listModels(): Promise<ModelOption[]>;
