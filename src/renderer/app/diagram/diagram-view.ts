@@ -4,6 +4,7 @@ import { noPositions, type DiagramPositions } from '../../../shared/diagram-posi
 import { icons } from '../core/icons';
 import {
   CARD_HEAD,
+  CARD_OPEN,
   CARD_PAD,
   CARD_ROW,
   LABEL_LINE,
@@ -25,8 +26,8 @@ import { flattenGroups, opensByViews, systemView } from './system-views';
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.5;
-/** Abaixo disso o texto de 13px não se lê: o quadro abre com rolagem em vez de encolher mais. */
-const READABLE_ZOOM = 0.75;
+/** Abaixo disso o texto de 13px fica menor que 11px: o quadro abre com rolagem em vez de encolher mais. */
+const READABLE_ZOOM = 0.85;
 const STEP = 1.2;
 /** Folga lateral do desenho na área toda, igual ao padding do quadro. */
 const FLOAT_SIDE = 16;
@@ -34,7 +35,7 @@ const FLOAT_SIDE = 16;
 const MANY_NODES = 16;
 /** A folha da exportação: a mesma proporção de um slide. */
 const SLIDE = { width: 1920, height: 1080 };
-const FIXED_IN_VIEWS = 'Clique num grupo ou nó para abrir. Nas vistas por grupo não dá para mover as caixas; em “Tudo de uma vez” dá.';
+const FIXED_IN_VIEWS = 'Clique num grupo ou nó para abrir. Aqui não dá para mover as caixas; em “Tudo de uma vez” dá.';
 
 const ARROWS: Record<string, { x: number; y: number; to: string }> = {
   ArrowLeft: { x: -1, y: 0, to: 'para a esquerda' },
@@ -75,6 +76,19 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
   template: `
     <div class="topo">
     <div class="barra">
+      @if (view(); as v) {
+        <div class="onde">
+          <nav class="trilha caption" aria-label="Vistas do sistema">
+            @if (v.path.length) {
+              <button class="btn btn-ghost" data-testid="view-back" title="Voltar um nível (Esc)" (click)="up()">← Voltar</button>
+            }
+            <span data-testid="view-name">{{ above(v.crumbs) }}<strong>{{ v.crumbs.at(-1) }}</strong></span>
+          </nav>
+          @if (v.notes.length) {
+            <p class="caption notas" data-testid="view-notes">{{ v.notes.join(' ') }}</p>
+          }
+        </div>
+      }
       <div class="grupo-barra">
       <ng-content />
       @if (grouped()) {
@@ -87,19 +101,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
         <button class="btn btn-ghost" data-testid="diagram-arrange" (click)="arrange()">Arrumar automaticamente</button>
       }
       </div>
-      @if (view(); as v) {
-        <div class="onde">
-          <nav class="trilha caption" aria-label="Vistas do sistema">
-            @if (v.path.length) {
-              <button class="btn btn-ghost" data-testid="view-back" title="Voltar um nível (Esc)" (click)="up()">← Voltar</button>
-            }
-            <span data-testid="view-name">{{ v.crumbs.join(' › ') }}</span>
-          </nav>
-          @if (v.notes.length) {
-            <p class="caption notas" data-testid="view-notes">{{ v.notes.join(' ') }}</p>
-          }
-        </div>
-      }
       <div class="grupo-barra zoom">
       <button class="btn btn-ghost icone" title="Afastar (Ctrl+roda)" aria-label="Afastar" (click)="scale(1 / step)">
         <svg viewBox="0 0 24 24"><path [attr.d]="icons.minus" /></svg>
@@ -183,7 +184,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
               <g class="rotulo" [class.apagada]="dimmed(e.from, e.to)">
                 <rect [attr.x]="e.label.x" [attr.y]="e.label.y" [attr.width]="e.label.width" [attr.height]="e.label.height" rx="9" />
                 @for (line of e.label.lines; track $index; let i = $index) {
-                  <text [attr.x]="e.label.x + e.label.width / 2" [attr.y]="e.label.y + 13 + i * labelLine">{{ line }}</text>
+                  <text [attr.x]="e.label.x + e.label.width / 2" [attr.y]="e.label.y + 14.5 + i * labelLine">{{ line }}</text>
                 }
               </g>
             }
@@ -192,7 +193,9 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
             @let t = titleBox(g);
             <g class="titulo">
               <rect [attr.x]="t.x" [attr.y]="t.y" [attr.width]="t.width" [attr.height]="t.height" />
-              <text [attr.x]="t.x + 5" [attr.y]="t.y + 14">{{ g.label }}</text>
+              @for (line of g.lines; track $index; let i = $index) {
+                <text [attr.x]="t.x + 5" [attr.y]="t.y + 14 + i * nodeLine">{{ line }}</text>
+              }
             </g>
           }
           @for (n of l.nodes; track n.node.id) {
@@ -225,7 +228,10 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
                 @for (line of n.lines; track $index; let i = $index) {
                   <text class="nome" [attr.x]="n.x + cardPad" [attr.y]="n.y + 27 + i * nodeLine">{{ line }}</text>
                 }
-                <text class="conta" [attr.x]="right" [attr.y]="n.y + 27">{{ n.inside }}</text>
+                <text class="conta recuada" [attr.x]="right - cardOpen" [attr.y]="n.y + 27">{{ n.inside }}</text>
+                @if (opens(n)) {
+                  <path class="abre so-tela" [attr.d]="icons.chevronDown" [attr.transform]="iconAt(right - 11, n.y + 16, 14) + ' rotate(-90 12 12)'" />
+                }
                 <path class="risca" [attr.d]="'M' + n.x + ' ' + head + 'h' + n.width" />
                 @for (item of card.items; track $index; let i = $index) {
                   @let y = head + 12 + i * cardRow;
@@ -312,7 +318,6 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       padding: 0 16px;
       border: 0;
       border-radius: 0;
-      background: var(--canvas);
     }
     /* No fluxo, e não por cima: o quadro fica com o que sobra, e o desenho que rola não passa por baixo deles. */
     :host(.cheio) .topo,
@@ -332,28 +337,27 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     :host(.cheio) .rodape {
       order: 1;
       margin: var(--space-2) var(--space-4) var(--space-3);
-      align-items: flex-end;
       justify-content: space-between;
     }
     :host(.cheio) .barra {
       align-self: stretch;
-      justify-content: flex-start;
       align-items: flex-start;
-      gap: var(--space-2);
       margin: 0;
     }
-    :host(.cheio) .zoom {
-      margin-left: auto;
+    .grupo-barra:not(:empty) + .zoom {
+      margin-left: var(--space-1);
+      padding-left: var(--space-2);
+      border-left: 1px solid var(--border);
     }
-    /* A trilha e os avisos da vista, numa linha só e sem moldura, entre os dois grupos. */
+    /* A trilha e os avisos da vista, numa linha só e sem moldura, antes dos controles. */
     .onde {
       display: flex;
       flex: 1 1 240px;
       flex-wrap: wrap;
       align-items: center;
-      column-gap: var(--space-3);
+      gap: var(--space-1) var(--space-3);
       min-width: 0;
-      min-height: 34px;
+      min-height: 28px;
       pointer-events: auto;
     }
     .onde > * {
@@ -367,19 +371,14 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     }
     :host(.cheio) .grupo-barra,
     :host(.cheio) .rodape ::ng-deep > * {
-      margin: 0;
-      padding: 3px;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      background: var(--raised);
-      box-shadow: var(--shadow-low);
       pointer-events: auto;
     }
     :host(.cheio) .grupo-barra:empty {
       display: none;
     }
     :host(.cheio) .rodape ::ng-deep > * {
-      padding-inline: var(--space-2);
+      margin: 0;
+      padding: 0;
     }
     .quadro {
       display: flex;
@@ -416,11 +415,21 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     .no.chokepoint:hover .caixa {
       stroke: var(--warning);
     }
-    .no:focus-visible .caixa,
-    .no.escolhido .caixa,
-    .no.chokepoint.escolhido .caixa {
+    /* O .quadro faz o foco e a escolha vencerem as bordas de ponto crítico, de vizinho e de ponteiro. */
+    .quadro .no:focus-visible .caixa,
+    .quadro .no.escolhido .caixa {
       stroke: var(--accent);
       stroke-width: 2;
+    }
+    .no .abre {
+      fill: none;
+      stroke: var(--text-subtle);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .no:hover .abre {
+      stroke: var(--text);
     }
     .no.movel {
       cursor: grab;
@@ -454,6 +463,10 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       gap: var(--space-2);
       min-height: 28px;
       margin-bottom: var(--space-1);
+    }
+    .trilha strong {
+      font-weight: 600;
+      color: var(--text);
     }
     .so-leitor {
       position: absolute;
@@ -512,7 +525,8 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     .barra {
       display: flex;
       flex-wrap: wrap;
-      justify-content: flex-end;
+      /* Sem o "safe", o botão mais largo que a área transborda para a esquerda, onde não dá para rolar. */
+      justify-content: safe flex-end;
       align-items: center;
       gap: 2px;
       min-height: 28px;
@@ -530,6 +544,7 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
     :host(.ampliado.cheio) {
       height: auto;
       padding: 0;
+      background: var(--surface);
     }
     :host(.ampliado) .quadro {
       flex: 1;
@@ -574,6 +589,8 @@ export class DiagramView {
   private refocus = '';
   /** O último foco ou clique foi no diagrama ou nos controles dele, mesmo que o alvo já tenha sumido. */
   private within = false;
+  /** De onde a vista nova nasce, em pixels da janela; null só troca com um esmaecer. */
+  private from: { x: number; y: number } | null | undefined;
   /** O nível na tela, para saber quando o arquivo o trocou. */
   private shown: string | null = null;
   /** O arquivo mudou: o foco pode ter caído junto com a caixa ou a vista antiga. */
@@ -587,6 +604,7 @@ export class DiagramView {
   protected readonly nodeLine = NODE_LINE;
   protected readonly labelLine = LABEL_LINE;
   protected readonly cardHead = CARD_HEAD;
+  protected readonly cardOpen = CARD_OPEN;
   protected readonly cardPad = CARD_PAD;
   protected readonly cardRow = CARD_ROW;
   protected readonly titleBox = titleBox;
@@ -668,6 +686,7 @@ export class DiagramView {
           this.layouts = layouts;
           this.footnote = footnote;
           untracked(() => this.fit());
+          this.appear();
           this.drawn.emit('');
           if (this.lost) {
             this.lost = false;
@@ -702,6 +721,8 @@ export class DiagramView {
     const copy = this.svg()?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
     this.base.set(shown);
     this.cdr.detectChanges();
+    // A seta do cartão é só da tela: no papel, a contagem volta para a margem.
+    copy?.querySelectorAll('.recuada').forEach((t) => t.setAttribute('x', String(Number(t.getAttribute('x')) + CARD_OPEN)));
     if (copy && this.footnote) addFootnote(copy, this.footnote);
     return copy ?? null;
   }
@@ -751,9 +772,29 @@ export class DiagramView {
     this.entered();
   }
 
+  /** A vista aberta cresce da caixa clicada; as outras trocas só esmaecem. */
+  private appear(): void {
+    const from = this.from;
+    if (from === undefined) return;
+    this.from = undefined;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.cdr.detectChanges();
+    const svg = this.svg()?.nativeElement;
+    if (!svg) return;
+    const box = svg.getBoundingClientRect();
+    const style = getComputedStyle(svg);
+    svg.animate(
+      from
+        ? [{ opacity: 0, transform: 'scale(0.94)', transformOrigin: `${from.x - box.left}px ${from.y - box.top}px` }, { opacity: 1, transform: 'none', transformOrigin: `${from.x - box.left}px ${from.y - box.top}px` }]
+        : [{ opacity: 0 }, { opacity: 1 }],
+      { duration: parseFloat(style.getPropertyValue('--motion-base')), easing: style.getPropertyValue('--motion-easing') },
+    );
+  }
+
   /** O escolhido continua se a caixa dele está na vista nova. */
-  private entered(): void {
+  private entered(from: { x: number; y: number } | null = null): void {
     this.zoomed = false;
+    this.from = from;
     if (!this.drawing().nodes.some((n) => n.id === this.selected())) this.selected.set(null);
     this.shown = this.level();
     this.announceLevel();
@@ -793,8 +834,9 @@ export class DiagramView {
     const target = view?.targets.get(id);
     if (target) {
       this.refocus = '[data-testid="view-back"]';
+      const box = this.host.nativeElement.querySelector(`[data-node="${id}"]`)!.getBoundingClientRect();
       this.path.set(target);
-      return this.entered();
+      return this.entered({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
     }
     // "mais N" não abre nada: os nomes já estão escritos acima do quadro.
     if (placed.inside) return view ? undefined : this.fold(id, false);
@@ -818,6 +860,16 @@ export class DiagramView {
     if (inside && this.view()) return `${node.label}, ${detail ?? `${inside} itens`}${node.chokepoint ? ', com chokepoint' : ''}${around}${this.view()!.targets.has(node.id) ? ', abre o grupo' : ''}`;
     if (inside) return `${node.label}, grupo recolhido, ${inside} itens${node.chokepoint ? ', com chokepoint' : ''}`;
     return `${node.label}, ${KIND_LABEL[node.kind]}${node.chokepoint ? ', chokepoint' : ''}${around}`;
+  }
+
+  /** Os níveis acima do que está na tela, já com o separador. */
+  protected above(crumbs: readonly string[]): string {
+    return crumbs.slice(0, -1).map((c) => `${c} › `).join('');
+  }
+
+  /** Um clique no cartão leva a algum lugar: a seta dele só aparece assim. */
+  protected opens(node: PlacedNode): boolean {
+    return this.view()?.targets.has(node.node.id) ?? true;
   }
 
   protected iconAt(x: number, y: number, size: number): string {
