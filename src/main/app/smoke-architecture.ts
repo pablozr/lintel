@@ -449,10 +449,10 @@ export async function architectureThroughUi(
   const apart = (c: { emCima: number; embaixo: number }) => Math.abs(c.emCima - 8) < 1 && Math.abs(c.embaixo - 8) < 1;
   const oneRow = await controls();
   await shot('escolhido-1100');
-  // Com o app em 150%, os de cima quebram em mais linhas, e o quadro encolhe junto.
-  win.webContents.setZoomFactor(1.5);
+  // Com o app em 200%, os de cima quebram em mais linhas, e o quadro encolhe junto.
+  win.webContents.setZoomFactor(2);
   const wrapped = await controls();
-  await shot('controles-150');
+  await shot('controles-200');
   report['folgaDosControles'] = { oneRow, wrapped };
   checks['controlesForaDoQuadro'] = apart(oneRow) && oneRow.rodape > 0 && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
   win.webContents.setZoomFactor(1);
@@ -569,6 +569,33 @@ export async function architectureThroughUi(
   checks['controlesAlcancaveisSemAmpliar'] = inlineReach.length === 0;
   report['grande'] = large;
   checks['grande'] = JSON.stringify(large) === JSON.stringify({ recolhido: 12, umGrupoAberto: 14, aberto: 28 });
+
+  // Na janela mínima, com comentários na fila, quem encolhe é a revisão: nem o diagrama nem a coluna rolam.
+  win.setContentSize(1100, 700);
+  const queued = await js<Record<string, number>>(`(async () => {
+    const waitFor = ${waitForInRenderer};
+    const pause = () => new Promise((r) => setTimeout(r, 400));
+    (await waitFor('[data-testid="arch-view-texto"]')).click();
+    await waitFor('[data-testid="block-comment"]');
+    for (let i = 0; i < 3; i++) {
+      document.querySelectorAll('[data-testid="block-comment"]')[i].click();
+      await pause();
+    }
+    document.querySelector('[data-testid="arch-view-diagrama"]').click();
+    await waitFor('app-diagram-view .quadro');
+    // A trilha e os avisos da vista chegam depois do desenho.
+    await pause();
+    await pause();
+    await pause();
+    const over = (el) => el.scrollHeight - el.clientHeight;
+    const column = document.querySelector('app-artifact-panel');
+    return { itens: column.querySelectorAll('.revisao .item').length, coluna: over(column), area: over(column.querySelector('.rolagem')), diagrama: over(column.querySelector('app-diagram-view')) };
+  })()`);
+  await shot('revisao-1100');
+  report['diagramaComRevisao'] = queued;
+  checks['diagramaComRevisao'] = queued['itens'] === 3 && queued['coluna'] === 0 && queued['area'] === 0 && queued['diagrama'] === 0;
+  await js(`[...document.querySelectorAll('.revisao button')].find((b) => b.textContent.trim() === 'Descartar').click()`);
+  win.setContentSize(1440, 900);
 
   writeFileSync(join(dir, 'arquitetura', 'diagrama.mmd'), 'isto não é um diagrama');
   await git.commitAll('arquitetura: diagrama inválido');

@@ -1,5 +1,5 @@
 import type { PdfTemplate } from '../../../../shared/contracts';
-import { documentTitle, parseMarkdown, type Block, type Inline } from '../../../../shared/markdown';
+import { documentTitle, listTree, parseMarkdown, type Block, type Inline, type ListNode } from '../../../../shared/markdown';
 
 /** O que vai na capa e no rodapé do PDF formal (ADR-0011). */
 export interface PdfDocumentInput {
@@ -64,8 +64,16 @@ function inline(parts: Inline[], formal: boolean): string {
     .join('');
 }
 
-function listItem(html: string, checked: boolean | null): string {
-  return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
+function list(nodes: ListNode[], tag: 'ol' | 'ul', formal: boolean): string {
+  const items = nodes.map(({ item, checked, children }) => {
+    const html = inline(item, formal) + (children.length ? list(children, tag, formal) : '');
+    return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
+  });
+  return `<${tag}>${items.join('')}</${tag}>`;
+}
+
+function row(cells: Inline[][], tag: 'th' | 'td', formal: boolean): string {
+  return `<tr>${cells.map((cell) => `<${tag}>${inline(cell, formal)}</${tag}>`).join('')}</tr>`;
 }
 
 function block(b: Block, formal: boolean): string {
@@ -74,10 +82,10 @@ function block(b: Block, formal: boolean): string {
       return `<h${Math.min(b.level + 1, 6)}>${inline(b.inline, formal)}</h${Math.min(b.level + 1, 6)}>`;
     case 'paragraph':
       return `<p>${inline(b.inline, formal)}</p>`;
-    case 'list': {
-      const tag = b.ordered ? 'ol' : 'ul';
-      return `<${tag}>${b.items.map((item, i) => listItem(inline(item, formal), b.checked?.[i] ?? null)).join('')}</${tag}>`;
-    }
+    case 'list':
+      return list(listTree(b), b.ordered ? 'ol' : 'ul', formal);
+    case 'table':
+      return `<table><thead>${row(b.header, 'th', formal)}</thead><tbody>${b.rows.map((cells) => row(cells, 'td', formal)).join('')}</tbody></table>`;
     case 'code':
       return `<pre>${escapeHtml(b.text)}</pre>`;
     case 'quote':
@@ -151,6 +159,14 @@ const WORD_RULES = [
   'del, ins { font-weight: 600; }',
   'del { background: #ececeb; text-decoration: line-through; }',
   'ins { background: #ddebe5; color: #155247; text-decoration: underline 1.2pt; text-underline-offset: 2pt; }',
+];
+
+/** Só no documento que tem tabela. O Chromium repete o cabeçalho quando ela passa de uma página. */
+const TABLE_RULES = [
+  'table { width: 100%; border-collapse: collapse; margin: 1mm 0 4mm; font-size: 9.5pt; line-height: 1.45; }',
+  'th, td { padding: 1.5mm 3mm 1.5mm 0; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; overflow-wrap: anywhere; }',
+  'th { border-bottom-color: #999; font-weight: 600; }',
+  'tr { page-break-inside: avoid; }',
 ];
 
 /** Mais justo, para 15 itens e a marca caberem numa página. Vem depois do modelo, sem mexer em cor. */
@@ -252,7 +268,7 @@ ${facts}
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }
   hr { border: 0; border-top: 1px solid #ddd; margin: 5mm 0; }
-${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}</style>
+${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}${blocks.some((b) => b.kind === 'table') ? css(TABLE_RULES) : ''}</style>
 </head>
 <body>
 ${front}
