@@ -1,3 +1,4 @@
+import type { Track } from './meetings.contract';
 import type { StageId } from './projects.contract';
 
 export const workflowChannels = {
@@ -10,6 +11,8 @@ export const workflowChannels = {
   getSettings: 'workflow:get-settings',
   setSettings: 'workflow:set-settings',
   models: 'workflow:models',
+  catchUp: 'workflow:catch-up',
+  cancelCatchUp: 'workflow:cancel-catch-up',
   /** Do main para o renderer: o stream de uma execução. */
   event: 'workflow:event',
 } as const;
@@ -187,6 +190,38 @@ export interface RunEvent {
   event: RunEventKind;
 }
 
+/** Uma fala do texto ao vivo que vai no pedido do "O que perdi?" (ADR-0053). */
+export interface CatchUpLine {
+  /** Segundos desde o começo da gravação. */
+  at: number;
+  track: Track | null;
+  text: string;
+}
+
+export interface CatchUpInput {
+  projectId: string;
+  provider: ProviderId;
+  model: string | null;
+  effort: string | null;
+  lines: CatchUpLine[];
+  /** Até onde ia o último resumo que a pessoa leu, em segundos. Null: este é o primeiro. */
+  since: number | null;
+}
+
+export interface CatchUpPoint {
+  /** O tempo de uma fala enviada, em segundos. Null: o provedor não citou um tempo que exista. */
+  at: number | null;
+  text: string;
+}
+
+/** O resumo do que foi dito até agora. Só existe na tela: nada disto é gravado. */
+export interface CatchUp {
+  summary: string;
+  points: CatchUpPoint[];
+  /** O tempo da última fala enviada, em segundos. */
+  until: number;
+}
+
 export interface WorkflowApi {
   thread(projectId: string, stage: StageId): Promise<ThreadView>;
   send(input: SendMessageInput): Promise<ThreadView>;
@@ -198,6 +233,9 @@ export interface WorkflowApi {
   setSettings(settings: WorkflowSettings): Promise<WorkflowSettings>;
   /** Os modelos do provedor. A primeira consulta abre o CLI; depois vem do cache do main. */
   models(provider: ProviderId): Promise<ModelCatalog>;
+  /** Resume a gravação em curso. Um pedido novo cancela o anterior. */
+  catchUp(input: CatchUpInput): Promise<CatchUp>;
+  cancelCatchUp(): Promise<void>;
   /** Assina o stream das execuções. Devolve a função que cancela a assinatura. */
   onEvent(listener: (event: RunEvent) => void): () => void;
 }
