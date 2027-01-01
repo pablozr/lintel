@@ -24,6 +24,8 @@ export function readableText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const seen = new Set<unknown>();
   for (let cause = error; cause instanceof Error && !seen.has(cause); cause = cause.cause) {
+    // O texto é do hook: nem o que parece do git é trocado.
+    if (cause instanceof HookRefusal) break;
     seen.add(cause);
     const raw = cause.message.trim();
     const inner = cause.cause;

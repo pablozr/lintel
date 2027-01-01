@@ -311,9 +311,9 @@ export class GitRepo {
       const result = await git.commit(message, undefined, { '--only': null, '--pathspec-from-file': list, '--pathspec-file-nul': null }).catch((error: Error) => {
         // Só avisos, como o da quebra de linha no Windows, não dizem por que ele recusou.
         if (error.message.split('\n').every((line) => !line.trim() || line.startsWith('warning: '))) throw new Error(refused, { cause: error });
-        // O git sai com 1 quando um hook recusa, e com 128 nas falhas dele. As exceções são o hook que
-        // ele não conseguiu abrir e o arquivo que sumiu do stage no meio.
-        const hook = exitCode === 1 && !/^error: (cannot (spawn|run|exec) |pathspec )/m.test(error.message);
+        // O git sai com 1 quando um hook recusa, e quase sempre com 128 nas falhas dele. Na dúvida, vale como
+        // hook: mostrar um texto cru do git é feio, mas esconder por que o hook recusou deixaria a pessoa sem saída.
+        const hook = exitCode === 1 && !/^error: cannot (spawn|run|exec) /m.test(error.message);
         throw hook ? new HookRefusal(error.message, { cause: error }) : error;
       });
       // O hook que sai com erro e calado não vira erro no simple-git.

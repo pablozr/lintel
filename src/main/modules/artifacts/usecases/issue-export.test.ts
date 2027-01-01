@@ -1,6 +1,12 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
 import type { StageVersion } from '../../../../shared/contracts';
+import { GitRepo } from '../../../platform/git';
+import { FsArtifactFiles } from '../adapters/fs-artifact-files';
+import { GitArtifactCommits } from '../adapters/git-artifact-commits';
 import { parseRepository, type TrackedIssue } from '../domain/issue-export';
 import type { ArtifactsDeps, IssueTracker } from '../ports';
 import { exportIssues } from './export-issues';
@@ -247,4 +253,27 @@ it('se o commit do repositório escolhido falha, diz o que foi salvo, e enviar d
   await send();
   expect(commit).toHaveBeenCalledTimes(2);
   expect(github.issues).toHaveLength(6);
+});
+
+it('com o git preso e o repositório já registrado, as issues são enviadas', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lintel-issues-'));
+  try {
+    const git = new GitRepo(dir);
+    await git.init({ anonymous: true });
+    const real = new GitArtifactCommits();
+    Object.assign(deps, { files: new FsArtifactFiles(), commits: { read: deps.commits.read, commit: real.commit.bind(real) } });
+    deps.stages.stage = (async () => ({ dir, projectName: 'Loja', versions })) as unknown as typeof deps.stages.stage;
+    writeFileSync(join(dir, '.git/index.lock'), '');
+    await expect(send()).rejects.toThrow(/^A mudança foi salva, mas falta registrá-la/);
+    expect(github.issues).toHaveLength(0);
+    rmSync(join(dir, '.git/index.lock'));
+    await send();
+    expect(await git.log()).toHaveLength(1);
+
+    github.issues = [];
+    writeFileSync(join(dir, '.git/index.lock'), '');
+    expect(await send()).toMatchObject({ created: 6 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
 });

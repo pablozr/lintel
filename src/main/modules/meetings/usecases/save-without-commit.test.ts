@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
@@ -13,6 +13,25 @@ import type { MeetingsDeps } from '../ports';
 import { correctEverywhere } from './correct-everywhere';
 import { correctLine } from './correct-line';
 import { nameSpeakers } from './name-speakers';
+
+/** O disco que enche no meio da gravação de `full`, e o outro programa que segura `held` contra a troca. */
+const disk = vi.hoisted(() => ({ full: '', held: '' }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  const is = (path: unknown, name: string) => name !== '' && String(path).split(/[\\/]/).pop()!.startsWith(name);
+  return {
+    ...real,
+    writeFile: async (path: string, text: string, options?: Parameters<typeof real.writeFile>[2]) => {
+      if (!is(path, disk.full)) return real.writeFile(path, text, options);
+      await real.writeFile(path, text.slice(0, 20), options);
+      throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    },
+    rename: async (from: string, to: string) => {
+      if (is(to, disk.held)) throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}'`), { code: 'EPERM' });
+      return real.rename(from, to);
+    },
+  };
+});
 
 /** Com o git de verdade: a mudança foi para o disco, e só o commit falhou. */
 
@@ -49,6 +68,7 @@ beforeEach(async () => {
   deps = { files: new FsMeetingFiles(), git: new GitMeetingCommits(), projectDir: () => root, voices: new MemoryVoiceStore(), clock: { now: () => new Date(2026, 11, 19) } } as unknown as MeetingsDeps;
 });
 afterEach(() => {
+  Object.assign(disk, { full: '', held: '' });
   vi.restoreAllMocks();
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
@@ -245,6 +265,37 @@ it.each(FILES)('com falha em %s, a fala que mudou por outro caminho não é sobr
   expect(await subjects()).toHaveLength(1);
 });
 
+it.each(FILES.flatMap((file) => [['full', file, /^O disco está cheio/] as const, ['held', file, /^Outro programa/] as const]))(
+  '%s em %s no meio da gravação: o arquivo continua inteiro, nada sobra, e repetir termina',
+  async (kind, file, phrase) => {
+    await correctLine(deps, line());
+    const before = meeting();
+    const again = () => correctLine(deps, line({ current: 'O SAP caiu.', text: 'Caiu de novo, e ninguém avisou.' }));
+    disk[kind] = file;
+    expect(((await again().catch(readable)) as Error).message).toMatch(phrase);
+    expect(read(A, file)).toBe(before[file]);
+    expect(readdirSync(join(root, 'reunioes', A)).sort()).toEqual([...FILES]);
+    disk[kind] = '';
+    await again();
+    for (const name of ['transcricao.json', 'transcricao.md']) expect(read(A, name)).toContain('Caiu de novo, e ninguém avisou.');
+    expect(shown(0).text).toBe('Caiu de novo, e ninguém avisou.');
+    expect((await inHead()).every((name) => !name.endsWith('.lintel-tmp'))).toBe(true);
+    expect(await status()).toBe('');
+    expect(await subjects()).toHaveLength(3);
+  },
+  30_000,
+);
+
+it('salvar sem mudar nada, com o git preso e nada pendente, só fecha o editor', async () => {
+  await correctLine(deps, line());
+  lock();
+  expect((await fromScreen('O SAP caiu.')).lines[0]!.text).toBe('O SAP caiu.');
+  // Com algo a registrar, continua avisando, mesmo depois de reabrir o app.
+  await expect(fromScreen('Caiu.')).rejects.toThrow(SAVED);
+  reopen();
+  await expect(fromScreen('Caiu.')).rejects.toThrow(SAVED);
+});
+
 it('commit pendente e depois o .md preso: repetir grava o .md antes do commit', async () => {
   lock();
   await expect(correctLine(deps, line())).rejects.toThrow(SAVED);
@@ -289,11 +340,15 @@ it.each<[string, () => unknown]>([
   expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/fatal: |error: /) }));
 });
 
-it('o hook que escreve como o git continua explicando por que recusou', async () => {
-  hook('echo "error: lint ruim" >&2; echo "fatal: conserte" >&2; exit 1');
+it.each([
+  ['error: lint ruim', 'fatal: conserte'],
+  ["error: pathspec 'x' did not match any file(s) known to git"],
+  ['error: lint.sh: Permission denied'],
+])('o hook que escreve como o git continua explicando por que recusou: %s', async (...said) => {
+  hook(`${said.map((text) => `echo "${text}" >&2`).join('; ')}; exit 1`);
   const error = (await correctLine(deps, line()).catch(readable)) as Error;
   expect(error.message).toMatch(SAVED);
-  expect(error.message).toContain('error: lint ruim\nfatal: conserte.');
+  expect(error.message).toContain(`Motivo: ${said.join('\n')}.`);
 });
 
 it('sem o git no computador, a tela não recebe o texto do sistema', async () => {

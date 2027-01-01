@@ -41,6 +41,8 @@ export class GitMeetingCommits implements MeetingCommits {
 
 async function commitPaths(projectDir: string, paths: readonly string[], message: string): Promise<void> {
   const git = new GitRepo(projectDir);
+  // Ler não precisa do `index.lock`: sem nada a registrar, um git preso ou um merge não vira erro.
+  if (!(await git.hasChanges(paths))) return;
   const underway = await git.underway();
   // Antes de preparar: cancelar a operação apagaria do disco a reunião preparada ou já em commit.
   if (underway) throw new Error(`Há um ${underway} em andamento neste repositório. Conclua-o ou cancele-o`);
