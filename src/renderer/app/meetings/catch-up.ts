@@ -9,6 +9,11 @@ import { clock, Recorder } from './recorder';
 const NAMES: Record<ProviderId, string> = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' };
 /** Gravando há este tempo sem nenhum texto, o motivo já pode ser outro que não o silêncio. */
 const NO_TEXT_AFTER_S = 30;
+/**
+ * Depois de a resposta tirar o "Cancelar" da tela, por quanto tempo o botão não pede: quem clicava
+ * ainda mirava o outro rótulo. É o intervalo de duplo clique que o Chromium usa para o mesmo fim.
+ */
+const SWITCH_GUARD_MS = 500;
 
 /** Quanto texto há: muda com fala nova e com fala que cresceu, seja qual for o tempo dela. */
 const sizeOf = (lines: readonly { text: string }[]) => lines.reduce((sum, line) => sum + line.text.length, 0);
@@ -46,6 +51,8 @@ export class CatchUps {
   private meetingId: string | null = null;
   /** O pedido em curso. Uma resposta de outro não entra na tela. */
   private current = 0;
+  /** Quando o último pedido terminou sozinho, no relógio de `performance.now()`. Cancelar não conta. */
+  endedAt = -Infinity;
 
   constructor() {
     // Direto do gravador, não de um `effect`: minimizado, o Angular pode atrasar, e a parada não espera.
@@ -128,7 +135,10 @@ export class CatchUps {
     } catch (error) {
       if (!stale()) this.error.set(errorMessage(error));
     } finally {
-      if (!stale()) this.askedAt.set(null);
+      if (!stale()) {
+        this.endedAt = performance.now();
+        this.askedAt.set(null);
+      }
     }
   }
 
@@ -163,6 +173,7 @@ export class CatchUps {
     '(focusin)': 'catchUps.prepare()',
     '(keydown)': 'holdKey($event)',
     '(keyup)': 'releaseKey($event)',
+    '(pointerdown)': 'startPress()',
   },
   template: `
     <div class="linha">
@@ -348,22 +359,34 @@ export class CatchUpCard {
   private readonly injector = inject(Injector);
   private readonly main = viewChild<ElementRef<HTMLButtonElement>>('main');
   private spaceOn: EventTarget | null = null;
+  /** O aperto começou com "Cancelar" na tela: o clique dele nunca vira pedido. */
+  private aimedAtCancel = false;
 
   constructor() {
     void this.catchUps.loadProvider();
   }
 
+  /** O mouse, o dedo ou a tecla desceu: vale o que o botão mostrava aqui, não o que mostra ao soltar. */
+  protected startPress(): void {
+    this.aimedAtCancel = this.waiting() !== null;
+  }
+
   /** `clicks`: 2 no segundo toque de um duplo clique, que não pode virar outro envio. Cancelar vale sempre. */
   protected press(clicks: number): void {
-    if (this.waiting() !== null) this.catchUps.cancel();
-    else if (this.ready() && clicks < 2) void this.catchUps.ask();
+    const aimedAtCancel = this.aimedAtCancel;
+    this.aimedAtCancel = false;
+    if (this.waiting() !== null) return this.catchUps.cancel();
+    // A resposta pode trocar o rótulo entre a intenção e o clique: esse clique não pede de novo.
+    if (aimedAtCancel || performance.now() - this.catchUps.endedAt < SWITCH_GUARD_MS) return;
+    if (this.ready() && clicks < 2) void this.catchUps.ask();
   }
 
   /** A tecla segurada vale um toque: o foco muda de botão, e a repetição acionaria o outro, enviando ou cancelando. */
   protected holdKey(event: KeyboardEvent): void {
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    if (event.repeat) event.preventDefault();
-    else if (event.key === ' ') this.spaceOn = event.target;
+    if (event.repeat) return event.preventDefault();
+    this.startPress();
+    if (event.key === ' ') this.spaceOn = event.target;
   }
 
   /** O Espaço aciona ao soltar: só vale no botão em que foi apertado. */

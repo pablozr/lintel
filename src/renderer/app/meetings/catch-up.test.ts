@@ -332,3 +332,71 @@ it('parar com o aviso de dados aberto fecha o aviso, e aceitar depois não envia
   expect(workflow.acceptConsent).not.toHaveBeenCalled();
   expect(workflow.catchUp).not.toHaveBeenCalled();
 });
+
+/** Um pedido em curso e uma fala nova depois dele: quando a resposta chegar, o botão volta a poder pedir. */
+async function waitingWithNews() {
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const app = setup();
+  app.card['press'](1);
+  await app.sent(1);
+  app.rec.draft.update((lines) => [...lines, line(610, 'nova')]);
+  const settle = async (reply: () => void) => {
+    reply();
+    await vi.waitFor(() => expect(app.catchUps.askedAt()).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  const asked = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return app.workflow.catchUp.mock.calls.length;
+  };
+  return { ...app, settle, asked, wait: (ms: number) => (now += ms) };
+}
+
+it.each(['a resposta', 'a falha'])('o clique em Cancelar que chega junto com %s não vira outro pedido', async (what) => {
+  const { card, replies, settle, asked, wait } = await waitingWithNews();
+  await settle(() => (what === 'a resposta' ? replies[0]!.resolve(result(5, 5)) : replies[0]!.reject(new Error('Limite atingido.'))));
+  expect(card['ready']()).toBe(true);
+  wait(150);
+  card['press'](1);
+  expect(await asked()).toBe(1);
+  // Passado o instante em que a pessoa ainda mirava "Cancelar", o pedido sai.
+  wait(400);
+  card['press'](1);
+  expect(await asked()).toBe(2);
+});
+
+it('o aperto que começou em Cancelar, solto depois da resposta, não vira pedido', async () => {
+  const { card, replies, settle, asked, wait } = await waitingWithNews();
+  card['startPress']();
+  await settle(() => replies[0]!.resolve(result(5, 5)));
+  wait(5000);
+  card['press'](1);
+  expect(await asked()).toBe(1);
+  card['startPress']();
+  card['press'](1);
+  expect(await asked()).toBe(2);
+});
+
+it('o Espaço ou o Enter apertado em Cancelar também conta como cancelar', async () => {
+  for (const key of [' ', 'Enter']) {
+    const { card, replies, settle, asked, wait } = await waitingWithNews();
+    const down = (repeat: boolean) => card['holdKey']({ key, repeat, target: 'main', preventDefault: () => undefined } as unknown as KeyboardEvent);
+    down(false);
+    await settle(() => replies[0]!.resolve(result(5, 5)));
+    wait(5000);
+    down(true);
+    card['press'](0);
+    expect(await asked()).toBe(1);
+  }
+});
+
+it('depois de a pessoa cancelar, pedir de novo não espera', async () => {
+  const { card, workflow, asked } = await waitingWithNews();
+  card['startPress']();
+  card['press'](1);
+  expect(workflow.cancelCatchUp).toHaveBeenCalledOnce();
+  card['startPress']();
+  card['press'](1);
+  expect(await asked()).toBe(2);
+});
