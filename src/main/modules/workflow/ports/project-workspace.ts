@@ -12,8 +12,10 @@ export interface ProjectWorkspace {
   commitAll(dir: string, message: string, forced?: readonly string[]): Promise<string | null>;
   /** Arquivos do disco, nesses caminhos, que o git não versiona porque o projeto manda ignorar. */
   ignoredFiles(dir: string, paths: readonly string[]): Promise<string[]>;
-  /** O texto do arquivo no último commit, ou null se ele não estava lá. */
-  committedText(dir: string, path: string): Promise<string | null>;
+  /** Arquivos versionados, nesses caminhos, cujas mudanças o git percebe. */
+  watchedFiles(dir: string, paths: readonly string[]): Promise<string[]>;
+  /** Devolve uma função que diz se o texto é o que o arquivo tinha no último commit. */
+  sameAsCommitted(dir: string, paths: readonly string[]): Promise<(path: string, text: string) => boolean>;
   /** Avisa a pessoa, sem falhar, se o que está nesses caminhos fica fora do histórico porque o git o ignora. */
   noticeIgnored(dir: string, paths: readonly string[]): Promise<void>;
   /** O texto de um arquivo comum da pasta, ou null se não houver um nesse caminho. */

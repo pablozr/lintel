@@ -23,8 +23,24 @@ export interface RedactedCopy {
   /**
    * Leva os arquivos mudados da cópia para o projeto; o apagado na cópia é apagado lá. Todos são lidos
    * antes de o primeiro ser escrito: um que não dê para trazer não deixa o resto pela metade.
+   * Devolve os `to` que ficaram como estavam, por causa do `unchanged`.
    */
-  bringBack(files: readonly { from: string; to: string }[], unmask: (text: string) => string): Promise<void>;
+  bringBack(files: readonly BroughtFile[], unmask: (text: string) => string): Promise<string[]>;
+  /**
+   * Tira da cópia os links e as junções, sem tocar no que eles apontam, e o git de repositórios dentro
+   * dela. Sem isto, ler ou apagar na cópia sairia dela. Devolve os links tirados, relativos e com `/`.
+   */
+  cutLinks(dir: string): Promise<string[]>;
+}
+
+export interface BroughtFile {
+  from: string;
+  to: string;
+  /**
+   * Para o destino sem versão no git: se já há algo nele, só é trocado se isto aceitar o texto de agora
+   * (null: não é texto). É perguntado logo antes de gravar cada um.
+   */
+  unchanged?(now: string | null): boolean;
 }
 
 export interface Mask {

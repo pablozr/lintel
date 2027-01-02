@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -732,6 +732,125 @@ describe('dados pessoais ocultos', () => {
       await new GitRepo(dir).commitAll('ignora');
     };
 
+    const notices = () => messages().filter((m) => m.role === 'sistema').map((m) => m.text).join('\n');
+
+    it('arquivo que o git ignora numa pasta que ele versiona (`*.tmp`) vira aviso, e a execução termina pronta', async () => {
+      await ignore('*.tmp\n');
+      scripts.claude = () => [write('ata/a.md', 'ok'), write('ata/x.tmp', 'lixo'), done];
+      const { record } = await send('faça');
+      expect(record).toMatchObject({ state: 'pronto', error: null });
+      expect(notices()).toContain('ata/x.tmp');
+      expect(readdirSync(join(dir, 'ata'))).toEqual(['a.md']);
+      expect((await log())[0]).toBe('ata: eco via claude');
+    });
+
+    it.each(['ata', 'ata/sub'])('com outro repositório git em %s, o documento que a pessoa não versionou fica', async (nested) => {
+      await ignore();
+      put(`${nested}/a.md`, 'v1');
+      const inner = new GitRepo(join(dir, nested));
+      await inner.init();
+      await inner.commitAll('v1');
+      put(`${nested}/a.md`, 'da pessoa, sem commit');
+      scripts.claude = () => [write(`${nested}/a.md`, 'do agente'), write(`${nested}/b.md`, 'do agente'), done];
+      const { record } = await send('faça');
+      expect(record.state).toBe('erro');
+      expect(record.error).toContain(`${nested}/a.md`);
+      expect(readFileSync(join(dir, nested, 'a.md'), 'utf8')).toBe('da pessoa, sem commit');
+      expect(readFileSync(join(dir, nested, 'b.md'), 'utf8')).toBe('do agente');
+    });
+
+    it('o versionado que o git deixou de conferir (`skip-worktree`) conta como sem versão', async () => {
+      put('ata/a.md', 'v1');
+      await new GitRepo(dir).commitAll('base');
+      await simpleGit(dir).raw(['update-index', '--skip-worktree', 'ata/a.md']);
+      scripts.claude = () => (put('ata/a.md', 'da pessoa'), [write('ata/a.md', 'do agente'), done]);
+      const { record } = await send('faça');
+      expect(record.error).toContain('ata/a.md');
+      expect(readFileSync(ata('a.md'), 'utf8')).toBe('da pessoa');
+    });
+
+    it('o que a pessoa grava depois da conferência, já na hora de trazer, não se perde', async () => {
+      await ignore();
+      put('ata/a.md', 'velho');
+      const real = deps.redactedCopy.bringBack.bind(deps.redactedCopy);
+      vi.spyOn(deps.redactedCopy, 'bringBack').mockImplementation((files, unmask) => {
+        for (const name of ['a', 'novo']) put(`ata/${name}.md`, 'da pessoa');
+        return real(files, unmask);
+      });
+      scripts.claude = () => [...['a', 'novo', 'outro'].map((name) => write(`ata/${name}.md`, 'do agente')), done];
+      const { record } = await send('faça');
+      for (const name of ['a', 'novo']) {
+        expect(readFileSync(ata(`${name}.md`), 'utf8')).toBe('da pessoa');
+        expect(record.error).toContain(`ata/${name}.md`);
+      }
+      expect(readFileSync(ata('outro.md'), 'utf8')).toBe('do agente');
+    });
+
+    describe('com uma junção que o agente criou na cópia', () => {
+      let out: string;
+      const outside = () => readdirSync(out).sort();
+      beforeEach(() => {
+        out = mkdtempSync(join(tmpdir(), 'lintel-fora-'));
+        for (const name of ['a.md', 'x.bin']) writeFileSync(join(out, name), 'de fora');
+      });
+      afterEach(() => rm(out, { recursive: true, force: true }));
+      const link = (input: AgentRunInput, path: string) => {
+        rmSync(join(input.cwd, path), { recursive: true, force: true });
+        mkdirSync(dirname(join(input.cwd, path)), { recursive: true });
+        symlinkSync(out, join(input.cwd, path), 'junction');
+      };
+
+      it.each(['ata/\n', 'nada/\n'])('nada entra por ela, o que ela cobriu não é apagado, e a execução seguinte não mexe lá fora: %j', async (patterns) => {
+        await ignore(patterns);
+        put('ata/velha/a.md', 'da pessoa');
+        scripts.claude = (input) => {
+          link(input, 'ata/velha');
+          link(input, 'ata/PESSOA_OCULTA_1');
+          return [write('ata/ok.md', 'ok'), done];
+        };
+        const { record } = await send('faça');
+        expect(record.state).toBe('erro');
+        for (const path of ['ata/velha', 'ata/Ana Souza']) expect(record.error).toContain(path);
+        expect(readdirSync(join(dir, 'ata')).sort()).toEqual(['ok.md', 'velha']);
+        expect(readFileSync(ata('velha/a.md'), 'utf8')).toBe('da pessoa');
+
+        scripts.claude = (input) => {
+          expect(readFileSync(join(input.cwd, 'ata/velha/a.md'), 'utf8')).toBe('da pessoa');
+          return [done];
+        };
+        expect((await send('de novo')).record.state).toBe('pronto');
+        expect(outside()).toEqual(['a.md', 'x.bin']);
+        expect(readFileSync(join(out, 'a.md'), 'utf8')).toBe('de fora');
+      });
+
+      it('nem no lugar da pasta da etapa, e a execução que falhou também não mexe lá fora', async () => {
+        await ignore('nada/\n');
+        put('ata/a.md', 'da pessoa');
+        scripts.claude = (input) => (link(input, 'ata'), [done]);
+        expect((await send('faça')).record.error).toContain('ata');
+        expect(readFileSync(ata('a.md'), 'utf8')).toBe('da pessoa');
+
+        for (const end of [{ type: 'erro', message: 'caiu' }, done] as FakeStep[]) {
+          scripts.claude = (input) => (link(input, 'ata/nova'), link(input, 'solta'), [end]);
+          expect((await send('faça')).record.state).toBe('erro');
+          expect(outside()).toEqual(['a.md', 'x.bin']);
+        }
+        expect(existsSync(join(dir, 'solta'))).toBe(false);
+      }, 60_000);
+    });
+
+    it('o que o agente pôs num repositório git que ele mesmo criou também volta, sem o git dele', async () => {
+      await ignore();
+      scripts.claude = (input) => {
+        mkdirSync(join(input.cwd, 'ata/sub/.git/objects'), { recursive: true });
+        writeFileSync(join(input.cwd, 'ata/sub/.git/HEAD'), 'ref: refs/heads/main\n');
+        mkdirSync(join(input.cwd, 'ata/sub/.git/refs'));
+        return [write('ata/sub/a.md', 'do agente'), done];
+      };
+      expect((await send('faça')).record).toMatchObject({ state: 'pronto', error: null });
+      expect(readdirSync(ata('sub'))).toEqual(['a.md']);
+    });
+
     it('o que o agente criou, mudou e apagou volta, sem marcador, e o que ele não tocou fica como está', async () => {
       await ignore();
       put('ata/muda.md', 'Ana Souza\r\nvelha\r\n');
@@ -793,7 +912,7 @@ describe('dados pessoais ocultos', () => {
       expect(readFileSync(ata('outro.md'), 'utf8')).toBe('do agente');
     });
 
-    it('o ignorado que não é documento não vai ao agente nem volta, e o erro cita o que ficou de fora', async () => {
+    it('o ignorado que não é documento não vai ao agente nem volta, e um aviso cita o que ficou de fora', async () => {
       await ignore('ata/\nsegredos/\n');
       put('ata/.env', 'CHAVE=original');
       put('segredos/a.md', 'meu');
@@ -802,8 +921,8 @@ describe('dados pessoais ocultos', () => {
         return [write('ata/.env', 'CHAVE=outra'), write('ata/node_modules/x/index.js'), write('segredos/a.md', 'do agente'), write('ata/ok.md', 'ok'), done];
       };
       const { record } = await send('faça');
-      expect(record.state).toBe('erro');
-      expect(record.error).toContain('ata/node_modules/x/index.js');
+      expect(record).toMatchObject({ state: 'pronto', error: null });
+      expect(notices()).toContain('ata/node_modules/x/index.js');
       expect(readFileSync(ata('.env'), 'utf8')).toBe('CHAVE=original');
       expect(readFileSync(join(dir, 'segredos/a.md'), 'utf8')).toBe('meu');
       expect(existsSync(ata('node_modules'))).toBe(false);
@@ -823,7 +942,11 @@ describe('dados pessoais ocultos', () => {
         put('ata/a.md', 'da pessoa');
         return [write('ata/a.md', 'do agente'), done];
       };
-      await send('faça');
+      const { record } = await send('faça');
+      // O git versiona o arquivo, mas recusa o `add` dele: quem salva à mão vê a mesma mensagem.
+      expect(record.state).toBe('erro');
+      expect(record.error).toContain('manda o git ignorar o que você mudou');
+      expect(record.error).not.toContain('ata/');
       expect(readFileSync(ata('a.md'), 'utf8')).toBe('do agente');
       expect(existsSync(ata('b.md'))).toBe(false);
       expect(await git.raw(['log', '-p', '--', 'ata/a.md'])).toContain('+da pessoa');

@@ -144,11 +144,16 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       if (!ctx.signal.aborted) providerError = redacted ? redacted.unmask(errorText(error)) : errorText(error);
     }
 
+    const undoWork = async () => {
+      // Na cópia, desfazer através de uma junção apagaria arquivos de fora dela.
+      if (work !== dir) await deps.redactedCopy.cutLinks(work);
+      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+    };
     if (ctx.signal.aborted) {
       // Pausar (fechar o app com "continuar depois") deixa tudo como está para o job retomar.
       if (ctx.signal.reason !== 'cancelar') return;
       try {
-        await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+        await undoWork();
       } catch (error) {
         throw new Error(`Não deu para desfazer o que a execução mudou nos arquivos: ${errorText(error)}`, { cause: error });
       }
@@ -156,12 +161,13 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     }
     if (!finished) providerError ??= 'O provedor interrompeu a resposta antes de terminar. Tente de novo.';
     if (providerError !== null) {
-      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+      await undoWork();
       return thread.finish('erro', providerError);
     }
 
     // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
     const left = await (code ?? redacted)?.bringBack(dir, scope);
+    for (const notice of left?.notices ?? []) thread.notice(notice);
 
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
     const strayed = new Set<string>();

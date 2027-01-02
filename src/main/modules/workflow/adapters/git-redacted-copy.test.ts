@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,5 +23,26 @@ it.each(['modelo', 'Modelo'])('não leva %s/, o modelo do PDF, para a cópia que
   expect(existsSync(join(dir, 'requisitos.md'))).toBe(true);
   expect(existsSync(join(dir, folder))).toBe(false);
   expect(leftOut).toEqual([]);
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+it('confere cada arquivo sem versão logo antes de gravar: o que mudou enquanto os outros eram gravados fica', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'lintel-copia-'));
+  const at = (name: string) => join(root, name);
+  for (const name of ['a', 'b', 'c']) {
+    writeFileSync(at(name), 'velho');
+    writeFileSync(at(`${name}-novo`), 'do agente');
+  }
+  const edit = (now: string | null) => (writeFileSync(at('b'), 'da pessoa'), now === 'velho');
+  const kept = await new GitRedactedCopy(at('copias')).bringBack(
+    [
+      { from: at('a-novo'), to: at('a'), unchanged: edit },
+      { from: at('b-novo'), to: at('b'), unchanged: (now) => now === 'velho' },
+      { from: at('c-novo'), to: at('c') },
+    ],
+    (text) => text,
+  );
+  expect(kept).toEqual([at('b')]);
+  expect(['a', 'b', 'c'].map((name) => readFileSync(at(name), 'utf8'))).toEqual(['do agente', 'da pessoa', 'do agente']);
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });

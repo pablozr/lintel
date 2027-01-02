@@ -32,8 +32,12 @@ export class GitWorkspace implements ProjectWorkspace {
     return new GitRepo(dir).leftOut(paths);
   }
 
-  committedText(dir: string, path: string): Promise<string | null> {
-    return new GitRepo(dir).fileAt('HEAD', path);
+  watchedFiles(dir: string, paths: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).watched(paths);
+  }
+
+  sameAsCommitted(dir: string, paths: readonly string[]): Promise<(path: string, text: string) => boolean> {
+    return new GitRepo(dir).sameAsHead(paths);
   }
 
   noticeIgnored(dir: string, paths: readonly string[]): Promise<void> {

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -372,6 +373,29 @@ export class GitRepo {
     const out = await this.git.raw(['ls-files', '-z', '--', ...paths]);
     return out.split('\0').filter(Boolean);
   }
+
+  /** Os versionados cujas mudanças o git percebe: fora os marcados com `skip-worktree` ou `assume-unchanged`. */
+  async watched(paths: readonly string[]): Promise<string[]> {
+    const out = await this.git.raw(['ls-files', '-v', '-z', '--', ...paths.map((path) => `:(literal)${path}`)]);
+    return out.split('\0').filter((line) => line.startsWith('H ')).map((line) => line.slice(2));
+  }
+
+  /** Diz se um texto é o do arquivo no último commit. Uma chamada só do git, para muitos arquivos. */
+  async sameAsHead(paths: readonly string[]): Promise<(path: string, text: string) => boolean> {
+    const out = await this.git.raw(['ls-tree', '-r', '-z', 'HEAD', '--', ...paths]);
+    const blobs = new Map(out.split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.split(/[ \t]/)[2]!]));
+    return (path, text) => {
+      const blob = blobs.get(path);
+      // O git pode trocar a quebra de linha ao guardar.
+      return blob !== undefined && [text, text.replaceAll('\r\n', '\n')].some((content) => blobHash(content, blob.length) === blob);
+    };
+  }
+}
+
+/** O nome que o git dá ao conteúdo, em SHA-1 (40 letras) ou SHA-256. */
+function blobHash(text: string, length: number): string {
+  const bytes = Buffer.from(text);
+  return createHash(length === 40 ? 'sha1' : 'sha256').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 }
 
 export interface TagInfo {

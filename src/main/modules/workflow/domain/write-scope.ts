@@ -21,9 +21,21 @@ export function runScope(stage: StageId, skill: string): readonly string[] {
 /** Pastas que os provedores criam para si no projeto. Ficam fora do git só nesta máquina. */
 export const PROVIDER_FOLDERS = ['.claude/', '.codex/', '.opencode/', '.agents/'] as const;
 
-/** O que uma etapa produz. Só isto atravessa entre o projeto e a cópia quando o git ignora: nunca um `.env` ou uma dependência. */
+export function isDependency(path: string): boolean {
+  return /(^|\/)node_modules(\/|$)/i.test(path);
+}
+
+/** O que uma etapa produz. Do que o git ignora na cópia, só isto volta ao projeto: nunca um `.env` ou uma dependência. */
 export function isDocument(path: string): boolean {
-  return /\.(md|ya?ml|json|mmd)$/i.test(path) && !/(^|\/)node_modules\//i.test(path);
+  return /\.(md|ya?ml|json|mmd)$/i.test(path) && !isDependency(path);
+}
+
+/**
+ * Que arquivos da pasta da etapa, ignorados pelo git, vão ao provedor quando há dados ocultos.
+ * EM ABERTO (nota da ADR-0033): o dono ainda não decidiu. Para não mandar nenhum, basta devolver `false`.
+ */
+export function ignoredGoesToAgent(path: string): boolean {
+  return isDocument(path);
 }
 
 /** Caminho relativo com `/`, sem `./` no começo. */
