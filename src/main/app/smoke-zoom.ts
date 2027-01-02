@@ -197,7 +197,7 @@ export async function zoomThroughUi(
   // O foco na barra do alto também não entrega o Esc ao diagrama coberto, chegando com o mouse ou com Shift+Tab.
   const MORE = '.barra [aria-label="Mais ações"]';
   const CURRENT = '.trilho .passo[aria-current]';
-  const state = async () => `${await covered() ? 'coberto' : 'à vista'}, ${await isExpanded() ? 'ampliado' : 'normal'}, menu ${await js<boolean>(`!!document.querySelector('.barra .menu')`) ? 'aberto' : 'fechado'}`;
+  const state = async () => `${await covered() ? 'coberto' : 'à vista'}, ${await isExpanded() ? 'ampliado' : 'normal'}, menu ${await js<boolean>(`document.querySelector(${JSON.stringify(MORE)}).getAttribute('aria-expanded') === 'true'`) ? 'aberto' : 'fechado'}`;
   const bar: Record<string, string[]> = {};
   report['barra'] = bar;
   win.setContentSize(1280, 800);
