@@ -215,6 +215,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       const commit = await deps.workspace.commitStaged(dir, runCommitMessage(folder, run.skill, run.provider));
       thread.changes(inside, diff, commit);
     }
+    // O `changedFiles` não mostra o que o git ignora: sem isto, a execução terminaria pronta e calada.
+    await deps.workspace.noticeIgnored(dir, scope);
     if (violations.length) return thread.finish('erro', violations[0]!);
     thread.finish('pronto');
     const sources = stageSources(run.stage, run.skill);

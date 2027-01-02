@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectorRef,
   Component,
   computed,
@@ -6,6 +7,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   linkedSignal,
   output,
@@ -39,6 +41,9 @@ import { keepPlace, Reveal, scrollBox } from './reveal';
 const MODE_LABEL = { online: 'Online', presencial: 'Presencial', hibrida: 'Híbrida' } as const;
 const RATES = [1, 1.25, 1.5, 2];
 const SKIP_SEC = 5;
+/** Até aqui a espera pelo som não aparece: um aviso que pisca a cada pulo atrapalha mais do que informa. */
+const SLOW_MS = 400;
+const AUDIO_FAILED = 'Não deu para tocar o áudio desta reunião.';
 /** Largura de cada barra da onda com o vão, em px: a onda mostra quantas cabem. */
 const BAR_PX = 4;
 /** Turnos desenhados por quadro depois que a transcrição abre. */
@@ -79,7 +84,7 @@ interface NameRow {
   host: {
     'data-testid': 'transcript',
     tabindex: '-1',
-    '[attr.data-state]': "playing() ? 'tocando' : 'parado'",
+    '[attr.data-state]': "broken() ? 'erro' : !playing() ? 'parado' : loading() ? 'carregando' : 'tocando'",
     '[attr.data-time]': 'time().toFixed(2)',
     '[attr.data-cited]': 'cited()',
   },
@@ -141,7 +146,7 @@ interface NameRow {
             aria-valuemin="0"
             [attr.aria-valuemax]="duration()"
             [attr.aria-valuenow]="time()"
-            [attr.aria-valuetext]="clock(time())"
+            [attr.aria-valuetext]="broken() ? 'O áudio falhou' : slow() ? 'Carregando o áudio' : clock(time())"
             (pointerdown)="grab($event)"
             (pointermove)="drag($event)"
             (pointerup)="release($event)"
@@ -153,8 +158,9 @@ interface NameRow {
             }
             <span class="cabeca" [style.left.%]="progress() * 100"></span>
           </div>
-          <span class="mono relogio">{{ clock(time()) }} / {{ clock(duration()) }}</span>
+          <span class="mono relogio">{{ broken() ? 'Áudio falhou' : slow() ? 'Carregando…' : clock(time()) + ' / ' + clock(duration()) }}</span>
           <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
+          <span class="so-leitor" role="status" data-testid="transcript-announce">{{ slow() ? 'Carregando o áudio' : '' }}</span>
         </div>
       } @else {
         <p class="caption sem-audio">{{ d.meeting.importedFrom === 'vtt' ? 'Transcrição importada: esta reunião não tem áudio.' : d.meeting.example ? 'Esta reunião de exemplo não tem áudio.' : 'O áudio desta reunião não está neste computador (foi apagado ou ficou em outra máquina): não dá para ouvir as falas.' }}</p>
@@ -672,6 +678,14 @@ interface NameRow {
       background: var(--raised);
       box-shadow: var(--shadow-low), 0 16px 24px -4px var(--surface);
     }
+    .so-leitor {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .tocar {
       flex: none;
       display: grid;
@@ -734,6 +748,9 @@ interface NameRow {
     }
     .relogio {
       flex: none;
+      /* "00:00 / 00:00": trocar o tempo por "Carregando…" não mexe na onda. */
+      min-width: 13ch;
+      text-align: right;
       color: var(--text-subtle);
       font: 500 12px/16px var(--font-mono);
       font-variant-numeric: tabular-nums;
@@ -777,6 +794,7 @@ export class TranscriptView {
   private readonly changes = inject(ChangeDetectorRef);
   protected readonly nav = inject(MeetingNav);
   private readonly confirm = inject(Confirm);
+  private readonly injector = inject(Injector);
   protected readonly icons = icons;
   protected readonly clock = clock;
   protected readonly modeLabel = MODE_LABEL;
@@ -892,7 +910,13 @@ export class TranscriptView {
   });
   private readonly lineInput = viewChild<ElementRef<HTMLTextAreaElement>>('correcao');
 
+  /** Foi pedido para tocar. O som só está saindo quando `loading` acaba. */
   protected readonly playing = signal(false);
+  protected readonly loading = signal(false);
+  /** A espera já passou de `SLOW_MS`: a faixa diz que está carregando. */
+  protected readonly slow = signal(false);
+  /** Fica na faixa até tocar de novo: o aviso do app some na próxima releitura do projeto. */
+  protected readonly broken = signal(false);
   protected readonly time = signal(0);
   private readonly audioDuration = signal(0);
   protected readonly duration = computed(() => this.audioDuration() || (this.data()?.meeting.durationSec ?? 0));
@@ -918,6 +942,8 @@ export class TranscriptView {
   private readonly wave = viewChild<ElementRef<HTMLElement>>('onda');
   private audio: HTMLAudioElement | null = null;
   private frame = 0;
+  /** Há dados para tocar daqui: o último evento foi `playing`, não `play` nem `waiting`. */
+  private ready = false;
   private readonly reveal = new Reveal();
   private dragging = false;
   private resume = false;
@@ -1005,11 +1031,24 @@ export class TranscriptView {
       audio.preload = 'metadata';
       audio.playbackRate = untracked(this.rate);
       audio.addEventListener('loadedmetadata', () => this.audioDuration.set(Number.isFinite(audio.duration) ? audio.duration : 0));
+      // `play` só diz que foi pedido para tocar, `waiting` é falta de dados e `playing` diz que eles chegaram.
       audio.addEventListener('play', () => this.startTicking());
+      audio.addEventListener('waiting', () => this.wait());
+      audio.addEventListener('playing', () => (this.ready = true));
       audio.addEventListener('pause', () => this.stopTicking());
       audio.addEventListener('ended', () => this.stopTicking());
-      audio.addEventListener('timeupdate', () => this.time.set(audio.currentTime));
-      audio.addEventListener('error', () => this.ws.error.set('Não deu para tocar o áudio desta reunião.'));
+      audio.addEventListener('timeupdate', () => this.follow(audio));
+      audio.addEventListener('error', () => {
+        // O erro não pausa o elemento: sem isto, o botão continuaria em "Pausar".
+        audio.pause();
+        this.stopTicking();
+        this.broken.set(true);
+        // O leitor de tela só lê um alerta que entra na página: o da falha anterior sai antes de este entrar.
+        this.clearFailure();
+        afterNextRender(() => {
+          if (this.audio === audio && audio.error) this.ws.error.set(AUDIO_FAILED);
+        }, { injector: this.injector });
+      });
       this.audio = audio;
       let alive = true;
       this.api.meetings
@@ -1023,9 +1062,19 @@ export class TranscriptView {
         audio.removeAttribute('src');
         audio.load();
         this.audio = null;
+        this.broken.set(false);
         this.time.set(0);
         this.audioDuration.set(0);
         this.bars.set([]);
+      });
+    });
+
+    effect((onCleanup) => {
+      if (!this.playing() || !this.loading()) return;
+      const timer = setTimeout(() => this.slow.set(true), SLOW_MS);
+      onCleanup(() => {
+        clearTimeout(timer);
+        this.slow.set(false);
       });
     });
 
@@ -1437,21 +1486,54 @@ export class TranscriptView {
   private start(cited?: number): void {
     // Fora da vista não toca: a leitura que termina depois de fechar o painel chega até aqui.
     if (!this.active()) return;
-    void this.audio?.play().then(() => {
+    const audio = this.audio;
+    if (!audio) return;
+    // Depois de um erro, o elemento recusa todo `play`, e o Chromium lembra a falha pela URL: `load()` não
+    // pede o arquivo de novo. Com outra URL ele pede; o protocolo só lê o caminho.
+    if (audio.error) {
+      audio.src = `${audio.src.split('?')[0]}?${Date.now()}`;
+      // Trocar o endereço recarrega o elemento, que volta ao começo e a 1×.
+      audio.currentTime = this.time();
+      audio.playbackRate = this.rate();
+      this.clearFailure();
+    }
+    void audio.play().then(() => {
       if (cited) this.nav.played = cited;
     }).catch((error: unknown) => {
       // Pausar logo depois de pedir o play (trocar de aba) rejeita a promessa sem nada ter falhado.
-      if ((error as Error).name !== 'AbortError') this.ws.error.set(errorMessage(error));
+      // A falha do próprio áudio já foi avisada pelo evento `error`.
+      if ((error as Error).name !== 'AbortError' && !audio.error) this.ws.error.set(errorMessage(error));
     });
+  }
+
+  /** Só o aviso do áudio: um erro de outra origem continua na tela. */
+  private clearFailure(): void {
+    if (this.ws.error() === AUDIO_FAILED) this.ws.error.set(null);
+  }
+
+  private wait(): void {
+    this.ready = false;
+    this.loading.set(true);
+  }
+
+  /** O som saiu quando o tempo anda: abrir a saída de áudio ainda leva até ~1 s depois do `playing`. */
+  private follow(audio: HTMLAudioElement): void {
+    // 1 ms: o Chromium arredonda a posição pedida no pulo, e isso não é andar.
+    if (this.ready && this.loading() && audio.currentTime - this.time() > 0.001) {
+      this.loading.set(false);
+    }
+    this.time.set(audio.currentTime);
   }
 
   /** O `timeupdate` vem a cada ~250 ms; a cada quadro, a cabeça e as palavras andam lisas. */
   private startTicking(): void {
     this.playing.set(true);
+    this.broken.set(false);
+    this.wait();
     cancelAnimationFrame(this.frame);
     const tick = (): void => {
       if (!this.audio) return;
-      this.time.set(this.audio.currentTime);
+      this.follow(this.audio);
       this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);

@@ -1,4 +1,5 @@
 import type { DiagramPositions } from '../../../../shared/diagram-positions';
+import { commitFailure } from '../../../platform/errors';
 import { POSITIONS_FILE, writePositions } from '../domain/positions';
 import type { ArtifactsDeps } from '../ports';
 import { readDiagramPositions } from './read-diagram-positions';
@@ -42,7 +43,7 @@ async function commitPositions(commits: ArtifactsDeps['commits'], dir: string): 
       if (wait === undefined) {
         const why = locked
           ? 'O git está ocupado (.git/index.lock): feche o que estiver usando o repositório. Se nada estiver, o arquivo pode ter sobrado de um git interrompido.'
-          : 'Confira o git do projeto (um hook, por exemplo).';
+          : `Motivo: ${commitFailure(error).replace(/\.$/, '')}.`;
         throw new Error(`O lugar das caixas foi salvo em ${POSITIONS_FILE}, mas falta o commit no git. ${why}`, { cause: error });
       }
       await new Promise((resolve) => setTimeout(resolve, wait));

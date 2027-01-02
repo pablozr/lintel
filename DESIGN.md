@@ -576,7 +576,9 @@ fazer.
   e "Ao vivo", com o rascunho. A faixa em cima do composer segue as mesmas
   cores.
 - **Transcrição:** título, "Trocar palavra" e o player no alto; o player
-  acompanha a rolagem. Uma linha por fala: falante em `body-strong` e timestamp
+  acompanha a rolagem. Enquanto o som não começa, "Carregando…" toma o lugar do
+  tempo, depois de 400 ms; se o áudio falha, "Áudio falhou" fica ali até
+  tocar de novo, e o botão volta a "Tocar". Uma linha por fala: falante em `body-strong` e timestamp
   mono, numa calha à esquerda quando há largura, texto em `body`. Notas
   digitadas pelo usuário durante a reunião aparecem destacadas e alinhadas ao
   tempo em que foram escritas. Trocar de reunião com uma fala editada e não

@@ -1,4 +1,4 @@
-import { GitRepo } from '../../../platform/git';
+import { GitRepo, type IgnoredNotice } from '../../../platform/git';
 import type { MeetingCommits } from '../ports';
 
 const LIMIT_MS = 30_000;
@@ -8,6 +8,8 @@ export class GitMeetingCommits implements MeetingCommits {
   private readonly last = new Map<string, Promise<void>>();
   /** A mensagem de cada commit que terminou em erro para quem pediu, pelo projeto e caminhos. Só na memória. */
   private readonly failed = new Map<string, string>();
+
+  constructor(private readonly notice: Pick<IgnoredNotice, 'check'>) {}
 
   async commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
     const key = [projectDir, ...paths].join('\0');
@@ -20,6 +22,8 @@ export class GitMeetingCommits implements MeetingCommits {
       this.failed.set(key, message);
       throw error;
     }
+    // Fora do `try`: o commit já deu certo, e um aviso demorado não o transforma em falha.
+    await withinLimit(this.notice.check(new GitRepo(projectDir), paths)).catch(() => undefined);
   }
 
   async retry(projectDir: string, paths: readonly string[]): Promise<boolean> {
