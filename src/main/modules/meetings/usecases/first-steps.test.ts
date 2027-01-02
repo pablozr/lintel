@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { GitMeetingCommits } from '../adapters/git-meeting-commits';
 import type { MeetingsDeps } from '../ports';
 import { addExampleMeeting } from './add-example-meeting';
 import { downloadVoiceModels } from './download-voice-models';
+import { listMeetings } from './list-meetings';
 import { readVoiceModels } from './read-voice-models';
 
 let root: string;
@@ -106,4 +107,18 @@ it('se só o commit da reunião de exemplo falha, diz que ela foi salva, e pedir
   writeFileSync(join(root, 'reunioes', meeting!.id, 'notas.md'), 'da pessoa');
   await addExampleMeeting(deps, 'p');
   expect(await repo.changes()).toHaveLength(1);
+});
+
+it.each(['notas.md', 'transcricao.json', 'transcricao.md'])('se a reunião de exemplo para em %s, ela não aparece pela metade, e pedir de novo a completa', async (file) => {
+  const write = deps.files.writeText.bind(deps.files);
+  const spy = vi.spyOn(deps.files, 'writeText').mockImplementation(async (path, text) => {
+    if (path.endsWith(file)) throw new Error('ENOSPC: no space left on device, write');
+    return write(path, text);
+  });
+  await expect(addExampleMeeting(deps, 'p')).rejects.toThrow('ENOSPC');
+  expect(await listMeetings(deps, 'p')).toEqual([]);
+  spy.mockRestore();
+  const [meeting] = await addExampleMeeting(deps, 'p');
+  expect(readdirSync(join(root, 'reunioes', meeting!.id)).sort()).toEqual(['meta.yaml', 'notas.md', 'transcricao.json', 'transcricao.md']);
+  expect(commits).toHaveLength(1);
 });
