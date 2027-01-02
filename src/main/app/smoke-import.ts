@@ -99,9 +99,10 @@ export async function importThroughUi(
     checks['umCommitPorImportacao'] = (report['commits'] as string[]).filter((s) => s.startsWith('reunioes: importa')).length === 3;
 
     await shot('importar-lista');
+    const theme = nativeTheme.themeSource;
     nativeTheme.themeSource = 'dark';
     await shot('importar-lista-escuro');
-    nativeTheme.themeSource = 'system';
+    nativeTheme.themeSource = theme;
 
     // A mais antiga é a do Teams, a última da lista.
     await js(`[...document.querySelectorAll('[data-testid="open-transcript"]')].at(-1).click()`);
