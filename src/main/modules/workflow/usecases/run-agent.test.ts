@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONSENT_VERSION, type ProviderId, type RunEvent, type WorkflowSettings } from '../../../../shared/contracts';
 import { openDatabase, type Database } from '../../../platform/db';
-import { GitRepo } from '../../../platform/git';
+import { GitRepo, IgnoredNotice } from '../../../platform/git';
 import { FakeAgent, type FakeStep } from '../adapters/fake-agent';
 import { GitCodeSource } from '../adapters/git-code-source';
 import { GitWorkspace } from '../adapters/git-workspace';
@@ -59,7 +59,7 @@ beforeEach(async () => {
   deps = {
     agents,
     chat: new SqliteChatStore(db),
-    workspace: new GitWorkspace(),
+    workspace: new GitWorkspace({ check: async () => undefined }),
     projectDir: () => dir,
     approved: async () => true,
     skills: new SkillFiles(join(__dirname, '..', 'skills')),
@@ -132,6 +132,19 @@ describe('runAgent', () => {
     expect(answer.commit).toBeTruthy();
     expect(saved).toEqual([{ providerSession: 'claude-1' }]);
     expect(events.map((e) => e.event.type)).toEqual(['estado', 'texto', 'texto', 'arquivo-alterado', 'estado', 'fim']);
+  });
+
+  it('com a pasta da etapa ignorada, a execução termina pronta e a pessoa é avisada', async () => {
+    writeFileSync(join(dir, '.gitignore'), 'ata/\n');
+    await new GitRepo(dir).commitAll('ignora a ata');
+    const shown: string[] = [];
+    deps.workspace = new GitWorkspace(new IgnoredNotice((text) => shown.push(text)));
+    scripts.claude = () => [write('ata/eco.md'), done];
+    const { record } = await send('faça o eco');
+
+    expect(record.state).toBe('pronto');
+    expect((await log())[0]).toBe('ignora a ata');
+    expect(shown).toEqual([expect.stringContaining('“ata/eco.md”')]);
   });
 
   it('desfaz o que caiu fora da pasta da etapa e termina com erro mostrando o arquivo', async () => {

@@ -63,7 +63,7 @@ beforeEach(async () => {
   deps = {
     agents: { claude, codex: claude, opencode: claude },
     chat: new SqliteChatStore(db),
-    workspace: new GitWorkspace(),
+    workspace: new GitWorkspace({ check: async () => undefined }),
     projectDir: () => dir,
     approved: async () => approved,
     skills: new SkillFiles(join(__dirname, '..', 'skills')),

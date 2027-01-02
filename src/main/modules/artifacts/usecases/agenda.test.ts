@@ -73,7 +73,7 @@ beforeEach(async () => {
   deps = {
     stages: { stage: async () => ({ dir }) },
     files,
-    commits: new GitArtifactCommits(),
+    commits: new GitArtifactCommits({ check: async () => undefined }),
     clock: { now: () => `2026-12-11T12:00:0${tick++}.000Z` },
     agentActive: () => false,
   } as unknown as ArtifactsDeps;

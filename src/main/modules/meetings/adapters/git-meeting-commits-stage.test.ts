@@ -3,14 +3,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitRepo } from '../../../platform/git';
+import { readableText } from '../../../platform/errors';
+import { GitRepo, IgnoredNotice } from '../../../platform/git';
 import { GitMeetingCommits } from './git-meeting-commits';
 
+const quiet = { check: async () => undefined };
 let dir: string;
 let git: SimpleGit;
 const write = (path: string, text: string) => writeFileSync(join(dir, path), text);
 const read = (path: string) => readFileSync(join(dir, path), 'utf8');
-const commitA = () => new GitMeetingCommits().commit(dir, ['reunioes/a'], 'grava a');
+const commitA = () => new GitMeetingCommits(quiet).commit(dir, ['reunioes/a'], 'grava a');
 const index = () => git.raw(['ls-files', '-s']);
 
 beforeEach(async () => {
@@ -21,6 +23,38 @@ beforeEach(async () => {
   mkdirSync(join(dir, 'reunioes/a'), { recursive: true });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+
+it('a reunião que o git ignora fica no disco, sem commit forçado, e a pessoa é avisada', async () => {
+  write('.gitignore', 'reunioes/\n');
+  write('reunioes/a/meta.yaml', 'id: a\n');
+  const shown: string[] = [];
+  await new GitMeetingCommits(new IgnoredNotice((text) => shown.push(text))).commit(dir, ['reunioes/a'], 'grava a');
+  expect(shown).toHaveLength(1);
+  expect(read('reunioes/a/meta.yaml')).toBe('id: a\n');
+  expect(await index()).toBe('');
+});
+
+it('com só os .md ignorados, o resto entra no commit e a pessoa é avisada do que ficou de fora', async () => {
+  write('.gitignore', '*.md\n');
+  write('reunioes/a/meta.yaml', 'id: a\n');
+  write('reunioes/a/notas.md', 'novas');
+  const shown: string[] = [];
+  await new GitMeetingCommits(new IgnoredNotice((text) => shown.push(text))).commit(dir, ['reunioes/a'], 'grava a');
+  expect((await git.raw(['show', '--format=', '--name-only', 'HEAD'])).trim()).toBe('reunioes/a/meta.yaml');
+  expect(shown.join()).toContain('“reunioes/a/notas.md”');
+});
+
+it('a reunião já versionada que passou a ser ignorada: o erro diz isso, e o stage não muda', async () => {
+  write('reunioes/a/notas.md', 'velhas');
+  await git.add('.').commit('base');
+  write('.gitignore', 'reunioes/\n');
+  write('reunioes/a/notas.md', 'novas');
+  const before = await index();
+  const error: unknown = await commitA().catch((e: unknown) => e);
+  expect(readableText(error)).toMatch(/^Este projeto manda o git ignorar/);
+  expect(await index()).toBe(before);
+  expect(read('reunioes/a/notas.md')).toBe('novas');
+});
 
 it('o que a pessoa deixou preparado não entra no commit da reunião', async () => {
   write('meu.md', 'preparado');
@@ -132,7 +166,7 @@ describe('com o commit recusado', () => {
     mkdirSync(join(dir, 'sub/reunioes/a'), { recursive: true });
     write('sub/reunioes/a/notas.md', 'novas');
     refuse();
-    await expect(new GitMeetingCommits().commit(join(dir, 'sub'), ['reunioes/a'], 'grava a')).rejects.toThrow('recusado');
+    await expect(new GitMeetingCommits(quiet).commit(join(dir, 'sub'), ['reunioes/a'], 'grava a')).rejects.toThrow('recusado');
     expect(await index()).toBe('');
   });
 
