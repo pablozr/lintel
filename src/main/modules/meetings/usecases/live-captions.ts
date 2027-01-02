@@ -1,12 +1,10 @@
 import type { AudioChunk, DraftLine, Track } from '../../../../shared/contracts';
-import { FRAME_MS } from '../domain/echo';
 import { LiveLines } from '../domain/live-lines';
 import type { ActiveRecording, LiveCaptions, LiveDraft, MeetingsDeps } from '../ports';
-import { draftLiveTranscript } from './draft-live-transcript';
+import { draftLiveTranscript, recordedMs } from './draft-live-transcript';
 
 /** O motor atrasado mais que isto não alcança mais a conversa: sai, e dá lugar à reserva. */
 export const LIVE_BEHIND_MS = 15_000;
-const BYTES_PER_MS = 32;
 
 /**
  * Começa o texto ao vivo (ADR-0050). Null se o motor ainda não está nesta máquina ou não abriu. Ele é
@@ -52,17 +50,25 @@ export function draftLive(deps: MeetingsDeps, recording: ActiveRecording, chunk:
     captions.lines.drop('sistema');
     captions.separate = false;
   }
+  push(captions, chunk);
+  return captions.lines.take();
+}
+
+/** O motor conta o tempo pelo que ouve: sem o pedaço que falhou, as falas seguintes se atrasariam. */
+export function hearLost({ captions }: ActiveRecording, chunk: AudioChunk): void {
+  if (captions && !captions.failed) push(captions, chunk);
+}
+
+function push(captions: LiveCaptions, chunk: AudioChunk): void {
   captions.session.push('mic', new Int16Array(chunk.mic));
   if (captions.separate && chunk.sistema) captions.session.push('sistema', new Int16Array(chunk.sistema));
-  return captions.lines.take();
 }
 
 /** O que já está na tela fica, sem os palpites, e a reserva continua do ponto em que a gravação está. */
 function fallBack(deps: MeetingsDeps, recording: ActiveRecording, captions: LiveCaptions): DraftLine[] {
   captions.session.close();
   recording.captions = null;
-  const recordedMs = (recording.writers.mic?.dataBytes ?? 0) / BYTES_PER_MS;
-  recording.live = whisperDraft(deps, Math.floor(recordedMs / FRAME_MS) * FRAME_MS);
+  recording.live = whisperDraft(deps, recordedMs(recording));
   captions.lines.drop('mic');
   captions.lines.drop('sistema');
   return captions.lines.take();

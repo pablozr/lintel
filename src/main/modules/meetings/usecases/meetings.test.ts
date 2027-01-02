@@ -542,6 +542,51 @@ describe('rascunho ao vivo, na reserva do Whisper', () => {
   });
 });
 
+/** A trilha do microfone recusa os pedaços até a função devolvida ser chamada. */
+function refuseMic(id: string): () => void {
+  const writer = deps.recordings.get(id)!.writers.mic as unknown as { handle: { write: unknown } };
+  const write = writer.handle.write;
+  writer.handle.write = async () => {
+    throw new Error('EIO: mic');
+  };
+  return () => void (writer.handle.write = write);
+}
+
+describe('ao vivo depois de uma falha do disco', () => {
+  const user = pcm(speechLike(60, 2));
+  const send = (id: string, i: number) =>
+    appendAudioChunk(deps, { meetingId: id, sampleIndex: i * 16_000, perfNow: i * 1000, mic: user.slice(i * 16_000, (i + 1) * 16_000).buffer, sistema: null });
+
+  it('o motor ouve também o pedaço que o disco recusou: o horário das falas não atrasa', async () => {
+    deps.live = live = new FakeLiveTranscriber();
+    const { id } = await start('presencial', false);
+    await send(id, 0);
+    const back = refuseMic(id);
+    for (let i = 1; i <= 5; i++) await expect(send(id, i)).rejects.toThrow('EIO');
+    back();
+    await send(id, 6);
+    expect(live.samples.mic).toBe(7 * 16_000);
+  });
+
+  it('a reserva do Whisper anda com o arquivo: o trecho lido é o dos pedaços novos', async () => {
+    vi.spyOn(live, 'prepare').mockResolvedValue();
+    benchmark = { ...benchmark!, live: true };
+    const { id } = await start('presencial', false);
+    await send(id, 0);
+    const back = refuseMic(id);
+    for (let i = 1; i <= 40; i++) await send(id, i).catch(() => undefined);
+    // O arquivo ainda não tem esse tempo: pedi-lo ao Whisper daria erro e desligaria o rascunho.
+    expect(transcriber.windows).toEqual([]);
+    back();
+    for (let i = 41; i < 60; i++) await send(id, i);
+    const { mic } = deps.recordings.get(id)!.writers;
+    const draft = deps.recordings.get(id)!.live!;
+    expect(mic!.dataBytes).toBe(60 * 32_000);
+    expect(draft.startMs + draft.levels.length * 10).toBe(60_000);
+    expect(transcriber.windows.at(-1)!.endMs).toBeGreaterThan(50_000);
+  });
+});
+
 describe('texto ao vivo', () => {
   const system = speechLike(40, 1);
   const user = speechLike(40, 2);
@@ -1811,6 +1856,24 @@ describe('falantes', () => {
       await name(id, { 'sistema:0': 'Ana' });
       expect(voices.voices()[0]?.meetings).toBe(2);
     });
+
+    it('se a segunda voz não grava, a primeira também não conta, e repetir conta as duas uma vez', async () => {
+      deps.diarizer = diarizer = new FakeDiarizer({ centroid: (_p, n) => (n === 0 ? [1, 0.1, 0, 0, 0, 0, 0, 0] : [0, 0, 1, 0, 0, 0, 0, 0]) });
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      const before = voices.voices();
+      const save = voices.saveVoice.bind(voices);
+      const spy = vi.spyOn(voices, 'saveVoice').mockImplementation((voice) => {
+        if (voice.name === 'Bruno') throw new Error('database or disk is full');
+        save(voice);
+      });
+      await expect(name(id, { 'sistema:0': 'Ana', 'sistema:1': 'Bruno' })).rejects.toThrow('disk is full');
+      expect(voices.voices()).toEqual(before);
+      spy.mockRestore();
+      await name(id, { 'sistema:0': 'Ana', 'sistema:1': 'Bruno' });
+      expect(voices.voices().map((v) => [v.name, v.meetings])).toEqual([['Ana', 2], ['Bruno', 1]]);
+    });
+
   });
 
   it('a voz salva com outro modelo de embedding não é sugerida, e dar o nome de novo troca por ela (ADR-0028)', async () => {

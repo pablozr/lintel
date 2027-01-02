@@ -71,13 +71,20 @@ export class SqliteVoiceStore implements VoiceStore {
 
   saveClusters(meeting: string, clusters: readonly SpeakerCluster[]): void {
     const insert = this.db.prepare('INSERT INTO clusters (meeting, speaker, channel, model, centroid) VALUES (?, ?, ?, ?, ?)');
-    this.db.exec('BEGIN');
-    try {
+    this.atomic(() => {
       this.db.prepare('DELETE FROM clusters WHERE meeting = ?').run(meeting);
       for (const c of clusters) insert.run(meeting, c.speaker, c.channel, c.model, toBlob(c.centroid));
+    });
+  }
+
+  atomic(run: () => void): void {
+    this.db.exec('BEGIN');
+    try {
+      run();
       this.db.exec('COMMIT');
     } catch (error) {
-      this.db.exec('ROLLBACK');
+      // Com o disco cheio, o SQLite pode já ter desfeito: outro ROLLBACK falharia e esconderia a causa.
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
       throw error;
     }
   }

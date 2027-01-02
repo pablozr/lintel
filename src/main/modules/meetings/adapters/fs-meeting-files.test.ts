@@ -319,6 +319,127 @@ describe('o disco aceita só parte do pedido', () => {
     expect(handle.truncate.mock.calls).toEqual([[244]]);
   });
 
+  /** Um arquivo que cresce e encolhe como o do disco. `room` é quanto cabe; `cuts`, se ele aceita ser cortado. */
+  const disk = () => {
+    const state = { bytes: Buffer.alloc(0), room: Infinity, cuts: true };
+    handle.write.mockImplementation(async (data: Uint8Array, from: number, length: number, at: number) => {
+      const bytesWritten = Math.max(0, Math.min(length, state.room - at));
+      const size = Math.max(state.bytes.length, at + bytesWritten);
+      const bytes = Buffer.alloc(size);
+      bytes.set(state.bytes);
+      bytes.set(data.subarray(from, from + bytesWritten), at);
+      state.bytes = bytes;
+      return { bytesWritten };
+    });
+    handle.truncate.mockImplementation((async (size: number) => {
+      if (!state.cuts) throw new Error('corte recusado');
+      state.bytes = state.bytes.subarray(0, size);
+    }) as () => Promise<undefined>);
+    return state;
+  };
+
+  it('o corte que falhou é repetido ao fechar: o arquivo acaba onde o cabeçalho diz', async () => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    Object.assign(file, { room: 244 + 51, cuts: false });
+    await expect(track.append(sound(2))).rejects.toThrow('O disco não gravou tudo');
+    expect(file.bytes).toHaveLength(295);
+    file.cuts = true;
+    await track.close();
+    expect([file.bytes.length, headerDataBytes(file.bytes), track.dataBytes]).toEqual([244, 200, 200]);
+    expect(handle.truncate.mock.invocationCallOrder.at(-1)).toBeLessThan(handle.sync.mock.invocationCallOrder[0]!);
+  });
+
+  it('se o corte falha até o fim, a trilha é descarregada e fechada, com o áudio bom inteiro', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    Object.assign(file, { room: 244 + 51, cuts: false });
+    await track.append(sound(2)).catch(() => undefined);
+    await track.close();
+    expect(handle.sync).toHaveBeenCalledOnce();
+    expect(handle.close).toHaveBeenCalledOnce();
+    expect(headerDataBytes(file.bytes)).toBe(200);
+    expect(file.bytes.subarray(44, 244).equals(Buffer.from(sound(1)))).toBe(true);
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
+  it.each([true, false])('os pedaços que falharam viram silêncio, e o seguinte fica no tempo dele (corte aceito: %s)', async (cuts) => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    Object.assign(file, { room: 244 + 51, cuts });
+    await expect(track.append(sound(2))).rejects.toThrow();
+    await expect(track.append(sound(3))).rejects.toThrow();
+    file.room = Infinity;
+    expect(track.missingBytes).toBe(400);
+    await track.fillGap(200);
+    await track.append(sound(4));
+    await track.append(sound(5));
+    await track.close();
+    expect(headerDataBytes(file.bytes)).toBe(1000);
+    expect(file.bytes.subarray(44).equals(Buffer.concat([sound(1), sound(0), sound(0), sound(4), sound(5)]))).toBe(true);
+  });
+
+  it('o silêncio que não cabe não toma o lugar do áudio: o pedaço entra, e a lacuna é preenchida quando couber', async () => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    file.room = 44;
+    await expect(track.append(sound(1))).rejects.toThrow();
+    await expect(track.append(sound(2))).rejects.toThrow();
+    file.room = 44 + 250;
+    await expect(track.fillGap(200)).rejects.toThrow();
+    await track.append(sound(3));
+    file.room = Infinity;
+    await track.fillGap(200);
+    await track.append(sound(4));
+    await track.close();
+    expect(file.bytes.subarray(44).equals(Buffer.concat([sound(3), sound(0), sound(0), sound(4)]))).toBe(true);
+    expect(headerDataBytes(file.bytes)).toBe(800);
+  });
+
+  it('o áudio que entrou, com só o cabeçalho falhando, não vira lacuna', async () => {
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    handle.write.mockResolvedValueOnce({ bytesWritten: 200 }).mockRejectedValueOnce(new Error('disco ocupado'));
+    await expect(track.append(sound(1))).rejects.toThrow('disco ocupado');
+    expect(track.missingBytes).toBe(0);
+    await track.append(sound(2));
+    expect(track.dataBytes).toBe(400);
+  });
+
+  it.each([true, false])('o silêncio desfeito volta a faltar, e o pedaço entra no lugar dele (corte aceito: %s)', async (cuts) => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    file.room = 244;
+    await expect(track.append(sound(2))).rejects.toThrow();
+    file.room = Infinity;
+    const undo = await track.fillGap(200);
+    file.cuts = cuts;
+    await undo();
+    expect([track.dataBytes, track.missingBytes]).toEqual([200, 200]);
+    await track.append(sound(3));
+    file.cuts = true;
+    await track.close();
+    expect(file.bytes.subarray(44).equals(Buffer.concat([sound(1), sound(3)]))).toBe(true);
+  });
+
+  it('com um pedaço já gravado depois do silêncio, desfazer não leva o áudio', async () => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    file.room = 44;
+    await expect(track.append(sound(1))).rejects.toThrow();
+    file.room = Infinity;
+    const undo = await track.fillGap(200);
+    await track.append(sound(2));
+    await undo();
+    await track.close();
+    expect(file.bytes.subarray(44).equals(Buffer.concat([sound(0), sound(2)]))).toBe(true);
+  });
+
   it('a trilha que não abriu com o cabeçalho inteiro não serve', async () => {
     fileWith(() => 0);
     await expect(new FsMeetingFiles().openTrack('mic.wav')).rejects.toThrow('O disco não gravou tudo');
