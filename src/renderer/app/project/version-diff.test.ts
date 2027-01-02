@@ -1,7 +1,8 @@
 import '@angular/compiler';
 import { expect, it } from 'vitest';
 import type { DiffFile } from '../../../shared/contracts';
-import { bulleted, changeSummary } from './version-diff';
+import { bulleted } from '../../../shared/line-format';
+import { changeSummary } from './version-diff';
 
 const file = (change: DiffFile['change'], ...kinds: DiffFile['lines'][number]['kind'][]): DiffFile => ({
   path: 'requisitos.md',

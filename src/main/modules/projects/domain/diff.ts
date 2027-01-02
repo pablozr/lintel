@@ -1,4 +1,5 @@
 import type { DiffFile, DiffLine } from '../../../../shared/contracts';
+import { fenceAfter } from '../../../../shared/markdown';
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
@@ -40,6 +41,29 @@ export function parseUnifiedDiff(text: string, folder: string): DiffFile[] {
     if (kind) file.lines.push({ kind, text: line.slice(1) });
   }
   return files.filter((f) => f.path && f.lines.length);
+}
+
+/** As linhas sem mudança que ficam em volta de cada mudança, como no git. */
+const CONTEXT = 3;
+
+/** Tira do diff do arquivo inteiro o que está longe das mudanças. O `salto` que fica diz se ali havia uma cerca de código aberta. */
+export function trimContext(files: readonly DiffFile[]): DiffFile[] {
+  return files.map((file) => {
+    const near = new Set<number>();
+    file.lines.forEach(({ kind }, i) => {
+      if (kind !== 'igual') for (let at = i - CONTEXT; at <= i + CONTEXT; at++) near.add(at);
+    });
+    const fences: NonNullable<DiffLine['fences']> = { entrou: null, saiu: null };
+    const lines: DiffLine[] = [];
+    file.lines.forEach((line, i) => {
+      if (near.has(i)) {
+        if (i && !near.has(i - 1)) lines.push({ kind: 'salto', text: '', ...((fences.entrou || fences.saiu) && { fences: { ...fences } }) });
+        lines.push(line);
+      }
+      for (const side of ['entrou', 'saiu'] as const) if (line.kind === side || line.kind === 'igual') fences[side] = fenceAfter(fences[side], line.text);
+    });
+    return { ...file, lines };
+  });
 }
 
 /** `a/requisitos/x.md` vira `requisitos/x.md`; `/dev/null` vira null. O git põe um tab no fim de caminho com espaço. */

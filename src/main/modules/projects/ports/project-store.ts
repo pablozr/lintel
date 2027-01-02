@@ -26,7 +26,7 @@ export interface ProjectStore {
    * era versão vira antes um commit próprio, com `pendingMessage`: voltar não apaga trabalho.
    */
   restore(dir: string, paths: readonly string[], hash: string, message: string, pendingMessage: string): Promise<void>;
-  /** O diff unificado dos `.md` da etapa entre dois commits; `from` null compara com o vazio. */
+  /** O diff unificado dos `.md` da etapa entre dois commits, com o arquivo inteiro em volta das mudanças; `from` null compara com o vazio. */
   diff(dir: string, paths: readonly string[], from: string | null, to: string): Promise<string>;
   /** As tags `<etapa>-aprovado-vN` do projeto (ADR-0011). */
   approvals(dir: string): Promise<ApprovalTag[]>;

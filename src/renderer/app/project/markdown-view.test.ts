@@ -1,12 +1,13 @@
 /// <reference lib="dom" />
 import '@angular/compiler';
-import { createComponent, createEnvironmentInjector, Injector, Input, RendererFactory2, type EnvironmentInjector, type Renderer2 } from '@angular/core';
+import { createComponent, createEnvironmentInjector, Injector, Input, Output, RendererFactory2, type EnvironmentInjector, type Renderer2 } from '@angular/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseMarkdown } from '../../../shared/markdown';
 import { MarkdownView } from './markdown-view';
 
 // O `ng build` declara os `input()` do componente; sem ele, o Angular só os conhece por este decorador.
-Input({ isSignal: true, alias: 'blocks' } as Input)(MarkdownView.prototype, 'blocks');
+for (const name of ['blocks', 'times', 'resolve']) Input({ isSignal: true, alias: name } as Input)(MarkdownView.prototype, name);
+for (const name of ['time', 'document']) Output(name)(MarkdownView.prototype, name);
 
 /** Um nó do documento desenhado, o bastante para o Angular montar o componente sem navegador. */
 class Drawn {
@@ -104,5 +105,32 @@ describe('a lista na tela', () => {
       // O recuo de fora e o aninhamento somam no máximo dez níveis.
       expect(Math.max(...shown.map((s) => s.depth + Number(s.level ?? 0)))).toBe(10);
     }
+  });
+});
+
+/** O documento como ele se lê, só com as marcas que mudam a leitura. */
+function html(node: Drawn): string {
+  const inside = node.text + node.children.map(html).join('');
+  return ['a', 'button', 'img', 's', 'strong', 'em', 'code', 'blockquote'].includes(node.tag) ? `<${node.tag}>${inside}</${node.tag}>` : inside;
+}
+const shown = (source: string) => html(draw(source)).replace(/\s+/g, ' ').trim();
+
+describe('o texto na tela', () => {
+  beforeAll(() => void vi.stubGlobal('document', { head: {} }));
+  afterAll(() => void vi.unstubAllGlobals());
+
+  it.each([
+    ['https abre', '[site](https://x.io)', '<a>site</a>'],
+    ['http não abre, e o endereço fica legível', '[site](http://x.io/a)', 'site (http://x.io/a)'],
+    ['https quebrado não abre', '[site](https://)', 'site (https://)'],
+    ['outro esquema não abre', '[site](javascript:alert(1))', 'site'],
+    ['imagem de fora vira link, sem ser baixada', '![tela](https://x.io/a.png)', 'Imagem: <a>tela</a>'],
+    ['imagem em http e sem descrição', '![](http://x.io/a.png)', 'Imagem: http://x.io/a.png'],
+    ['imagem embutida', '![](data:image/png;base64,AAAA)', 'Imagem: sem descrição'],
+    ['riscado', '~~velho [site](https://x.io)~~ novo', '<s>velho </s><s><a>site</a></s> novo'],
+    ['citação dentro de citação', '> fora\n>> dentro ~~x~~', '<blockquote>fora<blockquote>dentro <s>x</s></blockquote></blockquote>'],
+    ['o HTML do documento é texto', '<img src=x> **a**', '<img src=x> <strong>a</strong>'],
+  ])('%s', (_, source, expected) => {
+    expect(shown(source)).toBe(expected);
   });
 });

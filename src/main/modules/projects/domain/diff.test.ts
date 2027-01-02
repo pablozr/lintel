@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseUnifiedDiff } from './diff';
+import { parseUnifiedDiff, trimContext } from './diff';
 
 const DIFF = [
   'diff --git a/requisitos/requisitos.md b/requisitos/requisitos.md',
@@ -37,6 +37,19 @@ describe('parseUnifiedDiff', () => {
       { kind: 'igual', text: 'fim' },
     ]);
     expect(deleted).toEqual({ path: 'velho.md', change: 'apagado', lines: [{ kind: 'saiu', text: 'tchau' }] });
+  });
+
+  it('guarda três linhas em volta de cada mudança e marca o que pulou, com a cerca aberta de cada lado', () => {
+    const line = (kind: 'igual' | 'saiu' | 'entrou', text = 'a') => ({ kind, text });
+    const same = Array.from({ length: 3 }, () => line('igual'));
+    const gap = { kind: 'salto', text: '' };
+    const trim = (lines: ReturnType<typeof line>[]) => trimContext([{ path: 'x.md', change: 'mudou', lines }])[0]!.lines;
+    expect(trim([...same, line('igual'), line('entrou'), ...same, ...same, line('saiu'), ...same, ...same])).toEqual([
+      gap, ...same, line('entrou'), ...same, ...same, line('saiu'), ...same,
+    ]);
+    expect(trim([line('saiu', '```'), ...same, line('igual'), ...same, line('entrou')])).toEqual([
+      line('saiu', '```'), ...same, { ...gap, fences: { entrou: null, saiu: '```' } }, ...same, line('entrou'),
+    ]);
   });
 
   it('diff vazio não tem arquivo', () => {

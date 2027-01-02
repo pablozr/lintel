@@ -58,6 +58,16 @@ describe('pdf-document', () => {
     expect(pdfHtml({ ...input, markdown })).toContain(expected);
   });
 
+  it.each([
+    ['riscado, sem a marca de palavra que saiu', '~~velho~~ novo', '<p><s>velho</s> novo</p>'],
+    ['código e link com o peso do negrito', '**`a` [b](https://x.io)**', '<p><strong><code>a</code></strong><strong> </strong><strong><a href="https://x.io">b</a></strong></p>'],
+    ['imagem sem baixar nada', '![tela <b>](https://x.io/a.png) ![](b.png)', '<p>Imagem: <a href="https://x.io/a.png">tela &#60;b&#62;</a> Imagem: b.png</p>'],
+    ['citação dentro de citação', '> fora\n>> dentro', '<blockquote style="padding-bottom:0"><p>fora</p><blockquote>dentro</blockquote></blockquote>'],
+    ['título sublinhado', 'Parte\n---\n\nfim', '<h3>Parte</h3>\n<p>fim</p>'],
+  ])('leva ao papel o que o documento escreve: %s', (_, markdown, expected) => {
+    expect(pdfHtml({ ...input, markdown })).toContain(expected);
+  });
+
   it('uma lista com recuo sem fim não estoura a pilha', () => {
     const markdown = Array.from({ length: 3000 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n');
     expect(pdfHtml({ ...input, markdown }).match(/<li>a/g)).toHaveLength(3000);

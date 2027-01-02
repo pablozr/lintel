@@ -1,6 +1,6 @@
 import type { DiffFile, StageId } from '../../../../shared/contracts';
 import { stagePaths } from '../../../../shared/stage-paths';
-import { parseUnifiedDiff } from '../domain/diff';
+import { parseUnifiedDiff, trimContext } from '../domain/diff';
 import type { ProjectsDeps } from '../ports';
 import { loadProject } from './open-project';
 
@@ -12,5 +12,5 @@ export async function diffStageVersion(deps: ProjectsDeps, id: string, stage: St
   const index = versions.findIndex((v) => v.hash === hash);
   if (index < 0) throw new Error(`A versão ${hash} não é desta etapa.`);
   const previous = versions[index + 1]?.hash ?? null;
-  return parseUnifiedDiff(await deps.store.diff(dir, paths, previous, hash), paths[0] ?? '');
+  return trimContext(parseUnifiedDiff(await deps.store.diff(dir, paths, previous, hash), paths[0] ?? ''));
 }

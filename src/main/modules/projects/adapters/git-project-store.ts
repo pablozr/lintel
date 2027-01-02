@@ -32,6 +32,9 @@ ${APP_TEMP}
 `;
 
 /** Projeto = pasta com git e um `projeto.yaml` na raiz (ADR-0008). */
+/** Linhas de contexto do diff: mais do que um documento tem. */
+const WHOLE_FILE = 1_000_000;
+
 export class GitProjectStore implements ProjectStore {
   private readonly drift = new CommitMemo<number>();
 
@@ -135,7 +138,7 @@ export class GitProjectStore implements ProjectStore {
     const files = paths.flatMap((path) => path.endsWith('.md')
       ? [path]
       : [`:(glob)${path}/**/*.md`, ...DATA_FILES.map((file) => `${path}/${file}`)]);
-    return new GitRepo(dir).diff(from, to, files);
+    return new GitRepo(dir).diff(from, to, files, WHOLE_FILE);
   }
 
   async approvals(dir: string): Promise<ApprovalTag[]> {

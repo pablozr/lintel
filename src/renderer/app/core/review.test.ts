@@ -12,6 +12,8 @@ describe('blockText', () => {
     expect(list && blockText(list)).toBe('um; dois');
     const [table] = parseMarkdown('| Peça | Nota |\n|---|---|\n| **API** | ok |');
     expect(table && blockText(table)).toBe('Peça | Nota; API | ok');
+    const [quote] = parseMarkdown('> fora\n>\n>> **dentro**');
+    expect(quote && blockText(quote)).toBe('fora dentro');
   });
 });
 
