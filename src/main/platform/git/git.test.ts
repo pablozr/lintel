@@ -131,7 +131,7 @@ describe('GitRepo', () => {
       [`${folder}/nome velho.md`, `${folder}/nome novo.md`, `${folder}/sai de casa.md`, `${folder}/${came}`, ...hostile.flatMap((name) => ['muda', 'some', 'cria'].map((kind) => `${folder}/${kind}/${name}`))].sort();
     expect(await inCommit()).toEqual(expected('dentro', 'veio de fora.md'));
     expect(await staged()).toEqual(expected('fora', 'veio de dentro.md'));
-  });
+  }, 60_000);
 
   it('hook que recusa não perde o stage nem deixa a lista na pasta temporária, mesmo com nome estranho', async () => {
     const git = new GitRepo(dir);

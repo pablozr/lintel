@@ -63,6 +63,24 @@ it('não avisa quando não há o que registrar: nada ignorado, arquivo versionad
   expect((await simpleGit(dir).raw(['ls-files'])).trim()).toBe('reunioes/a/notas.md');
 });
 
+it('resolvido o problema, avisa de novo se ele voltar; com outro arquivo ainda ignorado na pasta, não', async () => {
+  const ignore = (text: string) => write('.gitignore', text);
+  ignore('reunioes/\n');
+  write('reunioes/a/notas.md');
+  write('reunioes/b/notas.md');
+  await notice.check(git, ['reunioes/a']);
+  ignore('reunioes/b/\n');
+  await notice.check(git, ['reunioes/a']);
+  ignore('reunioes/\n');
+  await notice.check(git, ['reunioes/a']);
+  expect(shown).toHaveLength(1);
+  ignore('');
+  await notice.check(git, ['reunioes/a']);
+  ignore('reunioes/\n');
+  await notice.check(git, ['reunioes/a']);
+  expect(shown).toHaveLength(2);
+});
+
 it('se a consulta ou o aviso falha, quem salvou não recebe erro', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   write('.gitignore', 'reunioes/\n');

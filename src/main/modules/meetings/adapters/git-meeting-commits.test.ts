@@ -4,7 +4,8 @@ import { GitMeetingCommits } from './git-meeting-commits';
 const quiet = { check: async () => undefined };
 
 const repo = vi.hoisted(() => ({ stage: vi.fn(), commitStaged: vi.fn() }));
-vi.mock('../../../platform/git', () => ({
+vi.mock('../../../platform/git', async (original) => ({
+  ...(await original<typeof import('../../../platform/git')>()),
   GitRepo: class {
     constructor(private readonly dir: string) {}
     hasChanges = async () => true;

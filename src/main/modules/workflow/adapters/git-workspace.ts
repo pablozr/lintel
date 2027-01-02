@@ -2,6 +2,7 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GitRepo, type IgnoredNotice } from '../../../platform/git';
 import type { ProjectWorkspace } from '../ports';
+import { crossesLink } from './links';
 
 export class GitWorkspace implements ProjectWorkspace {
   constructor(private readonly notice: Pick<IgnoredNotice, 'check'>) {}
@@ -22,8 +23,34 @@ export class GitWorkspace implements ProjectWorkspace {
     return new GitRepo(dir).commitStaged(message);
   }
 
-  commitAll(dir: string, message: string): Promise<string | null> {
-    return new GitRepo(dir).commitAll(message);
+  async commitAll(dir: string, message: string, forced: readonly string[] = []): Promise<string | null> {
+    const git = new GitRepo(dir);
+    await git.stageIgnored(forced);
+    return git.commitAll(message);
+  }
+
+  ignoredFiles(dir: string, paths: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).leftOut(paths);
+  }
+
+  coveredByIgnore(dir: string, paths: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).ignored(paths);
+  }
+
+  async ignoredLinks(dir: string, folders: readonly string[]): Promise<string[]> {
+    const linked: string[] = [];
+    for (const folder of folders)
+      // Um documento qualquer dentro dela: a regra pode cobrir a pasta (`ata/`) ou só o que ela tem (`ata/*`).
+      if (folder.endsWith('/') && (await crossesLink(dir, folder)) && (await this.coveredByIgnore(dir, [`${folder}documento.md`])).length) linked.push(folder);
+    return linked;
+  }
+
+  watchedFiles(dir: string, paths: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).watched(paths);
+  }
+
+  sameAsCommitted(dir: string, paths: readonly string[]): Promise<(path: string, text: string) => boolean> {
+    return new GitRepo(dir).sameAsHead(paths);
   }
 
   noticeIgnored(dir: string, paths: readonly string[]): Promise<void> {

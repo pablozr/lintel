@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -115,6 +115,29 @@ describe('commit recusado por um hook', () => {
     });
     await expect(commit('pauta.yaml')).rejects.toThrow('recusado');
     expect(await git.staged(['pauta.yaml'])).toEqual(before);
+  });
+
+  it('o `index.lock` de outro programa: espera ele soltar para devolver o stage, e não o apaga se ele não soltar', async () => {
+    write('pauta.yaml', 'preparado');
+    await git.stage(['pauta.yaml']);
+    write('pauta.yaml', 'do app');
+    const before = await git.staged(['.']);
+    const lock = join(dir, '.git/index.lock');
+    let release = true;
+    vi.spyOn(GitRepo.prototype, 'commitStaged').mockImplementation(async () => {
+      writeFileSync(lock, '');
+      if (release) setTimeout(() => rmSync(lock), 500);
+      throw new Error('recusado');
+    });
+    await expect(commit('pauta.yaml')).rejects.toThrow('recusado');
+    expect(await git.staged(['.'])).toEqual(before);
+
+    release = false;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(commit('pauta.yaml')).rejects.toThrow('recusado');
+    expect(log).toHaveBeenCalledOnce();
+    expect(existsSync(lock)).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('se o commit entrou antes do erro, o stage antigo não desfaz nada', async () => {

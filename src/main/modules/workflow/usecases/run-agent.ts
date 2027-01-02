@@ -58,6 +58,13 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 
     // Com dados ocultos, o agente trabalha numa cópia da pasta em que eles viraram marcadores (ADR-0033).
     const redacted = await RedactedRun.open(deps, run);
+    // Da cópia, o resultado teria de passar pela junção, e do outro lado dela nada tem versão.
+    const linked = redacted || readsCode ? await deps.workspace.ignoredLinks(dir, scope) : [];
+    if (linked.length)
+      return thread.finish(
+        'erro',
+        `A pasta da etapa (${linked.join(', ')}) é um link ou uma junção para outro lugar, e o .gitignore do projeto manda ignorá-la. O Lintel não entra nela, porque mudaria arquivos dos quais o git não guarda versão. Nada foi enviado ao agente. Para continuar, ponha uma pasta comum no lugar, ou tire a regra do .gitignore.`,
+      );
     // Uma sessão que começou com outra lista (ou sem ela) não continua: lembraria do que agora é oculto.
     const sameSession = !session.providerSessionId || session.redaction === (redacted?.fingerprint ?? null);
 
@@ -69,7 +76,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     mounting = readsCode;
     if (readsCode) code = await CodeRun.open(deps, run, redacted);
     const work = code ? await code.prepare(dir) : (redacted?.dir ?? dir);
-    const leftOut = code ? [] : ((await redacted?.prepare(dir, !!reopened)) ?? []);
+    const leftOut = code ? [] : ((await redacted?.prepare(dir, scope, !!reopened)) ?? []);
     if (code) thread.notice(code.sent);
 
     const resume = reopened ?? (!readsCode && sameSession ? session.providerSessionId : null);
@@ -145,11 +152,16 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       if (!ctx.signal.aborted) providerError = redacted ? redacted.unmask(errorText(error)) : errorText(error);
     }
 
+    const undoWork = async () => {
+      // Na cópia, desfazer através de uma junção apagaria arquivos de fora dela.
+      if (work !== dir) await deps.redactedCopy.cutLinks(work);
+      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+    };
     if (ctx.signal.aborted) {
       // Pausar (fechar o app com "continuar depois") deixa tudo como está para o job retomar.
       if (ctx.signal.reason !== 'cancelar') return;
       try {
-        await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+        await undoWork();
       } catch (error) {
         throw new Error(`Não deu para desfazer o que a execução mudou nos arquivos: ${errorText(error)}`, { cause: error });
       }
@@ -157,12 +169,13 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     }
     if (!finished) providerError ??= 'O provedor interrompeu a resposta antes de terminar. Tente de novo.';
     if (providerError !== null) {
-      await deps.workspace.discard(work, await deps.workspace.changedFiles(work));
+      await undoWork();
       return thread.finish('erro', providerError);
     }
 
     // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
-    const refused = code ? await code.bringBack(dir, scope) : ((await redacted?.bringBack(dir, scope)) ?? []);
+    const left = await (code ?? redacted)?.bringBack(dir, scope);
+    for (const notice of left?.notices ?? []) thread.notice(notice);
 
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
     const strayed = new Set<string>();
@@ -195,8 +208,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       // Sem saber como a pasta ficou, o que a primeira passada não desfez segue por conferir.
       stuck: { paths: firstStuck?.paths ?? [], reason: readableText(error) },
     }));
-    const outside = [...refused, ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
-    const violations: string[] = [];
+    const outside = [...(left?.refused ?? []), ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
+    const violations: string[] = [...(left?.problems ?? [])];
     if (outside.length) violations.push(`A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`);
     if (blocked.size) violations.push(`A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
     if (!checks || stuck) {
@@ -218,7 +231,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     }
     // O `changedFiles` não mostra o que o git ignora: sem isto, a execução terminaria pronta e calada.
     await deps.workspace.noticeIgnored(dir, scope);
-    if (violations.length) return thread.finish('erro', violations[0]!);
+    if (violations.length) return thread.finish('erro', violations.join('\n'));
     thread.finish('pronto');
     const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));

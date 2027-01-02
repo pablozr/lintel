@@ -163,6 +163,18 @@ describe('estado atual', () => {
     expect(readFileSync(join(repo, 'src/api.ts'), 'utf8')).toContain('export {}');
   });
 
+  it.each([null, ['Ana Souza']])('com atual/ ignorada, o que a pessoa editou durante a execução não se perde, ocultação %j', async (names) => {
+    hidden = names;
+    put(project, '.gitignore', 'atual/\n');
+    put(project, 'atual/diagrama.mmd', 'velho');
+    put(project, 'atual/resumo.md', 'velho');
+    script = () => (put(project, 'atual/resumo.md', 'da pessoa'), good);
+    const { record } = await send();
+    expect(record.error).toContain('atual/resumo.md');
+    expect(readFileSync(join(project, 'atual/resumo.md'), 'utf8')).toBe('da pessoa');
+    expect(readFileSync(join(project, 'atual/diagrama.mmd'), 'utf8')).toBe(diagram);
+  });
+
   it('pede correção quando uma caixa cita arquivo que não está na cópia', async () => {
     script = () => [write('atual/diagrama.mmd', diagram), write('atual/resumo.md', '## api\n\n- `.env`\n'), done];
     await send();

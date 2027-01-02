@@ -150,6 +150,27 @@ describe('com o commit recusado', () => {
     expect(await index()).toBe('');
   });
 
+  it('o `index.lock` de outro programa: espera ele soltar para devolver o stage, e não o apaga se ele não soltar', async () => {
+    write('reunioes/a/notas.md', 'novas');
+    const before = await index();
+    const lock = join(dir, '.git/index.lock');
+    let release = true;
+    vi.spyOn(GitRepo.prototype, 'commitStaged').mockImplementation(async () => {
+      writeFileSync(lock, '');
+      if (release) setTimeout(() => rmSync(lock), 500);
+      throw new Error('recusado');
+    });
+    await expect(commitA()).rejects.toThrow('recusado');
+    expect(await index()).toEqual(before);
+
+    release = false;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(commitA()).rejects.toThrow('recusado');
+    expect(log).toHaveBeenCalledOnce();
+    expect(existsSync(lock)).toBe(true);
+    vi.restoreAllMocks();
+  });
+
   it('o commit que entrou antes do erro não perde os arquivos no stage', async () => {
     write('reunioes/a/notas.md', 'novas');
     const real = GitRepo.prototype.commitStaged;

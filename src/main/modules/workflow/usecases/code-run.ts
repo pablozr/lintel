@@ -1,10 +1,11 @@
-import { CURRENT_STATE_FILES } from '../../../../shared/current-state';
+import { CURRENT_STATE_FILES, CURRENT_STATE_FOLDER } from '../../../../shared/current-state';
 import { CODE_CONSENT_VERSION, PROVIDERS, type ProviderId } from '../../../../shared/contracts';
 import { summarizeCode } from '../domain/code-summary';
 import { checkCurrentState, codeBlockReason, nameResidue } from '../domain/current-state';
-import { manualEditsCommitMessage, type RunRecord } from '../domain/run';
-import { isInScope, PROVIDER_FOLDERS } from '../domain/write-scope';
-import type { CodeLink, StageCheckResult, WorkflowDeps } from '../ports';
+import type { RunRecord } from '../domain/run';
+import { PROVIDER_FOLDERS } from '../domain/write-scope';
+import type { CodeLink, Mask, StageCheckResult, WorkflowDeps } from '../ports';
+import { bringBack, type LeftInCopy } from './bring-back';
 import type { RedactedRun } from './redacted-run';
 
 /** O Windows não diferencia maiúsculas em nome de pasta. */
@@ -63,7 +64,7 @@ export class CodeRun {
 
     this.dir = await this.deps.code.workspace.create(this.run.id, copy);
     await this.deps.workspace.ignoreLocally(this.dir, PROVIDER_FOLDERS);
-    await this.deps.workspace.commitAll(this.dir, 'cópia do repositório');
+    await this.deps.workspace.commitAll(this.dir, 'cópia do repositório', [`${CURRENT_STATE_FOLDER}/`]);
     return this.dir;
   }
 
@@ -86,14 +87,11 @@ export class CodeRun {
     return `${request}\n\nO repositório está na pasta codigo/, uma cópia somente leitura com ${this.files.length} arquivos. Cite os arquivos sem o prefixo codigo/.`;
   }
 
-  /** Leva ao projeto o que mudou em `atual/`; o resto morre com a pasta temporária. Devolve o que foi recusado. */
-  async bringBack(projectDir: string, scope: readonly string[]): Promise<string[]> {
+  /** Leva ao projeto o que mudou em `atual/`; o resto morre com a pasta temporária. */
+  bringBack(projectDir: string, scope: readonly string[]): Promise<LeftInCopy> {
     if (this.redacted) return this.redacted.bringBack(projectDir, scope, this.dir);
-    const changed = await this.deps.workspace.changedFiles(this.dir);
-    await this.deps.workspace.commitAll(projectDir, manualEditsCommitMessage);
-    const files = changed.filter((path) => isInScope(path, scope)).map((path) => ({ from: `${this.dir}/${path}`, to: `${projectDir}/${path}` }));
-    await this.deps.redactedCopy.bringBack(files, (text) => text);
-    return changed.filter((path) => !isInScope(path, scope));
+    const mask: Mask = { path: (path) => path, content: (_path, content) => content };
+    return bringBack(this.deps, { from: this.dir, projectDir, scope, mask, unmask: (text) => text });
   }
 
   async check(projectDir: string): Promise<StageCheckResult> {

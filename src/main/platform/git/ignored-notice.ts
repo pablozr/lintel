@@ -5,7 +5,8 @@ const TEXT = /\.(md|ya?ml|json|mmd)$/i;
 
 /**
  * Diz que o que foi salvo não entra no histórico porque o projeto manda o git ignorar. É aviso, e não
- * erro: quem ignora a pasta de propósito continua trabalhando. Uma vez por pasta enquanto o app está aberto.
+ * erro: quem ignora a pasta de propósito continua trabalhando. Uma vez por pasta,
+ * até nada mais nela estar ignorado.
  */
 export class IgnoredNotice {
   private readonly told = new Set<string>();
@@ -16,7 +17,11 @@ export class IgnoredNotice {
   async check(git: GitRepo, paths: readonly string[]): Promise<void> {
     try {
       const key = (path: string) => `${git.dir}\0${path.split('/')[0]}`;
-      const files = (await git.leftOut(paths.filter((path) => !this.told.has(key(path))))).filter((path) => TEXT.test(path));
+      const leftOut = async (among: readonly string[]) => (await git.leftOut(among)).filter((path) => TEXT.test(path));
+      const files = await leftOut(paths);
+      const still = new Set(files.map(key));
+      for (const folder of new Set(paths.map((path) => path.split('/')[0]!)))
+        if (this.told.has(key(folder)) && !still.has(key(folder)) && !(await leftOut([folder])).length) this.told.delete(key(folder));
       for (const folder of new Set(files.map(key))) {
         if (this.told.has(folder)) continue;
         this.told.add(folder);
