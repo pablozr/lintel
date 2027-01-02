@@ -1,10 +1,10 @@
 import '@angular/compiler';
-import { computed, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { expect, it, vi } from 'vitest';
-import type { AnsweredHunch, ArchitectureView } from '../../../shared/contracts';
+import type { ArchitectureView, DecisionHunch, HunchesBeside } from '../../../shared/contracts';
+import { decisionsVersion } from '../../../shared/decisions-version';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
-import { matchHunches } from '../../../shared/hunch-match';
-import { ArchitecturePanel } from './architecture-panel';
+import { ArchitecturePanel, hunchesOn } from './architecture-panel';
 import { PositionSaver } from './position-saver';
 
 const at = (x: number): DiagramPositions => ({ ...noPositions(), LR: { a: { x, y: 0 } } });
@@ -20,8 +20,8 @@ function panel() {
   });
   const architecture = vi.fn(async () => ({ diagram: null, positions: structuredClone(file) }) as unknown as ArchitectureView);
   const state = {
-    api: { artifacts: { architecture }, hunch: { answered: async () => [] } },
-    answered: signal<AnsweredHunch[]>([]),
+    api: { artifacts: { architecture }, hunch: { beside: async () => null } },
+    beside: signal<HunchesBeside | null>(null),
     ws: { run: async (action: () => Promise<unknown>) => (await action(), true) },
     projectId: () => 'p',
     view: signal<ArchitectureView | null>(null),
@@ -59,7 +59,7 @@ const architecture = {
   decisions: [{ id: 'D-01', nodes: ['banco'] }, { id: 'D-02', nodes: [] }, { id: 'D-03', nodes: ['api'] }],
 };
 
-const HUNCH: AnsweredHunch = { question: 'Onde ficam os pedidos?', options: ['Num banco só', 'Num banco próprio'], answer: 'Num banco só' };
+const HUNCH: DecisionHunch = { decision: 'D-01', question: 'Onde ficam os pedidos?', answer: 'Num banco só' };
 
 function choosing(data: unknown) {
   const state = {
@@ -88,42 +88,56 @@ it('sem arquitetura válida, ou com o nó fora do diagrama, não há detalhe', (
   expect(gone.item()).toBeNull();
 });
 
-/** O load real lendo os palpites de cada projeto; `hunches` é o mesmo cálculo do painel. */
-function beside(read: (id: string) => Promise<AnsweredHunch[]>) {
+const DECISION = { id: 'D-01', nodes: [], title: 'Um banco só', framing: { question: 'Onde guardar os pedidos?' } };
+const linked = (decision: object = DECISION): HunchesBeside => ({ version: decisionsVersion([decision] as never), hunches: [HUNCH] });
+
+/** O load e o cálculo reais do painel, com o que o app devolve de cada projeto. */
+function beside(read: (id: string) => Promise<HunchesBeside | null>) {
   const project = signal('a');
   const view = signal<ArchitectureView | null>(null);
-  const answered = signal<AnsweredHunch[]>([]);
-  const decision = { id: 'D-01', nodes: [], title: 'Um banco só', alternatives: [], framing: { question: 'Onde ficam os pedidos?', options: [{ option: 'Num banco só' }, { option: 'Num banco próprio' }] } };
   const state = {
-    api: { artifacts: { architecture: async () => ({ architecture: { decisions: [decision] }, diagram: null, positions: noPositions() }) }, hunch: { answered: read } },
+    api: { artifacts: { architecture: async () => ({ architecture: { decisions: [DECISION] }, diagram: null, positions: noPositions() }) }, hunch: { beside: read } },
     ws: { run: (action: () => Promise<unknown>) => action() },
     projectId: project,
     view,
-    answered,
+    beside: signal<HunchesBeside | null>(null),
     selected: signal<string | null>(null),
     positions: signal(noPositions()),
     moves: 0,
     saver: { write: async () => undefined },
   };
   const load = () => ArchitecturePanel.prototype['load'].call(state as never);
-  const shown = computed(() => matchHunches(answered(), view()?.architecture?.decisions ?? []).get('D-01')?.answer);
+  const shown = () => hunchesOn(state.beside(), view()).get('D-01')?.answer;
   return { project, view, load, shown };
 }
 
 it('o palpite aparece ao lado da decisão e some quando é apagado', async () => {
-  let stored = [HUNCH];
+  let stored: HunchesBeside | null = linked();
   const p = beside(async () => stored);
   p.load();
   await settle();
   expect(p.shown()).toBe('Num banco só');
-  stored = [];
+  stored = null;
   p.load();
   await settle();
   expect([p.shown(), p.view() !== null]).toEqual([undefined, true]);
 });
 
-it('se a leitura do palpite falhar, a arquitetura aparece sem ele', async () => {
-  const p = beside(() => Promise.reject(new Error('banco ocupado')));
+it.each([
+  ['outro título', { ...DECISION, title: 'Dois bancos' }],
+  ['outra pergunta', { ...DECISION, framing: { question: 'Quem apaga os pedidos?' } }],
+])('ligado a uma decisão com %s, o palpite não aparece na que está na tela', async (_name, decision) => {
+  const p = beside(async () => linked(decision));
+  p.load();
+  await settle();
+  expect([p.shown(), p.view() !== null]).toEqual([undefined, true]);
+});
+
+it.each<[string, () => Promise<never>]>([
+  ['falha', () => Promise.reject(new Error('banco ocupado'))],
+  ['demora', () => new Promise(() => undefined)],
+])('a leitura do palpite que %s não segura a arquitetura', async (_name, read) => {
+  const p = beside(read);
   p.load();
   await settle();
   expect([p.shown(), p.view() !== null]).toEqual([undefined, true]);
@@ -131,7 +145,7 @@ it('se a leitura do palpite falhar, a arquitetura aparece sem ele', async () => 
 
 it('trocou de projeto durante a leitura: o palpite do anterior não entra', async () => {
   let release = (): void => undefined;
-  const p = beside(async (id) => (id === 'a' ? (await new Promise<void>((resolve) => (release = resolve)), [HUNCH]) : []));
+  const p = beside(async (id) => (id === 'a' ? (await new Promise<void>((resolve) => (release = resolve)), linked()) : null));
   p.load();
   await settle();
   p.project.set('b');

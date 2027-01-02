@@ -266,8 +266,9 @@ describe('consultas de outros agentes', () => {
     const { run, userData } = setup();
     const answer = 'Pix no cofre azul';
     const db = new DatabaseSync(join(userData, 'lintel.sqlite'), { enableForeignKeyConstraints: false });
-    db.prepare("INSERT INTO hunch_rounds (run_id, project_id, questions) VALUES ('r1', 'loja', ?)").run(
-      JSON.stringify([{ question: 'Como a loja cobra por Pix?', options: [answer, 'Cartão'], answer }]),
+    db.prepare("INSERT INTO hunch_rounds (run_id, project_id, questions, decisions, links) VALUES ('r1', 'loja', ?, 'v1', ?)").run(
+      JSON.stringify([{ question: 'Como a loja cobra por Pix no cofre azul?', options: [answer, 'Cartão'], answer }]),
+      JSON.stringify([{ question: 'Como a loja cobra por Pix no cofre azul?', decision: 'D-01' }]),
     );
     db.close();
     for (const call of [(s: AccessSession) => listSharedProjects(s), ...tools('loja')]) {

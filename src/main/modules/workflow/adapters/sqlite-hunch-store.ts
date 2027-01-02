@@ -1,6 +1,6 @@
 import type { AnsweredHunch } from '../../../../shared/contracts';
 import type { Database } from '../../../platform/db';
-import type { HunchStore, StoredHunch } from '../ports';
+import type { HunchLink, HunchStore, StoredHunch } from '../ports';
 
 /** Os palpites nas tabelas `hunch_*` do app. */
 export class SqliteHunchStore implements HunchStore {
@@ -22,12 +22,31 @@ export class SqliteHunchStore implements HunchStore {
     this.db.prepare('UPDATE hunch_rounds SET questions = ? WHERE run_id = ?').run(JSON.stringify(questions), runId);
   }
 
+  asked(projectId: string): { runId: string; questions: StoredHunch[] } | null {
+    return (
+      this.db
+        .prepare('SELECT run_id, questions FROM hunch_rounds WHERE project_id = ? ORDER BY rowid')
+        .all(projectId)
+        .map((row) => ({ runId: String(row['run_id']), questions: JSON.parse(String(row['questions'])) as StoredHunch[] }))
+        .find(({ questions }) => questions.some(isAnswered)) ?? null
+    );
+  }
+
   answered(projectId: string): AnsweredHunch[] {
-    return this.db
-      .prepare('SELECT questions FROM hunch_rounds WHERE project_id = ? ORDER BY rowid')
-      .all(projectId)
-      .flatMap((row) => JSON.parse(String(row['questions'])) as StoredHunch[])
-      .filter((hunch): hunch is AnsweredHunch => typeof hunch.answer === 'string');
+    return this.asked(projectId)?.questions.filter(isAnswered) ?? [];
+  }
+
+  claimLinks(runId: string, version: string): boolean {
+    return this.db.prepare("UPDATE hunch_rounds SET decisions = ?, links = '[]' WHERE run_id = ? AND decisions IS NOT ?").run(version, runId, version).changes === 1;
+  }
+
+  saveLinks(runId: string, version: string, links: readonly HunchLink[]): void {
+    this.db.prepare('UPDATE hunch_rounds SET links = ? WHERE run_id = ? AND decisions = ?').run(JSON.stringify(links), runId, version);
+  }
+
+  links(runId: string, version: string): HunchLink[] {
+    const row = this.db.prepare('SELECT links FROM hunch_rounds WHERE run_id = ? AND decisions = ?').get(runId, version);
+    return row ? (JSON.parse(String(row['links'])) as HunchLink[]) : [];
   }
 
   muted(projectId: string): boolean {
@@ -43,8 +62,12 @@ export class SqliteHunchStore implements HunchStore {
   }
 
   clear(): boolean {
-    this.db.exec("UPDATE hunch_rounds SET questions = '[]'");
+    this.db.exec("UPDATE hunch_rounds SET questions = '[]', decisions = NULL, links = '[]'");
     // O WAL também guarda o texto. Com outro programa lendo o banco, o SQLite não limpa nem dá erro: devolve `busy`.
     return this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] === 0;
   }
+}
+
+function isAnswered(hunch: StoredHunch): hunch is AnsweredHunch {
+  return typeof hunch.answer === 'string';
 }

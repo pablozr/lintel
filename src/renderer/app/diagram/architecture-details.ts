@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import type { AnsweredHunch, Architecture } from '../../../shared/contracts';
+import type { Architecture, DecisionHunch } from '../../../shared/contracts';
 import type { Diagram } from '../../../shared/diagram';
 import { icons } from '../core/icons';
 
@@ -10,7 +10,7 @@ export interface ArchitectureItem {
   chokepoints: Architecture['chokepoints'];
   decisions: Architecture['decisions'];
   /** O palpite privado de cada decisão, pelo id dela (ADR-0054). */
-  hunches: ReadonlyMap<string, AnsweredHunch>;
+  hunches: ReadonlyMap<string, DecisionHunch>;
 }
 
 const SHARED_CSS = `
@@ -64,7 +64,7 @@ const SHARED_CSS = `
               }
             </ul>
             @if (hunches().get(d.id); as hunch) {
-              <p class="palpite" data-testid="decision-hunch" [title]="'Você respondeu a: ' + hunch.question + ' Só você vê.'">Seu palpite: {{ hunch.answer }}</p>
+              <p class="palpite" data-testid="decision-hunch" title="Só você vê.">Seu palpite: {{ hunch.answer }}<small data-testid="decision-hunch-question">Você respondeu a: {{ hunch.question }}</small></p>
             }
             <h4>O arquiteto escolheu</h4>
             <p data-testid="decision-chosen"><strong>{{ f.chosen }}.</strong> {{ d.decision }}</p>
@@ -153,6 +153,11 @@ const SHARED_CSS = `
     .palpite {
       color: var(--text-muted);
     }
+    .palpite small {
+      display: block;
+      font: var(--font-caption);
+      color: var(--text-subtle);
+    }
     h4 {
       margin: var(--space-3) 0 2px;
       font: var(--font-caption);
@@ -187,7 +192,7 @@ export class DecisionList {
   protected readonly icons = icons;
   readonly decisions = input.required<Architecture['decisions']>();
   readonly textOf = input.required<(id: string) => string>();
-  readonly hunches = input<ReadonlyMap<string, AnsweredHunch>>(new Map());
+  readonly hunches = input<ReadonlyMap<string, DecisionHunch>>(new Map());
   readonly empty = input('Nenhuma decisão registrada.');
   readonly requirement = output<string>();
 }

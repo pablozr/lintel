@@ -130,4 +130,7 @@ export const migrations: string[] = [
    );
    CREATE INDEX hunch_rounds_project ON hunch_rounds(project_id);
    CREATE TABLE hunch_muted (project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE);`,
+  // A decisão que responde a cada pergunta do palpite (ADR-0054): só vale para as decisões guardadas junto.
+  `ALTER TABLE hunch_rounds ADD COLUMN decisions TEXT;
+   ALTER TABLE hunch_rounds ADD COLUMN links TEXT NOT NULL DEFAULT '[]';`,
 ];

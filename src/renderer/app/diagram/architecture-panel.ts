@@ -1,8 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import type { AnsweredHunch, ArchitectureView, DiagramFormat } from '../../../shared/contracts';
+import type { ArchitectureView, DecisionHunch, DiagramFormat, HunchesBeside } from '../../../shared/contracts';
+import { decisionsVersion } from '../../../shared/decisions-version';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
-import { matchHunches } from '../../../shared/hunch-match';
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
@@ -279,9 +279,8 @@ export class ArchitecturePanel {
   readonly requirement = output<string>();
 
   protected readonly view = signal<ArchitectureView | null>(null);
-  private readonly answered = signal<AnsweredHunch[]>([]);
-  /** Casa com todas as decisões, não só as da caixa: a que melhor corresponde pode não estar nela. */
-  protected readonly hunches = computed(() => matchHunches(this.answered(), this.view()?.architecture?.decisions ?? []));
+  private readonly beside = signal<HunchesBeside | null>(null);
+  protected readonly hunches = computed(() => hunchesOn(this.beside(), this.view()));
   protected readonly selected = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly exported = signal('');
@@ -345,18 +344,19 @@ export class ArchitecturePanel {
       const moves = this.moves;
       // Ler antes de a última posição ser gravada traria a caixa de volta.
       await this.saver.write();
-      // O palpite é um extra: se a leitura dele falhar, a arquitetura aparece sem ele.
-      const [view, answered] = await Promise.all([this.api.artifacts.architecture(id), this.api.hunch.answered(id).catch(() => [])]);
+      const view = await this.api.artifacts.architecture(id);
       if (id !== this.projectId()) return;
       // O mesmo diagrama continua o mesmo objeto: não desenha de novo nem recolhe os grupos.
       const shown = this.view()?.diagram;
       if (shown && JSON.stringify(shown) === JSON.stringify(view.diagram)) view.diagram = shown;
       this.view.set(view);
-      this.answered.set(answered);
       // Item que sumiu sai da escolha: voltando depois, não abre os detalhes sozinho.
       if (!view.architecture || !view.diagram?.nodes.some((n) => n.id === this.selected())) this.selected.set(null);
       if (moves === this.moves) this.positions.set(view.positions);
     });
+    // O palpite é um extra e pode demorar: a arquitetura não espera por ele nem avisa se falhar.
+    const show = (beside: HunchesBeside | null) => id === this.projectId() && this.beside.set(beside);
+    void this.api.hunch.beside(id).then(show, () => show(null));
   }
 
   protected move(positions: DiagramPositions): void {
@@ -405,4 +405,10 @@ export class ArchitecturePanel {
     });
     this.busy.set(false);
   }
+}
+
+/** O palpite pelo ID da decisão. Ligado a outras decisões que não as da tela, não aparece. */
+export function hunchesOn(beside: HunchesBeside | null, view: ArchitectureView | null): ReadonlyMap<string, DecisionHunch> {
+  const valid = beside?.version === decisionsVersion(view?.architecture?.decisions ?? []);
+  return new Map((valid ? beside.hunches : []).map((hunch) => [hunch.decision, hunch]));
 }

@@ -10,6 +10,7 @@ import {
   FsArtifactFiles,
   GhIssues,
   GitArtifactCommits,
+  readArchitecture,
   refreshStage,
   registerArtifactsIpc,
   type ArtifactsDeps,
@@ -245,7 +246,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     },
     checks: { afterRun: (stage, dir, skill, changed) => refreshStage(artifacts, stage, dir, skill, changed) },
     redaction: new SqliteRedactionStore(db, (projectId) => getRedaction(projects, projectId)),
-    hunches: { enabled: () => settings.get().hunches, store: new SqliteHunchStore(db) },
+    hunches: { enabled: () => settings.get().hunches, store: new SqliteHunchStore(db), readDecisions: (yaml) => readArchitecture(yaml).architecture?.decisions ?? [] },
     redactedCopy: new GitRedactedCopy(join(userData, 'ocultos')),
     code: {
       links: {

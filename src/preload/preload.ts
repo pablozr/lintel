@@ -87,7 +87,7 @@ const api: LintelApi = {
     skip: (runId) => ipcRenderer.invoke(hunchChannels.skip, runId),
     mute: (projectId) => ipcRenderer.invoke(hunchChannels.mute, projectId),
     clear: () => ipcRenderer.invoke(hunchChannels.clear),
-    answered: (projectId) => ipcRenderer.invoke(hunchChannels.answered, projectId),
+    beside: (projectId) => ipcRenderer.invoke(hunchChannels.beside, projectId),
   },
   code: {
     get: (projectId) => ipcRenderer.invoke(codeChannels.get, projectId),

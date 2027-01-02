@@ -59,6 +59,37 @@ it('apagar tira o texto também do arquivo, mas não volta a perguntar nem esque
   expect(store.muted('p1')).toBe(false);
 });
 
+it('guarda a ligação só para a versão das decisões que a gerou, e pede uma vez por versão', () => {
+  addRun('r1', 'p1');
+  const store = new SqliteHunchStore(db);
+  store.claim('r1', 'p1');
+  store.save('r1', [{ ...hunch, answer: 'Na nuvem' }]);
+  const links = [{ question: hunch.question, decision: 'D-01' }];
+  expect([store.claimLinks('r1', 'v1'), store.claimLinks('r1', 'v1')]).toEqual([true, false]);
+  store.saveLinks('r1', 'v1', links);
+  expect([store.links('r1', 'v1'), store.links('r1', 'v2')]).toEqual([links, []]);
+  expect(store.claimLinks('r1', 'v2')).toBe(true);
+  expect([store.links('r1', 'v1'), store.links('r1', 'v2')]).toEqual([[], []]);
+  // A resposta que chega depois de a arquitetura mudar não vale para a versão nova.
+  store.saveLinks('r1', 'v1', links);
+  expect(store.links('r1', 'v2')).toEqual([]);
+});
+
+it('apagar leva também as ligações e as decisões guardadas com elas, inclusive do arquivo', () => {
+  addRun('r1', 'p1');
+  const store = new SqliteHunchStore(db);
+  store.claim('r1', 'p1');
+  store.save('r1', [{ ...hunch, answer: 'Na nuvem' }]);
+  store.claimLinks('r1', 'versao-que-precisa-sumir');
+  store.saveLinks('r1', 'versao-que-precisa-sumir', [{ question: 'ligacao-que-precisa-sumir', decision: 'D-01' }]);
+  expect([onDisk('versao-que-precisa-sumir'), onDisk('ligacao-que-precisa-sumir')]).toEqual([true, true]);
+  expect(store.clear()).toBe(true);
+  expect([onDisk('versao-que-precisa-sumir'), onDisk('ligacao-que-precisa-sumir')]).toEqual([false, false]);
+  // A resposta da IA que chega depois de apagar não grava de novo.
+  store.saveLinks('r1', 'versao-que-precisa-sumir', [{ question: 'ligacao-que-precisa-sumir', decision: 'D-01' }]);
+  expect(onDisk('ligacao-que-precisa-sumir')).toBe(false);
+});
+
 it('apagar também tira as versões antigas da linha, que o SQLite move ao regravar', () => {
   const store = new SqliteHunchStore(db);
   for (let i = 0; i < 12; i++) {
@@ -118,5 +149,24 @@ it('o banco de uma versão anterior abre, mantém o que tinha e ganha os palpite
   const now = openDatabase(old);
   expect(now.prepare('SELECT count(*) AS n FROM projects').get()).toEqual({ n: 2 });
   expect(new SqliteHunchStore(now).answered('p1')).toEqual([]);
+  now.close();
+});
+
+it('o palpite respondido antes de existir a ligação continua lá e pode ser ligado', () => {
+  const old = join(dir, 'sem-ligacao.sqlite');
+  const before = migrations.findIndex((sql) => sql.includes('ADD COLUMN links'));
+  expect(before).toBeGreaterThan(0);
+  const previous = openDatabase(old, migrations.slice(0, before));
+  seed(previous);
+  const current = db;
+  db = previous;
+  addRun('r1', 'p1');
+  db = current;
+  previous.prepare("INSERT INTO hunch_rounds (run_id, project_id, questions) VALUES ('r1', 'p1', ?)").run(JSON.stringify([{ ...hunch, answer: 'Na nuvem' }]));
+  previous.close();
+  const now = openDatabase(old);
+  const store = new SqliteHunchStore(now);
+  expect(store.asked('p1')).toEqual({ runId: 'r1', questions: [{ ...hunch, answer: 'Na nuvem' }] });
+  expect([store.links('r1', 'v1'), store.claimLinks('r1', 'v1')]).toEqual([[], true]);
   now.close();
 });

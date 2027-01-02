@@ -29,18 +29,22 @@ export function hunchPrompt(requirements: string): string {
 
 /** Lê a resposta e fica só com as perguntas que servem. Vazio: não há o que mostrar. */
 export function readHunches(answer: string): Hunch[] {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(answer.slice(answer.indexOf('['), answer.lastIndexOf(']') + 1));
-  } catch {
-    return [];
-  }
   const hunches: Hunch[] = [];
-  for (const item of Array.isArray(raw) ? raw : []) {
+  for (const item of readJsonList(answer)) {
     const hunch = toHunch(item);
     if (hunch && !hunches.some((other) => byName(other.question, hunch.question) === 0)) hunches.push(hunch);
   }
   return hunches.slice(0, MAX_QUESTIONS);
+}
+
+/** A lista JSON dentro da resposta. Vazia se não houver uma legível. */
+export function readJsonList(answer: string): unknown[] {
+  try {
+    const raw: unknown = JSON.parse(answer.slice(answer.indexOf('['), answer.lastIndexOf(']') + 1));
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
 }
 
 function toHunch(item: unknown): Hunch | null {
