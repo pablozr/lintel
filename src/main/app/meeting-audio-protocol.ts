@@ -25,7 +25,8 @@ export function serveMeetingAudio(deps: MeetingsDeps): void {
       headers['Content-Range'] = `bytes ${range.start}-${range.end}/${total}`;
       return new Response(body, { status: 206, headers });
     } catch {
-      return new Response('Not found', { status: 404 });
+      // Fora do http, o Chromium ignora o status: leria o corpo de um 404 como som e pediria o resto sem parar.
+      return Response.error();
     }
   });
 }

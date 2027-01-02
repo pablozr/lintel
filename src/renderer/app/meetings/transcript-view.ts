@@ -146,7 +146,7 @@ interface NameRow {
             aria-valuemin="0"
             [attr.aria-valuemax]="duration()"
             [attr.aria-valuenow]="time()"
-            [attr.aria-valuetext]="broken() ? 'O áudio falhou' : slow() ? 'Carregando o áudio' : clock(time())"
+            [attr.aria-valuetext]="position()"
             (pointerdown)="grab($event)"
             (pointermove)="drag($event)"
             (pointerup)="release($event)"
@@ -919,6 +919,8 @@ export class TranscriptView {
   protected readonly broken = signal(false);
   protected readonly time = signal(0);
   private readonly audioDuration = signal(0);
+  /** O valor da posição para o leitor de tela: sempre o tempo, para quem arrasta saber aonde vai, e o estado depois. */
+  protected readonly position = computed(() => clock(this.time()) + (this.broken() ? ', o áudio falhou' : this.slow() ? ', carregando o áudio' : ''));
   protected readonly duration = computed(() => this.audioDuration() || (this.data()?.meeting.durationSec ?? 0));
   private readonly rate = signal(1);
   protected readonly rateLabel = computed(() => `${String(this.rate()).replace('.', ',')}×`);
@@ -1027,7 +1029,7 @@ export class TranscriptView {
       const d = this.data();
       if (!d || !d.meeting.audio.length) return;
       const reading = untracked(this.nav.reading)!;
-      const audio = new Audio(meetingAudioUrl(reading.projectId, reading.meetingId));
+      const audio = new Audio(freshUrl(meetingAudioUrl(reading.projectId, reading.meetingId)));
       audio.preload = 'metadata';
       audio.playbackRate = untracked(this.rate);
       audio.addEventListener('loadedmetadata', () => this.audioDuration.set(Number.isFinite(audio.duration) ? audio.duration : 0));
@@ -1076,6 +1078,23 @@ export class TranscriptView {
         clearTimeout(timer);
         this.slow.set(false);
       });
+    });
+
+    // Faltou áudio no meio: o Chromium insiste por ~30 s antes de dizer que falhou. Se a trilha não existe mais,
+    // pedir de novo por outra URL recomeça do zero, e aí ele desiste na primeira falha.
+    effect((onCleanup) => {
+      const reading = this.slow() ? untracked(this.nav.reading) : null;
+      if (!reading) return;
+      let alive = true;
+      onCleanup(() => (alive = false));
+      void this.api.meetings
+        .summary(reading.projectId, reading.meetingId)
+        .then((meeting) => meeting.audio.includes('mic'), () => false)
+        .then((exists) => {
+          if (!alive || exists || !this.audio) return;
+          this.reload(this.audio);
+          this.start();
+        });
     });
 
     // Aberta por um trecho citado: marca a fala, rola até ela e toca dali.
@@ -1488,13 +1507,9 @@ export class TranscriptView {
     if (!this.active()) return;
     const audio = this.audio;
     if (!audio) return;
-    // Depois de um erro, o elemento recusa todo `play`, e o Chromium lembra a falha pela URL: `load()` não
-    // pede o arquivo de novo. Com outra URL ele pede; o protocolo só lê o caminho.
+    // Depois de um erro, o elemento recusa todo `play`.
     if (audio.error) {
-      audio.src = `${audio.src.split('?')[0]}?${Date.now()}`;
-      // Trocar o endereço recarrega o elemento, que volta ao começo e a 1×.
-      audio.currentTime = this.time();
-      audio.playbackRate = this.rate();
+      this.reload(audio);
       this.clearFailure();
     }
     void audio.play().then(() => {
@@ -1504,6 +1519,13 @@ export class TranscriptView {
       // A falha do próprio áudio já foi avisada pelo evento `error`.
       if ((error as Error).name !== 'AbortError' && !audio.error) this.ws.error.set(errorMessage(error));
     });
+  }
+
+  private reload(audio: HTMLAudioElement): void {
+    audio.src = freshUrl(audio.src);
+    // Trocar o endereço recarrega o elemento, que volta ao começo e a 1×.
+    audio.currentTime = this.time();
+    audio.playbackRate = this.rate();
   }
 
   /** Só o aviso do áudio: um erro de outra origem continua na tela. */
@@ -1544,6 +1566,16 @@ export class TranscriptView {
     cancelAnimationFrame(this.frame);
     if (this.audio) this.time.set(this.audio.currentTime);
   }
+}
+
+let audioRequests = 0;
+
+/**
+ * O Chromium lembra a falha pela URL, até com o elemento desmontado: a mesma URL falha sem pedir o arquivo.
+ * Com outra busca ele pede; o protocolo só lê o caminho.
+ */
+function freshUrl(url: string): string {
+  return `${url.split('?')[0]}?${++audioRequests}`;
 }
 
 function keyOf(projectId: string, meetingId: string): string {
