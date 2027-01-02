@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import type { Architecture } from '../../../shared/contracts';
+import type { Architecture, DecisionHunch } from '../../../shared/contracts';
 import type { Diagram } from '../../../shared/diagram';
 import { icons } from '../core/icons';
 
@@ -9,6 +9,8 @@ export interface ArchitectureItem {
   component: Architecture['components'][number] | null;
   chokepoints: Architecture['chokepoints'];
   decisions: Architecture['decisions'];
+  /** O palpite privado de cada decisão, pelo id dela (ADR-0054). */
+  hunches: ReadonlyMap<string, DecisionHunch>;
 }
 
 const SHARED_CSS = `
@@ -61,6 +63,9 @@ const SHARED_CSS = `
                 </li>
               }
             </ul>
+            @if (hunches().get(d.id); as hunch) {
+              <p class="palpite" data-testid="decision-hunch" title="Só você vê.">Seu palpite: {{ hunch.answer }}<small data-testid="decision-hunch-question">Você respondeu a: {{ hunch.question }}</small></p>
+            }
             <h4>O arquiteto escolheu</h4>
             <p data-testid="decision-chosen"><strong>{{ f.chosen }}.</strong> {{ d.decision }}</p>
           } @else {
@@ -145,6 +150,14 @@ const SHARED_CSS = `
       margin-top: var(--space-2);
       color: var(--text-muted);
     }
+    .palpite {
+      color: var(--text-muted);
+    }
+    .palpite small {
+      display: block;
+      font: var(--font-caption);
+      color: var(--text-subtle);
+    }
     h4 {
       margin: var(--space-3) 0 2px;
       font: var(--font-caption);
@@ -179,6 +192,7 @@ export class DecisionList {
   protected readonly icons = icons;
   readonly decisions = input.required<Architecture['decisions']>();
   readonly textOf = input.required<(id: string) => string>();
+  readonly hunches = input<ReadonlyMap<string, DecisionHunch>>(new Map());
   readonly empty = input('Nenhuma decisão registrada.');
   readonly requirement = output<string>();
 }
@@ -210,7 +224,7 @@ export class DecisionList {
           <p>{{ point.risk }}<span>{{ point.mitigation }}</span></p>
         </div>
       }
-      <app-decision-list [decisions]="it.decisions" [textOf]="textOf()" empty="Nenhuma decisão cita este nó." (requirement)="requirement.emit($event)" />
+      <app-decision-list [decisions]="it.decisions" [hunches]="it.hunches" [textOf]="textOf()" empty="Nenhuma decisão cita este nó." (requirement)="requirement.emit($event)" />
       <button class="btn todas" data-testid="all-decisions" (click)="all.emit()">Ver todas as decisões</button>
     }
   `,

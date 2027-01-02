@@ -14,6 +14,7 @@ import { normalizePath, PROVIDER_FOLDERS, runScope, splitByScope } from '../doma
 import type { NewMessage, RunContext, StageCheckResult, WorkflowDeps } from '../ports';
 import { CodeRun } from './code-run';
 import { continueReview } from './continue-review';
+import { linkHunches } from './link-hunches';
 import { RedactedRun } from './redacted-run';
 
 /** O que saiu da pasta da etapa e o git não conseguiu desfazer. */
@@ -226,6 +227,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     if (mounting && ctx.signal.aborted && ctx.signal.reason === 'cancelar') thread.finish('cancelado', null, 'Execução cancelada.');
     else thread.finish('erro', readableText(error));
   } finally {
+    // Sem esperar: a ligação do palpite é um extra e não segura a fila.
+    if (run.stage === 'arquitetura') void linkHunches(deps, run.id, run.projectId);
     // Também em erro, cancelamento e pausa: a cópia do código não sobrevive à execução.
     await code?.dispose();
   }

@@ -83,7 +83,7 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
     queue: { enqueue: (runId) => (queue.push(runId), runId), cancel: async () => undefined },
     redaction: new SqliteRedactionStore(db, async () => options.hiddenNames ?? null),
     // O palpite privado não faz parte do que o eval mede.
-    hunches: { enabled: () => false, store: new SqliteHunchStore(db) },
+    hunches: { enabled: () => false, store: new SqliteHunchStore(db), readDecisions: () => [] },
     redactedCopy: new GitRedactedCopy(`${project}-ocultos`),
     // Nenhum caso do eval tem repositório ligado.
     code: {

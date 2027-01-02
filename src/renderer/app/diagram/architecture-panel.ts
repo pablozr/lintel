@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import type { ArchitectureView, DiagramFormat } from '../../../shared/contracts';
+import type { ArchitectureView, DecisionHunch, DiagramFormat, HunchesBeside } from '../../../shared/contracts';
+import { decisionsVersion } from '../../../shared/decisions-version';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { LINTEL_API } from '../core/api';
 import { icons } from '../core/icons';
@@ -111,10 +112,10 @@ const FORMATS: { id: DiagramFormat; label: string; use: string }[] = [
           @if (tab === null) {
             <section data-testid="architecture-details">
               <h3 class="titulo">Decisões</h3>
-              <app-decision-list [decisions]="a.decisions" [textOf]="textOf" (requirement)="requirement.emit($event)" />
+              <app-decision-list [decisions]="a.decisions" [hunches]="hunches()" [textOf]="textOf" (requirement)="requirement.emit($event)" />
             </section>
           } @else if (tab === 'decisoes') {
-            <app-decision-list [decisions]="a.decisions" [textOf]="textOf" (requirement)="requirement.emit($event)" />
+            <app-decision-list [decisions]="a.decisions" [hunches]="hunches()" [textOf]="textOf" (requirement)="requirement.emit($event)" />
           }
         }
         <app-constitution-editor [projectId]="projectId()" [rules]="v.constitution" [suggestions]="v.suggestions" (saved)="load()" />
@@ -278,6 +279,8 @@ export class ArchitecturePanel {
   readonly requirement = output<string>();
 
   protected readonly view = signal<ArchitectureView | null>(null);
+  private readonly beside = signal<HunchesBeside | null>(null);
+  protected readonly hunches = computed(() => hunchesOn(this.beside(), this.view()));
   protected readonly selected = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly exported = signal('');
@@ -351,6 +354,9 @@ export class ArchitecturePanel {
       if (!view.architecture || !view.diagram?.nodes.some((n) => n.id === this.selected())) this.selected.set(null);
       if (moves === this.moves) this.positions.set(view.positions);
     });
+    // O palpite é um extra e pode demorar: a arquitetura não espera por ele nem avisa se falhar.
+    const show = (beside: HunchesBeside | null) => id === this.projectId() && this.beside.set(beside);
+    void this.api.hunch.beside(id).then(show, () => show(null));
   }
 
   protected move(positions: DiagramPositions): void {
@@ -376,6 +382,7 @@ export class ArchitecturePanel {
       component: view.architecture.components.find((c) => c.node === node.id) ?? null,
       chokepoints,
       decisions: view.architecture.decisions.filter((d) => d.nodes.includes(node.id) || cited.has(d.id)),
+      hunches: this.hunches(),
     };
   }
 
@@ -398,4 +405,10 @@ export class ArchitecturePanel {
     });
     this.busy.set(false);
   }
+}
+
+/** O palpite pelo ID da decisão. Ligado a outras decisões que não as da tela, não aparece. */
+export function hunchesOn(beside: HunchesBeside | null, view: ArchitectureView | null): ReadonlyMap<string, DecisionHunch> {
+  const valid = beside?.version === decisionsVersion(view?.architecture?.decisions ?? []);
+  return new Map((valid ? beside.hunches : []).map((hunch) => [hunch.decision, hunch]));
 }

@@ -72,7 +72,7 @@ beforeEach(async () => {
     queue: { enqueue: (runId) => (queued.push(runId), `job-${runId}`), cancel: async () => undefined },
     checks: { afterRun: async () => checks },
     redaction: new SqliteRedactionStore(db, async () => hiddenNames),
-    hunches: { enabled: () => false, store: new SqliteHunchStore(db) },
+    hunches: { enabled: () => false, store: new SqliteHunchStore(db), readDecisions: () => [] },
     redactedCopy: new GitRedactedCopy(`${dir}-ocultos`),
     code: {
       links: { get: () => null, set: () => undefined },

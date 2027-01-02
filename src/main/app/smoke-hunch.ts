@@ -1,28 +1,37 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { FakeAgent } from '../modules/workflow';
 import { openDatabase } from '../platform/db';
 import { GitRepo } from '../platform/git';
 import type { Services } from './container';
-import { ARCHITECTURE_FILES } from './smoke-architecture';
+import { ARCHITECTURE_FILES, WHOLE } from './smoke-architecture';
 import { commitExample } from './smoke-fixture';
 import { smokeUi } from './smoke-ui';
 
 type Js = <T>(code: string) => Promise<T>;
 
 /** Só aparecem no palpite: achá-los fora do banco é vazamento. */
-const SECRET = 'Separados no cofre azul';
+const SECRET = 'Separados no cofrinho';
+const EMAIL = 'Quando o e-mail de confirmação sai?';
 const QUESTION = 'Como os pedidos e as aprovações ficam guardados?';
 const ROUND = JSON.stringify([
-  { pergunta: 'Quando o e-mail de confirmação sai?', opcoes: ['Na hora da venda', 'Depois por uma fila'] },
+  { pergunta: EMAIL, opcoes: ['Na hora', 'Depois por uma fila'] },
   { pergunta: QUESTION, opcoes: [SECRET, 'Juntos'] },
   { pergunta: 'Onde o sistema vai rodar?', opcoes: ['Na nuvem', 'Num servidor da empresa', 'Nos dois'] },
 ]);
+const LINKS = JSON.stringify([
+  { pergunta: 'P1', decisao: 'D-01' },
+  { pergunta: 'P2', decisao: 'D-02' },
+  { pergunta: 'P3', decisao: 'nenhuma' },
+]);
+/** Como a linha aparece: o palpite e a pergunta que a pessoa respondeu. */
+const line = (answer: string, question: string) => `Seu palpite: ${answer} | Você respondeu a: ${question}`;
+const LINE_TEXT = `((el) => el.firstChild.textContent.trim() + ' | ' + el.querySelector('[data-testid="decision-hunch-question"]').textContent.trim())`;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** O palpite privado (ADR-0054): desligado, ligado, responder, pular, falhar, silenciar e apagar, com um provedor falso. */
+/** O palpite privado (ADR-0054): desligado, ligado, responder, pular, ligar à decisão, ver ao lado dela, exportar, falhar, silenciar e apagar, com um provedor falso. */
 export async function hunchThroughUi(
   win: BrowserWindow,
   js: Js,
@@ -45,7 +54,8 @@ export async function hunchThroughUi(
   const active = () => services.workflow.chat.activeRun(project.id, 'arquitetura');
 
   const fake = new FakeAgent('claude', () => [{ type: 'esperar-cancelar' }]);
-  fake.answer = () => [{ type: 'texto', text: ROUND }, { type: 'fim' }];
+  const isLink = (ask: { prompt: string }) => ask.prompt.includes('"decisoes"');
+  fake.answer = (ask) => [{ type: 'texto', text: isLink(ask) ? LINKS : ROUND }, { type: 'fim' }];
   services.workflow.agents.claude = fake;
   await js(`window.api.workflow.acceptConsent('claude')`);
 
@@ -130,12 +140,81 @@ export async function hunchThroughUi(
   checks['guardou'] = services.workflow.hunches.store.answered(project.id).map((h) => h.answer).join('|') === `Depois por uma fila|${SECRET}`;
   await stop();
 
+  const architecture = Object.keys(ARCHITECTURE_FILES).filter((path) => path.startsWith('arquitetura/'));
+  for (const path of architecture) {
+    mkdirSync(dirname(join(project.dir, path)), { recursive: true });
+    writeFileSync(join(project.dir, path), ARCHITECTURE_FILES[path]!);
+  }
+  await new GitRepo(project.dir).commitAll('arquitetura: exemplo');
+  const beside = async () => {
+    await click('[data-testid="arch-view-decisoes"]');
+    await has('[data-testid="decision"]');
+    await sleep(500);
+    return js<Record<string, string>>(`(() => {
+      const found = {};
+      for (const el of document.querySelectorAll('[data-testid="decision"]')) {
+        el.open = true;
+        const line = el.querySelector('[data-testid="decision-hunch"]');
+        if (line) found[el.querySelector('.codigo').textContent] = ${LINE_TEXT}(line);
+      }
+      return found;
+    })()`);
+  };
+  await reopen();
+  checks['semLigacaoNaoMostra'] = Object.keys(await beside()).length === 0 && fake.asks.length === 1;
+  // A arquitetura termina com a tela aberta: a linha aparece sem a pessoa sair e voltar.
+  await generate();
+  await stop();
+  await until('a linha ao lado da decisão', async () => Object.keys(await beside()).length === 2);
+  report['aoLado'] = await beside();
+  checks['aoLadoDaDecisao'] = JSON.stringify(report['aoLado']) === JSON.stringify({ 'D-01': line('Depois por uma fila', EMAIL), 'D-02': line(SECRET, QUESTION) });
+  const link = fake.asks.at(-1)!.prompt;
+  report['pedidoDaLigacao'] = link;
+  checks['mandaSoAsPerguntas'] = fake.asks.length === 2 && isLink({ prompt: link }) && [EMAIL, QUESTION, 'Onde o sistema vai rodar?'].every((q) => link.includes(q)) && !['Na hora', 'Depois por uma fila', 'cofrinho', 'Juntos', 'Na nuvem'].some((option) => link.includes(option));
+  report['ordem'] = await js<string>(`(() => {
+    const d = document.querySelector('[data-testid="decision-hunch"]').closest('details');
+    return [...d.querySelectorAll('[data-testid]')].map((el) => el.dataset.testid).filter((id, i, all) => id !== all[i - 1]).join(' ');
+  })()`);
+  checks['antesDaEscolha'] = report['ordem'] === 'decision-option decision-hunch decision-hunch-question decision-chosen decision-changes';
+  await shot('palpite-ao-lado', '[data-testid="decision-hunch"]');
+  win.setContentSize(1100, 700);
+  await click('[data-testid="arch-view-diagrama"]');
+  await js(`(async () => {
+    const waitFor = ${waitFor};
+    ${WHOLE};
+    (await waitFor('[data-node="banco"]')).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return true;
+  })()`);
+  checks['noPainelDaCaixa'] = (await js<string>(`(${waitFor})('[data-testid="architecture-details"] [data-testid="decision-hunch"]').then(${LINE_TEXT})`)) === line(SECRET, QUESTION);
+  await shot('palpite-painel-1100', '[data-testid="architecture-details"] [data-testid="decision-hunch"]');
+
+  // Tudo o que sai do app com a linha na tela: o diagrama, o documento e um pedido ao agente.
   const base = dirname(app.getPath('userData'));
+  for (const format of ['svg', 'pdf']) {
+    rmSync(join(base, `smoke.${format}`), { force: true });
+    await js(`(${waitFor})('[data-testid="diagram-export-${format}"]').then((el) => { el.click(); return true; })`);
+    await until(`exportar o diagrama em ${format}`, () => existsSync(join(base, `smoke.${format}`)));
+  }
+  report['pdf'] = await js(`window.api.artifacts.exportPdf(${JSON.stringify(project.id)}, 'arquitetura', 'arquitetura.md')`);
+  checks['exportouComALinha'] = !!report['pdf'] && readFileSync(join(base, 'smoke.svg'), 'utf8').startsWith('<svg');
+  win.setContentSize(...size);
+  await generate();
+  await stop();
+  await sleep(500);
+  checks['umaChamadaPorVersao'] = fake.asks.length === 2;
+
+  await js(`window.api.settings.setHunches(false)`);
+  await reopen();
+  checks['desligadoNaoMostra'] = Object.keys(await beside()).length === 0;
+  await js(`window.api.settings.setHunches(true)`);
+  await reopen();
+  checks['ligadoVolta'] = Object.keys(await beside()).length === 2;
+
   const leaks = () => filesWith(base, SECRET).filter((file) => !/lintel\.sqlite(-wal|-shm)?$/.test(file));
   report['vazou'] = leaks();
   checks['soNoBanco'] = leaks().length === 0 && filesWith(base, SECRET).length > 0;
   checks['foraDoGit'] = !JSON.stringify(await new GitRepo(project.dir).log()).includes(SECRET);
-  checks['foraDosPedidos'] = !JSON.stringify(fake.runs).includes(SECRET);
+  checks['foraDosPedidos'] = !JSON.stringify([fake.runs, fake.asks]).includes(SECRET);
 
   await click('[data-testid="open-settings"]');
   await js(`(${waitFor})('[data-testid="hunches-toggle"][aria-checked="true"]').then(() => true)`);
@@ -164,9 +243,14 @@ export async function hunchThroughUi(
 
   await js(`[...document.querySelectorAll('app-sidebar button, app-sidebar a')].find((el) => el.textContent.includes('Projeto do smoke'))?.click()`);
   await openStage();
+  checks['apagadoSomeDaDecisao'] = Object.keys(await beside()).length === 0;
+  await shot('palpite-apagado-sem-linha');
+  // Com a arquitetura pronta não há pergunta: sai do projeto para as próximas gerações.
+  for (const path of architecture) rmSync(join(project.dir, path));
+  await new GitRepo(project.dir).commitAll('arquitetura: sai o exemplo');
   fake.answer = () => [{ type: 'erro', message: 'limite do plano' }];
   await generate();
-  await until('a chamada que falha', () => fake.asks.length === 2);
+  await until('a chamada que falha', () => fake.asks.length === 3);
   await sleep(600);
   checks['falhaNaoAparece'] = !(await shown()) && active()?.state === 'rodando';
   await stop();
@@ -178,7 +262,7 @@ export async function hunchThroughUi(
   await stop();
   await generate();
   await sleep(1000);
-  checks['silenciado'] = !(await shown()) && fake.asks.length === 3;
+  checks['silenciado'] = !(await shown()) && fake.asks.length === 4;
   await stop();
 }
 
