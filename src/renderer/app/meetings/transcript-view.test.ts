@@ -69,9 +69,10 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
   };
   const requests: { arrive: () => void; fail: (message: string) => void }[] = [];
   const setUnsaved = vi.fn(async (_: boolean) => {});
+  const summary = vi.fn((): Promise<unknown> => new Promise((resolve, reject) =>
+      requests.push({ arrive: () => resolve({ audio: ['a'], durationSec: 60 }), fail: (message) => reject(new Error(message)) })));
   const api = { app: { setUnsaved }, meetings: {
-    summary: () => new Promise((resolve, reject) =>
-      requests.push({ arrive: () => resolve({ audio: ['a'], durationSec: 60 }), fail: (message) => reject(new Error(message)) })),
+    summary,
     transcript: async () => ({ lines: Array.from({ length: turns }, (_, i) => ({ index: i, speaker: `s${i % 2}`, startMs: i * 1000, endMs: i * 1000 + 900, text: 'oi' })), notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
     waveform: async () => [],
   } };
@@ -98,7 +99,7 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, audio, fire, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { view, audio, summary, fire, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -484,6 +485,130 @@ it('tocar de novo não apaga um erro que não é do áudio', async () => {
   ws.error.set('Não deu para salvar.');
   view['toggle']();
   expect(ws.error()).toBe('Não deu para salvar.');
+});
+
+it('reabrir a reunião pede o áudio por outra URL: o Chromium guardaria a falha da anterior', async () => {
+  const mounted = await failing();
+  const { nav, audio, fail } = mounted;
+  await fail();
+  const failed = audio.src;
+  nav.close();
+  await settle();
+  nav.open('A', 'm');
+  await hear(mounted);
+  expect(audio.src).not.toBe(failed);
+  expect(new URL(audio.src).pathname).toBe(new URL(failed).pathname);
+});
+
+it('a falha que já não é da reunião aberta não avisa', async () => {
+  const { nav, ws, paint, fail } = await failing();
+  await fail();
+  nav.close();
+  await settle();
+  paint();
+  expect(ws.error()).toBeNull();
+});
+
+it('uma segunda falha sem novo pedido também tira o aviso antes de repetir', async () => {
+  const { painted, paint, fail } = await failing();
+  await fail();
+  paint();
+  await fail();
+  paint();
+  expect(painted).toEqual([null, AUDIO_FAILED, null, AUDIO_FAILED]);
+});
+
+it('no fim do áudio, o botão volta a Tocar', async () => {
+  const { view, fire } = await failing();
+  fire('play');
+  expect(view['playing']()).toBe(true);
+  fire('ended');
+  expect(view['playing']()).toBe(false);
+});
+
+it.each([
+  ['a trilha sumiu', async () => ({ audio: [] }), true],
+  ['a pasta sumiu', async () => Promise.reject(new Error('Reunião não encontrada')), true],
+  ['o áudio está lá, só lento', async () => ({ audio: ['mic'] }), false],
+])('esperando dados no meio, confere se o áudio ainda existe: %s', async (_case, answer, again) => {
+  const { view, fire, audio, summary, play } = await failing();
+  fire('play');
+  fire('playing');
+  audio.currentTime = 21.5;
+  fire('timeupdate');
+  const { src } = audio;
+  const plays = play.mock.calls.length;
+  summary.mockImplementation(answer);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    fire('waiting');
+    await settle();
+    vi.advanceTimersByTime(400);
+    await settle();
+  } finally {
+    vi.useRealTimers();
+  }
+  // Com outra URL, o pedido começa do zero, e aí o Chromium desiste na primeira falha em vez de insistir.
+  expect([audio.src !== src, play.mock.calls.length - plays]).toEqual(again ? [true, 1] : [false, 0]);
+  expect([audio.currentTime, view['time']()]).toEqual([21.5, 21.5]);
+});
+
+/** Espera dados por 400 ms, com a resposta sobre a trilha ainda por vir; `meanwhile` age antes dela. */
+async function missingLate(meanwhile: (mounted: Awaited<ReturnType<typeof failing>>) => void) {
+  const mounted = await failing();
+  const { fire, audio, summary, play } = mounted;
+  fire('play');
+  fire('playing');
+  audio.currentTime = 21.5;
+  fire('timeupdate');
+  let gone!: () => void;
+  summary.mockImplementationOnce(() => new Promise((resolve) => (gone = () => resolve({ audio: [] }))));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    fire('waiting');
+    await settle();
+    vi.advanceTimersByTime(400);
+    await settle();
+  } finally {
+    vi.useRealTimers();
+  }
+  meanwhile(mounted);
+  await settle();
+  const before = { src: audio.src, plays: play.mock.calls.length };
+  gone();
+  await settle();
+  return { ...mounted, asked: audio.src !== before.src, played: play.mock.calls.length - before.plays };
+}
+
+it.each<[string, Parameters<typeof missingLate>[0]]>([
+  ['quem ouvia pausou', ({ fire }) => fire('pause')],
+  ['a reunião fechou', ({ nav }) => nav.close()],
+  ['o áudio falhou sozinho', ({ fire, audio }) => { audio.error = { code: 2 }; fire('error'); }],
+])('a resposta que chega tarde não volta a tocar: %s', async (_case, meanwhile) => {
+  const { asked, played } = await missingLate(meanwhile);
+  expect([asked, played]).toEqual([false, 0]);
+});
+
+it('pedir de novo respeita o ponto e a velocidade escolhidos durante a consulta', async () => {
+  const { asked, played, audio } = await missingLate(({ view }) => {
+    view['seek'](40);
+    view['nextRate']();
+    view['nextRate']();
+  });
+  expect([asked, played, audio.currentTime, audio.playbackRate]).toEqual([true, 1, 40, 1.5]);
+});
+
+it('o valor da posição sempre diz o tempo, e o estado junto', async () => {
+  const { view, fail } = await failing(45);
+  expect(view['position']()).toBe('00:45');
+  view['slow'].set(true);
+  expect(view['position']()).toBe('00:45, carregando o áudio');
+  view['slow'].set(false);
+  await fail();
+  view['seek'](40);
+  expect(view['position']()).toBe('00:40, o áudio falhou');
+  const source = readFileSync(join(import.meta.dirname, 'transcript-view.ts'), 'utf8');
+  expect(source).toContain('[attr.aria-valuetext]="position()"');
 });
 
 it('o carregamento tem uma região de status que já está na página antes do texto, e sem o relógio', () => {

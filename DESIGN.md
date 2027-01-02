@@ -281,13 +281,26 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   título ou por Ctrl+J (Ctrl+\ também vale); fecha pelo mesmo botão, pelo "×",
   por Esc com o foco dentro dele ou pelo mesmo atalho. Os atalhos não agem com
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
-  montado: o rascunho e a execução não se perdem. Aberto, tem 400px (com o
-  app tão ampliado que os dois não cabem, metade da área) e uma fila
+  montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
   de abas de 56px no alto: "Conversa", "Pendências" (só nos Requisitos com
   documento), "Fontes" e "Histórico"; setas, Home e End trocam de aba. Botão, atalho e campo embaixo do documento abrem na Conversa. O
   aviso de envio ao provedor abre o painel sozinho (ou traz a Conversa para a
   frente), com o foco no aviso. Por Esc, um seletor aberto dentro do painel
   fecha antes dele.
+- **Sem espaço para os dois.** Com menos de 760px de área (os 400px do painel
+  mais os 360px do documento), o que só acontece com o app ampliado, o painel
+  aberto cobre o documento, sem divisor: uma coisa de cada vez, na largura
+  toda, em vez de duas colunas ilegíveis. O documento coberto guarda a rolagem
+  e não recebe foco; o foco que estava nele vai para a aba. Fechar volta a ele,
+  e sair dos detalhes de um item volta à caixa do diagrama. Um diálogo aberto
+  de dentro do documento continua à vista. Aqui o Esc fecha o
+  painel antes da tela ampliada do diagrama, que está atrás dele, mesmo que o
+  foco tenha se perdido ou esteja na barra do alto: sem dono, ele volta para a
+  aba. O menu "Mais ações" aberto fecha antes, sozinho. Com o foco na barra
+  lateral, o Esc não mexe no painel nem no documento coberto. Na Reunião, uma fala
+  achada pela busca fecha o painel, porque a transcrição é o documento.
+- **Palavra sem espaço** (caminho, endereço, nome técnico) quebra no documento e
+  no painel; o texto nunca rola para o lado. Diagrama e tabela rolam por dentro.
 - **Fontes.** De onde o documento veio, só para ler: ele não sai da tela. Um
   controle segmentado escolhe a Reunião ou uma das duas etapas anteriores, e
   abre na mais próxima; no painel estreito ele quebra a linha, sem cortar nome.
@@ -578,7 +591,8 @@ fazer.
 - **Transcrição:** título, "Trocar palavra" e o player no alto; o player
   acompanha a rolagem. Enquanto o som não começa, "Carregando…" toma o lugar do
   tempo, depois de 400 ms; se o áudio falha, "Áudio falhou" fica ali até
-  tocar de novo, e o botão volta a "Tocar". Uma linha por fala: falante em `body-strong` e timestamp
+  tocar de novo, e o botão volta a "Tocar". Para o leitor de tela, o valor da
+  posição sempre começa pelo tempo, com o estado depois. Uma linha por fala: falante em `body-strong` e timestamp
   mono, numa calha à esquerda quando há largura, texto em `body`. Notas
   digitadas pelo usuário durante a reunião aparecem destacadas e alinhadas ao
   tempo em que foram escritas. Trocar de reunião com uma fala editada e não
@@ -608,9 +622,9 @@ fazer.
   numa faixa no alto; sem diagrama válido, a faixa vem aberta no Diagrama e o
   Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
-  sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
+  sair do diagrama e sem levar o foco (salvo se o painel cobre o documento): o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
-  estreita e o painel aberto fica ao lado. Com a lista de pontos ou o menu
+  estreita e o painel aberto fica ao lado, se couber. Com a lista de pontos ou o menu
   Salvar aberto, Esc fecha só ele e devolve o foco ao botão. Sem eles, Esc sai
   do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha
   o painel.

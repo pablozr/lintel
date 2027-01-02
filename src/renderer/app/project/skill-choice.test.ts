@@ -21,6 +21,7 @@ vi.mock('@angular/core', async (original) => {
   const signals = await import('@angular/core/primitives/signals');
   return {
     ...await original<typeof import('@angular/core')>(),
+    afterEveryRender: () => undefined,
     effect: (run: () => void) => {
       const watch: Watch = signals.createWatch(() => run(), (dirty) => pending.add(dirty), true);
       watch.notify();
