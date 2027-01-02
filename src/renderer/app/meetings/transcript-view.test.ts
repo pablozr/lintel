@@ -34,14 +34,20 @@ afterEach(() => void vi.unstubAllGlobals());
 
 function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, play = vi.fn(async () => {}), detectChanges = () => {} } = {}) {
   const pause = vi.fn();
-  vi.stubGlobal('Audio', class {
-    paused = true;
-    play = play;
-    pause = pause;
-    load = vi.fn();
-    removeAttribute = vi.fn();
-    addEventListener = vi.fn();
-  });
+  const listeners = new Map<string, () => void>();
+  const audio = {
+    src: '',
+    paused: true,
+    error: null as object | null,
+    currentTime: 0,
+    play,
+    pause,
+    load: vi.fn(),
+    removeAttribute: vi.fn(),
+    addEventListener: (name: string, run: () => void) => void listeners.set(name, run),
+  };
+  vi.stubGlobal('Audio', function (src: string) { return Object.assign(audio, { src }); });
+  const fire = (name: string) => listeners.get(name)!();
   const frames = new Map<number, () => void>();
   let frameId = 0;
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.set(++frameId, run), frameId));
@@ -83,7 +89,7 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { view, audio, fire, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -349,6 +355,78 @@ it.each([
   const second = setup({ nav });
   await hear(second);
   expect(second.play).toHaveBeenCalledTimes(1);
+});
+
+it('pedir para tocar mostra carregando, e só o som começado vira tocando', async () => {
+  const mounted = setup();
+  const { view, nav, fire, audio, frame } = mounted;
+  const state = () => [view['playing'](), view['loading'](), view['slow']()];
+  nav.open('A', 'm', 5);
+  await hear(mounted);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    fire('play');
+    fire('waiting');
+    await settle();
+    expect(state()).toEqual([true, true, false]);
+    vi.advanceTimersByTime(400);
+    expect(state()).toEqual([true, true, true]);
+    // Os dados chegaram, mas a saída de áudio ainda não abriu: o tempo está parado.
+    fire('playing');
+    frame();
+    await settle();
+    expect(state()).toEqual([true, true, true]);
+    audio.currentTime += 0.02;
+    frame();
+    await settle();
+    expect(state()).toEqual([true, false, false]);
+    // Os dados acabam no meio, e a pessoa pausa antes de voltarem.
+    fire('waiting');
+    await settle();
+    vi.advanceTimersByTime(400);
+    expect(state()).toEqual([true, true, true]);
+    fire('pause');
+    await settle();
+    expect([view['playing'](), view['slow']()]).toEqual([false, false]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('o áudio que falha avisa e solta o botão; tocar de novo pede o arquivo por outra URL, do mesmo ponto', async () => {
+  const mounted = setup();
+  const { view, nav, fire, audio, ws, play, pause } = mounted;
+  play.mockImplementation(async () => {
+    audio.error = { code: 4 };
+    throw Object.assign(new Error('no supported source'), { name: 'NotSupportedError' });
+  });
+  nav.open('A', 'm', 5);
+  await hear(mounted);
+  fire('play');
+  // O Chromium não pausa o elemento sozinho quando ele falha.
+  audio.paused = false;
+  pause.mockImplementation(() => void (audio.paused = true));
+  fire('error');
+  await settle();
+  expect([view['playing'](), ws.error()]).toEqual([false, 'Não deu para tocar o áudio desta reunião.']);
+  // Reler o projeto apaga o aviso do app; a faixa continua dizendo que o áudio falhou.
+  ws.error.set(null);
+  expect(view['broken']()).toBe(true);
+
+  const failed = audio.src;
+  audio.currentTime = 0;
+  play.mockImplementation(async () => {});
+  view['toggle']();
+  expect(audio.src).not.toBe(failed);
+  expect(new URL(audio.src).pathname).toBe(new URL(failed).pathname);
+  expect(audio.currentTime).toBe(5);
+  fire('play');
+  expect(view['broken']()).toBe(false);
+  ws.error.set('Não deu para tocar o áudio desta reunião.');
+  fire('playing');
+  audio.currentTime = 5.02;
+  fire('timeupdate');
+  expect(ws.error()).toBeNull();
 });
 
 const edits: [string, (view: TranscriptView) => void][] = [
