@@ -147,6 +147,27 @@ describe('runAgent', () => {
     expect(messages().at(-1)).toMatchObject({ role: 'erro' });
   });
 
+  it('a prova de estresse commita só os cartões: o que ela escrever nas respostas ou nos requisitos é desfeito', async () => {
+    const own = { 'projeto/respostas-estresse.yaml': 'respostas: []\n', 'requisitos/requisitos.yaml': 'projeto: Portal\n' };
+    for (const [path, text] of Object.entries(own)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    await new GitRepo(dir).commitAll('projeto: prepara');
+    const files = deps.skills;
+    deps.skills = { list: () => files.list(), get: (name) => ({ ...files.get(name)!, stages: ['requisitos'] }) };
+    scripts.claude = () => [write('projeto/estresse.yaml', 'cartoes: []\n'), ...Object.keys(own).map((path) => write(path, 'do agente\n')), done];
+    sendMessage(deps, { projectId: 'p1', stage: 'requisitos', text: 'faça a prova', provider: 'claude', skill: 'estresse' });
+    await runAgent(deps, queued.at(-1)!, context().ctx);
+
+    expect(deps.chat.getRun(queued.at(-1)!)!.error).toContain('projeto/respostas-estresse.yaml');
+    // Com autocrlf, o git devolve o arquivo com CRLF.
+    for (const [path, text] of Object.entries(own)) expect(readFileSync(join(dir, path), 'utf8').trim()).toBe(text.trim());
+    const [last] = await new GitRepo(dir).log();
+    const diff = await new GitRepo(dir).diff(`${last!.hash}~1`, last!.hash, ['.']);
+    expect(diff.match(/^diff --git.*$/gm)).toEqual(['diff --git a/projeto/estresse.yaml b/projeto/estresse.yaml']);
+  });
+
   it('termina com erro quando o provedor barrou uma escrita fora do escopo', async () => {
     scripts.claude = () => [{ type: 'bloqueado', path: 'fora.md' }, done];
     const { record } = await send('faça o eco');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../../../shared/contracts';
 import { buildHandoff } from './handoff';
-import { isInScope, splitByScope, toProjectPath, WRITE_SCOPES } from './write-scope';
+import { isInScope, runScope, splitByScope, toProjectPath, WRITE_SCOPES } from './write-scope';
 
 describe('escopo de escrita', () => {
   it('aceita a pasta da etapa e os arquivos soltos dela, e recusa o resto', () => {
@@ -13,6 +13,14 @@ describe('escopo de escrita', () => {
     expect(isInScope('AGENTS.md', WRITE_SCOPES.roadmap)).toBe(true);
     expect(isInScope('AGENTS.md.bak', WRITE_SCOPES.roadmap)).toBe(false);
     expect(splitByScope(['ata/a.md', 'fora.md'], WRITE_SCOPES.ata)).toEqual({ inside: ['ata/a.md'], outside: ['fora.md'] });
+  });
+
+  it('a prova de estresse só escreve o arquivo dos cartões', () => {
+    const scope = runScope('requisitos', 'estresse');
+    expect(isInScope('projeto/estresse.yaml', scope)).toBe(true);
+    for (const path of ['projeto/respostas-estresse.yaml', 'requisitos/requisitos.yaml', 'requisitos/estresse.yaml', 'projeto/estresse.yaml.bak', 'projeto/estresse.yaml/x'])
+      expect(isInScope(path, scope), path).toBe(false);
+    expect(isInScope('projeto/respostas-estresse.yaml', runScope('requisitos', 'requisitos'))).toBe(false);
   });
 
   it('converte caminho absoluto do provedor em relativo ao projeto', () => {

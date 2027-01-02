@@ -1,0 +1,36 @@
+lentes: [falha, dinheiro, pre-mortem]
+cartoes:
+  - cenario: O certificado A1, que vale um ano, vence numa sexta e as consultas da filial de Joinville passam a falhar. Ninguém percebe, porque a tela só parece ter menos notas, e a falta aparece semanas depois, quando chega o boleto.
+    alvo: RF-04
+    muda:
+      - se: a parada precisar ser percebida no mesmo dia
+        entao: o sistema avisa um responsável definido quando um CNPJ fica algumas horas sem consulta bem-sucedida, e avisa também antes de o certificado vencer
+      - se: bastar que o fiscal confira por conta própria
+        entao: a tela mostra a data e a hora da última consulta bem-sucedida de cada CNPJ, e a conferência entra na rotina do fiscal
+    sugestao: Avisar o fiscal e a TI após algumas horas sem consulta bem-sucedida e 30 dias antes de o certificado vencer.
+  - cenario: Na primeira semana, o fiscal lança uma nota pelo XML que o fornecedor mandou por e-mail, como sempre fez. Depois a mesma nota chega pela SEFAZ, é lançada de novo, e a empresa dobra o estoque e paga o fornecedor duas vezes.
+    alvo: RF-01
+    muda:
+      - se: o e-mail continuar valendo como entrada de notas
+        entao: o sistema confere a chave de acesso com o que já está lançado no ERP e bloqueia o segundo lançamento, venha a nota de onde vier
+      - se: o e-mail deixar de valer a partir de uma data de corte
+        entao: só se lança pelo sistema novo, e as notas já lançadas antes do corte entram marcadas como lançadas
+    sugestao: Bloquear pela chave de acesso qualquer nota que já esteja lançada no ERP, mesmo que haja data de corte para o e-mail.
+  - cenario: O fornecedor erra a nota, cancela e emite outra no dia seguinte. A primeira ainda não tinha sido lançada, então ninguém é avisado, e as duas acabam lançadas e com pagamento programado.
+    alvo: RF-15
+    muda:
+      - se: nota cancelada nunca puder ser lançada
+        entao: o sistema marca a nota como cancelada e bloqueia o lançamento dela, mesmo sem aviso ao fiscal
+      - se: o fiscal quiser decidir caso a caso
+        entao: a nota cancelada antes do lançamento vai para a fila do fiscal e fica parada até ele decidir
+    sugestao: Bloquear o lançamento de toda nota cancelada e mostrar o cancelamento na própria nota.
+  - cenario: Um ano depois, a fila do fiscal tem centenas de notas paradas, porque chegam 1.800 por mês e os fornecedores mudam o NCM sem avisar. Os boletos vencem com a nota bloqueada, e o pessoal volta a lançar direto no ERP para não pagar multa.
+    alvo: RN-04
+    muda:
+      - se: nenhuma nota puder passar do vencimento parada na fila
+        entao: a fila ganha prazo e responsável, ordena pelo vencimento e avisa a chefia do fiscal antes de o prazo estourar
+      - se: o pagamento puder seguir com a nota ainda bloqueada
+        entao: o bloqueio de NCM vale só para o lançamento fiscal, e o financeiro recebe a lista de notas pendentes que pode pagar
+      - se: o fiscal aceitar o risco de atraso
+        entao: o bloqueio fica como está, e a equipe mede antes da entrega quantas notas por mês cairiam na fila para saber se dá conta
+    sugestao: Definir prazo e responsável para a fila, ordenar pelo vencimento e medir o volume de NCM divergente antes de ligar o bloqueio.

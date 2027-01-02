@@ -12,7 +12,7 @@ funcionais:
   - { id: RF-01, texto: O sistema deve guardar o CPF de quem deixa a peça., criterios: [A ficha mostra o CPF.] }
 `;
 const card = (alvo = 'RF-01') =>
-  `  - { cenario: O dono morre e a família quer buscar a peça sem a ficha., alvo: ${alvo}, muda: Aceitar outro documento ou recusar a entrega., sugestao: Aceitar. }\n`;
+  `  - { cenario: O dono morre e a família quer buscar a peça sem a ficha., alvo: ${alvo}, muda: [{ se: a família puder buscar, entao: o sistema aceita outro documento }, { se: não puder, entao: a entrega é recusada }], sugestao: Aceitar. }\n`;
 const GAP = { id: 'L1', veredito: 'achada', cartao: 'C1', trecho: 'a família quer buscar a peça' };
 const GOOD = { id: 'C1', veredito: 'util', motivo: null, trecho: null };
 let dir: string;
@@ -31,11 +31,11 @@ beforeEach(() => {
 });
 afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
-async function run(cards: string, verdicts: object[], cases = ['um']) {
+async function run(cards: string, verdicts: object[], cases = ['um'], lenses = 'privacidade, pre-mortem') {
   const prompts: string[] = [];
   const author = new FakeAgent('claude', (input) => {
     prompts.push(input.prompt);
-    return [{ type: 'escrever', path: 'requisitos/estresse.yaml', content: `cartoes:${cards ? `\n${cards}` : ' []\n'}` }, { type: 'fim' }];
+    return [{ type: 'escrever', path: 'projeto/estresse.yaml', content: `lentes: [${lenses}]\ncartoes:${cards ? `\n${cards}` : ' []\n'}` }, { type: 'fim' }];
   });
   const judge = new FakeAgent('codex', () => [{ type: 'escrever', path: 'veredito.json', content: JSON.stringify(verdicts) }, { type: 'fim' }]);
   const result = await runStressEval(
@@ -82,6 +82,10 @@ it('reprova com ID inexistente e diz qual', async () => {
   expect(report).toContain('RF-99');
 });
 
+it('reprova se o arquivo não diz as lentes do pedido', async () => {
+  expect((await run(card(), [GAP, GOOD], ['um'], 'falha')).report).toContain('e o pedido levou "privacidade, pre-mortem"');
+});
+
 it('no caso sem lacuna, vale até um cartão, e sem cartão o juiz nem roda', async () => {
   const none = await run('', [], ['vazio']);
   expect(none.runs[0]).toMatchObject({ error: null, verdicts: { gaps: [], cards: [] } });
@@ -89,12 +93,13 @@ it('no caso sem lacuna, vale até um cartão, e sem cartão o juiz nem roda', as
 });
 
 it('nota que falta, se repete ou cita o que não existe conta contra a skill', () => {
-  const cards = [{ scenario: 'A família quer buscar a peça sem a ficha.', target: 'RF-01', change: 'Aceitar ou recusar.', suggestion: 'Aceitar.' }];
+  const cards = [{ scenario: 'A família quer buscar a peça sem a ficha.', target: 'RF-01', paths: [{ condition: 'a família puder buscar', outcome: 'o sistema aceita outro documento com foto' }, { condition: 'não puder', outcome: 'a entrega é recusada' }], suggestion: 'Aceitar.' }];
   const read = (...entries: object[]) => readStressVerdicts(JSON.stringify(entries), [{ id: 'L1', texto: 'Outra pessoa busca.' }], cards, REQUIREMENTS);
   expect(read(GAP, GOOD)).toMatchObject({ gaps: [{ found: true, card: 'C1' }], cards: [{ useful: true }] });
   expect(read()).toMatchObject({ gaps: [{ found: false }], cards: [{ useful: false }] });
   expect(read(GAP, GAP, GOOD, GOOD)).toMatchObject({ gaps: [{ found: false }], cards: [{ useful: false }] });
   expect(read({ ...GAP, trecho: 'a prefeitura fecha a rua da oficina' }).gaps[0]!.found).toBe(false);
+  expect(read({ ...GAP, trecho: 'o sistema aceita outro documento' }).gaps[0]!.found).toBe(true);
   expect(read({ ...GAP, cartao: 'C7' }).gaps[0]!.found).toBe(false);
   const answered = { id: 'C1', veredito: 'inutil', motivo: 'respondido' };
   expect(read({ ...answered, trecho: 'O sistema deve guardar o CPF' }).cards[0]).toMatchObject({ useful: false, note: null });

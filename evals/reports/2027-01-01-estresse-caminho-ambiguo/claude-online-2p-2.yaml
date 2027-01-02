@@ -1,0 +1,42 @@
+lentes: [privacidade, falha, pre-mortem]
+cartoes:
+  - cenario: No dia em que o link entra no ar, as sessões já combinadas ainda estão nos quatro cadernos. Uma paciente de Bruno marca quinta às 9h pelo link, e na quinta aparecem duas pessoas para o mesmo horário.
+    alvo: RF-03
+    muda:
+      - se: a clínica quiser começar com os quatro fisioterapeutas de uma vez
+        entao: todas as sessões futuras e os pacientes em tratamento são cadastrados antes de abrir o link, com responsável e data combinados
+      - se: a clínica preferir começar aos poucos
+        entao: o link abre para um fisioterapeuta por vez, só depois que o caderno dele for passado para o sistema
+    sugestao: Começar por um fisioterapeuta, passar o caderno dele para o sistema e aposentar esse caderno no mesmo dia.
+  - cenario: Na véspera, uma paciente de 70 anos responde ao lembrete com um áudio ou com "amanhã não consigo, pode ser sexta?". O sistema só entende "confirmo" e "cancelo", ninguém lê a mensagem, e ela falta achando que avisou.
+    alvo: RF-09
+    muda:
+      - se: a recepção puder ler essas respostas
+        entao: toda resposta que o sistema não entender vira uma pendência para a Joana, com prazo combinado para ela tratar
+      - se: ninguém puder acompanhar essas respostas
+        entao: o sistema responde na hora que não entendeu, que a sessão continua marcada e que a paciente deve ligar para a recepção
+    sugestao: Avisar a paciente na hora que a sessão continua marcada e deixar a resposta como pendência para a Joana.
+  - cenario: O WhatsApp fica fora do ar na quarta, ou o número da paciente foi digitado errado, e o lembrete de quinta não chega. Ninguém na clínica fica sabendo, porque a Joana parou de mandar mensagem à mão, e a paciente falta.
+    alvo: RF-07
+    muda:
+      - se: a clínica quiser garantir o aviso na véspera
+        entao: o sistema mostra à recepção os lembretes que não foram entregues, a tempo de a Joana ligar
+      - se: o lembrete for só uma cortesia
+        entao: a falta conta mesmo sem lembrete, e a paciente é informada dessa regra na avaliação
+    sugestao: Mostrar à Joana, ainda na véspera, a lista de lembretes não entregues.
+  - cenario: Um casal de pacientes usa o mesmo celular, ou o número cadastrado é o da filha. Os dois têm sessão na quinta, alguém responde "cancelo" e o sistema cancela a sessão da pessoa errada, além de mostrar os horários de um para o outro.
+    alvo: RF-09
+    muda:
+      - se: a clínica aceitar o mesmo número para mais de um paciente
+        entao: o lembrete traz o primeiro nome, a resposta vale só para aquela sessão, e a recepção registra que o paciente concordou em usar o número de outra pessoa
+      - se: cada paciente precisar ter o próprio número
+        entao: o cadastro recusa número repetido, e quem não tem celular próprio fica sem lembrete e marca pela recepção
+    sugestao: Aceitar número compartilhado com a concordância do paciente e amarrar cada resposta a uma sessão.
+  - cenario: Num dia de recepção cheia, a Joana registra falta para a paciente errada. Essa paciente atinge o limite e, na semana seguinte, o link recusa a marcação por uma falta que ela não teve.
+    alvo: RF-16
+    muda:
+      - se: a recepção puder corrigir sozinha
+        entao: o sistema ganha a opção de desfazer a falta, com registro de quem desfez e por quê, e o total da paciente diminui
+      - se: a correção precisar do aval da Marina
+        entao: a recepção só pede a correção, e a falta continua valendo até a Marina aprovar
+    sugestao: Deixar a recepção desfazer a falta, guardando quem desfez e o motivo.

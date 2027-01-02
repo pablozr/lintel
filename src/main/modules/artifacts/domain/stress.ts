@@ -1,32 +1,34 @@
 import { z } from 'zod';
+import type { StressLens as Lens, StressPath } from '../../../../shared/contracts';
+import { STRESS_FILES } from '../../../../shared/stress';
 import type { Requirements } from './requirements';
-import { readYaml, text } from './yaml-source';
+import { copiedText, readYaml } from './yaml-source';
 
 /**
  * A prova de estresse (ADR-0051): o agente procura o que ninguém pensou, olhando os requisitos por
  * poucas lentes. O código escolhe as lentes e confere os cartões; nada aqui depende de IA.
  */
-export const STRESS_FILE = 'requisitos/estresse.yaml';
-export const STRESS_SKILL = 'estresse';
 /** O alvo da lacuna que não tem requisito. */
 export const PROJECT_TARGET = 'projeto';
 export const MAX_CARDS = 5;
 const MAX_LENSES = 3;
-
-export type Lens = 'privacidade' | 'falha' | 'dinheiro' | 'pre-mortem';
+/** Cinco cartões cabem em muito menos. Acima disso o arquivo nem é analisado. */
+const MAX_SOURCE = 64_000;
 
 export interface StressCard {
   scenario: string;
   /** ID de um requisito, ou `projeto`. */
   target: string;
-  /** O que muda no projeto conforme a resposta. */
-  change: string;
+  /** O que muda no projeto, para cada resposta possível. */
+  paths: StressPath[];
   suggestion: string;
 }
 
 export interface StressReading {
   /** Os cartões que valem, até `MAX_CARDS`. Null com o arquivo quebrado. */
   cards: StressCard[] | null;
+  /** As lentes que o agente diz ter usado. Vazia se ele não disse. */
+  lenses: Lens[];
   /** Quantos o agente escreveu, com os recusados. */
   written: number;
   /** Alvos recusados: ID que não existe, item retirado ou pergunta. */
@@ -70,10 +72,21 @@ export function stressRequest(lenses: readonly Lens[]): string {
   return ['Faça a prova de estresse dos requisitos, só com estas lentes:', ...lenses.map((lens) => `- ${lens}: ${QUESTIONS[lens]}`)].join('\n');
 }
 
+/** Os caminhos de um cartão. Em texto corrido, como antes da ADR-0055, não há o que escolher. */
+export const PATHS = z
+  .array(
+    z.object({ se: copiedText('se'), entao: copiedText('entao') }),
+    'o campo muda precisa ser uma lista de caminhos, com se e entao. O texto corrido é do formato antigo: rode a prova de estresse de novo',
+  )
+  .min(2, 'são de 2 a 3 caminhos')
+  .max(3, 'são de 2 a 3 caminhos')
+  .transform((paths) => paths.map(({ se, entao }): StressPath => ({ condition: se, outcome: entao })));
+
 const STRESS = z.object(
   {
+    lentes: z.array(z.string()).catch([]),
     cartoes: z.array(
-      z.object({ cenario: text('cenario'), alvo: text('alvo'), muda: text('muda'), sugestao: text('sugestao') }),
+      z.object({ cenario: copiedText('cenario'), alvo: copiedText('alvo'), muda: PATHS, sugestao: copiedText('sugestao') }),
       'falta a lista cartoes (use [] se não houver)',
     ),
   },
@@ -82,8 +95,9 @@ const STRESS = z.object(
 
 /** Lê os cartões. Alvo que não existe derruba o cartão, e só os primeiros `MAX_CARDS` ficam. */
 export function readStress(source: string, { functional, nonFunctional, rules }: Requirements): StressReading {
+  if (source.length > MAX_SOURCE) return unreadable(`O ${STRESS_FILES.cards} é grande demais para uma prova de estresse.`);
   const { data, errors } = readYaml('estresse.yaml', source, STRESS);
-  if (!data) return { cards: null, written: 0, unknown: [], problems: errors };
+  if (!data) return unreadable(...errors);
   const targets = new Set([PROJECT_TARGET, ...[...functional, ...nonFunctional, ...rules].map((item) => item.id)]);
   const unknown = data.cartoes.map((card) => card.alvo).filter((target) => !targets.has(target));
   const problems = unknown.map((target) => `estresse.yaml: o alvo ${target} não é um requisito. Use um ID que existe ou "${PROJECT_TARGET}".`);
@@ -91,6 +105,11 @@ export function readStress(source: string, { functional, nonFunctional, rules }:
   const cards = data.cartoes
     .filter((card) => targets.has(card.alvo))
     .slice(0, MAX_CARDS)
-    .map((card) => ({ scenario: card.cenario, target: card.alvo, change: card.muda, suggestion: card.sugestao }));
-  return { cards, written: data.cartoes.length, unknown, problems };
+    .map((card) => ({ scenario: card.cenario, target: card.alvo, paths: card.muda, suggestion: card.sugestao }));
+  const lenses = (Object.keys(QUESTIONS) as Lens[]).filter((lens) => data.lentes.includes(lens));
+  return { cards, lenses, written: data.cartoes.length, unknown, problems };
+}
+
+export function unreadable(...problems: string[]): StressReading {
+  return { cards: null, lenses: [], written: 0, unknown: [], problems };
 }

@@ -1,0 +1,48 @@
+lentes: [privacidade, falha, pre-mortem]
+cartoes:
+  - cenario: Na véspera, uma paciente de 70 anos responde ao lembrete com um áudio dizendo que não vai poder ir. O sistema só entende "confirmo" e "cancelo", ninguém lê o áudio, e a sessão fica marcada com ela achando que avisou.
+    alvo: RF-09
+    muda:
+      - se: a clínica quiser que toda resposta seja tratada
+        entao: a resposta que o sistema não entende vai para a recepção, que lê e decide
+      - se: a recepção não puder acompanhar essas respostas
+        entao: o sistema responde na hora que não entendeu e pede para escolher entre confirmar e cancelar
+      - se: só valerem as duas respostas previstas
+        entao: o lembrete avisa que qualquer outra mensagem não cancela a sessão e pode resultar em falta
+    sugestao: Pedir de novo com as duas opções e, se a segunda resposta também não servir, passar para a recepção.
+  - cenario: O WhatsApp fica fora do ar na quarta-feira, ou o número de uma paciente mudou, e o lembrete da sessão de quinta não chega. A Joana já parou de mandar mensagem à mão, ninguém percebe, e a paciente falta.
+    alvo: RF-07
+    muda:
+      - se: a clínica quiser agir antes da sessão
+        entao: o sistema tenta de novo e mostra à recepção, ainda na véspera, a lista de quem não recebeu para ela ligar
+      - se: o lembrete for só uma cortesia
+        entao: o sistema não avisa a recepção, e a falta conta mesmo quando o lembrete não chegou
+      - se: a falta não puder contar para quem não recebeu o lembrete
+        entao: o sistema guarda se cada lembrete foi entregue e a recepção consulta isso antes de registrar a falta
+    sugestao: Tentar de novo e mostrar à recepção, ainda na véspera, quem não recebeu.
+  - cenario: Um paciente particular abre o link e marca as 7h de todos os dias pelos próximos dois meses, para garantir o horário. A regra de uma sessão por dia deixa, e os outros pacientes do Bruno não acham mais vaga cedo e voltam a ligar para a Joana.
+    alvo: RF-04
+    muda:
+      - se: a clínica quiser dividir os horários disputados
+        entao: o link passa a ter um limite de sessões futuras por paciente ou de semanas à frente
+      - se: reservar o tratamento inteiro for desejável
+        entao: o link aceita marcar sem limite e a recepção negocia os horários disputados caso a caso
+    sugestao: Limitar o link a quatro semanas à frente e deixar a recepção marcar além disso.
+  - cenario: O Bruno bloqueia três semanas de férias. Os pacientes dele abrem o link, não veem nenhum horário nesse período e não podem trocar de fisioterapeuta, então param o tratamento ou ligam todos para a Joana.
+    alvo: RF-03
+    muda:
+      - se: o tratamento não puder parar
+        entao: a recepção define um substituto por um período e o link mostra os horários dele até o Bruno voltar
+      - se: o paciente puder esperar a volta
+        entao: o link explica que o fisioterapeuta está ausente e mostra a data em que volta a ter horário
+      - se: cada caso precisar de avaliação
+        entao: o link orienta a procurar a recepção, que troca o fisioterapeuta do paciente quando fizer sentido
+    sugestao: Deixar a recepção definir um substituto temporário, respeitando a especialidade.
+  - cenario: Um fisioterapeuta sai da clínica e, semanas depois, ainda abre no próprio celular a agenda com os pacientes dele e dos colegas. Ele usa os nomes para chamar pacientes para outra clínica.
+    alvo: RF-12
+    muda:
+      - se: cada fisioterapeuta só puder ver os próprios pacientes
+        entao: cada um entra com acesso próprio, vê só a sua agenda, e a clínica corta esse acesso no dia da saída
+      - se: a equipe precisar ver a agenda dos colegas
+        entao: cada um entra com acesso próprio e vê as quatro agendas, e a clínica define quem corta o acesso no dia da saída
+    sugestao: Dar acesso próprio a cada um, só à sua agenda, e deixar a Marina responsável por cortá-lo na saída.
