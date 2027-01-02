@@ -45,7 +45,8 @@ export function nameSpeakers(deps: MeetingsDeps, input: NameSpeakersInput): Prom
     // O nome antes da voz: se ele não couber no disco, repetir o pedido não conta a voz duas vezes.
     const undo = await saveJson(deps, dir, named);
     try {
-      learnVoices(deps, meetingKey(projectDir, input.meetingId), names, changed);
+      // Duas vozes num pedido: se a segunda falhasse, a primeira contaria de novo na repetição.
+      deps.voices.atomic(() => learnVoices(deps, meetingKey(projectDir, input.meetingId), names, changed));
     } catch (error) {
       // Com o nome já gravado, repetir o pedido pularia a voz.
       await undo();

@@ -14,6 +14,13 @@ export interface TrackWriter {
   append(pcm: Uint8Array): Promise<void>;
   /** Bytes de áudio gravados até agora, sem o cabeçalho. */
   readonly dataBytes: number;
+  /** Bytes dos pedaços que falharam e ainda não viraram silêncio. */
+  readonly missingBytes: number;
+  /**
+   * Põe todo o silêncio que falta, ou nada, e garante no disco o lugar dos `next` bytes do próximo pedaço.
+   * Devolve como desfazer, enquanto nenhum pedaço entrou depois dele.
+   */
+  fillGap(next: number): Promise<() => Promise<void>>;
   close(): Promise<void>;
 }
 
@@ -276,6 +283,8 @@ export interface VoiceStore {
   /** Cria a voz da pessoa no canal, ou troca o centroide da que já existe (mesmo nome, sem caixa). */
   saveVoice(voice: { name: string; channel: VoiceChannel; model: string; centroid: number[]; meetings: number; updatedAt: string }): void;
   deleteVoice(id: string): void;
+  /** O que `run` grava entra todo ou não entra: um erro desfaz e segue para quem chamou. Não aninhe. */
+  atomic(run: () => void): void;
 }
 
 /** O que a fila de jobs guarda da passada final de uma reunião. O modelo fica no checkpoint (ADR-0026). */
