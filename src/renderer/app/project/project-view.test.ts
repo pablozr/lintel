@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import '@angular/compiler';
-import { effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { afterEveryRender, effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
 import { Confirm } from '../core/confirm';
@@ -14,6 +14,7 @@ import { ProjectView } from './project-view';
 vi.mock('@angular/core', async (original) => ({
   ...await original<typeof import('@angular/core')>(),
   effect: vi.fn(),
+  afterEveryRender: vi.fn(),
   afterNextRender: (run: () => void) => run(),
 }));
 
@@ -153,26 +154,91 @@ it('sem a área medida nada é coberto, e trocar de etapa descobre o documento',
   expect(view['covers']()).toBe(false);
 });
 
+/** O documento e o painel de mentira, com o foco em `at`; `render` faz o que o app faz a cada desenho. */
+function covering(at: string) {
+  vi.mocked(afterEveryRender).mockClear();
+  const world = setup();
+  const focused: string[] = [];
+  const body = { closest: () => null };
+  const page = { querySelector: () => modal, body, activeElement: at === 'body' ? body : at };
+  vi.stubGlobal('document', page);
+  const to = (name: string) => ({ focus: () => void focused.push(name) });
+  Object.assign(world.view, {
+    documento: signal({ nativeElement: { contains: (el: unknown) => el === 'documento' } }),
+    painel: signal({ nativeElement: { querySelector: (s: string) => (s.startsWith('#') ? to(s) : null), contains: (el: unknown) => el === 'painel' } }),
+    host: { nativeElement: { querySelector: () => to('barra') } },
+  });
+  const spec = vi.mocked(afterEveryRender).mock.calls[0]?.[0] as unknown as { read(): void } | undefined;
+  world.view['open'].set(true);
+  world.view['areaWidth'].set(584);
+  return { ...world, focused, body, page, render: () => spec!.read() };
+}
+
 it.each([
   ['no documento', 'documento', ['#aba-conversa']],
+  ['em lugar nenhum', 'body', ['#aba-conversa']],
   ['no painel', 'painel', []],
-])('ampliar com o painel aberto e o foco %s: o foco só muda se ia ficar coberto', (_, at, moved) => {
-  vi.mocked(effect).mockClear();
-  const { view } = setup();
-  const focused: string[] = [];
-  vi.stubGlobal('document', { querySelector: () => null, body: {}, activeElement: at });
-  Object.assign(view, {
-    documento: signal({ nativeElement: { contains: (el: unknown) => el === 'documento' } }),
-    painel: signal({ nativeElement: { querySelector: (s: string) => ({ focus: () => focused.push(s) }) } }),
-  });
-  const follow = vi.mocked(effect).mock.calls.map(([run]) => run).find((run) => String(run).includes('covers'))!;
-  view['open'].set(true);
+])('cobrindo, com o foco %s: o painel só pega o foco que a pessoa não veria', (_, at, moved) => {
+  const { view, focused, render } = covering(at);
   view['areaWidth'].set(1200);
-  follow(() => {});
+  render();
   expect(focused).toEqual([]);
   view['areaWidth'].set(584);
-  follow(() => {});
+  modal = {}; // Um diálogo do documento na frente: o foco é dele.
+  render();
+  expect(focused).toEqual([]);
+  modal = null;
+  render();
   expect(focused).toEqual(moved);
+});
+
+it('cobrindo, o Esc sem foco fecha o painel e não chega ao diagrama; com diálogo ou busca na frente, não', () => {
+  const { view, body, focused } = covering('body');
+  const escape = () => press(view, 'Escape', { ctrlKey: false, target: body as unknown as EventTarget }).preventDefault;
+  modal = {};
+  expect(escape()).not.toHaveBeenCalled();
+  expect(view['open']()).toBe(true);
+  modal = null;
+  expect(escape()).toHaveBeenCalledOnce();
+  expect([view['open'](), focused]).toEqual([false, ['barra']]);
+  view['open'].set(true);
+  view['areaWidth'].set(1200); // Ao lado, o Esc sem foco continua sendo do diagrama.
+  expect(escape()).not.toHaveBeenCalled();
+  expect(view['open']()).toBe(true);
+});
+
+it('na Reunião, um trecho pedido com o painel cobrindo mostra a transcrição', () => {
+  const { view, stage, focused } = covering('painel');
+  stage.set('reunioes');
+  view['open'].set(true);
+  const reading = { projectId: 'A', meetingId: 'm', at: 1, text: null, seq: 1 };
+  view['readingArrived']({ ...reading, projectId: 'B' });
+  expect(view['open']()).toBe(true);
+  view['readingArrived'](reading);
+  expect([view['open'](), focused]).toEqual([false, ['barra']]);
+  view['areaWidth'].set(1200);
+  view['open'].set(true);
+  view['readingArrived'](reading);
+  expect(view['open']()).toBe(true);
+});
+
+it('a janela encolhe no meio do arraste do divisor: o arraste acaba, e não volta com o divisor', () => {
+  const { view } = setup();
+  view['open'].set(true);
+  view['areaWidth'].set(1200);
+  view['dragging'].set(true);
+  expect(view['dragging']()).toBe(true);
+  view['areaWidth'].set(584);
+  expect(view['dragging']()).toBe(false);
+  view['areaWidth'].set(1200);
+  expect(view['dragging']()).toBe(false);
+});
+
+it.each(['body', 'painel'])('cobrindo, sair dos detalhes sem a caixa à vista leva o foco ao botão da barra (foco em %s)', (at) => {
+  const { view, focused } = covering(at);
+  Object.assign(view, { panel: signal({ item: () => ({ node: { id: 'api' } }), requirements: () => null, closeItem: () => {} }) });
+  view['closeItem']();
+  expect([view['open'](), focused]).toEqual([false, ['barra']]);
 });
 
 it('cobrindo o documento, sair dos detalhes volta ao diagrama, e o Esc não chega à tela ampliada', () => {

@@ -61,7 +61,7 @@ export async function zoomThroughUi(
     ...meeting(MEETING, [line(65_400, `Quando o cliente confirma, sai a ${LONG}.`, 69_000), line(72_000, 'E o gerente aprova o resto.', 76_000)]),
     ...WRITTEN,
     'requisitos/cobertura.yaml': `falas:\n  - pedido: Avisar quando parar a ${LONG}.\n    origem: { reuniao: ${MEETING}, t: "01:12", falante: Helena }\n`,
-    'ata/ata.md': `# Ata da ${LONG}\n\nDecidimos a ${LONG} e o envio por e-mail.\n\n- Item com ${LONG}\n\n| Quem | O quê |\n| --- | --- |\n| Helena | ${LONG} |\n`,
+    'ata/ata.md': `# Ata da ${LONG}\n\nDecidimos a ${LONG} e o envio por e-mail.\n\n- Item com ${LONG}\n\n| Quem | O quê |\n| --- | --- |\n| Helena | ${LONG} |\n\n${'Um parágrafo da ata, para a página rolar de verdade.\n\n'.repeat(40)}`,
   };
   files['requisitos/requisitos.yaml'] = files['requisitos/requisitos.yaml']!.replace('os pedidos pendentes.', `os pedidos pendentes de ${LONG}.`);
   files['roadmap/roadmap.yaml'] = files['roadmap/roadmap.yaml']!.replace('recebe o e-mail.', `recebe a ${LONG}.`);
@@ -153,21 +153,103 @@ export async function zoomThroughUi(
   await js(`document.querySelectorAll('.trilho .passo')[3].click()`);
   await js(`(${waitForInRenderer})('[data-node="loja"]').then(() => true)`);
   await pause(500);
-  const where = () => js<string>(`(() => { const el = document.activeElement; return el.id || el.getAttribute('data-node') || el.tagName; })()`);
-  const keyboard: string[] = [];
+  const where = () => js<string>(`(() => { const el = document.activeElement; return el.id || el.getAttribute('data-node') || el.dataset.testid || el.tagName; })()`);
+  const isExpanded = () => js<boolean>(`!!document.querySelector('app-diagram-view.ampliado')`);
+  const covered = () => js<boolean>(`!document.querySelector('[data-testid="document-column"]').checkVisibility({ visibilityProperty: true })`);
+  const mouse = (type: string, x: number, y: number) =>
+    devtools.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const center = (selector: string) => js<[number, number]>(`(() => {
+    const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)];
+  })()`);
+  const keyboard: Record<string, string[]> = {};
+  const expected: Record<string, string[]> = {};
+  report['teclado'] = keyboard;
   for (const expanded of [false, true]) {
     if (expanded) await click('[data-testid="diagram-expand"]');
-    await pause();
-    await js(`document.querySelector('[data-node="loja"]').focus()`);
-    await press('Enter', 13);
-    await pause();
-    keyboard.push(await where());
-    await press('Escape', 27);
-    await pause();
-    keyboard.push(await where(), String(await js<boolean>(`!!document.querySelector('app-diagram-view.ampliado')`)));
+    for (const motion of ['no-preference', 'reduce']) {
+      await devtools.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+      await pause();
+      const steps: string[] = (keyboard[`${motion}-${expanded}`] = []);
+      for (const clicks of [false, true]) {
+        await js(`document.querySelector('[data-node="loja"]').focus()`);
+        await press('Enter', 13);
+        await pause();
+        steps.push(await where());
+        if (clicks) {
+          // Clicar num texto dos detalhes não pode entregar o Esc ao diagrama, que está atrás.
+          const title = await center('[data-testid="architecture-details"] h3');
+          await mouse('mousePressed', ...title);
+          await mouse('mouseReleased', ...title);
+          await pause();
+          steps.push(await where());
+        }
+        await press('Escape', 27);
+        await pause();
+        steps.push(await where(), `coberto ${await covered()}`, `ampliado ${await isExpanded()}`);
+      }
+      const back = ['loja', 'coberto false', `ampliado ${expanded}`];
+      expected[`${motion}-${expanded}`] = ['aba-item', ...back, 'aba-item', 'conversation-column', ...back];
+    }
   }
-  report['teclado'] = keyboard;
-  checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(['aba-item', 'loja', 'false', 'aba-item', 'loja', 'true']);
+  await devtools.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+  checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(expected);
+  await click('[data-testid="diagram-expand"]');
+  // Com a caixa fora da vista (Decisões), fechar os detalhes leva o foco à barra, não a lugar nenhum.
+  win.webContents.setZoomFactor(1);
+  await pause();
+  await js(`document.querySelector('[data-node="loja"]').focus()`);
+  await press('Enter', 13);
+  await pause();
+  await click('[data-testid="arch-view-decisoes"]');
+  win.webContents.setZoomFactor(2);
+  await pause();
+  const withoutBox = [await where()];
+  await press('Escape', 27);
+  await pause();
+  withoutBox.push(await where());
+  report['semCaixa'] = withoutBox;
+  checks['fechaSemCaixa'] = withoutBox[0] === 'aba-item' && ['dock-ask', 'toggle-conversation'].includes(withoutBox[1]!);
+
+  // Fechar o painel devolve o documento na mesma rolagem.
+  await js(`document.querySelectorAll('.trilho .passo')[1].click()`);
+  await js(`(${waitForInRenderer})('.trilho .passo:nth-of-type(2)[aria-current]').then(() => true)`);
+  await pause(500);
+  const scrolled = (to?: number) => js<number>(`(() => {
+    const el = document.querySelector('[data-testid="document-column"] app-artifact-panel > .rolagem');
+    ${to === undefined ? '' : `el.scrollTop = ${to};`}
+    return Math.round(el.scrollTop);
+  })()`);
+  const scroll = { antes: await scrolled(600), coberto: false, depois: 0 };
+  await click('[data-testid="toggle-conversation"]');
+  await pause();
+  scroll.coberto = await covered();
+  await press('Escape', 27);
+  await pause();
+  scroll.depois = await scrolled();
+  report['rolagem'] = scroll;
+  checks['voltaNaMesmaRolagem'] = scroll.coberto && scroll.antes === 600 && scroll.depois === 600 && !(await covered());
+
+  // Ampliar no meio do arraste tira o divisor da tela: o arraste acaba ali.
+  win.webContents.setZoomFactor(1);
+  win.setContentSize(1280, 800);
+  await click('[data-testid="toggle-conversation"]');
+  await pause();
+  const isDragging = () => js<boolean>(`document.querySelector('app-project-view').classList.contains('arrastando')`);
+  const [x, y] = await center('[data-testid="divider"]');
+  await mouse('mousePressed', x, y);
+  await mouse('mouseMoved', x - 40, y);
+  await pause();
+  const drag = [await isDragging()];
+  win.webContents.setZoomFactor(2);
+  await pause();
+  await mouse('mouseReleased', x - 40, y);
+  await pause();
+  drag.push(await isDragging());
+  report['arraste'] = drag;
+  checks['arrasteAcaba'] = drag[0] === true && drag[1] === false;
+  await click('[data-testid="panel-close"]');
+
   // Um diálogo do documento, aberto com o painel ao lado: ampliar cobre o documento, e o diálogo continua à vista.
   win.webContents.setZoomFactor(1);
   win.setContentSize(1280, 800);
@@ -185,6 +267,22 @@ export async function zoomThroughUi(
   })`);
   report['dialogo'] = dialog;
   checks['dialogoContinuaAVista'] = dialog.coberto && dialog.visivel;
+  await press('Escape', 27);
+  await pause();
+  report['focoDepoisDoDialogo'] = await where();
+  checks['dialogoDevolveOFoco'] = String(report['focoDepoisDoDialogo']).startsWith('aba-');
+  // Na Reunião a transcrição é o documento: a fala achada pela busca tira o painel da frente.
+  const key = (init: object) => js(`document.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ bubbles: true, ...init })}))`);
+  await key({ key: 'k', ctrlKey: true });
+  await js(`(${waitForInRenderer})('[data-testid="palette"] input[aria-label="Buscar"]').then((el) => { el.value = 'aprova o resto'; el.dispatchEvent(new Event('input')); })`);
+  await js(`(${waitForInRenderer})('[data-testid="search-hit"]').then(() => true)`);
+  const before = await covered();
+  await key({ key: 'Enter' });
+  await js(`(${waitForInRenderer})('[data-testid="transcript-line"].citada').then(() => true)`);
+  await pause();
+  const found = { antes: before, depois: await covered(), fala: await js<string>(`document.querySelector('[data-testid="transcript-line"].citada').textContent.trim()`) };
+  report['busca'] = found;
+  checks['buscaMostraAFala'] = found.antes && !found.depois && found.fala.includes('aprova o resto');
   win.webContents.setZoomFactor(1);
   const columns = Object.values(widths) as { documento: number; painel: number }[];
   checks['nadaCortado'] = Object.keys(problems).length === 0;

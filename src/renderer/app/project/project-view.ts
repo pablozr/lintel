@@ -1,4 +1,5 @@
 import {
+  afterEveryRender,
   afterNextRender,
   Component,
   computed,
@@ -231,6 +232,7 @@ const ASK: Record<StageId, string> = {
           aria-label="Painel"
           [class.fora]="!open()"
           [style.width.px]="panelWidth()"
+          [attr.tabindex]="covers() ? -1 : null"
           (keydown.escape)="escape($event)"
           #painel
         >
@@ -636,7 +638,8 @@ export class ProjectView {
   /** Largura que a pessoa escolheu, como fração da área; null é o padrão. */
   private readonly share = signal(readShare());
   private readonly areaWidth = signal(0);
-  protected readonly dragging = signal(false);
+  /** Cobrir o documento tira o divisor da tela, e com ele o fim do arraste. */
+  protected readonly dragging = linkedSignal({ source: () => this.covers(), computation: () => false });
   private readonly injector = inject(Injector);
   private readonly painel = viewChild<ElementRef<HTMLElement>>('painel');
   private readonly doca = viewChild<ElementRef<HTMLElement>>('doca');
@@ -760,16 +763,9 @@ export class ProjectView {
         if (document.activeElement === document.body) this.focusOutside();
       });
     });
-    // O painel cobriu o documento (abriu, ou a pessoa ampliou o app): o foco que estava nele vem para o painel.
-    effect(() => {
-      if (!this.covers()) return;
-      const document = this.documento()?.nativeElement;
-      if (!document?.contains(globalThis.document.activeElement)) return;
-      this.whenDrawn(() => {
-        const focused = globalThis.document.activeElement;
-        if (!focused || focused === globalThis.document.body || document.contains(focused)) this.focusTab(untracked(this.tab));
-      });
-    });
+    // Cobrindo o documento, o painel é a tela: o foco que ficou atrás dele, ou em lugar nenhum (o controle
+    // sumiu, um diálogo do documento fechou), vem para a aba. Quem pede foco ao desenhar pede depois disto.
+    afterEveryRender({ read: () => this.keepFocus() });
     effect(() => {
       const projectId = this.openId();
       untracked(() => {
@@ -791,14 +787,27 @@ export class ProjectView {
 
   /** Ctrl+J, o botão da barra e o Ctrl+\ de sempre: abre na conversa, com o campo focado, ou fecha. */
   protected shortcut(event: KeyboardEvent): void {
+    // Cobrindo, o Esc sem foco é do painel. Este ouvinte nasce antes do ouvinte do diagrama, que está atrás.
+    if (event.key === 'Escape' && this.covers() && event.target === document.body && !this.blocked()) return this.escape(event);
     if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
     const backslash = event.code === 'Backslash' || event.code === 'IntlBackslash' || event.key === '\\';
     if (!backslash && event.key.toLowerCase() !== 'j') return;
     event.preventDefault();
     // Com uma pergunta, um diálogo ou a busca na frente, nada muda atrás.
-    if (this.confirm.question() || document.querySelector('dialog[open], [data-testid="palette"]')) return;
+    if (this.blocked()) return;
     if (this.open() && this.tab() === 'conversa') this.closePanel();
     else this.openPanel();
+  }
+
+  /** Uma pergunta, um diálogo ou a busca está na frente. */
+  private blocked(): boolean {
+    return !!this.confirm.question() || !!document.querySelector('dialog[open], [data-testid="palette"]');
+  }
+
+  private keepFocus(): void {
+    if (!this.covers() || this.blocked()) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || this.documento()?.nativeElement.contains(focused)) this.focusTab(this.tab());
   }
 
   protected toggle(): void {
@@ -836,7 +845,11 @@ export class ProjectView {
 
   /** Na Reunião a transcrição é o próprio documento; nas outras etapas ela abre nas Fontes. */
   private readingArrived(reading: NonNullable<ReturnType<MeetingNav['reading']>>): void {
-    if (reading.projectId !== this.openId() || this.viewed()?.id === 'reunioes') return;
+    if (reading.projectId !== this.openId()) return;
+    if (this.viewed()?.id === 'reunioes') {
+      if (this.covers()) this.closePanel();
+      return;
+    }
     const focused = globalThis.document?.activeElement ?? null;
     // O foco só acompanha se estava no painel (o que o tinha pode sumir) ou em lugar nenhum.
     const follow = !focused || focused === document.body || !!this.painel()?.nativeElement.contains(focused);
@@ -894,7 +907,12 @@ export class ProjectView {
     if (this.covers()) {
       this.open.set(false);
       // A caixa só recebe o foco depois que o documento reaparece.
-      this.whenDrawn(() => this.panel()?.closeItem(true));
+      this.whenDrawn(() => {
+        this.panel()?.closeItem(true);
+        // Sem a caixa à vista (outra vista da etapa). O navegador só solta o foco do painel escondido depois.
+        const focused = document.activeElement;
+        if (focused === document.body || this.painel()?.nativeElement.contains(focused)) this.focusOutside();
+      });
       return;
     }
     const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
@@ -914,7 +932,7 @@ export class ProjectView {
   }
 
   protected closePanel(): void {
-    const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
+    const inside = (this.covers() && document.activeElement === document.body) || (this.painel()?.nativeElement.contains(document.activeElement) ?? false);
     this.panel()?.closeItem();
     this.open.set(false);
     // O foco não pode sumir junto com o painel.
