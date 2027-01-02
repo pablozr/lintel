@@ -18,14 +18,15 @@ Um teste prévio comparou 15 perguntas, escritas só com os requisitos de 5 proj
 - O filtro **reduz** as perguntas que induzem, não garante que nenhuma passe. Na dúvida ele descarta: perder uma pergunta boa custa pouco, e mostrar uma que induz custa caro. As 15 perguntas do teste prévio passam.
 - **Vem desligado.** A chamada gasta da assinatura sem um clique, e por isso a pessoa liga nas Configurações, onde o custo das duas chamadas está escrito. Valem também o consentimento por provedor (ADR-0017) e a ocultação de dados (ADR-0033). O aviso de consentimento não muda: o texto é o mesmo que o arquiteto já recebe, no mesmo provedor.
 - As respostas ficam só no SQLite do app. Não vão para o repositório, commit, evento, log, servidor MCP nem pedido à IA. É uma exceção consciente à ADR-0005: o palpite é uma nota pessoal, não uma decisão do projeto.
-- "Não perguntar neste projeto" silencia o projeto, e ligar a opção de novo desfaz. "Apagar palpites" limpa os de todos os projetos, com as ligações, inclusive as sobras no arquivo do banco. Se outro programa estiver lendo o banco, o app tenta por pouco mais de um segundo e, sem conseguir, diz que uma cópia pode ter ficado no disco.
+- "Não perguntar neste projeto" vale como a opção desligada só ali: não há pergunta nem ligação nova, mesmo se a pessoa já respondeu. As ligações já feitas continuam à vista. Ligar a opção de novo desfaz. "Apagar palpites" limpa os de todos os projetos, com as ligações, inclusive as sobras no arquivo do banco. Se outro programa estiver lendo o banco, o app tenta por pouco mais de um segundo e, sem conseguir, diz que uma cópia pode ter ficado no disco.
 
 - Ao abrir a decisão que corresponde, na etapa Arquitetura, aparece a linha "Seu palpite: X", com a pergunta que a pessoa respondeu, entre as opções e a escolha do arquiteto: é a ordem em que as coisas aconteceram, e a escolha continua vindo depois. A linha não diz quem acertou, não pontua, não tem cor e não pede nada. A pergunta fica à vista porque a ligação pode errar, e assim a pessoa percebe.
 - Quem diz qual decisão responde a cada pergunta é a IA, numa segunda chamada `ask` (ADR-0053), quando a última execução da etapa termina, no provedor e modelo dela.
   - **Sai da máquina:** o texto de todas as perguntas mostradas naquela geração e, de cada decisão, o ID, o título e a pergunta que ela responde. A ocultação de dados vale aqui também.
   - **Não sai:** a resposta, "Não sei", "Pular", as opções e quais perguntas foram respondidas. O pedido é igual byte a byte, qualquer que seja a resposta.
-  - Um sinal indireto sobra: a chamada só existe se a pessoa respondeu ao menos uma pergunta. Ela não diz qual nem o quê.
-- Sem nenhuma resposta, com a opção desligada ou sem consentimento, não há chamada. Há no máximo uma por versão das decisões (ID, título e pergunta): uma execução que não mexe nelas não gasta outra, e uma falha não é repetida.
+  - Um sinal indireto sobra: a chamada só existe se a pessoa respondeu ao menos uma pergunta. Ela não diz qual nem o quê. Se o projeto teve perguntas em mais de uma geração, vão as da primeira com resposta, e isso diz que as anteriores ficaram sem.
+  - As perguntas vão todas ou não há chamada. O app guarda quantas mostrou e só liga a rodada que ainda tem esse número. As gravadas pela v0.2.3 não têm a conta, porque ali "Pular" apagava as perguntas sem resposta, e a falta delas contaria ao provedor o que foi pulado: ficam guardadas, mas nunca são ligadas.
+- Sem nenhuma resposta, com a opção desligada, com o projeto silenciado ou sem consentimento, não há chamada. Há no máximo uma por mudança das decisões (ID, título e pergunta), e voltar a uma versão anterior também é mudança. Uma execução que não mexe nelas não gasta outra, e uma falha não é repetida.
 - A resposta da IA é dado não confiável. O código só aceita pergunta conhecida, citada uma vez, e decisão que existe uma vez só no arquivo. Resposta inválida, grande demais, erro, 45 s sem resposta, ou duas respostas diferentes da pessoa na mesma decisão: a linha não aparece. A arquitetura não espera pela ligação.
 - A ligação vale só para a versão das decisões que a gerou. Se alguém edita uma decisão à mão, a linha some até a próxima execução da etapa.
 - Só a tela da Arquitetura lê o palpite, pelo `window.api`. Com a opção desligada, a leitura vem vazia; se falhar, a arquitetura aparece sem a linha.
@@ -40,6 +41,9 @@ Um teste prévio comparou 15 perguntas, escritas só com os requisitos de 5 proj
 - Guardar o palpite no repositório: outras pessoas e os agentes o leriam.
 
 ## Consequências
+- O pedido da ligação leva ao provedor o ID, o título e a pergunta de cada decisão da arquitetura, além das perguntas mostradas. É texto que o mesmo provedor acabou de escrever, mas pode ter sido editado à mão depois.
+- Duas respostas diferentes da pessoa na mesma decisão escondem a linha: o app não escolhe entre elas.
+- Quem respondeu ao palpite na v0.2.3 não vê a linha naquele projeto.
 - Um elogio ou uma crítica com palavra fora da lista do filtro ainda chega ao cartão, mesmo que seja evidente para quem lê.
 - O filtro ainda recusa nomes legítimos que parecem elogio, como "Entrega rápida" e o regime tributário "Simples" sozinho. Aceitá-los deixaria passar "Nuvem rápida" e "simples".
 - Medido em 2027-01-02 com o Claude, no modelo padrão do CLI, nas 9 arquiteturas sintéticas dos evals. Foram 9 chamadas, cada uma com todas as perguntas do projeto misturadas às armadilhas. As perguntas foram escritas à mão, e quem escreveu o código julgou o acerto:

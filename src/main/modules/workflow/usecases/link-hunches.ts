@@ -37,7 +37,11 @@ export function linkHunches(deps: Deps, runId: string, projectId: string, limitM
 async function link(deps: Deps, runId: string, projectId: string, limitMs: number): Promise<void> {
   const { store, enabled, readDecisions } = deps.hunches;
   // A revisão automática ainda pode mudar as decisões: espera a última execução da fila.
-  const ready = () => enabled() && !deps.chat.activeRun(projectId, 'arquitetura') && store.asked(projectId);
+  const ready = () => {
+    if (!enabled() || store.muted(projectId) || deps.chat.activeRun(projectId, 'arquitetura')) return null;
+    const asked = store.asked(projectId);
+    return asked?.whole ? asked : null;
+  };
   const run = deps.chat.getRun(runId);
   if (run?.stage !== 'arquitetura' || !ready()) return;
   if (deps.prefs.consents()[run.provider]?.version !== CONSENT_VERSION) return;
@@ -49,7 +53,7 @@ async function link(deps: Deps, runId: string, projectId: string, limitMs: numbe
   const names = await deps.redaction.names(projectId);
   const redactor = names && new Redactor(names, deps.redaction.entries(projectId));
 
-  // Lido de novo: as esperas acima deixam passar os palpites apagados ou a opção desligada.
+  // Lido de novo: as esperas acima deixam passar os palpites apagados, a opção desligada ou o projeto silenciado.
   const asked = ready();
   if (!asked || !decisions.length) return;
   const questions = asked.questions.map((hunch) => hunch.question);

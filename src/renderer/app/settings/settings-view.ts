@@ -310,7 +310,8 @@ import { ThemePicker } from './theme-picker';
                   <span class="nota">
                     Faz chamadas curtas a mais, que contam no uso da sua assinatura, ao mesmo provedor da arquitetura: uma na espera, com os
                     requisitos aprovados, e, se você responder, outra cada vez que as decisões mudarem, com as perguntas e as decisões, para
-                    mostrar seu palpite ao lado da decisão certa. Suas respostas ficam só neste computador. Ligar de novo volta a perguntar em todos os projetos.
+                    mostrar seu palpite ao lado da decisão certa. Suas respostas ficam só neste computador. “Não perguntar neste projeto”, no
+                    cartão, para as duas chamadas ali. Ligar de novo volta a perguntar em todos os projetos.
                   </span>
                 </div>
                 <button

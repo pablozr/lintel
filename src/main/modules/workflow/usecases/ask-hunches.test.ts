@@ -20,6 +20,7 @@ import { LINK_INSTRUCTIONS } from '../domain/hunch-links';
 import type { ConsentRecord, WorkflowDeps } from '../ports';
 import { answerHunch } from './answer-hunch';
 import { askHunches } from './ask-hunches';
+import { cancelRun } from './cancel-run';
 import { linkHunches, linkingHunches } from './link-hunches';
 import { runAgent } from './run-agent';
 import { sendMessage } from './send-message';
@@ -348,6 +349,7 @@ it.each<[string, (string | null)[], () => void]>([
   ['ninguém respondeu', [null, null, null], () => undefined],
   ['pularam tudo', [], () => undefined],
   ['a opção foi desligada', ['Na nuvem'], () => (enabled = false)],
+  ['silenciaram o projeto depois de responder', ['Na nuvem'], () => deps.hunches.store.mute('p1')],
   ['o provedor está sem consentimento', ['Na nuvem'], () => (consents = {})],
   ['o aviso de dados aceito é antigo', ['Na nuvem'], () => (consents = { claude: { acceptedAt: 'x', version: CONSENT_VERSION - 1 } })],
   ['os palpites foram apagados', ['Na nuvem'], () => deps.hunches.store.clear()],
@@ -496,4 +498,110 @@ it('decisões grandes demais não viram uma chamada longa', async () => {
   decide(decision('D-01', 'x'.repeat(60_000), 'Onde roda?'));
   await linkHunches(deps, runId, 'p1');
   expect(claude.asks).toHaveLength(1);
+});
+
+/** O que a v0.2.3 fazia ao pular: as perguntas sem resposta saíam do banco. */
+const skipLikeV023 = (runId: string) => {
+  const kept = deps.hunches.store.questions(runId)!.filter((hunch) => hunch.answer !== undefined);
+  db.prepare('UPDATE hunch_rounds SET questions = ? WHERE run_id = ?').run(JSON.stringify(kept), runId);
+};
+const answered = (...hunches: [[string, string[]], string | null | undefined][]) => JSON.stringify(hunches.map(([[question, options], answer]) => ({ question, options, answer })));
+
+it.each<[string, string]>([
+  ['já filtrada pelo "Pular"', answered([WHERE, 'Na nuvem'])],
+  ['com todas respondidas', answered([WHERE, 'Na nuvem'], [DOWN, null], [CHARGE, RARE])],
+  ['ainda com pergunta aberta', answered([WHERE, 'Na nuvem'], [DOWN, undefined])],
+])('a rodada gravada pela v0.2.3, %s, fica guardada e nunca gera a chamada', async (_name, questions) => {
+  const runId = generate();
+  db.prepare('INSERT INTO hunch_rounds (run_id, project_id, questions) VALUES (?, ?, ?)').run(runId, 'p1', questions);
+  // Mexer nela com a versão nova não a torna completa.
+  answerHunch(deps, runId, DOWN[0], 'Espera ela voltar');
+  skipHunches(deps, runId);
+  decide(HOSTING, OFFLINE);
+  end(runId);
+  for (const change of [() => undefined, () => decide(OFFLINE)]) {
+    change();
+    await linkHunches(deps, runId, 'p1');
+  }
+  expect(claude.asks).toEqual([]);
+  expect(deps.hunches.store.answered('p1')[0]).toMatchObject({ question: WHERE[0], answer: 'Na nuvem' });
+  expect(await beside()).toEqual([]);
+});
+
+it('a rodada nova que a v0.2.3 filtrou, numa volta à versão antiga, também não gera a chamada', async () => {
+  claude.answer = () => reply(WHERE, DOWN, CHARGE);
+  const runId = generate();
+  await ask();
+  answerHunch(deps, runId, WHERE[0], 'Na nuvem');
+  skipLikeV023(runId);
+  decide(HOSTING, OFFLINE);
+  end(runId);
+  await linkHunches(deps, runId, 'p1');
+  expect(claude.asks).toHaveLength(1);
+});
+
+it('o app fechou com o cartão aberto: as perguntas sem resposta vão junto', async () => {
+  claude.answer = () => reply(WHERE, DOWN, CHARGE);
+  const runId = generate();
+  await ask();
+  answerHunch(deps, runId, DOWN[0], 'Espera ela voltar');
+  decide(HOSTING, OFFLINE);
+  end(runId);
+  await linkHunches(deps, runId, 'p1');
+  expect((JSON.parse(claude.asks[1]!.prompt) as { perguntas: unknown[] }).perguntas).toHaveLength(3);
+});
+
+it('silenciar o projeto não esconde a ligação já feita, e a próxima mudança não gera outra', async () => {
+  const runId = await architecture(['Na nuvem']);
+  deps.hunches.store.mute('p1');
+  expect(await beside()).toEqual([['D-01', 'Na nuvem']]);
+  decide(OFFLINE, HOSTING);
+  await linkHunches(deps, runId, 'p1');
+  expect(claude.asks).toHaveLength(1);
+});
+
+/** A execução que o app põe na fila sozinho, na sessão da anterior. */
+const automatic = () => {
+  const session = deps.chat.latestSession('p1', 'arquitetura')!;
+  const run = { projectId: 'p1', stage: 'arquitetura', sessionId: session.id, provider: session.provider, skill: 'arquiteto', request: 'Corrija.', model: null, effort: null } as const;
+  return deps.chat.createRun(run).id;
+};
+
+it('cancelar a revisão que ainda está na fila liga o palpite, sem segurar o cancelamento', async () => {
+  const runId = await architecture(['Na nuvem']);
+  decide(OFFLINE, HOSTING);
+  const review = automatic();
+  await linkHunches(deps, runId, 'p1');
+  expect(claude.asks).toHaveLength(1);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  claude.ask = async function* () {
+    await held;
+    yield { type: 'texto', text: '[{"pergunta":"P1","decisao":"D-01"}]' };
+    yield { type: 'fim' };
+  };
+  await cancelRun(deps, review);
+  expect(deps.chat.getRun(review)!.state).toBe('cancelado');
+  const shown = beside();
+  release();
+  expect(await shown).toEqual([['D-01', 'Na nuvem']]);
+});
+
+it('cancelar na fila o pedido da própria pessoa não manda a ligação: o provedor dele pode ser outro', async () => {
+  await architecture(['Na nuvem']);
+  decide(OFFLINE, HOSTING);
+  const asked = generate();
+  await cancelRun(deps, asked);
+  await linkingHunches('p1');
+  expect(claude.asks).toHaveLength(1);
+});
+
+it('a ligação que falha não derruba o cancelamento', async () => {
+  await architecture(['Na nuvem']);
+  const review = automatic();
+  deps.hunches.store.asked = () => {
+    throw new Error('banco ocupado');
+  };
+  await expect(cancelRun(deps, review)).resolves.toBeUndefined();
+  expect(deps.chat.getRun(review)!.state).toBe('cancelado');
 });

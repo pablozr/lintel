@@ -16,10 +16,13 @@ export interface HunchStore {
   /** As perguntas da geração, ou null se ela nunca foi marcada. */
   questions(runId: string): StoredHunch[] | null;
   save(runId: string, questions: readonly StoredHunch[]): void;
-  /** A geração em que a pessoa respondeu algo, com todas as perguntas mostradas, ou null. */
-  asked(projectId: string): { runId: string; questions: StoredHunch[] } | null;
+  /**
+   * A geração em que a pessoa respondeu algo, ou null. `whole` garante que estão aqui todas as perguntas mostradas:
+   * até a v0.2.3, "Pular" apagava as sem resposta, e a falta delas diria ao provedor o que foi pulado.
+   */
+  asked(projectId: string): { runId: string; questions: StoredHunch[]; whole: boolean } | null;
   answered(projectId: string): AnsweredHunch[];
-  /** Marca que esta versão das decisões já foi ligada e esquece a anterior. False se já estava marcada. */
+  /** Marca a versão das decisões que foi ligada e esquece a anterior, mesmo que ela volte depois. False se já é a marcada. */
   claimLinks(runId: string, version: string): boolean;
   /** Não grava se a versão mudou ou se apagaram os palpites. */
   saveLinks(runId: string, version: string, links: readonly HunchLink[]): void;

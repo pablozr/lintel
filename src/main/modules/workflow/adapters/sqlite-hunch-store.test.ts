@@ -152,7 +152,7 @@ it('o banco de uma versão anterior abre, mantém o que tinha e ganha os palpite
   now.close();
 });
 
-it('o palpite respondido antes de existir a ligação continua lá e pode ser ligado', () => {
+it('o palpite gravado pela v0.2.3 continua lá, mas não conta como rodada completa', () => {
   const old = join(dir, 'sem-ligacao.sqlite');
   const before = migrations.findIndex((sql) => sql.includes('ADD COLUMN links'));
   expect(before).toBeGreaterThan(0);
@@ -166,7 +166,9 @@ it('o palpite respondido antes de existir a ligação continua lá e pode ser li
   previous.close();
   const now = openDatabase(old);
   const store = new SqliteHunchStore(now);
-  expect(store.asked('p1')).toEqual({ runId: 'r1', questions: [{ ...hunch, answer: 'Na nuvem' }] });
-  expect([store.links('r1', 'v1'), store.claimLinks('r1', 'v1')]).toEqual([[], true]);
+  expect(store.answered('p1')).toEqual([{ ...hunch, answer: 'Na nuvem' }]);
+  store.save('r1', store.questions('r1')!);
+  expect(store.asked('p1')).toEqual({ runId: 'r1', questions: [{ ...hunch, answer: 'Na nuvem' }], whole: false });
+  expect(store.links('r1', 'v1')).toEqual([]);
   now.close();
 });

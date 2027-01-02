@@ -10,7 +10,7 @@ export class SqliteHunchStore implements HunchStore {
   }
 
   claim(runId: string, projectId: string): boolean {
-    return this.db.prepare('INSERT OR IGNORE INTO hunch_rounds (run_id, project_id) VALUES (?, ?)').run(runId, projectId).changes === 1;
+    return this.db.prepare('INSERT OR IGNORE INTO hunch_rounds (run_id, project_id, shown) VALUES (?, ?, 0)').run(runId, projectId).changes === 1;
   }
 
   questions(runId: string): StoredHunch[] | null {
@@ -19,15 +19,21 @@ export class SqliteHunchStore implements HunchStore {
   }
 
   save(runId: string, questions: readonly StoredHunch[]): void {
-    this.db.prepare('UPDATE hunch_rounds SET questions = ? WHERE run_id = ?').run(JSON.stringify(questions), runId);
+    // `shown` é contado uma vez, na primeira gravação. Nulo é rodada de versão anterior, e continua nulo.
+    this.db
+      .prepare('UPDATE hunch_rounds SET questions = ?, shown = CASE shown WHEN 0 THEN ? ELSE shown END WHERE run_id = ?')
+      .run(JSON.stringify(questions), questions.length, runId);
   }
 
-  asked(projectId: string): { runId: string; questions: StoredHunch[] } | null {
+  asked(projectId: string): { runId: string; questions: StoredHunch[]; whole: boolean } | null {
     return (
       this.db
-        .prepare('SELECT run_id, questions FROM hunch_rounds WHERE project_id = ? ORDER BY rowid')
+        .prepare('SELECT run_id, questions, shown FROM hunch_rounds WHERE project_id = ? ORDER BY rowid')
         .all(projectId)
-        .map((row) => ({ runId: String(row['run_id']), questions: JSON.parse(String(row['questions'])) as StoredHunch[] }))
+        .map((row) => {
+          const questions = JSON.parse(String(row['questions'])) as StoredHunch[];
+          return { runId: String(row['run_id']), questions, whole: questions.length === row['shown'] };
+        })
         .find(({ questions }) => questions.some(isAnswered)) ?? null
     );
   }
