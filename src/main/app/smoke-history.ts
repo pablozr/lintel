@@ -43,6 +43,39 @@ const VERSIONS: { message: string; text: string | null; by?: string }[] = [
   },
 ];
 
+/** Um documento com o que a IA costuma escrever, e a versão seguinte: troca palavra, só a ênfase, só o destino de um link e uma tarefa. */
+const FORMATTED = `Visão do portal
+===============
+
+O portal é **para o cliente** e segue o [contrato](https://exemplo.com.br/v1), não o [site antigo](http://antigo.exemplo.com.br/pedidos).
+O prazo é de **24 horas**, ~~sem aviso~~ com o campo \`prazo\` visível.
+
+Regras de acesso
+----------------
+
+- **RF-01** O cliente entra com **o código \`CNPJ\` e a [senha](https://exemplo.com.br/senha)**.
+- [ ] Conferir o texto do aviso.
+
+> Helena: o aviso é por e-mail.
+>
+> > Rui: e quem não tem e-mail?
+> > - Liga para a central.
+
+| Campo | Regra |
+|-------|-------|
+| prazo | em **horas** |
+| multa | em reais |
+
+![Tela de entrada](https://exemplo.com.br/tela.png)
+`;
+const REFORMATTED = [
+  ['**para o cliente**', 'para o cliente'],
+  ['exemplo.com.br/v1', 'exemplo.com.br/v2'],
+  ['24 horas', '48 horas'],
+  ['- [ ]', '- [x]'],
+  ['| multa | em reais |', '| multa | em **reais** por dia |\n| juros | ao mês |'],
+].reduce((text, [from, to]) => text.replace(from!, to!), FORMATTED);
+
 /** As abas Histórico e Fontes em todos os estados, com o git de verdade e o processo principal recusando, falhando e demorando. */
 export async function historyThroughUi(
   win: BrowserWindow,
@@ -219,4 +252,19 @@ export async function historyThroughUi(
   await reload();
   checks['aprovacaoNaoVale'] = (await has(`${version(1)} [data-testid="version-outdated"]`)) && (await count('.vale')) === 0;
   await shot('historico-aprovada-desatualizada');
+
+  // O documento e a comparação se leem formatados, e a mudança só de sintaxe ou de destino continua à vista.
+  write('requisitos/requisitos.md', FORMATTED);
+  commit('requisitos: escreve a visão', new Date());
+  write('requisitos/requisitos.md', REFORMATTED);
+  commit('requisitos: muda o prazo e o contrato', new Date());
+  await reload();
+  await shot('documento-formatado');
+  report['documento'] = await text('app-markdown-view');
+  checks['documentoSemSintaxe'] = await js<boolean>(`!/\\*\\*|~~|===|!\\[|> /.test(document.querySelector('app-markdown-view').textContent)`);
+  checks['semImagem'] = await js<boolean>(`!document.querySelector('app-markdown-view img')`);
+  await openVersion(1);
+  await js(`document.querySelector('${version(1)}').scrollIntoView({ block: 'start' })`);
+  await shot('comparacao-formatada');
+  report['comparacao'] = await text(`${version(1)} app-version-diff`);
 }

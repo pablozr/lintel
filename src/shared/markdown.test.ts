@@ -34,7 +34,7 @@ describe('createMarkdownStream', () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return Math.floor((seed / 2 ** 32) * limit);
     };
-    const lines = ['', '  ', '# A', '---', '> b', '1) c', '- [ ] d', '  e', '```js', '```', '~~~', '**f**', '🙂', '| a | b |', '|---|---|', '  - g'];
+    const lines = ['', '  ', '# A', '---', '===', '> b', '> > ~~b~~', '> ```', '![b](https://a.b)', '1) c', '- [ ] d', '  e', '```js', '```', '~~~', '**f**', '🙂', '| a | b |', '|---|---|', '  - g'];
     const endings = ['\r', '\n', '\r\n'];
     const parse = createMarkdownStream();
     for (let run = 0; run < 30; run++) {
@@ -410,5 +410,70 @@ describe('marcas em linha, como no CommonMark', () => {
     for (const text of [...literal, ...nested]) expect(parseMarkdown(text).length).toBe(1);
     // Folga dos dois lados: em tempo linear tudo leva uma fração de segundo; em tempo quadrático, só os 250 mil `[` passam de 30 s.
     expect(performance.now() - start).toBeLessThan(10_000);
+  });
+});
+
+describe('o que se escreve fora do básico', () => {
+  const kinds = (source: string) => parseMarkdown(source).map((b) => (b.kind === 'heading' ? `h${b.level}` : b.kind));
+
+  it('riscado só com dois tis, e ele não some dentro do negrito nem do link', () => {
+    expect(parseInline('a ~~b~~ c')).toEqual([{ kind: 'text', text: 'a ' }, { kind: 'text', text: 'b', del: true }, { kind: 'text', text: ' c' }]);
+    expect(parseInline('~~**a** [b](c.md)~~')).toEqual([{ kind: 'strong', text: 'a', del: true }, { kind: 'text', text: ' ', del: true }, { kind: 'link', text: 'b', href: 'c.md', del: true }]);
+    for (const text of ['de ~5 a ~10 min', 'a ~~~b~~~ c', '~~aberto', 'x ~~ y ~~ z']) expect(parseInline(text), text).toEqual([{ kind: 'text', text }]);
+    expect(parseInline('\\~\\~a\\~\\~')).toEqual([{ kind: 'text', text: '~~a~~' }]);
+  });
+
+  it('código e link dentro do negrito guardam o peso', () => {
+    expect(parseInline('**use `y` e [z](z.md)** `w`')).toEqual([
+      { kind: 'strong', text: 'use ' }, { kind: 'code', text: 'y', strong: true }, { kind: 'strong', text: ' e ' },
+      { kind: 'link', text: 'z', href: 'z.md', strong: true }, { kind: 'text', text: ' ' }, { kind: 'code', text: 'w' },
+    ]);
+  });
+
+  it('imagem é imagem, com a descrição ou o endereço, e dentro de um link é o texto dele', () => {
+    expect(parseInline('veja ![a **tela**](x.png "t")!')).toEqual([{ kind: 'text', text: 'veja ' }, { kind: 'image', text: 'a tela', href: 'x.png' }, { kind: 'text', text: '!' }]);
+    expect(parseInline('![](a.png)')).toEqual([{ kind: 'image', text: 'a.png', href: 'a.png' }]);
+    expect(parseInline(`![](data:image/png;base64,${'A'.repeat(50)})`)[0]!.text).toBe('sem descrição');
+    expect(parseInline('[![CI](b.svg)](https://x.io)')).toEqual([{ kind: 'link', text: 'CI', href: 'https://x.io' }]);
+    expect(parseInline('\\![a](b)')).toEqual([{ kind: 'text', text: '\\!' }, { kind: 'link', text: 'a', href: 'b' }]);
+    expect(parseInline('![sem destino]')).toEqual([{ kind: 'text', text: '![sem destino]' }]);
+  });
+
+  it('título sublinhado, com uma ou mais linhas; o que não é título segue como era', () => {
+    expect(parseMarkdown('Visão\ndo portal\n===\n\nOutro\n---\nfim')).toEqual([
+      { kind: 'heading', level: 1, inline: [{ kind: 'text', text: 'Visão do portal' }] },
+      { kind: 'heading', level: 2, inline: [{ kind: 'text', text: 'Outro' }] },
+      { kind: 'paragraph', inline: [{ kind: 'text', text: 'fim' }] },
+    ]);
+    expect(kinds('a\n\n---')).toEqual(['paragraph', 'rule']);
+    expect(kinds('===\na')).toEqual(['paragraph']);
+    expect(kinds('- a\n---')).toEqual(['list', 'rule']);
+    expect(kinds('> a\n---')).toEqual(['quote', 'rule']);
+    expect(kinds('a\n- - -')).toEqual(['paragraph', 'rule']);
+    // Um traço só é o começo de um item que a IA ainda está escrevendo.
+    expect(kinds('a\n-')).toEqual(['paragraph']);
+  });
+
+  it('a citação guarda níveis, parágrafos e listas', () => {
+    const text = (value: string) => ({ kind: 'paragraph', inline: [{ kind: 'text', text: value }] });
+    expect(parseMarkdown('> um\n> um\n>\n> dois\n>> três\n>> - item')).toEqual([
+      { kind: 'quote', blocks: [text('um um'), text('dois'), { kind: 'quote', blocks: [text('três'), { kind: 'list', ordered: false, items: [[{ kind: 'text', text: 'item' }]] }] }] },
+    ]);
+  });
+
+  it('citação funda demais aparece inteira e não estoura a pilha', () => {
+    const source = `${'>'.repeat(50_000)} fim`;
+    let depth = 0;
+    let [block] = parseMarkdown(source);
+    for (; block?.kind === 'quote'; [block] = block.blocks) depth++;
+    expect(depth).toBe(10);
+    expect(block?.kind === 'paragraph' && block.inline[0]!.text).toBe(`${'>'.repeat(49_990)} fim`);
+  });
+
+  it.each(['~~', '~~a', 'a~~ ', '![', '![a](', '![a](b)', '> > ', 'a\n===\n', '**`a`'])('continua linear com %j repetido', (piece) => {
+    const source = piece.repeat(40_000);
+    const start = performance.now();
+    parseMarkdown(source);
+    expect(performance.now() - start).toBeLessThan(3_000);
   });
 });

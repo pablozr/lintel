@@ -1,17 +1,23 @@
 /**
  * Markdown dos artefatos em blocos tipados, para o template montar sem `innerHTML`: o texto vem de
  * agentes e nunca vira HTML. Cobre o que as etapas escrevem: títulos, parágrafos, listas, código,
- * citação, régua, tabelas, tarefas (`- [ ]`), `código`, links, negrito e itálico em linha. O resto sai como texto. `==texto==` marca o
- * que veio das notas do usuário (a ata cita as notas assim), para a tela mostrar em outra cor.
+ * citação, régua, tabelas, tarefas (`- [ ]`), `código`, links, imagens, negrito, itálico e riscado em linha. O resto sai
+ * como texto. `==texto==` marca o que veio das notas do usuário (a ata cita as notas assim), para a tela mostrar em
+ * outra cor.
  */
 
 import type { Segment } from './word-diff';
 
 export interface Inline {
-  kind: 'text' | 'code' | 'strong' | 'em' | 'mark' | 'link';
+  kind: 'text' | 'code' | 'strong' | 'em' | 'mark' | 'link' | 'image';
+  /** Em `image`, a descrição dela ou, sem descrição, o endereço. */
   text: string;
-  /** O destino, só em `link`. Quem mostra decide se ele abre: o texto vem de agentes. */
+  /** O destino, só em `link` e `image`. Quem mostra decide se ele abre: o texto vem de agentes. A imagem nunca é baixada. */
   href?: string;
+  /** O código, o link ou a imagem está dentro de um negrito. */
+  strong?: true;
+  /** Está entre `~~`. */
+  del?: true;
   /** O mesmo texto em pedaços, com as palavras que saíram (`del`) ou entraram (`ins`). Só no PDF da mudança. */
   words?: { tag: 'del' | 'ins'; segments: Segment[] };
 }
@@ -35,20 +41,24 @@ export type Block =
   | ListBlock
   | { kind: 'table'; header: Inline[][]; /** Cada linha tem as mesmas colunas do cabeçalho. */ rows: Inline[][][] }
   | { kind: 'code'; text: string }
-  | { kind: 'quote'; inline: Inline[] }
+  | { kind: 'quote'; blocks: Block[] }
   | { kind: 'rule' };
 
-const HEADING = /^(#{1,6})\s+(.*)$/s;
+export const HEADING = /^(#{1,6})\s+(.*)$/s;
 /** O número tem até nove dígitos, como no CommonMark: acima disso o navegador não conta. */
 const ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])(\s+)(.*)$/s;
-const TASK = /^\[([ xX])\]\s+/;
+export const TASK = /^\[([ xX])\]\s+/;
 /** Com outra crase na mesma linha é `código` em linha, não cerca. */
 const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})/;
-const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+export const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
+/** O sublinhado de um título. Um traço só não conta, ao contrário do CommonMark: é o item que a IA começou a escrever. */
+const UNDERLINE = /^ {0,3}(?:(=+)|-{2,})\s*$/;
 const DELIMITER = /^:?-+:?$/;
 /** Acima disso a tabela torta sai como parágrafo: completar colunas × linhas travaria a tela com um texto pequeno. */
 const MAX_MISSING_CELLS = 2000;
+/** Uma citação dentro da outra, até aqui; o que passa disso aparece inteiro, com os `>`. */
+const MAX_QUOTE_DEPTH = 10;
 
 export function parseMarkdown(source: string): Block[] {
   return parseBlocks(source, []);
@@ -85,7 +95,7 @@ export function createMarkdownStream(): (source: string) => Block[] {
   };
 }
 
-function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[], index: number) => void): Block[] {
+function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[], index: number) => void, depth = 0): Block[] {
   const lines = source.split(/\r\n?|\n/);
   const at = (index: number): string => lines[index] ?? '';
   let i = 0;
@@ -119,8 +129,9 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
     }
     if (QUOTE.test(line)) {
       const body: string[] = [];
-      while (i < lines.length && QUOTE.test(at(i))) body.push(QUOTE.exec(at(i++))?.[1] ?? '');
-      blocks.push({ kind: 'quote', inline: parseInline(body.join(' ')) });
+      const deepest = depth === MAX_QUOTE_DEPTH;
+      for (; i < lines.length && QUOTE.test(at(i)); i++) body.push(deepest ? at(i).trim() : (QUOTE.exec(at(i))?.[1] ?? ''));
+      blocks.push(deepest ? { kind: 'paragraph', inline: parseInline(body.join(' ')) } : { kind: 'quote', blocks: parseBlocks(body.join('\n'), [], undefined, depth + 1) });
       continue;
     }
     if (isTable(line, at(i + 1))) {
@@ -179,11 +190,25 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       continue;
     }
     const body: string[] = [];
-    // Dois espaços no fim da linha são uma quebra dentro do parágrafo.
-    while (i < lines.length && at(i).trim() && !isBlockStart(at(i)) && !isTable(at(i), at(i + 1))) body.push(at(i).trim() + (/ {2}$/.test(at(i++)) ? '\n' : ' '));
-    blocks.push({ kind: 'paragraph', inline: parseInline(body.join('').trimEnd()) });
+    let underline: RegExpExecArray | null = null;
+    while (i < lines.length && at(i).trim()) {
+      // Com barra na linha de cima, os traços são de uma tabela torta ou que ainda está chegando.
+      underline = body.length && !at(i - 1).includes('|') ? UNDERLINE.exec(at(i)) : null;
+      if (underline || isBlockStart(at(i)) || isTable(at(i), at(i + 1))) break;
+      // Dois espaços no fim da linha são uma quebra dentro do parágrafo.
+      body.push(at(i).trim() + (/ {2}$/.test(at(i++)) ? '\n' : ' '));
+    }
+    const inline = parseInline(body.join('').trimEnd());
+    if (underline) i++;
+    blocks.push(underline ? { kind: 'heading', level: underline[1] ? 1 : 2, inline } : { kind: 'paragraph', inline });
   }
   return blocks;
+}
+
+/** A cerca de código aberta depois desta linha, ou null. Para quem lê linha a linha, como a comparação de versões. */
+export function fenceAfter(open: string | null, line: string): string | null {
+  if (open) return closesFence(line, open) ? null : open;
+  return FENCE.exec(line)?.[2] ?? null;
 }
 
 function isBlockStart(line: string): boolean {
@@ -215,7 +240,20 @@ function isTable(line: string, next: string): boolean {
 function cells(line: string, columns?: number): string[] {
   const inner = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
   const parts = splitCells(inner, true);
-  return columns === undefined || parts.length === columns ? parts : splitCells(inner, false);
+  const fits = columns === undefined || parts.length === columns ? parts : splitCells(inner, false);
+  return fits.map((cell) => cell.trim().replaceAll('\\|', '|'));
+}
+
+/** As células de uma linha escrita entre barras, como estão, e onde cada uma começa; null se não for uma. */
+export function rowCells(line: string): { text: string; at: number }[] | null {
+  const row = /^\s*\|(.*[^\\])\|\s*$/.exec(line);
+  if (!row) return null;
+  let at = line.indexOf('|') + 1;
+  return splitCells(row[1]!, true).map((raw) => {
+    const cell = { text: raw.trim(), at: at + raw.length - raw.trimStart().length };
+    at += raw.length + 1;
+    return cell;
+  });
 }
 
 /**
@@ -252,7 +290,7 @@ function splitCells(inner: string, keepCode: boolean): string[] {
     }
   }
   parts.push(inner.slice(start));
-  return parts.map((cell) => cell.trim().replaceAll('\\|', '|'));
+  return parts;
 }
 
 /** Um item que ainda pode receber outros dentro: onde começa a linha dele, onde começa o texto e que número ele mostra. */
@@ -359,7 +397,7 @@ export function listRuns(nodes: ListNode[]): ListRun[] {
  * O que o app escapa ao gravar uma fala no `transcricao.md`, com os pares `]` e `(`, ou um sinal que pode abrir ou
  * fechar uma marca. Os outros escapes do CommonMark ficam como texto: em `Ctrl+\,` a barra é parte do que se escreveu.
  */
-const TOKEN = /\\[\\[\]`#>~\-+*_=.()]|&(?:lt|amp);|`+|\*+|_+|=+|[[\]]/g;
+const TOKEN = /\\[\\[\]`#>~\-+*_=.()]|&(?:lt|amp);|`+|\*+|_+|=+|~+|(?<!\\)!\[|[[\]]/g;
 const ENTITIES: Record<string, string> = { '&lt;': '<', '&amp;': '&' };
 /** O til e a cedilha podem vir soltos da letra (`\p{M}`). */
 const WORD = /[\p{L}\p{N}\p{M}]/u;
@@ -367,24 +405,46 @@ const PUNCTUATION = /[\p{P}\p{S}]/u;
 /** Parênteses dentro do destino de um link. O limite, o mesmo do cmark, impede reler o texto a cada `](`. */
 const MAX_LINK_PARENS = 32;
 
-type Emphasis = 'mark' | 'strong' | 'em';
+type Emphasis = 'mark' | 'strong' | 'em' | 'del';
 
 interface Token {
-  kind: 'text' | 'code' | 'link';
+  kind: 'text' | 'code' | 'link' | 'image';
   text: string;
+  /** Onde o texto está escrito, e em quantos caracteres, quando não são os mesmos dele. */
+  at: number;
+  size?: number;
   href?: string;
-  /** Uma sequência de `*`, `_` ou `==` que pode abrir ou fechar marca. O que sobra dela em `text` sai como texto. */
+  /** Uma sequência de `*`, `_`, `==` ou `~~` que pode abrir ou fechar marca. O que sobra dela em `text` sai como texto. */
   run?: { opens: boolean; closes: boolean; length: number };
   /** As marcas que começam (1) ou terminam (-1) neste pedaço. */
   turns: Record<Emphasis, number>;
 }
 
-function token(kind: Token['kind'], text: string, extra?: Pick<Token, 'href' | 'run'>): Token {
-  return { kind, text, turns: { mark: 0, strong: 0, em: 0 }, ...extra };
+function token(kind: Token['kind'], text: string, at: number, extra?: Partial<Pick<Token, 'href' | 'run' | 'size'>>): Token {
+  return { kind, text, at, turns: { mark: 0, strong: 0, em: 0, del: 0 }, ...extra };
+}
+
+/** Um trecho e de onde ele veio na linha: o que fica fora de todos os trechos é sintaxe, que a tela não mostra. */
+export interface Piece extends Inline {
+  at: number;
+  size: number;
+}
+
+export function parseInline(text: string): Inline[] {
+  const parts: Inline[] = [];
+  for (const piece of readInline(text)) {
+    const part: Inline & Partial<Piece> = { ...piece };
+    delete part.at;
+    delete part.size;
+    const previous = parts.at(-1);
+    if (previous?.kind === part.kind && previous.del === part.del && !['code', 'link', 'image'].includes(part.kind)) previous.text += part.text;
+    else parts.push(part);
+  }
+  return parts;
 }
 
 /** Lê as marcas de uma linha em tempo proporcional ao tamanho dela. */
-export function parseInline(text: string): Inline[] {
+export function readInline(text: string): Piece[] {
   const tokens: Token[] = [];
   /** Onde estão, em `tokens`, os `[` ainda sem par. */
   const brackets: number[] = [];
@@ -394,29 +454,37 @@ export function parseInline(text: string): Inline[] {
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     const [raw] = match;
     const end = pattern.lastIndex;
-    if (match.index > last) tokens.push(token('text', text.slice(last, match.index)));
-    if (raw.startsWith('\\')) tokens.push(token('text', raw.slice(1)));
-    else if (raw.startsWith('&')) tokens.push(token('text', ENTITIES[raw] ?? raw));
+    if (match.index > last) tokens.push(token('text', text.slice(last, match.index), last));
+    if (raw.startsWith('\\')) tokens.push(token('text', raw.slice(1), match.index + 1));
+    else if (raw.startsWith('&')) tokens.push(token('text', ENTITIES[raw] ?? raw, match.index, { size: raw.length }));
     else if (raw.startsWith('`')) {
       const close = closer(end, raw.length);
-      tokens.push(close < 0 ? token('text', raw) : token('code', codeText(text.slice(end, close))));
+      tokens.push(close < 0 ? token('text', raw, match.index) : token('code', codeText(text.slice(end, close)), end, { size: close - end }));
       if (close >= 0) pattern.lastIndex = close + raw.length;
-    } else if (raw === '[') brackets.push(tokens.push(token('text', raw)) - 1);
+    } else if (raw === '[' || raw === '![') brackets.push(tokens.push(token('text', raw, match.index)) - 1);
     else if (raw === ']') {
       const open = brackets.pop();
       const target = open === undefined ? null : linkTarget(text, end);
-      if (open === undefined || !target) tokens.push(token('text', raw));
+      if (open === undefined || !target) tokens.push(token('text', raw, match.index));
       else {
-        const label = emphasize(tokens.splice(open).slice(1));
-        tokens.push(token('link', label.map((p) => p.text).join(''), { href: target.href }));
+        const [opener, ...inside] = tokens.splice(open);
+        const { href } = target;
+        const label = emphasize(inside).map((p) => p.text).join('');
+        const from = opener!.at + opener!.text.length;
+        if (opener!.text === '[') {
+          tokens.push(token('link', label, from, { href, size: match.index - from }));
+          // Um link não fica dentro de outro.
+          brackets.length = 0;
+        } else if (label.trim()) tokens.push(token('image', label, from, { href, size: match.index - from }));
+        // O conteúdo embutido no endereço (`data:`) não diz nada a quem lê.
+        else if (/^data:/i.test(href)) tokens.push(token('image', 'sem descrição', from, { href, size: 0 }));
+        else tokens.push(token('image', href, target.at, { href, size: target.size }));
         pattern.lastIndex = target.end;
-        // Um link não fica dentro de outro.
-        brackets.length = 0;
       }
-    } else tokens.push(token('text', raw, { run: delimiter(text, match.index, end) }));
+    } else tokens.push(token('text', raw, match.index, { run: delimiter(text, match.index, end) }));
     last = pattern.lastIndex;
   }
-  if (last < text.length) tokens.push(token('text', text.slice(last)));
+  if (last < text.length) tokens.push(token('text', text.slice(last), last));
   return emphasize(tokens);
 }
 
@@ -427,7 +495,7 @@ function codeText(raw: string): string {
 }
 
 /** O `(destino "título")` de um link que começa em `at`. O título não aparece em lugar nenhum, e é descartado. */
-function linkTarget(text: string, at: number): { href: string; end: number } | null {
+function linkTarget(text: string, at: number): { href: string; at: number; size: number; end: number } | null {
   const opening = /\(\s*(?:<([^<>\n]+)>)?/y;
   opening.lastIndex = at;
   const open = opening.exec(text);
@@ -447,14 +515,16 @@ function linkTarget(text: string, at: number): { href: string; end: number } | n
   const closing = /(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/y;
   closing.lastIndex = end;
   if (!closing.test(text)) return null;
-  return { href: (open[1] ?? text.slice(start, end)).replace(/\\([()])/g, '$1'), end: closing.lastIndex };
+  const raw = open[1] ?? text.slice(start, end);
+  return { href: raw.replace(/\\([()])/g, '$1'), at: open[1] === undefined ? start : start - raw.length - 1, size: raw.length, end: closing.lastIndex };
 }
 
 /** O que a sequência entre `start` e `end` pode fazer, pelo que há dos dois lados dela. */
 function delimiter(text: string, start: number, end: number): Token['run'] {
   const char = text.charAt(start);
   const length = end - start;
-  if (char === '=' && length !== 2) return undefined;
+  // Um til só é comum em "~10 min": riscado pede dois.
+  if ((char === '=' || char === '~') && length !== 2) return undefined;
   // Letra fora do plano básico ocupa duas posições.
   const before = [...text.slice(Math.max(0, start - 2), start)].at(-1) ?? ' ';
   const after = [...text.slice(end, end + 2)][0] ?? ' ';
@@ -466,10 +536,10 @@ function delimiter(text: string, start: number, end: number): Token['run'] {
 }
 
 /**
- * Casa as sequências de `*`, `_` e `==` como o "process emphasis" do CommonMark. `Inline` não aninha: no trecho com
- * mais de uma marca vale a mais forte, e o código e o link de dentro continuam código e link.
+ * Casa as sequências de `*`, `_`, `==` e `~~` como o "process emphasis" do CommonMark. `Inline` não aninha: no trecho com
+ * mais de uma marca vale a mais forte, o código, o link e a imagem de dentro guardam só o peso, e o riscado vale para todos.
  */
-function emphasize(tokens: Token[]): Inline[] {
+function emphasize(tokens: Token[]): Piece[] {
   const openers: number[] = [];
   /** Até onde já se procurou, sem achar, quem abre para cada tipo de fecho. Sem isto, o tempo seria quadrático. */
   const searched = new Map<string, number>();
@@ -488,27 +558,27 @@ function emphasize(tokens: Token[]): Inline[] {
       const from = openers[at]!;
       const opening = tokens[from]!;
       const size = Math.min(2, opening.text.length, closing.text.length);
-      const kind = closing.text.startsWith('=') ? 'mark' : size === 2 ? 'strong' : 'em';
+      const kind = closing.text.startsWith('=') ? 'mark' : closing.text.startsWith('~') ? 'del' : size === 2 ? 'strong' : 'em';
       tokens[from + 1]!.turns[kind]++;
       closing.turns[kind]--;
       opening.text = opening.text.slice(size);
       closing.text = closing.text.slice(size);
+      closing.at += size;
       // Quem abriu no meio e não fechou fica como texto.
       openers.length = opening.text ? at + 1 : at;
     }
     if (run.opens && closing.text) openers.push(i);
   });
 
-  const parts: Inline[] = [];
-  const depth: Token['turns'] = { mark: 0, strong: 0, em: 0 };
-  for (const { kind, text, href, turns } of tokens) {
-    for (const mark of ['mark', 'strong', 'em'] as const) depth[mark] += turns[mark];
+  const pieces: Piece[] = [];
+  const depth: Token['turns'] = { mark: 0, strong: 0, em: 0, del: 0 };
+  for (const { kind, text, at, size = text.length, href, turns } of tokens) {
+    for (const mark of ['mark', 'strong', 'em', 'del'] as const) depth[mark] += turns[mark];
+    if (!text) continue;
     const shown = kind !== 'text' ? kind : depth.mark ? 'mark' : depth.strong ? 'strong' : depth.em ? 'em' : 'text';
-    const previous = parts.at(-1);
-    if (kind === 'text' && previous?.kind === shown) previous.text += text;
-    else if (text) parts.push({ kind: shown, text, ...(href !== undefined && { href }) });
+    pieces.push({ kind: shown, text, at, size, ...(href !== undefined && { href }), ...(kind !== 'text' && depth.strong > 0 && { strong: true }), ...(depth.del > 0 && { del: true }) });
   }
-  return parts;
+  return pieces;
 }
 
 /** A "regra do três" do CommonMark: em `**a*b**`, o `*` do meio não fecha o `**`. */

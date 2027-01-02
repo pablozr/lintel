@@ -52,16 +52,32 @@ function words({ tag, segments }: NonNullable<Inline['words']>): string {
 function inline(parts: Inline[], formal: boolean): string {
   return parts
     .map((part) => {
-      const text = part.words ? words(part.words) : textHtml(formal ? formalMeetingIds(part.text) : part.text);
-      if (part.kind === 'code') return `<code>${text}</code>`;
-      if (part.kind === 'strong') return `<strong>${text}</strong>`;
-      if (part.kind === 'em') return `<em>${text}</em>`;
-      // No papel só o link de fora leva a algum lugar.
-      if (part.kind === 'link' && /^https?:\/\//i.test(part.href ?? '')) return `<a href="${escapeHtml(part.href ?? '')}">${text}</a>`;
-      // As notas do usuário (`==`) só têm cor na tela; no papel são texto do documento.
-      return text;
+      const html = partHtml(part, formal);
+      // `del` é a palavra que saiu, no PDF da mudança.
+      return part.del ? `<s>${html}</s>` : html;
     })
     .join('');
+}
+
+function partHtml(part: Inline, formal: boolean): string {
+  const text = part.words ? words(part.words) : textHtml(formal ? formalMeetingIds(part.text) : part.text);
+  const weight = (html: string) => (part.strong ? `<strong>${html}</strong>` : html);
+  if (part.kind === 'code') return weight(`<code>${text}</code>`);
+  if (part.kind === 'strong') return `<strong>${text}</strong>`;
+  if (part.kind === 'em') return `<em>${text}</em>`;
+  // No papel só o link de fora leva a algum lugar.
+  const linked = (part.kind === 'link' || part.kind === 'image') && /^https?:\/\//i.test(part.href ?? '') ? `<a href="${escapeHtml(part.href ?? '')}">${text}</a>` : text;
+  // A imagem não é baixada: no papel vai a descrição dela.
+  if (part.kind === 'image') return weight(`Imagem: ${linked}`);
+  // As notas do usuário (`==`) só têm cor na tela; no papel são texto do documento.
+  return weight(linked);
+}
+
+function quote(blocks: Block[], formal: boolean): string {
+  const [only] = blocks;
+  if (blocks.length === 1 && only?.kind === 'paragraph') return `<blockquote>${inline(only.inline, formal)}</blockquote>`;
+  // A margem do último bloco já faz o espaço de baixo.
+  return `<blockquote style="padding-bottom:0">${blocks.map((inner) => block(inner, formal)).join('')}</blockquote>`;
 }
 
 /** O recuo de um nível de lista no papel. */
@@ -102,7 +118,7 @@ function block(b: Block, formal: boolean): string {
     case 'code':
       return `<pre>${escapeHtml(b.text)}</pre>`;
     case 'quote':
-      return `<blockquote>${inline(b.inline, formal)}</blockquote>`;
+      return quote(b.blocks, formal);
     case 'rule':
       return '<hr>';
   }

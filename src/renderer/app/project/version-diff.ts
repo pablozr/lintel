@@ -1,7 +1,8 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import type { DiffFile } from '../../../shared/contracts';
 import { documentLabel } from '../core/format';
-import { markDiff } from '../../../shared/word-diff';
+import { formatDiff } from '../../../shared/line-format';
 import { Words } from '../core/words';
 
 /** Quanto mudou no arquivo, por escrito. Linha em branco não conta. */
@@ -17,35 +18,34 @@ export function changeSummary({ change, lines }: DiffFile): string {
   return removed ? `${entered}, ${removed} ${left}` : entered;
 }
 
-/** O hífen de lista do Markdown, ao lado do sinal da margem, parecia outra linha que saiu. O asterisco fica: trocar um pelo outro é uma mudança. */
-export function bulleted(files: readonly DiffFile[]): DiffFile[] {
-  return files.map((file) => ({ ...file, lines: file.lines.map((line) => ({ ...line, text: line.text.replace(/^(\s*)-(?= )/, '$1•') })) }));
-}
-
 /** O que uma versão da etapa mudou nos documentos: linhas que entraram e saíram, com o contexto. */
 @Component({
   selector: 'app-version-diff',
-  imports: [Words],
+  imports: [NgTemplateOutlet, Words],
+  // Sem espaço entre os trechos: a linha os mostra como estão no arquivo.
   template: `
-    @for (file of shown(); track file.path) {
+    <ng-template #trecho let-p let-removed="removed"><span [class]="p.kind" [class.peso]="p.strong" [class.riscado]="p.del" [attr.title]="destination(p.href)">@if (p.segments.length > 1 || p.segments[0]?.changed) {<app-words [segments]="p.segments" [removed]="removed" />} @else {{{ p.text }}}</span></ng-template>
+    <ng-template #texto let-line>@if (line.shape === 'rule') {<span class="regua" role="img" aria-label="Linha divisória"></span>} @else {@for (cell of line.cells; track $index) {<span [class.celula]="line.shape === 'row'">@for (p of cell; track $index) {<ng-container *ngTemplateOutlet="trecho; context: { $implicit: p, removed: line.kind === 'saiu' }" />}</span>}}</ng-template>
+
+    @for (shown of formatted(); track shown.file.path) {
       <section data-testid="diff-file">
         <p class="nome">
-          {{ label(file.path) }}
-          <span class="caption">{{ summary(file) }}</span>
+          {{ label(shown.file.path) }}
+          <span class="caption">{{ summary(shown.file) }}</span>
         </p>
-        @for (line of file.lines; track $index) {
+        @for (line of shown.lines; track $index) {
           @switch (line.kind) {
             @case ('entrou') {
-              <ins class="linha entrou" data-testid="diff-added">@if (words().get(line); as s) {<app-words [segments]="s" />} @else {{{ line.text }}}</ins>
+              <ins [class]="'linha entrou ' + line.shape" [class.cita]="line.quote" data-testid="diff-added"><ng-container *ngTemplateOutlet="texto; context: { $implicit: line }" /></ins>
             }
             @case ('saiu') {
-              <del class="linha saiu" data-testid="diff-removed">@if (words().get(line); as s) {<app-words [segments]="s" [removed]="true" />} @else {{{ line.text }}}</del>
+              <del [class]="'linha saiu ' + line.shape" [class.cita]="line.quote" data-testid="diff-removed"><ng-container *ngTemplateOutlet="texto; context: { $implicit: line }" /></del>
             }
             @case ('salto') {
               <div class="linha salto" aria-label="Trecho sem mudança">⋯</div>
             }
             @default {
-              <div class="linha">{{ line.text }}</div>
+              <div [class]="'linha ' + line.shape" [class.cita]="line.quote"><ng-container *ngTemplateOutlet="texto; context: { $implicit: line }" /></div>
             }
           }
         }
@@ -77,6 +77,59 @@ export function bulleted(files: readonly DiffFile[]): DiffFile[] {
       color: var(--text-muted);
       white-space: pre-wrap;
       overflow-wrap: anywhere;
+    }
+    .linha.heading,
+    .strong,
+    .peso {
+      font-weight: 600;
+    }
+    .linha.heading {
+      color: var(--text);
+    }
+    .entrou.heading {
+      color: var(--accent-ink);
+    }
+    .linha.row {
+      display: grid;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      gap: var(--space-3);
+    }
+    .linha.code,
+    .code {
+      font-family: var(--font-mono);
+      font-size: 0.92em;
+    }
+    .em {
+      font-style: italic;
+    }
+    .mark {
+      color: var(--accent-ink);
+    }
+    .riscado {
+      text-decoration: line-through;
+    }
+    /* O destino aparece com o mouse em cima; aqui o link não abre, e por isso não tem cara de link. */
+    .link,
+    .image {
+      text-decoration: underline dotted;
+      text-underline-offset: 3px;
+    }
+    :is(.link, .image).riscado {
+      text-decoration-line: underline line-through;
+    }
+    .image::before {
+      content: 'Imagem: ';
+    }
+    .cita > span {
+      display: block;
+      padding-left: var(--space-2);
+      border-left: 2px solid var(--border-strong);
+    }
+    .regua {
+      display: block;
+      margin: 9px 0;
+      border-top: 1px solid var(--border-strong);
     }
     /* O sinal diz o que a cor diz, e não entra no texto lido nem copiado. */
     .entrou::before,
@@ -110,10 +163,14 @@ export function bulleted(files: readonly DiffFile[]): DiffFile[] {
 export class VersionDiff {
   protected readonly summary = changeSummary;
   readonly files = input.required<DiffFile[]>();
-  protected readonly shown = computed(() => bulleted(this.files()));
-  protected readonly words = computed(() => markDiff(this.shown()));
+  protected readonly formatted = computed(() => formatDiff(this.files()));
 
   protected label(path: string): string {
     return documentLabel(path);
+  }
+
+  /** O conteúdo embutido no endereço (`data:`) não diz nada a quem lê. */
+  protected destination(href?: string): string | null {
+    return href && !/^data:/i.test(href) ? href : null;
   }
 }

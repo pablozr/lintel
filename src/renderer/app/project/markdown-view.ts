@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { icons } from '../core/icons';
 import { clockSeconds, humanizeMeetingIds, meetingBefore } from '../core/format';
-import { listRuns, listTree, type Block } from '../../../shared/markdown';
+import { listRuns, listTree, type Block, type Inline } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
 const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
@@ -23,14 +23,23 @@ export interface TimeRef {
   template: `
     <ng-template #inline let-parts>
       @for (part of parts; track $index) {
+        @if (part.del) {
+          <s><ng-container *ngTemplateOutlet="trecho; context: { $implicit: part, parts, index: $index }" /></s>
+        } @else {
+          <ng-container *ngTemplateOutlet="trecho; context: { $implicit: part, parts, index: $index }" />
+        }
+      }
+    </ng-template>
+
+    <ng-template #trecho let-part let-parts="parts" let-index="index">
         @switch (part.kind) {
           @case ('code') {
             @if (times() && isClock(part.text)) {
-              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit({ seconds: clockSeconds(part.text), meeting: meetingBefore(parts, $index) })">
+              <button class="tempo" data-testid="note-time" [title]="'Ouvir a reunião de ' + part.text" (click)="time.emit({ seconds: clockSeconds(part.text), meeting: meetingBefore(parts, index) })">
                 <svg viewBox="0 0 24 24"><path [attr.d]="icons.play" /></svg>{{ part.text }}
               </button>
             } @else {
-              <code>{{ part.text }}</code>
+              <code [class.peso]="part.strong">{{ part.text }}</code>
             }
           }
           @case ('strong') {
@@ -43,18 +52,26 @@ export interface TimeRef {
             <span class="nota" title="Das suas notas">{{ human(part.text) }}</span>
           }
           @case ('link') {
-            @if (external(part.href)) {
-              <a [href]="part.href" target="_blank" rel="noreferrer" [title]="part.href">{{ part.text }}</a>
-            } @else if (resolve()(part.href ?? ''); as path) {
-              <button class="ligacao" data-testid="document-link" (click)="document.emit(path)">{{ part.text }}</button>
-            } @else {
-              <ng-container>{{ part.text }}</ng-container>
-            }
+            <ng-container *ngTemplateOutlet="ligacao; context: { $implicit: part }" />
+          }
+          @case ('image') {
+            <!-- Nunca é baixada: quem escreveu o documento não pode fazer o app buscar um endereço. -->
+            <span>Imagem: </span>
+            <ng-container *ngTemplateOutlet="ligacao; context: { $implicit: part }" />
           }
           @default {
             <ng-container>{{ human(part.text) }}</ng-container>
           }
         }
+    </ng-template>
+
+    <ng-template #ligacao let-part>
+      @if (external(part.href)) {
+        <a [class.peso]="part.strong" [href]="part.href" target="_blank" rel="noreferrer" [title]="part.href">{{ part.text }}</a>
+      } @else if (resolve()(part.href ?? ''); as path) {
+        <button class="ligacao" [class.peso]="part.strong" data-testid="document-link" (click)="document.emit(path)">{{ part.text }}</button>
+      } @else {
+        <span [class.peso]="part.strong">{{ part.text }}{{ address(part) }}</span>
       }
     </ng-template>
 
@@ -109,7 +126,7 @@ export interface TimeRef {
           <p><ng-container *ngTemplateOutlet="inline; context: { $implicit: block.inline }" /></p>
         }
         @case ('quote') {
-          <blockquote><ng-container *ngTemplateOutlet="inline; context: { $implicit: block.inline }" /></blockquote>
+          <blockquote><app-markdown-view [blocks]="block.blocks" [times]="times()" [resolve]="resolve()" (time)="time.emit($event)" (document)="document.emit($event)" /></blockquote>
         }
         @case ('list') {
           <ng-container *ngTemplateOutlet="listas; context: { $implicit: trees()[i] }" />
@@ -157,7 +174,7 @@ export interface TimeRef {
       margin-bottom: 0;
     }
     /* Resposta chegando: o cursor segue a última palavra. */
-    :host(.escrevendo) .bloco:last-child :is(p, li:last-child:not(:has(li), li:not(:last-child) li))::after {
+    :host(.escrevendo) .bloco:last-child :is(p, li:last-child:not(:has(li), li:not(:last-child) li)):not(blockquote *)::after {
       content: '';
       display: inline-block;
       width: 7px;
@@ -293,7 +310,7 @@ export interface TimeRef {
       .tempo {
         transition: none;
       }
-      :host(.escrevendo) .bloco:last-child :is(p, li:last-child:not(:has(li), li:not(:last-child) li))::after {
+      :host(.escrevendo) .bloco:last-child :is(p, li:last-child:not(:has(li), li:not(:last-child) li)):not(blockquote *)::after {
         animation: none;
       }
     }
@@ -340,8 +357,12 @@ export interface TimeRef {
       border-top: 1px solid var(--hair);
       margin: var(--space-4) 0;
     }
-    strong {
+    strong,
+    .peso {
       font-weight: 600;
+    }
+    s .ligacao {
+      text-decoration: underline line-through;
     }
     /* O botão de comentar fica na margem direita do bloco e aparece com o mouse em cima. */
     .bloco {
@@ -431,7 +452,13 @@ export class MarkdownView {
     return CLOCK.test(text);
   }
 
+  /** A janela só abre https (`lockNavigation`): qualquer outro endereço não pode parecer que abre. */
   protected external(href = ''): boolean {
-    return /^https?:\/\//i.test(href);
+    return /^https:\/\//i.test(href) && URL.canParse(href);
+  }
+
+  /** O endereço de fora que não abre, para quem lê poder copiar. */
+  protected address({ text, href = '' }: Inline): string {
+    return /^https?:\/\//i.test(href) && href !== text ? ` (${href})` : '';
   }
 }

@@ -24,12 +24,13 @@ export function blockText(block: Block): string {
   switch (block.kind) {
     case 'heading':
     case 'paragraph':
-    case 'quote':
       return block.inline.map((p) => p.text).join('');
     case 'list':
       return block.items.map((item) => item.map((p) => p.text).join('')).join('; ');
     case 'table':
       return [block.header, ...block.rows].map((row) => row.map((cell) => cell.map((p) => p.text).join('')).join(' | ')).join('; ');
+    case 'quote':
+      return block.blocks.map(blockText).filter(Boolean).join(' ');
     case 'code':
       return block.text;
     case 'rule':
