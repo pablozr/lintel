@@ -103,6 +103,9 @@ function leftovers(yaml: string): Partial<MeetingMeta> {
   };
 }
 
+/** O silêncio de uma lacuna é gravado em blocos: ela pode ter minutos. */
+const SILENCE = new Uint8Array(1 << 20);
+
 /** Uma escrita pode aceitar só parte dos bytes sem dar erro, como no fim do disco: o resto vai nas seguintes. */
 async function writeAll(handle: FileHandle, data: Uint8Array, at: number): Promise<void> {
   for (let done = 0; done < data.byteLength; ) {
@@ -356,23 +359,51 @@ export class FsMeetingFiles implements MeetingFiles {
 class WavWriter implements TrackWriter {
   dataBytes = 0;
   private headerBytes = 0;
+  /** Bytes dos pedaços que o disco recusou, ainda sem silêncio no lugar deles. */
+  private missing = 0;
+  /** Um corte falhou: pode haver sobra depois do áudio. */
+  private uncut = false;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly handle: FileHandle) {}
 
   append(pcm: Uint8Array): Promise<void> {
     return this.enqueue(async () => {
-      const end = WAV_HEADER_BYTES + this.dataBytes;
       try {
-        await writeAll(this.handle, pcm, end);
+        await this.write(pcm, this.missing).catch((error: unknown) => {
+          if (!this.missing) throw error;
+          // O silêncio não coube: o áudio vale mais que a posição dele, e a lacuna espera o próximo pedaço.
+          return this.write(pcm, 0);
+        });
       } catch (error) {
-        // O que entrou de um pedaço incompleto ficaria no fim do áudio.
-        await this.handle.truncate(end).catch(() => undefined);
+        this.missing += pcm.byteLength;
         throw error;
       }
-      this.dataBytes += pcm.byteLength;
       await this.writeHeader();
     });
+  }
+
+  /** Grava o pedaço depois de `silence` bytes de silêncio: sem eles, a trilha se adiantaria à outra (ADR-0019). */
+  private async write(pcm: Uint8Array, silence: number): Promise<void> {
+    const end = WAV_HEADER_BYTES + this.dataBytes;
+    try {
+      for (let done = 0; done < silence; done += SILENCE.byteLength) {
+        await writeAll(this.handle, SILENCE.subarray(0, silence - done), end + done);
+      }
+      await writeAll(this.handle, pcm, end + silence);
+    } catch (error) {
+      await this.cut().catch(() => undefined);
+      throw error;
+    }
+    this.dataBytes += silence + pcm.byteLength;
+    this.missing -= silence;
+  }
+
+  /** O que entrou de um pedaço incompleto ficaria no fim do áudio. */
+  private async cut(): Promise<void> {
+    this.uncut = true;
+    await this.handle.truncate(WAV_HEADER_BYTES + this.dataBytes);
+    this.uncut = false;
   }
 
   private async writeHeader(): Promise<void> {
@@ -382,6 +413,8 @@ class WavWriter implements TrackWriter {
 
   close(): Promise<void> {
     return this.enqueue(async () => {
+      // A sobra não vale a trilha: se o corte falhar de novo, ela ainda é descarregada e fechada.
+      if (this.uncut) await this.cut().catch((error: unknown) => console.error('A trilha ficou com uma sobra no fim:', error));
       try {
         // O detector de fala lê o tamanho pelo cabeçalho: atrasado, ele cortaria o fim da reunião.
         if (this.headerBytes !== this.dataBytes) await this.writeHeader();

@@ -14,8 +14,12 @@ const CAPTURE_EVERY = 30;
 export async function appendAudioChunk(deps: MeetingsDeps, chunk: AudioChunk): Promise<AudioChunkAck> {
   const recording = deps.recordings.get(chunk.meetingId);
   if (!recording || recording.stopping) throw new Error(`Nenhuma gravação em andamento com o id ${chunk.meetingId}.`);
-  await recording.writers.mic?.append(new Uint8Array(chunk.mic));
-  if (chunk.sistema) await recording.writers.sistema?.append(new Uint8Array(chunk.sistema));
+  // A falha de uma trilha não pode tirar o pedaço da outra.
+  const written = await Promise.allSettled([
+    recording.writers.mic?.append(new Uint8Array(chunk.mic)),
+    chunk.sistema && recording.writers.sistema?.append(new Uint8Array(chunk.sistema)),
+  ]);
+  for (const track of written) if (track.status === 'rejected') throw track.reason;
   recording.capture.push({ sample: chunk.sampleIndex, perfNow: chunk.perfNow });
   if (recording.capture.length % CAPTURE_EVERY === 0) await deps.files.writeCapture(recording.dir, recording.capture);
   return { leak: listenForLeak(recording.leak, chunk), draft: draftLive(deps, recording, chunk) };
