@@ -43,6 +43,26 @@ describe('pdf-document', () => {
     expect(html).toContain('th, td {');
   });
 
+  it('a lista numerada com marcadores dentro não recomeça a contagem, e começa no número escrito', () => {
+    const html = pdfHtml({ ...input, markdown: '1. um\n   - dentro\n2. dois\n\nDepois:\n\n3. três\n4. quatro' });
+    expect(html).toContain('<ol><li>um<ul><li>dentro</li></ul></li><li>dois</li></ol>');
+    expect(html).toContain('<ol start="3"><li>três</li><li>quatro</li></ol>');
+  });
+
+  it.each([
+    ['sublista inteira', '1. Preparar\n\n   1. Criar\n   2. Configurar\n\n2. Publicar', '<ol><li>Preparar</li></ol>\n<ol data-nivel="1" style="margin-left:6mm"><li>Criar</li><li>Configurar</li></ol>\n<ol start="2"><li>Publicar</li></ol>'],
+    ['sublista que continua', '1. a\n   1. x\n\n   2. y\n\n2. b', '<ol><li>a<ol><li>x</li></ol></li></ol>\n<ol data-nivel="1" style="margin-left:6mm" start="2"><li>y</li></ol>\n<ol start="2"><li>b</li></ol>'],
+    ['numerada dentro de marcador', '1. a\n   - p\n\n     1. q\n\n2. b', '<ol><li>a<ul><li>p</li></ul></li></ol>\n<ol data-nivel="2" style="margin-left:12mm"><li>q</li></ol>\n<ol start="2"><li>b</li></ol>'],
+    ['volta de nível no mesmo bloco', '- a\n\n  - b\n- c', '<ul><li>a</li></ul>\n<ul data-nivel="1" style="margin-left:6mm"><li>b</li></ul><ul><li>c</li></ul>'],
+  ])('depois de linha em branco a sublista mantém a contagem e o recuo: %s', (_, markdown, expected) => {
+    expect(pdfHtml({ ...input, markdown })).toContain(expected);
+  });
+
+  it('uma lista com recuo sem fim não estoura a pilha', () => {
+    const markdown = Array.from({ length: 3000 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n');
+    expect(pdfHtml({ ...input, markdown }).match(/<li>a/g)).toHaveLength(3000);
+  });
+
   it.each([
     ['crase dupla', '| Nome | ``a`` | ``b`` | não |', ['Nome', 'a', 'b', 'não']],
     ['crase tripla', '| Nome | ```a``` | ```b``` | não |', ['Nome', 'a', 'b', 'não']],

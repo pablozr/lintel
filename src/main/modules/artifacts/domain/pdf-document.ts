@@ -1,5 +1,5 @@
 import type { PdfTemplate } from '../../../../shared/contracts';
-import { documentTitle, listTree, parseMarkdown, type Block, type Inline, type ListNode } from '../../../../shared/markdown';
+import { documentTitle, listRuns, listTree, parseMarkdown, type Block, type Inline, type ListNode } from '../../../../shared/markdown';
 
 /** O que vai na capa e no rodapé do PDF formal (ADR-0011). */
 export interface PdfDocumentInput {
@@ -64,12 +64,25 @@ function inline(parts: Inline[], formal: boolean): string {
     .join('');
 }
 
-function list(nodes: ListNode[], tag: 'ol' | 'ul', formal: boolean): string {
+/** O recuo de um nível de lista no papel. */
+const LIST_INDENT_MM = 6;
+
+function list(nodes: ListNode[], formal: boolean): string {
+  return listRuns(nodes)
+    .map(({ start, indent, nodes: items }) => {
+      const nested = indent ? ` data-nivel="${indent}" style="margin-left:${indent * LIST_INDENT_MM}mm"` : '';
+      if (start === null) return `<ul${nested}>${listItems(items, formal)}</ul>`;
+      return `<ol${nested}${start === 1 ? '' : ` start="${start}"`}>${listItems(items, formal)}</ol>`;
+    })
+    .join('');
+}
+
+function listItems(nodes: ListNode[], formal: boolean): string {
   const items = nodes.map(({ item, checked, children }) => {
-    const html = inline(item, formal) + (children.length ? list(children, tag, formal) : '');
+    const html = inline(item, formal) + (children.length ? list(children, formal) : '');
     return checked === null ? `<li>${html}</li>` : `<li class="tarefa"><span class="caixa">${checked ? '✓' : ''}</span>${html}</li>`;
   });
-  return `<${tag}>${items.join('')}</${tag}>`;
+  return items.join('');
 }
 
 function row(cells: Inline[][], tag: 'th' | 'td', formal: boolean): string {
@@ -83,7 +96,7 @@ function block(b: Block, formal: boolean): string {
     case 'paragraph':
       return `<p>${inline(b.inline, formal)}</p>`;
     case 'list':
-      return list(listTree(b), b.ordered ? 'ol' : 'ul', formal);
+      return list(listTree(b), formal);
     case 'table':
       return `<table><thead>${row(b.header, 'th', formal)}</thead><tbody>${b.rows.map((cells) => row(cells, 'td', formal)).join('')}</tbody></table>`;
     case 'code':
@@ -168,6 +181,9 @@ const TABLE_RULES = [
   'th { border-bottom-color: #999; font-weight: 600; }',
   'tr { page-break-inside: avoid; }',
 ];
+
+/** O marcador do nível, só no documento com sublista que uma linha em branco separou da lista de fora. */
+const LEVEL_RULES = ['ul[data-nivel] { list-style-type: circle; }', 'ul[data-nivel]:not([data-nivel="1"]), [data-nivel] ul { list-style-type: square; }'];
 
 /** Mais justo, para 15 itens e a marca caberem numa página. Vem depois do modelo, sem mexer em cor. */
 const COMPACT_RULES = [
@@ -259,7 +275,7 @@ ${facts}
   h3 { font-size: 12pt; margin: 6mm 0 2mm; page-break-after: avoid; }
   h4, h5, h6 { font-size: 10.5pt; margin: 4mm 0 1.5mm; page-break-after: avoid; }
   p { margin: 0 0 2.5mm; }
-  ul, ol { margin: 0 0 2.5mm; padding-left: 6mm; }
+  ul, ol { margin: 0 0 2.5mm; padding-left: ${LIST_INDENT_MM}mm; }
   li { margin: 0 0 1mm; }
   li.tarefa { list-style: none; position: relative; }
   .caixa { position: absolute; left: -5.5mm; top: .7mm; width: 3.4mm; height: 3.4mm; border: 1px solid #888; border-radius: .6mm; font-size: 7.5pt; line-height: 3mm; text-align: center; }
@@ -268,7 +284,7 @@ ${facts}
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }
   hr { border: 0; border-top: 1px solid #ddd; margin: 5mm 0; }
-${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}${blocks.some((b) => b.kind === 'table') ? css(TABLE_RULES) : ''}</style>
+${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}${blocks.some((b) => b.kind === 'table') ? css(TABLE_RULES) : ''}${/<[uo]l data-nivel=/.test(body) ? css(LEVEL_RULES) : ''}</style>
 </head>
 <body>
 ${front}

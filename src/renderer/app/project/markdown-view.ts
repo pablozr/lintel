@@ -2,10 +2,13 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { icons } from '../core/icons';
 import { clockSeconds, humanizeMeetingIds, meetingBefore } from '../core/format';
-import { listTree, type Block } from '../../../shared/markdown';
+import { listRuns, listTree, type Block } from '../../../shared/markdown';
 
 /** Um tempo de reunião: `mm:ss` ou `h:mm:ss`. */
 const CLOCK = /^(?:\d+:)?\d{1,2}:\d{2}$/;
+
+/** O recuo de um nível de lista: o `padding-left` de `ul, ol` mais o de `li`. */
+const LIST_INDENT = 22;
 
 /** Um tempo clicado e a reunião dele, quando o texto antes do tempo a cita (a origem de um requisito). */
 export interface TimeRef {
@@ -55,7 +58,17 @@ export interface TimeRef {
       }
     </ng-template>
 
-    <ng-template #itens let-nodes let-ordered="ordered">
+    <ng-template #listas let-runs>
+      @for (run of runs; track $index) {
+        @if (run.start === null) {
+          <ul [attr.data-nivel]="run.indent || null" [style.margin-left.px]="run.indent ? run.indent * LIST_INDENT : null"><ng-container *ngTemplateOutlet="itens; context: { $implicit: run.nodes }" /></ul>
+        } @else {
+          <ol [attr.data-nivel]="run.indent || null" [style.margin-left.px]="run.indent ? run.indent * LIST_INDENT : null" [attr.start]="run.start === 1 ? null : run.start"><ng-container *ngTemplateOutlet="itens; context: { $implicit: run.nodes }" /></ol>
+        }
+      }
+    </ng-template>
+
+    <ng-template #itens let-nodes>
       @for (node of nodes; track $index) {
         <li [class.tarefa]="node.checked !== null">
           @if (node.checked !== null) {
@@ -67,11 +80,7 @@ export interface TimeRef {
           }
           <ng-container *ngTemplateOutlet="inline; context: { $implicit: node.item }" />
           @if (node.children.length) {
-            @if (ordered) {
-              <ol><ng-container *ngTemplateOutlet="itens; context: { $implicit: node.children, ordered }" /></ol>
-            } @else {
-              <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: node.children, ordered }" /></ul>
-            }
+            <ng-container *ngTemplateOutlet="listas; context: { $implicit: listRuns(node.children) }" />
           }
         </li>
       }
@@ -103,11 +112,7 @@ export interface TimeRef {
           <blockquote><ng-container *ngTemplateOutlet="inline; context: { $implicit: block.inline }" /></blockquote>
         }
         @case ('list') {
-          @if (block.ordered) {
-            <ol><ng-container *ngTemplateOutlet="itens; context: { $implicit: trees()[i], ordered: block.ordered }" /></ol>
-          } @else {
-            <ul><ng-container *ngTemplateOutlet="itens; context: { $implicit: trees()[i], ordered: block.ordered }" /></ul>
-          }
+          <ng-container *ngTemplateOutlet="listas; context: { $implicit: trees()[i] }" />
         }
         @case ('table') {
           <!-- A tabela larga rola sozinha; com foco, as setas a rolam. -->
@@ -182,6 +187,18 @@ export interface TimeRef {
     ul,
     ol {
       padding-left: 20px;
+    }
+    /* A sublista que uma linha em branco separou da lista de fora: o marcador é o do nível dela. */
+    ul[data-nivel] {
+      list-style-type: circle;
+    }
+    ul[data-nivel]:not([data-nivel='1']),
+    [data-nivel] ul {
+      list-style-type: square;
+    }
+    /* Voltou de nível sem linha em branco: segue colada, como os outros itens. */
+    .bloco > [data-nivel]:not(:last-child) {
+      margin-bottom: 0;
     }
     li {
       margin: 6px 0;
@@ -389,7 +406,9 @@ export class MarkdownView {
   /** O id da reunião no texto (`2026-12-17-1430`) aparece como no resto do app: "reunião de ontem, 14:30". */
   protected readonly human = (text: string) => humanizeMeetingIds(text);
   readonly blocks = input.required<Block[]>();
-  protected readonly trees = computed(() => this.blocks().map((block) => (block.kind === 'list' ? listTree(block) : [])));
+  protected readonly trees = computed(() => this.blocks().map((block) => (block.kind === 'list' ? listRuns(listTree(block)) : [])));
+  protected readonly listRuns = listRuns;
+  protected readonly LIST_INDENT = LIST_INDENT;
   /**
    * Os tempos em código (`12:34`) viram botão: as notas de uma reunião e a origem de um requisito
    * levam ao trecho do áudio.
