@@ -11,10 +11,16 @@ export type * from './voice-backup';
 
 /** Uma trilha WAV sendo gravada. O cabeçalho é atualizado a cada pedaço: uma queda perde só o último. */
 export interface TrackWriter {
-  /** O pedaço que falha vira silêncio antes do próximo que entrar: a trilha segue no tempo da outra (ADR-0019). */
   append(pcm: Uint8Array): Promise<void>;
   /** Bytes de áudio gravados até agora, sem o cabeçalho. */
   readonly dataBytes: number;
+  /** Bytes dos pedaços que falharam e ainda não viraram silêncio. */
+  readonly missingBytes: number;
+  /**
+   * Põe todo o silêncio que falta, ou nada, e garante no disco o lugar dos `next` bytes do próximo pedaço.
+   * Devolve como desfazer, enquanto nenhum pedaço entrou depois dele.
+   */
+  fillGap(next: number): Promise<() => Promise<void>>;
   close(): Promise<void>;
 }
 

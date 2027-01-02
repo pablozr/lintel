@@ -283,7 +283,7 @@ describe('o disco aceita só parte do pedido', () => {
     expect(file.subarray(44, 444).equals(Buffer.concat([sound(1), sound(2)]))).toBe(true);
   });
 
-  it('se o disco não aceita mais nada, o pedaço falha em vez de contar como gravado, e o próximo fica no tempo dele', async () => {
+  it('se o disco não aceita mais nada, o pedaço falha em vez de contar como gravado, e o próximo entra no lugar', async () => {
     let room = 44 + 50;
     const file = fileWith((length) => {
       const bytes = Math.min(length, room);
@@ -296,8 +296,8 @@ describe('o disco aceita só parte do pedido', () => {
     room = Infinity;
     await track.append(sound(2));
     await track.close();
-    expect(headerDataBytes(file)).toBe(400);
-    expect(file.subarray(44, 444).equals(Buffer.concat([sound(0), sound(2)]))).toBe(true);
+    expect(headerDataBytes(file)).toBe(200);
+    expect(file.subarray(44, 244).equals(Buffer.from(sound(2)))).toBe(true);
   });
 
   it('a sobra do pedaço que falhou é cortada na hora, e a trilha sem falha não é cortada', async () => {
@@ -375,6 +375,8 @@ describe('o disco aceita só parte do pedido', () => {
     await expect(track.append(sound(2))).rejects.toThrow();
     await expect(track.append(sound(3))).rejects.toThrow();
     file.room = Infinity;
+    expect(track.missingBytes).toBe(400);
+    await track.fillGap(200);
     await track.append(sound(4));
     await track.append(sound(5));
     await track.close();
@@ -389,8 +391,10 @@ describe('o disco aceita só parte do pedido', () => {
     await expect(track.append(sound(1))).rejects.toThrow();
     await expect(track.append(sound(2))).rejects.toThrow();
     file.room = 44 + 250;
+    await expect(track.fillGap(200)).rejects.toThrow();
     await track.append(sound(3));
     file.room = Infinity;
+    await track.fillGap(200);
     await track.append(sound(4));
     await track.close();
     expect(file.bytes.subarray(44).equals(Buffer.concat([sound(3), sound(0), sound(0), sound(4)]))).toBe(true);
@@ -401,8 +405,39 @@ describe('o disco aceita só parte do pedido', () => {
     const track = await new FsMeetingFiles().openTrack('mic.wav');
     handle.write.mockResolvedValueOnce({ bytesWritten: 200 }).mockRejectedValueOnce(new Error('disco ocupado'));
     await expect(track.append(sound(1))).rejects.toThrow('disco ocupado');
+    expect(track.missingBytes).toBe(0);
     await track.append(sound(2));
     expect(track.dataBytes).toBe(400);
+  });
+
+  it.each([true, false])('o silêncio desfeito volta a faltar, e o pedaço entra no lugar dele (corte aceito: %s)', async (cuts) => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    file.room = 244;
+    await expect(track.append(sound(2))).rejects.toThrow();
+    file.room = Infinity;
+    const undo = await track.fillGap(200);
+    file.cuts = cuts;
+    await undo();
+    expect([track.dataBytes, track.missingBytes]).toEqual([200, 200]);
+    await track.append(sound(3));
+    file.cuts = true;
+    await track.close();
+    expect(file.bytes.subarray(44).equals(Buffer.concat([sound(1), sound(3)]))).toBe(true);
+  });
+
+  it('com um pedaço já gravado depois do silêncio, desfazer não leva o áudio', async () => {
+    const file = disk();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    file.room = 44;
+    await expect(track.append(sound(1))).rejects.toThrow();
+    file.room = Infinity;
+    const undo = await track.fillGap(200);
+    await track.append(sound(2));
+    await undo();
+    await track.close();
+    expect(file.bytes.subarray(44).equals(Buffer.concat([sound(0), sound(2)]))).toBe(true);
   });
 
   it('a trilha que não abriu com o cabeçalho inteiro não serve', async () => {

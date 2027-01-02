@@ -117,6 +117,47 @@ describe('disco quase cheio, com o espaço dividido entre as trilhas', () => {
     expect({ mic: heard('mic'), sistema: heard('sistema') }).toEqual({ mic: [1, 12], sistema: [1, 12] });
   });
 
+  const RESERVE = 16 << 20;
+  const skew = () => Math.abs(writers.mic.dataBytes - writers.sistema.dataBytes) / SECOND;
+
+  it('cabe a lacuna de uma trilha e não a das duas: nenhuma é preenchida, e as trilhas seguem juntas', async () => {
+    vi.spyOn(files, 'freeBytes').mockImplementation(async () => room);
+    await gap(10, RESERVE + 15 * SECOND);
+    for (const i of [11, 12]) {
+      await second(i);
+      expect(skew()).toBe(0);
+    }
+    room = RESERVE + 20 * SECOND;
+    await second(13);
+    expect([writers.mic.dataBytes, writers.sistema.dataBytes]).toEqual([14 * SECOND, 14 * SECOND]);
+  });
+
+  it('o silêncio entra numa trilha e falha na outra: o da primeira é desfeito, e os pedaços entram', async () => {
+    vi.spyOn(files, 'freeBytes').mockResolvedValue(1e12);
+    await gap(10, 15 * SECOND);
+    await second(11);
+    expect(skew()).toBe(0);
+    room = 1e9;
+    await second(12);
+    expect([writers.mic.dataBytes, writers.sistema.dataBytes]).toEqual([13 * SECOND, 13 * SECOND]);
+    expect({ mic: heard('mic'), sistema: heard('sistema') }).toEqual({ mic: [1, 12, 13], sistema: [1, 12, 13] });
+  });
+
+  it.each<[string, Track[]]>([
+    ['as duas trilhas', ['mic', 'sistema']],
+    ['só o microfone', ['mic']],
+  ])('o silêncio não toma o espaço do pedaço bom, com lacuna em: %s', async (_name, lost) => {
+    vi.spyOn(files, 'freeBytes').mockResolvedValue(1e12);
+    await second(0);
+    const back = lost.map(refuse);
+    for (let i = 1; i <= 10; i++) await expect(second(i)).rejects.toThrow();
+    back.forEach((accept) => accept());
+    // O silêncio cabe inteiro, e depois dele só um dos dois pedaços.
+    room = (lost.length * 10 + 1) * SECOND;
+    await second(11);
+    expect({ mic: heard('mic').at(-1), sistema: heard('sistema').at(-1) }).toEqual({ mic: 12, sistema: 12 });
+  });
+
   it('a lacuna que não cabe não é escrita a cada pedaço, e entra quando o espaço volta', async () => {
     vi.spyOn(files, 'freeBytes').mockImplementation(async () => room);
     await gap(60, 2_500_000);
@@ -127,4 +168,27 @@ describe('disco quase cheio, com o espaço dividido entre as trilhas', () => {
     await second(81);
     expect([writers.mic.dataBytes, writers.sistema.dataBytes]).toEqual([82 * SECOND, 82 * SECOND]);
   });
+});
+
+it('o texto ao vivo que falha não esconde o erro do disco', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const push = vi.fn(() => {
+    throw new Error('o processo saiu');
+  });
+  deps.recordings.get('r')!.captions = { failed: false, separate: true, session: { push } } as unknown as ActiveRecording['captions'];
+  refuse('mic');
+  await expect(send(0)).rejects.toThrow('EIO: mic');
+  expect(push).toHaveBeenCalled();
+  log.mockRestore();
+});
+
+it('o pedaço gravado chega uma vez ao texto ao vivo mesmo se a captura.json falhar', async () => {
+  const push = vi.fn();
+  deps.recordings.get('r')!.captions = { failed: false, separate: true, session: { push, behindMs: () => 0 }, lines: { take: () => [] } } as unknown as ActiveRecording['captions'];
+  vi.spyOn(files, 'writeCapture').mockRejectedValue(new Error('captura presa'));
+  for (let i = 0; i < 29; i++) await send(i);
+  await expect(send(29)).rejects.toThrow('captura presa');
+  await send(30);
+  expect(push).toHaveBeenCalledTimes(31 * 2);
+  expect(writers.mic.dataBytes).toBe(31 * 8);
 });

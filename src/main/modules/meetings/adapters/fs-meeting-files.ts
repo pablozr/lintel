@@ -105,8 +105,6 @@ function leftovers(yaml: string): Partial<MeetingMeta> {
 
 /** O silêncio de uma lacuna é gravado em blocos: ela pode ter minutos. */
 const SILENCE = new Uint8Array(1 << 20);
-/** O que o silêncio deixa livre: uns 4 min das duas trilhas, e a ficha e o banco, que usam o mesmo disco. */
-const SILENCE_RESERVE = 16 << 20;
 
 /** Uma escrita pode aceitar só parte dos bytes sem dar erro, como no fim do disco: o resto vai nas seguintes. */
 async function writeAll(handle: FileHandle, data: Uint8Array, at: number): Promise<void> {
@@ -250,7 +248,7 @@ export class FsMeetingFiles implements MeetingFiles {
       await handle.close().catch(() => undefined);
       throw error;
     }
-    return new WavWriter(handle, () => this.freeBytes(dirname(path)));
+    return new WavWriter(handle);
   }
 
   async repairTrack(path: string): Promise<number | null> {
@@ -361,48 +359,51 @@ export class FsMeetingFiles implements MeetingFiles {
 class WavWriter implements TrackWriter {
   dataBytes = 0;
   private headerBytes = 0;
-  /** Bytes dos pedaços que o disco recusou, ainda sem silêncio no lugar deles. */
-  private missing = 0;
+  missingBytes = 0;
   /** Um corte falhou: pode haver sobra depois do áudio. */
   private uncut = false;
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(
-    private readonly handle: FileHandle,
-    private readonly freeBytes: () => Promise<number | null>,
-  ) {}
+  constructor(private readonly handle: FileHandle) {}
 
   append(pcm: Uint8Array): Promise<void> {
     return this.enqueue(async () => {
-      // O áudio vale mais que a posição dele: sem espaço de sobra, a lacuna espera o próximo pedaço.
-      const silence = this.missing && ((await this.freeBytes()) ?? 0) >= this.missing + SILENCE_RESERVE ? this.missing : 0;
       try {
-        await this.write(pcm, silence).catch((error: unknown) => {
-          if (!silence) throw error;
-          return this.write(pcm, 0);
-        });
+        await writeAll(this.handle, pcm, WAV_HEADER_BYTES + this.dataBytes);
       } catch (error) {
-        this.missing += pcm.byteLength;
+        this.missingBytes += pcm.byteLength;
+        await this.cut().catch(() => undefined);
         throw error;
       }
+      this.dataBytes += pcm.byteLength;
       await this.writeHeader();
     });
   }
 
-  /** Grava o pedaço depois de `silence` bytes de silêncio: sem eles, a trilha se adiantaria à outra (ADR-0019). */
-  private async write(pcm: Uint8Array, silence: number): Promise<void> {
-    const end = WAV_HEADER_BYTES + this.dataBytes;
-    try {
-      for (let done = 0; done < silence; done += SILENCE.byteLength) {
-        await writeAll(this.handle, SILENCE.subarray(0, silence - done), end + done);
+  fillGap(next: number): Promise<() => Promise<void>> {
+    return this.enqueue(async () => {
+      const start = this.dataBytes;
+      const gap = this.missingBytes;
+      try {
+        for (let done = 0; done < gap + next; done += SILENCE.byteLength) {
+          await writeAll(this.handle, SILENCE.subarray(0, gap + next - done), WAV_HEADER_BYTES + start + done);
+        }
+      } catch (error) {
+        await this.cut().catch(() => undefined);
+        throw error;
       }
-      await writeAll(this.handle, pcm, end + silence);
-    } catch (error) {
-      await this.cut().catch(() => undefined);
-      throw error;
-    }
-    this.dataBytes += silence + pcm.byteLength;
-    this.missing -= silence;
+      // O cabeçalho vai com o próximo pedaço, ou ao fechar.
+      this.dataBytes += gap;
+      this.missingBytes = 0;
+      return () =>
+        this.enqueue(async () => {
+          // Um pedaço já entrou depois do silêncio: desfazer levaria o áudio junto.
+          if (this.dataBytes !== start + gap) return;
+          this.dataBytes = start;
+          this.missingBytes += gap;
+          await this.cut().catch(() => undefined);
+        });
+    });
   }
 
   /** O que entrou de um pedaço incompleto ficaria no fim do áudio. */
@@ -434,10 +435,13 @@ class WavWriter implements TrackWriter {
     });
   }
 
-  private enqueue(task: () => Promise<void>): Promise<void> {
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const next = this.queue.then(task);
     // Uma falha não trava a fila: quem chamou recebe o erro, o próximo pedaço tenta de novo.
-    this.queue = next.catch(() => undefined);
+    this.queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
     return next;
   }
 }

@@ -54,7 +54,7 @@ export function draftLive(deps: MeetingsDeps, recording: ActiveRecording, chunk:
   return captions.lines.take();
 }
 
-/** O motor conta o tempo pelo que ouve: sem o pedaço que o disco recusou, as falas seguintes se atrasariam. */
+/** O motor conta o tempo pelo que ouve: sem o pedaço que falhou, as falas seguintes se atrasariam. */
 export function hearLost({ captions }: ActiveRecording, chunk: AudioChunk): void {
   if (captions && !captions.failed) push(captions, chunk);
 }
