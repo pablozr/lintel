@@ -44,7 +44,7 @@ vi.mock('node:fs/promises', async (original) => {
   };
 });
 
-const handle = { write: vi.fn(), sync: vi.fn(), close: vi.fn() };
+const handle = { write: vi.fn(), truncate: vi.fn(async () => undefined), sync: vi.fn(), close: vi.fn() };
 beforeEach(() => {
   for (const fn of Object.values(handle)) fn.mockReset().mockResolvedValue(undefined);
   handle.write.mockImplementation(async (_data: Uint8Array, _from: number, length: number) => ({ bytesWritten: length }));
@@ -298,6 +298,25 @@ describe('o disco aceita só parte do pedido', () => {
     await track.close();
     expect(headerDataBytes(file)).toBe(200);
     expect(file.subarray(44, 244).equals(Buffer.from(sound(2)))).toBe(true);
+  });
+
+  it('a sobra do pedaço que falhou é cortada na hora, e a trilha sem falha não é cortada', async () => {
+    let room = Infinity;
+    fileWith((length) => {
+      const bytes = Math.min(length, room);
+      room -= bytes;
+      return bytes;
+    });
+    const whole = await new FsMeetingFiles().openTrack('mic.wav');
+    await whole.append(sound(1));
+    await whole.close();
+    expect(handle.truncate).not.toHaveBeenCalled();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    room = 51;
+    await expect(track.append(sound(2))).rejects.toThrow('O disco não gravou tudo');
+    await track.close();
+    expect(handle.truncate.mock.calls).toEqual([[244]]);
   });
 
   it('a trilha que não abriu com o cabeçalho inteiro não serve', async () => {

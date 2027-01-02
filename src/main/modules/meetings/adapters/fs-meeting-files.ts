@@ -281,7 +281,9 @@ export class FsMeetingFiles implements MeetingFiles {
   }
 
   async removeFile(path: string): Promise<void> {
-    await rm(path, { force: true });
+    const remove = () => rm(path, { force: true });
+    // Preso até o fim, a última tentativa diz por quê.
+    if (!(await unlocked(remove))) await remove();
   }
 
   async freeBytes(dir: string): Promise<number | null> {
@@ -360,7 +362,14 @@ class WavWriter implements TrackWriter {
 
   append(pcm: Uint8Array): Promise<void> {
     return this.enqueue(async () => {
-      await writeAll(this.handle, pcm, WAV_HEADER_BYTES + this.dataBytes);
+      const end = WAV_HEADER_BYTES + this.dataBytes;
+      try {
+        await writeAll(this.handle, pcm, end);
+      } catch (error) {
+        // O que entrou de um pedaço incompleto ficaria no fim do áudio.
+        await this.handle.truncate(end).catch(() => undefined);
+        throw error;
+      }
       this.dataBytes += pcm.byteLength;
       await this.writeHeader();
     });
