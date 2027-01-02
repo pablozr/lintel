@@ -8,7 +8,7 @@ export const CHUNK_MAX_MS = 10_000;
 /** Uma fala longa é cortada no ponto mais quieto entre este tempo e o máximo, nunca antes. */
 const CHUNK_MIN_MS = 4_000;
 /** Um silêncio deste tamanho fecha o pedaço mesmo que caiba mais: o modelo não gasta tempo nele. */
-const CHUNK_GAP_MS = 2_000;
+const CHUNK_GAP_MS = 1_000;
 /** Folga em volta da fala, para não cortar a primeira e a última sílaba. */
 const CHUNK_PAD_MS = 150;
 /** O passo da busca pelo ponto mais quieto. */
