@@ -43,13 +43,12 @@ export function nameSpeakers(deps: MeetingsDeps, input: NameSpeakersInput): Prom
 
     const named = { ...transcript, names };
     // O nome antes da voz: se ele não couber no disco, repetir o pedido não conta a voz duas vezes.
-    await saveJson(deps, dir, named);
+    const undo = await saveJson(deps, dir, named);
     try {
       learnVoices(deps, meetingKey(projectDir, input.meetingId), names, changed);
     } catch (error) {
       // Com o nome já gravado, repetir o pedido pularia a voz.
-      await saveJson(deps, dir, transcript);
-      await saveMarkdown(deps, dir, input.meetingId, transcript);
+      await undo();
       throw error;
     }
     await saveMarkdown(deps, dir, input.meetingId, named);
@@ -63,7 +62,7 @@ function learnVoices(deps: MeetingsDeps, meeting: string, names: Record<string, 
   const clusters = deps.voices.clusters(meeting);
   const now = deps.clock.now().toISOString();
   // A separação pode partir uma pessoa em dois falantes: a reunião conta uma vez para a voz dela.
-  const counted = clusters.filter((c) => names[c.speaker] && !changed.includes(c.speaker));
+  const counted: typeof clusters = [];
   for (const id of changed) {
     const name = names[id]!;
     const cluster = clusters.find((c) => c.speaker === id);
@@ -72,12 +71,17 @@ function learnVoices(deps: MeetingsDeps, meeting: string, names: Record<string, 
     if (saved && saved.model !== cluster.model && cluster.model !== deps.diarizer.model) continue;
     if (!saved || saved.model !== cluster.model) {
       deps.voices.saveVoice({ name, channel: cluster.channel, model: cluster.model, centroid: cluster.centroid, meetings: 1, updatedAt: now });
-    } else if (counted.some((c) => c.channel === cluster.channel && sameName(names[c.speaker]!, name))) {
+      counted.push(cluster);
       continue;
-    } else if (cosine(cluster.centroid, saved.centroid) >= VOICE_THRESHOLDS.high) {
-      const centroid = blendCentroid(saved.centroid, saved.meetings, cluster.centroid);
-      deps.voices.saveVoice({ name: saved.name, channel: saved.channel, model: saved.model, centroid, meetings: saved.meetings + 1, updatedAt: now });
-    } else continue;
+    }
+    const matches = (c: typeof cluster) => cosine(c.centroid, saved.centroid) >= VOICE_THRESHOLDS.high;
+    // Quem já tinha o nome só contou se a voz passou do limiar.
+    const already = clusters.some(
+      (c) => c.channel === cluster.channel && sameName(names[c.speaker] ?? '', name) && (counted.includes(c) || (!changed.includes(c.speaker) && matches(c))),
+    );
+    if (already || !matches(cluster)) continue;
+    const centroid = blendCentroid(saved.centroid, saved.meetings, cluster.centroid);
+    deps.voices.saveVoice({ name: saved.name, channel: saved.channel, model: saved.model, centroid, meetings: saved.meetings + 1, updatedAt: now });
     counted.push(cluster);
   }
 }

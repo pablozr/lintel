@@ -42,6 +42,7 @@ const SAVED = /^A mudança foi salva, mas falta registrá-la no histórico do pr
 let root: string;
 let git: SimpleGit;
 let deps: MeetingsDeps;
+let notices: string[];
 
 const path = (id: string, file: string) => join(root, 'reunioes', id, file);
 const read = (id: string, file: string) => readFileSync(path(id, file), 'utf8');
@@ -56,6 +57,7 @@ const names = (id: string) => ({ projectId: 'p', meetingId: id, names: { 'sistem
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  notices = [];
   root = mkdtempSync(join(tmpdir(), 'lintel-pendente-'));
   await new GitRepo(root).init({ anonymous: true });
   git = simpleGit(root);
@@ -66,7 +68,7 @@ beforeEach(async () => {
     writeFileSync(path(id, 'transcricao.json'), transcriptJson({ model: 'teste', segments }));
   }
   await git.add('.').commit('base');
-  deps = { files: new FsMeetingFiles(), git: new GitMeetingCommits(), projectDir: () => root, voices: new MemoryVoiceStore(), clock: { now: () => new Date(2026, 11, 19) } } as unknown as MeetingsDeps;
+  deps = { files: new FsMeetingFiles(), git: new GitMeetingCommits(), projectDir: () => root, voices: new MemoryVoiceStore(), clock: { now: () => new Date(2026, 11, 19) }, notify: (title: string, body: string) => void notices.push(`${title}: ${body}`) } as unknown as MeetingsDeps;
 });
 afterEach(() => {
   Object.assign(disk, { full: '', held: '' });
@@ -470,8 +472,178 @@ describe('a marca de que falta o .md', () => {
 
   it('abrir o app no meio de uma correção não devolve o .md ao texto velho', async () => {
     await stale();
-    await Promise.all([correctLine(deps, line()), openApp()]);
-    expect(read(A, 'transcricao.md')).toContain('O SAP caiu.');
+    deps.git = { commit: async () => undefined, retry: async () => false };
+    const write = deps.files.writeText.bind(deps.files);
+    let correcting: Promise<unknown> | undefined;
+    vi.spyOn(deps.files, 'writeText').mockImplementation(async (file, text) => {
+      // A recuperação já leu o .json e vai gravar o .md: a correção chega agora e tem tempo de sobra para terminar antes.
+      if (!correcting && file.endsWith('transcricao.md')) {
+        correcting = correctLine(deps, line());
+        await Promise.race([correcting, new Promise((done) => setTimeout(done, 1000))]);
+      }
+      return write(file, text);
+    });
+    await openApp();
+    await correcting;
     expect(read(A, 'transcricao.json')).toContain('O SAP caiu.');
+    expect(read(A, 'transcricao.md')).toContain('O SAP caiu.');
+  });
+
+  describe('o que a pessoa escreveu no .md não se perde', () => {
+    const MINE = 'editado pela pessoa';
+    const edit = () => writeFileSync(path(A, 'transcricao.md'), MINE);
+    /** A marca que outro programa segura, ou a queda antes de ela sair. */
+    const stuckMark = () => {
+      const remove = deps.files.removeFile.bind(deps.files);
+      return vi.spyOn(deps.files, 'removeFile').mockImplementation(async (file) => {
+        if (file.endsWith(MARK)) throw new Error('EBUSY: resource busy or locked');
+        return remove(file);
+      });
+    };
+    const keptWithNotice = async () => {
+      await openApp();
+      expect(read(A, 'transcricao.md')).toBe(MINE);
+      expect(notices).toEqual([expect.stringContaining(A)]);
+      expect(existsSync(path(A, MARK))).toBe(false);
+      // Avisa uma vez só.
+      await openApp();
+      expect(notices).toHaveLength(1);
+    };
+
+    it('editado depois de um pedido em que só a marca não saiu', async () => {
+      const stuck = stuckMark();
+      await nameSpeakers(deps, names(A));
+      stuck.mockRestore();
+      expect(existsSync(path(A, MARK))).toBe(true);
+      edit();
+      await keptWithNotice();
+    });
+
+    it('a marca que não saiu, sem edição nenhuma, sai sem aviso', async () => {
+      const stuck = stuckMark();
+      await nameSpeakers(deps, names(A));
+      stuck.mockRestore();
+      await openApp();
+      expect(read(A, 'transcricao.md')).toContain('**Ana**');
+      expect([notices, existsSync(path(A, MARK))]).toEqual([[], false]);
+    });
+
+    it('preso num editor durante o pedido e salvo depois', async () => {
+      writeFileSync(path(A, 'transcricao.md'), 'de antes');
+      await stale();
+      edit();
+      await keptWithNotice();
+    });
+
+    it('editado antes de um pedido que caiu entre a marca e o .json', async () => {
+      edit();
+      const stuck = stuckMark();
+      const failed = failOnce('transcricao.json');
+      await expect(nameSpeakers(deps, names(A))).rejects.toThrow('EBUSY');
+      expect(failed()).toBe(true);
+      stuck.mockRestore();
+      expect(existsSync(path(A, MARK))).toBe(true);
+      await openApp();
+      // A transcrição não mudou: não há o que refazer nem o que avisar.
+      expect([read(A, 'transcricao.md'), notices, existsSync(path(A, MARK))]).toEqual([MINE, [], false]);
+    });
+
+    it('editado antes de repetir um pedido que não muda o .json', async () => {
+      await nameSpeakers(deps, names(A));
+      edit();
+      await expect(stale()).resolves.toBeUndefined();
+      await openApp();
+      expect([read(A, 'transcricao.md'), notices]).toEqual([MINE, []]);
+    });
+
+    it('cair no pedido seguinte não esquece o .md que já faltava', async () => {
+      await stale();
+      const stuck = stuckMark();
+      const failed = failOnce('transcricao.json');
+      await expect(correctLine(deps, line())).rejects.toThrow('EBUSY');
+      failed();
+      stuck.mockRestore();
+      await openApp();
+      expect(read(A, 'transcricao.md')).toContain('**Ana**');
+      expect(notices).toEqual([]);
+    });
+
+    it.each(['', 'lixo', '[1, null]', '{}'])('com a marca sem hash (%j), só refaz o .md que não existe', async (mark) => {
+      writeFileSync(path(A, MARK), mark);
+      await openApp();
+      expect(read(A, 'transcricao.md')).toContain('O çape caiu.');
+      writeFileSync(path(A, MARK), mark);
+      await openApp();
+      expect([notices, existsSync(path(A, MARK))]).toEqual([[], false]);
+      writeFileSync(path(A, MARK), mark);
+      edit();
+      await keptWithNotice();
+    });
+
+    it('a marca que não se deixa ler espera a próxima abertura', async () => {
+      await stale();
+      const readText = deps.files.readText.bind(deps.files);
+      const held = vi.spyOn(deps.files, 'readText').mockImplementation(async (file) => {
+        if (file.endsWith(MARK)) throw new Error('EBUSY: resource busy or locked');
+        return readText(file);
+      });
+      await openApp();
+      expect([existsSync(path(A, 'transcricao.md')), existsSync(path(A, MARK))]).toEqual([false, true]);
+      held.mockRestore();
+      await openApp();
+      expect(read(A, 'transcricao.md')).toContain('**Ana**');
+    });
+
+    it('editado depois de uma falha, com outra queda no pedido seguinte', async () => {
+      await stale();
+      edit();
+      const stuck = stuckMark();
+      const failed = failOnce('transcricao.json');
+      await expect(correctLine(deps, line())).rejects.toThrow('EBUSY');
+      failed();
+      stuck.mockRestore();
+      await keptWithNotice();
+    });
+
+    it('a voz que falha devolve a marca do .md que já faltava', async () => {
+      await stale();
+      const before = read(A, MARK);
+      vi.spyOn(deps.voices, 'clusters').mockImplementationOnce(() => {
+        throw new Error('database is locked');
+      });
+      await expect(nameSpeakers(deps, { ...names(A), names: { 'sistema:0': 'Bia' } })).rejects.toThrow('database is locked');
+      expect(read(A, MARK)).toBe(before);
+      await openApp();
+      expect(read(A, 'transcricao.md')).toContain('**Ana**');
+      expect(notices).toEqual([]);
+    });
+
+    it('esvaziado pela pessoa continua vazio', async () => {
+      await stale();
+      writeFileSync(path(A, 'transcricao.md'), '');
+      await openApp();
+      expect([read(A, 'transcricao.md'), notices.length]).toEqual(['', 1]);
+    });
+
+    it('que não se deixou ler durante o pedido, na dúvida, fica', async () => {
+      edit();
+      const readText = deps.files.readText.bind(deps.files);
+      const held = vi.spyOn(deps.files, 'readText').mockImplementation(async (file) => {
+        if (file.endsWith('transcricao.md')) throw new Error('EBUSY: resource busy or locked');
+        return readText(file);
+      });
+      await expect(nameSpeakers(deps, names(A))).rejects.toThrow('EBUSY');
+      held.mockRestore();
+      expect(read(A, 'transcricao.json')).toContain('Ana');
+      await keptWithNotice();
+    });
+
+    it('o .md apagado depois da falha volta', async () => {
+      writeFileSync(path(A, 'transcricao.md'), 'de antes');
+      await stale();
+      rmSync(path(A, 'transcricao.md'));
+      await openApp();
+      expect(read(A, 'transcricao.md')).toContain('**Ana**');
+    });
   });
 });

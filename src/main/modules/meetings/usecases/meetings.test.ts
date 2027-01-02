@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1616,15 +1616,21 @@ describe('falantes', () => {
     await transcribeLatest();
     Object.assign(jobs.at(-1)!, { state: 'pronto' });
     await transcribeAgain(deps, 'p', id);
+    // Um `.json` idêntico não é gravado de novo.
+    const json = join(root, 'reunioes', id, 'transcricao.json');
+    writeFileSync(json, `${readFileSync(json, 'utf8')}\n`);
     const write = deps.files.writeText.bind(deps.files);
     let naming: Promise<unknown> | undefined;
     vi.spyOn(deps.files, 'writeText').mockImplementation(async (path, text) => {
-      // O pedido chega com a transcrição já lida e ainda não gravada.
-      naming ??= nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': 'Ana' } });
-      await new Promise((done) => setTimeout(done, 30));
+      // O pedido chega com a transcrição já lida e ainda não gravada, e tem tempo de sobra para terminar antes.
+      if (!naming) {
+        naming = nameSpeakers(deps, { projectId: 'p', meetingId: id, names: { 'sistema:0': 'Ana' } });
+        await Promise.race([naming, new Promise((done) => setTimeout(done, 1000))]);
+      }
       return write(path, text);
     });
     await transcribeLatest();
+    expect(naming).toBeDefined();
     await naming;
     expect((await readTranscript(deps, 'p', id)).speakers[1]?.name).toBe('Ana');
     expect(readFileSync(join(root, 'reunioes', id, 'transcricao.md'), 'utf8')).toContain('**Ana**');
@@ -1770,6 +1776,16 @@ describe('falantes', () => {
       expect(voices.voices()[0]?.meetings).toBe(3);
     });
 
+    it('o falante de voz pouco parecida não conta, e não impede o outro de contar', async () => {
+      deps.diarizer = diarizer = new FakeDiarizer({ centroid: (_p, n) => (n === 0 ? [1, 1.2, 0, 0, 0, 0, 0, 0] : [1, 0.1, 0, 0, 0, 0, 0, 0]) });
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      await name(id, { 'sistema:0': 'Ana' });
+      expect(voices.voices()[0]?.meetings).toBe(1);
+      await name(id, { 'sistema:0': 'Ana', 'sistema:1': 'Ana' });
+      expect(voices.voices()[0]?.meetings).toBe(2);
+    });
+
     it('quando dois pedidos iguais chegam juntos', async () => {
       const id = await meetingAt(14);
       await transcribeLatest();
@@ -1783,7 +1799,14 @@ describe('falantes', () => {
       vi.spyOn(voices, 'saveVoice').mockImplementationOnce(() => {
         throw new Error('database or disk is full');
       });
+      const dir = join(root, 'reunioes', id);
+      const json = readFileSync(join(dir, 'transcricao.json'), 'utf8');
+      const files = readdirSync(dir);
+      writeFileSync(join(dir, 'transcricao.md'), 'editado pela pessoa');
       await expect(name(id, { 'sistema:0': 'Ana' })).rejects.toThrow('disk is full');
+      expect(readFileSync(join(dir, 'transcricao.json'), 'utf8')).toBe(json);
+      expect(readFileSync(join(dir, 'transcricao.md'), 'utf8')).toBe('editado pela pessoa');
+      expect(readdirSync(dir)).toEqual(files);
       expect((await readTranscript(deps, 'p', id)).speakers[1]?.name).toBeNull();
       await name(id, { 'sistema:0': 'Ana' });
       expect(voices.voices()[0]?.meetings).toBe(2);
