@@ -14,6 +14,8 @@ import { correctEverywhere } from './correct-everywhere';
 import { correctLine } from './correct-line';
 import { nameSpeakers } from './name-speakers';
 
+const quiet = { check: async () => undefined };
+
 /** O disco que enche no meio da gravação de `full`, e o outro programa que segura `held` contra a troca. */
 const disk = vi.hoisted(() => ({ full: '', held: '' }));
 vi.mock('node:fs/promises', async (original) => {
@@ -65,7 +67,7 @@ beforeEach(async () => {
     writeFileSync(path(id, 'transcricao.json'), transcriptJson({ model: 'teste', segments }));
   }
   await git.add('.').commit('base');
-  deps = { files: new FsMeetingFiles(), git: new GitMeetingCommits(), projectDir: () => root, voices: new MemoryVoiceStore(), clock: { now: () => new Date(2026, 11, 19) } } as unknown as MeetingsDeps;
+  deps = { files: new FsMeetingFiles(), git: new GitMeetingCommits(quiet), projectDir: () => root, voices: new MemoryVoiceStore(), clock: { now: () => new Date(2026, 11, 19) } } as unknown as MeetingsDeps;
 });
 afterEach(() => {
   Object.assign(disk, { full: '', held: '' });
@@ -204,7 +206,7 @@ const failOnce = (file: string) => {
   return () => (spy.mockRestore(), failed);
 };
 /** Reabrir: o app esqueceu o commit pendente, e a tela mostra o que está no disco. */
-const reopen = () => void (deps.git = new GitMeetingCommits());
+const reopen = () => void (deps.git = new GitMeetingCommits(quiet));
 const shown = (index: number) => readTranscriptJson(read(A, 'transcricao.json'))!.segments[index]!;
 /** Salvar a fala como a tela reaberta a mostra, com o texto que a pessoa queria. */
 const fromScreen = (text: string, speaker = 'sistema:0') => correctLine(deps, line({ current: shown(0).text, text, speaker }));

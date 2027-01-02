@@ -26,21 +26,31 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-it.each(['reunioes/', 'reunioes/**', '/reunioes/*', '*'])('com `%s` no .gitignore, avisa uma vez por pasta que o git ignora o que foi salvo', async (pattern) => {
+it.each(['reunioes/', 'reunioes/**', '/reunioes/*', '*', 'reunioes/*/*', '*.md'])('com `%s` no .gitignore, avisa uma vez por pasta que o git ignora o que foi salvo', async (pattern) => {
   write('.gitignore', `${pattern}\n`);
   write('reunioes/a/notas.md');
   write('reunioes/b/notas.md');
   await notice.check(git, ['reunioes/a']);
   await notice.check(git, ['reunioes/a']);
   await notice.check(git, ['reunioes/b']);
-  expect(shown).toEqual(['A mudança foi salva no disco, mas este projeto manda o git ignorar “reunioes/a”: ela não entra no histórico.']);
+  expect(shown).toEqual(['Este projeto manda o git ignorar “reunioes/a/notas.md”. Está salvo no disco, mas não entra no histórico.']);
 });
 
 it('mostra o nome com acento como ele é', async () => {
   write('.gitignore', 'reuniões/\n');
   write('reuniões/a/notas.md');
   await notice.check(git, ['reuniões/a']);
-  expect(shown.join()).toContain('“reuniões/a”');
+  expect(shown.join()).toContain('“reuniões/a/notas.md”');
+});
+
+it('conta os outros arquivos ignorados, e o áudio não entra na conta', async () => {
+  write('.gitignore', '*.wav\n*.part\n');
+  for (const file of ['mic.wav', 'importacao.part', 'notas.md', 'meta.yaml', 'captura.json']) write(`reunioes/a/${file}`);
+  await notice.check(git, ['reunioes/a']);
+  expect(shown).toEqual([]);
+  write('.gitignore', 'reunioes/\n');
+  await notice.check(git, ['reunioes/a']);
+  expect(shown).toEqual(['Este projeto manda o git ignorar “reunioes/a/captura.json” e mais 2. Está salvo no disco, mas não entra no histórico.']);
 });
 
 it('não avisa quando não há o que registrar: nada ignorado, arquivo versionado ou arquivo que não existe', async () => {
@@ -60,7 +70,7 @@ it('se a consulta ou o aviso falha, quem salvou não recebe erro', async () => {
   await new IgnoredNotice(() => {
     throw new Error('sem notificação');
   }).check(git, ['reunioes/a']);
-  vi.spyOn(git, 'ignored').mockRejectedValue(new Error('git preso'));
+  vi.spyOn(git, 'leftOut').mockRejectedValue(new Error('git preso'));
   await notice.check(git, ['reunioes/a']);
   expect(shown).toEqual([]);
   expect(log).toHaveBeenCalledTimes(2);

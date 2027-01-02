@@ -353,6 +353,13 @@ export class GitRepo {
     return out.split('\n').filter(Boolean);
   }
 
+  /** Arquivos do disco, nesses caminhos, que o git não versiona porque o projeto manda ignorar. */
+  async leftOut(paths: readonly string[]): Promise<string[]> {
+    if (!paths.length) return [];
+    const out = await this.git.raw(['ls-files', '-o', '-i', '--exclude-standard', '-z', '--', ...paths.map((path) => `:(literal)${path}`)]);
+    return out.split('\0').filter(Boolean);
+  }
+
   /** Arquivos versionados dentro dos caminhos dados. */
   async listFiles(paths: readonly string[]): Promise<string[]> {
     const out = await this.git.raw(['ls-files', '-z', '--', ...paths]);

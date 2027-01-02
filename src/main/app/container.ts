@@ -224,7 +224,7 @@ export function createServices(options: ServicesOptions = {}): Services {
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
     chat: new SqliteChatStore(db),
-    workspace: new GitWorkspace(),
+    workspace: new GitWorkspace(ignored),
     approved: async (dir, stage) => {
       const [latest] = await stageHistory(projects, dir, stage);
       return !!latest?.approval && !(await new GitRepo(dir).hasChanges(stagePaths(stage)));

@@ -1,11 +1,13 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { simpleGit } from 'simple-git';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitRepo, IgnoredNotice } from '../../../platform/git';
 import { GitArtifactCommits } from './git-artifact-commits';
 
+const quiet = new IgnoredNotice(() => undefined);
 let dir: string;
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'lintel-commits-'))));
 afterEach(async () => {
@@ -23,7 +25,7 @@ it('lê o arquivo de um commit uma vez só, e outro commit nunca recebe o texto 
   };
   const first = await save('v1');
   const fileAt = vi.spyOn(GitRepo.prototype, 'fileAt');
-  const commits = new GitArtifactCommits();
+  const commits = new GitArtifactCommits(quiet);
   expect(await Promise.all([commits.read(dir, first, 'r.yaml'), commits.read(dir, first, 'r.yaml')])).toEqual(['v1', 'v1']);
   const second = await save('v2');
   expect(await commits.read(dir, second, 'r.yaml')).toBe('v2');
@@ -55,6 +57,76 @@ it('o arquivo já versionado que passou a ser ignorado: dá erro, e o stage da p
   writeFileSync(join(dir, '.gitignore'), 'modelo/\n');
   writeFileSync(join(dir, 'modelo/a.yaml'), 'novo');
   const before = await git.staged(['.']);
-  await expect(new GitArtifactCommits().commit(dir, ['modelo/a.yaml'], 'modelo')).rejects.toThrow('ignored by one of your .gitignore');
+  await expect(new GitArtifactCommits(quiet).commit(dir, ['modelo/a.yaml'], 'modelo')).rejects.toThrow('ignored by one of your .gitignore');
   expect(await git.staged(['.'])).toEqual(before);
+});
+
+describe('commit recusado por um hook', () => {
+  let git: GitRepo;
+  const write = (path: string, text: string) => writeFileSync(join(dir, path), text);
+  const refuse = (before = '') => {
+    mkdirSync(join(dir, '.git/hooks'), { recursive: true });
+    writeFileSync(join(dir, '.git/hooks/pre-commit'), `#!/bin/sh\n${before}\necho recusado >&2\nexit 1\n`, { mode: 0o755 });
+  };
+  const commit = (...paths: string[]) => new GitArtifactCommits(quiet).commit(dir, paths, 'pauta');
+  beforeEach(async () => {
+    git = new GitRepo(dir);
+    await git.init({ anonymous: true });
+  });
+
+  it('o que a pessoa tinha preparado no mesmo arquivo continua preparado', async () => {
+    write('pauta.yaml', 'v1');
+    await git.commitAll('base');
+    write('pauta.yaml', 'so no stage');
+    await git.stage(['pauta.yaml']);
+    write('pauta.yaml', 'do app');
+    const before = await git.staged(['.']);
+    refuse();
+    await expect(commit('pauta.yaml')).rejects.toThrow('recusado');
+    expect(await git.staged(['.'])).toEqual(before);
+    expect(readFileSync(join(dir, 'pauta.yaml'), 'utf8')).toBe('do app');
+  });
+
+  it.each(['com', 'sem'])('arquivo novo, apagado e renomeado, num repositório %s commit: o stage volta', async (kind) => {
+    for (const name of ['apagado.md', 'velho.md']) write(name, name);
+    if (kind === 'com') await git.commitAll('base');
+    else await git.stage(['apagado.md']);
+    renameSync(join(dir, 'velho.md'), join(dir, 'nome novo.md'));
+    await git.stage(['.']);
+    rmSync(join(dir, 'apagado.md'));
+    write('novo.md', 'novo');
+    write('nome novo.md', 'mudado depois');
+    const before = await git.staged(['.']);
+    refuse();
+    await expect(commit('.')).rejects.toThrow('recusado');
+    expect(await git.staged(['.'])).toEqual(before);
+  });
+
+  it('se outro commit entrou no meio em outro arquivo, o stage da pessoa volta do mesmo jeito', async () => {
+    write('pauta.yaml', 'v1');
+    await git.commitAll('base');
+    write('pauta.yaml', 'so no stage');
+    await git.stage(['pauta.yaml']);
+    write('pauta.yaml', 'do app');
+    const before = await git.staged(['pauta.yaml']);
+    vi.spyOn(GitRepo.prototype, 'commitStaged').mockImplementationOnce(async () => {
+      await simpleGit(dir).raw(['commit', '-q', '--allow-empty', '--only', '-m', 'de outro']);
+      throw new Error('recusado');
+    });
+    await expect(commit('pauta.yaml')).rejects.toThrow('recusado');
+    expect(await git.staged(['pauta.yaml'])).toEqual(before);
+  });
+
+  it('se o commit entrou antes do erro, o stage antigo não desfaz nada', async () => {
+    write('pauta.yaml', 'v1');
+    await git.commitAll('base');
+    write('pauta.yaml', 'do app');
+    const real = GitRepo.prototype.commitStaged;
+    vi.spyOn(GitRepo.prototype, 'commitStaged').mockImplementationOnce(async function (this: GitRepo, ...args) {
+      await real.apply(this, args);
+      throw new Error('depois do commit');
+    });
+    await expect(commit('pauta.yaml')).rejects.toThrow('depois do commit');
+    expect(await git.changes()).toEqual([]);
+  });
 });

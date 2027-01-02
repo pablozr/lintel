@@ -10,6 +10,8 @@ import { POSITIONS_FILE, readPositions, toPositions } from '../domain/positions'
 import { loadArchitecture } from './load-architecture';
 import { saveDiagramPositions } from './save-diagram-positions';
 
+const quiet = { check: async () => undefined };
+
 const MMD = 'flowchart LR\n  a["A"]:::service\n  b["B"]:::db\n  a --> b\n';
 const moved = { LR: { a: { x: 40, y: 80 } }, TB: {} };
 
@@ -20,7 +22,7 @@ describe('saveDiagramPositions com git de verdade', () => {
   const files = new FsArtifactFiles();
   const deps = {
     files,
-    commits: new GitArtifactCommits(),
+    commits: new GitArtifactCommits(quiet),
     stages: { dir: async () => dir, stage: async () => ({ dir, projectName: 'P', versions: [] }) },
     agentActive: () => active,
   };
@@ -72,9 +74,16 @@ describe('saveDiagramPositions com git de verdade', () => {
     expect((await git.log()).length).toBe(1);
   });
 
+  it('com as posições versionadas e depois ignoradas, o aviso diz que é o .gitignore', async () => {
+    await saveDiagramPositions(deps, 'p', moved, true);
+    await writeFile(join(dir, '.gitignore'), 'diagrama/\n');
+    const other = { LR: { a: { x: 1, y: 2 } }, TB: {} };
+    await expect(saveDiagramPositions(deps, 'p', other, true)).rejects.toThrow(/salvo em .*Este projeto manda o git ignorar/);
+  });
+
   it('um index.lock que some logo não atrapalha o commit', async () => {
     let tries = 0;
-    const commits = new GitArtifactCommits();
+    const commits = new GitArtifactCommits(quiet);
     const lock = join(dir, '.git', 'index.lock');
     await writeFile(lock, '');
     const flaky = {

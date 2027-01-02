@@ -9,12 +9,12 @@ export class GitMeetingCommits implements MeetingCommits {
   /** A mensagem de cada commit que terminou em erro para quem pediu, pelo projeto e caminhos. Só na memória. */
   private readonly failed = new Map<string, string>();
 
-  constructor(private readonly ignored?: IgnoredNotice) {}
+  constructor(private readonly notice: Pick<IgnoredNotice, 'check'>) {}
 
   async commit(projectDir: string, paths: readonly string[], message: string): Promise<void> {
     const key = [projectDir, ...paths].join('\0');
     try {
-      await this.enqueue(projectDir, () => commitPaths(projectDir, paths, message, this.ignored));
+      await this.enqueue(projectDir, () => commitPaths(projectDir, paths, message));
       this.failed.delete(key);
     } catch (error) {
       // O git que passou do limite ainda pode terminar bem. Fica anotado assim mesmo: quem viu o erro
@@ -22,6 +22,8 @@ export class GitMeetingCommits implements MeetingCommits {
       this.failed.set(key, message);
       throw error;
     }
+    // Fora do `try`: o commit já deu certo, e um aviso demorado não o transforma em falha.
+    await withinLimit(this.notice.check(new GitRepo(projectDir), paths)).catch(() => undefined);
   }
 
   async retry(projectDir: string, paths: readonly string[]): Promise<boolean> {
@@ -41,10 +43,10 @@ export class GitMeetingCommits implements MeetingCommits {
   }
 }
 
-async function commitPaths(projectDir: string, paths: readonly string[], message: string, ignored?: IgnoredNotice): Promise<void> {
+async function commitPaths(projectDir: string, paths: readonly string[], message: string): Promise<void> {
   const git = new GitRepo(projectDir);
   // Ler não precisa do `index.lock`: sem nada a registrar, um git preso ou um merge não vira erro.
-  if (!(await git.hasChanges(paths))) return ignored?.check(git, paths);
+  if (!(await git.hasChanges(paths))) return;
   const underway = await git.underway();
   // Antes de preparar: cancelar a operação apagaria do disco a reunião preparada ou já em commit.
   if (underway) throw new Error(`Há um ${underway} em andamento neste repositório. Conclua-o ou cancele-o`);
