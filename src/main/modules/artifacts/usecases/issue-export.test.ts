@@ -260,7 +260,7 @@ it('com o git preso e o repositório já registrado, as issues são enviadas', a
   try {
     const git = new GitRepo(dir);
     await git.init({ anonymous: true });
-    const real = new GitArtifactCommits();
+    const real = new GitArtifactCommits({ check: async () => undefined });
     Object.assign(deps, { files: new FsArtifactFiles(), commits: { read: deps.commits.read, commit: real.commit.bind(real) } });
     deps.stages.stage = (async () => ({ dir, projectName: 'Loja', versions })) as unknown as typeof deps.stages.stage;
     writeFileSync(join(dir, '.git/index.lock'), '');

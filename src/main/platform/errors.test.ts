@@ -16,6 +16,9 @@ it.each([
   ['error: could not lock config file C:/fora/.git/config: Permission denied', /^Outro programa/],
   ['error: unable to write file x: No space left on device', /^O disco está cheio/],
   ["fatal: Unable to create 'C:/fora/.git/index.lock': Permission denied\n", /^Outro programa/],
+  ['error: insufficient permission for adding an object to repository database .git/objects\nerror: Error building trees', /^Outro programa/],
+  ["fatal: sha1 file 'C:/fora/.git/index.lock' write error. Out of diskspace", /^O disco está cheio/],
+  ['The following paths are ignored by one of your .gitignore files:\nreunioes\nhint: Use -f if you really want to add them.', /^Este projeto manda o git ignorar/],
 ])('%s vira uma frase, e o original fica no log', (raw, phrase) => {
   log.mockClear();
   const error = new Error(raw);

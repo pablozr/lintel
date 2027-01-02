@@ -68,7 +68,7 @@ export function workflowDeps(options: StageOptions, agents: Record<ProviderId, A
   const deps: WorkflowDeps = {
     agents,
     chat: new SqliteChatStore(db),
-    workspace: new GitWorkspace(),
+    workspace: new GitWorkspace({ check: async () => undefined }),
     projectDir: () => project,
     // O dataset fornece os insumos de referência no lugar das versões aprovadas pelo usuário.
     approved: async () => true,

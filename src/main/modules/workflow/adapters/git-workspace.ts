@@ -1,9 +1,11 @@
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { GitRepo } from '../../../platform/git';
+import { GitRepo, type IgnoredNotice } from '../../../platform/git';
 import type { ProjectWorkspace } from '../ports';
 
 export class GitWorkspace implements ProjectWorkspace {
+  constructor(private readonly notice: Pick<IgnoredNotice, 'check'>) {}
+
   async changedFiles(dir: string): Promise<string[]> {
     return [...new Set((await new GitRepo(dir).changes()).map((change) => change.path))];
   }
@@ -22,6 +24,10 @@ export class GitWorkspace implements ProjectWorkspace {
 
   commitAll(dir: string, message: string): Promise<string | null> {
     return new GitRepo(dir).commitAll(message);
+  }
+
+  noticeIgnored(dir: string, paths: readonly string[]): Promise<void> {
+    return this.notice.check(new GitRepo(dir), paths);
   }
 
   async readText(dir: string, path: string): Promise<string | null> {

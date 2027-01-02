@@ -95,7 +95,7 @@ import {
 import { openDatabase, type Database } from '../platform/db';
 import { dialogParent } from '../platform/dialog-parent';
 import { setUnsavedEdit } from './close-window';
-import { GitRepo, gitVersion } from '../platform/git';
+import { GitRepo, gitVersion, IgnoredNotice } from '../platform/git';
 import { COUNT_JOB, countJob, SqliteJobQueue, type JobContext } from '../platform/jobs';
 import { SettingsFile } from '../platform/settings';
 import { appWindows } from '../platform/ipc';
@@ -202,6 +202,8 @@ export function createServices(options: ServicesOptions = {}): Services {
     [COUNT_JOB]: countJob(options.onCountStep),
     [AGENT_JOB]: (input: { runId: string }, ctx: JobContext<RunCheckpoint>) => runAgent(workflow, input.runId, ctx),
   });
+  // Um só para os dois módulos: a pessoa lê cada aviso uma vez.
+  const ignored = new IgnoredNotice((text) => meetings.notify('Mudança fora do histórico', text));
   const artifacts: ArtifactsDeps = {
     files: new FsArtifactFiles(),
     stages: {
@@ -214,7 +216,7 @@ export function createServices(options: ServicesOptions = {}): Services {
     printer: new ElectronPdfPrinter(),
     pdf: options.pdfTarget ?? new DialogPdfTarget(() => app.getPath('documents')),
     zip,
-    commits: new GitArtifactCommits(),
+    commits: new GitArtifactCommits(ignored),
     issues: options.issues ?? new GhIssues(),
     agentActive: (projectId) => projects.agentActive(projectId),
     clock: { now: () => new Date().toISOString() },
@@ -223,7 +225,7 @@ export function createServices(options: ServicesOptions = {}): Services {
   const workflow: WorkflowDeps = {
     agents: { claude: new ClaudeAgent(), codex: new CodexAgent(), opencode: new OpencodeAgent() },
     chat: new SqliteChatStore(db),
-    workspace: new GitWorkspace(),
+    workspace: new GitWorkspace(ignored),
     approved: async (dir, stage) => {
       const [latest] = await stageHistory(projects, dir, stage);
       return !!latest?.approval && !(await new GitRepo(dir).hasChanges(stagePaths(stage)));
@@ -283,7 +285,7 @@ export function createServices(options: ServicesOptions = {}): Services {
   const whisperDir = app.isPackaged ? join(process.resourcesPath, 'whisper') : join(app.getAppPath(), 'resources', 'whisper');
   const meetings: MeetingsDeps = {
     files: new FsMeetingFiles(),
-    git: new GitMeetingCommits(),
+    git: new GitMeetingCommits(ignored),
     projectDir: workflow.projectDir,
     projectDirs: () => projectIndex.listDirs(),
     audioDays: async (projectId) => (await loadProject(projects, projectId)).audioDays ?? null,

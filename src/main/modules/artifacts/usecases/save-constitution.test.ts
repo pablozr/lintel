@@ -13,7 +13,7 @@ let dir: string;
 let git: GitRepo;
 const save = () =>
   saveConstitution(
-    { stages: { stage: async () => ({ dir }) }, files: new FsArtifactFiles(), commits: new GitArtifactCommits() } as unknown as ArtifactsDeps,
+    { stages: { stage: async () => ({ dir }) }, files: new FsArtifactFiles(), commits: new GitArtifactCommits({ check: async () => undefined }) } as unknown as ArtifactsDeps,
     'p',
     [{ id: '', text: 'O banco é PostgreSQL.', forbids: [] }],
   );

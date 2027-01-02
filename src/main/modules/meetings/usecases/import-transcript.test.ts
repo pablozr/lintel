@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseMarkdown } from '../../../../shared/markdown';
 import { FsMeetingFiles } from '../adapters/fs-meeting-files';
 import { MemoryVoiceStore } from '../adapters/memory-voice-store';
@@ -127,6 +127,15 @@ describe('importar transcrição', () => {
     const { meetings, warning } = await importTranscript(deps, 'p', START.toISOString());
     expect(meetings).toHaveLength(1);
     expect(warning).toMatch(/já está na lista.*index\.lock/);
+  });
+
+  it('o aviso do commit não mostra o texto cru do git', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    deps.git.commit = () => Promise.reject(new Error("fatal: bad object in 'C:/fora/.git'"));
+    await chooseTranscript(deps, 'p');
+    const { warning } = await importTranscript(deps, 'p', START.toISOString());
+    expect(warning).toMatch(/Não importe de novo\. O git recusou o registro/);
+    expect(warning).not.toMatch(/fatal|C:/);
   });
 
   it('não vira erro quando a lista falha depois de a reunião entrar', async () => {

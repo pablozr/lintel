@@ -53,7 +53,7 @@ beforeEach(async () => {
   running = false;
   const store = new GitProjectStore();
   deps = {
-    workspace: new GitWorkspace(),
+    workspace: new GitWorkspace({ check: async () => undefined }),
     projectDir: () => project,
     chat: { activeRun: () => (running ? {} : null) },
     clock: { now: () => '2026-12-30T10:00:00.000Z' },

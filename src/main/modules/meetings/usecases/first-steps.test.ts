@@ -95,7 +95,7 @@ it('a reunião de exemplo entra transcrita e com um commit; pedir de novo não m
 it('se só o commit da reunião de exemplo falha, diz que ela foi salva, e pedir de novo faz o commit', async () => {
   const repo = new GitRepo(root);
   await repo.init({ anonymous: true });
-  deps.git = new GitMeetingCommits();
+  deps.git = new GitMeetingCommits({ check: async () => undefined });
   const lock = join(root, '.git/index.lock');
   writeFileSync(lock, '');
   await expect(addExampleMeeting(deps, 'p')).rejects.toThrow(/^A mudança foi salva, mas falta registrá-la/);
