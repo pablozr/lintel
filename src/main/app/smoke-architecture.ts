@@ -531,7 +531,7 @@ export async function architectureThroughUi(
   await shot('grande-aberto');
   await js(`document.querySelector('[data-node="pedidos"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
   await shot('grande-escolhido');
-  // Em 200%, com a vista de um grupo e o painel aberto, não cabe tudo: todo botão do diagrama tem de ser alcançável.
+  // Em 200%, com a vista de um grupo, o painel cobre o diagrama. Fechado o painel, todo botão do diagrama tem de ser alcançável.
   win.setContentSize(1100, 700);
   win.webContents.setZoomFactor(2);
   const ready = await js<string[]>(`(async () => {
@@ -542,7 +542,12 @@ export async function architectureThroughUi(
     await pause();
     const out = [];
     if (!document.querySelector('[data-testid="view-back"]')) out.push('fora da vista de um grupo');
-    if (!document.querySelector('[data-testid="panel-close"]')) out.push('painel fechado');
+    const close = document.querySelector('[data-testid="panel-close"]');
+    if (!close) return [...out, 'painel fechado'];
+    if (document.querySelector('app-diagram-view .quadro').checkVisibility({ visibilityProperty: true })) out.push('o painel não cobriu o diagrama');
+    close.click();
+    await pause();
+    if (document.querySelector('[data-testid="panel-close"]')) out.push('o painel não fechou');
     if (!document.querySelector('app-diagram-view.ampliado')) out.push('sem ampliar');
     return out;
   })()`);
@@ -555,7 +560,7 @@ export async function architectureThroughUi(
     await new Promise((r) => setTimeout(r, 800));
   })()`);
   const inlineReady = await js<boolean>(
-    `!document.querySelector('app-diagram-view.ampliado') && !!document.querySelector('[data-testid="view-back"]') && !!document.querySelector('[data-testid="panel-close"]')`,
+    `!document.querySelector('app-diagram-view.ampliado') && !!document.querySelector('[data-testid="view-back"]') && !document.querySelector('[data-testid="panel-close"]')`,
   );
   const inlineReach = [...(inlineReady ? [] : ['cenário sem ampliar não montou']), ...(await js<string[]>(UNREACHABLE_BUTTONS))];
   const inlineHeight = await drawingHeight();

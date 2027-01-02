@@ -27,6 +27,7 @@
 // `npm run smoke -- importar` importa pela tela um VTT fictício no formato de cada serviço e confere tempos e nomes.
 // `npm run smoke -- importar-audio` gera um WAV, um m4a e um mp4, importa pela tela com a decodificação de verdade e cancela um longo.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
+// `npm run smoke -- zoom` passa pelas etapas e abas em 1280×800 e 1100×700, em 100% e 200%, e confere que nada fica cortado.
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.
 // `npm run smoke -- mcp` libera o projeto para outros agentes, consulta pelo servidor MCP rodando no Electron e bloqueia de novo.

@@ -128,14 +128,36 @@ it('o painel tem 400px, ou a largura que a pessoa deixou, sem apertar o document
   expect(wide['panelWidth']()).toBe(425);
 });
 
-it('com o app muito ampliado, o painel cede dos 400px em vez de espremer o documento', () => {
+it('sem espaço para os dois mínimos, o painel aberto cobre o documento; com espaço, fica ao lado', () => {
+  saved.set('lintel.conversa', '0.4');
   const { view } = setup();
-  view['areaWidth'].set(494);
-  expect(view['panelWidth']()).toBe(247);
-  view['areaWidth'].set(700);
-  expect(view['panelWidth']()).toBe(350);
-  view['areaWidth'].set(800);
-  expect(view['panelWidth']()).toBe(400);
+  const at = (area: number) => {
+    view['areaWidth'].set(area);
+    return [view['covers'](), view['panelWidth']()];
+  };
+  expect(at(584)[0]).toBe(false); // Fechado, não cobre nada.
+  view['open'].set(true);
+  expect(at(494)).toEqual([true, 494]);
+  expect(at(759)).toEqual([true, 759]);
+  expect(at(760)).toEqual([false, 400]);
+  expect(at(1200)).toEqual([false, 480]);
+});
+
+it('cobrindo o documento, sair dos detalhes volta ao diagrama, e o Esc não chega à tela ampliada', () => {
+  const { view } = setup();
+  const closeItem = vi.fn();
+  Object.assign(view, {
+    panel: signal({ item: () => ({ node: { id: 'api' } }), requirements: () => null, closeItem }),
+    painel: signal({ nativeElement: { querySelector: () => null, contains: () => true } }),
+    host: { nativeElement: { querySelector: () => ({ focus: () => {} }) } },
+  });
+  view['areaWidth'].set(584);
+  view['open'].set(true);
+  const preventDefault = vi.fn();
+  view['escape']({ defaultPrevented: false, preventDefault, target: { closest: () => null } } as unknown as Event);
+  expect(view['open']()).toBe(false);
+  expect(closeItem).toHaveBeenCalledExactlyOnceWith(true);
+  expect(preventDefault).toHaveBeenCalledOnce();
 });
 
 it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um seletor aberto nele', () => {

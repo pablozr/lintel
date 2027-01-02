@@ -159,8 +159,8 @@ const ASK: Record<StageId, string> = {
         </button>
       </header>
 
-      <div class="corpo" [style.--detalhes.px]="open() ? panelWidth() : null">
-        <section class="documento encaixe" data-testid="document-column">
+      <div class="corpo" [class.coberto]="covers()" [style.--detalhes.px]="open() && !covers() ? panelWidth() : null">
+        <section class="documento encaixe" data-testid="document-column" #documento>
           @if (viewed(); as s) {
             <app-artifact-panel
               [projectId]="p.id"
@@ -209,7 +209,7 @@ const ASK: Record<StageId, string> = {
             }
           }
         </section>
-        @if (open()) {
+        @if (open() && !covers()) {
           <div
             class="divisor"
             data-testid="divider"
@@ -318,6 +318,19 @@ const ASK: Record<StageId, string> = {
       display: flex;
       flex: 1;
       min-height: 0;
+      /* Herdado pelo documento e pelas abas: palavra sem espaço quebra em vez de rolar a coluna para o lado. */
+      overflow-wrap: break-word;
+    }
+    /* Não cabem os dois: o painel cobre o documento, que guarda a rolagem mas não recebe foco. */
+    .coberto {
+      position: relative;
+    }
+    .coberto .documento {
+      visibility: hidden;
+    }
+    .coberto .painel {
+      position: absolute;
+      inset: 0;
     }
     .documento {
       background: var(--surface);
@@ -442,7 +455,7 @@ const ASK: Record<StageId, string> = {
       height: 2px;
       background: var(--text);
     }
-    /* Painel estreito (app muito ampliado): as abas rolam, e o "×" continua à vista. */
+    /* App ampliado além de 200%: nem na área toda as abas cabem. Elas rolam, e o "×" continua à vista. */
     @container (max-width: 360px) {
       .abas [role='tablist'] {
         min-width: 0;
@@ -627,6 +640,7 @@ export class ProjectView {
   private readonly injector = inject(Injector);
   private readonly painel = viewChild<ElementRef<HTMLElement>>('painel');
   private readonly doca = viewChild<ElementRef<HTMLElement>>('doca');
+  private readonly documento = viewChild<ElementRef<HTMLElement>>('documento');
   protected readonly ask = ASK;
   /** O que a conversa contou de si, para o painel fechado mostrar. */
   protected readonly activity = signal<ChatActivity | null>(null);
@@ -654,13 +668,14 @@ export class ProjectView {
   protected readonly hasDocument = computed(() => this.withDocument().get(this.key()) ?? false);
   /** Fechado a cada etapa aberta. */
   protected readonly open = linkedSignal({ source: this.key, computation: () => false });
+  /** Com o app muito ampliado não cabem os dois mínimos: um de cada vez, na área toda. */
+  protected readonly covers = computed(() => this.open() && this.areaWidth() > 0 && this.areaWidth() < PANEL_MIN + DOCUMENT_MIN);
   protected readonly panelWidth = computed(() => {
     const area = this.areaWidth();
     const share = this.share();
-    if (!area) return PANEL_MIN;
-    // Com o app muito ampliado não cabem os dois mínimos: cada coluna fica com a metade.
-    const min = Math.min(PANEL_MIN, Math.max(area / 2, area - DOCUMENT_MIN));
-    return Math.round(share === null ? min : Math.max(min, Math.min(share * area, area - DOCUMENT_MIN)));
+    if (this.covers()) return area;
+    if (!area || share === null) return PANEL_MIN;
+    return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
   });
   protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
   protected readonly item = computed(() => this.panel()?.item() ?? null);
@@ -743,6 +758,16 @@ export class ProjectView {
       if (!this.doca()?.nativeElement.contains(document.activeElement)) return;
       this.whenDrawn(() => {
         if (document.activeElement === document.body) this.focusOutside();
+      });
+    });
+    // O painel cobriu o documento (abriu, ou a pessoa ampliou o app): o foco que estava nele vem para o painel.
+    effect(() => {
+      if (!this.covers()) return;
+      const document = this.documento()?.nativeElement;
+      if (!document?.contains(globalThis.document.activeElement)) return;
+      this.whenDrawn(() => {
+        const focused = globalThis.document.activeElement;
+        if (!focused || focused === globalThis.document.body || document.contains(focused)) this.focusTab(untracked(this.tab));
       });
     });
     effect(() => {
@@ -864,8 +889,14 @@ export class ProjectView {
     this.open.set(true);
   }
 
-  /** Sai dos detalhes e deixa o painel aberto. */
+  /** Sai dos detalhes e deixa o painel aberto; cobrindo o documento, volta ao diagrama. */
   protected closeItem(): void {
+    if (this.covers()) {
+      this.open.set(false);
+      // A caixa só recebe o foco depois que o documento reaparece.
+      this.whenDrawn(() => this.panel()?.closeItem(true));
+      return;
+    }
     const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
     this.panel()?.closeItem(true);
     if (!inside) return;
@@ -876,6 +907,7 @@ export class ProjectView {
   }
 
   protected showDecisions(): void {
+    if (this.covers()) this.open.set(false);
     this.panel()?.closeItem();
     this.panel()?.archView.set('decisoes');
     this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="arch-view-decisoes"]')?.focus());
@@ -902,7 +934,9 @@ export class ProjectView {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
     // Este Esc é do seletor aberto: a tela ampliada, que escuta no documento, também não sai por ele.
     if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return event.preventDefault();
-    if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return; // Ela sai primeiro, pelo Esc do documento.
+    // Cobrindo, o painel está na frente da tela ampliada e sai antes dela; ao lado, ela sai primeiro, pelo Esc do documento.
+    if (this.covers()) event.preventDefault();
+    else if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return;
     if (this.item()) this.closeItem();
     else this.closePanel();
   }

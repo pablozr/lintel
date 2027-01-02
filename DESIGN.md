@@ -281,13 +281,21 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   título ou por Ctrl+J (Ctrl+\ também vale); fecha pelo mesmo botão, pelo "×",
   por Esc com o foco dentro dele ou pelo mesmo atalho. Os atalhos não agem com
   diálogo, confirmação ou busca abertos. Fechado, ele some da tela e continua
-  montado: o rascunho e a execução não se perdem. Aberto, tem 400px (com o
-  app tão ampliado que os dois não cabem, metade da área) e uma fila
+  montado: o rascunho e a execução não se perdem. Aberto, tem 400px e uma fila
   de abas de 56px no alto: "Conversa", "Pendências" (só nos Requisitos com
   documento), "Fontes" e "Histórico"; setas, Home e End trocam de aba. Botão, atalho e campo embaixo do documento abrem na Conversa. O
   aviso de envio ao provedor abre o painel sozinho (ou traz a Conversa para a
   frente), com o foco no aviso. Por Esc, um seletor aberto dentro do painel
   fecha antes dele.
+- **Sem espaço para os dois.** Com menos de 760px de área (os 400px do painel
+  mais os 360px do documento), o que só acontece com o app ampliado, o painel
+  aberto cobre o documento, sem divisor: uma coisa de cada vez, na largura
+  toda, em vez de duas colunas ilegíveis. O documento coberto guarda a rolagem
+  e não recebe foco; o foco que estava nele vai para a aba. Fechar volta a ele,
+  e sair dos detalhes de um item volta à caixa do diagrama. Aqui o Esc fecha o
+  painel antes da tela ampliada do diagrama, que está atrás dele.
+- **Palavra sem espaço** (caminho, endereço, nome técnico) quebra no documento e
+  no painel; o texto nunca rola para o lado. Diagrama e tabela rolam por dentro.
 - **Fontes.** De onde o documento veio, só para ler: ele não sai da tela. Um
   controle segmentado escolhe a Reunião ou uma das duas etapas anteriores, e
   abre na mais próxima. A fonte tem título de 18px e a situação da aprovação em
@@ -582,9 +590,9 @@ fazer.
   a corrigir ficam numa faixa acima do diagrama e no alto das Decisões; sem
   diagrama válido, a faixa vem aberta e o Texto continua ao alcance. Escolher
   um item abre o painel na aba "Detalhes", a primeira enquanto há item, sem
-  sair do diagrama e sem levar o foco: o que ele faz, o alerta de chokepoint,
+  sair do diagrama e sem levar o foco (salvo se o painel cobre o documento): o que ele faz, o alerta de chokepoint,
   as decisões dele e "Ver todas as decisões". Na tela ampliada, o diagrama
-  estreita e o painel aberto fica ao lado. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
+  estreita e o painel aberto fica ao lado, se couber. Esc sai do arraste, da tela ampliada, da vista do grupo ou do item, e só depois fecha o painel.
 - **Decisão da arquitetura** (ADR-0052): fechada, mostra a pergunta, não a
   escolha. Aberta: as opções lado a lado, com "Ganha se" e "Perde se"; a escolha
   e o motivo; "Mudaria se"; e então requisitos, descartado, custo e fontes. As

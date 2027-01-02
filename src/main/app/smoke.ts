@@ -24,6 +24,7 @@ import { coverageThroughUi } from './smoke-coverage';
 import { diagramThroughUi } from './smoke-diagram';
 import { focusThroughUi } from './smoke-focus';
 import { viewsThroughUi } from './smoke-views';
+import { zoomThroughUi } from './smoke-zoom';
 import { emptyMachineTranscriber, fakeLogins, firstStepsThroughUi } from './smoke-first-steps';
 import { issuesThroughUi, smokeIssues } from './smoke-issues';
 import { smokeLogo, templateThroughUi } from './smoke-template';
@@ -80,7 +81,7 @@ export const smokeOptions: ServicesOptions = {
 
 const smokeVoices = () => join(dirname(app.getPath('userData')), 'smoke.lintelvozes');
 
-type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente' | 'vistas' | 'ao-vivo' | 'o-que-perdi' | 'palpite';
+type Step = 'criar' | 'reabrir' | 'reconstruir' | 'agente' | 'provedores' | 'gravar' | 'gravar-queda' | 'gravar-reabrir' | 'janela' | 'tour' | 'aprovar' | 'arquitetura' | 'roadmap' | 'copia' | 'clone' | 'prazo' | 'dados' | 'vocabulario' | 'cobertura' | 'mudanca' | 'issues' | 'primeiros-passos' | 'corrigir' | 'diarizacao-queda' | 'deriva' | 'importar' | 'importar-audio' | 'busca' | 'mini' | 'modelo' | 'chamada' | 'mcp' | 'pauta' | 'diagrama' | 'foco' | 'codigo-existente' | 'vistas' | 'ao-vivo' | 'o-que-perdi' | 'palpite' | 'zoom';
 
 /** Catálogo e variáveis em scripts/smoke.mjs. O relatório JSON é obrigatório, mesmo com saída zero. */
 export function runSmokeCheck(win: BrowserWindow, services: Services): void {
@@ -202,6 +203,14 @@ export function runSmokeCheck(win: BrowserWindow, services: Services): void {
       } else if (step === 'cobertura') {
         const project = await createProject(js, services);
         await coverageThroughUi(win, js, waitForInRenderer, project, report, checks);
+      } else if (step === 'zoom') {
+        const project = await createProject(js, services);
+        const say = (text: string) => {
+          const base = { model: null, runId: null, tools: [], files: [], diff: null, commit: null, thinking: null, provider: 'claude' as const };
+          services.workflow.chat.addMessage(project.id, 'ata', { ...base, role: 'voce', text: 'Gere a ata da última reunião' });
+          services.workflow.chat.addMessage(project.id, 'ata', { ...base, role: 'agente', text });
+        };
+        await zoomThroughUi(win, js, waitForInRenderer, project, say, report, checks);
       } else if (step === 'pauta') {
         const project = await createProject(js, services);
         await agendaThroughUi(win, js, waitForInRenderer, project, report, checks);

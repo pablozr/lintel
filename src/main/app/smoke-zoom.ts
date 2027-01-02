@@ -1,0 +1,179 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { BrowserWindow } from 'electron';
+import { FsArtifactFiles, refreshStage } from '../modules/artifacts';
+import { GitRepo } from '../platform/git';
+import { commitExample, line, meeting, SECONDS, silence } from './smoke-fixture';
+import { FILES, WRITTEN } from './smoke-roadmap';
+import { smokeUi } from './smoke-ui';
+
+const MEETING = '2026-12-10-1400';
+/** Sem espaço nem hífen: só cabe se a tela quebrar no meio da palavra. */
+const LONG = 'confirmacaoDePedidoComAprovacaoDoGerenteEEnvioDeNotificacaoParaOClienteNoMesmoDiaUtilDaCompra';
+const STAGES = ['reuniao', 'ata', 'requisitos', 'arquitetura', 'roadmap'];
+const SIZES = [
+  { name: '1280', width: 1280, height: 800, zoom: 1 },
+  { name: '1100', width: 1100, height: 700, zoom: 1 },
+  { name: '1280-200', width: 1280, height: 800, zoom: 2 },
+  { name: '1100-200', width: 1100, height: 700, zoom: 2 },
+];
+
+/** O que está cortado, fora do alcance ou rolando para o lado. Diagrama e tabela podem rolar por dentro (WCAG 1.4.10). */
+const BROKEN = `((part) => {
+  const root = document.querySelector(part);
+  const name = (el) => el.dataset.testid || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30) || el.className || el.tagName;
+  const visible = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0;
+  const out = [];
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (!visible(el) || el.closest('.quadro, [aria-label="Tabela"], .so-leitor, select, textarea, input, pre')) continue;
+    const style = getComputedStyle(el);
+    if (['auto', 'scroll'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1) out.push('rola para o lado: ' + name(el));
+  }
+  const controls = [...root.querySelectorAll('button, select, textarea, input, summary, a[href]')].filter((el) => visible(el) && !el.disabled && !el.closest('.quadro, .so-leitor'));
+  for (const el of controls) {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const box = el.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) continue;
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 14));
+    const label = el.closest('label');
+    if (!(el.contains(hit) || label?.contains(hit))) out.push('fora do alcance: ' + name(el));
+    else if (box.left < -1 || box.right > innerWidth + 1) out.push('cortado: ' + name(el));
+  }
+  root.querySelectorAll('.rolagem').forEach((el) => (el.scrollTop = 0));
+  return [...new Set(out)];
+})`;
+
+/** As cinco etapas e cada aba do painel, da janela de 1280×800 à menor janela com o app em 200%. */
+export async function zoomThroughUi(
+  win: BrowserWindow,
+  js: <T>(code: string) => Promise<T>,
+  waitForInRenderer: string,
+  project: { id: string; dir: string },
+  say: (text: string) => void,
+  report: Record<string, unknown>,
+  checks: Record<string, boolean>,
+): Promise<void> {
+  const { dir } = project;
+  const { shot, click } = smokeUi(win, js, waitForInRenderer);
+  const pause = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
+  const files: Record<string, string> = {
+    ...FILES,
+    ...meeting(MEETING, [line(65_400, `Quando o cliente confirma, sai a ${LONG}.`, 69_000), line(72_000, 'E o gerente aprova o resto.', 76_000)]),
+    ...WRITTEN,
+    'requisitos/cobertura.yaml': `falas:\n  - pedido: Avisar quando parar a ${LONG}.\n    origem: { reuniao: ${MEETING}, t: "01:12", falante: Helena }\n`,
+    'ata/ata.md': `# Ata da ${LONG}\n\nDecidimos a ${LONG} e o envio por e-mail.\n\n- Item com ${LONG}\n\n| Quem | O quê |\n| --- | --- |\n| Helena | ${LONG} |\n`,
+  };
+  files['requisitos/requisitos.yaml'] = files['requisitos/requisitos.yaml']!.replace('os pedidos pendentes.', `os pedidos pendentes de ${LONG}.`);
+  files['roadmap/roadmap.yaml'] = files['roadmap/roadmap.yaml']!.replace('recebe o e-mail.', `recebe a ${LONG}.`);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  for (const track of ['mic', 'sistema']) writeFileSync(join(dir, 'reunioes', MEETING, `${track}.wav`), silence(SECONDS));
+  const artifacts = { files: new FsArtifactFiles() };
+  for (const stage of ['requisitos', 'arquitetura', 'roadmap'] as const) await refreshStage(artifacts, stage, dir, stage);
+  await commitExample(js, project, 'roadmap', 'projeto: exemplo');
+  await new GitRepo(dir).commitAll('projeto: exemplo');
+  say(`Registrei a ${LONG} em \`ata/${LONG}.md\`.`);
+
+  const devtools = win.webContents.debugger;
+  devtools.attach('1.3');
+  await devtools.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const press = async (key: string, code: number) => {
+    const event = { key, code: key, windowsVirtualKeyCode: code };
+    await devtools.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+    await devtools.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  };
+  /** Uma volta de Tab: o foco nunca pode cair no que a pessoa não vê. */
+  const hiddenFocus = async () => {
+    const lost = new Set<string>();
+    for (let i = 0; i < 45; i++) {
+      await press('Tab', 9);
+      const name = await js<string>(`(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body || el.closest('.quadro')) return '';
+        const box = el.getBoundingClientRect();
+        const points = [[0.5, 0.5], [0.1, 0.5], [0.9, 0.5], [0.5, 0.1], [0.5, 0.9]];
+        const seen = points.some(([x, y]) => {
+          const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y);
+          return hit && (el.contains(hit) || el.closest('label')?.contains(hit));
+        });
+        return seen ? '' : el.dataset.testid || el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30) || el.tagName;
+      })()`);
+      if (name) lost.add(name);
+    }
+    return [...lost];
+  };
+  const broken = (part: string) => js<string[]>(`${BROKEN}(${JSON.stringify(part)})`);
+
+  const problems: Record<string, string[]> = {};
+  const widths: Record<string, unknown> = {};
+  for (const size of SIZES) {
+    win.setContentSize(size.width, size.height);
+    win.webContents.setZoomFactor(size.zoom);
+    for (const [index, stage] of STAGES.entries()) {
+      // Passa por outra etapa: cada uma abre com o painel fechado.
+      await js(`(async () => {
+        const waitFor = ${waitForInRenderer};
+        document.querySelectorAll('.trilho .passo')[${(index + 1) % 5}].click();
+        await waitFor('.trilho .passo:nth-of-type(${((index + 1) % 5) + 1})[aria-current]', 10000);
+        document.querySelectorAll('.trilho .passo')[${index}].click();
+        await waitFor('.trilho .passo:nth-of-type(${index + 1})[aria-current]', 10000);
+        await waitFor(${JSON.stringify(['[data-testid="document-column"]', 'app-markdown-view', 'app-markdown-view', '[data-node="nuvem"]', '[data-testid="phase"]'][index])}, 20000);
+      })()`);
+      await pause(500);
+      const at = `${stage}-${size.name}`;
+      const note = (where: string, found: string[]) => {
+        if (found.length) problems[`${at}${where}`] = found;
+      };
+      await shot(at);
+      note('', await broken('app-project-view'));
+      await click('[data-testid="toggle-conversation"]');
+      await pause();
+      const tabs = await js<string[]>(`[...document.querySelectorAll('[role="tab"]')].map((t) => t.id)`);
+      for (const tab of tabs) {
+        await click(`#${tab}`);
+        await pause();
+        await shot(`${at}-${tab.replace('aba-', '')}`);
+        note(`-${tab.replace('aba-', '')}`, await broken('[data-testid="conversation-column"]'));
+      }
+      widths[at] = await js(`(() => {
+        const doc = document.querySelector('[data-testid="document-column"]');
+        const panel = document.querySelector('[data-testid="conversation-column"]');
+        return { documento: doc.checkVisibility({ visibilityProperty: true }) ? Math.round(doc.getBoundingClientRect().width) : 0, painel: Math.round(panel.getBoundingClientRect().width) };
+      })()`);
+      if (size.zoom === 2) note('-foco', await hiddenFocus());
+      await click('[data-testid="panel-close"]');
+    }
+  }
+  // Só com o teclado, em 200%: a caixa abre os detalhes por cima, com o foco neles, e o Esc volta a ela.
+  await js(`document.querySelectorAll('.trilho .passo')[3].click()`);
+  await js(`(${waitForInRenderer})('[data-node="api"]').then(() => true)`);
+  await pause(500);
+  const where = () => js<string>(`(() => { const el = document.activeElement; return el.id || el.getAttribute('data-node') || el.tagName; })()`);
+  const keyboard: string[] = [];
+  for (const expanded of [false, true]) {
+    if (expanded) await click('[data-testid="diagram-expand"]');
+    await pause();
+    await js(`document.querySelector('[data-node="api"]').focus()`);
+    await press('Enter', 13);
+    await pause();
+    keyboard.push(await where());
+    await press('Escape', 27);
+    await pause();
+    keyboard.push(await where(), String(await js<boolean>(`!!document.querySelector('app-diagram-view.ampliado')`)));
+  }
+  report['teclado'] = keyboard;
+  checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(['aba-item', 'api', 'false', 'aba-item', 'api', 'true']);
+  win.webContents.setZoomFactor(1);
+  win.setContentSize(1280, 800);
+  report['problemas'] = problems;
+  report['larguras'] = widths;
+  const columns = Object.values(widths) as { documento: number; painel: number }[];
+  checks['nadaCortado'] = Object.keys(problems).length === 0;
+  checks['colunasLegiveis'] = columns.every((c) => c.painel >= 400 && (c.documento === 0 || c.documento >= 360));
+  checks['ladoALadoSemZoom'] = STAGES.every((s) => (['1280', '1100'] as const).every((w) => {
+    const c = widths[`${s}-${w}`] as { documento: number; painel: number };
+    return c.painel === 400 && c.documento >= 600;
+  }));
+}
