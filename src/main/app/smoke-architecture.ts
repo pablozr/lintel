@@ -433,35 +433,94 @@ export async function architectureThroughUi(
   // Abrir os detalhes estreita o quadro, e a caixa rola um ou dois quadros de tela depois: numa máquina lenta,
   // passa de qualquer tempo fixo. Só vale com o painel já na posição e o desenho parado: antes de estreitar, a caixa
   // também está à vista. Para na primeira que falhar, para o limite de tempo não se somar.
-  const hidden = await js<string[]>(`(async () => {
-    const rect = (part) => document.querySelector(part).getBoundingClientRect();
-    const settled = async (done) => {
-      const limit = performance.now() + 5000;
-      let last = '';
-      for (let still = 0; still < 5; ) {
-        if (performance.now() > limit) return false;
-        await new Promise((r) => requestAnimationFrame(r));
-        const now = JSON.stringify([rect('.quadro'), rect('[data-testid="diagram"]')]);
-        still = done() && now === last ? still + 1 : 0;
-        last = now;
-      }
-      return true;
+  const hidden = await js<unknown[]>(`(async () => {
+    const all = (part) => [...document.querySelectorAll(part)];
+    const rect = (part) => {
+      const r = document.querySelector(part)?.getBoundingClientRect();
+      return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
     };
-    const details = () => document.querySelector('[data-testid="architecture-details"]');
-    for (const id of [...document.querySelectorAll('[data-node]')].map((el) => el.getAttribute('data-node'))) {
-      const node = '[data-node="' + id + '"]';
-      document.querySelector('[data-testid="panel-close"]')?.click();
-      if (!(await settled(() => !details()))) return [id + ': o painel não fechou'];
-      document.querySelector(node).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      const inView = await settled(() => {
-        const box = rect(node);
-        const frame = rect('.quadro');
-        return details() && frame.right <= details().getBoundingClientRect().left
-          && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 && box.left >= frame.left - 1 && box.right <= frame.right + 1;
-      });
-      if (!inView) return [id];
+    const panel = '[data-testid="architecture-details"]';
+    const state = (id) => {
+      const frame = document.querySelector('.quadro');
+      const svg = document.querySelector('[data-testid="diagram"]');
+      return {
+        caixa: rect('[data-node="' + id + '"]'),
+        quadro: rect('.quadro'),
+        painel: rect(panel),
+        rolagem: [frame.scrollLeft, frame.scrollTop],
+        maxima: [frame.scrollWidth - frame.clientWidth, frame.scrollHeight - frame.clientHeight],
+        viewBox: svg?.getAttribute('viewBox'),
+        desenho: rect('[data-testid="diagram"]'),
+        escolhido: all('[data-node].escolhido').map((el) => el.getAttribute('data-node')),
+      };
+    };
+    const ids = all('[data-node]').map((el) => el.getAttribute('data-node'));
+    if (!ids.length) return [{ falha: 'o desenho não tem nenhuma caixa' }];
+    // Separa "o app não pediu a rolagem" de "pediu, e ela não bastou".
+    const scrolls = [];
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (...args) {
+      const frame = document.querySelector('.quadro');
+      const before = frame.scrollTop;
+      scroll.apply(this, args);
+      scrolls.push({ em: performance.now(), no: this.getAttribute('data-node'), de: before, para: frame.scrollTop });
+    };
+    const closed = (s) => (s.painel ? 'o painel não fechou' : '');
+    const inView = ({ caixa, quadro, painel }) => {
+      if (!painel) return 'o painel não abriu';
+      if (quadro.right > painel.left) return 'o quadro não estreitou';
+      if (!caixa) return 'a caixa sumiu do desenho';
+      return caixa.top >= quadro.top - 1 && caixa.bottom <= quadro.bottom + 1 && caixa.left >= quadro.left - 1 && caixa.right <= quadro.right + 1
+        ? '' : 'a caixa está fora do quadro';
+    };
+    // Devolve o que houve, com o caminho até ali, ou null quando a condição vale com o desenho parado.
+    const settled = async (id, wrong) => {
+      const start = performance.now();
+      const path = [];
+      let last = '';
+      let lastStep = '';
+      let frames = 0;
+      for (let still = 0; still < 5; ) {
+        // Com a janela escondida não há quadro de tela: sem este prazo, o smoke morreria sem relatório.
+        frames += await Promise.race([new Promise((r) => requestAnimationFrame(() => r(1))), new Promise((r) => setTimeout(() => r(0), 1000))]);
+        const now = state(id);
+        const text = JSON.stringify(now);
+        const ms = Math.round(performance.now() - start);
+        // Sem o painel: a animação dele encheria o caminho de passos iguais.
+        const step = JSON.stringify({ quadro: now.quadro, desenho: now.desenho, rolagem: now.rolagem, maxima: now.maxima, escolhido: now.escolhido });
+        if (step !== lastStep) path.push({ ms, ...JSON.parse(step) });
+        lastStep = step;
+        still = !wrong(now) && text === last ? still + 1 : 0;
+        last = text;
+        if (still < 5 && ms > 5000) {
+          const asked = scrolls.filter((c) => c.em >= start).map((c) => ({ ...c, em: Math.round(c.em - start) }));
+          const node = document.querySelector('[data-node="' + id + '"]');
+          if (node) scroll.call(node, { block: 'nearest', inline: 'nearest' });
+          return {
+            id, falha: wrong(now) || 'o desenho não parou', ...now, ms, quadrosDeTela: frames, mudancas: path.length, caminho: path.slice(-12),
+            rolagensPedidas: asked.slice(-12), rolandoDeNovo: inView(state(id)) || 'a caixa fica à vista',
+            janela: [innerWidth, innerHeight, devicePixelRatio, document.visibilityState],
+          };
+        }
+      }
+      return null;
+    };
+    try {
+      // A falha é rara: três voltas dão mais chance de vê-la, e uma só que falhe já reprova.
+      for (let round = 0; round < 3; round++) {
+        for (const id of ids) {
+          document.querySelector('[data-testid="panel-close"]')?.click();
+          const open = await settled(id, closed);
+          if (open) return [open];
+          document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          const out = await settled(id, inView);
+          if (out) return [out];
+        }
+      }
+      return [];
+    } finally {
+      Element.prototype.scrollIntoView = scroll;
     }
-    return [];
   })()`);
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
