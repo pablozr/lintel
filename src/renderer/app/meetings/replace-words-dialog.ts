@@ -190,7 +190,9 @@ export class ReplaceWordsDialog {
 
   protected tellTyped(): void {
     const { term, replacement } = this.start();
-    this.typed.emit(this.term().trim() !== term.trim() || this.replacement().trim() !== replacement.trim());
+    const changed = this.term().trim() !== term.trim() || this.replacement().trim() !== replacement.trim();
+    // A troca confirmada que falhou segue por salvar: desfazer o que se digitou depois não a apaga.
+    this.typed.emit(changed || this.error() !== null);
   }
 
   protected toggle(line: number): void {
