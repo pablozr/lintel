@@ -1,6 +1,6 @@
 # 0052. A decisão mostra a pergunta e os dois lados antes da escolha do arquiteto
 
-Estado: proposta
+Estado: aceita
 Data: 2027-01-01
 
 Complementa a ADR 0005 e a 0012.
