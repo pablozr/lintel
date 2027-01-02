@@ -3,7 +3,15 @@ import { z } from 'zod';
 
 /** Os campos que os yamls dos agentes repetem, com a mensagem que o agente recebe quando faltam. */
 export const text = (what: string) => z.string(`falta ${what}`).trim().min(1, `falta ${what}`);
+/** Um texto que será copiado para outro yaml: sai limpo, para a cópia voltar igual. */
+export const copiedText = (what: string) => z.string(`falta ${what}`).overwrite(clean).trim().min(1, `falta ${what}`);
 export const ids = (what: string) => z.array(z.string(`${what}: cada item é um ID`).trim(), `falta a lista ${what}`);
+
+/** Sem o que o YAML não devolve igual: quebra de linha do Windows, caractere de controle e metade de um emoji. */
+export function clean(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\p{Surrogate}/gu, '\ufffd');
+}
 
 /** Lê um yaml escrito por agente. Cada erro diz o arquivo, o lugar e o que falta. */
 export function readYaml<T>(file: string, source: string, schema: z.ZodType<T>): { data: T | null; errors: string[] } {

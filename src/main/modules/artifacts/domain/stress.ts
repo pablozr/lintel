@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { StressLens as Lens, StressPath } from '../../../../shared/contracts';
 import { STRESS_FILES } from '../../../../shared/stress';
 import type { Requirements } from './requirements';
-import { readYaml, text } from './yaml-source';
+import { copiedText, readYaml } from './yaml-source';
 
 /**
  * A prova de estresse (ADR-0051): o agente procura o que ninguém pensou, olhando os requisitos por
@@ -75,7 +75,7 @@ export function stressRequest(lenses: readonly Lens[]): string {
 /** Os caminhos de um cartão. Em texto corrido, como antes da ADR-0055, não há o que escolher. */
 export const PATHS = z
   .array(
-    z.object({ se: text('se'), entao: text('entao') }),
+    z.object({ se: copiedText('se'), entao: copiedText('entao') }),
     'o campo muda precisa ser uma lista de caminhos, com se e entao. O texto corrido é do formato antigo: rode a prova de estresse de novo',
   )
   .min(2, 'são de 2 a 3 caminhos')
@@ -86,7 +86,7 @@ const STRESS = z.object(
   {
     lentes: z.array(z.string()).catch([]),
     cartoes: z.array(
-      z.object({ cenario: text('cenario'), alvo: text('alvo'), muda: PATHS, sugestao: text('sugestao') }),
+      z.object({ cenario: copiedText('cenario'), alvo: copiedText('alvo'), muda: PATHS, sugestao: copiedText('sugestao') }),
       'falta a lista cartoes (use [] se não houver)',
     ),
   },

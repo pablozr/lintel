@@ -1,5 +1,5 @@
 import { STRESS_FILES } from '../../../../shared/stress';
-import { stressAnswersYaml, type StressRecord } from '../domain/stress-answers';
+import { MAX_SOURCE, stressAnswersYaml, type StressRecord } from '../domain/stress-answers';
 import type { ArtifactsDeps } from '../ports';
 
 /** Grava as respostas num commit só delas. Com o agente trabalhando, recusa: a mudança seria desfeita como se fosse dele (ADR-0020). */
@@ -11,6 +11,7 @@ export async function saveStressAnswers(
   message: string,
 ): Promise<void> {
   const text = stressAnswersYaml(records);
+  if (text.length > MAX_SOURCE) throw new Error(`A mudança não cabe no ${STRESS_FILES.answers}, que chegou ao limite de 1 MB. Nada foi gravado. Desfaça uma resposta ou escreva menos.`);
   const saved = await deps.files.read(dir, STRESS_FILES.answers);
   if (saved === null && !records.length) return;
   // Conferido logo antes de gravar, sem espera no meio.

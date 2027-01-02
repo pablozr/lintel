@@ -19,6 +19,7 @@ const SOURCE = 'requisitos/requisitos.yaml';
 const LIGHT = 'A luz acaba no meio do registro.';
 const CARD = 'O cartão é cobrado duas vezes.';
 const TEAM = 'Ninguém da oficina usa o sistema.';
+const OPTIONS = '"se puder perder, recomeça" e "se não puder, guarda o "rascunho""';
 const PATH: StressAnswer = { kind: 'caminho', path: 1 };
 
 let dir: string;
@@ -38,8 +39,11 @@ const answer = async (scenario: string, given: StressAnswer | null) => {
   return answerStress(deps, 'p', { key: find(view, scenario).key, revision: view.revision }, given);
 };
 const carry = () => carryStressAnswers(deps, 'p');
-const entries = (request: string | null) =>
-  JSON.parse(/```json\n([\s\S]*)\n```$/.exec(request!)![1]!) as { tipo: string; alvo: string; situacao: string; resposta: string | null; pergunta: string }[];
+interface Entry { tipo: string; alvo: string; situacao: string; resposta: string | null; pergunta: string; itens_criados: string[] }
+const sentData = (request: string | null) => JSON.parse(/```json\n([\s\S]*)\n```$/.exec(request!)![1]!) as { respostas: Entry[]; retirar: { id: string; pergunta: string }[] };
+const entries = (request: string | null) => sentData(request).respostas;
+const question = (id: string, text: string, about: string) => `  - { id: ${id}, pergunta: '${text}', sobre: [${about}] }\n`;
+const inferred = (id: string) => `  - { id: ${id}, texto: O sistema deve fazer ${id}., criterios: [Faz.], inferido: true }\n`;
 const git = (...args: string[]) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' }).stdout.trim();
 const saved = () => readFileSync(join(dir, ANSWERS), 'utf8');
 
@@ -158,17 +162,16 @@ it('requisito retirado depois da resposta: ela não vai aos requisitos, e dá pa
 it('leva tudo num pedido só, e tentar de novo leva só o que faltou', async () => {
   await answer(LIGHT, PATH);
   await answer(TEAM, { kind: 'descartar' });
-  const before = git('rev-parse', 'HEAD');
   const first = entries((await carry()).request);
   expect(first).toEqual([
-    { tipo: 'item-e-pergunta', alvo: 'RF-01', situacao: LIGHT, resposta: 'Se não puder, guarda o "rascunho"', pergunta: `Na situação "${LIGHT}", vale "se não puder, guarda o "rascunho""?` },
-    { tipo: 'so-pergunta', alvo: 'RF-02', situacao: CARD, resposta: null, pergunta: `Na situação "${CARD}", o que deve acontecer?` },
+    { tipo: 'item-e-pergunta', alvo: 'RF-01', situacao: LIGHT, resposta: 'Se não puder, guarda o "rascunho"', pergunta: `Na situação "${LIGHT}", sobre RF-01, entre ${OPTIONS}, vale "se não puder, guarda o "rascunho""?`, itens_criados: [] },
+    { tipo: 'so-pergunta', alvo: 'RF-02', situacao: CARD, resposta: null, pergunta: `Na situação "${CARD}", sobre RF-02, entre ${OPTIONS}, o que deve acontecer?`, itens_criados: [] },
   ]);
+  const before = git('rev-parse', 'HEAD');
   expect(entries((await carry()).request)).toEqual(first);
   expect(git('rev-parse', 'HEAD')).toBe(before);
 
   // A execução parou no meio: a pergunta do primeiro entrou sem o item, a do segundo entrou.
-  const question = (id: string, text: string, about: string) => `  - { id: ${id}, pergunta: '${text}', sobre: [${about}] }\n`;
   const second = question('PA-02', first[1]!.pergunta, 'RF-02');
   await requirements(undefined, '', question('PA-01', first[0]!.pergunta, 'RF-01') + second);
   const half = await carry();
@@ -238,4 +241,205 @@ it('projeto com o arquivo do lugar antigo: não lê, não apaga e não quebra', 
   expect(await load()).toMatchObject({ searched: false, situations: [], problems: [] });
   expect((await carry()).request).toBeNull();
   expect(existsSync(join(dir, 'requisitos/estresse.yaml'))).toBe(true);
+});
+
+it.each([
+  ['um só caminho', (s: string) => s.replace(/ {6}- se: não puder\n {8}entao: .*\n/, '')],
+  ['situação vazia', (s: string) => s.replace(/situacao: .*/, 'situacao: ""')],
+  ['se vazio', (s: string) => s.replace('se: puder perder', 'se: ""')],
+  ['item nulo', (s: string) => `${s}  - null\n`],
+  ['situação repetida', (s: string) => s + s.slice(s.indexOf('  - situacao'))],
+])('resposta gravada com %s: avisa, não quebra e não grava por cima', async (_, damage) => {
+  await answer(LIGHT, PATH);
+  const broken = damage(saved());
+  expect(broken).not.toBe(saved());
+  await files.write(dir, ANSWERS, broken);
+  expect((await load()).problems).not.toEqual([]);
+  await expect(answer(CARD, PATH)).rejects.toThrow('não grava por cima');
+  await expect(carry()).rejects.toThrow('não grava por cima');
+  expect(saved()).toBe(broken);
+});
+
+it.each([['RF-01', 'projeto'], ['projeto', 'RF-01']])('a mesma situação em %s e em %s: a pergunta de um não dá o outro por levado', async (one, other) => {
+  await proof(card(LIGHT, one), card(LIGHT, other));
+  const sent = entries((await carry()).request).find((e) => e.alvo === one)!;
+  await requirements(undefined, '', question('PA-01', sent.pergunta, 'RF-01'));
+  expect(entries((await carry()).request).map((e) => e.alvo)).toEqual([other]);
+});
+
+it.each<[string, StressAnswer | null]>([['respondida', PATH], ['sem resposta', null]])('situação %s e levada: a prova nova com outros caminhos pode ser respondida', async (_, given) => {
+  await proof(card(LIGHT));
+  if (given) await answer(LIGHT, given);
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', sent!.pergunta, given ? 'RF-01, RF-03' : 'RF-01'));
+  expect((await carry()).request).toBeNull();
+  await proof(card(LIGHT, 'RF-01', 'puder perder tudo'));
+  expect(find(await load(), LIGHT)).toMatchObject({ answer: null, taken: false });
+  expect(find(await answer(LIGHT, { kind: 'caminho', path: 0 }), LIGHT).answer).toEqual({ kind: 'caminho', path: 0 });
+});
+
+it.each(['RF-01', 'projeto'])('alvo %s: citar um inferido que já existia não conta como item novo', async (target) => {
+  await requirements(undefined, inferred('RF-03'));
+  await proof(card(LIGHT, target));
+  await answer(LIGHT, PATH);
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', sent!.pergunta, 'RF-01, RF-03'));
+  expect(entries((await carry()).request)).toHaveLength(1);
+  await requirements(undefined, inferred('RF-03') + inferred('RF-04'), question('PA-01', sent!.pergunta, 'RF-01, RF-03, RF-04'));
+  expect((await carry()).request).toBeNull();
+});
+
+it('ID de item retirado que volta não conta como item novo', async () => {
+  const removed = 'removidos:\n  - { id: RF-03, motivo: Saiu. }\n';
+  await proof(card(LIGHT));
+  await requirements(undefined, removed);
+  await answer(LIGHT, PATH);
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', sent!.pergunta, 'RF-01, RF-03'));
+  expect(entries((await carry()).request)).toHaveLength(1);
+});
+
+it('item criado por outro pedido no intervalo, com pergunta própria, não conta', async () => {
+  await proof(card(LIGHT));
+  await answer(LIGHT, PATH);
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', 'O dono quer o RF-03?', 'RF-03') + question('PA-02', sent!.pergunta, 'RF-01, RF-03'));
+  expect(entries((await carry()).request)).toMatchObject([{ itens_criados: [] }]);
+});
+
+it('o mesmo item novo não vale para duas respostas', async () => {
+  await proof(card(LIGHT), card(CARD, 'RF-02'));
+  await answer(LIGHT, PATH);
+  await answer(CARD, PATH);
+  const [one, two] = entries((await carry()).request);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', one!.pergunta, 'RF-01, RF-03') + question('PA-02', two!.pergunta, 'RF-02, RF-03'));
+  expect(entries((await carry()).request)).toHaveLength(2);
+});
+
+it('nova tentativa avisa, e aceita o item que a primeira deixou sem pergunta', async () => {
+  await proof(card(LIGHT));
+  await answer(LIGHT, PATH);
+  const first = await carry();
+  expect(first.warning).toBeNull();
+  await requirements(undefined, inferred('RF-03'));
+  const second = await carry();
+  expect(second.warning).toContain(LIGHT);
+  expect(entries(second.request)).toMatchObject([{ itens_criados: ['RF-03'] }]);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', entries(second.request)[0]!.pergunta, 'RF-01, RF-03'));
+  expect(await carry()).toMatchObject({ request: null, warning: null });
+});
+
+it('situação só enviada, sem resposta, não fica presa quando a prova ou o requisito muda', async () => {
+  await proof(card(LIGHT));
+  await carry();
+  await requirements('O sistema deve registrar só à noite.');
+  expect(find(await load(), LIGHT).requirementState).toBe('igual');
+  expect(entries((await carry()).request)).toHaveLength(1);
+  await proof();
+  expect((await carry()).request).toBeNull();
+  expect((await load()).situations).toEqual([]);
+});
+
+it.each<[string, StressAnswer | null, number]>([
+  ['trocada', { kind: 'caminho', path: 0 }, 1],
+  ['desfeita', null, 1],
+  ['descartada', { kind: 'descartar' }, 0],
+])('pergunta gravada sem o item e resposta %s: o pedido manda retirar a antiga', async (_, next, left) => {
+  await proof(card(LIGHT));
+  await answer(LIGHT, PATH);
+  const [old] = entries((await carry()).request);
+  const orphan = question('PA-01', old!.pergunta, 'RF-01');
+  await requirements(undefined, '', orphan);
+  await answer(LIGHT, next);
+  const { request } = await carry();
+  expect(entries(request)).toHaveLength(left);
+  expect(sentData(request).retirar).toMatchObject([{ id: 'PA-01' }]);
+  // Entrou a nova, mas a antiga ficou: a retirada continua no pedido.
+  const added = left ? question('PA-02', entries(request)[0]!.pergunta, next ? 'RF-01, RF-03' : 'RF-01') : '';
+  await requirements(undefined, next?.kind === 'caminho' ? inferred('RF-03') : '', orphan + added);
+  expect(sentData((await carry()).request)).toMatchObject({ respostas: [], retirar: [{ id: 'PA-01' }] });
+  await requirements(undefined, next?.kind === 'caminho' ? inferred('RF-03') : '', added);
+  expect((await carry()).request).toBeNull();
+});
+
+it('a pergunta que a pessoa reescreveu depois de levada não é retirada', async () => {
+  await proof(card(LIGHT));
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, '', question('PA-01', sent!.pergunta, 'RF-01'));
+  await carry();
+  await requirements(undefined, '', question('PA-01', sent!.pergunta.replace('o que deve acontecer', 'quem decide'), 'RF-01'));
+  expect((await carry()).request).toBeNull();
+});
+
+it('recusa antes de gravar o que não conseguiria ler depois', async () => {
+  await answer(LIGHT, PATH);
+  const nearLimit = saved().replace('sugestao: Guardar.', `sugestao: ${'x'.repeat(999_500)}`);
+  await files.write(dir, ANSWERS, nearLimit);
+  await expect(answer(CARD, { kind: 'propria', text: 'y'.repeat(1_000) })).rejects.toThrow('não cabe');
+  expect(saved()).toBe(nearLimit);
+  expect((await load()).problems).toEqual([]);
+});
+
+it('quebra de linha do Windows, controle e surrogate isolado entram limpos e voltam iguais', async () => {
+  await answer(LIGHT, { kind: 'propria', text: 'um\r\ndois\u0007\rtrês\ud800 \u{1f600}\u0000' });
+  expect(find(await load(), LIGHT).answer).toEqual({ kind: 'propria', text: 'um\ndois\ntrês\ufffd \u{1f600}' });
+  const odd = '"a\\r\\nb\\x07\\r c\\ud800"';
+  await proof(`  - { cenario: ${odd}, alvo: RF-01, muda: [{ se: ${odd}, entao: ${odd} }, { se: b, entao: c }], sugestao: ${odd} }\n`);
+  await requirements(odd);
+  const [only] = (await load()).situations;
+  expect(await answer(only!.scenario, PATH)).toMatchObject({ problems: [], decided: 1, total: 1 });
+});
+
+it('requisito reescrito no meio do envio: confirmar a mesma resposta ainda aceita o item já criado', async () => {
+  await proof(card(LIGHT));
+  await answer(LIGHT, PATH);
+  await carry();
+  await requirements('O sistema deve registrar só à noite.', inferred('RF-03'));
+  await answer(LIGHT, PATH);
+  const [sent] = entries((await carry()).request);
+  expect(sent!.itens_criados).toEqual(['RF-03']);
+  await requirements('O sistema deve registrar só à noite.', inferred('RF-03'), question('PA-01', sent!.pergunta, 'RF-01, RF-03'));
+  expect((await carry()).request).toBeNull();
+});
+
+it('resposta trocada: o item criado para a antiga não vale para a nova', async () => {
+  await proof(card(LIGHT));
+  await answer(LIGHT, PATH);
+  await carry();
+  await requirements(undefined, inferred('RF-03'));
+  await answer(LIGHT, { kind: 'caminho', path: 0 });
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, inferred('RF-03'), question('PA-01', sent!.pergunta, 'RF-01, RF-03'));
+  expect(entries((await carry()).request)).toHaveLength(1);
+});
+
+it('o tipo das aspas não impede o reconhecimento, e uma pergunta só não vale por duas situações quase iguais', async () => {
+  await proof(card('A tela “Caixa” trava.'), card('A tela ‘Caixa’ trava.'));
+  const [one, two] = entries((await carry()).request);
+  const plain = (text: string) => text.replace(/[“”‘’]/g, '"');
+  await requirements(undefined, '', question('PA-01', plain(one!.pergunta), 'RF-01'));
+  expect(entries((await carry()).request)).toHaveLength(2);
+  await requirements(undefined, '', question('PA-01', plain(one!.pergunta), 'RF-01') + question('PA-02', plain(two!.pergunta), 'RF-01'));
+  expect((await carry()).request).toBeNull();
+});
+
+it('pergunta que só começa igual ou que cita outro requisito não conta como levada', async () => {
+  await proof(card(LIGHT));
+  const [sent] = entries((await carry()).request);
+  await requirements(undefined, '', question('PA-01', `${sent!.pergunta} Ou não?`, 'RF-01') + question('PA-02', sent!.pergunta, 'RF-02'));
+  const again = sentData((await carry()).request);
+  expect(again.respostas).toHaveLength(1);
+  expect(again.retirar).toMatchObject([{ id: 'PA-01' }]);
+});
+
+it('três caminhos: cada resposta tem a sua pergunta', async () => {
+  deps.commits = { commit: async () => undefined } as unknown as ArtifactsDeps['commits'];
+  const three = card(LIGHT).replace(' }]', ' }, { se: ninguém souber, entao: avisa }]');
+  await proof(three);
+  const asked = new Set<string>();
+  for (const given of [{ kind: 'caminho', path: 0 }, { kind: 'caminho', path: 1 }, { kind: 'caminho', path: 2 }, { kind: 'propria', text: 'se ninguém souber, avisa' }, { kind: 'reuniao' }] as StressAnswer[]) {
+    await answer(LIGHT, given);
+    asked.add(entries((await carry()).request)[0]!.pergunta);
+  }
+  expect(asked.size).toBe(5);
 });
