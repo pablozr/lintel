@@ -14,6 +14,11 @@ export interface ReviewComment {
   note: string;
 }
 
+/** O que identifica um comentário: o texto dele muda a cada tecla. */
+export function commentKey({ path, block }: Pick<ReviewComment, 'path' | 'block'>): string {
+  return `${path}#${block}`;
+}
+
 /** O texto corrido de um bloco, sem a marcação. */
 export function blockText(block: Block): string {
   switch (block.kind) {

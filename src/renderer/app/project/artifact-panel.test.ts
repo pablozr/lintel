@@ -13,10 +13,14 @@ import { ArtifactPanel } from './artifact-panel';
 
 // Os efeitos rodam de verdade, na ordem em que o painel os cria, mas quando o teste manda (`settle`).
 const pending = vi.hoisted(() => new Set<{ run(): void }>());
+// O que espera a tela ser desenhada só roda no teste que chama `paint`.
+const afterPaint = vi.hoisted(() => [] as (() => void)[]);
+const paint = () => afterPaint.splice(0).forEach((run) => run());
 vi.mock('@angular/core', async (original) => {
   const signals = await import('@angular/core/primitives/signals');
   return {
     ...await original<typeof import('@angular/core')>(),
+    afterNextRender: (run: () => void) => afterPaint.push(run),
     effect: (run: () => void) => signals.createWatch(() => run(), (dirty: Watch) => pending.add(dirty), true).notify(),
   };
 });
@@ -50,6 +54,19 @@ it('um trecho pedido em outra etapa não tira o documento da tela; na Reunião, 
   viewed.set('reunioes');
   await settle();
   expect(panel['reading']()?.meetingId).toBe('2026-12-20-1400');
+});
+
+it('comentar abre só o comentário do bloco, e comentar de novo reabre o mesmo sem duplicar nem perder o texto', async () => {
+  const { panel } = restoring();
+  Object.assign(panel['api'].projects, { documents: async () => [{ path: 'r.md', content: '# R\n\nUm.\n\nDois.' }] });
+  await settle();
+  panel['addComment'](0);
+  panel['setNote'](panel['review']()[0]!, 'Falta o prazo.');
+  panel['addComment'](1);
+  expect([panel['review']().length, panel['openComment']()]).toEqual([2, 'r.md#1']);
+  panel['addComment'](0);
+  expect(panel['openComment']()).toBe('r.md#0');
+  expect(panel['review']().map((c) => c.note)).toEqual(['Falta o prazo.', '']);
 });
 
 function restoring() {
@@ -162,6 +179,25 @@ it('pedir as issues com uma fase aberta volta à visão geral e não perde o ped
   panel['showIssues']();
   await settle();
   expect([panel['overview'](), roadmap['issuesAsked']()]).toEqual([true, 1]);
+});
+
+it('abrir um documento por botão ou link leva o foco ao título; o seletor e a releitura não mexem nele', async () => {
+  const { panel } = await roadmapStage(['README.md', 'fase-1-x.md', 'adr/0001-y.md']);
+  const focus = vi.fn();
+  afterPaint.length = 0;
+  Object.assign(panel, { host: { nativeElement: { querySelectorAll: () => [] } }, heading: () => ({ nativeElement: { focus } }) });
+  panel['openFile']('roadmap/fase-1-x.md');
+  paint();
+  expect([panel['doc']()?.path, focus.mock.calls.length]).toEqual(['fase-1-x.md', 1]);
+  panel['openDocument']('adr/0001-y.md');
+  paint();
+  expect(focus).toHaveBeenCalledTimes(2);
+
+  panel['selected'].set('fase-1-x.md');
+  panel['reload']();
+  await settle();
+  paint();
+  expect(focus).toHaveBeenCalledTimes(2);
 });
 
 it('o PDF da visão geral é o índice; sem ele, não sai outro documento no lugar', async () => {
