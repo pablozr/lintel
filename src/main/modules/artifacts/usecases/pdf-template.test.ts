@@ -54,7 +54,7 @@ beforeEach(async () => {
     printer: { print: async (html, footer) => (printed.push({ html, footer }), new Uint8Array([37])) },
     pdf: { choose: async (name) => (chosen.push(name), name), write: async () => undefined },
     zip: () => new Uint8Array(),
-    commits: new GitArtifactCommits(),
+    commits: new GitArtifactCommits({ check: async () => undefined }),
     issues: {} as ArtifactsDeps['issues'],
     clock: { now: () => '2026-12-29T10:00:00' },
     images: { choose: async () => PNG },

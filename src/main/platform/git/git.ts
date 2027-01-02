@@ -17,10 +17,19 @@ export interface CommitInfo {
 const fallbackIdentity = { name: 'Lintel', email: 'lintel@localhost' };
 
 /** O hash da árvore vazia do git, base do diff da primeira versão. */
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+const EMPTY_TREE = {
+  sha1: '4b825dc642cb6eb9a060e54bf8d69288fbee4904',
+  sha256: '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321',
+};
 
 /** O hash do arquivo vazio, em SHA-1 e SHA-256. */
 const EMPTY_BLOBS = [' e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ', ' 473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813 '];
+
+/**
+ * O `git status` regrava o índice para adiantar o próximo, e nessa hora o `git add` de quem usa o
+ * repositório falha com `index.lock: File exists`. Com a opção, ele só lê.
+ */
+const STATUS = ['--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all'];
 
 /** Caracteres de caminhos por chamada: a linha de comando do Windows para em 32.767. */
 const PATHS_PER_CALL = 8_000;
@@ -163,12 +172,12 @@ export class GitRepo {
 
   async hasChanges(paths: readonly string[]): Promise<boolean> {
     const specs = paths.map((path) => `:(icase,literal)${path}`);
-    return Boolean(await this.git.raw(['status', '--porcelain=v1', '--untracked-files=all', '--', ...specs]));
+    return Boolean(await this.git.raw([...STATUS, '--', ...specs]));
   }
 
   /** Arquivos mudados desde o HEAD, um a um (pastas novas viram os arquivos delas). */
   async changes(): Promise<FileChange[]> {
-    const out = await this.git.raw(['status', '--porcelain=v1', '-z', '--untracked-files=all']);
+    const out = await this.git.raw([...STATUS, '-z']);
     const entries = out.split('\0');
     const changes: FileChange[] = [];
     for (let i = 0; i < entries.length; i++) {
@@ -250,14 +259,17 @@ export class GitRepo {
     const now = await this.staged(paths);
     const changed = [...new Set([...before.keys(), ...now.keys()])].filter((path) => before.get(path)?.join() !== now.get(path)?.join());
     if (!changed.length) return;
-    // O hash de zeros tem o tamanho do formato do repositório. Um git sem SHA-256 devolve a própria opção.
-    const sha256 = (await this.git.raw(['rev-parse', '--show-object-format'])).trim() === 'sha256';
-    const zeros = '0'.repeat(sha256 ? 64 : 40);
+    const zeros = '0'.repeat((await this.objectFormat()) === 'sha256' ? 64 : 40);
     // O modo 0 tira o caminho. Numa chamada só, o git troca o stage inteiro ou nada.
     const lines = changed.flatMap((path) => [`0 ${zeros}\t${path}`, ...(before.get(path) ?? [])]);
     await runWithInput(['update-index', '-z', '--index-info'], lines, { cwd: this.dir });
     const announced = changed.filter((path) => before.get(path)?.length === 0);
     if (announced.length) await this.announce(announced);
+  }
+
+  /** O formato dos hashes do repositório. Um git sem SHA-256 devolve a própria opção. */
+  private async objectFormat(): Promise<'sha1' | 'sha256'> {
+    return (await this.git.raw(['rev-parse', '--show-object-format'])).trim() === 'sha256' ? 'sha256' : 'sha1';
   }
 
   /**
@@ -313,7 +325,8 @@ export class GitRepo {
         if (error.message.split('\n').every((line) => !line.trim() || line.startsWith('warning: '))) throw new Error(refused, { cause: error });
         // O git sai com 1 quando um hook recusa, e quase sempre com 128 nas falhas dele. Na dúvida, vale como
         // hook: mostrar um texto cru do git é feio, mas esconder por que o hook recusou deixaria a pessoa sem saída.
-        const hook = exitCode === 1 && !/^error: cannot (spawn|run|exec) /m.test(error.message);
+        // `Error building trees` na última linha é do git, mesmo com 1: ele monta as árvores depois do hook.
+        const hook = exitCode === 1 && !/^error: cannot (spawn|run|exec) /m.test(error.message) && !/(^|\n)error: Error building trees\s*$/.test(error.message);
         throw hook ? new HookRefusal(error.message, { cause: error }) : error;
       });
       // O hook que sai com erro e calado não vira erro no simple-git.
@@ -329,14 +342,22 @@ export class GitRepo {
    * compara com a árvore vazia: tudo do `to` aparece como entrado.
    */
   async diff(from: string | null, to: string, paths: readonly string[]): Promise<string> {
-    return this.git.raw(['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-renames', '--unified=3', from ?? EMPTY_TREE, to, '--', ...paths]);
+    const base = from ?? EMPTY_TREE[await this.objectFormat()];
+    return this.git.raw(['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-renames', '--unified=3', base, to, '--', ...paths]);
   }
 
   /** Quais destes caminhos o `.gitignore` cobre, versionados ou não. Com `/` no fim, é uma pasta. */
   async ignored(paths: readonly string[]): Promise<string[]> {
     if (!paths.length) return [];
-    const out = await this.git.raw(['check-ignore', '--no-index', '--', ...paths]);
+    const out = await this.git.raw(['-c', 'core.quotepath=false', 'check-ignore', '--no-index', '--', ...paths]);
     return out.split('\n').filter(Boolean);
+  }
+
+  /** Arquivos do disco, nesses caminhos, que o git não versiona porque o projeto manda ignorar. */
+  async leftOut(paths: readonly string[]): Promise<string[]> {
+    if (!paths.length) return [];
+    const out = await this.git.raw(['ls-files', '-o', '-i', '--exclude-standard', '-z', '--', ...paths.map((path) => `:(literal)${path}`)]);
+    return out.split('\0').filter(Boolean);
   }
 
   /** Arquivos versionados dentro dos caminhos dados. */

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GitMeetingCommits } from './git-meeting-commits';
 
+const quiet = { check: async () => undefined };
+
 const repo = vi.hoisted(() => ({ stage: vi.fn(), commitStaged: vi.fn() }));
 vi.mock('../../../platform/git', () => ({
   GitRepo: class {
@@ -24,7 +26,7 @@ afterEach(() => vi.useRealTimers());
 const never = () => new Promise<void>(() => undefined);
 
 it('o git que não responde vira erro, e o commit seguinte ainda é tentado', async () => {
-  const git = new GitMeetingCommits();
+  const git = new GitMeetingCommits(quiet);
   repo.stage.mockImplementationOnce(never);
   const stuck = expect(git.commit('p', ['a'], 'grava a')).rejects.toThrow('O git não respondeu em 30 s');
   const next = git.commit('p', ['a'], 'transcreve a');
@@ -38,7 +40,7 @@ it('o git que não responde vira erro, e o commit seguinte ainda é tentado', as
 });
 
 it('o limite conta desde o pedido: preso atrás de outro, ninguém espera mais de 30 s', async () => {
-  const git = new GitMeetingCommits();
+  const git = new GitMeetingCommits(quiet);
   repo.stage.mockImplementation(never);
   const results = Promise.allSettled([git.commit('p', ['a'], 'grava a'), git.commit('p', ['a'], 'transcreve a'), git.commit('p', ['b'], 'grava b')]);
   let settled = false;
@@ -49,7 +51,7 @@ it('o limite conta desde o pedido: preso atrás de outro, ninguém espera mais d
 });
 
 it('o commit que cansou de esperar ainda é feito na vez dele, em série', async () => {
-  const git = new GitMeetingCommits();
+  const git = new GitMeetingCommits(quiet);
   const release: (() => void)[] = [];
   repo.stage.mockImplementationOnce(never);
   repo.commitStaged.mockImplementation(() => new Promise<void>((done) => release.push(done)));
@@ -66,7 +68,7 @@ it('o commit que cansou de esperar ainda é feito na vez dele, em série', async
 });
 
 it('no mesmo projeto, um commit por vez e na ordem; outro projeto não espera', async () => {
-  const git = new GitMeetingCommits();
+  const git = new GitMeetingCommits(quiet);
   let release!: () => void;
   repo.commitStaged.mockImplementationOnce(() => new Promise<void>((done) => (release = done)));
   const first = git.commit('p', ['a'], 'grava a');
@@ -79,7 +81,7 @@ it('no mesmo projeto, um commit por vez e na ordem; outro projeto não espera', 
 });
 
 it('um commit que falha não impede o seguinte', async () => {
-  const git = new GitMeetingCommits();
+  const git = new GitMeetingCommits(quiet);
   repo.stage.mockRejectedValueOnce(new Error('index.lock'));
   await expect(git.commit('p', ['a'], 'grava a')).rejects.toThrow('index.lock');
   await expect(git.commit('p', ['a'], 'transcreve a')).resolves.toBeUndefined();
