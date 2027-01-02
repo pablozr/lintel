@@ -38,6 +38,9 @@ let agents: Record<ProviderId, FakeAgent>;
 const accepted = { acceptedAt: '2026-12-30T10:00:00.000Z', version: CODE_CONSENT_VERSION };
 /** O aviso geral do provedor, que tem versão própria. */
 const general = { ...accepted, version: CONSENT_VERSION };
+// Cada teste cria repositórios e abre dezenas de processos do git: com a CPU ocupada, já passaram de 13 s.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const done: FakeStep = { type: 'fim' };
 const write = (path: string, content: string): FakeStep => ({ type: 'escrever', path, content });
 const diagram = 'flowchart LR\n  api["API"]:::service\n';
@@ -256,11 +259,12 @@ describe('estado atual', () => {
     const sent = send('estado-atual', 'claude', controller);
     await running;
     await change();
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Quem muda o código cancela a execução antes de responder: não há o que esperar no relógio.
     const interrupted = controller.signal.aborted;
-    const copyThere = existsSync(join(copies, queued.at(-1)!));
-    controller.abort('cancelar');
+    // Sem o cancelamento, o agente falso ficaria parado até o limite do teste.
+    if (!interrupted) controller.abort('cancelar');
     await sent;
+    const copyThere = existsSync(join(copies, queued.at(-1)!));
     expect({ interrupted, copyThere }).toEqual({ interrupted: true, copyThere: false });
   });
 
