@@ -1,10 +1,10 @@
 import '@angular/compiler';
 import { effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { expect, it, vi } from 'vitest';
-import type { DiffFile, StageId, StageVersion } from '../../../shared/contracts';
+import type { DiffFile, StageId, StageStatus, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Workspace } from '../core/workspace';
-import { HistoryTab } from './history-tab';
+import { describeVersion, HistoryTab } from './history-tab';
 
 vi.mock('@angular/core', async (original) => ({ ...await original<typeof import('@angular/core')>(), effect: vi.fn(), afterNextRender: vi.fn() }));
 
@@ -15,9 +15,12 @@ function setup() {
   const diff = vi.fn(() => new Promise<DiffFile[]>((done) => (resolve = done)));
   const error = signal<string | null>(null);
   const element: { offsetParent?: null } = {};
+  const status = signal<StageStatus>('aprovada');
+  const verification = signal<'checking' | 'slow' | 'failed' | null>(null);
+  const openProject = () => ({ id: 'A', stages: [{ id: 'ata', status: 'aprovada' }, { id: 'requisitos', status: status() }] });
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { projects: { diff } } },
-    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), error } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action(), error, openProject, verification } },
     { provide: ElementRef, useValue: { nativeElement: element } },
   ] });
   const tab = runInInjectionContext(injector, () => new HistoryTab());
@@ -26,7 +29,7 @@ function setup() {
   const versions = signal([version('b'), version('a')]);
   Object.assign(tab, { projectId: signal('A'), stage, versions, busy: signal(false), restored, loaded: signal(true) });
   const settle = vi.mocked(effect).mock.lastCall![0] as unknown as () => void;
-  return { tab, stage, restored, versions, diff, error, element, settle, resolve: (files: DiffFile[]) => resolve(files) };
+  return { tab, stage, restored, versions, diff, error, element, status, verification, settle, resolve: (files: DiffFile[]) => resolve(files) };
 }
 
 const FILES: DiffFile[] = [{ path: 'requisitos.md', change: 'mudou', lines: [] }];
@@ -139,4 +142,35 @@ it('o motivo some ao tentar de novo, trocar de versão ou trocar de etapa', () =
   moved.refuse();
   moved.stage.set('ata');
   expect(moved.tab['refusal']()).toBeNull();
+});
+
+it.each([
+  ['requisitos: requisitos via claude', 'Escrita pelo agente, com Claude Code'],
+  ['requisitos: corrige à mão o que veio via claude', 'Corrige à mão o que veio via claude'],
+  ['ata: ata via codex', 'Escrita pelo agente, com Codex'],
+  ['requisitos: requisitos via outro', 'Requisitos via outro'],
+  ['projeto: alterações feitas fora do Lintel', 'Alterações feitas fora do Lintel'],
+  ['projeto: cria "Portal"', 'Cria "Portal"'],
+  ['requisitos: tira RF-01 da mudança', 'Tira RF-01 da mudança'],
+  ['arruma: dois-pontos de quem escreveu à mão', 'Arruma: dois-pontos de quem escreveu à mão'],
+  ['requisitos: volta para a versão aaaaaaa', 'Volta para a versão 1'],
+  ['requisitos: volta para a versão 3f2a91c', 'Volta para uma versão anterior'],
+  ['requisitos: ', 'Requisitos: '],
+])('a mensagem "%s" vira "%s"', (message, title) => {
+  expect(describeVersion(message, [version('bbbbbbbbbb'), version('aaaaaaaaaa')])).toBe(title);
+});
+
+it('a aprovação da versão atual só vale com a etapa aprovada e já conferida', () => {
+  const { tab, status, verification } = setup();
+  expect([tab['approved'](), tab['outdated']()]).toEqual([true, false]);
+  status.set('desatualizada');
+  expect([tab['approved'](), tab['outdated']()]).toEqual([false, true]);
+  status.set('esperando-voce');
+  expect([tab['approved'](), tab['outdated']()]).toEqual([false, false]);
+  for (const checking of ['checking', 'slow', 'failed'] as const)
+    for (const stored of ['aprovada', 'desatualizada'] as const) {
+      status.set(stored);
+      verification.set(checking);
+      expect([tab['approved'](), tab['outdated']()]).toEqual([false, false]);
+    }
 });

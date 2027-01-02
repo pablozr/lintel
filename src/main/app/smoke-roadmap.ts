@@ -74,7 +74,11 @@ fases:
     depende_de: []
     adrs: ["0001"]
     requisitos: [RF-01]
-    objetivo: O cliente confirma um pedido e recebe o e-mail.
+    objetivo: |
+      O cliente confirma um pedido e recebe o e-mail.
+
+      - O pedido fica na tabela \`pedidos\`.
+      - O envio sai da fila, como na [decisão](../adr/0001-enviar-os-e-mails-por-uma-fila-no-postgresql.md).
     entra:
       - { id: T-01, tarefa: Criar as tabelas de pedidos e da fila de e-mails., depende_de: [] }
       - { id: T-02, tarefa: Montar a tela do pedido com dados de exemplo., depende_de: [] }
@@ -144,7 +148,7 @@ export async function roadmapThroughUi(
     return js(`(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const select = box('select[aria-label="Arquivo"]');
-      const column = box('[data-testid="reading-column"], section[aria-label="Fases"], app-markdown-view');
+      const column = box('[data-testid="reading-column"], section[aria-label="Fases"], app-markdown-view:not([data-testid="phase-facts"] *)');
       return { seletor: [select.x, select.y, select.width].map(Math.round), coluna: [column.x, column.width].map(Math.round) };
     })()`);
   };
@@ -173,12 +177,20 @@ export async function roadmapThroughUi(
   const mode = report['modo'] as { escolhido?: string; skill: string };
   checks['sugereModo'] = !!sample || mode.escolhido === 'mode-rapido';
   checks['skillDaEtapa'] = mode.skill.includes('adr');
+  const primaries = await js<string[]>(`[...document.querySelectorAll('.btn-primary')].filter((b) => b.checkVisibility()).map((b) => b.textContent.trim())`);
+  report['primarios'] = primaries;
+  checks['umPrimarioPorTela'] = primaries.length <= 1;
   await both('modo');
 
   if (sample) for (const path of ['adr', 'roadmap']) cpSync(join(sample, path), join(dir, path), { recursive: true });
   else write(WRITTEN);
   const refreshed = await refreshStage(artifacts, 'roadmap', dir, 'roadmap');
   report['gerados'] = refreshed.written.length;
+  if (!sample) {
+    // O que o time escreve à mão na fase: um link no estado e uma decisão que mora fora do projeto.
+    const phase = join(dir, 'roadmap', 'fase-1-pedido-confirmado-por-e-mail.md');
+    writeFileSync(phase, readFileSync(phase, 'utf8').replace(/^Estado: .*$/m, 'Estado: em andamento, no [quadro](https://example.com/quadro)  ').replace(/^(ADRs: .*)$/m, '$1, [0100](https://example.com/adr/0100), [0101](http://intranet.local/adr)'));
+  }
   await git.commitAll('roadmap: exemplo');
   await openRoadmap('[data-testid="phase"]');
   const shown = await js<Record<string, unknown>>(`(() => {
@@ -196,6 +208,14 @@ export async function roadmapThroughUi(
   checks['semProblemas'] = shown['problemas'] === '';
   checks['fases'] = sample ? Number(shown['fases']) >= 1 : shown['fases'] === 2 && JSON.stringify(shown['ondas']) === '[2,1]';
   checks['adrs'] = sample ? Number(shown['adrs']) >= 1 : shown['adrs'] === 2;
+  if (!sample) {
+    const goal = await js<{ texto: string; codigo: number; itens: number }>(`(() => {
+      const goal = document.querySelector('[data-testid="phase"] .objetivo');
+      return { texto: goal.textContent, codigo: goal.querySelectorAll('code').length, itens: goal.querySelectorAll('li').length };
+    })()`);
+    report['objetivo'] = goal;
+    checks['objetivoSemMarkdownCru'] = goal.codigo === 1 && goal.itens === 2 && !/[`\]]/.test(goal.texto);
+  }
   await both('fases');
   const places: Record<string, unknown> = { fases: await measure() };
   const click = (id: string) => js(`document.querySelector('[data-testid="${id}"]').click()`);
@@ -257,11 +277,20 @@ export async function roadmapThroughUi(
     const waitFor = ${waitForInRenderer};
     document.querySelector('[data-testid="phase"]').open = true;
     document.querySelector('[data-testid="open-phase"]').click();
-    const link = await waitFor('[data-testid="document-link"]', 10000);
+    const link = await waitFor('app-roadmap-document [data-testid="document-link"]', 10000);
     const fase = document.querySelector('.doc-title').textContent.trim();
     return { fase, link: link.textContent.trim() };
   })()`);
+  const focused = () => js<string>(`document.activeElement?.className ?? ''`);
+  const focus: Record<string, string> = { fase: await focused() };
   await both('fase');
+  if (!sample) {
+    const links = await js<string[]>(`[...document.querySelectorAll('[data-testid="phase-facts"] a')].map((a) => a.href)`);
+    report['linksDosFatos'] = links;
+    const facts = await js<string>(`document.querySelector('[data-testid="phase-facts"]').textContent`);
+    // A janela só abre https: o endereço http aparece, mas sem prometer o clique.
+    checks['fatosGuardamODestino'] = links.join() === 'https://example.com/quadro,https://example.com/adr/0100' && facts.includes('http://intranet.local/adr');
+  }
   places['fase'] = await measure();
   await js(`document.querySelector('.rolagem').scrollTo({ top: 99999 })`);
   await both('fase-fim');
@@ -297,6 +326,24 @@ export async function roadmapThroughUi(
   })()`);
   report['documentos'] = linked;
   checks['linkEntreDocumentos'] = linked['aberto'] !== linked['fase'];
+  focus['documento'] = await focused();
+  // Pelo seletor, quem escolhe continua nele.
+  await js(`(() => {
+    const select = document.querySelector('select[aria-label="Arquivo"]');
+    select.focus();
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+  })()`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  focus['seletor'] = await focused();
+  await js(`(() => {
+    const select = document.querySelector('select[aria-label="Arquivo"]');
+    select.value = [...select.options].find((option) => option.value.startsWith('adr/0001')).value;
+    select.dispatchEvent(new Event('change'));
+  })()`);
+  report['foco'] = focus;
+  checks['focoNoTituloAberto'] = [focus['fase'], focus['documento']].every((name) => name?.includes('doc-title'));
+  checks['seletorFicaComOFoco'] = !!focus['seletor']?.includes('arquivo');
   await both('documento-adr');
   places['adr'] = await measure();
   report['lugares'] = places;

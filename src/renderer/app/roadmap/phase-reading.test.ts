@@ -66,12 +66,22 @@ const covered = (parts: PhasePart[]) => parts.flatMap((p) => {
   return [...from, ...p.blocks.map((_, i) => p.at + from.length + i)];
 }).sort((a, b) => a - b);
 
+const state = (text: string): Block[] => [{ kind: 'paragraph', inline: [{ kind: 'text', text }] }];
+
 it('lê os fatos da fase, sem repetir dependência', () => {
   expect(readPhase(parseMarkdown(PHASE)).facts).toEqual({
-    at: 0, state: 'não iniciada', dependsOn: [1, 2], adrs: [{ number: '0001', href: '../adr/0001-fila.md' }, { number: '0009', href: '' }],
+    at: 0, state: state('não iniciada'), dependsOn: [1, 2], adrs: [{ number: '0001', href: '../adr/0001-fila.md' }, { number: '0009', href: '' }],
   });
   const free = readPhase(parseMarkdown('Estado: próxima  \nDepende de: nada  \nADRs: ')).facts;
-  expect(free).toEqual({ at: 0, state: 'próxima', dependsOn: [], adrs: [] });
+  expect(free).toEqual({ at: 0, state: state('próxima'), dependsOn: [], adrs: [] });
+});
+
+it('o estado guarda o destino do link, e não leva junto a linha de baixo', () => {
+  const read = (line: string) => readPhase(parseMarkdown(`${line}  \nDepende de: nada  \nADRs: `)).facts?.state;
+  expect(read('Estado: pronta, no [quadro](https://example.com/q), desde `maio`')).toEqual([{ kind: 'paragraph', inline: [
+    { kind: 'text', text: 'pronta, no ' }, { kind: 'link', text: 'quadro', href: 'https://example.com/q' }, { kind: 'text', text: ', desde ' }, { kind: 'code', text: 'maio' },
+  ] }]);
+  expect(read('**Estado:** [aceita](fase-2.md)')).toEqual([{ kind: 'paragraph', inline: [{ kind: 'link', text: 'aceita', href: 'fase-2.md' }] }]);
 });
 
 it('lê as ondas com o código, o que cada tarefa espera e o que já está marcado no arquivo', () => {
