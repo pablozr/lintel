@@ -43,7 +43,7 @@ function setup() {
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { workflow, projects } },
     { provide: ChatDrafts },
-    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action().then(() => true), refresh: vi.fn() } },
+    { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action().then(() => true), refresh: vi.fn(), writing: signal(null) } },
     { provide: Models, useValue: { choice: () => ({}) } },
     ...[Appearance, Recorder, MeetingNav, ElementRef].map((provide) => ({ provide, useValue: {} })),
   ] });
@@ -305,4 +305,20 @@ it('trocar de etapa volta a acompanhar o fim, mesmo de quem estava lendo no alto
   switched();
   expect(chat['end'].following()).toBe(true);
   expect(chat['end'].away()).toBe(false);
+});
+
+it('o "Gerar" da etapa sem documento sabe quem escreve nela, e só nela, até a execução acabar', () => {
+  const { chat, panel, stage } = setup();
+  const thread = { projectId: 'A', stage: 'ata', provider: 'claude', messages: [] };
+
+  chat['thread'].set({ ...thread, activeRun: { id: 'r1', state: 'na-fila', provider: 'codex' } } as never);
+  chat['publishRun']();
+  expect(panel['writing']()).toBe('Codex');
+  stage.set('requisitos');
+  expect(panel['writing']()).toBeNull();
+  stage.set('ata');
+
+  chat['thread'].set({ ...thread, activeRun: null } as never);
+  chat['publishRun']();
+  expect(panel['writing']()).toBeNull();
 });

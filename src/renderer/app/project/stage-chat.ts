@@ -812,12 +812,20 @@ export class StageChat {
       if (button && !this.end.away() && button.matches(':focus')) this.scroller().nativeElement.focus();
     });
     effect(() => this.activityChange.emit(this.activity()));
+    effect(() => this.publishRun());
 
     const stop = this.api.workflow.onEvent((event) => this.onEvent(event));
     this.destroyRef.onDestroy(() => {
       stop();
       this.deltas.drop();
     });
+  }
+
+  /** Com a execução viva, o "Gerar" da etapa sem documento espera por ela. */
+  private publishRun(): void {
+    const thread = this.thread();
+    const run = thread?.activeRun;
+    this.ws.writing.set(run ? { projectId: thread.projectId, stage: thread.stage, name: this.shortName(run.provider) } : null);
   }
 
   /** Instalado, falta só logar: o comando de instalar sai da lista. */

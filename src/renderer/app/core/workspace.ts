@@ -37,6 +37,8 @@ export class Workspace {
   readonly projects = signal<ProjectSummary[]>([]);
   readonly view = signal<View>({ kind: 'inicio' });
   readonly error = signal<string | null>(null);
+  /** Quem está escrevendo na conversa aberta, e em que etapa; o chat publica. */
+  readonly writing = signal<{ projectId: string; stage: StageId; name: string } | null>(null);
   /** Paleta Ctrl+K aberta. */
   readonly paletteOpen = signal(false);
   /** Pergunta antes de a tela trocar e levar junto o que está por salvar; registrada pela transcrição. */
