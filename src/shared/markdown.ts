@@ -18,12 +18,15 @@ export interface Inline {
 
 export interface ListBlock {
   kind: 'list';
+  /** O tipo dos itens de fora; os de dentro podem ter outro, e `numbers` diz qual. */
   ordered: boolean;
   items: Inline[][];
   /** Numa lista com tarefas: feita, por fazer ou null no item comum. */
   checked?: (boolean | null)[];
-  /** Numa lista com itens dentro de itens: a profundidade de cada um, a partir de 0. */
+  /** Numa lista com itens recuados: a profundidade de cada um, a partir de 0. Conta também os níveis que um bloco anterior abriu. */
   levels?: number[];
+  /** Numa lista com itens numerados: o número que cada um mostra, ou null no que tem marcador. */
+  numbers?: (number | null)[];
 }
 
 export type Block =
@@ -35,11 +38,12 @@ export type Block =
   | { kind: 'quote'; inline: Inline[] }
   | { kind: 'rule' };
 
-const HEADING = /^(#{1,6})\s+(.*)$/;
-const BULLET = /^\s*[-*+]\s+(.*)$/;
-const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const HEADING = /^(#{1,6})\s+(.*)$/s;
+/** O número tem até nove dígitos, como no CommonMark: acima disso o navegador não conta. */
+const ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])(\s+)(.*)$/s;
 const TASK = /^\[([ xX])\]\s+/;
-const FENCE = /^\s*(```|~~~)/;
+/** Com outra crase na mesma linha é `código` em linha, não cerca. */
+const FENCE = /^(\s*)(`{3,}(?=[^`]*$)|~{3,})/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const DELIMITER = /^:?-+:?$/;
@@ -92,11 +96,11 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       i++;
       continue;
     }
-    const fence = FENCE.exec(line)?.[1];
+    const [, margin = '', fence] = FENCE.exec(line) ?? [];
     if (fence) {
       const body: string[] = [];
       i++;
-      while (i < lines.length && !at(i).trim().startsWith(fence)) body.push(at(i++));
+      while (i < lines.length && !closesFence(at(i), fence)) body.push(dedent(at(i++), margin.length));
       i++;
       blocks.push({ kind: 'code', text: body.join('\n') });
       continue;
@@ -137,20 +141,30 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       else blocks.push({ kind: 'table', header: header.map(parseInline), rows: rows.map((row) => header.map((_, column) => parseInline(row[column] ?? ''))) });
       continue;
     }
-    const ordered = NUMBERED.test(line);
-    if (ordered || BULLET.test(line)) {
-      const pattern = ordered ? NUMBERED : BULLET;
+    const first = ITEM.exec(line);
+    if (first) {
+      const ordered = first[2] !== undefined;
       const items: string[] = [];
       const levels: number[] = [];
-      const indents: number[] = [];
+      const numbers: (number | null)[] = [];
+      let open: OpenItem[] = [];
+      let counted = resumeCount(blocks.at(-1), first);
+      const base = nest(counted, first).length;
       while (i < lines.length && at(i).trim()) {
-        const item = pattern.exec(at(i))?.[1];
-        if (item !== undefined) {
-          items.push(item);
-          levels.push(nest(indents, at(i)));
+        const item = ITEM.exec(at(i));
+        if (item) {
+          const path = nest(open, item);
+          const count = nest(counted, item);
+          // No nível de fora, trocar de número para marcador começa outra lista, e voltar à numeração de antes também.
+          if (path.length === 1 && ((item[2] !== undefined) !== ordered || (ordered && count.length < base))) break;
+          numbers.push(count.at(-1)!.number);
+          items.push(item[4] ?? '');
+          levels.push(count.length - 1);
+          open = path;
+          counted = count;
         }
         // Linha sem marcador continua o item de cima.
-        else if (items.length && !isBlockStart(at(i))) items[items.length - 1] += ' ' + at(i).trim();
+        else if (!isBlockStart(at(i))) items[items.length - 1] += ' ' + at(i).trim();
         else break;
         i++;
       }
@@ -159,7 +173,9 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
         return box === undefined ? null : box !== ' ';
       });
       const inline = items.map((item) => parseInline(item.replace(TASK, '')));
-      blocks.push({ kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }), ...(levels.some(Boolean) && { levels }) });
+      const list: ListBlock = { kind: 'list', ordered, items: inline, ...(checked.some((c) => c !== null) && { checked }), ...(levels.some(Boolean) && { levels }), ...(numbers.some((n) => n !== null) && { numbers }) };
+      openItems.set(list, counted);
+      blocks.push(list);
       continue;
     }
     const body: string[] = [];
@@ -171,7 +187,18 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
 }
 
 function isBlockStart(line: string): boolean {
-  return [HEADING, BULLET, NUMBERED, FENCE, RULE, QUOTE].some((re) => re.test(line));
+  return [HEADING, ITEM, FENCE, RULE, QUOTE].some((re) => re.test(line));
+}
+
+/** A cerca fecha com outra igual ou maior, sozinha na linha. */
+function closesFence(line: string, fence: string): boolean {
+  const run = line.trim();
+  return run.length >= fence.length && run === fence.charAt(0).repeat(run.length);
+}
+
+/** Tira do código o recuo que a cerca tinha, e só ele. */
+function dedent(line: string, margin: number): string {
+  return line.slice(Math.min(margin, line.length - line.trimStart().length));
 }
 
 /** Uma linha com barras é cabeçalho quando a de baixo é a de traços, com as mesmas colunas. */
@@ -191,11 +218,26 @@ function cells(line: string, columns?: number): string[] {
   return columns === undefined || parts.length === columns ? parts : splitCells(inner, false);
 }
 
-/** Como no CommonMark, uma sequência de crases só fecha com outra do mesmo tamanho. */
-function splitCells(inner: string, keepCode: boolean): string[] {
+/**
+ * Procura o fecho de uma sequência de crases a partir de `from`; -1 se não há. Como no CommonMark, ela só fecha com
+ * outra do mesmo tamanho.
+ */
+function backtickCloser(text: string): (from: number, length: number) => number {
   // Onde está a última sequência de cada tamanho: sem fecho adiante, nem procura, e a leitura segue linear.
   const last = new Map<number, number>();
-  if (keepCode) for (const { 0: run, index } of inner.matchAll(/`+/g)) last.set(run.length, index);
+  for (const { 0: run, index } of text.matchAll(/`+/g)) last.set(run.length, index);
+  return (from, length) => {
+    if ((last.get(length) ?? -1) < from) return -1;
+    const run = /`+/g;
+    run.lastIndex = from;
+    let match = run.exec(text);
+    while (match && match[0].length !== length) match = run.exec(text);
+    return match?.index ?? -1;
+  };
+}
+
+function splitCells(inner: string, keepCode: boolean): string[] {
+  const closer = keepCode ? backtickCloser(inner) : () => -1;
   const parts: string[] = [];
   const token = /\\[|`]|`+|\|/g;
   let start = 0;
@@ -204,31 +246,79 @@ function splitCells(inner: string, keepCode: boolean): string[] {
     if (text === '|') {
       parts.push(inner.slice(start, match.index));
       start = token.lastIndex;
-    } else if (text.startsWith('`') && (last.get(text.length) ?? -1) > match.index) {
-      const run = /`+/g;
-      run.lastIndex = token.lastIndex;
-      while (run.exec(inner)?.[0].length !== text.length);
-      token.lastIndex = run.lastIndex;
+    } else if (text.startsWith('`')) {
+      const close = closer(token.lastIndex, text.length);
+      if (close >= 0) token.lastIndex = close + text.length;
     }
   }
   parts.push(inner.slice(start));
   return parts.map((cell) => cell.trim().replaceAll('\\|', '|'));
 }
 
-/** A profundidade do item pelo recuo: dois espaços a mais que o de cima o põem dentro dele. */
-function nest(indents: number[], line: string): number {
-  const indent = (/^\s*/.exec(line)?.[0] ?? '').replaceAll('\t', '    ').length;
-  while (indents.length > 1 && indent < indents.at(-1)!) indents.pop();
-  if (!indents.length || indent >= indents.at(-1)! + 2) indents.push(indent);
-  else if (indents.length === 1) indents[0] = Math.min(indents[0]!, indent);
-  return indents.length - 1;
+/** Um item que ainda pode receber outros dentro: onde começa a linha dele, onde começa o texto e que número ele mostra. */
+interface OpenItem {
+  indent: number;
+  content: number;
+  number: number | null;
+}
+
+/** Acima disso o item fica no último nível: cada um copia o caminho inteiro, e o tempo cresceria com a profundidade. */
+const MAX_LIST_DEPTH = 500;
+
+/** Os itens abertos no fim de cada lista: uma linha em branco a divide em blocos, mas não encerra a contagem. */
+const openItems = new WeakMap<Block, readonly OpenItem[]>();
+
+const indentOf = (space = '') => space.replaceAll('\t', '    ').length;
+const writtenNumber = (item: RegExpExecArray) => (item[2] === undefined ? null : Number(item[2]));
+
+/** A contagem que o item encontra aberta. Se o bloco anterior começou mais recuado, a de fora já se perdeu: vale o número escrito. */
+function resumeCount(previous: Block | undefined, item: RegExpExecArray): readonly OpenItem[] {
+  const open = (previous && openItems.get(previous)) ?? [];
+  return open.length === 1 && indentOf(item[1]) + 2 <= open[0]!.indent ? [] : open;
+}
+
+/**
+ * Os itens abertos depois deste, que é o último; o tamanho é a profundidade dele. Dois espaços a mais que o de cima
+ * o põem dentro dele. Se um é numerado e o outro não, vale a regra do CommonMark: o recuo precisa chegar ao texto do
+ * de cima.
+ */
+function nest(open: readonly OpenItem[], match: RegExpExecArray): OpenItem[] {
+  const [line, space = '', , gap = '', text = ''] = match;
+  const indent = indentOf(space);
+  const written = writtenNumber(match);
+  const marker = line.length - space.length - gap.length - text.length;
+  const path = open.slice();
+  let sibling: OpenItem | undefined;
+  while (path.length > 1 && indent < path.at(-1)!.indent) sibling = path.pop();
+  const above = path.at(-1);
+  const inside = !above || (path.length < MAX_LIST_DEPTH && indent >= ((above.number === null) === (written === null) ? above.indent + 2 : above.content));
+  if (!inside) sibling = path.pop();
+  path.push({
+    // Irmão do de cima: fica o recuo do primeiro, salvo no nível de fora, que aceita começar torto.
+    indent: inside ? indent : path.length ? above.indent : Math.min(above.indent, indent),
+    content: indent + marker + (gap.length > 4 ? 1 : gap.length),
+    number: written === null ? null : sibling && sibling.number !== null ? sibling.number + 1 : written,
+  });
+  return path;
 }
 
 export interface ListNode {
   item: Inline[];
   checked: boolean | null;
+  /** O número que o item mostra, ou null no que tem marcador. */
+  number: number | null;
+  /** A profundidade lida. Passa da que a árvore tem quando o item bate em `MAX_DRAWN_DEPTH`. */
+  level: number;
+  /** Quantos níveis acima deste ficaram num bloco anterior: o recuo que a árvore não dá. Só nos itens de fora. */
+  indent: number;
   children: ListNode[];
 }
+
+/**
+ * Quantos níveis a tela e o PDF aninham. O que passa disso aparece inteiro, no último: cada nível estreita o texto, e
+ * com algumas centenas o Angular estoura a pilha e perde o resto do documento.
+ */
+const MAX_DRAWN_DEPTH = 10;
 
 /** Os itens da lista em árvore, para a tela e o PDF aninharem. */
 export function listTree(list: ListBlock): ListNode[] {
@@ -236,39 +326,196 @@ export function listTree(list: ListBlock): ListNode[] {
   const path: ListNode[] = [];
   list.items.forEach((item, i) => {
     const level = list.levels?.[i] ?? 0;
-    const node: ListNode = { item, checked: list.checked?.[i] ?? null, children: [] };
-    (path[level - 1]?.children ?? roots).push(node);
-    path.splice(level, path.length, node);
+    const node: ListNode = { item, checked: list.checked?.[i] ?? null, number: list.numbers?.[i] ?? null, level, indent: 0, children: [] };
+    const drawn = Math.min(level, MAX_DRAWN_DEPTH - 1);
+    const parent = path[drawn - 1];
+    if (!parent) node.indent = drawn;
+    (parent?.children ?? roots).push(node);
+    path.length = level;
+    path[level] = node;
   });
   return roots;
 }
 
-/** O que o app escapa ao gravar uma fala no `transcricao.md`. */
-const ESCAPED = /\\([\\[`#>~\-+*_=.)])|&(lt|amp);/g;
-const INLINE = /(\\[\\[`#>~\-+*_=.)])|`([^`]+)`|\[([^\]]+)\]\(([^()\s]+)\)|==([^=]+)==|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_/g;
+/** Itens seguidos do mesmo tipo e nível. `start` é o número do primeiro, e os outros contam a partir dele; null é marcador. */
+export interface ListRun {
+  start: number | null;
+  indent: number;
+  nodes: ListNode[];
+}
 
-export function parseInline(text: string): Inline[] {
-  const parts: Inline[] = [];
-  const plain = (raw: string) => raw.replace(ESCAPED, (_, char?: string, entity?: string) => char ?? (entity === 'lt' ? '<' : '&'));
-  const add = (raw: string) => {
-    const previous = parts.at(-1);
-    if (previous?.kind === 'text') previous.text += plain(raw);
-    else parts.push({ kind: 'text', text: plain(raw) });
-  };
-  let last = 0;
-  for (const match of text.matchAll(INLINE)) {
-    if (match.index > last) add(text.slice(last, match.index));
-    const [, escaped, code, link, href, mark, strong, strongU, em, emU] = match;
-    if (escaped !== undefined) add(escaped);
-    else if (code !== undefined) parts.push({ kind: 'code', text: code });
-    else if (link !== undefined) parts.push({ kind: 'link', text: plain(link), href });
-    else if (mark !== undefined) parts.push({ kind: 'mark', text: plain(mark) });
-    else if ((strong ?? strongU) !== undefined) parts.push({ kind: 'strong', text: plain(strong ?? strongU ?? '') });
-    else parts.push({ kind: 'em', text: plain(em ?? emU ?? '') });
-    last = match.index + match[0].length;
+/** Os irmãos de um nível separados em listas: numerar e pôr marcador não cabem na mesma, nem dois níveis. */
+export function listRuns(nodes: ListNode[]): ListRun[] {
+  const runs: ListRun[] = [];
+  for (const node of nodes) {
+    const run = runs.at(-1);
+    if (run && run.nodes[0]!.level === node.level && (run.start === null) === (node.number === null)) run.nodes.push(node);
+    else runs.push({ start: node.number, indent: node.indent, nodes: [node] });
   }
-  if (last < text.length) add(text.slice(last));
+  return runs;
+}
+
+/**
+ * O que o app escapa ao gravar uma fala no `transcricao.md`, com os pares `]` e `(`, ou um sinal que pode abrir ou
+ * fechar uma marca. Os outros escapes do CommonMark ficam como texto: em `Ctrl+\,` a barra é parte do que se escreveu.
+ */
+const TOKEN = /\\[\\[\]`#>~\-+*_=.()]|&(?:lt|amp);|`+|\*+|_+|=+|[[\]]/g;
+const ENTITIES: Record<string, string> = { '&lt;': '<', '&amp;': '&' };
+/** O til e a cedilha podem vir soltos da letra (`\p{M}`). */
+const WORD = /[\p{L}\p{N}\p{M}]/u;
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+/** Parênteses dentro do destino de um link. O limite, o mesmo do cmark, impede reler o texto a cada `](`. */
+const MAX_LINK_PARENS = 32;
+
+type Emphasis = 'mark' | 'strong' | 'em';
+
+interface Token {
+  kind: 'text' | 'code' | 'link';
+  text: string;
+  href?: string;
+  /** Uma sequência de `*`, `_` ou `==` que pode abrir ou fechar marca. O que sobra dela em `text` sai como texto. */
+  run?: { opens: boolean; closes: boolean; length: number };
+  /** As marcas que começam (1) ou terminam (-1) neste pedaço. */
+  turns: Record<Emphasis, number>;
+}
+
+function token(kind: Token['kind'], text: string, extra?: Pick<Token, 'href' | 'run'>): Token {
+  return { kind, text, turns: { mark: 0, strong: 0, em: 0 }, ...extra };
+}
+
+/** Lê as marcas de uma linha em tempo proporcional ao tamanho dela. */
+export function parseInline(text: string): Inline[] {
+  const tokens: Token[] = [];
+  /** Onde estão, em `tokens`, os `[` ainda sem par. */
+  const brackets: number[] = [];
+  const closer = backtickCloser(text);
+  const pattern = new RegExp(TOKEN);
+  let last = 0;
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const [raw] = match;
+    const end = pattern.lastIndex;
+    if (match.index > last) tokens.push(token('text', text.slice(last, match.index)));
+    if (raw.startsWith('\\')) tokens.push(token('text', raw.slice(1)));
+    else if (raw.startsWith('&')) tokens.push(token('text', ENTITIES[raw] ?? raw));
+    else if (raw.startsWith('`')) {
+      const close = closer(end, raw.length);
+      tokens.push(close < 0 ? token('text', raw) : token('code', codeText(text.slice(end, close))));
+      if (close >= 0) pattern.lastIndex = close + raw.length;
+    } else if (raw === '[') brackets.push(tokens.push(token('text', raw)) - 1);
+    else if (raw === ']') {
+      const open = brackets.pop();
+      const target = open === undefined ? null : linkTarget(text, end);
+      if (open === undefined || !target) tokens.push(token('text', raw));
+      else {
+        const label = emphasize(tokens.splice(open).slice(1));
+        tokens.push(token('link', label.map((p) => p.text).join(''), { href: target.href }));
+        pattern.lastIndex = target.end;
+        // Um link não fica dentro de outro.
+        brackets.length = 0;
+      }
+    } else tokens.push(token('text', raw, { run: delimiter(text, match.index, end) }));
+    last = pattern.lastIndex;
+  }
+  if (last < text.length) tokens.push(token('text', text.slice(last)));
+  return emphasize(tokens);
+}
+
+/** A quebra de linha vira espaço, e um espaço de cada lado sai: ele só separa a crase de dentro da de fora. */
+function codeText(raw: string): string {
+  const code = raw.replaceAll('\n', ' ');
+  return code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code) ? code.slice(1, -1) : code;
+}
+
+/** O `(destino "título")` de um link que começa em `at`. O título não aparece em lugar nenhum, e é descartado. */
+function linkTarget(text: string, at: number): { href: string; end: number } | null {
+  const opening = /\(\s*(?:<([^<>\n]+)>)?/y;
+  opening.lastIndex = at;
+  const open = opening.exec(text);
+  if (!open) return null;
+  const start = opening.lastIndex;
+  let end = start;
+  if (open[1] === undefined) {
+    let depth = 0;
+    for (; end < text.length && !/\s/.test(text.charAt(end)); end++) {
+      const char = text.charAt(end);
+      if (char === '\\' && /[()]/.test(text.charAt(end + 1))) end++;
+      else if (char === '(' && ++depth > MAX_LINK_PARENS) return null;
+      else if (char === ')' && --depth < 0) break;
+    }
+    if (depth > 0 || end === start) return null;
+  }
+  const closing = /(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/y;
+  closing.lastIndex = end;
+  if (!closing.test(text)) return null;
+  return { href: (open[1] ?? text.slice(start, end)).replace(/\\([()])/g, '$1'), end: closing.lastIndex };
+}
+
+/** O que a sequência entre `start` e `end` pode fazer, pelo que há dos dois lados dela. */
+function delimiter(text: string, start: number, end: number): Token['run'] {
+  const char = text.charAt(start);
+  const length = end - start;
+  if (char === '=' && length !== 2) return undefined;
+  // Letra fora do plano básico ocupa duas posições.
+  const before = [...text.slice(Math.max(0, start - 2), start)].at(-1) ?? ' ';
+  const after = [...text.slice(end, end + 2)][0] ?? ' ';
+  const opens = /\S/.test(after) && (!PUNCTUATION.test(after) || !WORD.test(before));
+  // O CommonMark não fecharia em `**Nota:**texto`. Aqui fecha: a intenção é clara, e a tela sempre mostrou assim.
+  const closes = /\S/.test(before);
+  // `_` dentro de palavra é parte dela: `nome_do_campo`.
+  return char === '_' ? { opens: opens && !WORD.test(before), closes: closes && !WORD.test(after), length } : { opens, closes, length };
+}
+
+/**
+ * Casa as sequências de `*`, `_` e `==` como o "process emphasis" do CommonMark. `Inline` não aninha: no trecho com
+ * mais de uma marca vale a mais forte, e o código e o link de dentro continuam código e link.
+ */
+function emphasize(tokens: Token[]): Inline[] {
+  const openers: number[] = [];
+  /** Até onde já se procurou, sem achar, quem abre para cada tipo de fecho. Sem isto, o tempo seria quadrático. */
+  const searched = new Map<string, number>();
+  tokens.forEach((closing, i) => {
+    const { run } = closing;
+    if (!run) return;
+    const key = `${closing.text.charAt(0)}${run.opens}${run.length % 3}`;
+    while (run.closes && closing.text) {
+      let at = openers.length - 1;
+      const floor = searched.get(key) ?? 0;
+      while (at >= 0 && openers[at]! >= floor && !pairs(tokens[openers[at]!]!, closing)) at--;
+      if (at < 0 || openers[at]! < floor) {
+        searched.set(key, i);
+        break;
+      }
+      const from = openers[at]!;
+      const opening = tokens[from]!;
+      const size = Math.min(2, opening.text.length, closing.text.length);
+      const kind = closing.text.startsWith('=') ? 'mark' : size === 2 ? 'strong' : 'em';
+      tokens[from + 1]!.turns[kind]++;
+      closing.turns[kind]--;
+      opening.text = opening.text.slice(size);
+      closing.text = closing.text.slice(size);
+      // Quem abriu no meio e não fechou fica como texto.
+      openers.length = opening.text ? at + 1 : at;
+    }
+    if (run.opens && closing.text) openers.push(i);
+  });
+
+  const parts: Inline[] = [];
+  const depth: Token['turns'] = { mark: 0, strong: 0, em: 0 };
+  for (const { kind, text, href, turns } of tokens) {
+    for (const mark of ['mark', 'strong', 'em'] as const) depth[mark] += turns[mark];
+    const shown = kind !== 'text' ? kind : depth.mark ? 'mark' : depth.strong ? 'strong' : depth.em ? 'em' : 'text';
+    const previous = parts.at(-1);
+    if (kind === 'text' && previous?.kind === shown) previous.text += text;
+    else if (text) parts.push({ kind: shown, text, ...(href !== undefined && { href }) });
+  }
   return parts;
+}
+
+/** A "regra do três" do CommonMark: em `**a*b**`, o `*` do meio não fecha o `**`. */
+function pairs({ text, run: open }: Token, { text: closing, run: close }: Token): boolean {
+  if (!open || !close || text.charAt(0) !== closing.charAt(0)) return false;
+  const ambiguous = open.closes || close.opens;
+  return !ambiguous || (open.length + close.length) % 3 !== 0 || (open.length % 3 === 0 && close.length % 3 === 0);
 }
 
 /** Texto do primeiro título de nível 1, se o documento começar por um. */
