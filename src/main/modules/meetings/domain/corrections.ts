@@ -69,6 +69,22 @@ export function correctionOf(corrections: readonly Correction[], segment: Transc
   return corrections.find((c) => c.track === segment.track && c.startMs === segment.startMs && c.endMs === segment.endMs) ?? null;
 }
 
+/**
+ * As correções como a transcrição as mostra. Se uma gravação caiu entre os dois arquivos, vale a
+ * transcrição, e o original fica. A correção sem fala do mesmo tempo passa como está.
+ */
+export function settleCorrections(corrections: readonly Correction[], segments: readonly TranscriptSegment[]): Correction[] {
+  const key = (s: Span & { track: Track }) => `${s.track} ${s.startMs} ${s.endMs}`;
+  const byTime = new Map(segments.map((s) => [key(s), s]));
+  return corrections.flatMap((c) => {
+    const segment = byTime.get(key(c));
+    if (!segment || (segment.text === (c.text ?? c.original.text) && segment.speaker === (c.speaker ?? c.original.speaker))) return [c];
+    const text = segment.text === c.original.text ? null : segment.text;
+    const speaker = segment.speaker === c.original.speaker ? null : segment.speaker;
+    return text === null && speaker === null ? [] : [{ ...c, text, speaker }];
+  });
+}
+
 /** Corrige uma fala. Voltar ao texto e ao falante do original apaga a correção. */
 export function correctSegment(
   corrections: readonly Correction[],

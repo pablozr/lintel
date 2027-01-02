@@ -1,9 +1,28 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, linkedSignal, output, untracked } from '@angular/core';
-import type { DiffFile, StageId, StageVersion } from '../../../shared/contracts';
+import { type DiffFile, PROVIDERS, type StageId, type StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { formatDate, humanizeMeetingIds } from '../core/format';
+import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { VersionDiff } from './version-diff';
+
+const SCOPE = /^(?:projeto|reunioes|ata|requisitos|arquitetura|roadmap): (?=\S)/;
+/** O que sobra de `runCommitMessage`: a skill, numa palavra só, e o provedor. Frase escrita à mão não casa. */
+const RUN = /^\S+ via (\S+)$/;
+
+/** A mensagem do commit como título: sem a pasta, com o agente pelo nome e a versão pelo número, nunca pelo hash. */
+export function describeVersion(message: string, versions: readonly StageVersion[]): string {
+  const text = message.replace(SCOPE, '');
+  const provider = PROVIDERS.find((p) => p.id === RUN.exec(text)?.[1]);
+  if (provider && SCOPE.test(message)) return `Escrita pelo agente, com ${provider.label}`;
+  const hash = /^volta para a versão ([0-9a-f]{7,40})$/.exec(text)?.[1];
+  if (hash) {
+    const index = versions.findIndex((v) => v.hash.startsWith(hash));
+    return index < 0 ? 'Volta para uma versão anterior' : `Volta para a versão ${versions.length - index}`;
+  }
+  const title = humanizeMeetingIds(text);
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
 
 /** As versões da etapa aberta, na aba Histórico: o que cada uma mudou e a volta a uma delas. */
 @Component({
@@ -13,7 +32,11 @@ import { VersionDiff } from './version-diff';
     <ol>
       @for (version of versions(); track version.hash; let first = $first; let i = $index) {
         <li data-testid="stage-version">
-          <span class="ponto" [class.atual]="first" aria-hidden="true"></span>
+          <span class="marco" [class.atual]="first" [class.aprovada]="version.approval" [class.vale]="first && approved()" aria-hidden="true">
+            @if (version.approval) {
+              <svg viewBox="0 0 24 24"><path [attr.d]="icons.check" /></svg>
+            }
+          </span>
           <div class="versao">
             <button
               class="linha"
@@ -23,24 +46,22 @@ import { VersionDiff } from './version-diff';
               [title]="formatDate(version.date) + ' · commit ' + version.hash.slice(0, 7)"
               (click)="toggle(version)"
             >
-              <span class="topo">
-                <b>Versão {{ versions().length - i }}</b>
+              <span class="titulo">{{ describe(version.message, versions()) }}</span>
+              <span class="quando">
+                Versão {{ versions().length - i }} · {{ formatDate(version.date) }}
                 @if (first) {
                   <span class="selo">atual</span>
                 }
-                @if (version.approval; as a) {
-                  <span class="caption" [title]="'Aprovada por ' + a.by + ', ' + formatDate(a.date)">aprovada</span>
-                }
               </span>
-              <span class="msg">{{ humanize(version.message) }}, {{ formatDate(version.date) }}</span>
+              @if (version.approval; as a) {
+                <span class="quando" [class.vale]="first && approved()" data-testid="version-approval">Aprovada por {{ a.by }}, {{ formatDate(a.date) }}</span>
+                @if (first && outdated()) {
+                  <span class="quando" data-testid="version-outdated">Essa aprovação não vale mais: uma etapa anterior mudou</span>
+                }
+              }
             </button>
             @if (open() === version.hash) {
               <div class="aberta">
-                @if (files(); as changed) {
-                  <app-version-diff [files]="changed" />
-                } @else {
-                  <p class="caption">Lendo as mudanças…</p>
-                }
                 @if (!first) {
                   <button
                     class="btn"
@@ -57,6 +78,11 @@ import { VersionDiff } from './version-diff';
                   } @else if (refusal()) {
                     <p class="erro recusa" id="historico-recusa" role="alert" data-testid="restore-refused">{{ refusal() }}</p>
                   }
+                }
+                @if (files(); as changed) {
+                  <app-version-diff [files]="changed" />
+                } @else {
+                  <p class="caption">Lendo as mudanças…</p>
                 }
               </div>
             }
@@ -82,20 +108,64 @@ import { VersionDiff } from './version-diff';
       list-style: none;
     }
     li {
+      position: relative;
       display: grid;
-      grid-template-columns: 12px 1fr;
-      gap: var(--space-2);
+      grid-template-columns: 18px 1fr;
+      gap: var(--space-1);
     }
-    .ponto {
+    /* O fio vai de um marco ao seguinte e para antes de tocar neles. */
+    li:not(:last-child)::before {
+      position: absolute;
+      top: 31px;
+      bottom: -5px;
+      left: 8px;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--selected);
+      content: '';
+    }
+    .marco {
+      display: grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      margin-top: 9px;
+    }
+    .marco::before {
+      grid-area: 1 / 1;
       width: 9px;
       height: 9px;
-      margin-top: 14px;
       border-radius: 50%;
       box-shadow: inset 0 0 0 1.5px var(--border-strong);
+      content: '';
     }
-    .ponto.atual {
+    .marco.atual::before {
       background: var(--accent);
       box-shadow: none;
+    }
+    .marco.aprovada::before {
+      width: 18px;
+      height: 18px;
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--border-strong);
+    }
+    .marco.aprovada.vale::before {
+      background: var(--success);
+      box-shadow: none;
+    }
+    .marco svg {
+      z-index: 1;
+      grid-area: 1 / 1;
+      width: 11px;
+      height: 11px;
+      fill: none;
+      stroke: var(--text-muted);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 3;
+    }
+    .marco.vale svg {
+      stroke: var(--surface);
     }
     .versao {
       min-width: 0;
@@ -123,27 +193,40 @@ import { VersionDiff } from './version-diff';
       cursor: default;
       opacity: 0.6;
     }
-    .topo {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
+    .titulo {
+      overflow-wrap: anywhere;
+    }
+    .linha[aria-expanded='false'] .titulo {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+    .quando {
+      color: var(--text-muted);
+      font: var(--font-caption);
       font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .quando.vale {
+      color: var(--text);
     }
     .selo {
+      margin-left: var(--space-1);
       padding: 0 6px;
       border-radius: var(--radius-sm);
       background: var(--accent-subtle);
       color: var(--accent-ink);
       font: var(--font-caption);
     }
-    .msg {
-      color: var(--text-muted);
-      font: var(--font-caption);
-      overflow-wrap: anywhere;
-    }
     .aberta {
-      margin: 2px 0 var(--space-3);
-      padding: var(--space-1) 10px;
+      margin: var(--space-2) 0 var(--space-4);
+      padding-left: 10px;
+    }
+    app-version-diff,
+    .aberta > .caption:last-child {
+      display: block;
+      margin-top: var(--space-4);
     }
     .espera {
       margin: var(--space-2) 0 0;
@@ -165,7 +248,8 @@ export class HistoryTab {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly formatDate = formatDate;
-  protected readonly humanize = humanizeMeetingIds;
+  protected readonly describe = describeVersion;
+  protected readonly icons = icons;
 
   readonly projectId = input.required<string>();
   readonly stage = input.required<StageId>();
@@ -180,6 +264,15 @@ export class HistoryTab {
   readonly restore = output<StageVersion>();
 
   private readonly key = computed(() => `${this.projectId()}/${this.stage()}`);
+  /** O estado da etapa, ou null enquanto as aprovações são conferidas. */
+  private readonly status = computed(() => {
+    const project = this.ws.openProject();
+    if (this.ws.verification() || project?.id !== this.projectId()) return null;
+    return project.stages.find((s) => s.id === this.stage())?.status ?? null;
+  });
+  /** A aprovação da versão atual vale. Se uma etapa anterior mudou, a versão continua a mesma, mas ela não vale mais. */
+  protected readonly approved = computed(() => this.status() === 'aprovada');
+  protected readonly outdated = computed(() => this.status() === 'desatualizada');
   /** A versão expandida e o que ela mudou; outra etapa começa fechada. */
   protected readonly open = linkedSignal({ source: this.key, computation: (): string | null => null });
   protected readonly files = linkedSignal({ source: this.key, computation: (): DiffFile[] | null => null });

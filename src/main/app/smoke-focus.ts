@@ -1,3 +1,4 @@
+import { chatThroughUi } from './smoke-chat';
 import { smokeUi } from './smoke-ui';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -82,5 +83,7 @@ export async function focusThroughUi(
   checks['escCancela'] = !(await present('[data-testid="confirm-dialog"][open]')) && (await present('.trilho .passo'));
   await press('k', true);
   checks['atalhoVoltaDepois'] = await has('[data-testid="palette"]');
+  await press('Escape');
+  await chatThroughUi(win, js, waitForInRenderer, press, report, checks);
   devtools.detach();
 }

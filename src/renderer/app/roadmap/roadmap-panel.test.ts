@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import type { Watch } from '@angular/core/primitives/signals';
 import { expect, it, vi } from 'vitest';
-import type { IssueExportStart, RoadmapView } from '../../../shared/contracts';
+import type { IssueExportStart, RoadmapPhase, RoadmapView } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Workspace } from '../core/workspace';
 import { IssuesPanel } from './issues-panel';
@@ -100,4 +100,25 @@ it('uma versão nova durante a montagem do pacote não a interrompe', async () =
   (component.revision as unknown as { set(n: number): void }).set(1);
   await settle();
   expect([component['view']()?.phases.length, component['packing'](), component.busy()]).toEqual([1, diagram, true]);
+});
+
+it('o objetivo com várias linhas e crase é lido como markdown, e o link dele leva ao arquivo do projeto', async () => {
+  const { component } = await panel(1, 0);
+  component['view'].set({
+    phases: [{ goal: 'Grava em `pedidos`.\n\n- Um\n- Dois\n', path: 'roadmap/fase-1-x.md' }],
+    adrs: [{ path: 'adr/0001-y.md' }],
+  } as unknown as RoadmapView);
+  expect(component['goals']()).toEqual([[
+    { kind: 'paragraph', inline: [{ kind: 'text', text: 'Grava em ' }, { kind: 'code', text: 'pedidos' }, { kind: 'text', text: '.' }] },
+    { kind: 'list', ordered: false, items: [[{ kind: 'text', text: 'Um' }], [{ kind: 'text', text: 'Dois' }]] },
+  ]]);
+  expect(['../adr/0001-y.md', 'fase-1-x.md', 'nada.md'].map(component['resolve'])).toEqual(['adr/0001-y.md', 'roadmap/fase-1-x.md', null]);
+});
+
+it('diz o que pode começar já, e não repete a tarefa que o YAML repete', async () => {
+  const { component } = await panel(2, 0);
+  const phase = (number: number, dependsOn: number[]) => ({ number, dependsOn, waves: [[{}]] }) as unknown as RoadmapPhase;
+  const phases = [phase(1, []), phase(2, [1, 1])];
+  expect(phases.map((p) => component['about'](p, phases))).toEqual(['1 tarefa · pode começar já · libera a 2', '1 tarefa · depois da 1']);
+  expect(component['after'](['T-01', 'T-02', 'T-01'])).toBe('T-01, T-02');
 });

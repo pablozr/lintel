@@ -4,6 +4,7 @@ import { transcriptFiles } from '../domain/transcript';
 import { durationSec } from '../domain/wav';
 import type { MeetingsDeps } from '../ports';
 import { discardImport } from './import-recording';
+import { recoverMarkdown } from './transcript-pair';
 
 /**
  * Ao abrir o app: uma reunião sem `endedAt`, ou que perdeu a ficha, é uma gravação que caiu no meio. O cabeçalho dos WAVs
@@ -16,6 +17,7 @@ export async function recoverRecordings(services: MeetingsDeps): Promise<string[
     git: {
       commit: async (...args) =>
         void services.git.commit(...args).catch((error: unknown) => console.error('Commit da reunião recuperada:', error)),
+      retry: (...args) => services.git.retry(...args),
     },
   };
   const recovered: string[] = [];
@@ -37,6 +39,8 @@ export async function recoverRecordings(services: MeetingsDeps): Promise<string[
         // Uma pasta presa (antivírus, arquivo aberto) não para as outras: fica para a próxima abertura.
         try {
           if (await cleanUpImport(deps, dir)) continue;
+          // Um `.md` preso não impede de recuperar a gravação.
+          await recoverMarkdown(deps, dir, folder).catch((error: unknown) => console.error(`O ${transcriptFiles.markdown} de ${folder} ficou para depois:`, error));
           if (found.status === 'rejected') throw found.reason;
           const meta = found.value;
           if (!meta) continue;

@@ -69,7 +69,12 @@ export interface TranscribeCheckpoint {
   speakers?: Partial<Record<Track, SpeakerTurn[]>>;
 }
 
-export const transcriptFiles = { json: 'transcricao.json', markdown: 'transcricao.md' } as const;
+export const transcriptFiles = {
+  json: 'transcricao.json',
+  markdown: 'transcricao.md',
+  /** Marca que o `.json` mudou e o `.md`, que sai dele, ainda não. A extensão já fica fora do git. */
+  pending: 'transcricao.lintel-tmp',
+} as const;
 
 /** Uma janela do Whisper chega a 10 min: o processo fica curto e a retomada perde pouco. */
 export const MAX_WINDOW_MS = 10 * 60_000;

@@ -1,6 +1,8 @@
 import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { AdrState, RoadmapMode, RoadmapPhase, RoadmapView } from '../../../shared/contracts';
 import type { Diagram } from '../../../shared/diagram';
+import { parseMarkdown } from '../../../shared/markdown';
+import { linkedDocument } from '../../../shared/stage-paths';
 import { noPositions, type DiagramPositions } from '../../../shared/diagram-positions';
 import { LINTEL_API } from '../core/api';
 import { clockSeconds, meetingName } from '../core/format';
@@ -8,7 +10,7 @@ import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { exportData } from '../diagram/diagram-export';
 import { DiagramView } from '../diagram/diagram-view';
-import type { TimeRef } from '../project/markdown-view';
+import { MarkdownView, type TimeRef } from '../project/markdown-view';
 import { IssuesPanel } from './issues-panel';
 import { PhaseMap, phaseList, taskCount } from './phase-map';
 
@@ -22,7 +24,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
 /** As fases em linha do tempo e, ao lado, as ADRs com a fala que originou cada uma; antes delas, a escolha do modo. */
 @Component({
   selector: 'app-roadmap-panel',
-  imports: [DiagramView, IssuesPanel, PhaseMap],
+  imports: [DiagramView, IssuesPanel, MarkdownView, PhaseMap],
   template: `
     @if (view(); as v) {
       @if (shown()) {
@@ -65,10 +67,11 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
                   </label>
                 }
               </div>
-              <button class="btn btn-primary" data-testid="roadmap-ask" [disabled]="!canAsk()" (click)="start()">Escrever ADRs e roadmap</button>
+              <!-- O primário da tela é "Gerar roadmap", na abertura da etapa. -->
+              <button class="btn" data-testid="roadmap-ask" [disabled]="!canAsk()" (click)="start()">Escrever ADRs e roadmap</button>
             </section>
           } @else {
-            <p class="fraco" data-testid="roadmap-blocked">As ADRs saem das decisões da arquitetura, e as fases, dos requisitos. Gere as duas etapas antes.</p>
+            <p class="fraco" data-testid="roadmap-blocked">As decisões da arquitetura viram ADRs, e os requisitos viram as fases.</p>
           }
         }
 
@@ -78,10 +81,11 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
         @if (v.phases.length) {
           <app-issues-panel [projectId]="projectId()" [revision]="revision()" [asked]="issuesAsked()" />
         }
-        <div class="colunas" [class.sem-adr]="!v.adrs.length">
+        <div class="colunas">
           @if (v.phases.length) {
             <section #fases aria-label="Fases">
-              @if (v.phases.length > 1) {
+              <!-- Com duas fases, as duas já cabem na tela: o mapa só repetiria a lista. -->
+              @if (v.phases.length > 2) {
                 <app-phase-map data-testid="phase-map" [phases]="v.phases" (go)="goTo(fases, $event)" />
               }
               <ol class="trilha">
@@ -90,7 +94,7 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
                     <span class="no" aria-hidden="true">{{ p.number }}</span>
                     <h3 tabindex="-1" [attr.data-phase]="p.number"><span class="leitor">Fase {{ p.number }}: </span>{{ p.name }}</h3>
                     <span class="caption" data-testid="phase-meta">{{ about(p, v.phases) }}</span>
-                    <p class="objetivo">{{ p.goal }}</p>
+                    <app-markdown-view class="objetivo" [blocks]="goals()[$index]!" [times]="true" [resolve]="resolve" (document)="file.emit($event)" (time)="time.emit($event)" />
                     @for (wave of p.waves; track $index) {
                       <div class="onda">
                         <h4 [title]="$first ? 'Pode começar já' : 'Depende das anteriores'">
@@ -103,39 +107,41 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
                           @for (t of wave; track $index) {
                             <li>
                               <span class="mono codigo">{{ t.id }}</span>
-                              <span>{{ t.task }}@if (t.dependsOn.length) {<span class="fraco"> Depois de {{ t.dependsOn.join(', ') }}.</span>}</span>
+                              <span>{{ t.task }}@if (t.dependsOn.length) {<span class="fraco"> Depois de {{ after(t.dependsOn) }}.</span>}</span>
                             </li>
                           }
                         </ul>
                       </div>
                     }
-                    <details class="mais">
-                      <summary>
-                        Pronto quando e o que fica fora
-                        <svg class="icon seta" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.chevronDown" /></svg>
-                      </summary>
-                      <h4>Fica fora</h4>
-                      <ul>
-                        @for (o of p.outside; track $index) {
-                          <li>{{ o }}</li>
-                        }
-                      </ul>
-                      <h4>Pronto quando</h4>
-                      <ul>
-                        @for (d of p.done; track $index) {
-                          <li>{{ d.criterion }}<span class="fraco verificar">{{ d.check }}</span></li>
-                        }
-                      </ul>
-                      <p class="ids">
-                        @for (n of p.adrs; track n) {
-                          <button class="id" [title]="adrTitle(n)" (click)="openAdr(n)">ADR {{ n }}</button>
-                        }
-                        @for (id of p.requirements; track id) {
-                          <button class="id" title="Ver o requisito" (click)="requirement.emit(id)">{{ id }}</button>
-                        }
-                      </p>
-                      <button class="btn btn-ghost abrir" data-testid="open-phase" (click)="file.emit(p.path)">Abrir a fase inteira</button>
-                    </details>
+                    <div class="pe">
+                      <details class="mais">
+                        <summary>
+                          Pronto quando e o que fica fora
+                          <svg class="icon seta" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="icons.chevronDown" /></svg>
+                        </summary>
+                        <h4>Fica fora</h4>
+                        <ul>
+                          @for (o of p.outside; track $index) {
+                            <li>{{ o }}</li>
+                          }
+                        </ul>
+                        <h4>Pronto quando</h4>
+                        <ul>
+                          @for (d of p.done; track $index) {
+                            <li>{{ d.criterion }}<span class="fraco verificar">{{ d.check }}</span></li>
+                          }
+                        </ul>
+                        <p class="ids">
+                          @for (n of p.adrs; track n) {
+                            <button class="id" [title]="adrTitle(n)" (click)="openAdr(n)">ADR {{ n }}</button>
+                          }
+                          @for (id of p.requirements; track id) {
+                            <button class="id" title="Ver o requisito" (click)="requirement.emit(id)">{{ id }}</button>
+                          }
+                        </p>
+                      </details>
+                      <button class="btn btn-ghost" data-testid="open-phase" [attr.aria-label]="'Abrir a fase ' + p.number" (click)="file.emit(p.path)">Abrir a fase</button>
+                    </div>
                   </li>
                 }
               </ol>
@@ -271,9 +277,6 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
       gap: 72px;
       margin-top: var(--space-4);
     }
-    .colunas.sem-adr {
-      grid-template-columns: minmax(0, 1fr);
-    }
     @media (max-width: 1240px) {
       .colunas {
         grid-template-columns: minmax(0, 1fr);
@@ -333,9 +336,8 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
       border-radius: var(--radius-sm);
     }
     .objetivo {
+      --md-font: 400 15px/23px var(--font-sans);
       margin: var(--space-1) 0 var(--space-4);
-      font-size: 15px;
-      line-height: 23px;
       color: var(--text-muted);
     }
     .onda {
@@ -361,7 +363,6 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
     summary {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
       list-style: none;
       cursor: pointer;
     }
@@ -407,6 +408,21 @@ const STATE_LABEL: Record<AdrState, string> = { proposta: 'Proposta', aceita: 'A
     }
     .corpo {
       padding-bottom: var(--space-4);
+    }
+    .pe {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-2);
+      padding-top: var(--space-1);
+      border-top: 1px solid var(--hair);
+    }
+    .pe > .btn {
+      margin-right: -10px;
+    }
+    .mais {
+      flex: 1 1 260px;
+      min-width: 0;
     }
     .mais > summary {
       width: fit-content;
@@ -531,6 +547,13 @@ export class RoadmapPanel {
   readonly time = output<TimeRef>();
 
   protected readonly view = signal<RoadmapView | null>(null);
+  /** O objetivo é texto livre do YAML: aqui ele se lê como na página da fase. */
+  protected readonly goals = computed(() => (this.view()?.phases ?? []).map((p) => parseMarkdown(p.goal)));
+  /** Os links do objetivo são relativos à pasta do roadmap, como no arquivo da fase. */
+  protected readonly resolve = (href: string): string | null => {
+    const view = this.view();
+    return view && linkedDocument('roadmap', 'README.md', href, new Map([...view.phases, ...view.adrs].map(({ path }) => [path, path])));
+  };
   protected readonly picked = signal<RoadmapMode | null>(null);
   readonly busy = signal(false);
   /** Onde o último pacote foi salvo. */
@@ -582,7 +605,12 @@ export class RoadmapPanel {
   /** O tamanho da fase, o que ela espera e o que só anda depois dela. */
   protected about(phase: RoadmapPhase, phases: readonly RoadmapPhase[]): string {
     const next = phases.filter((p) => p.dependsOn.includes(phase.number)).map((p) => p.number);
-    return [taskCount(phase), phase.dependsOn.length && `depois ${phaseList(phase.dependsOn, 'da')}`, next.length && `libera ${phaseList(next, 'a')}`].filter(Boolean).join(' · ');
+    return [taskCount(phase), phase.dependsOn.length ? `depois ${phaseList(phase.dependsOn, 'da')}` : 'pode começar já', next.length && `libera ${phaseList(next, 'a')}`].filter(Boolean).join(' · ');
+  }
+
+  /** O YAML pode repetir uma tarefa em `depende_de`; a frase não. */
+  protected after(tasks: readonly string[]): string {
+    return [...new Set(tasks)].join(', ');
   }
 
   /** Leva à fase e põe o foco no título dela, para o teclado e o leitor de tela continuarem dali. */

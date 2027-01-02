@@ -1,4 +1,5 @@
 import type { VoiceModels } from '../../../../shared/contracts';
+import { readableText } from '../../../platform/errors';
 import { FINAL_MODEL } from '../domain/benchmark';
 import { LIVE_MODEL } from '../domain/live-draft';
 import type { ModelDownload } from '../domain/voice-models';
@@ -14,7 +15,7 @@ export async function downloadVoiceModels(deps: MeetingsDeps): Promise<VoiceMode
     const download: ModelDownload = { running: true, progress: 0, error: null };
     deps.modelDownload.current = download;
     void run(deps, download)
-      .catch((error: unknown) => (download.error = error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => (download.error = readableText(error)))
       .finally(() => (download.running = false));
   }
   return readVoiceModels(deps);

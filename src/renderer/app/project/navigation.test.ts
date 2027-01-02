@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import type { RunEvent, StageId, StageVersion } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
+import { ChatDrafts } from '../core/chat-drafts';
 import { Models } from '../core/models';
 import { Workspace } from '../core/workspace';
 import { MeetingNav } from '../meetings/meeting-nav';
@@ -41,6 +42,7 @@ function setup() {
   const projects = { restore: () => result.promise, documents: async () => [{ path: 'ata.md' }] };
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: { workflow, projects } },
+    { provide: ChatDrafts },
     { provide: Workspace, useValue: { run: (action: () => Promise<void>) => action().then(() => true), refresh: vi.fn() } },
     { provide: Models, useValue: { choice: () => ({}) } },
     ...[Appearance, Recorder, MeetingNav, ElementRef].map((provide) => ({ provide, useValue: {} })),
@@ -49,7 +51,7 @@ function setup() {
   const chat = runInInjectionContext(injector, () => new StageChat());
   // O 1º efeito do chat é o da troca de projeto ou etapa, que o teste roda à mão.
   const switched = vi.mocked(effect).mock.calls[effects]![0] as unknown as () => void;
-  Object.assign(chat, { projectId, stage });
+  Object.assign(chat, { projectId, stage, scroller: signal({ nativeElement: {} }) });
   const panel = runInInjectionContext(injector, () => new ArtifactPanel());
   Object.assign(panel, { projectId, viewed: stage });
   chat['text'].set('Dados de A');
@@ -84,6 +86,8 @@ it('uma resposta atrasada não substitui a outra conversa ou o texto novo', asyn
   const pending = chat['send']();
   await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'A', stage: 'ata', text: 'Dados de A' })));
   stage.set('requisitos');
+  // O efeito da troca, que não roda aqui, tira a conversa anterior da tela.
+  chat['thread'].set(null);
   chat['text'].set('Nova pergunta');
   result.resolve({ messages: [], activeRun: null });
   await pending;
@@ -291,4 +295,14 @@ it('aprovar sem nome não envia', async () => {
   await panel['approve']('');
   await panel['approve']('   ');
   expect(ws.approve).not.toHaveBeenCalled();
+});
+
+it('trocar de etapa volta a acompanhar o fim, mesmo de quem estava lendo no alto', () => {
+  const { chat, stage, switched } = setup();
+  chat['end'].following.set(false);
+  chat['end'].away.set(true);
+  stage.set('requisitos');
+  switched();
+  expect(chat['end'].following()).toBe(true);
+  expect(chat['end'].away()).toBe(false);
 });

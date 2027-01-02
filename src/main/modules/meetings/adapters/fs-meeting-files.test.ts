@@ -1,5 +1,7 @@
 import type { FileHandle } from 'node:fs/promises';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,9 +44,10 @@ vi.mock('node:fs/promises', async (original) => {
   };
 });
 
-const handle = { write: vi.fn(), sync: vi.fn(), close: vi.fn() };
+const handle = { write: vi.fn(), truncate: vi.fn(async () => undefined), sync: vi.fn(), close: vi.fn() };
 beforeEach(() => {
   for (const fn of Object.values(handle)) fn.mockReset().mockResolvedValue(undefined);
+  handle.write.mockImplementation(async (_data: Uint8Array, _from: number, length: number) => ({ bytesWritten: length }));
   open.mockReset().mockResolvedValue(handle as unknown as FileHandle);
 });
 
@@ -239,7 +242,7 @@ it('a ficha que não abre não conta como perdida: ela seria refeita por cima', 
 
 it('a trilha que fecha acerta o cabeçalho que não tinha sido gravado', async () => {
   const track = await new FsMeetingFiles().openTrack('mic.wav');
-  handle.write.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('disco ocupado'));
+  handle.write.mockResolvedValueOnce({ bytesWritten: 200 }).mockRejectedValueOnce(new Error('disco ocupado'));
   await expect(track.append(new Uint8Array(200))).rejects.toThrow('disco ocupado');
   await track.close();
   // Cabeçalho vazio, áudio, cabeçalho que falhou e o do fechamento.
@@ -251,8 +254,135 @@ it('a trilha que fecha acerta o cabeçalho que não tinha sido gravado', async (
 
 it('o cabeçalho que não se acerta é a causa, e a trilha fecha mesmo assim', async () => {
   const track = await new FsMeetingFiles().openTrack('mic.wav');
-  handle.write.mockResolvedValueOnce(undefined).mockRejectedValue(new Error('disco cheio'));
+  handle.write.mockResolvedValueOnce({ bytesWritten: 200 }).mockRejectedValue(new Error('disco cheio'));
   await track.append(new Uint8Array(200)).catch(() => undefined);
   await expect(track.close()).rejects.toThrow('disco cheio');
   expect(handle.close).toHaveBeenCalledOnce();
+});
+
+describe('o disco aceita só parte do pedido', () => {
+  /** O que ficou no arquivo, com `accept` dizendo quantos bytes cada escrita aceita. */
+  const fileWith = (accept: (length: number, at: number) => number) => {
+    const file = Buffer.alloc(1000);
+    handle.write.mockImplementation(async (data: Uint8Array, from: number, length: number, at: number) => {
+      const bytesWritten = accept(length, at);
+      file.set(data.subarray(from, from + bytesWritten), at);
+      return { bytesWritten };
+    });
+    return file;
+  };
+  const sound = (fill: number) => new Uint8Array(200).fill(fill);
+
+  it('o resto do pedaço e do cabeçalho é gravado em seguida, sem buraco no áudio', async () => {
+    const file = fileWith((length) => Math.min(length, 30));
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await Promise.all([track.append(sound(1)), track.append(sound(2))]);
+    await track.close();
+    expect(headerDataBytes(file)).toBe(400);
+    expect(track.dataBytes).toBe(400);
+    expect(file.subarray(44, 444).equals(Buffer.concat([sound(1), sound(2)]))).toBe(true);
+  });
+
+  it('se o disco não aceita mais nada, o pedaço falha em vez de contar como gravado, e o próximo entra no lugar', async () => {
+    let room = 44 + 50;
+    const file = fileWith((length) => {
+      const bytes = Math.min(length, room);
+      room -= bytes;
+      return bytes;
+    });
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await expect(track.append(sound(1))).rejects.toThrow('O disco não gravou tudo');
+    expect(track.dataBytes).toBe(0);
+    room = Infinity;
+    await track.append(sound(2));
+    await track.close();
+    expect(headerDataBytes(file)).toBe(200);
+    expect(file.subarray(44, 244).equals(Buffer.from(sound(2)))).toBe(true);
+  });
+
+  it('a sobra do pedaço que falhou é cortada na hora, e a trilha sem falha não é cortada', async () => {
+    let room = Infinity;
+    fileWith((length) => {
+      const bytes = Math.min(length, room);
+      room -= bytes;
+      return bytes;
+    });
+    const whole = await new FsMeetingFiles().openTrack('mic.wav');
+    await whole.append(sound(1));
+    await whole.close();
+    expect(handle.truncate).not.toHaveBeenCalled();
+    const track = await new FsMeetingFiles().openTrack('mic.wav');
+    await track.append(sound(1));
+    room = 51;
+    await expect(track.append(sound(2))).rejects.toThrow('O disco não gravou tudo');
+    await track.close();
+    expect(handle.truncate.mock.calls).toEqual([[244]]);
+  });
+
+  it('a trilha que não abriu com o cabeçalho inteiro não serve', async () => {
+    fileWith(() => 0);
+    await expect(new FsMeetingFiles().openTrack('mic.wav')).rejects.toThrow('O disco não gravou tudo');
+    expect(handle.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('texto trocado de uma vez', () => {
+  const files = new FsMeetingFiles();
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'lintel-texto-'));
+    file = join(dir, 'transcricao.json');
+    writeFileSync(file, 'antes');
+  });
+  afterEach(() => {
+    Object.assign(disk, { full: false, locked: false, busyUntil: 0 });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const now = () => [readFileSync(file, 'utf8'), readdirSync(dir)];
+
+  // O Windows de verdade: outro programa com o arquivo aberto, sem deixar que o troquem.
+  it.runIf(process.platform === 'win32')('o arquivo aberto em outro programa fica inteiro, e dá para gravar depois que ele fecha', async () => {
+    const script = `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'ReadWrite'); 'aberto'; [Console]::In.ReadLine(); $f.Close()`;
+    const program = spawn('powershell', ['-NoProfile', '-Command', script]);
+    try {
+      await once(program.stdout, 'data');
+      await expect(files.writeText(file, 'depois')).rejects.toThrow(/^(EBUSY|EPERM|EACCES): /);
+      expect(now()).toEqual(['antes', ['transcricao.json']]);
+      // O começo de gravação que falhou ainda consegue esvaziar a ficha presa.
+      await files.writeText(file, '');
+      expect(now()).toEqual(['', ['transcricao.json']]);
+    } finally {
+      program.stdin.end('\n');
+      await once(program, 'exit');
+    }
+    await files.writeText(file, 'depois');
+    expect(now()).toEqual(['depois', ['transcricao.json']]);
+  }, 30_000);
+
+  it('o arquivo preso por instantes é gravado', async () => {
+    disk.busyUntil = Date.now() + 200;
+    await files.writeText(file, 'depois');
+    expect(now()).toEqual(['depois', ['transcricao.json']]);
+  });
+
+  it('duas gravações juntas deixam um dos textos inteiro, sem sobra', async () => {
+    const texts = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(200_000));
+    await Promise.all(texts.map((text) => files.writeText(file, text)));
+    expect(texts).toContain(now()[0]);
+    expect(now()[1]).toEqual(['transcricao.json']);
+  });
+
+  it('por um link, grava no arquivo de verdade e mantém o link', async ({ skip }) => {
+    const link = join(dir, 'link.json');
+    try {
+      symlinkSync(file, link, 'file');
+    } catch {
+      // O Windows só cria link de arquivo para administrador ou no modo de desenvolvedor.
+      return skip();
+    }
+    await files.writeText(link, 'depois');
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(now()).toEqual(['depois', ['link.json', 'transcricao.json']]);
+  });
 });

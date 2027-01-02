@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, rename, rm, stat, statfs, truncate, writeFile, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, realpath, rename, rm, stat, statfs, truncate, writeFile, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Track } from '../../../../shared/contracts';
@@ -103,6 +103,43 @@ function leftovers(yaml: string): Partial<MeetingMeta> {
   };
 }
 
+/** Uma escrita pode aceitar só parte dos bytes sem dar erro, como no fim do disco: o resto vai nas seguintes. */
+async function writeAll(handle: FileHandle, data: Uint8Array, at: number): Promise<void> {
+  for (let done = 0; done < data.byteLength; ) {
+    const { bytesWritten } = await handle.write(data, done, data.byteLength - done, at + done);
+    if (!bytesWritten) throw new Error('O disco não gravou tudo. Confira se há espaço livre.');
+    done += bytesWritten;
+  }
+}
+
+/** O texto inteiro num arquivo ao lado, para a troca. Se não couber no disco, não sobra nada. */
+async function writeCopy(file: string, text: string): Promise<string> {
+  const copy = `${file}.${randomUUID()}${TEMP_SUFFIX}`;
+  try {
+    await writeFile(copy, text, { flush: true });
+    return copy;
+  } catch (error) {
+    await discard(copy);
+    throw error;
+  }
+}
+
+/** Põe a cópia no lugar do arquivo. Um antivírus segura o destino por instantes: 10 tentativas cobrem 900 ms. */
+async function swap(copy: string, file: string): Promise<void> {
+  let last: unknown;
+  const attempt = () =>
+    rename(copy, file).catch((error: unknown) => {
+      last = error;
+      throw error;
+    });
+  if (!(await unlocked(attempt, 10))) throw last;
+}
+
+/** Uma cópia que não sai não troca o erro que a pessoa vai ver. */
+async function discard(copy: string): Promise<void> {
+  await unlocked(() => rm(copy, { force: true })).catch(() => undefined);
+}
+
 /** As cópias que `writeMeta` deixou ao lado da ficha. */
 async function metaCopies(dir: string): Promise<string[]> {
   const names = await readdir(dir).catch(() => []);
@@ -151,15 +188,10 @@ export class FsMeetingFiles implements MeetingFiles {
     const file = join(dir, meetingFiles.meta);
     const text = stringify(meta);
     // Gravada ao lado e trocada: o disco cheio ou uma queda deixariam a ficha vazia.
-    const temp = `${file}.${randomUUID()}${TEMP_SUFFIX}`;
+    const copy = await writeCopy(file, text);
     try {
-      await writeFile(temp, text, { flush: true });
-    } catch (error) {
-      await rm(temp, { force: true }).catch(() => undefined);
-      throw error;
-    }
-    // Um antivírus segura o destino por instantes: 10 tentativas cobrem 900 ms.
-    if (!(await unlocked(() => rename(temp, file), 10).catch(() => false))) {
+      await swap(copy, file);
+    } catch {
       // Preso contra a troca, ele ainda pode aceitar escrita. Abrir sem esvaziar: se esta escrita falhar, o texto
       // anterior não some antes dela. A cópia completa fica ao lado, para a recuperação.
       await writeFile(file, text, { flag: constants.O_RDWR | constants.O_CREAT, flush: true });
@@ -207,7 +239,7 @@ export class FsMeetingFiles implements MeetingFiles {
     await mkdir(dirname(path), { recursive: true });
     const handle = await open(path, 'w+');
     try {
-      await handle.write(wavHeader(0), 0, WAV_HEADER_BYTES, 0);
+      await writeAll(handle, wavHeader(0), 0);
     } catch (error) {
       // Quem chamou não recebe a trilha para fechar: aberta, ela prenderia o arquivo no Windows.
       await handle.close().catch(() => undefined);
@@ -225,7 +257,7 @@ export class FsMeetingFiles implements MeetingFiles {
       const current = Buffer.alloc(WAV_HEADER_BYTES);
       await handle.read(current, 0, WAV_HEADER_BYTES, 0);
       if (size < WAV_HEADER_BYTES || headerDataBytes(current) !== dataBytes) {
-        await handle.write(wavHeader(dataBytes), 0, WAV_HEADER_BYTES, 0);
+        await writeAll(handle, wavHeader(dataBytes), 0);
         await handle.truncate(WAV_HEADER_BYTES + dataBytes);
       }
       return dataBytes;
@@ -249,7 +281,9 @@ export class FsMeetingFiles implements MeetingFiles {
   }
 
   async removeFile(path: string): Promise<void> {
-    await rm(path, { force: true });
+    const remove = () => rm(path, { force: true });
+    // Preso até o fim, a última tentativa diz por quê.
+    if (!(await unlocked(remove))) await remove();
   }
 
   async freeBytes(dir: string): Promise<number | null> {
@@ -266,7 +300,18 @@ export class FsMeetingFiles implements MeetingFiles {
 
   async writeText(path: string, text: string): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, text);
+    // Esvaziar não tem meio do caminho, e vale até no arquivo preso contra a troca.
+    if (!text) return writeFile(path, text);
+    // Trocar um link pela cópia deixaria o destino dele para trás: a troca é no arquivo de verdade.
+    const file = await realpath(path).catch(() => path);
+    const copy = await writeCopy(file, text);
+    try {
+      await swap(copy, file);
+    } catch (error) {
+      // Gravar por cima poderia parar no meio: melhor avisar, com o texto anterior inteiro.
+      await discard(copy);
+      throw error;
+    }
   }
 
   async readText(path: string): Promise<string | null> {
@@ -317,14 +362,21 @@ class WavWriter implements TrackWriter {
 
   append(pcm: Uint8Array): Promise<void> {
     return this.enqueue(async () => {
-      await this.handle.write(pcm, 0, pcm.byteLength, WAV_HEADER_BYTES + this.dataBytes);
+      const end = WAV_HEADER_BYTES + this.dataBytes;
+      try {
+        await writeAll(this.handle, pcm, end);
+      } catch (error) {
+        // O que entrou de um pedaço incompleto ficaria no fim do áudio.
+        await this.handle.truncate(end).catch(() => undefined);
+        throw error;
+      }
       this.dataBytes += pcm.byteLength;
       await this.writeHeader();
     });
   }
 
   private async writeHeader(): Promise<void> {
-    await this.handle.write(wavHeader(this.dataBytes), 0, WAV_HEADER_BYTES, 0);
+    await writeAll(this.handle, wavHeader(this.dataBytes), 0);
     this.headerBytes = this.dataBytes;
   }
 
