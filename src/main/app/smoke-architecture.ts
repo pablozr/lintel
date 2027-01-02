@@ -430,20 +430,38 @@ export async function architectureThroughUi(
     volta: false,
   });
   win.setContentSize(1100, 700);
+  // Abrir os detalhes estreita o quadro, e a caixa rola um ou dois quadros de tela depois: numa máquina lenta,
+  // passa de qualquer tempo fixo. Só vale com o painel já na posição e o desenho parado: antes de estreitar, a caixa
+  // também está à vista. Para na primeira que falhar, para o limite de tempo não se somar.
   const hidden = await js<string[]>(`(async () => {
-    const hidden = [];
-    const pause = () => new Promise((r) => setTimeout(r, 400));
-    await pause();
+    const rect = (part) => document.querySelector(part).getBoundingClientRect();
+    const settled = async (done) => {
+      const limit = performance.now() + 5000;
+      let last = '';
+      for (let still = 0; still < 5; ) {
+        if (performance.now() > limit) return false;
+        await new Promise((r) => requestAnimationFrame(r));
+        const now = JSON.stringify([rect('.quadro'), rect('[data-testid="diagram"]')]);
+        still = done() && now === last ? still + 1 : 0;
+        last = now;
+      }
+      return true;
+    };
+    const details = () => document.querySelector('[data-testid="architecture-details"]');
     for (const id of [...document.querySelectorAll('[data-node]')].map((el) => el.getAttribute('data-node'))) {
+      const node = '[data-node="' + id + '"]';
       document.querySelector('[data-testid="panel-close"]')?.click();
-      await pause();
-      document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await pause();
-      const box = document.querySelector('[data-node="' + id + '"]').getBoundingClientRect();
-      const frame = document.querySelector('.quadro').getBoundingClientRect();
-      if (box.top < frame.top - 1 || box.bottom > frame.bottom + 1 || box.left < frame.left - 1 || box.right > frame.right + 1) hidden.push(id);
+      if (!(await settled(() => !details()))) return [id + ': o painel não fechou'];
+      document.querySelector(node).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const inView = await settled(() => {
+        const box = rect(node);
+        const frame = rect('.quadro');
+        return details() && frame.right <= details().getBoundingClientRect().left
+          && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1 && box.left >= frame.left - 1 && box.right <= frame.right + 1;
+      });
+      if (!inView) return [id];
     }
-    return hidden;
+    return [];
   })()`);
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
