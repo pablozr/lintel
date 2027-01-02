@@ -41,8 +41,9 @@ export async function confirmLosingEdit(win?: BrowserWindow): Promise<boolean> {
 /**
  * Fechar com uma edição por salvar pergunta antes. Registre antes de `confirmCloseWithJobs`: quem volta
  * atrás aqui não pode já ter pausado um trabalho. Devolve o que chamar se a janela acabar ficando.
+ * O rascunho só sai do disco com a janela fechada: antes disso, "Voltar" na pergunta dos trabalhos ainda a mantém.
  */
-export function confirmCloseWithEdit(win: BrowserWindow): () => void {
+export function confirmCloseWithEdit(win: BrowserWindow, drafts: { discard(): void; forget(): void }): () => void {
   win.on('close', (event) => {
     if (!unsaved || agreed) return;
     event.preventDefault();
@@ -51,7 +52,12 @@ export function confirmCloseWithEdit(win: BrowserWindow): () => void {
   // Tela que caiu ou recarregou já não tem o texto.
   win.webContents.on('render-process-gone', () => setUnsavedEdit(false));
   // Só a navegação concluída: a que `will-navigate` barra também começa, e o texto segue na tela.
-  win.webContents.on('did-navigate', () => setUnsavedEdit(false));
+  win.webContents.on('did-navigate', () => {
+    setUnsavedEdit(false);
+    // O que a tela anterior editava agora é de outra vez: a pergunta desta não fala dele.
+    drafts.forget();
+  });
+  win.on('closed', () => agreed && drafts.discard());
   return () => void (agreed = false);
 }
 

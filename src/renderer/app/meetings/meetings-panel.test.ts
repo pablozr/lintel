@@ -30,6 +30,7 @@ function panel(before: MeetingSummary[], next: MeetingSummary[]) {
     error: signal<string | null>(null),
     stopped: { emit: vi.fn() },
     nav: new MeetingNav(),
+    drafts: { load: vi.fn() },
     tellReader: MeetingsPanel.prototype['tellReader'],
   };
   return { ...state, load: () => MeetingsPanel.prototype['load'].call(state, 'projeto') };
@@ -262,6 +263,14 @@ it('ignora reuniões novas, removidas, sem transcrição e com falha', async () 
   await p.load();
   expect(p.error()).toBeNull();
   expect(p.stopped.emit).not.toHaveBeenCalled();
+});
+
+it('a reunião que some da lista manda reconferir os rascunhos, e a lista igual não', async () => {
+  const gone = panel([meeting('a'), meeting('b')], [meeting('b')]);
+  await gone.load();
+  expect(gone.drafts.load).toHaveBeenCalledTimes(1);
+  await gone.load();
+  expect(gone.drafts.load).toHaveBeenCalledTimes(1);
 });
 
 it('considera a primeira ocorrência se o histórico repetir um id', async () => {

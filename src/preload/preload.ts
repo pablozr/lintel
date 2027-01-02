@@ -10,6 +10,7 @@ import {
   settingsChannels,
   workflowChannels,
   codeChannels,
+  draftsChannels,
   type LintelApi,
   type RunEvent,
 } from '../shared/contracts';
@@ -95,6 +96,11 @@ const api: LintelApi = {
     acceptConsent: (projectId, provider) => ipcRenderer.invoke(codeChannels.acceptConsent, projectId, provider),
     state: (projectId) => ipcRenderer.invoke(codeChannels.state, projectId),
     approve: (projectId, by) => ipcRenderer.invoke(codeChannels.approve, projectId, by),
+  },
+  drafts: {
+    list: () => ipcRenderer.invoke(draftsChannels.list),
+    keep: (draft) => ipcRenderer.invoke(draftsChannels.keep, draft),
+    drop: (id) => ipcRenderer.invoke(draftsChannels.drop, id),
   },
   search: {
     meetings: (input) => ipcRenderer.invoke(searchChannels.meetings, input),

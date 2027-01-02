@@ -40,6 +40,7 @@ function emitter() {
 /** A janela com a ordem do app: primeiro a edição, depois os trabalhos. */
 function setup({ running = false } = {}) {
   const jobs = { hasRunning: () => running, pause: vi.fn(async () => void (running = false)), cancel: vi.fn(async () => void (running = false)) };
+  const drafts = { discard: vi.fn(), forget: vi.fn() };
   const events = emitter();
   const webContents = emitter();
   const win = {
@@ -47,11 +48,15 @@ function setup({ running = false } = {}) {
     webContents,
     closed: false,
     isDestroyed: () => win.closed,
-    close: () => void (win.closed ||= !events.emit('close')),
+    close: () => {
+      if (win.closed || events.emit('close')) return;
+      win.closed = true;
+      events.emit('closed');
+    },
   };
-  const stayed = confirmCloseWithEdit(win as never);
+  const stayed = confirmCloseWithEdit(win as never, drafts);
   confirmCloseWithJobs(win as never, [jobs as unknown as SqliteJobQueue], stayed);
-  return { win, jobs };
+  return { win, jobs, drafts };
 }
 
 beforeEach(() => {
@@ -160,4 +165,32 @@ it('reiniciar para atualizar pergunta pela edição antes de chamar o instalador
   expect(showMainWindow).toHaveBeenCalled();
   await dialogs[0]!.answer(0);
   expect(await answer).toBe(false);
+});
+
+it('"Descartar e fechar" apaga o rascunho, mas só com a janela fechada', async () => {
+  const { win, drafts } = setup({ running: true });
+  setUnsavedEdit(true);
+  win.close();
+  await dialogs[0]!.answer(1);
+  // "Voltar" na pergunta dos trabalhos: a edição segue na tela.
+  await dialogs[1]!.answer(2);
+  expect([win.closed, drafts.discard.mock.calls.length]).toEqual([false, 0]);
+  win.close();
+  await dialogs[2]!.answer(1);
+  await dialogs[3]!.answer(0);
+  expect([win.closed, drafts.discard.mock.calls.length]).toEqual([true, 1]);
+});
+
+it('a janela que some sem a pergunta, no desligamento, não apaga o rascunho', () => {
+  const { win, drafts } = setup();
+  setUnsavedEdit(true);
+  win.emit('session-end');
+  win.emit('closed');
+  expect(drafts.discard).not.toHaveBeenCalled();
+});
+
+it('a tela recarregada não responde pelo que a anterior editava', () => {
+  const { win, drafts } = setup();
+  win.webContents.emit('did-navigate');
+  expect(drafts.forget).toHaveBeenCalledTimes(1);
 });

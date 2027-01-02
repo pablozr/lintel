@@ -8,7 +8,7 @@ import { setupMiniWindow } from './app/mini-window';
 import { registerSchemes, serveRenderer } from './app/renderer-protocol';
 import { runSmokeCheck, smokeOptions } from './app/smoke';
 import { startAutoUpdate } from './app/updater';
-import { cancelRecordingImport } from './modules/meetings';
+import { cancelRecordingImport, dropOpenDrafts } from './modules/meetings';
 import { applyTheme, createMainWindow, showMainWindow } from './app/window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['LINTEL_DEV_URL'];
@@ -67,7 +67,7 @@ if (!app.requestSingleInstanceLock()) {
     await startServices(services);
     const win = createMainWindow(devServerUrl);
     setupMiniWindow(win, devServerUrl);
-    const stayed = confirmCloseWithEdit(win);
+    const stayed = confirmCloseWithEdit(win, { discard: () => dropOpenDrafts(services.drafts), forget: () => services.drafts.open.clear() });
     confirmCloseWithJobs(win, [services.jobs, services.transcripts], stayed);
     // Sem a tela que pediu (fechada, recarregada ou caída), a importação para; a janela oculta dela
     // também não deixa o app vivo depois do X.
