@@ -108,6 +108,8 @@ export async function zoomThroughUi(
 
   const problems: Record<string, string[]> = {};
   const widths: Record<string, unknown> = {};
+  report['problemas'] = problems;
+  report['larguras'] = widths;
   for (const size of SIZES) {
     win.setContentSize(size.width, size.height);
     win.webContents.setZoomFactor(size.zoom);
@@ -148,14 +150,14 @@ export async function zoomThroughUi(
   }
   // Só com o teclado, em 200%: a caixa abre os detalhes por cima, com o foco neles, e o Esc volta a ela.
   await js(`document.querySelectorAll('.trilho .passo')[3].click()`);
-  await js(`(${waitForInRenderer})('[data-node="api"]').then(() => true)`);
+  await js(`(${waitForInRenderer})('[data-node="loja"]').then(() => true)`);
   await pause(500);
   const where = () => js<string>(`(() => { const el = document.activeElement; return el.id || el.getAttribute('data-node') || el.tagName; })()`);
   const keyboard: string[] = [];
   for (const expanded of [false, true]) {
     if (expanded) await click('[data-testid="diagram-expand"]');
     await pause();
-    await js(`document.querySelector('[data-node="api"]').focus()`);
+    await js(`document.querySelector('[data-node="loja"]').focus()`);
     await press('Enter', 13);
     await pause();
     keyboard.push(await where());
@@ -164,11 +166,9 @@ export async function zoomThroughUi(
     keyboard.push(await where(), String(await js<boolean>(`!!document.querySelector('app-diagram-view.ampliado')`)));
   }
   report['teclado'] = keyboard;
-  checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(['aba-item', 'api', 'false', 'aba-item', 'api', 'true']);
+  checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(['aba-item', 'loja', 'false', 'aba-item', 'loja', 'true']);
   win.webContents.setZoomFactor(1);
   win.setContentSize(1280, 800);
-  report['problemas'] = problems;
-  report['larguras'] = widths;
   const columns = Object.values(widths) as { documento: number; painel: number }[];
   checks['nadaCortado'] = Object.keys(problems).length === 0;
   checks['colunasLegiveis'] = columns.every((c) => c.painel >= 400 && (c.documento === 0 || c.documento >= 360));

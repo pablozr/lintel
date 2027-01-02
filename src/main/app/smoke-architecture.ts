@@ -456,12 +456,14 @@ export async function architectureThroughUi(
   const apart = (c: { emCima: number }) => Math.abs(c.emCima - 8) < 1;
   const oneRow = await controls();
   await shot('escolhido-1100');
-  // Com o app em 200%, os de cima quebram em mais linhas, e o quadro encolhe junto.
+  // Em 200% o painel cobre o diagrama, que fica com a largura toda; em 300% os de cima quebram em mais linhas, e o quadro encolhe junto.
   win.webContents.setZoomFactor(2);
-  const wrapped = await controls();
+  const covered = await controls();
   await shot('controles-200');
-  report['folgaDosControles'] = { oneRow, wrapped };
-  checks['controlesForaDoQuadro'] = apart(oneRow) && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
+  win.webContents.setZoomFactor(3);
+  const wrapped = await controls();
+  report['folgaDosControles'] = { oneRow, covered, wrapped };
+  checks['controlesForaDoQuadro'] = apart(oneRow) && apart(covered) && apart(wrapped) && wrapped.topo > oneRow.topo + 20;
   win.webContents.setZoomFactor(1);
   win.setContentSize(1440, 900);
   await js(`(async () => {
@@ -550,11 +552,12 @@ export async function architectureThroughUi(
     const out = [];
     if (!document.querySelector('[data-testid="view-back"]')) out.push('fora da vista de um grupo');
     const close = document.querySelector('[data-testid="panel-close"]');
-    if (!close) return [...out, 'painel fechado'];
+    // Fechado, o painel continua montado: só conta o que está à vista.
+    if (!close?.checkVisibility()) return [...out, 'painel fechado'];
     if (document.querySelector('app-diagram-view .quadro').checkVisibility({ visibilityProperty: true })) out.push('o painel não cobriu o diagrama');
     close.click();
     await pause();
-    if (document.querySelector('[data-testid="panel-close"]')) out.push('o painel não fechou');
+    if (close.checkVisibility()) out.push('o painel não fechou');
     if (!document.querySelector('app-diagram-view.ampliado')) out.push('sem ampliar');
     return out;
   })()`);
@@ -567,7 +570,7 @@ export async function architectureThroughUi(
     await new Promise((r) => setTimeout(r, 800));
   })()`);
   const inlineReady = await js<boolean>(
-    `!document.querySelector('app-diagram-view.ampliado') && !!document.querySelector('[data-testid="view-back"]') && !document.querySelector('[data-testid="panel-close"]')`,
+    `!document.querySelector('app-diagram-view.ampliado') && !!document.querySelector('[data-testid="view-back"]') && !document.querySelector('[data-testid="panel-close"]').checkVisibility()`,
   );
   const inlineReach = [...(inlineReady ? [] : ['cenário sem ampliar não montou']), ...(await js<string[]>(UNREACHABLE_BUTTONS))];
   const inlineHeight = await drawingHeight();
