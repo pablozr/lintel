@@ -156,8 +156,12 @@ type ArchView = 'diagrama' | 'decisoes' | 'texto';
       } @else if (loaded() && viewed() !== 'reunioes') {
         <app-stage-intro [stages]="stages()" [stage]="viewed()" [blocked]="blocked()" (openStage)="openStage.emit($event)">
           @if (reviewable()) {
-            <button class="btn" [class.btn-primary]="!blocked()" data-testid="stage-generate" (click)="generate.emit()">
-              Gerar {{ viewed() === 'roadmap' ? 'roadmap' : stageLabel().toLowerCase() }}
+            <button class="btn" [class.btn-primary]="!blocked()" data-testid="stage-generate" [disabled]="!!writing()" (click)="generate.emit()">
+              @if (writing(); as name) {
+                O {{ name }} está escrevendo…
+              } @else {
+                Gerar {{ viewed() === 'roadmap' ? 'roadmap' : stageLabel().toLowerCase() }}
+              }
             </button>
           }
         </app-stage-intro>
@@ -426,6 +430,11 @@ export class ArtifactPanel implements OnInit {
 
   /** Conferindo as aprovações, a situação da etapa anterior ainda pode mudar: não se cobra nada. */
   protected readonly blocked = computed(() => (this.ws.verification() ? null : blockedBy(this.stages(), this.viewed())));
+  /** Quem já está escrevendo a etapa mostrada: não se pede outra vez. */
+  protected readonly writing = computed(() => {
+    const writing = this.ws.writing();
+    return writing?.projectId === this.projectId() && writing.stage === this.viewed() ? writing.name : null;
+  });
   protected readonly stageLabel = computed(() => this.stages().find((s) => s.id === this.viewed())?.label ?? '');
   /** O Roadmap abre pela visão geral (fases e ADRs); os documentos vêm quando se escolhe um. */
   protected readonly overview = computed(() => this.viewed() === 'roadmap' && !this.docs().some((d) => d.path === this.selected()));

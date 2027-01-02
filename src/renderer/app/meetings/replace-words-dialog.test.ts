@@ -28,3 +28,19 @@ it('a caixa fecha mesmo com o salvamento pendurado', () => {
   dialog['close']();
   expect(closed).toHaveBeenCalled();
 });
+
+it('digitar e desfazer não deixa nada por salvar, a não ser depois de uma troca confirmada que falhou', () => {
+  const told = (error: string | null) => {
+    const dialog = setup(false);
+    Object.assign(dialog, { error: signal(error) });
+    const typed: boolean[] = [];
+    dialog.typed.subscribe((value) => typed.push(value));
+    for (const text of ['nov', 'nova']) {
+      dialog['replacement'].set(text);
+      dialog['tellTyped']();
+    }
+    return typed;
+  };
+  expect(told(null)).toEqual([true, false]);
+  expect(told('Não deu para gravar.')).toEqual([true, true]);
+});
