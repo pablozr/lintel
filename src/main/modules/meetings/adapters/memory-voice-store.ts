@@ -28,4 +28,14 @@ export class MemoryVoiceStore implements VoiceStore {
   deleteVoice(id: string): void {
     this.list = this.list.filter((v) => v.id !== id);
   }
+
+  atomic(run: () => void): void {
+    const before = this.voices();
+    try {
+      run();
+    } catch (error) {
+      this.list = before;
+      throw error;
+    }
+  }
 }

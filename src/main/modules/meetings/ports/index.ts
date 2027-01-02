@@ -277,6 +277,8 @@ export interface VoiceStore {
   /** Cria a voz da pessoa no canal, ou troca o centroide da que já existe (mesmo nome, sem caixa). */
   saveVoice(voice: { name: string; channel: VoiceChannel; model: string; centroid: number[]; meetings: number; updatedAt: string }): void;
   deleteVoice(id: string): void;
+  /** O que `run` grava entra todo ou não entra: um erro desfaz e segue para quem chamou. Não aninhe. */
+  atomic(run: () => void): void;
 }
 
 /** O que a fila de jobs guarda da passada final de uma reunião. O modelo fica no checkpoint (ADR-0026). */

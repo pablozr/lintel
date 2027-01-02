@@ -1811,6 +1811,24 @@ describe('falantes', () => {
       await name(id, { 'sistema:0': 'Ana' });
       expect(voices.voices()[0]?.meetings).toBe(2);
     });
+
+    it('se a segunda voz não grava, a primeira também não conta, e repetir conta as duas uma vez', async () => {
+      deps.diarizer = diarizer = new FakeDiarizer({ centroid: (_p, n) => (n === 0 ? [1, 0.1, 0, 0, 0, 0, 0, 0] : [0, 0, 1, 0, 0, 0, 0, 0]) });
+      const id = await meetingAt(14);
+      await transcribeLatest();
+      const before = voices.voices();
+      const save = voices.saveVoice.bind(voices);
+      const spy = vi.spyOn(voices, 'saveVoice').mockImplementation((voice) => {
+        if (voice.name === 'Bruno') throw new Error('database or disk is full');
+        save(voice);
+      });
+      await expect(name(id, { 'sistema:0': 'Ana', 'sistema:1': 'Bruno' })).rejects.toThrow('disk is full');
+      expect(voices.voices()).toEqual(before);
+      spy.mockRestore();
+      await name(id, { 'sistema:0': 'Ana', 'sistema:1': 'Bruno' });
+      expect(voices.voices().map((v) => [v.name, v.meetings])).toEqual([['Ana', 2], ['Bruno', 1]]);
+    });
+
   });
 
   it('a voz salva com outro modelo de embedding não é sugerida, e dar o nome de novo troca por ela (ADR-0028)', async () => {

@@ -37,6 +37,37 @@ describe('SqliteVoiceStore', () => {
     expect(store.voices().map((v) => v.channel)).toEqual(['sistema']);
   });
 
+  it('um erro no meio desfaz tudo o que o pedido gravou, e o próximo pedido grava', () => {
+    const store = new SqliteVoiceStore(':memory:');
+    const save = (name: string) =>
+      store.saveVoice({ name, channel: 'sistema', model: 'm', centroid: [1, 0], meetings: 1, updatedAt: '2026-12-18T10:00:00.000Z' });
+    const names = () => store.voices().map((v) => v.name);
+    save('Ana');
+    expect(() =>
+      store.atomic(() => {
+        save('Bia');
+        throw new Error('segunda voz');
+      }),
+    ).toThrow('segunda voz');
+    expect(names()).toEqual(['Ana']);
+    store.atomic(() => {
+      save('Bia');
+      save('Caio');
+    });
+    expect(names()).toEqual(['Ana', 'Bia', 'Caio']);
+  });
+
+  it('se o SQLite já desfez sozinho, o erro que chega é a causa, não o do ROLLBACK', () => {
+    const store = new SqliteVoiceStore(':memory:');
+    const { db } = store as unknown as { db: ReturnType<typeof openDatabase> };
+    expect(() =>
+      store.atomic(() => {
+        db.exec('ROLLBACK');
+        throw new Error('database or disk is full');
+      }),
+    ).toThrow('database or disk is full');
+  });
+
   it('as vozes de antes da troca de modelo ficam marcadas como do ERes2Net (ADR-0028)', () => {
     // Sem apagar a pasta: o store não fecha o banco, e o Windows não remove arquivo aberto.
     const dir = mkdtempSync(join(tmpdir(), 'lintel-vozes-'));
