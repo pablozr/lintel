@@ -131,7 +131,8 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+    /* Zero: com 1ms, todo elemento ganha transição, e a visibility atrasada faz o focus() se perder. */
+    transition-duration: 0s !important;
   }
 }
 

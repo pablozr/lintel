@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import '@angular/compiler';
-import { effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
+import { afterEveryRender, effect, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LINTEL_API } from '../core/api';
 import { Confirm } from '../core/confirm';
@@ -14,6 +14,7 @@ import { ProjectView } from './project-view';
 vi.mock('@angular/core', async (original) => ({
   ...await original<typeof import('@angular/core')>(),
   effect: vi.fn(),
+  afterEveryRender: vi.fn(),
   afterNextRender: (run: () => void) => run(),
 }));
 
@@ -128,14 +129,156 @@ it('o painel tem 400px, ou a largura que a pessoa deixou, sem apertar o document
   expect(wide['panelWidth']()).toBe(425);
 });
 
-it('com o app muito ampliado, o painel cede dos 400px em vez de espremer o documento', () => {
+it('sem espaço para os dois mínimos, o painel aberto cobre o documento; com espaço, fica ao lado', () => {
+  saved.set('lintel.conversa', '0.4');
   const { view } = setup();
-  view['areaWidth'].set(494);
-  expect(view['panelWidth']()).toBe(247);
-  view['areaWidth'].set(700);
-  expect(view['panelWidth']()).toBe(350);
-  view['areaWidth'].set(800);
-  expect(view['panelWidth']()).toBe(400);
+  const at = (area: number) => {
+    view['areaWidth'].set(area);
+    return [view['covers'](), view['panelWidth']()];
+  };
+  expect(at(584)[0]).toBe(false); // Fechado, não cobre nada.
+  view['open'].set(true);
+  expect(at(494)).toEqual([true, 494]);
+  expect(at(759)).toEqual([true, 759]);
+  expect(at(760)).toEqual([false, 400]);
+  expect(at(1200)).toEqual([false, 480]);
+});
+
+it('sem a área medida nada é coberto, e trocar de etapa descobre o documento', () => {
+  const { view, stage } = setup();
+  view['open'].set(true);
+  expect([view['covers'](), view['panelWidth']()]).toEqual([false, 400]);
+  view['areaWidth'].set(584);
+  expect(view['covers']()).toBe(true);
+  stage.set('ata');
+  expect(view['covers']()).toBe(false);
+});
+
+/** O documento e o painel de mentira, com o foco em `at`; `render` faz o que o app faz a cada desenho. */
+function covering(at: string) {
+  vi.mocked(afterEveryRender).mockClear();
+  const world = setup();
+  const focused: string[] = [];
+  const body = { closest: () => null };
+  const page = { querySelector: () => modal, body, activeElement: at === 'body' ? body : at };
+  vi.stubGlobal('document', page);
+  const to = (name: string) => ({ focus: () => void focused.push(name) });
+  Object.assign(world.view, {
+    documento: signal({ nativeElement: { contains: (el: unknown) => el === 'documento' } }),
+    painel: signal({ nativeElement: { querySelector: (s: string) => (s.startsWith('#') ? to(s) : null), contains: (el: unknown) => el === 'painel' } }),
+    host: { nativeElement: { querySelector: () => to('barra'), contains: (el: unknown) => el === 'barra' } },
+  });
+  const spec = vi.mocked(afterEveryRender).mock.calls[0]?.[0] as unknown as { read(): void } | undefined;
+  world.view['open'].set(true);
+  world.view['areaWidth'].set(584);
+  return { ...world, focused, body, page, render: () => spec!.read() };
+}
+
+it.each([
+  ['no documento', 'documento', ['#aba-conversa']],
+  ['em lugar nenhum', 'body', ['#aba-conversa']],
+  ['no painel', 'painel', []],
+])('cobrindo, com o foco %s: o painel só pega o foco que a pessoa não veria', (_, at, moved) => {
+  const { view, focused, render } = covering(at);
+  view['areaWidth'].set(1200);
+  render();
+  expect(focused).toEqual([]);
+  view['areaWidth'].set(584);
+  modal = {}; // Um diálogo do documento na frente: o foco é dele.
+  render();
+  expect(focused).toEqual([]);
+  modal = null;
+  render();
+  expect(focused).toEqual(moved);
+});
+
+it('cobrindo, o Esc sem foco fecha o painel e não chega ao diagrama; com diálogo ou busca na frente, não', () => {
+  const { view, body, focused } = covering('body');
+  const escape = () => press(view, 'Escape', { ctrlKey: false, target: body as unknown as EventTarget }).preventDefault;
+  modal = {};
+  expect(escape()).not.toHaveBeenCalled();
+  expect(view['open']()).toBe(true);
+  modal = null;
+  expect(escape()).toHaveBeenCalledOnce();
+  expect([view['open'](), focused]).toEqual([false, ['barra']]);
+  view['open'].set(true);
+  view['areaWidth'].set(1200); // Ao lado, o Esc sem foco continua sendo do diagrama.
+  expect(escape()).not.toHaveBeenCalled();
+  expect(view['open']()).toBe(true);
+});
+
+it('cobrindo, o Esc com o foco na barra fecha o painel; na barra lateral, não', () => {
+  const { view } = covering('barra');
+  const escape = (at: string) => press(view, 'Escape', { ctrlKey: false, target: Object.assign(Object(at), { closest: () => null }) }).preventDefault;
+  Object.assign(view['host'].nativeElement, { contains: (el: unknown) => String(el) === 'barra' });
+  expect(escape('lateral')).not.toHaveBeenCalled();
+  expect(view['open']()).toBe(true);
+  expect(escape('barra')).toHaveBeenCalledOnce();
+  expect(view['open']()).toBe(false);
+});
+
+it.each([584, 1200])('com o menu da barra aberto, o Esc fecha só ele e devolve o foco ao botão (área de %i)', (width) => {
+  const { view } = covering('item');
+  const button = { focus: vi.fn() };
+  const menu = { contains: (el: unknown) => el === 'item', querySelector: () => button };
+  Object.assign(view, { host: { nativeElement: { querySelector: () => menu, contains: () => true } } });
+  view['areaWidth'].set(width);
+  view['menuOpen'].set(true);
+  const { preventDefault } = press(view, 'Escape', { ctrlKey: false, target: { closest: () => null } as unknown as EventTarget });
+  expect([view['menuOpen'](), view['open']()]).toEqual([false, true]);
+  expect(button.focus).toHaveBeenCalledOnce();
+  expect(preventDefault).toHaveBeenCalledOnce();
+});
+
+it('na Reunião, um trecho pedido com o painel cobrindo mostra a transcrição', () => {
+  const { view, stage, focused } = covering('painel');
+  stage.set('reunioes');
+  view['open'].set(true);
+  const reading = { projectId: 'A', meetingId: 'm', at: 1, text: null, seq: 1 };
+  view['readingArrived']({ ...reading, projectId: 'B' });
+  expect(view['open']()).toBe(true);
+  view['readingArrived'](reading);
+  expect([view['open'](), focused]).toEqual([false, ['barra']]);
+  view['areaWidth'].set(1200);
+  view['open'].set(true);
+  view['readingArrived'](reading);
+  expect(view['open']()).toBe(true);
+});
+
+it('a janela encolhe no meio do arraste do divisor: o arraste acaba, e não volta com o divisor', () => {
+  const { view } = setup();
+  view['open'].set(true);
+  view['areaWidth'].set(1200);
+  view['dragging'].set(true);
+  expect(view['dragging']()).toBe(true);
+  view['areaWidth'].set(584);
+  expect(view['dragging']()).toBe(false);
+  view['areaWidth'].set(1200);
+  expect(view['dragging']()).toBe(false);
+});
+
+it.each(['body', 'painel'])('cobrindo, sair dos detalhes sem a caixa à vista leva o foco ao botão da barra (foco em %s)', (at) => {
+  const { view, focused } = covering(at);
+  Object.assign(view, { panel: signal({ item: () => ({ node: { id: 'api' } }), requirements: () => null, closeItem: () => {} }) });
+  view['closeItem']();
+  expect([view['open'](), focused]).toEqual([false, ['barra']]);
+});
+
+it('cobrindo o documento, sair dos detalhes volta ao diagrama, e o Esc não chega à tela ampliada', () => {
+  const { view } = setup();
+  const closeItem = vi.fn();
+  Object.assign(view, {
+    panel: signal({ item: () => ({ node: { id: 'api' } }), requirements: () => null, closeItem }),
+    painel: signal({ nativeElement: { querySelector: () => null, contains: () => true } }),
+    host: { nativeElement: { querySelector: () => ({ focus: () => {} }) } },
+  });
+  view['areaWidth'].set(584);
+  view['open'].set(true);
+  const preventDefault = vi.fn();
+  view['escape']({ defaultPrevented: false, preventDefault, target: { closest: () => null } } as unknown as Event);
+  expect(view['open']()).toBe(false);
+  expect(closeItem).toHaveBeenCalledExactlyOnceWith(true);
+  expect(preventDefault).toHaveBeenCalledOnce();
 });
 
 it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um seletor aberto nele', () => {
@@ -150,7 +293,11 @@ it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um sele
   view['open'].set(true);
   escape(true);
   expect(preventDefault).not.toHaveBeenCalled();
-  picker = {};
+  picker = { checkVisibility: () => false }; // Numa aba escondida: não segura o Esc.
+  escape(false);
+  expect([view['open'](), preventDefault.mock.calls.length]).toEqual([false, 0]);
+  view['open'].set(true);
+  picker = { checkVisibility: () => true };
   escape(false);
   expect(view['open']()).toBe(true);
   expect(preventDefault).toHaveBeenCalledOnce(); // Assim a tela ampliada também não sai por este Esc.
