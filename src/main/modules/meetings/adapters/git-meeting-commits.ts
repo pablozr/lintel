@@ -1,4 +1,4 @@
-import { GitRepo, type IgnoredNotice } from '../../../platform/git';
+import { GitRepo, whileLocked, type IgnoredNotice } from '../../../platform/git';
 import type { MeetingCommits } from '../ports';
 
 const LIMIT_MS = 30_000;
@@ -57,7 +57,7 @@ async function commitPaths(projectDir: string, paths: readonly string[], message
     // Só os caminhos da reunião: o que a pessoa deixou preparado continua dela.
     commit = await git.commitStaged(message, paths);
   } finally {
-    if (!commit) await undoStage(git, paths, head, before).catch((next: unknown) => console.error('O stage da reunião não voltou:', next));
+    if (!commit) await whileLocked(() => undoStage(git, paths, head, before)).catch((next: unknown) => console.error('O stage da reunião não voltou:', next));
   }
 }
 

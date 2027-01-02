@@ -1,4 +1,4 @@
-import { CommitMemo, GitRepo, type IgnoredNotice } from '../../../platform/git';
+import { CommitMemo, GitRepo, whileLocked, type IgnoredNotice } from '../../../platform/git';
 import type { ArtifactCommits } from '../ports';
 
 export class GitArtifactCommits implements ArtifactCommits {
@@ -33,7 +33,7 @@ async function commitPaths(git: GitRepo, paths: readonly string[], message: stri
     await git.stage(paths);
     await git.commitStaged(message, paths);
   } catch (error) {
-    await undoStage(git, paths, head, before).catch((next: unknown) => console.error('O stage do documento não voltou:', next));
+    await whileLocked(() => undoStage(git, paths, head, before)).catch((next: unknown) => console.error('O stage do documento não voltou:', next));
     throw error;
   }
 }
