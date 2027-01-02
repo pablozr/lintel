@@ -1,7 +1,7 @@
 import type { AudioChunk, AudioChunkAck } from '../../../../shared/contracts';
 import { detectLeak, hasSound, LEAK_PROBE_SAMPLES } from '../domain/echo';
 import type { ActiveRecording, MeetingsDeps } from '../ports';
-import { draftLive } from './live-captions';
+import { draftLive, hearLost } from './live-captions';
 
 /** De quantos em quantos pedaços o `captura.json` é regravado durante a gravação. */
 const CAPTURE_EVERY = 30;
@@ -14,12 +14,15 @@ const CAPTURE_EVERY = 30;
 export async function appendAudioChunk(deps: MeetingsDeps, chunk: AudioChunk): Promise<AudioChunkAck> {
   const recording = deps.recordings.get(chunk.meetingId);
   if (!recording || recording.stopping) throw new Error(`Nenhuma gravação em andamento com o id ${chunk.meetingId}.`);
-  // A falha de uma trilha não pode tirar o pedaço da outra.
-  const written = await Promise.allSettled([
-    recording.writers.mic?.append(new Uint8Array(chunk.mic)),
-    chunk.sistema && recording.writers.sistema?.append(new Uint8Array(chunk.sistema)),
-  ]);
-  for (const track of written) if (track.status === 'rejected') throw track.reason;
+  // A falha de uma trilha não pode tirar o pedaço da outra. Uma por vez: juntas, disputariam o fim do disco.
+  const errors: unknown[] = [];
+  const failed = (error: unknown) => void errors.push(error);
+  await recording.writers.mic?.append(new Uint8Array(chunk.mic)).catch(failed);
+  if (chunk.sistema) await recording.writers.sistema?.append(new Uint8Array(chunk.sistema)).catch(failed);
+  if (errors.length) {
+    hearLost(recording, chunk);
+    throw errors[0];
+  }
   recording.capture.push({ sample: chunk.sampleIndex, perfNow: chunk.perfNow });
   if (recording.capture.length % CAPTURE_EVERY === 0) await deps.files.writeCapture(recording.dir, recording.capture);
   return { leak: listenForLeak(recording.leak, chunk), draft: draftLive(deps, recording, chunk) };

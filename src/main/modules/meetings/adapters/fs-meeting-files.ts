@@ -105,6 +105,8 @@ function leftovers(yaml: string): Partial<MeetingMeta> {
 
 /** O silêncio de uma lacuna é gravado em blocos: ela pode ter minutos. */
 const SILENCE = new Uint8Array(1 << 20);
+/** O que o silêncio deixa livre: uns 4 min das duas trilhas, e a ficha e o banco, que usam o mesmo disco. */
+const SILENCE_RESERVE = 16 << 20;
 
 /** Uma escrita pode aceitar só parte dos bytes sem dar erro, como no fim do disco: o resto vai nas seguintes. */
 async function writeAll(handle: FileHandle, data: Uint8Array, at: number): Promise<void> {
@@ -248,7 +250,7 @@ export class FsMeetingFiles implements MeetingFiles {
       await handle.close().catch(() => undefined);
       throw error;
     }
-    return new WavWriter(handle);
+    return new WavWriter(handle, () => this.freeBytes(dirname(path)));
   }
 
   async repairTrack(path: string): Promise<number | null> {
@@ -365,14 +367,18 @@ class WavWriter implements TrackWriter {
   private uncut = false;
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly handle: FileHandle) {}
+  constructor(
+    private readonly handle: FileHandle,
+    private readonly freeBytes: () => Promise<number | null>,
+  ) {}
 
   append(pcm: Uint8Array): Promise<void> {
     return this.enqueue(async () => {
+      // O áudio vale mais que a posição dele: sem espaço de sobra, a lacuna espera o próximo pedaço.
+      const silence = this.missing && ((await this.freeBytes()) ?? 0) >= this.missing + SILENCE_RESERVE ? this.missing : 0;
       try {
-        await this.write(pcm, this.missing).catch((error: unknown) => {
-          if (!this.missing) throw error;
-          // O silêncio não coube: o áudio vale mais que a posição dele, e a lacuna espera o próximo pedaço.
+        await this.write(pcm, silence).catch((error: unknown) => {
+          if (!silence) throw error;
           return this.write(pcm, 0);
         });
       } catch (error) {
