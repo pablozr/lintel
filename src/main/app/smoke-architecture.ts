@@ -430,21 +430,105 @@ export async function architectureThroughUi(
     volta: false,
   });
   win.setContentSize(1100, 700);
-  const hidden = await js<string[]>(`(async () => {
-    const hidden = [];
-    const pause = () => new Promise((r) => setTimeout(r, 400));
-    await pause();
-    for (const id of [...document.querySelectorAll('[data-node]')].map((el) => el.getAttribute('data-node'))) {
-      document.querySelector('[data-testid="panel-close"]')?.click();
-      await pause();
-      document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await pause();
-      const box = document.querySelector('[data-node="' + id + '"]').getBoundingClientRect();
-      const frame = document.querySelector('.quadro').getBoundingClientRect();
-      if (box.top < frame.top - 1 || box.bottom > frame.bottom + 1 || box.left < frame.left - 1 || box.right > frame.right + 1) hidden.push(id);
+  // Abrir os detalhes estreita o quadro, e a caixa rola um ou dois quadros de tela depois: numa máquina lenta,
+  // passa de qualquer tempo fixo. Só vale com o painel já na posição e o desenho parado: antes de estreitar, a caixa
+  // também está à vista. Para na primeira que falhar, para o limite de tempo não se somar.
+  // Com movimento reduzido, que é quando a posição das peças já animou e a rolagem errou o alvo.
+  report['movimentoReduzidoNaMaquina'] = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+  win.webContents.debugger.attach('1.3');
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const hidden = await js<unknown[]>(`(async () => {
+    const all = (part) => [...document.querySelectorAll(part)];
+    const rect = (part) => {
+      const r = document.querySelector(part)?.getBoundingClientRect();
+      return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+    };
+    const panel = '[data-testid="architecture-details"]';
+    const state = (id) => {
+      const frame = document.querySelector('.quadro');
+      const svg = document.querySelector('[data-testid="diagram"]');
+      return {
+        caixa: rect('[data-node="' + id + '"]'),
+        quadro: rect('.quadro'),
+        painel: rect(panel),
+        rolagem: [frame.scrollLeft, frame.scrollTop],
+        maxima: [frame.scrollWidth - frame.clientWidth, frame.scrollHeight - frame.clientHeight],
+        viewBox: svg?.getAttribute('viewBox'),
+        desenho: rect('[data-testid="diagram"]'),
+        escolhido: all('[data-node].escolhido').map((el) => el.getAttribute('data-node')),
+      };
+    };
+    const ids = all('[data-node]').map((el) => el.getAttribute('data-node'));
+    if (!ids.length) return [{ falha: 'o desenho não tem nenhuma caixa' }];
+    // Separa "o app não pediu a rolagem" de "pediu, e ela não bastou".
+    const scrolls = [];
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (...args) {
+      const frame = document.querySelector('.quadro');
+      const before = frame.scrollTop;
+      const altura = (el) => Math.round(el?.getBoundingClientRect().height ?? 0);
+      const medida = [altura(this), altura(this.querySelector('.caixa'))];
+      scroll.apply(this, args);
+      scrolls.push({ em: performance.now(), no: this.getAttribute('data-node'), de: before, para: frame.scrollTop, medida });
+    };
+    const closed = (s) => (s.painel ? 'o painel não fechou' : '');
+    const inView = ({ caixa, quadro, painel }) => {
+      if (!painel) return 'o painel não abriu';
+      if (quadro.right > painel.left) return 'o quadro não estreitou';
+      if (!caixa) return 'a caixa sumiu do desenho';
+      return caixa.top >= quadro.top - 1 && caixa.bottom <= quadro.bottom + 1 && caixa.left >= quadro.left - 1 && caixa.right <= quadro.right + 1
+        ? '' : 'a caixa está fora do quadro';
+    };
+    // Devolve o que houve, com o caminho até ali, ou null quando a condição vale com o desenho parado.
+    const settled = async (id, wrong) => {
+      const start = performance.now();
+      const path = [];
+      let last = '';
+      let lastStep = '';
+      let frames = 0;
+      for (let still = 0; still < 5; ) {
+        // Com a janela escondida não há quadro de tela: sem este prazo, o smoke morreria sem relatório.
+        frames += await Promise.race([new Promise((r) => requestAnimationFrame(() => r(1))), new Promise((r) => setTimeout(() => r(0), 1000))]);
+        const now = state(id);
+        const text = JSON.stringify(now);
+        const ms = Math.round(performance.now() - start);
+        // Sem o painel: a animação dele encheria o caminho de passos iguais.
+        const step = JSON.stringify({ quadro: now.quadro, desenho: now.desenho, rolagem: now.rolagem, maxima: now.maxima, escolhido: now.escolhido });
+        if (step !== lastStep) path.push({ ms, ...JSON.parse(step) });
+        lastStep = step;
+        still = !wrong(now) && text === last ? still + 1 : 0;
+        last = text;
+        if (still < 5 && ms > 5000) {
+          const asked = scrolls.filter((c) => c.em >= start).map((c) => ({ ...c, em: Math.round(c.em - start) }));
+          const node = document.querySelector('[data-node="' + id + '"]');
+          if (node) scroll.call(node, { block: 'nearest', inline: 'nearest' });
+          return {
+            id, falha: wrong(now) || 'o desenho não parou', ...now, ms, quadrosDeTela: frames, mudancas: path.length, caminho: path.slice(-12),
+            rolagensPedidas: asked.slice(-12), rolandoDeNovo: inView(state(id)) || 'a caixa fica à vista',
+            janela: [innerWidth, innerHeight, devicePixelRatio, document.visibilityState],
+          };
+        }
+      }
+      return null;
+    };
+    try {
+      for (const id of ids) {
+        document.querySelector('[data-testid="panel-close"]')?.click();
+        const open = await settled(id, closed);
+        if (open) return [open];
+        document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        const out = await settled(id, inView);
+        if (out) return [out];
+      }
+      // Uma rolagem seguinte às vezes conserta a que mirou errado: a medida errada reprova mesmo com a caixa à vista.
+      const stretched = scrolls.filter(({ medida: [node, box] }) => node > box + 1);
+      if (stretched.length) return [{ falha: 'a rolagem mediu uma peça da caixa no lugar velho', rolagens: stretched.slice(-12) }];
+      return [];
+    } finally {
+      Element.prototype.scrollIntoView = scroll;
     }
-    return hidden;
   })()`);
+  win.webContents.debugger.detach();
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
   // Os controles não cobrem o desenho: ficam todos acima do quadro, a 8px dele.

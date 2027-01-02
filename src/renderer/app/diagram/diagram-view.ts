@@ -382,6 +382,10 @@ const KIND_LABEL = { client: 'cliente', service: 'serviço', db: 'banco de dados
       margin: auto;
       font-family: var(--font-sans);
     }
+    /* O mesmo para a posição das peças: com uma delas no lugar velho, a caixa mede mais que o quadro, e a rolagem mira o topo errado. */
+    :where(.quadro > svg *) {
+      transition-property: none;
+    }
     .no {
       cursor: pointer;
       outline: 0;
