@@ -71,6 +71,13 @@ it.each<[string, string[]]>([
   ...['mais segura', 'menos cara', 'indicada', 'correta', 'sugerida', 'preferível', 'aconselhável', 'PADRÃO', 'ideal', 'ótima', 'arriscada', 'barata', 'adequada', 'melhor', 'pior'].map(
     (word): [string, string[]] => ['Onde roda?', [`Nuvem ${word}`, own]],
   ),
+  // Elogio e crítica com palavra comum, que a primeira lista deixava passar.
+  ...['rápida e simples', 'sem dor de cabeça', 'difícil de manter', 'fácil de manter', 'lenta', 'complicada', 'econômica', 'eficiente', 'vantajosa', 'superior', 'inferior', 'excelente'].map(
+    (words): [string, string[]] => ['Onde roda?', [`Nuvem ${words}`, own]],
+  ),
+  ['Onde roda o clube de vantagens com mais vantagens?', ['Na nuvem', own]],
+  ['Quais as vantagens da fila?', ['Com fila', 'Sem fila']],
+  ['Onde convém rodar?', ['Na nuvem', own]],
   ['Onde é aconselhável rodar?', ['Na nuvem', own]],
   ['Qual é o lugar correto para rodar?', ['Na nuvem', own]],
 ])('descarta a que induz: %s %j', (question, options) => {
@@ -96,6 +103,13 @@ it.each<[string, string[]]>([
   ['Onde guardar os agendamentos?', ['Banco relacional', 'Banco de documentos']],
   // Palavras que só parecem recomendar.
   ['Como o corretor guarda o certificado?', ['Node.js com C++', 'Painel de indicadores']],
+  // Nomes legítimos que parecem elogio.
+  ['Onde ficam os arquivos?', ['S3 Standard', 'Disco do servidor']],
+  ['Como o app lê o código de barras?', ['Leitura pela câmera', 'Leitor externo']],
+  ['Como o cliente paga?', ['Simples Nacional', 'Lucro presumido']],
+  ['Como o cliente usa o clube de vantagens?', ['Aplicativo', 'Site']],
+  ['Como avisar o convênio?', ['Mensagem', 'E-mail']],
+  ['Por onde a notificação sai?', ['Amazon Simple Queue Service', 'Firebase']],
 ])('a pergunta neutra passa: %s', (question, options) => {
   expect(read(item(question, options))).toHaveLength(1);
 });

@@ -262,6 +262,23 @@ describe('consultas de outros agentes', () => {
     expect(output.trim().split(/\r?\n/)).toEqual(paths.map((path) => `LINTEL_USER_DATA=${path}`));
   }, 60_000);
 
+  it('o palpite privado do projeto liberado não sai em nenhuma ferramenta (ADR-0054)', async () => {
+    const { run, userData } = setup();
+    const answer = 'Pix no cofre azul';
+    const db = new DatabaseSync(join(userData, 'lintel.sqlite'), { enableForeignKeyConstraints: false });
+    db.prepare("INSERT INTO hunch_rounds (run_id, project_id, questions, decisions, links) VALUES ('r1', 'loja', ?, 'v1', ?)").run(
+      JSON.stringify([{ question: 'Como a loja cobra por Pix no cofre azul?', options: [answer, 'Cartão'], answer }]),
+      JSON.stringify([{ question: 'Como a loja cobra por Pix no cofre azul?', decision: 'D-01' }]),
+    );
+    db.close();
+    for (const call of [(s: AccessSession) => listSharedProjects(s), ...tools('loja')]) {
+      const found = JSON.stringify(await run(call));
+      expect(found).toContain('oja');
+      expect(found).not.toContain('cofre azul');
+    }
+    expect((await run((s) => searchDecisions(s, { projeto: 'loja', busca: 'cofre' }))).total).toBe(0);
+  });
+
   it('limita a quantidade e o tamanho e avisa que cortou', async () => {
     const files = projectFiles('loja', 'Loja');
     files['reunioes/2026-12-20-1400/transcricao.json'] = transcript(

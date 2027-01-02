@@ -1,4 +1,4 @@
-import type { ProviderId, RunEvent, SkillInfo, StageId, WorkflowSettings } from '../../../../shared/contracts';
+import type { Architecture, ProviderId, RunEvent, SkillInfo, StageId, WorkflowSettings } from '../../../../shared/contracts';
 import type { AgentPort, Skill } from './agent-port';
 import type { ChatStore } from './chat-store';
 import type { ConsentRecord, LinkedCode } from './code';
@@ -79,7 +79,7 @@ export interface WorkflowDeps {
   redaction: RedactionStore;
   redactedCopy: RedactedCopy;
   /** O palpite privado (ADR-0054). */
-  hunches: { enabled(): boolean; store: HunchStore };
+  hunches: { enabled(): boolean; store: HunchStore; readDecisions(yaml: string): Architecture['decisions'] };
   /** O repositório ligado a um projeto que já tem código (ADR-0049). */
   code: LinkedCode;
   /** Manda um evento de execução para a tela. */

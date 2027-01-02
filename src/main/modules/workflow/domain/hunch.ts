@@ -29,18 +29,22 @@ export function hunchPrompt(requirements: string): string {
 
 /** Lê a resposta e fica só com as perguntas que servem. Vazio: não há o que mostrar. */
 export function readHunches(answer: string): Hunch[] {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(answer.slice(answer.indexOf('['), answer.lastIndexOf(']') + 1));
-  } catch {
-    return [];
-  }
   const hunches: Hunch[] = [];
-  for (const item of Array.isArray(raw) ? raw : []) {
+  for (const item of readJsonList(answer)) {
     const hunch = toHunch(item);
     if (hunch && !hunches.some((other) => byName(other.question, hunch.question) === 0)) hunches.push(hunch);
   }
   return hunches.slice(0, MAX_QUESTIONS);
+}
+
+/** A lista JSON dentro da resposta. Vazia se não houver uma legível. */
+export function readJsonList(answer: string): unknown[] {
+  try {
+    const raw: unknown = JSON.parse(answer.slice(answer.indexOf('['), answer.lastIndexOf(']') + 1));
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
 }
 
 function toHunch(item: unknown): Hunch | null {
@@ -66,9 +70,9 @@ const WORDS = String.raw`[\p{L}\p{N}]+(?:[-./'’&][\p{L}\p{N}]+)*[+#]*(?: [\p{L
 const NAME = new RegExp(`^${WORDS}$`, 'u');
 /** Uma frase só, que já começa perguntando. */
 const QUESTION = new RegExp(String.raw`^(?:(?:a|até|com|de|em|para|por) )?(?:aonde|onde|como|quando|quem|qual|quais|que|quantos?|quantas?) ${WORDS}\?$|^o que ${WORDS}\?$`, 'iu');
-/** Sem acento. Comparação, elogio e crítica. */
+/** Sem acento. Comparação, elogio e crítica. "Simples Nacional" e "clube de vantagens" são nomes. */
 const JUDGES =
-  /\b(mais|menos|maior(es)?|menor(es)?|melhor(es)?|pior(es)?|recomend\w*|aconselh\w*|sugest\w*|suger\w*|prefer\w*|ideal|ideais|padrao|padroes|(corret|cert|errad|indicad|adequad|apropriad|otim|segur|insegur|arriscad|perigos|barat|car|robust|modern|ultrapassad|obsolet)(o|a|os|as|amente)|confiave(l|is))\b/;
+  /\b(mais|menos|maior(es)?|menor(es)?|melhor(es)?|pior(es)?|recomend\w*|aconselh\w*|sugest\w*|suger\w*|prefer\w*|ideal|ideais|padrao|padroes|(corret|cert|errad|indicad|adequad|apropriad|otim|segur|insegur|arriscad|perigos|barat|car|robust|modern|ultrapassad|obsolet|rapid|lent|complicad|economic)(o|a|os|as|amente)|confiave(l|is)|(facil|dificil)(mente)?|(fac|dific)eis|simples(?! nacional)|simplesmente|eficien\w*|excelentes?|superior(es)?|inferior(es)?|(?<!\bclube de )(des)?vanta(gem|gens|jos\w+)|convem|convenientes?|dor(es)? de cabeca)\b/;
 /** O que não é nome: explicação, sim ou não, e o "Não sei" que o cartão já tem. */
 const NOT_A_NAME = /\b(que|porque|pois|por ser)\b|^(sim|nao|concordo|discordo|outr[oa]s?|nenhuma?|tanto faz)\b/;
 
