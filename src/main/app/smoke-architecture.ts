@@ -433,6 +433,10 @@ export async function architectureThroughUi(
   // Abrir os detalhes estreita o quadro, e a caixa rola um ou dois quadros de tela depois: numa máquina lenta,
   // passa de qualquer tempo fixo. Só vale com o painel já na posição e o desenho parado: antes de estreitar, a caixa
   // também está à vista. Para na primeira que falhar, para o limite de tempo não se somar.
+  // Com movimento reduzido, que é quando a posição das peças já animou e a rolagem errou o alvo.
+  report['movimentoReduzidoNaMaquina'] = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+  win.webContents.debugger.attach('1.3');
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const hidden = await js<unknown[]>(`(async () => {
     const all = (part) => [...document.querySelectorAll(part)];
     const rect = (part) => {
@@ -462,8 +466,10 @@ export async function architectureThroughUi(
     Element.prototype.scrollIntoView = function (...args) {
       const frame = document.querySelector('.quadro');
       const before = frame.scrollTop;
+      const altura = (el) => Math.round(el?.getBoundingClientRect().height ?? 0);
+      const medida = [altura(this), altura(this.querySelector('.caixa'))];
       scroll.apply(this, args);
-      scrolls.push({ em: performance.now(), no: this.getAttribute('data-node'), de: before, para: frame.scrollTop });
+      scrolls.push({ em: performance.now(), no: this.getAttribute('data-node'), de: before, para: frame.scrollTop, medida });
     };
     const closed = (s) => (s.painel ? 'o painel não fechou' : '');
     const inView = ({ caixa, quadro, painel }) => {
@@ -506,22 +512,23 @@ export async function architectureThroughUi(
       return null;
     };
     try {
-      // A falha é rara: três voltas dão mais chance de vê-la, e uma só que falhe já reprova.
-      for (let round = 0; round < 3; round++) {
-        for (const id of ids) {
-          document.querySelector('[data-testid="panel-close"]')?.click();
-          const open = await settled(id, closed);
-          if (open) return [open];
-          document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-          const out = await settled(id, inView);
-          if (out) return [out];
-        }
+      for (const id of ids) {
+        document.querySelector('[data-testid="panel-close"]')?.click();
+        const open = await settled(id, closed);
+        if (open) return [open];
+        document.querySelector('[data-node="' + id + '"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        const out = await settled(id, inView);
+        if (out) return [out];
       }
+      // Uma rolagem seguinte às vezes conserta a que mirou errado: a medida errada reprova mesmo com a caixa à vista.
+      const stretched = scrolls.filter(({ medida: [node, box] }) => node > box + 1);
+      if (stretched.length) return [{ falha: 'a rolagem mediu uma peça da caixa no lugar velho', rolagens: stretched.slice(-12) }];
       return [];
     } finally {
       Element.prototype.scrollIntoView = scroll;
     }
   })()`);
+  win.webContents.debugger.detach();
   report['foraDaVista'] = hidden;
   checks['escolhidoAVista'] = hidden.length === 0;
   // Os controles não cobrem o desenho: ficam todos acima do quadro, a 8px dele.

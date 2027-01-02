@@ -223,3 +223,9 @@ it('o tamanho do desenho não anima: com movimento reduzido, o foco ao voltar ro
   const source = readFileSync(join(import.meta.dirname, 'diagram-view.ts'), 'utf8');
   expect(/\.quadro > svg \{([^}]*)\}/.exec(source)![1]).toContain('transition-property: none;');
 });
+
+it('nada dentro do desenho anima a posição: o símbolo no lugar velho esticava a caixa, e ela ficava fora da vista', () => {
+  const source = readFileSync(join(import.meta.dirname, 'diagram-view.ts'), 'utf8');
+  // Sem peso (:where), para as transições de cor e de opacidade das caixas continuarem valendo.
+  expect(/:where\(\.quadro > svg \*\) \{([^}]*)\}/.exec(source)?.[1]).toContain('transition-property: none;');
+});
