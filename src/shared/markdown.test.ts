@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMarkdownStream, documentTitle, listTree, parseInline, parseMarkdown, type ListBlock } from './markdown';
+import { createMarkdownStream, documentTitle, listRuns, listTree, parseInline, parseMarkdown, type ListBlock, type ListNode } from './markdown';
 
 describe('createMarkdownStream', () => {
   it('preserva os blocos terminados e não altera o resultado anterior', () => {
@@ -264,5 +264,151 @@ describe('parseInline', () => {
       { kind: 'text', text: ' até sexta, ' },
       { kind: 'code', text: '03:12' },
     ]);
+  });
+});
+
+/** A lista como a tela a desenha: `3(a b)` é uma lista numerada a partir de 3, `-(a b)` uma com marcadores. Cada `>` antes dela é um nível de recuo que vem de um bloco anterior. */
+function drawn(source: string): string {
+  const runs = (nodes: ListNode[]): string =>
+    listRuns(nodes)
+      .map((run) => `${'>'.repeat(run.indent)}${run.start ?? '-'}(${run.nodes.map((n) => n.item.map((p) => p.text).join('') + runs(n.children)).join(' ')})`)
+      .join('');
+  return parseMarkdown(source)
+    .map((b) => (b.kind === 'list' ? runs(listTree(b)) : b.kind))
+    .join(' ');
+}
+
+/** Os trechos em linha, curtos de ler: `code:x`, e só o texto quando não há marca. */
+const inline = (source: string) => parseInline(source).map((p) => (p.kind === 'text' ? p.text : `${p.kind}:${p.text}${p.href === undefined ? '' : '>' + p.href}`));
+
+describe('numeração das listas (CommonMark 5.2 e 5.3)', () => {
+  it.each([
+    ['sublista de marcadores entre os itens', '1. a\n   - x\n   - y\n2. b', '1(a-(x y) b)'],
+    ['marcadores sem recuo entre os itens', '1. a\n- x\n2. b', '1(a) -(x) 2(b)'],
+    ['parágrafo entre os itens', '1. a\n\n   texto\n\n2. b', '1(a) paragraph 2(b)'],
+    ['código entre os itens', '1. a\n   ```\n   x\n   ```\n2. b', '1(a) code 2(b)'],
+    ['começa em outro número', '3. a\n4. b', '3(a b)'],
+    ['começa em zero', '0. a\n1. b', '0(a b)'],
+    ['só o primeiro número vale', '1. a\n1. b\n7. c', '1(a b c)'],
+    ['linha em branco não recomeça', '1. a\n\n1. b\n\n1. c', '1(a) 2(b) 3(c)'],
+    ['números dentro de marcadores', '- a\n  1. x\n  2. y\n- b', '-(a1(x y) b)'],
+    ['a de dentro começa em outro número', '1. a\n   4. x\n   5. y\n2. b', '1(a4(x y) b)'],
+    ['dois tipos no mesmo nível de dentro', '- a\n  1. x\n  - m\n  2. y', '-(a1(x)-(m)2(y))'],
+    ['três níveis', '1. a\n   - x\n     1. fundo\n   - y\n2. b', '1(a-(x1(fundo) y) b)'],
+    ['recuo que não chega ao texto do item', '10. a\n  - x\n11. b', '10(a) -(x) 11(b)'],
+    ['número com mais de nove dígitos é texto', '1234567890. a', 'paragraph'],
+    ['sublista depois de linha em branco tem a contagem dela', '1. a\n\n   1. x\n   2. y\n\n2. b', '1(a) >1(x y) 2(b)'],
+    ['a sublista continua depois de outra linha em branco, e a de fora retoma', '1. a\n   1. x\n\n   2. y\n\n2. b', '1(a1(x)) >2(y) 2(b)'],
+    ['números dentro dos marcadores de dentro', '1. a\n   - p\n\n     1. q\n\n2. b', '1(a-(p)) >>1(q) 2(b)'],
+    ['a de fora retoma sem linha em branco', '1. a\n\n   1. x\n   2. y\n2. b\n   1. z\n3. c', '1(a) >1(x y) 2(b1(z) c)'],
+    ['a de fora retoma com todos os números iguais', '1. a\n\n   1. x\n   1. y\n\n1. b\n\n   1. z\n\n1. c', '1(a) >1(x y) 2(b) >1(z) 3(c)'],
+    ['volta dois níveis', '1. a\n\n   1. x\n\n      1. m\n      2. n\n\n2. b\n\n   1. z', '1(a) >1(x) >>1(m n) 2(b) >1(z)'],
+    ['volta um nível de cada vez', '1. a\n\n   1. x\n\n      1. m\n\n   2. y\n\n2. b', '1(a) >1(x) >>1(m) >2(y) 2(b)'],
+    ['recuo por tabulação', '1. a\n\n\t1. x\n\t2. y\n\n2. b', '1(a) >1(x y) 2(b)'],
+    ['marcadores depois de linha em branco, entre os itens', '1. a\n\n   - p\n   - q\n\n2. b', '1(a) >-(p q) 2(b)'],
+    ['marcadores que continuam depois de linha em branco', '1. a\n   - p\n\n   - q\n\n2. b', '1(a-(p)) >-(q) 2(b)'],
+    ['volta ao nível de fora no mesmo bloco', '- a\n\n  - b\n- c', '-(a) >-(b)-(c)'],
+    ['volta dois níveis no mesmo bloco', '- a\n  - b\n\n    - c\n  - d\n- e', '-(a-(b)) >>-(c)>-(d)-(e)'],
+    ['a contagem continua depois de um nível mais fundo', '- a\n  1. x\n\n     - m\n  1. y\n  1. z\n- b', '-(a1(x)) >>-(m) >2(y z) -(b)'],
+    ['aninha dentro do bloco recuado', '- a\n\n  - b\n    - c\n\n    - d', '-(a) >-(b-(c)) >>-(d)'],
+    ['depois de um parágrafo, a de dentro não conta para a de fora', '1. a\n\n   texto\n\n   1. x\n   2. y\n\n2. b', '1(a) paragraph 1(x y) 2(b)'],
+  ])('%s', (_, source, expected) => {
+    expect(drawn(source)).toBe(expected);
+    const stream = createMarkdownStream();
+    for (let end = 0; end <= source.length; end++) expect(stream(source.slice(0, end))).toEqual(parseMarkdown(source.slice(0, end)));
+  });
+
+  it('recuo sem fim para de aprofundar, sem perder item', () => {
+    const list = parseMarkdown(Array.from({ length: 1500 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n'))[0] as ListBlock;
+    expect(list.items).toHaveLength(1500);
+    expect(Math.max(...list.levels!)).toBe(499);
+  });
+
+  it('abaixo do décimo nível os itens ficam lado a lado, cada um com o número dele', () => {
+    const at = (level: number, text: string) => `${'   '.repeat(level)}1. ${text}`;
+    const source = [...Array.from({ length: 10 }, (_, i) => at(i, `n${i}`)), at(10, 'x'), at(11, 'm'), at(10, 'y'), at(9, 'z'), at(8, 'w')].join('\n');
+    expect(drawn(source)).toContain('1(n81(n9)1(x)1(m)2(y)2(z) w)');
+  });
+
+  it('a caixa de tarefa continua no item dela com listas misturadas', () => {
+    expect(parseMarkdown('1. [x] a\n   - [ ] b\n2. c')[0]).toMatchObject({ checked: [true, false, null], levels: [0, 1, 0], numbers: [1, null, 2] });
+  });
+});
+
+describe('a posição dos blocos, onde a revisão ancora o comentário', () => {
+  it('não muda num documento que já aparecia certo', () => {
+    const source = [
+      '# Ata', '', 'Texto em', 'duas linhas.', '- um', '  - um.a', '- dois', '  continua', '', '- três', '', '1. a', '2. b', '- solto', '', '```ts', 'x', '', 'y', '```',
+      '> fala', '> fala', '---', '| a | b |', '|---|---|', '| 1 | 2 |', '', '- [ ] tarefa', '~~~', 'z', '~~~', 'fim',
+    ].join('\n');
+    // A lista de tipos e de itens foi tirada do leitor anterior a esta mudança.
+    expect(parseMarkdown(source).map((b) => (b.kind === 'list' ? `list ${b.items.length}` : b.kind))).toEqual([
+      'heading', 'paragraph', 'list 3', 'list 1', 'list 2', 'list 1', 'code', 'quote', 'rule', 'table', 'list 1', 'code', 'paragraph',
+    ]);
+  });
+});
+
+describe('cercas de código (CommonMark 4.5)', () => {
+  it.each([
+    ['a cerca maior guarda a menor', '````md\n```\nx\n```\n````\nfim', ['```\nx\n```', 'paragraph']],
+    ['a cerca com texto depois não fecha', '```\na\n``` b\nc\n```', ['a\n``` b\nc']],
+    ['o recuo da cerca sai das linhas', '  ```\n  a\n    b\n c\n  ```', ['a\n  b\nc']],
+    ['crases com fecho na mesma linha são código em linha', '```x``` e\nfim', ['paragraph']],
+  ])('%s', (_, source, expected) => {
+    expect(parseMarkdown(source).map((b) => (b.kind === 'code' ? b.text : b.kind))).toEqual(expected);
+  });
+});
+
+describe('marcas em linha, como no CommonMark', () => {
+  it.each([
+    // 6.1, código
+    ['``a ` b``', ['code:a ` b']],
+    ['use `` ` `` aqui', ['use ', 'code:`', ' aqui']],
+    ['` a ` e `  `', ['code:a', ' e ', 'code:  ']],
+    ['``a` b', ['``a` b']],
+    ['`**a**` e `[x](y)`', ['code:**a**', ' e ', 'code:[x](y)']],
+    ['**a `b** c`', ['**a ', 'code:b** c']],
+    // 6.2, ênfase
+    ['campo snake_case_name e ação_de_teste', ['campo snake_case_name e ação_de_teste']],
+    ['ac\u0327a\u0303_de_a\u0301', ['ac\u0327a\u0303_de_a\u0301']],
+    ['"*é*", (**à**), _ó_.', ['"', 'em:é', '", (', 'strong:à', '), ', 'em:ó', '.']],
+    ['***a***', ['strong:a']],
+    ['**a *b* c**', ['strong:a b c']],
+    ['*a **b** c*', ['em:a ', 'strong:b', 'em: c']],
+    ['**5*3**', ['strong:5*3']],
+    ['2 * 3 * 4 e 2 ** 3 ** 4', ['2 * 3 * 4 e 2 ** 3 ** 4']],
+    ['x*(y+1)*z', ['x*(y+1)*z']],
+    ['**`GET /x`** e **use `y` já**', ['code:GET /x', ' e ', 'strong:use ', 'code:y', 'strong: já']],
+    ['==nota **forte** a=b==, se a == b == c', ['mark:nota forte a=b', ', se a == b == c']],
+    // O CommonMark deixaria os asteriscos à mostra; o app já mostrava negrito, e continua.
+    ['**Nota:**texto', ['strong:Nota:', 'texto']],
+    // 6.3, links
+    ['[a](b_(c).md)', ['link:a>b_(c).md']],
+    ['[a](https://x.io/w_(d) "Título")', ['link:a>https://x.io/w_(d)']],
+    ['[a](<b c.md>) [b](c\\).md)', ['link:a>b c.md', ' ', 'link:b>c).md']],
+    ['[a [1]](b) e [x [y](z)', ['link:a [1]>b', ' e [x ', 'link:y>z']],
+    ['**Ver [`ADR` *1*](x.md)**', ['strong:Ver ', 'link:ADR 1>x.md']],
+    ['[a](b c) [a](b(c) [a]()', ['[a](b c) [a](b(c) [a]()']],
+    // 2.4, escapes
+    ['\\[a\\]\\(b\\) \\*c\\* C:\\pasta Ctrl+\\,', ['[a](b) *c* C:\\pasta Ctrl+\\,']],
+  ])('%s', (source, expected) => {
+    expect(inline(source)).toEqual(expected);
+  });
+
+  it('HTML dentro das marcas fica como texto, e o destino do link sai como veio', () => {
+    expect(inline('**<img onerror=x>** [a](javascript:alert(1))')).toEqual(['strong:<img onerror=x>', ' ', 'link:a>javascript:alert(1)']);
+  });
+
+  it('marcas repetidas aos milhares não travam a leitura nem somem', () => {
+    const size = 50_000;
+    const times = (piece: string) => piece.repeat(Math.ceil(size / piece.length));
+    const literal = ['[', '*', '_', '`', '=', '![', '](', '[a](', '[a](b "', '*a ', '_a ', '`` ` '].map(times);
+    const nested = [times('[a') + '](' + times('x'), times('*a') + times('b*'), times('**a ') + times('b_'), times('_a ') + times('b* '), times('[') + times(']'), times('[a](b') + times(')'), times('(') + '[a](' + times('('), '` ' + times('a') + '`', '- ' + times(' ') + 'a\u2028b', '# ' + times(' ') + 'a\u2028b'];
+    const start = performance.now();
+    parseInline('['.repeat(5 * size));
+    for (const text of literal.slice(0, 7)) expect(parseInline(text)).toEqual([{ kind: 'text', text }]);
+    for (const text of [...literal, ...nested]) expect(parseMarkdown(text).length).toBe(1);
+    // Folga dos dois lados: em tempo linear tudo leva uma fração de segundo; em tempo quadrático, só os 250 mil `[` passam de 30 s.
+    expect(performance.now() - start).toBeLessThan(10_000);
   });
 });

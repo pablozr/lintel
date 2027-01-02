@@ -12,10 +12,12 @@ import { MeetingNav } from './meeting-nav';
 import { TranscriptView } from './transcript-view';
 
 const pending = vi.hoisted(() => new Set<{ run(): void }>());
+const afterPaint = vi.hoisted(() => [] as (() => void)[]);
 vi.mock('@angular/core', async (original) => {
   const signals = await import('@angular/core/primitives/signals');
   return {
     ...await original<typeof import('@angular/core')>(),
+    afterNextRender: (run: () => void) => afterPaint.push(run),
     effect: (run: (cleanup: (fn: () => void) => void) => void) =>
       signals.createWatch((cleanup) => run(cleanup), (dirty: Watch) => pending.add(dirty), true).notify(),
   };
@@ -34,14 +36,27 @@ afterEach(() => void vi.unstubAllGlobals());
 
 function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, play = vi.fn(async () => {}), detectChanges = () => {} } = {}) {
   const pause = vi.fn();
-  vi.stubGlobal('Audio', class {
-    paused = true;
-    play = play;
-    pause = pause;
-    load = vi.fn();
-    removeAttribute = vi.fn();
-    addEventListener = vi.fn();
-  });
+  const listeners = new Map<string, () => void>();
+  let src = '';
+  const audio = {
+    get src() { return src; },
+    // Trocar o src recarrega o elemento, e a recarga volta a velocidade ao padrão (spec HTML, media element load algorithm).
+    set src(next: string) {
+      src = next;
+      Object.assign(this, { error: null, currentTime: 0, playbackRate: 1 });
+    },
+    playbackRate: 1,
+    paused: true,
+    error: null as object | null,
+    currentTime: 0,
+    play,
+    pause,
+    load: vi.fn(),
+    removeAttribute: vi.fn(),
+    addEventListener: (name: string, run: () => void) => void listeners.set(name, run),
+  };
+  vi.stubGlobal('Audio', function (src: string) { return Object.assign(audio, { src }); });
+  const fire = (name: string) => listeners.get(name)!();
   const frames = new Map<number, () => void>();
   let frameId = 0;
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.set(++frameId, run), frameId));
@@ -83,7 +98,7 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { view, audio, fire, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -349,6 +364,133 @@ it.each([
   const second = setup({ nav });
   await hear(second);
   expect(second.play).toHaveBeenCalledTimes(1);
+});
+
+it('pedir para tocar mostra carregando, e só o som começado vira tocando', async () => {
+  const mounted = setup();
+  const { view, nav, fire, audio, frame } = mounted;
+  const state = () => [view['playing'](), view['loading'](), view['slow']()];
+  nav.open('A', 'm', 5);
+  await hear(mounted);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    fire('play');
+    fire('waiting');
+    await settle();
+    expect(state()).toEqual([true, true, false]);
+    vi.advanceTimersByTime(400);
+    expect(state()).toEqual([true, true, true]);
+    // Os dados chegaram, mas a saída de áudio ainda não abriu: o tempo está parado.
+    fire('playing');
+    frame();
+    await settle();
+    expect(state()).toEqual([true, true, true]);
+    audio.currentTime += 0.02;
+    frame();
+    await settle();
+    expect(state()).toEqual([true, false, false]);
+    // Os dados acabam no meio, e a pessoa pausa antes de voltarem.
+    fire('waiting');
+    await settle();
+    vi.advanceTimersByTime(400);
+    expect(state()).toEqual([true, true, true]);
+    fire('pause');
+    await settle();
+    expect([view['playing'](), view['slow']()]).toEqual([false, false]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const AUDIO_FAILED = 'Não deu para tocar o áudio desta reunião.';
+
+/** O áudio falha como no Chromium: o elemento guarda o erro e não se pausa sozinho. */
+async function failing(at = 5) {
+  const mounted = setup();
+  const { nav, fire, audio, ws, pause } = mounted;
+  pause.mockImplementation(() => void (audio.paused = true));
+  nav.open('A', 'm', at);
+  await hear(mounted);
+  /** O que a tela mostrou em cada pintura: um alerta igual ao que já está nela não é lido de novo. */
+  const painted: (string | null)[] = [];
+  const paint = () => {
+    painted.push(ws.error());
+    afterPaint.splice(0).forEach((run) => run());
+    painted.push(ws.error());
+  };
+  const fail = async () => {
+    fire('play');
+    audio.paused = false;
+    audio.error = { code: 4 };
+    fire('error');
+    await settle();
+  };
+  return { ...mounted, painted, paint, fail };
+}
+
+it('o áudio que falha avisa e solta o botão; tocar de novo pede o arquivo por outra URL, do mesmo ponto', async () => {
+  const { view, fire, audio, ws, paint, fail } = await failing();
+  await fail();
+  paint();
+  expect([view['playing'](), ws.error()]).toEqual([false, AUDIO_FAILED]);
+  // Reler o projeto apaga o aviso do app; a faixa continua dizendo que o áudio falhou.
+  ws.error.set(null);
+  expect(view['broken']()).toBe(true);
+
+  const failed = audio.src;
+  view['toggle']();
+  expect(audio.src).not.toBe(failed);
+  expect(new URL(audio.src).pathname).toBe(new URL(failed).pathname);
+  expect(audio.currentTime).toBe(5);
+  fire('play');
+  expect(view['broken']()).toBe(false);
+});
+
+it('a falha no meio mantém a posição e a velocidade ao tocar de novo', async () => {
+  const { view, fire, audio, fail } = await failing();
+  view['nextRate']();
+  view['nextRate']();
+  fire('play');
+  fire('playing');
+  audio.currentTime = 21.5;
+  fire('timeupdate');
+  await fail();
+  view['toggle']();
+  expect([audio.currentTime, audio.playbackRate, view['rateLabel']()]).toEqual([21.5, 1.5, '1,5×']);
+});
+
+it('cada falha seguida avisa de novo, mesmo que venha antes de a tela redesenhar', async () => {
+  const { view, ws, painted, paint, fail } = await failing();
+  await fail();
+  paint();
+  view['toggle']();
+  expect(ws.error()).toBeNull();
+  await fail();
+  paint();
+  expect(painted).toEqual([null, AUDIO_FAILED, null, AUDIO_FAILED]);
+
+  // Quem já tocou de novo antes da pintura não recebe o aviso da falha passada.
+  view['toggle']();
+  await fail();
+  view['toggle']();
+  paint();
+  expect(ws.error()).toBeNull();
+});
+
+it('tocar de novo não apaga um erro que não é do áudio', async () => {
+  const { view, ws, paint, fail } = await failing();
+  await fail();
+  paint();
+  ws.error.set('Não deu para salvar.');
+  view['toggle']();
+  expect(ws.error()).toBe('Não deu para salvar.');
+});
+
+it('o carregamento tem uma região de status que já está na página antes do texto, e sem o relógio', () => {
+  const source = readFileSync(join(import.meta.dirname, 'transcript-view.ts'), 'utf8');
+  const track = source.slice(source.indexOf('<div class="faixa">'), source.indexOf('sem-audio'));
+  expect(track).toMatch(/\n {10}<span class="so-leitor" role="status" data-testid="transcript-announce">\{\{ slow\(\) \? 'Carregando o áudio' : '' \}\}<\/span>/);
+  expect(track).not.toContain('@if');
 });
 
 const edits: [string, (view: TranscriptView) => void][] = [
