@@ -73,18 +73,19 @@ describe('chooseLenses', () => {
 
 describe('readStress', () => {
   const card = (alvo: string, cenario = 'A luz acaba no meio do registro.') =>
-    `  - cenario: ${cenario}\n    alvo: ${alvo}\n    muda: Guardar o rascunho ou recomeçar.\n    sugestao: Guardar o rascunho.\n`;
+    `  - cenario: ${cenario}\n    alvo: ${alvo}\n    muda: [{ se: puder perder, entao: recomeça }, { se: não puder, entao: guarda o rascunho }]\n    sugestao: Guardar o rascunho.\n`;
   const read = (...cards: string[]) => readStress(`cartoes:\n${cards.join('')}`, requirements(['Regra.']));
 
   it('lê os cartões, com alvo em requisito ou no projeto', () => {
     const { cards, problems } = read(card('RF-01'), card('RN-01'), card('projeto'));
     expect(problems).toEqual([]);
     expect(cards?.map((c) => c.target)).toEqual(['RF-01', 'RN-01', 'projeto']);
-    expect(cards?.[0]).toEqual({ scenario: 'A luz acaba no meio do registro.', target: 'RF-01', change: 'Guardar o rascunho ou recomeçar.', suggestion: 'Guardar o rascunho.' });
+    expect(cards?.[0]).toEqual({ scenario: 'A luz acaba no meio do registro.', target: 'RF-01', paths: [{ condition: 'puder perder', outcome: 'recomeça' }, { condition: 'não puder', outcome: 'guarda o rascunho' }], suggestion: 'Guardar o rascunho.' });
   });
 
-  it('nenhum cartão é uma resposta válida', () => {
-    expect(readStress('cartoes: []', requirements())).toEqual({ cards: [], written: 0, unknown: [], problems: [] });
+  it('nenhum cartão é uma resposta válida, e as lentes dizem o que foi olhado', () => {
+    expect(readStress('lentes: [pre-mortem, falha, outra]\ncartoes: []', requirements())).toEqual({ cards: [], lenses: ['falha', 'pre-mortem'], written: 0, unknown: [], problems: [] });
+    expect(readStress('cartoes: []', requirements()).lenses).toEqual([]);
   });
 
   it.each(['RF-42', 'RF-09', 'PA-01', 'rf-01'])('recusa o alvo %s: inexistente, retirado, pergunta ou fora do padrão', (id) => {
@@ -103,8 +104,23 @@ describe('readStress', () => {
 
   it('arquivo quebrado ou com campo faltando não vira cartão', () => {
     expect(readStress('cartoes: [', requirements()).cards).toBeNull();
-    const missing = readStress('cartoes:\n  - { cenario: Algo., alvo: RF-01, muda: Algo. }\n', requirements());
+    const missing = readStress('cartoes:\n  - { cenario: Algo., alvo: RF-01, muda: [{ se: a, entao: b }, { se: c, entao: d }] }\n', requirements());
     expect(missing.cards).toBeNull();
     expect(missing.problems).toEqual([expect.stringContaining('falta sugestao')]);
+  });
+
+  it.each([
+    ['em texto corrido, do formato antigo', 'Guardar ou recomeçar.', 'formato antigo'],
+    ['com um caminho', '[{ se: a, entao: b }]', 'de 2 a 3'],
+    ['com quatro caminhos', `[${Array(4).fill('{ se: a, entao: b }').join(', ')}]`, 'de 2 a 3'],
+    ['sem o entao', '[{ se: a }, { se: c, entao: d }]', 'entao'],
+  ])('recusa o muda %s, e diz o motivo', (_, muda, problem) => {
+    const reading = readStress(`cartoes:\n  - { cenario: Algo., alvo: RF-01, muda: ${muda}, sugestao: Algo. }\n`, requirements());
+    expect(reading.cards).toBeNull();
+    expect(reading.problems.join()).toContain(problem);
+  });
+
+  it('nem analisa um arquivo enorme', () => {
+    expect(readStress(`cartoes: []\n#${'x'.repeat(64_000)}`, requirements())).toMatchObject({ cards: null, problems: [expect.stringContaining('grande demais')] });
   });
 });

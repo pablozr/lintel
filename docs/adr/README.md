@@ -57,6 +57,7 @@ Uma ADR registra uma decisão que custa caro mudar: o contexto, o que foi decidi
 | [0052](0052-decisao-em-ordem-neutra.md) | A decisão mostra a pergunta e os dois lados antes da escolha do arquiteto (complementa a 0005 e a 0012) | aceita |
 | [0053](0053-o-que-perdi-por-clique.md) | "O que perdi?" manda o texto ao vivo só no clique e não guarda a resposta (complementa a 0017, a 0025, a 0033 e a 0050) | aceita |
 | [0054](0054-palpite-privado-na-espera.md) | O palpite de quem decide é privado e vem antes da arquitetura (complementa a 0005, a 0017, a 0033, a 0052 e a 0053) | aceita |
+| [0055](0055-respostas-da-prova-de-estresse.md) | Cartões e respostas da prova de estresse ficam fora dos requisitos (complementa a 0036, a 0049 e a 0051) | proposta |
 
 ## Modelo
 

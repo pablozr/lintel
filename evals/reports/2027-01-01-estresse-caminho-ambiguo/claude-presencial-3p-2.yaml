@@ -1,0 +1,44 @@
+lentes: [dinheiro, falha, pre-mortem]
+cartoes:
+  - cenario: Às 18h o pedido sai do celular do vendedor, mas o ERP está fora do ar ou recusa o pedido. O vendedor acha que deu certo, o escritório não vê nada, e a falta só aparece quando o cliente liga cobrando a entrega.
+    alvo: RF-08
+    muda:
+      - se: o escritório for o responsável por resolver
+        entao: o sistema tenta de novo sozinho e mostra ao escritório uma lista dos pedidos que não entraram no ERP, com o motivo
+      - se: o vendedor for o responsável por resolver
+        entao: o app mostra a situação de cada pedido e avisa o vendedor quando o ERP recusar um deles
+    sugestao: Tentar de novo sozinho e deixar com o escritório a lista do que não entrou, com o vendedor vendo a situação de cada pedido.
+  - cenario: A tabela da Serra sobe de manhã, e o vendedor sem sinal fecha um pedido com o preço antigo. À tarde o pedido sobe, e o cliente contesta se o boleto vier com um valor diferente do combinado.
+    alvo: RN-01
+    muda:
+      - se: o preço combinado na visita tiver de valer
+        entao: o pedido entra no ERP com o preço da tabela que estava no aparelho, e a empresa assume a diferença
+      - se: só o preço novo puder ser faturado
+        entao: o pedido fica parado quando sobe, até o vendedor confirmar o novo valor com o cliente
+      - se: o preço antigo puder valer só por um prazo
+        entao: a tabela no aparelho ganha uma validade, e o pedido feito depois dela precisa de revisão
+    sugestao: Honrar o preço combinado na visita, com um prazo de validade para a tabela do aparelho.
+  - cenario: Inseguro com o app, o vendedor registra o pedido nele e também manda a foto pelo WhatsApp, como sempre fez. O escritório digita a foto, o pedido fica em dobro no ERP e o cliente recebe duas cargas e duas cobranças.
+    alvo: projeto
+    muda:
+      - se: o WhatsApp deixar de ser aceito a partir de uma data
+        entao: o projeto ganha treinamento, data de corte por região e a ordem para o escritório não digitar mais fotos
+      - se: o WhatsApp continuar como reserva para quando o app falhar
+        entao: o escritório passa a conferir, antes de digitar uma foto, se o pedido já veio pelo app
+    sugestao: Trocar uma região por vez, com data marcada para o escritório parar de digitar fotos.
+  - cenario: O supervisor da Serra está sem sinal, de folga ou de férias, e um pedido com 8% de desconto fica parado por dois dias. O vendedor já prometeu a entrega, e o cliente compra de outro.
+    alvo: RF-04
+    muda:
+      - se: o pedido não puder esperar além de um prazo
+        entao: o supervisor é avisado na hora, e o pedido passa para um substituto quando o prazo vence
+      - se: só o supervisor da região puder decidir, demore o que demorar
+        entao: o vendedor vê que o pedido está parado e avisa o cliente de que a entrega depende da aprovação
+    sugestao: Avisar o supervisor na hora e passar o pedido a um substituto definido se ele não responder no mesmo dia.
+  - cenario: Dois vendedores veem as mesmas 10 caixas de óleo no estoque da manhã, e cada um vende as 10 a um cliente. Os dois pedidos sobem às 18h, e só há mercadoria para um.
+    alvo: RF-07
+    muda:
+      - se: o pedido puder entrar mesmo sem estoque
+        entao: ele entra no ERP normalmente, e o escritório decide quem recebe e combina o resto com o outro cliente
+      - se: o pedido não puder entrar sem estoque
+        entao: o sistema confere o estoque quando o pedido sobe e devolve ao vendedor o que faltar, para ele ajustar com o cliente
+    sugestao: Deixar o pedido entrar com um aviso de falta de estoque para o escritório e o vendedor.

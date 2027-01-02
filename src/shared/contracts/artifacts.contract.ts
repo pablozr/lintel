@@ -215,6 +215,51 @@ export interface CoverageView {
   problems: string[];
 }
 
+export type StressLens = 'privacidade' | 'falha' | 'dinheiro' | 'pre-mortem';
+
+/** Um caminho de uma situação: se for assim, o projeto fica deste jeito. */
+export interface StressPath {
+  condition: string;
+  outcome: string;
+}
+
+/** `path` é a posição em `paths`, a partir de zero. */
+export type StressAnswer = { kind: 'caminho'; path: number } | { kind: 'propria'; text: string } | { kind: 'reuniao' } | { kind: 'descartar' };
+
+export interface StressSituation {
+  /** Sai do conteúdo: a situação reescrita por outra prova tem outra chave. */
+  key: string;
+  scenario: string;
+  /** ID de um requisito, ou `projeto`. */
+  target: string;
+  /** O texto de agora ou, se ele saiu, o de quando a pessoa respondeu. Null se o alvo é o projeto. */
+  requirement: string | null;
+  /** Mudou ou saiu depois da resposta: ela não vai aos requisitos até a pessoa responder de novo. */
+  requirementState: 'igual' | 'mudou' | 'retirado';
+  paths: StressPath[];
+  suggestion: string;
+  answer: StressAnswer | null;
+  /** Já está nos requisitos: dali em diante, muda pelo chat da etapa. */
+  taken: boolean;
+  /** Falso: a resposta é de uma prova anterior. */
+  current: boolean;
+}
+
+/** A prova de estresse com o que a pessoa respondeu (ADR-0055). */
+export interface StressView {
+  /** Já houve uma prova. */
+  searched: boolean;
+  /** O que a prova olhou, para dizer mesmo sem nenhum cartão. Vazia se o agente não disse. */
+  lenses: StressLens[];
+  situations: StressSituation[];
+  /** Só as da prova atual. */
+  decided: number;
+  total: number;
+  /** O estado que a tela mostra. Volta junto com a resposta, que é recusada se os arquivos mudaram. */
+  revision: string;
+  problems: string[];
+}
+
 export type AgendaKind = 'pergunta' | 'pendencia' | 'fala';
 
 /** `time` null: o item é desta reunião, mas sem fala apontada. */

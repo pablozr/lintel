@@ -1,0 +1,48 @@
+lentes: [dinheiro, falha, pre-mortem]
+cartoes:
+  - cenario: A tabela da Serra sobe de manhã, com o vendedor sem sinal. Ele fecha o pedido pelo preço antigo na frente do cliente, e o pedido só sobe às 18h, com a tabela nova já valendo.
+    alvo: RN-01
+    muda:
+      - se: valer o preço combinado com o cliente
+        entao: o pedido entra no ERP com o preço da tabela que estava no aparelho, e a empresa assume a diferença
+      - se: valer a tabela do momento em que o pedido sobe
+        entao: o pedido com preço alterado fica parado até o vendedor confirmar o novo valor com o cliente
+      - se: o preço antigo só puder valer por um prazo curto
+        entao: a tabela no aparelho ganha validade, e o app não fecha pedido com tabela vencida
+    sugestao: Manter o preço combinado com o cliente e dar à tabela do aparelho uma validade de poucos dias.
+  - cenario: Restam 10 caixas de óleo no estoque da manhã. Dois vendedores sem sinal vendem 10 caixas cada um, e às 18h sobem os dois pedidos para uma carga que só atende um.
+    alvo: RF-07
+    muda:
+      - se: a empresa aceitar vender acima do estoque
+        entao: os dois pedidos entram no ERP, e o escritório resolve a falta na hora de faturar
+      - se: o pedido sem estoque não puder entrar direto
+        entao: o sistema confere o estoque quando o pedido sobe e devolve ao vendedor o que faltou, para ele ajustar com o cliente
+      - se: a empresa preferir entregar só o que houver
+        entao: o pedido é atendido em parte, e falta definir quem tem prioridade e se o mínimo de R$ 300 ainda vale
+    sugestao: Conferir o estoque quando o pedido sobe e avisar o vendedor da falta, sem descartar o pedido.
+  - cenario: O ERP recusa um pedido às 18h, por exemplo por causa de um produto que saiu de linha. O vendedor já foi para casa achando que foi tudo enviado, e a falta só aparece quando o cliente reclama da entrega.
+    alvo: RF-08
+    muda:
+      - se: o vendedor for o responsável por corrigir
+        entao: o app mostra a situação de cada pedido e avisa o vendedor da recusa, com o motivo
+      - se: o escritório for o responsável por corrigir
+        entao: o projeto ganha uma tela com os pedidos recusados, e alguém do escritório a confere todo dia
+    sugestao: Avisar o vendedor no app, com o motivo, e dar ao escritório a lista dos pedidos recusados.
+  - cenario: O supervisor da Serra está de férias ou passa o dia sem sinal. Um pedido com 8% de desconto fica parado três dias, sem ninguém saber, e o cliente compra de outro fornecedor.
+    alvo: RF-03
+    muda:
+      - se: o pedido não puder esperar além de um prazo
+        entao: o sistema passa a aprovação a um substituto definido pela empresa quando o prazo vence
+      - se: só o supervisor da região puder aprovar
+        entao: o sistema cobra o supervisor e mostra ao vendedor que o pedido segue parado, para ele avisar o cliente
+      - se: o vendedor puder desistir do desconto maior
+        entao: ele pode baixar o desconto para até 7% e liberar o pedido sem aprovação
+    sugestao: Definir um substituto por região e passar o pedido a ele quando o supervisor não responder no mesmo dia.
+  - cenario: Na dúvida se o pedido subiu, o vendedor manda também a foto pelo WhatsApp, como sempre fez. O escritório digita, o pedido do app entra no ERP, e o cliente recebe a carga e o boleto em dobro.
+    alvo: projeto
+    muda:
+      - se: o WhatsApp deixar de ser aceito
+        entao: o comercial marca uma data de corte, e o escritório para de digitar pedidos de foto a partir dela
+      - se: o WhatsApp continuar como plano B
+        entao: o escritório precisa conferir, antes de digitar, se já existe pedido igual vindo do app
+    sugestao: Marcar uma data de corte por região e, depois dela, aceitar foto só quando o aparelho estiver quebrado.

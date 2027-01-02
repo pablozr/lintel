@@ -1,6 +1,6 @@
 import type { StageId } from '../../../../shared/contracts';
+import { STRESS_SKILL } from '../../../../shared/stress';
 import { FRAMING_NAMES } from '../domain/decision-framing';
-import { STRESS_SKILL } from '../domain/stress';
 import type { ArtifactsDeps } from '../ports';
 import { loadArchitecture } from './load-architecture';
 import { inspectCoverage } from './load-coverage';

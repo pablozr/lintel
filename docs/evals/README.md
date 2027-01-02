@@ -152,7 +152,7 @@ O que ele não mede: quantas falas da lista são mesmo pedidos. Os requisitos de
 
 O gabarito veio antes, mas quem escreveu as lentes e a skill, minutos depois, foi o mesmo autor, que já o conhecia. Isso favorece a nota: as perguntas das lentes podem apontar para as lacunas que ele tinha acabado de listar. A porcentagem de lacunas achadas é, portanto, otimista. Um número sem essa ajuda pede casos escritos por outra pessoa, que não leu as lentes.
 
-O código confere o formato, os IDs, o limite de cinco cartões e que houve uma só chamada ao agente. O juiz (`evals/juiz-estresse/SKILL.md`) recebe os requisitos, os cartões e as lacunas, sem a conversa. Ele diz qual cartão achou cada lacuna, com um trecho do cartão, e se cada cartão é útil ou por que não serve. Nota que falta, se repete ou cita um trecho que não existe conta contra a skill.
+O código confere o formato, os IDs, o limite de cinco cartões, se o arquivo diz as lentes do pedido (ADR-0055) e que houve uma só chamada ao agente. O juiz (`evals/juiz-estresse/SKILL.md`) recebe os requisitos, os cartões e as lacunas, sem a conversa. Ele diz qual cartão achou cada lacuna, com um trecho do cartão, e se cada cartão é útil ou por que não serve. Nota que falta, se repete ou cita um trecho que não existe conta contra a skill.
 
 A rodada passa com 60% ou mais das lacunas achadas, no máximo 1 em 5 cartões inúteis, nenhum ID inexistente, no máximo cinco cartões por execução e no máximo um no caso sem lacuna. Os cartões ficam em `evals/reports/AAAA-MM-DD-estresse/`, para conferir as notas à mão.
 

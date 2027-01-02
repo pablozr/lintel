@@ -1,6 +1,6 @@
 ---
 name: estresse
-description: Prova de estresse dos requisitos. Procura situações que ninguém pensou e que mudariam o projeto, e escreve no máximo cinco cartões em requisitos/estresse.yaml.
+description: Prova de estresse dos requisitos. Procura situações que ninguém pensou e que mudariam o projeto, e escreve no máximo cinco cartões em projeto/estresse.yaml.
 etapas: []
 ---
 
@@ -29,20 +29,26 @@ Cinco é o teto, não a meta. Projeto pequeno ou bem fechado pode terminar com u
 
 ## O que escrever
 
-Só `requisitos/estresse.yaml`, sempre reescrito por inteiro:
+Só `projeto/estresse.yaml`, sempre reescrito por inteiro. `projeto/` é uma subpasta, ao lado de `requisitos/`; crie-a se faltar. Isso vale mesmo que a pasta em que você está também se chame `projeto`: `estresse.yaml` solto ao lado de `requisitos/` é barrado. O formato:
 
 ```yaml
+lentes: [privacidade, pre-mortem]
 cartoes:
   - cenario: O sócio cancela o plano de manhã e a catraca ainda abre à tarde, porque o cartão só é bloqueado de madrugada.
     alvo: RF-04
-    muda: Se isso não puder acontecer, o bloqueio passa a ser na hora do cancelamento; se puder, basta avisar a portaria.
+    muda:
+      - se: isso não puder acontecer
+        entao: o bloqueio passa a ser na hora do cancelamento
+      - se: puder acontecer até a madrugada seguinte
+        entao: basta avisar a portaria
     sugestao: Bloquear na hora do cancelamento.
 ```
 
+- **lentes:** os nomes das lentes que o pedido trouxe, copiados dele. Escreva mesmo sem nenhum cartão: a pessoa precisa saber o que foi olhado.
 - **cenario:** uma ou duas frases com quem, quando e o que dá errado. Situação, não categoria: "risco de segurança" não é cenário.
 - **alvo:** um só ID, o do requisito que a situação põe à prova, copiado do `requisitos.yaml` (`RF`, `RNF` ou `RN`). Quando nenhum requisito trata do assunto, `projeto`. O app recusa o cartão com ID que não existe, com pergunta (`PA`) ou com item retirado.
-- **muda:** o que fica diferente no projeto conforme a resposta, com pelo menos duas respostas possíveis.
+- **muda:** de dois a três caminhos, um para cada resposta possível. Em `se`, a condição; em `entao`, o que fica diferente no projeto. A pessoa escolhe um deles, e o app lê os dois juntos como "Se isso não puder acontecer, o bloqueio passa a ser na hora do cancelamento": comece em minúscula e não ponha ponto final. Cada caminho tem de se entender sozinho, sem ler os outros.
 - **sugestao:** a resposta que você daria hoje, em uma frase.
-- Sem nada a apontar, escreva `cartoes: []`.
+- Sem nada a apontar, escreva as `lentes` e `cartoes: []`.
 
 Não dê nota aos requisitos e não monte tabela de riscos. Responda no chat em uma ou duas frases: quantos cartões e o mais grave.

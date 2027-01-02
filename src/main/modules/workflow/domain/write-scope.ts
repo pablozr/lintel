@@ -1,5 +1,6 @@
 import type { StageId } from '../../../../shared/contracts';
 import { CURRENT_STATE_FOLDER, CURRENT_STATE_SKILL } from '../../../../shared/current-state';
+import { STRESS_FILES, STRESS_SKILL } from '../../../../shared/stress';
 
 /**
  * Onde cada etapa pode escrever, relativo à pasta do projeto (ADR-0020).
@@ -13,9 +14,14 @@ export const WRITE_SCOPES: Record<StageId, readonly string[]> = {
   roadmap: ['roadmap/', 'adr/', 'AGENTS.md'],
 };
 
-/** A skill do estado atual roda na Arquitetura, mas só escreve na pasta dele (ADR-0049). */
+/** As skills que rodam numa etapa sem escrever na pasta dela: o estado atual (ADR-0049) e a prova de estresse (ADR-0055). */
+const SKILL_SCOPES = new Map<string, readonly string[]>([
+  [CURRENT_STATE_SKILL, [`${CURRENT_STATE_FOLDER}/`]],
+  [STRESS_SKILL, [STRESS_FILES.cards]],
+]);
+
 export function runScope(stage: StageId, skill: string): readonly string[] {
-  return skill === CURRENT_STATE_SKILL ? [`${CURRENT_STATE_FOLDER}/`] : WRITE_SCOPES[stage];
+  return SKILL_SCOPES.get(skill) ?? WRITE_SCOPES[stage];
 }
 
 /** Pastas que os provedores criam para si no projeto. Ficam fora do git só nesta máquina. */

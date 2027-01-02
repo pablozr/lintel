@@ -1,0 +1,42 @@
+lentes: [privacidade, falha, pre-mortem]
+cartoes:
+  - cenario: "Uma paciente de 70 anos responde ao lembrete \"minha filha não pode me levar amanhã\", ou manda um áudio, em vez de \"cancelo\". O sistema não entende, ela acha que avisou, o horário fica preso e ela ainda leva falta."
+    alvo: RF-09
+    muda:
+      - se: a resposta fora do padrão precisar ser tratada por alguém da clínica
+        entao: ela aparece para a recepção como pendência, e a Joana passa a ter essa fila para olhar todo dia
+      - se: o paciente tiver de resolver sozinho
+        entao: o lembrete traz botões de confirmar e cancelar, e qualquer outra resposta recebe o aviso de que a sessão continua marcada
+    sugestao: Usar botões no lembrete e mandar para a recepção o que vier fora deles.
+  - cenario: Uma paciente com guia de 10 sessões precisa abrir o link e escolher horário dez vezes. Ela desiste e pede tudo à Joana pelo WhatsApp, e um ano depois a recepção ainda perde duas horas por dia marcando.
+    alvo: RF-04
+    muda:
+      - se: o paciente costumar vir em dias e horários fixos
+        entao: o sistema passa a marcar várias sessões de uma vez, respeitando o saldo da guia e uma sessão por dia
+      - se: cada sessão for combinada só depois da anterior
+        entao: a marcação continua uma a uma, e o link oferece a próxima sessão logo depois de cada atendimento
+    sugestao: Permitir que a recepção marque a série inteira no balcão e deixar o link para trocas e cancelamentos.
+  - cenario: Bruno sai da clínica ou fica dois meses afastado. Os pacientes dele abrem o link, não encontram horário nenhum e não podem escolher outro fisioterapeuta, porque a definição só é gravada na avaliação.
+    alvo: RF-02
+    muda:
+      - se: outro fisioterapeuta puder assumir esses pacientes
+        entao: a recepção ganha a troca do fisioterapeuta definido sem nova avaliação, e o link passa a mostrar a agenda do substituto
+      - se: a troca exigir ver o caso de novo
+        entao: o link orienta o paciente a procurar a recepção para marcar uma nova avaliação
+    sugestao: Deixar a recepção trocar o fisioterapeuta a qualquer momento, sem nova avaliação obrigatória.
+  - cenario: O casal que se trata na clínica usa o celular da filha. Chegam dois lembretes no mesmo número, ela responde "cancelo" e o sistema cancela a sessão da pessoa errada, além de a filha ver os horários dos dois sem que a clínica tenha perguntado se podia.
+    alvo: RF-14
+    muda:
+      - se: um familiar puder cuidar das sessões do paciente
+        entao: o cadastro aceita o mesmo celular para mais de um paciente, registra quem foi autorizado, e cada lembrete e resposta fica ligado a uma sessão identificada pelo primeiro nome
+      - se: só o próprio paciente puder ver e mexer nas sessões dele
+        entao: cada celular vale para um único paciente, e quem não tem número próprio marca e recebe lembrete pela recepção
+    sugestao: Aceitar o celular de um familiar, com a autorização registrada pela recepção na avaliação.
+  - cenario: O WhatsApp fica fora do ar na véspera, ou o número do paciente foi digitado errado, e o lembrete não chega. Ninguém na clínica percebe, porque a Joana parou de mandar à mão, e no dia seguinte o paciente não vem e leva falta.
+    alvo: RF-07
+    muda:
+      - se: a clínica quiser avisar o paciente por outro meio
+        entao: a recepção vê ainda na véspera a lista de lembretes não entregues e liga para essas pessoas
+      - se: o lembrete for só uma cortesia
+        entao: a falta vale mesmo sem lembrete entregue, e a clínica avisa isso ao paciente na avaliação
+    sugestao: Mostrar à recepção, ainda na véspera, os lembretes que não foram entregues.

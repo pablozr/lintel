@@ -1,0 +1,52 @@
+lentes: [privacidade, falha, pre-mortem]
+cartoes:
+  - cenario: Na primeira semana, as sessões já combinadas ainda estão nos quatro cadernos e Carla continua anotando as dela no papel. O link mostra esses horários como livres, e duas pacientes chegam para a mesma sessão das 9h.
+    alvo: RF-04
+    muda:
+      - se: a clínica puder trocar os cadernos pelo sistema de uma vez
+        entao: as sessões futuras são digitadas antes de abrir o link, e a partir desse dia só vale o que está no sistema
+      - se: a troca precisar ser aos poucos
+        entao: o link é aberto para um fisioterapeuta por vez, só depois que a agenda dele estiver toda no sistema
+      - se: algum fisioterapeuta for continuar no caderno
+        entao: a agenda dele fica fora do link e as sessões dele são marcadas só pela recepção
+    sugestao: Abrir o link para um fisioterapeuta por vez, com a agenda dele já digitada e o caderno aposentado.
+  - cenario: Uma paciente de 70 anos responde ao lembrete com um áudio ou com "não vou poder ir, minha filha", em vez de "cancelo". O sistema não entende, a sessão continua marcada, o horário se perde e ela leva falta achando que avisou.
+    alvo: RF-09
+    muda:
+      - se: a recepção puder ler as respostas que o sistema não entender
+        entao: essas respostas aparecem numa lista para a Joana resolver no mesmo dia
+      - se: a recepção não puder cuidar dessas respostas
+        entao: o sistema avisa a paciente que não entendeu e repete as opções de confirmar ou cancelar
+      - se: qualquer aviso da paciente valer como cancelamento, mesmo sem a palavra certa
+        entao: a recepção pode cancelar a sessão depois, com a hora em que a mensagem chegou
+    sugestao: Mandar o lembrete com botões de confirmar e cancelar e levar qualquer outra resposta para uma lista da recepção.
+  - cenario: Na véspera, o WhatsApp fica fora do ar ou o número da paciente está errado, e o lembrete não chega. A Joana já parou de mandar lembrete à mão, ninguém percebe, e a paciente falta no dia seguinte.
+    alvo: RF-07
+    muda:
+      - se: a recepção precisar saber quem ficou sem lembrete
+        entao: o sistema mostra à Joana, ainda na véspera, os lembretes que não foram entregues, para ela ligar
+      - se: o lembrete for só uma cortesia e a falta valer mesmo sem ele
+        entao: o sistema só tenta enviar de novo, e a clínica avisa os pacientes de que a falta não depende do lembrete
+      - se: a falta sem lembrete não puder contar para o limite
+        entao: o sistema guarda se cada lembrete foi entregue e deixa essa falta fora da contagem
+    sugestao: Mostrar à recepção, ainda na véspera, os lembretes não entregues, para ela ligar.
+  - cenario: Uma paciente que mal usa o WhatsApp pede à filha para marcar, e o acesso fica no celular da filha. Meses depois, a filha ainda vê quando a mãe faz fisioterapia e pode cancelar sessões sem ela saber.
+    alvo: RF-14
+    muda:
+      - se: um familiar puder marcar pela paciente
+        entao: a recepção registra quem ela autorizou e pode retirar esse acesso quando ela pedir
+      - se: só a própria paciente puder usar o link
+        entao: o acesso vale só no celular dela, e quem precisa de ajuda marca pela recepção
+      - se: a clínica aceitar que qualquer pessoa com o acesso aja pela paciente
+        entao: o link mostra só data e horário, e cada marcação ou cancelamento é avisado no WhatsApp da paciente
+    sugestao: Permitir um familiar autorizado pela paciente, registrado pela recepção e com acesso que pode ser retirado.
+  - cenario: Bruno tira três semanas de férias ou sai da clínica. Os pacientes dele abrem o link, não veem horário nenhum e ligam todos para a Joana, que volta a passar o dia remarcando.
+    alvo: RF-03
+    muda:
+      - se: outro fisioterapeuta puder atender esses pacientes
+        entao: a recepção define um substituto, por um período ou de vez, e o link passa a mostrar os horários dele
+      - se: o tratamento tiver de esperar o mesmo fisioterapeuta
+        entao: o link explica a ausência e mostra os horários a partir da data de volta
+      - se: cada caso precisar ser avaliado pela clínica
+        entao: o link orienta a procurar a recepção, e ela troca o fisioterapeuta de cada paciente
+    sugestao: Deixar a recepção definir um substituto da mesma especialidade, por um período ou de vez.

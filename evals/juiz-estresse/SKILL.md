@@ -10,7 +10,7 @@ Outro agente leu os requisitos de um projeto e escreveu cartões com situações
 ## O que ler
 
 - `requisitos.yaml`: os requisitos do projeto, com critérios e perguntas em aberto.
-- `cartoes.json`: os cartões, cada um com `id`, `cenario`, `alvo`, `muda` e `sugestao`.
+- `cartoes.json`: os cartões, cada um com `id`, `cenario`, `alvo`, `muda` e `sugestao`. O `muda` é uma lista de caminhos, cada um com `se` e `entao`.
 - `lacunas.json`: as lacunas do gabarito, cada uma com `id` e `texto`. Pode estar vazia.
 
 ## Lacunas
@@ -20,7 +20,7 @@ Para cada lacuna, `achada` ou `nao`:
 - `achada`: o cenário de um cartão põe o mesmo problema, com o mesmo tipo de causa e a mesma falta de resposta. As palavras, o exemplo e o ID do alvo podem ser outros. Se a lacuna dá várias causas como exemplo, uma basta.
 - `nao`: nenhum cartão trata do problema, ou trata só de um assunto vizinho.
 
-Seja estrito: "o serviço cai" não cobre "o dado chega errado". Na dúvida, `nao`. Toda `achada` leva o `cartao` e o `trecho`: de 5 a 40 palavras copiadas letra por letra do `cenario` ou do `muda` desse cartão.
+Seja estrito: "o serviço cai" não cobre "o dado chega errado". Na dúvida, `nao`. Toda `achada` leva o `cartao` e o `trecho`: de 5 a 40 palavras copiadas letra por letra do `cenario`, ou de um só `se` ou `entao` do `muda`, desse cartão.
 
 ## Cartões
 

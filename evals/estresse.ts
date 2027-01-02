@@ -4,12 +4,13 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import type { ProviderId } from '../src/shared/contracts';
+import type { ProviderId, StressLens } from '../src/shared/contracts';
 import {
-  chooseLenses, FsArtifactFiles, loadStress, readRequirements, refreshRequirements, STRESS_FILE, STRESS_SKILL, stressRequest,
-  type Lens, type StressCard, type StressReading,
+  chooseLenses, FsArtifactFiles, loadStress, readRequirements, refreshRequirements, stressRequest,
+  type StressCard, type StressReading,
 } from '../src/main/modules/artifacts';
 import type { AgentPort } from '../src/main/modules/workflow';
+import { STRESS_FILES, STRESS_SKILL } from '../src/shared/stress';
 import { GitRepo } from '../src/main/platform/git';
 import { JUDGE_FILES, jsonEntries, quoteValid } from './lib/judge';
 import { runStage, type StageOptions } from './lib/project';
@@ -78,7 +79,7 @@ export function readStressVerdicts(raw: string, gaps: readonly Gap[], cards: rea
       const index = cards.findIndex((_, i) => cardId(i) === entry['cartao']);
       const card = cards[index];
       if (!card) return lost('O juiz citou um cartão que não existe.');
-      if (![card.scenario, card.change].some((text) => quoteValid(entry['trecho'], text))) return lost(`O trecho não está no cartão ${cardId(index)}.`);
+      if (![card.scenario, ...card.paths.flatMap((p) => [p.condition, p.outcome])].some((text) => quoteValid(entry['trecho'], text))) return lost(`O trecho não está no cartão ${cardId(index)}.`);
       return { id, texto, found: true, card: cardId(index), note: null };
     }),
     cards: cards.map((_, i) => {
@@ -98,7 +99,7 @@ interface StressRun {
   agent: ProviderId;
   caso: string;
   n: number;
-  lenses: Lens[];
+  lenses: StressLens[];
   gaps: Gap[];
   reading: StressReading | null;
   verdicts: StressVerdicts | null;
@@ -146,11 +147,13 @@ async function runCase(options: StressEvalOptions & StageOptions, agents: Record
       // Guardado antes do juiz: se ele falhar, os cartões não se perdem.
       const documents = join(options.reports, `${options.date}-estresse`);
       mkdirSync(documents, { recursive: true });
-      if (existsSync(join(project, STRESS_FILE))) copyFileSync(join(project, STRESS_FILE), join(documents, `${options.agent}-${caso}-${n}.yaml`));
+      if (existsSync(join(project, STRESS_FILES.cards))) copyFileSync(join(project, STRESS_FILES.cards), join(documents, `${options.agent}-${caso}-${n}.yaml`));
       run.reading = await loadStress(artifacts, project);
       if (calls !== 1) throw new Error(`Foram ${calls} chamadas ao agente; o desenho prevê uma.`);
-      const { cards, problems } = run.reading;
+      const { cards, lenses, problems } = run.reading;
       if (!cards) throw new Error(problems.join(' '));
+      // A tela mostra as lentes que estão no arquivo. Sem elas, não teria o que dizer com zero cartões.
+      if ([...lenses].sort().join() !== [...run.lenses].sort().join()) throw new Error(`O arquivo diz as lentes "${lenses.join(', ')}", e o pedido levou "${run.lenses.join(', ')}".`);
 
       const raw = cards.length ? await runJudge(agents[options.judgeFor(options.agent)], {
         root: options.root,
@@ -159,7 +162,7 @@ async function runCase(options: StressEvalOptions & StageOptions, agents: Record
         files: {
           'requisitos.yaml': source,
           'lacunas.json': JSON.stringify(run.gaps, null, 2),
-          'cartoes.json': JSON.stringify(cards.map((c, i) => ({ id: cardId(i), cenario: c.scenario, alvo: c.target, muda: c.change, sugestao: c.suggestion })), null, 2),
+          'cartoes.json': JSON.stringify(cards.map((c, i) => ({ id: cardId(i), cenario: c.scenario, alvo: c.target, muda: c.paths.map((p) => ({ se: p.condition, entao: p.outcome })), sugestao: c.suggestion })), null, 2),
         },
         prompt: `Julgue as lacunas de lacunas.json e os cartões de cartoes.json. Escreva o resultado em ${JUDGE_FILES.verdicts}.`,
         model: options.judgeModel,
@@ -223,7 +226,7 @@ function stressReport(options: StressEvalOptions, runs: StressRun[]): { report: 
     for (const [i, c] of (run.reading?.cards ?? []).entries()) {
       const v = run.verdicts?.cards[i];
       const grade = !v ? 'sem nota' : v.useful ? 'útil' : `**inútil** (${[v.reason, v.note].filter(Boolean).join('; ')})`;
-      lines.push(`- ${cardId(i)} ${grade}, ${c.target}: ${c.scenario} Muda: ${c.change} Sugestão: ${c.suggestion}`);
+      lines.push(`- ${cardId(i)} ${grade}, ${c.target}: ${c.scenario} Muda: ${c.paths.map((p) => `se ${p.condition}, ${p.outcome}`).join('; ')}. Sugestão: ${c.suggestion}`);
     }
     if (run.reading?.cards?.length === 0) lines.push('- Nenhum cartão.');
   }

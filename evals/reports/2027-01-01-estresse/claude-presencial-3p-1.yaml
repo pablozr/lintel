@@ -1,0 +1,48 @@
+lentes: [dinheiro, falha, pre-mortem]
+cartoes:
+  - cenario: Às 18h, com os 22 vendedores enviando, o ERP fica fora do ar ou recusa um pedido. O vendedor acha que vendeu, o escritório não vê nada, e a falta só aparece quando o cliente cobra a entrega.
+    alvo: RF-08
+    muda:
+      - se: o escritório for o responsável por resolver
+        entao: o sistema tenta de novo sozinho e mostra ao escritório uma lista dos pedidos que não entraram no ERP, com o motivo
+      - se: o vendedor for o responsável por resolver
+        entao: o app mostra a situação de cada pedido no ERP e avisa o vendedor quando um deles é recusado
+      - se: a TI for a responsável por resolver
+        entao: o Diego recebe um alerta das falhas e precisa de um substituto para o fim da tarde
+    sugestao: Tentar de novo sozinho, sem repetir o pedido, e mostrar ao escritório o que continuar fora do ERP.
+  - cenario: O vendedor da Serra fecha um pedido de manhã, sem sinal, com a tabela que está no aparelho. A tabela mudou naquele dia, e o pedido sobe à tarde com o preço antigo, já combinado com o cliente.
+    alvo: RN-01
+    muda:
+      - se: valer o preço mostrado ao cliente
+        entao: o pedido entra no ERP com o preço do momento da venda, e a empresa assume a diferença
+      - se: valer a tabela nova
+        entao: o pedido é recalculado ao subir, e o vendedor precisa confirmar o novo valor com o cliente antes de ele entrar no ERP
+      - se: o preço antigo só puder valer por um prazo curto
+        entao: cada tabela ganha data de validade, e o app não fecha pedido com tabela vencida
+    sugestao: Manter o preço mostrado ao cliente e gravar no pedido qual tabela foi usada.
+  - cenario: O supervisor da Serra está de férias ou sem sinal, e um pedido com 8% de desconto fica parado por dois dias. Ninguém é avisado, e o cliente compra de outro fornecedor.
+    alvo: RF-04
+    muda:
+      - se: a aprovação não puder esperar o supervisor voltar
+        entao: cada região passa a ter um substituto, que também pode aprovar depois de um prazo combinado
+      - se: só o supervisor da região puder aprovar
+        entao: o sistema avisa o supervisor a cada pedido parado e mostra ao vendedor que o pedido ainda espera aprovação
+      - se: o pedido não puder ficar parado sem limite
+        entao: o pedido vence depois de um prazo combinado e volta para o vendedor refazer com até 7% de desconto
+    sugestao: Avisar o supervisor na hora e liberar um substituto se ele não responder em algumas horas.
+  - cenario: Dois vendedores sem sinal veem as mesmas 10 caixas de óleo no estoque das 08:00, e cada um vende as 10. Os dois pedidos sobem à tarde, e só há produto para um cliente.
+    alvo: RF-07
+    muda:
+      - se: a empresa aceitar vender acima do estoque
+        entao: os dois pedidos entram no ERP, e o escritório combina com o cliente a entrega parcial ou o novo prazo
+      - se: a empresa não aceitar vender acima do estoque
+        entao: o sistema confere o estoque quando o pedido sobe e devolve ao vendedor o que não puder ser atendido
+    sugestao: Deixar o pedido entrar, marcado com a falta de estoque, para o escritório resolver antes de faturar.
+  - cenario: Meses depois da estreia, parte dos vendedores ainda manda foto do talão pelo WhatsApp, e o escritório continua digitando. Um vendedor inseguro manda a foto e também lança no app, e o cliente recebe a carga e a cobrança em dobro.
+    alvo: projeto
+    muda:
+      - se: o app for o único caminho para pedidos
+        entao: o comercial marca a data em que o escritório para de aceitar foto, e o projeto inclui treinamento dos 22 vendedores antes dela
+      - se: o WhatsApp continuar valendo como reserva
+        entao: o escritório passa a conferir se o pedido já veio pelo app antes de digitar, e o ERP precisa mostrar a origem de cada pedido
+    sugestao: Treinar por região, começando pela Serra, e marcar a data em que o escritório deixa de digitar pedido de foto.

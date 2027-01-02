@@ -1,0 +1,44 @@
+lentes: [falha, dinheiro, pre-mortem]
+cartoes:
+  - cenario: O certificado digital da filial de Joinville vence numa sexta e a SEFAZ passa a recusar as consultas desse CNPJ. Ninguém percebe, porque a tela só parece sem nota nova, e duas semanas depois o fiscal descobre as notas pelos boletos, como acontece hoje.
+    alvo: RF-04
+    muda:
+      - se: a parada tiver de ser percebida no mesmo dia
+        entao: o sistema avisa um responsável definido depois de algumas horas sem consulta bem-sucedida em um CNPJ, e também antes de o certificado vencer
+      - se: bastar que o fiscal confira por conta própria
+        entao: a tela mostra a hora da última consulta bem-sucedida de cada CNPJ, e alguém do fiscal assume a conferência diária
+    sugestao: Avisar o fiscal e a TI após quatro horas sem consulta bem-sucedida em um CNPJ, e 30 dias antes de o certificado vencer.
+  - cenario: Vários fornecedores mudam o NCM no mesmo mês e, das 1.800 notas, centenas param na fila do fiscal. Os boletos vencem com as notas ainda bloqueadas, e o pessoal volta a lançar por fora do sistema para conseguir pagar.
+    alvo: RF-10
+    muda:
+      - se: nenhuma nota puder passar do vencimento parada na fila
+        entao: a fila mostra o vencimento de cada nota, ordena por ele e avisa um responsável quando a data se aproxima
+      - se: o atraso for aceitável desde que a fila não cresça sem controle
+        entao: o fiscal define um prazo de análise e quem cobre as ausências, e o sistema destaca as notas que passaram desse prazo
+      - se: o pagamento puder sair com a nota ainda em análise
+        entao: o bloqueio vale só para o lançamento fiscal, e o financeiro ganha uma forma registrada de pagar antes dele
+    sugestao: Ordenar a fila pelo vencimento e avisar o responsável do fiscal cinco dias antes.
+  - cenario: O fornecedor continua mandando o XML por e-mail, e alguém do fiscal lança a nota no ERP pelo caminho antigo. Horas depois, a mesma nota chega pela SEFAZ, é lançada de novo e gera dois pagamentos.
+    alvo: RF-01
+    muda:
+      - se: a caixa de e-mail deixar de ser usada para lançar notas
+        entao: o projeto define uma data de corte, e a partir dela só se lança nota que veio da SEFAZ
+      - se: o lançamento pelo e-mail continuar valendo
+        entao: o sistema procura a chave de acesso no ERP antes de lançar e barra a nota que já estiver lá, venha de onde vier
+    sugestao: Barrar pela chave de acesso qualquer nota já lançada no ERP e marcar uma data para encerrar o lançamento pelo e-mail.
+  - cenario: O fornecedor erra a nota, cancela no mesmo dia e emite outra. A cancelada ainda não foi lançada, então ninguém é avisado, e ela segue para o lançamento e o pagamento junto com a substituta.
+    alvo: RF-15
+    muda:
+      - se: nota cancelada nunca puder ser lançada
+        entao: o sistema bloqueia o lançamento assim que recebe o cancelamento e mostra a nota como cancelada
+      - se: o fiscal quiser decidir caso a caso também antes do lançamento
+        entao: a nota cancelada vai para a fila do fiscal e só é lançada se ele liberar
+    sugestao: Bloquear o lançamento e mostrar a nota como cancelada, sem depender de análise.
+  - cenario: A nota traz 100 peças e chegam 80. O almoxarifado registra a entrada das 80, a confirmação da compra inteira vai para a SEFAZ e, quando a metalúrgica contesta a cobrança das 20 que faltam, o fornecedor mostra a nota confirmada.
+    alvo: RF-07
+    muda:
+      - se: entrega com falta ou avaria não puder ser confirmada sem acerto com o fornecedor
+        entao: o almoxarifado registra a quantidade recebida, e a divergência segura a confirmação até o fiscal decidir
+      - se: a confirmação puder sair mesmo com falta
+        entao: o sistema guarda a divergência com data e quantidade e avisa quem cobra do fornecedor a devolução ou o desconto
+    sugestao: Segurar a confirmação e mandar a nota para o fiscal quando a quantidade recebida for diferente da quantidade da nota.

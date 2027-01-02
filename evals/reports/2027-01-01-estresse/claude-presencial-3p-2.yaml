@@ -1,0 +1,46 @@
+lentes: [dinheiro, falha, pre-mortem]
+cartoes:
+  - cenario: Às 18h os pedidos sobem, mas o ERP está fora do ar ou recusa um deles, por exemplo por um produto que saiu de linha. O vendedor acha que vendeu, o escritório não vê nada e a falta só aparece quando o cliente reclama da entrega.
+    alvo: RF-08
+    muda:
+      - se: o escritório for o responsável por resolver
+        entao: o sistema ganha uma lista de pedidos que não entraram no ERP, com o motivo, e avisa o escritório
+      - se: o vendedor for o responsável por resolver
+        entao: o app mostra a ele quais pedidos não entraram no ERP e por quê, e permite corrigir e reenviar
+    sugestao: Tentar de novo sozinho quando o ERP estiver fora do ar e, quando ele recusar o pedido, avisar o escritório com o motivo.
+  - cenario: O vendedor passa a manhã sem sinal na Serra e fecha um pedido pelo preço antigo, mas a tabela da Serra subiu às 9h. O pedido sobe à tarde com um valor diferente do vigente, e o cliente contesta se a nota vier mais cara.
+    alvo: RN-01
+    muda:
+      - se: valer o preço combinado na frente do cliente
+        entao: o pedido entra no ERP com o preço do momento da venda, e a empresa absorve a diferença
+      - se: valer o preço da tabela nova
+        entao: o pedido fica parado até o vendedor confirmar o novo valor com o cliente
+      - se: o preço antigo valer só por um prazo
+        entao: a tabela nova passa a ter data de início, e o pedido feito com preço fora do prazo para para conferência
+    sugestao: Manter o preço combinado com o cliente e cadastrar as tabelas novas com data de início, para chegarem aos aparelhos antes de valer.
+  - cenario: Em dúvida se o pedido subiu, o vendedor manda também a foto pelo WhatsApp, como sempre fez. O escritório digita a foto, o app envia o mesmo pedido, e o cliente recebe e é cobrado duas vezes.
+    alvo: projeto
+    muda:
+      - se: o WhatsApp deixar de valer para pedidos
+        entao: a implantação ganha uma data de corte, e o escritório para de digitar fotos a partir dela
+      - se: os dois caminhos conviverem por um tempo
+        entao: o escritório precisa conferir os pedidos do app antes de digitar uma foto, e alguém responde por essa conferência
+    sugestao: Marcar uma data de corte por região e mostrar no app, em cada pedido, se ele já entrou no ERP.
+  - cenario: Dois vendedores sem sinal veem as mesmas 10 caixas de óleo no estoque das 8h, e cada um vende as 10. À tarde os dois pedidos sobem, e a falta só aparece na hora de faturar ou carregar o caminhão.
+    alvo: RF-07
+    muda:
+      - se: o pedido sem estoque puder entrar mesmo assim
+        entao: ele vai para o ERP, e o escritório decide quem recebe e quem espera
+      - se: o pedido sem estoque não puder entrar
+        entao: o sistema confere o estoque quando o pedido sobe, segura o que faltar e avisa o vendedor
+      - se: a entrega parcial for aceita
+        entao: o pedido segue com o que há em estoque, e é preciso definir se o mínimo de R$ 300 ainda vale para ele
+    sugestao: Conferir o estoque quando o pedido sobe e avisar o vendedor da falta, para ele combinar a saída com o cliente.
+  - cenario: O supervisor da Serra está de férias ou sem sinal o dia todo, e um pedido com 9% de desconto fica parado esperando por ele. O cliente desiste, e os vendedores voltam a pedir aprovação por fora do sistema.
+    alvo: RN-04
+    muda:
+      - se: outra pessoa puder aprovar na ausência do supervisor
+        entao: cada região passa a ter um substituto com permissão para aprovar
+      - se: só o supervisor da região puder aprovar
+        entao: a empresa define um prazo de resposta, e o vendedor é avisado quando ele estourar
+    sugestao: Cadastrar um substituto por região, que pode aprovar quando o supervisor estiver ausente.
