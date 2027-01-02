@@ -267,11 +267,11 @@ describe('parseInline', () => {
   });
 });
 
-/** A lista como a tela a desenha: `3(a b)` é uma lista numerada a partir de 3, `-(a b)` uma com marcadores. */
+/** A lista como a tela a desenha: `3(a b)` é uma lista numerada a partir de 3, `-(a b)` uma com marcadores. Cada `>` antes dela é um nível de recuo que vem de um bloco anterior. */
 function drawn(source: string): string {
   const runs = (nodes: ListNode[]): string =>
     listRuns(nodes)
-      .map((run) => `${run.start ?? '-'}(${run.nodes.map((n) => n.item.map((p) => p.text).join('') + runs(n.children)).join(' ')})`)
+      .map((run) => `${'>'.repeat(run.indent)}${run.start ?? '-'}(${run.nodes.map((n) => n.item.map((p) => p.text).join('') + runs(n.children)).join(' ')})`)
       .join('');
   return parseMarkdown(source)
     .map((b) => (b.kind === 'list' ? runs(listTree(b)) : b.kind))
@@ -297,15 +297,20 @@ describe('numeração das listas (CommonMark 5.2 e 5.3)', () => {
     ['três níveis', '1. a\n   - x\n     1. fundo\n   - y\n2. b', '1(a-(x1(fundo) y) b)'],
     ['recuo que não chega ao texto do item', '10. a\n  - x\n11. b', '10(a) -(x) 11(b)'],
     ['número com mais de nove dígitos é texto', '1234567890. a', 'paragraph'],
-    ['sublista depois de linha em branco tem a contagem dela', '1. a\n\n   1. x\n   2. y\n\n2. b', '1(a) 1(x y) 2(b)'],
-    ['a sublista continua depois de outra linha em branco, e a de fora retoma', '1. a\n   1. x\n\n   2. y\n\n2. b', '1(a1(x)) 2(y) 2(b)'],
-    ['números dentro dos marcadores de dentro', '1. a\n   - p\n\n     1. q\n\n2. b', '1(a-(p)) 1(q) 2(b)'],
-    ['a de fora retoma sem linha em branco', '1. a\n\n   1. x\n   2. y\n2. b\n   1. z\n3. c', '1(a) 1(x y) 2(b1(z) c)'],
-    ['a de fora retoma com todos os números iguais', '1. a\n\n   1. x\n   1. y\n\n1. b\n\n   1. z\n\n1. c', '1(a) 1(x y) 2(b) 1(z) 3(c)'],
-    ['volta dois níveis', '1. a\n\n   1. x\n\n      1. m\n      2. n\n\n2. b\n\n   1. z', '1(a) 1(x) 1(m n) 2(b) 1(z)'],
-    ['volta um nível de cada vez', '1. a\n\n   1. x\n\n      1. m\n\n   2. y\n\n2. b', '1(a) 1(x) 1(m) 2(y) 2(b)'],
-    ['recuo por tabulação', '1. a\n\n\t1. x\n\t2. y\n\n2. b', '1(a) 1(x y) 2(b)'],
-    ['marcadores depois de linha em branco, entre os itens', '1. a\n\n   - p\n   - q\n\n2. b', '1(a) -(p q) 2(b)'],
+    ['sublista depois de linha em branco tem a contagem dela', '1. a\n\n   1. x\n   2. y\n\n2. b', '1(a) >1(x y) 2(b)'],
+    ['a sublista continua depois de outra linha em branco, e a de fora retoma', '1. a\n   1. x\n\n   2. y\n\n2. b', '1(a1(x)) >2(y) 2(b)'],
+    ['números dentro dos marcadores de dentro', '1. a\n   - p\n\n     1. q\n\n2. b', '1(a-(p)) >>1(q) 2(b)'],
+    ['a de fora retoma sem linha em branco', '1. a\n\n   1. x\n   2. y\n2. b\n   1. z\n3. c', '1(a) >1(x y) 2(b1(z) c)'],
+    ['a de fora retoma com todos os números iguais', '1. a\n\n   1. x\n   1. y\n\n1. b\n\n   1. z\n\n1. c', '1(a) >1(x y) 2(b) >1(z) 3(c)'],
+    ['volta dois níveis', '1. a\n\n   1. x\n\n      1. m\n      2. n\n\n2. b\n\n   1. z', '1(a) >1(x) >>1(m n) 2(b) >1(z)'],
+    ['volta um nível de cada vez', '1. a\n\n   1. x\n\n      1. m\n\n   2. y\n\n2. b', '1(a) >1(x) >>1(m) >2(y) 2(b)'],
+    ['recuo por tabulação', '1. a\n\n\t1. x\n\t2. y\n\n2. b', '1(a) >1(x y) 2(b)'],
+    ['marcadores depois de linha em branco, entre os itens', '1. a\n\n   - p\n   - q\n\n2. b', '1(a) >-(p q) 2(b)'],
+    ['marcadores que continuam depois de linha em branco', '1. a\n   - p\n\n   - q\n\n2. b', '1(a-(p)) >-(q) 2(b)'],
+    ['volta ao nível de fora no mesmo bloco', '- a\n\n  - b\n- c', '-(a) >-(b)-(c)'],
+    ['volta dois níveis no mesmo bloco', '- a\n  - b\n\n    - c\n  - d\n- e', '-(a-(b)) >>-(c)>-(d)-(e)'],
+    ['a contagem continua depois de um nível mais fundo', '- a\n  1. x\n\n     - m\n  1. y\n  1. z\n- b', '-(a1(x)) >>-(m) >2(y z) -(b)'],
+    ['aninha dentro do bloco recuado', '- a\n\n  - b\n    - c\n\n    - d', '-(a) >-(b-(c)) >>-(d)'],
     ['depois de um parágrafo, a de dentro não conta para a de fora', '1. a\n\n   texto\n\n   1. x\n   2. y\n\n2. b', '1(a) paragraph 1(x y) 2(b)'],
   ])('%s', (_, source, expected) => {
     expect(drawn(source)).toBe(expected);
@@ -317,6 +322,12 @@ describe('numeração das listas (CommonMark 5.2 e 5.3)', () => {
     const list = parseMarkdown(Array.from({ length: 1500 }, (_, i) => `${'  '.repeat(i)}- a`).join('\n'))[0] as ListBlock;
     expect(list.items).toHaveLength(1500);
     expect(Math.max(...list.levels!)).toBe(499);
+  });
+
+  it('abaixo do décimo nível os itens ficam lado a lado, cada um com o número dele', () => {
+    const at = (level: number, text: string) => `${'   '.repeat(level)}1. ${text}`;
+    const source = [...Array.from({ length: 10 }, (_, i) => at(i, `n${i}`)), at(10, 'x'), at(11, 'm'), at(10, 'y'), at(9, 'z'), at(8, 'w')].join('\n');
+    expect(drawn(source)).toContain('1(n81(n9)1(x)1(m)2(y)2(z) w)');
   });
 
   it('a caixa de tarefa continua no item dela com listas misturadas', () => {

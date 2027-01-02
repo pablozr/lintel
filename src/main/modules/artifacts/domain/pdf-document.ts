@@ -64,11 +64,15 @@ function inline(parts: Inline[], formal: boolean): string {
     .join('');
 }
 
+/** O recuo de um nível de lista no papel. */
+const LIST_INDENT_MM = 6;
+
 function list(nodes: ListNode[], formal: boolean): string {
   return listRuns(nodes)
-    .map(({ start, nodes: items }) => {
-      if (start === null) return `<ul>${listItems(items, formal)}</ul>`;
-      return `<ol${start === 1 ? '' : ` start="${start}"`}>${listItems(items, formal)}</ol>`;
+    .map(({ start, indent, nodes: items }) => {
+      const nested = indent ? ` data-nivel="${indent}" style="margin-left:${indent * LIST_INDENT_MM}mm"` : '';
+      if (start === null) return `<ul${nested}>${listItems(items, formal)}</ul>`;
+      return `<ol${nested}${start === 1 ? '' : ` start="${start}"`}>${listItems(items, formal)}</ol>`;
     })
     .join('');
 }
@@ -178,6 +182,9 @@ const TABLE_RULES = [
   'tr { page-break-inside: avoid; }',
 ];
 
+/** O marcador do nível, só no documento com sublista que uma linha em branco separou da lista de fora. */
+const LEVEL_RULES = ['ul[data-nivel] { list-style-type: circle; }', 'ul[data-nivel]:not([data-nivel="1"]), [data-nivel] ul { list-style-type: square; }'];
+
 /** Mais justo, para 15 itens e a marca caberem numa página. Vem depois do modelo, sem mexer em cor. */
 const COMPACT_RULES = [
   'body { font-size: 10pt; line-height: 1.4; }',
@@ -268,7 +275,7 @@ ${facts}
   h3 { font-size: 12pt; margin: 6mm 0 2mm; page-break-after: avoid; }
   h4, h5, h6 { font-size: 10.5pt; margin: 4mm 0 1.5mm; page-break-after: avoid; }
   p { margin: 0 0 2.5mm; }
-  ul, ol { margin: 0 0 2.5mm; padding-left: 6mm; }
+  ul, ol { margin: 0 0 2.5mm; padding-left: ${LIST_INDENT_MM}mm; }
   li { margin: 0 0 1mm; }
   li.tarefa { list-style: none; position: relative; }
   .caixa { position: absolute; left: -5.5mm; top: .7mm; width: 3.4mm; height: 3.4mm; border: 1px solid #888; border-radius: .6mm; font-size: 7.5pt; line-height: 3mm; text-align: center; }
@@ -277,7 +284,7 @@ ${facts}
   code, pre { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
   pre { white-space: pre-wrap; background: #f5f5f5; padding: 3mm; border-radius: 1mm; }
   hr { border: 0; border-top: 1px solid #ddd; margin: 5mm 0; }
-${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}${blocks.some((b) => b.kind === 'table') ? css(TABLE_RULES) : ''}</style>
+${input.unversioned && !template ? css(TOP_RULES) : ''}${template ? templateCss(template) : ''}${input.unversioned ? css(COMPACT_RULES) : ''}${marked ? css(WORD_RULES) : ''}${blocks.some((b) => b.kind === 'table') ? css(TABLE_RULES) : ''}${/<[uo]l data-nivel=/.test(body) ? css(LEVEL_RULES) : ''}</style>
 </head>
 <body>
 ${front}

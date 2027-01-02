@@ -49,9 +49,13 @@ describe('pdf-document', () => {
     expect(html).toContain('<ol start="3"><li>três</li><li>quatro</li></ol>');
   });
 
-  it('a sublista depois de linha em branco tem a contagem dela, e a de fora retoma', () => {
-    const html = pdfHtml({ ...input, markdown: '1. Preparar\n\n   1. Criar\n   2. Configurar\n\n2. Publicar' });
-    expect(html).toContain('<ol><li>Preparar</li></ol>\n<ol><li>Criar</li><li>Configurar</li></ol>\n<ol start="2"><li>Publicar</li></ol>');
+  it.each([
+    ['sublista inteira', '1. Preparar\n\n   1. Criar\n   2. Configurar\n\n2. Publicar', '<ol><li>Preparar</li></ol>\n<ol data-nivel="1" style="margin-left:6mm"><li>Criar</li><li>Configurar</li></ol>\n<ol start="2"><li>Publicar</li></ol>'],
+    ['sublista que continua', '1. a\n   1. x\n\n   2. y\n\n2. b', '<ol><li>a<ol><li>x</li></ol></li></ol>\n<ol data-nivel="1" style="margin-left:6mm" start="2"><li>y</li></ol>\n<ol start="2"><li>b</li></ol>'],
+    ['numerada dentro de marcador', '1. a\n   - p\n\n     1. q\n\n2. b', '<ol><li>a<ul><li>p</li></ul></li></ol>\n<ol data-nivel="2" style="margin-left:12mm"><li>q</li></ol>\n<ol start="2"><li>b</li></ol>'],
+    ['volta de nível no mesmo bloco', '- a\n\n  - b\n- c', '<ul><li>a</li></ul>\n<ul data-nivel="1" style="margin-left:6mm"><li>b</li></ul><ul><li>c</li></ul>'],
+  ])('depois de linha em branco a sublista mantém a contagem e o recuo: %s', (_, markdown, expected) => {
+    expect(pdfHtml({ ...input, markdown })).toContain(expected);
   });
 
   it('uma lista com recuo sem fim não estoura a pilha', () => {

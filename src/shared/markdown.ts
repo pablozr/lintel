@@ -23,9 +23,9 @@ export interface ListBlock {
   items: Inline[][];
   /** Numa lista com tarefas: feita, por fazer ou null no item comum. */
   checked?: (boolean | null)[];
-  /** Numa lista com itens dentro de itens: a profundidade de cada um, a partir de 0. */
+  /** Numa lista com itens recuados: a profundidade de cada um, a partir de 0. Conta também os níveis que um bloco anterior abriu. */
   levels?: number[];
-  /** Numa lista com itens numerados: o número escrito em cada um (no primeiro, o que continua a contagem), ou null no que tem marcador. */
+  /** Numa lista com itens numerados: o número que cada um mostra, ou null no que tem marcador. */
   numbers?: (number | null)[];
 }
 
@@ -157,10 +157,9 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
           const count = nest(counted, item);
           // No nível de fora, trocar de número para marcador começa outra lista, e voltar à numeração de antes também.
           if (path.length === 1 && ((item[2] !== undefined) !== ordered || (ordered && count.length < base))) break;
-          // O primeiro continua a contagem que a linha em branco interrompeu; nos outros vale o que está escrito.
-          numbers.push(items.length ? writtenNumber(item) : count.at(-1)!.number);
+          numbers.push(count.at(-1)!.number);
           items.push(item[4] ?? '');
-          levels.push(path.length - 1);
+          levels.push(count.length - 1);
           open = path;
           counted = count;
         }
@@ -263,7 +262,7 @@ interface OpenItem {
   number: number | null;
 }
 
-/** Acima disso o item fica no último nível: a tela e o PDF descem a árvore por recursão, e a pilha estouraria. */
+/** Acima disso o item fica no último nível: cada um copia o caminho inteiro, e o tempo cresceria com a profundidade. */
 const MAX_LIST_DEPTH = 500;
 
 /** Os itens abertos no fim de cada lista: uma linha em branco a divide em blocos, mas não encerra a contagem. */
@@ -306,10 +305,20 @@ function nest(open: readonly OpenItem[], match: RegExpExecArray): OpenItem[] {
 export interface ListNode {
   item: Inline[];
   checked: boolean | null;
-  /** O número escrito no item, ou null no que tem marcador. */
+  /** O número que o item mostra, ou null no que tem marcador. */
   number: number | null;
+  /** A profundidade lida. Passa da que a árvore tem quando o item bate em `MAX_DRAWN_DEPTH`. */
+  level: number;
+  /** Quantos níveis acima deste ficaram num bloco anterior: o recuo que a árvore não dá. Só nos itens de fora. */
+  indent: number;
   children: ListNode[];
 }
+
+/**
+ * Quantos níveis a tela e o PDF aninham. O que passa disso aparece inteiro, no último: cada nível estreita o texto, e
+ * com algumas centenas o Angular estoura a pilha e perde o resto do documento.
+ */
+const MAX_DRAWN_DEPTH = 10;
 
 /** Os itens da lista em árvore, para a tela e o PDF aninharem. */
 export function listTree(list: ListBlock): ListNode[] {
@@ -317,26 +326,31 @@ export function listTree(list: ListBlock): ListNode[] {
   const path: ListNode[] = [];
   list.items.forEach((item, i) => {
     const level = list.levels?.[i] ?? 0;
-    const node: ListNode = { item, checked: list.checked?.[i] ?? null, number: list.numbers?.[i] ?? null, children: [] };
-    (path[level - 1]?.children ?? roots).push(node);
-    path.splice(level, path.length, node);
+    const node: ListNode = { item, checked: list.checked?.[i] ?? null, number: list.numbers?.[i] ?? null, level, indent: 0, children: [] };
+    const drawn = Math.min(level, MAX_DRAWN_DEPTH - 1);
+    const parent = path[drawn - 1];
+    if (!parent) node.indent = drawn;
+    (parent?.children ?? roots).push(node);
+    path.length = level;
+    path[level] = node;
   });
   return roots;
 }
 
-/** Itens seguidos do mesmo tipo. `start` é o número do primeiro, e os outros contam a partir dele; null é marcador. */
+/** Itens seguidos do mesmo tipo e nível. `start` é o número do primeiro, e os outros contam a partir dele; null é marcador. */
 export interface ListRun {
   start: number | null;
+  indent: number;
   nodes: ListNode[];
 }
 
-/** Os irmãos de um nível separados em listas: numerar e pôr marcador não cabem na mesma. */
+/** Os irmãos de um nível separados em listas: numerar e pôr marcador não cabem na mesma, nem dois níveis. */
 export function listRuns(nodes: ListNode[]): ListRun[] {
   const runs: ListRun[] = [];
   for (const node of nodes) {
     const run = runs.at(-1);
-    if (run && (run.start === null) === (node.number === null)) run.nodes.push(node);
-    else runs.push({ start: node.number, nodes: [node] });
+    if (run && run.nodes[0]!.level === node.level && (run.start === null) === (node.number === null)) run.nodes.push(node);
+    else runs.push({ start: node.number, indent: node.indent, nodes: [node] });
   }
   return runs;
 }
