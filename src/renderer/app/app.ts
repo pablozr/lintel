@@ -1,8 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { STAGES } from '../../shared/contracts';
+import { type LineDraft, STAGES } from '../../shared/contracts';
 import { LINTEL_API } from './core/api';
 import { groupProjects, standing } from './core/format';
 import { icons, lintelMark } from './core/icons';
+import { stillLast } from './core/last-click';
 import { Appearance } from './core/appearance';
 import { FirstSteps } from './core/first-steps';
 import { Workspace } from './core/workspace';
@@ -15,6 +16,8 @@ import { Shader } from './shell/shader';
 import { Sidebar } from './shell/sidebar';
 import { StageRing } from './shell/stage-ring';
 import { StageTrack } from './shell/stage-track';
+import { LineDrafts } from './meetings/line-drafts';
+import { MeetingNav } from './meetings/meeting-nav';
 import { MiniBridge } from './meetings/mini-bridge';
 
 const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
@@ -29,6 +32,13 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
         <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.alert" /></svg>
         O git não foi encontrado. O Lintel usa o git para guardar as versões de cada projeto.
         <a [href]="gitDownload" target="_blank" rel="noopener">Instalar o Git for Windows</a>
+      </div>
+    }
+    @if (unsavedLine(); as found) {
+      <div class="aviso" role="status" data-testid="draft-notice">
+        <svg class="icon" viewBox="0 0 24 24"><path [attr.d]="icons.pencil" /></svg>
+        <span>Uma correção de transcrição em “{{ found.project.name }}” não foi salva antes de o Lintel fechar.</span>
+        <button class="btn" data-testid="draft-open" (click)="openDraft(found.draft)">Ver a correção</button>
       </div>
     }
     <div class="janela">
@@ -395,6 +405,8 @@ const GIT_DOWNLOAD = 'https://git-scm.com/download/win';
 export class App {
   private readonly api = inject(LINTEL_API);
   protected readonly ws = inject(Workspace);
+  private readonly nav = inject(MeetingNav);
+  private readonly drafts = inject(LineDrafts);
   protected readonly look = inject(Appearance);
   protected readonly steps = inject(FirstSteps);
   protected readonly icons = icons;
@@ -418,6 +430,15 @@ export class App {
       .filter((group) => group.projects.length);
   });
   protected readonly recent = computed(() => this.recentGroups().flatMap((group) => group.projects));
+  /** Some quando a reunião dela abre: daí em diante quem mostra é a transcrição. */
+  protected readonly unsavedLine = computed(() => {
+    const reading = this.nav.reading();
+    for (const draft of this.drafts.recovered()) {
+      const project = this.ws.projects().find((p) => p.id === draft.projectId);
+      if (project && (reading?.projectId !== draft.projectId || reading.meetingId !== draft.meetingId)) return { draft, project };
+    }
+    return null;
+  });
   protected readonly standing = standing;
   protected readonly stageNames = STAGES.map((stage) => (stage.id === 'roadmap' ? 'Roadmap' : stage.label));
 
@@ -426,6 +447,15 @@ export class App {
     void this.api.app.version().then((v) => this.version.set(v));
     void this.checkGit();
     void this.ws.load().then(() => this.steps.load());
+    void this.drafts.load();
+  }
+
+  protected openDraft({ projectId, meetingId }: LineDraft): void {
+    this.nav.leaving(projectId, meetingId, () => {
+      const opening = this.ws.open(projectId, 'reunioes');
+      const stayed = stillLast();
+      void opening.then(() => stayed() && this.nav.open(projectId, meetingId));
+    });
   }
 
   /** A pessoa volta do instalador do Git: a faixa some sem reabrir o app. */

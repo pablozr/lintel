@@ -17,6 +17,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import {
+  type LineDraft,
   meetingAudioUrl,
   type MeetingNote,
   type MeetingSummary,
@@ -24,7 +25,7 @@ import {
   type TranscriptSpeaker,
   type TranscriptSpeakerInfo,
 } from '../../../shared/contracts';
-import { changedTerm, linesToReplace } from '../../../shared/replace-words';
+import { changedTerm, linesToReplace, tidyLine } from '../../../shared/replace-words';
 import { click } from '../core/last-click';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
@@ -33,6 +34,7 @@ import { errorMessage, formatDate } from '../core/format';
 import { icons } from '../core/icons';
 import { Workspace } from '../core/workspace';
 import { lineAt } from './line-at';
+import { LineDrafts } from './line-drafts';
 import { MeetingNav, type MeetingReading } from './meeting-nav';
 import { clock } from './recorder';
 import { ReplaceWordsDialog, type ReplaceStart, type Replacement } from './replace-words-dialog';
@@ -122,6 +124,20 @@ interface NameRow {
         <p>Não deu para ler a transcrição. {{ text }}</p>
         <button class="btn" data-testid="transcript-retry" [disabled]="retryBlocked()" [title]="retryBlocked() ? 'Salve ou cancele o que está editando' : ''" (click)="retry()">Tentar de novo</button>
       </div>
+    }
+
+    @for (o of orphans(); track o.id) {
+      <section class="orfao" data-testid="draft-orphan" aria-label="Correção não salva">
+        <p class="caption">
+          Correção não salva da fala de <span class="mono">{{ clock(o.from.start) }}</span>{{ o.speaker !== o.from.speaker && labels().get(o.speaker) ? ', para ' + labels().get(o.speaker) : '' }}.
+          {{ data() ? 'A fala mudou desde então, e por isso o texto não voltou para ela.' : 'A transcrição não abriu.' }}
+        </p>
+        <p class="orfao-texto">{{ o.text }}</p>
+        <div class="corrigir-acoes">
+          <button class="btn" data-testid="draft-copy" (click)="copyOrphan(o)">{{ copied() === o.id ? 'Copiado' : 'Copiar texto' }}</button>
+          <button class="btn btn-ghost" data-testid="draft-discard" (click)="discardOrphan(o)">Descartar</button>
+        </div>
+      </section>
     }
 
     @if (data(); as d) {
@@ -251,6 +267,9 @@ interface NameRow {
                   @if (editing(); as e) {
                     @if (e.index === f.index) {
                       <form class="corrigir" data-testid="line-editor" (submit)="$event.preventDefault(); saveLine()" (keydown.escape)="$event.preventDefault(); cancelEditor()">
+                        @if (e.restored) {
+                          <p class="caption" data-testid="draft-restored" role="status">Não salvo. É o que você digitava quando o Lintel fechou.</p>
+                        }
                         <textarea
                           #correcao
                           class="input"
@@ -381,6 +400,25 @@ interface NameRow {
     .oferta span {
       flex: 1;
       min-width: 160px;
+    }
+    .orfao {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      margin-bottom: var(--space-3);
+      padding: var(--space-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--raised);
+    }
+    .orfao p,
+    .corrigir p {
+      margin: 0;
+    }
+    .orfao-texto {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      user-select: text;
     }
     .voltar {
       grid-column: 1 / -1;
@@ -795,6 +833,7 @@ export class TranscriptView {
   protected readonly nav = inject(MeetingNav);
   private readonly confirm = inject(Confirm);
   private readonly injector = inject(Injector);
+  private readonly lineDrafts = inject(LineDrafts);
   protected readonly icons = icons;
   protected readonly clock = clock;
   protected readonly modeLabel = MODE_LABEL;
@@ -866,8 +905,20 @@ export class TranscriptView {
   });
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('nomeInput');
 
-  /** A fala aberta para corrigir. */
-  protected readonly editing = signal<{ index: number; text: string; speaker: TranscriptSpeaker } | null>(null);
+  /** A fala aberta para corrigir. `draft` é o rascunho dela no disco; `restored`, o texto que voltou de um. */
+  protected readonly editing = signal<{ index: number; text: string; speaker: TranscriptSpeaker; draft?: string; restored?: boolean } | null>(null);
+  /** Os rascunhos desta reunião que sobraram de outra vez. */
+  private readonly recovered = computed(() => {
+    const reading = this.nav.reading();
+    if (!reading || this.readOnly()) return [];
+    return this.lineDrafts.recovered().filter((r) => r.projectId === reading.projectId && r.meetingId === reading.meetingId);
+  });
+  /** Os que não têm mais a fala deles, ou cuja transcrição não abriu: dá para ler e copiar, nunca para aplicar. */
+  protected readonly orphans = computed(() => {
+    const d = this.data();
+    if (!d) return this.failure() ? this.recovered() : [];
+    return this.recovered().filter((r) => placeOf(d.lines, r) === null && !alreadySaved(d.lines, r));
+  });
   /** A caixa de trocar palavra, aberta na reunião de `key`. */
   protected readonly replacing = signal<(ReplaceStart & { key: string }) | null>(null);
   /** A caixa aberta sem nada digitado não conta como edição. */
@@ -908,6 +959,8 @@ export class TranscriptView {
     // Quem só tinha a fala que foi trocada já não está na lista, e precisa dar para voltar.
     return original && !speakers.some((s) => s.id === original) ? [...speakers, { id: original, label: 'Falante original' }] : speakers;
   });
+  /** O rascunho copiado por último, para o botão dizer que deu certo. */
+  protected readonly copied = signal<string | null>(null);
   private readonly lineInput = viewChild<ElementRef<HTMLTextAreaElement>>('correcao');
 
   /** Foi pedido para tocar. O som só está saindo quando `loading` acaba. */
@@ -1135,6 +1188,14 @@ export class TranscriptView {
       if (fala) this.reveal.show(fala.nativeElement, 'nearest', !untracked(this.appearance.reducedMotion));
     });
 
+    // O que sobrou de outra vez volta ao editor, um por vez, quando não há nada mais sendo editado.
+    effect(() => {
+      const d = this.data();
+      const recovered = this.recovered();
+      if (!d || !recovered.length || this.unsaved() || this.saving()) return;
+      untracked(() => this.restore(d, recovered));
+    });
+
     // O processo principal pergunta antes de fechar a janela. A cópia da aba Fontes nunca tem o que avisar.
     let told = false;
     const tell = (on: boolean) => {
@@ -1173,6 +1234,7 @@ export class TranscriptView {
     if (this.saving()) return this.writing.then(() => wanted() && this.discard(wanted));
     return this.askDiscard().then((yes) => {
       if (yes) {
+        this.dropDraft();
         this.clearEdits();
         this.forgetTypedNames();
       }
@@ -1182,6 +1244,55 @@ export class TranscriptView {
 
   private askDiscard(): Promise<boolean> {
     return this.confirm.ask({ title: 'Descartar o que você está editando?', text: 'A mudança nesta transcrição ainda não foi salva.', action: 'Descartar', danger: true });
+  }
+
+  private restore(d: Loaded, recovered: LineDraft[]): void {
+    for (const draft of recovered) {
+      if (alreadySaved(d.lines, draft)) {
+        // O app caiu entre salvar a fala e apagar o rascunho.
+        void this.lineDrafts.drop(draft.id);
+        continue;
+      }
+      const index = placeOf(d.lines, draft);
+      if (index === null) continue;
+      this.offered.set(null);
+      this.editing.set({ index, text: draft.text, speaker: draft.speaker, draft: draft.id, restored: true });
+      this.keepDraft();
+      // Quem abriu um trecho citado quer ver o trecho.
+      if (this.nav.reading()?.at === null)
+        requestAnimationFrame(() => {
+          this.lineInput()?.nativeElement.scrollIntoView({ block: 'center' });
+          this.lineInput()?.nativeElement.focus({ preventScroll: true });
+        });
+      return;
+    }
+  }
+
+  /** Guarda o que está no editor; de volta ao texto da fala, não há o que guardar. */
+  private keepDraft(): void {
+    const reading = this.nav.reading();
+    const e = this.editing();
+    const line = e && this.data()?.lines[e.index];
+    if (!reading || !line || !e.draft) return;
+    if (!this.lineChanged()) return this.dropDraft();
+    const { projectId, meetingId } = reading;
+    const { start, end, text, speaker } = line;
+    this.lineDrafts.keep({ id: e.draft, projectId, meetingId, from: { start, end, text, speaker }, text: e.text, speaker: e.speaker });
+  }
+
+  private dropDraft(id = this.editing()?.draft): void {
+    if (id) void this.lineDrafts.drop(id);
+  }
+
+  protected discardOrphan(draft: LineDraft): void {
+    void this.lineDrafts.drop(draft.id);
+  }
+
+  protected copyOrphan(draft: LineDraft): void {
+    void this.ws.run(async () => {
+      await navigator.clipboard.writeText(draft.text);
+      this.copied.set(draft.id);
+    });
   }
 
   private clearEdits(): void {
@@ -1313,8 +1424,9 @@ export class TranscriptView {
     // O lápis da fala já aberta não joga fora o que se digitou nela.
     if (open?.index === index) return void focus();
     const show = () => {
+      this.dropDraft();
       this.offered.set(null);
-      this.editing.set({ index, text: line.text, speaker: line.speaker });
+      this.editing.set({ index, text: line.text, speaker: line.speaker, draft: crypto.randomUUID() });
       focus();
     };
     if (!this.lineChanged()) return show();
@@ -1328,11 +1440,13 @@ export class TranscriptView {
   protected editLine(change: { text?: string; speaker?: TranscriptSpeaker }): void {
     if (this.saving()) return;
     this.editing.update((e) => e && { ...e, ...change });
+    this.keepDraft();
   }
 
   protected cancelEditor(): void {
     // Desistir no meio do salvamento desiste também da saída que esperava por ele: a tela não muda sozinha depois.
     if (this.saving()) click();
+    this.dropDraft();
     this.closeEditor();
   }
 
@@ -1407,6 +1521,7 @@ export class TranscriptView {
           text: e.text,
           speaker: e.speaker,
         });
+        this.dropDraft(e.draft);
         // A pessoa pode ter aberto outra reunião enquanto gravava.
         if (this.data()?.key === d.key) {
           this.loaded.set({ ...d, ...transcript });
@@ -1576,6 +1691,19 @@ let audioRequests = 0;
  */
 function freshUrl(url: string): string {
   return `${url.split('?')[0]}?${++audioRequests}`;
+}
+
+/** A fala do rascunho: a única com o mesmo tempo, texto e falante de quando o editor abriu. Na dúvida, nenhuma. */
+function placeOf(lines: TranscriptLine[], { from, speaker }: LineDraft): number | null {
+  const same = lines.flatMap((l, i) => (l.start === from.start && l.end === from.end && l.text === from.text && l.speaker === from.speaker ? [i] : []));
+  const index = same.length === 1 ? same[0]! : null;
+  if (index === null) return null;
+  // Salvar com um falante que saiu da reunião falharia, e a lista mostraria outro no lugar dele.
+  return lines.some((l) => l.speaker === speaker) || lines[index]!.original?.speaker === speaker ? index : null;
+}
+
+function alreadySaved(lines: TranscriptLine[], { from, text, speaker }: LineDraft): boolean {
+  return lines.some((l) => l.start === from.start && l.end === from.end && l.text === tidyLine(text) && l.speaker === speaker);
 }
 
 function keyOf(projectId: string, meetingId: string): string {

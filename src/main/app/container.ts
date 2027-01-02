@@ -35,9 +35,13 @@ import {
   watchCalls,
   type CallWatcher,
   type MicrophoneUsageReader,
+  type DraftDeps,
   type SearchDeps,
   readMachine,
   recoverRecordings,
+  folderGone,
+  FsDraftStore,
+  registerDraftsIpc,
   registerMeetingsIpc,
   ScryptVoiceVault,
   SherpaDiarizer,
@@ -120,6 +124,8 @@ export interface Services {
   workflow: WorkflowDeps;
   meetings: MeetingsDeps;
   search: SearchDeps;
+  /** As correções de fala por salvar. */
+  drafts: DraftDeps;
   artifacts: ArtifactsDeps;
   /** O aviso de chamada começando (ADR-0045). */
   calls: CallWatcher;
@@ -339,6 +345,12 @@ export function createServices(options: ServicesOptions = {}): Services {
     index: new SqliteSearchIndex(db),
     projects: () => projectIndex.list(),
   };
+  const drafts: DraftDeps = {
+    store: new FsDraftStore(join(userData, 'rascunhos')),
+    projectDir: (id) => projectIndex.list().find((p) => p.id === id)?.dir ?? null,
+    gone: folderGone,
+    open: new Set(),
+  };
   // Fora do Windows não há registro para consultar.
   const microphone = options.calls?.microphone ?? (process.platform === 'win32' ? regMicrophoneReader() : null);
   const calls: CallWatcher = microphone
@@ -350,7 +362,7 @@ export function createServices(options: ServicesOptions = {}): Services {
         intervalMs: options.calls?.intervalMs,
       })
     : { set: () => undefined };
-  return { db, settings, projects, jobs, transcripts, workflow, meetings, search, artifacts, calls };
+  return { db, settings, projects, jobs, transcripts, workflow, meetings, search, drafts, artifacts, calls };
 }
 
 /** Prepara o que o app precisa antes da janela: o índice (refeito das pastas se sumiu) e os jobs. */
@@ -410,5 +422,6 @@ export function registerIpc(services: Services, options: ServicesOptions = {}): 
   registerHunchIpc(ipc, services.workflow);
   registerMeetingsIpc(ipc, services.meetings);
   registerSearchIpc(ipc, services.search);
+  registerDraftsIpc(ipc, services.drafts);
   registerArtifactsIpc(ipc, services.artifacts);
 }

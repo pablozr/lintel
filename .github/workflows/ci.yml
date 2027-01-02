@@ -40,5 +40,6 @@ jobs:
       - run: npm run smoke -- primeiros-passos
       - run: npm run smoke -- chamada
       - run: npm run smoke -- corrigir
+      - run: npm run smoke -- rascunho
       - run: npm run smoke -- foco
       - run: npm run smoke -- zoom

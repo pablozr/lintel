@@ -29,6 +29,8 @@
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
 // `npm run smoke -- zoom` passa pelas etapas e abas em 1280×800 e 1100×700, em 100% e 200%, e confere que nada fica cortado.
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
+// `npm run smoke -- rascunho` digita numa fala, mata o app sem aviso, reabre e confere o texto não salvo; também com a
+// queda da tela, com a fala mudada por fora, e que salvar, cancelar, descartar e fechar descartando apagam o rascunho.
 // `npm run smoke -- busca` acha uma fala pela paleta, filtra por falante e período e confere onde o áudio abriu.
 // `npm run smoke -- mcp` libera o projeto para outros agentes, consulta pelo servidor MCP rodando no Electron e bloqueia de novo.
 // `npm run smoke -- diarizacao-queda`, com LINTEL_SMOKE_MODELS e LINTEL_SMOKE_WAV, mata a separação de falantes
@@ -45,7 +47,7 @@
 // Com LINTEL_SMOKE_APP=<Lintel.exe>, roda o app já empacotado, sem o node_modules do repositório.
 // deriva usa captura REAL de microfone e sistema por LINTEL_SMOKE_SECONDS (bench:audio).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -73,7 +75,12 @@ function run(step) {
     const child = spawn(packaged || electronPath, packaged ? [] : ['.'], { env });
     let output = '';
     let failed = false;
-    child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk));
+    // O passo rascunho termina com o app morto no meio da edição, como numa queda de energia.
+    let killed = false;
+    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+      output += chunk;
+      if (step === 'rascunho' && !killed && /^LINTEL_SMOKE .*"ok":true.*\n/m.test(output)) killed = child.kill();
+    });
     child.stderr.on('data', (chunk) => process.stderr.write(chunk));
     const timer = setTimeout(() => {
       console.error(`smoke ${step}: o app não respondeu em ${timeoutMs / 1000} s`);
@@ -92,7 +99,7 @@ function run(step) {
         if (!line) throw new Error(`smoke ${step}: faltou o relatório LINTEL_SMOKE`);
         const report = JSON.parse(line.slice('LINTEL_SMOKE '.length));
         if (step === 'criar') checkpoint = report.jobCheckpoint?.done;
-        resolve(!failed && code === 0 && report.step === step && report.ok === true ? 0 : 1);
+        resolve(!failed && (code === 0 || killed) && report.step === step && report.ok === true ? 0 : 1);
       } catch (error) {
         console.error(error);
         resolve(1);
@@ -102,11 +109,16 @@ function run(step) {
 }
 
 let code = 0;
-const steps = only === 'gravar' ? ['gravar', 'gravar-queda', 'gravar-reabrir'] : only ? [only] : ['criar', 'reabrir', 'reconstruir'];
+const steps = only === 'gravar' ? ['gravar', 'gravar-queda', 'gravar-reabrir'] : only === 'rascunho' ? ['rascunho', 'rascunho-reabrir', 'rascunho-fechar'] : only ? [only] : ['criar', 'reabrir', 'reconstruir'];
 for (const step of steps) {
   if (step === 'reconstruir')
     for (const suffix of ['', '-wal', '-shm']) rmSync(join(userData, `lintel.sqlite${suffix}`), { force: true });
   code = await run(step);
+  if (step === 'rascunho-fechar' && code === 0) {
+    const left = readdirSync(join(userData, 'rascunhos')).length;
+    console.log(`rascunhos depois de "Descartar e fechar": ${left}`);
+    if (left) code = 1;
+  }
   if (code !== 0) break;
 }
 rmSync(base, { recursive: true, force: true });

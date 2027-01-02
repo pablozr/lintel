@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { ChangeDetectorRef, ElementRef, Injector, runInInjectionContext, signal } from '@angular/core';
 import type { Watch } from '@angular/core/primitives/signals';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { LineDraft } from '../../../shared/contracts';
 import { LINTEL_API } from '../core/api';
 import { Appearance } from '../core/appearance';
 import { Confirm } from '../core/confirm';
 import { Workspace } from '../core/workspace';
+import { LineDrafts } from './line-drafts';
 import { MeetingNav } from './meeting-nav';
 import { TranscriptView } from './transcript-view';
 
@@ -34,7 +36,7 @@ async function settle(): Promise<void> {
 
 afterEach(() => void vi.unstubAllGlobals());
 
-function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, play = vi.fn(async () => {}), detectChanges = () => {} } = {}) {
+function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as object, stored = new Map<string, LineDraft>(), play = vi.fn(async () => {}), detectChanges = () => {} } = {}) {
   const pause = vi.fn();
   const listeners = new Map<string, () => void>();
   let src = '';
@@ -71,7 +73,9 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
   const setUnsaved = vi.fn(async (_: boolean) => {});
   const summary = vi.fn((): Promise<unknown> => new Promise((resolve, reject) =>
       requests.push({ arrive: () => resolve({ audio: ['a'], durationSec: 60 }), fail: (message) => reject(new Error(message)) })));
-  const api = { app: { setUnsaved }, meetings: {
+  // O disco do main: sobrevive à tela, como numa queda.
+  const drafts = { list: vi.fn(async () => [...stored.values()]), keep: vi.fn(async (d: LineDraft) => void stored.set(d.id, d)), drop: vi.fn(async (id: string) => void stored.delete(id)) };
+  const api = { drafts, app: { setUnsaved }, meetings: {
     summary,
     transcript: async () => ({ lines: Array.from({ length: turns }, (_, i) => ({ index: i, speaker: `s${i % 2}`, startMs: i * 1000, endMs: i * 1000 + 900, text: 'oi' })), notes: [], speakers: [{ id: 'me', label: 'Eu', name: null, suggestion: null, nameable: true }] }),
     waveform: async () => [],
@@ -86,11 +90,13 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
     ws = workspace;
   }
   const confirm = new Confirm();
+  const lineDrafts = runInInjectionContext(Injector.create({ providers: [{ provide: LINTEL_API, useValue: api }] }), () => new LineDrafts());
   const injector = Injector.create({ providers: [
     { provide: LINTEL_API, useValue: withProject },
     { provide: Workspace, useValue: ws },
     { provide: MeetingNav, useValue: nav },
     { provide: Confirm, useValue: confirm },
+    { provide: LineDrafts, useValue: lineDrafts },
     { provide: Appearance, useValue: { reducedMotion: signal(false) } },
     { provide: ChangeDetectorRef, useValue: { detectChanges } },
     { provide: ElementRef, useValue: { nativeElement: host } },
@@ -99,7 +105,7 @@ function setup({ nav = new MeetingNav(), turns = 0, real = false, host = {} as o
   const active = signal(true);
   Object.assign(view, { active });
   const nameRows = () => (view as unknown as { nameRows: () => unknown }).nameRows();
-  return { view, audio, summary, fire, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
+  return { lineDrafts, drafts, stored, view, audio, summary, fire, nav, confirm, frame, frames, injector, setUnsaved, active, play, pause, nameRows, ws: ws as Workspace, requests, arrive: () => requests.at(-1)!.arrive(), fail: (message: string) => requests.at(-1)!.fail(message) };
 }
 
 it('o trecho citado toca, e para quando a transcrição sai da vista', async () => {
@@ -732,8 +738,8 @@ const me = (name: string | null = null) => ({ id: 'me', label: name ?? 'Eu', nam
 const said = (text: string) => ({ start: 0, end: 5, speaker: 'me', text, words: [] });
 
 /** Disco falso: cada leitura fotografa o disco no pedido e só chega quando o teste solta. */
-function disk() {
-  const mounted = setup();
+function disk(stored?: Map<string, LineDraft>) {
+  const mounted = setup({ stored });
   const { view, nav, ws, injector } = mounted;
   const now = { audio: ['mic'], lines: [said('velha')], speakers: [me()] };
   const reads: { arrive: () => void; fail: (message: string) => void }[] = [];
@@ -1233,4 +1239,124 @@ it('avisa o app quando há algo por salvar, e quando deixa de haver', async () =
   await settle();
   injector.destroy();
   expect(setUnsaved.mock.calls).toEqual([[true], [false], [true], [false]]);
+});
+
+/** Digita na primeira fala e "derruba" a tela: só o que foi para o disco passa adiante. */
+async function typedAndCrashed(text = 'nova') {
+  const before = disk();
+  await before.open('m');
+  before.view['openEditor'](0);
+  before.view['editLine']({ text });
+  await settle();
+  return before.stored;
+}
+
+async function reopened(stored: Map<string, LineDraft>, lines = [said('velha')]) {
+  const after = disk(stored);
+  after.now.lines = lines;
+  await after.lineDrafts.load();
+  await after.open('m');
+  return after;
+}
+
+it('o que se digitava numa fala volta depois da queda, na mesma fala e sem salvar', async () => {
+  const stored = await typedAndCrashed();
+  const { view, setUnsaved } = await reopened(stored, [{ ...said('antes dela'), end: 3 }, said('velha')]);
+  expect(view['editing']()).toMatchObject({ index: 1, text: 'nova', speaker: 'me', restored: true });
+  expect(view['data']()?.lines[1]?.text).toBe('velha');
+  expect(setUnsaved.mock.calls).toEqual([[true]]);
+  expect(stored.size).toBe(1);
+});
+
+it.each(['cancelar', 'salvar', 'descartar', 'voltar ao texto da fala'])('%s apaga o rascunho, e ele não volta', async (end) => {
+  const { view, nav, confirm, now, stored, open, lineDrafts } = disk();
+  await open('m');
+  view['openEditor'](0);
+  view['editLine']({ text: 'nova' });
+  await settle();
+  expect(stored.size).toBe(1);
+  if (end === 'cancelar') view['cancelEditor']();
+  else if (end === 'salvar') {
+    now.lines = [said('nova')];
+    view['saveLine']();
+  } else if (end === 'descartar') {
+    nav.close();
+    confirm.answer(true);
+  } else view['editLine']({ text: 'velha' });
+  await settle();
+  expect(stored.size).toBe(0);
+  await lineDrafts.load();
+  expect(lineDrafts.recovered()).toEqual([]);
+});
+
+it('o salvamento que falha mantém o rascunho', async () => {
+  const { view, injector, stored, open, ws } = disk();
+  await open('m');
+  Object.assign(ws, { run: (action: () => Promise<void>) => action().catch(() => undefined) });
+  Object.assign(injector.get(LINTEL_API).meetings, { correctLine: async () => Promise.reject(new Error('EBUSY')) });
+  view['openEditor'](0);
+  view['editLine']({ text: 'nova' });
+  view['saveLine']();
+  await settle();
+  expect([view['editing']()?.text, stored.size]).toEqual(['nova', 1]);
+});
+
+it.each([
+  ['o texto mudou', [said('outra')]],
+  ['o tempo mudou', [{ ...said('velha'), start: 1 }]],
+  ['o falante mudou', [{ ...said('velha'), speaker: 'sistema:0' }, { ...said('outra'), start: 9 }]],
+  ['o falante escolhido saiu da reunião', [{ ...said('velha'), speaker: 'sistema:0' }]],
+  ['a fala sumiu', []],
+  ['há duas iguais', [said('velha'), said('velha')]],
+])('se %s, o texto fica à parte para copiar e não entra em fala nenhuma', async (_, lines) => {
+  const stored = await typedAndCrashed();
+  const { view, setUnsaved } = await reopened(stored, lines);
+  expect(view['editing']()).toBeNull();
+  expect(view['orphans']().map((o) => o.text)).toEqual(['nova']);
+  expect(setUnsaved).not.toHaveBeenCalled();
+  expect(stored.size).toBe(1);
+  view['discardOrphan'](view['orphans']()[0]!);
+  await settle();
+  expect([view['orphans'](), stored.size]).toEqual([[], 0]);
+});
+
+it('a transcrição que não abre ainda deixa ler o que se digitou', async () => {
+  const after = disk(await typedAndCrashed());
+  await after.lineDrafts.load();
+  after.nav.open('A', 'm');
+  await settle();
+  after.reads.at(-1)!.fail('corrompida');
+  await settle();
+  expect(after.view['orphans']().map((o) => o.text)).toEqual(['nova']);
+});
+
+it('a queda entre salvar a fala e apagar o rascunho não pede nada à pessoa', async () => {
+  const stored = await typedAndCrashed('  nova ');
+  const { view } = await reopened(stored, [said('nova')]);
+  await settle();
+  expect([view['editing'](), view['orphans'](), stored.size]).toEqual([null, [], 0]);
+});
+
+it('o rascunho que chega com outra fala em edição espera a vez', async () => {
+  const stored = await typedAndCrashed();
+  const { view, open, lineDrafts } = disk(stored);
+  await open('m');
+  view['openEditor'](0);
+  view['editLine']({ text: 'mais nova' });
+  await settle();
+  await lineDrafts.load();
+  await settle();
+  expect(view['editing']()?.text).toBe('mais nova');
+  view['cancelEditor']();
+  await settle();
+  expect(view['editing']()).toMatchObject({ text: 'nova', restored: true });
+});
+
+it('na aba Fontes, só para ler, o rascunho nem aparece', async () => {
+  const stored = await typedAndCrashed();
+  const after = disk(stored);
+  Object.assign(after.view, { readOnly: signal(true) });
+  await after.lineDrafts.load();
+  await after.open('m');
+  expect([after.view['editing'](), after.view['orphans'](), stored.size]).toEqual([null, [], 1]);
 });

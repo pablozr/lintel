@@ -308,7 +308,7 @@ function seed(dir: string): void {
   seedMeeting(dir, LONG_MEETING, Array.from({ length: LONG_TURNS }, (_, i) => LINES[i % 2 ? 3 : (i / 2) % 3]!));
 }
 
-function seedMeeting(dir: string, id: string, lines: typeof LINES): void {
+export function seedMeeting(dir: string, id: string, lines: typeof LINES): void {
   const folder = join(dir, 'reunioes', id);
   mkdirSync(folder, { recursive: true });
   mkdirSync(join(dir, 'ata'), { recursive: true });

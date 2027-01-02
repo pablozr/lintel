@@ -19,6 +19,7 @@ import { ImportMenu, type ImportKind } from './import-menu';
 import { ImportTranscriptDialog } from './import-transcript-dialog';
 import { byMonth } from './meeting-groups';
 import { clock, meter, Recorder, type RecorderState } from './recorder';
+import { LineDrafts } from './line-drafts';
 import { MeetingNav } from './meeting-nav';
 import { StageIntro } from '../project/stage-intro';
 
@@ -810,6 +811,7 @@ export class MeetingsPanel {
   private readonly confirm = inject(Confirm);
   protected readonly rec = inject(Recorder);
   protected readonly nav = inject(MeetingNav);
+  private readonly drafts = inject(LineDrafts);
   protected readonly icons = icons;
   protected readonly modes = MODES;
   protected readonly clock = clock;
@@ -1068,14 +1070,17 @@ export class MeetingsPanel {
       if (!current()) return;
       this.meetings.set(meetings);
       this.tellReader(projectId, before, meetings);
-      const retention = await this.api.meetings.expiredAudio(projectId);
-      if (!current()) return;
-      this.retention.set(retention);
-      // Uma transcrição que acabou de ficar pronta pôs arquivos na pasta da etapa.
       const wasBusy = new Map<string, boolean>();
       for (const { id, transcript } of before) {
         if (!wasBusy.has(id)) wasBusy.set(id, BUSY.includes(transcript?.state));
       }
+      // A reunião cuja pasta sumiu leva junto o rascunho dela.
+      const ids = new Set(meetings.map((m) => m.id));
+      if ([...wasBusy.keys()].some((id) => !ids.has(id))) void this.drafts.load();
+      const retention = await this.api.meetings.expiredAudio(projectId);
+      if (!current()) return;
+      this.retention.set(retention);
+      // Uma transcrição que acabou de ficar pronta pôs arquivos na pasta da etapa.
       const finished = meetings.some((m) => m.transcript?.state === 'pronta' && wasBusy.get(m.id));
       if (finished) this.stopped.emit();
     } catch (error) {
