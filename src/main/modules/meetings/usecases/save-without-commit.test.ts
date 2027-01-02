@@ -17,6 +17,9 @@ import { recoverRecordings } from './recover-recordings';
 
 const quiet = { check: async () => undefined };
 
+// O git é de verdade, vários processos por teste: com a CPU ocupada, o padrão de 20 s estourou.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 /** O disco que enche no meio da gravação de `full`, e o outro programa que segura `held` contra a troca. */
 const disk = vi.hoisted(() => ({ full: '', held: '' }));
 vi.mock('node:fs/promises', async (original) => {
@@ -179,20 +182,20 @@ it('com o git passando de 30 s, repetir funciona e não cria dois commits', asyn
     return realTimeout(() => undefined, 0);
   }) as typeof setTimeout);
   const saving = expect(correctLine(deps, line())).rejects.toThrow(/^A mudança foi salva.*O git não respondeu em 30 s/);
-  await vi.waitFor(() => expect(existsSync(join(root, '.git/comecou'))).toBe(true), 10_000);
+  await vi.waitFor(() => expect(existsSync(join(root, '.git/comecou'))).toBe(true), 30_000);
   for (const expire of limits) expire();
   await saving;
   // O primeiro commit ainda anda e segura o `index.lock`.
   await expect(correctLine(deps, line())).rejects.toThrow(SAVED);
   writeFileSync(go, '');
-  await vi.waitFor(async () => expect(await subjects()).toHaveLength(2), 10_000);
-  await vi.waitFor(() => expect(existsSync(join(root, '.git/index.lock'))).toBe(false), 10_000);
+  await vi.waitFor(async () => expect(await subjects()).toHaveLength(2), 30_000);
+  await vi.waitFor(() => expect(existsSync(join(root, '.git/index.lock'))).toBe(false), 30_000);
   timers.mockRestore();
 
   expect((await correctLine(deps, line())).lines[0]!.text).toBe('O SAP caiu.');
   expect(await subjects()).toHaveLength(2);
   expect(await status()).toBe('');
-}, 30_000);
+});
 
 type Save = () => Promise<unknown>;
 const FILES = ['correcoes.json', 'transcricao.json', 'transcricao.md'] as const;
@@ -255,7 +258,6 @@ it.each(SAVES.flatMap(([name, before, save, again]) => FILES.flatMap((file) => [
     expect(await status()).toBe('');
     expect(await subjects()).toHaveLength(commits + 1);
   },
-  30_000,
 );
 
 it.each(FILES)('com falha em %s, a fala que mudou por outro caminho não é sobrescrita', async (file) => {
@@ -290,7 +292,6 @@ it.each(FILES.flatMap((file) => [['full', file, /^O disco está cheio/] as const
     expect(await status()).toBe('');
     expect(await subjects()).toHaveLength(3);
   },
-  30_000,
 );
 
 it('salvar sem mudar nada, com o git preso e nada pendente, só fecha o editor', async () => {
@@ -421,7 +422,7 @@ it.each<[string, Save, string]>([
   writeFileSync(path(A, 'transcricao.md'), 'mexido depois');
   await openApp();
   expect(read(A, 'transcricao.md')).toBe('mexido depois');
-}, 30_000);
+});
 
 it('dar nome e corrigir uma fala ao mesmo tempo: os dois ficam', async () => {
   await Promise.all([nameSpeakers(deps, names(A)), correctLine(deps, line())]);
@@ -558,13 +559,25 @@ describe('a marca de que falta o .md', () => {
       expect([read(A, 'transcricao.md'), notices]).toEqual([MINE, []]);
     });
 
-    it('cair no pedido seguinte não esquece o .md que já faltava', async () => {
-      await stale();
-      const stuck = stuckMark();
-      const failed = failOnce('transcricao.json');
+    /** O app cai depois da marca nova e antes do .json: nada mais é gravado, e a marca de antes não volta. */
+    const crashBeforeJson = async () => {
+      let down = false;
+      const write = deps.files.writeText.bind(deps.files);
+      const spy = vi.spyOn(deps.files, 'writeText').mockImplementation(async (file, text) => {
+        down ||= file.endsWith('transcricao.json');
+        if (down) throw new Error('EBUSY: resource busy or locked');
+        return write(file, text);
+      });
       await expect(correctLine(deps, line())).rejects.toThrow('EBUSY');
-      failed();
-      stuck.mockRestore();
+      expect(down).toBe(true);
+      spy.mockRestore();
+    };
+
+    it('cair no pedido seguinte não esquece o .md que já faltava', async () => {
+      // Com um .md velho na pasta, só a entrada anterior da marca diz que ele pode ser refeito.
+      writeFileSync(path(A, 'transcricao.md'), 'de antes');
+      await stale();
+      await crashBeforeJson();
       await openApp();
       expect(read(A, 'transcricao.md')).toContain('**Ana**');
       expect(notices).toEqual([]);
@@ -599,11 +612,7 @@ describe('a marca de que falta o .md', () => {
     it('editado depois de uma falha, com outra queda no pedido seguinte', async () => {
       await stale();
       edit();
-      const stuck = stuckMark();
-      const failed = failOnce('transcricao.json');
-      await expect(correctLine(deps, line())).rejects.toThrow('EBUSY');
-      failed();
-      stuck.mockRestore();
+      await crashBeforeJson();
       await keptWithNotice();
     });
 

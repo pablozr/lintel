@@ -21,6 +21,9 @@ vi.mock('node:fs/promises', async (original) => {
 
 const real = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
 
+// O git é de verdade, vários processos por teste: com a CPU ocupada, o padrão de 20 s estourou.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const M1 = '2026-12-10-1400';
 const M2 = '2026-12-17-1400';
 const AGENDA = 'projeto/pauta.yaml';

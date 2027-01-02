@@ -63,7 +63,7 @@ const [only, provider = ['dados', 'primeiros-passos', 'codigo-existente'].includ
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
 const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000, 'codigo-existente': 2_700_000 };
 let checkpoint;
-const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : ['codigo-existente', 'zoom'].includes(only) ? 300_000 : 90_000);
+const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : ['arquitetura', 'codigo-existente', 'zoom'].includes(only) ? 300_000 : 90_000);
 
 function run(step) {
   return new Promise((resolve) => {

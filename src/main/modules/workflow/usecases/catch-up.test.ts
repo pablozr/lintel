@@ -132,12 +132,12 @@ it('o nome partido entre duas falas também sai oculto', async () => {
 it('três horas de fala com muitos nomes não seguram o processo que grava o áudio', async () => {
   names = Array.from({ length: 60 }, (_, i) => `Pessoa${i} Sobrenome${i}`);
   const lines = Array.from({ length: 2700 }, (_, i) => ({ at: i * 4, track: 'mic' as const, text: `A Pessoa${i % 60} disse que o pedido ${i} segue `.repeat(3) }));
-  let longest = 0;
-  let last = performance.now();
-  const tick = setInterval(() => ((longest = Math.max(longest, performance.now() - last)), (last = performance.now())), 5);
+  // Quem segura o processo é a ocultação, síncrona. Conta a CPU desta thread, e não o relógio: a máquina
+  // ocupada atrasa o relógio, e o git que cria a pasta roda em outro processo.
+  const started = process.threadCpuUsage();
   await ask({ lines });
-  clearInterval(tick);
-  expect(longest).toBeLessThan(1000);
+  const { user, system } = process.threadCpuUsage(started);
+  expect((user + system) / 1000).toBeLessThan(1000);
 });
 
 it('a pasta que não abre vira erro, sem chamar o provedor', async () => {
