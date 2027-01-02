@@ -27,6 +27,7 @@
 // `npm run smoke -- importar` importa pela tela um VTT fictício no formato de cada serviço e confere tempos e nomes.
 // `npm run smoke -- importar-audio` gera um WAV, um m4a e um mp4, importa pela tela com a decodificação de verdade e cancela um longo.
 // `npm run smoke -- primeiros-passos` vai do app vazio à reunião de exemplo; `-- primeiros-passos claude` também gera a ata (gasta assinatura).
+// `npm run smoke -- zoom` passa pelas etapas e abas em 1280×800 e 1100×700, em 100% e 200%, e confere que nada fica cortado.
 // `npm run smoke -- corrigir` conserta uma fala pela tela, confere a ata desatualizada e volta ao original.
 // `npm run smoke -- rascunho` digita numa fala, mata o app sem aviso, reabre e confere o texto não salvo; também com a
 // queda da tela, com a fala mudada por fora, e que salvar, cancelar, descartar e fechar descartando apagam o rascunho.
@@ -64,7 +65,7 @@ const [only, provider = ['dados', 'primeiros-passos', 'codigo-existente'].includ
 // Numa máquina ocupada, LINTEL_SMOKE_TIMEOUT dá mais segundos.
 const defaults = { agente: 900_000, 'diarizacao-queda': 300_000, dados: 360_000, 'primeiros-passos': 720_000, 'codigo-existente': 2_700_000 };
 let checkpoint;
-const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : only === 'codigo-existente' ? 300_000 : 90_000);
+const timeoutMs = process.env['LINTEL_SMOKE_TIMEOUT'] ? Number(process.env['LINTEL_SMOKE_TIMEOUT']) * 1000 : (provider && Object.hasOwn(defaults, only) ? defaults[only] : ['codigo-existente', 'zoom'].includes(only) ? 300_000 : 90_000);
 
 function run(step) {
   return new Promise((resolve) => {

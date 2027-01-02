@@ -6,6 +6,13 @@ import { meetingFiles } from '../domain/meeting';
 import { joinWords, type Span } from '../domain/span';
 import type { ActiveRecording, LiveDraft, MeetingsDeps } from '../ports';
 
+const BYTES_PER_MS = 32;
+
+/** Até onde vai a trilha do microfone, em quadros inteiros. */
+export function recordedMs(recording: ActiveRecording): number {
+  return Math.floor((recording.writers.mic?.dataBytes ?? 0) / BYTES_PER_MS / FRAME_MS) * FRAME_MS;
+}
+
 /**
  * A reserva do texto ao vivo (ADR-0009, ADR-0050): a cada pedaço gravado, vê se já dá um trecho de 5 a 10 s e, se
  * o Whisper estiver livre, manda o small transcrever em segundo plano direto dos WAVs. Devolve as
@@ -16,6 +23,9 @@ export function draftLiveTranscript(deps: MeetingsDeps, recording: ActiveRecordi
   if (!live) return [];
   const mic = frameLevels(new Int16Array(chunk.mic));
   const system = chunk.sistema ? frameLevels(new Int16Array(chunk.sistema)) : null;
+  // O silêncio que entrou no lugar dos pedaços perdidos também conta: o trecho é lido do arquivo.
+  const before = recordedMs(recording) - mic.length * FRAME_MS;
+  while (live.startMs + live.levels.length * FRAME_MS < before) live.levels.push(-Infinity);
   for (let f = 0; f < mic.length; f++) live.levels.push(Math.max(mic[f]!, system?.[f] ?? -Infinity));
 
   if (!live.busy) {

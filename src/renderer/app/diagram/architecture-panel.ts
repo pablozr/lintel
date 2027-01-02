@@ -324,10 +324,10 @@ export class ArchitecturePanel {
     return count === 1 ? '1 ponto a corrigir' : `${count} pontos a corrigir`;
   }
 
-  /** Esc com um flutuante aberto fecha só ele, onde quer que esteja o foco. */
+  /** Esc com um flutuante à vista fecha só ele, onde quer que esteja o foco. */
   protected closeFloat(event: KeyboardEvent): void {
     const float = event.key === 'Escape' ? this.host.nativeElement.querySelector<HTMLElement>('.menu:popover-open') : null;
-    if (!float) return;
+    if (!float?.checkVisibility({ visibilityProperty: true })) return;
     event.preventDefault();
     event.stopPropagation();
     float.hidePopover();

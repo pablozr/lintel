@@ -1,4 +1,5 @@
 import {
+  afterEveryRender,
   afterNextRender,
   Component,
   computed,
@@ -80,7 +81,7 @@ const ASK: Record<StageId, string> = {
             data-testid="rename-input"
             [value]="p.name"
             (keydown.enter)="saveName($any($event.target).value)"
-            (keydown.escape)="renaming.set(false)"
+            (keydown.escape)="renaming.set(false); $event.preventDefault()"
             (blur)="renaming.set(false)"
             #nameInput
           />
@@ -159,8 +160,8 @@ const ASK: Record<StageId, string> = {
         </button>
       </header>
 
-      <div class="corpo" [style.--detalhes.px]="open() ? panelWidth() : null">
-        <section class="documento encaixe" data-testid="document-column">
+      <div class="corpo" [class.coberto]="covers()" [style.--detalhes.px]="open() && !covers() ? panelWidth() : null">
+        <section class="documento encaixe" data-testid="document-column" #documento>
           @if (viewed(); as s) {
             <app-artifact-panel
               [projectId]="p.id"
@@ -209,7 +210,7 @@ const ASK: Record<StageId, string> = {
             }
           }
         </section>
-        @if (open()) {
+        @if (open() && !covers()) {
           <div
             class="divisor"
             data-testid="divider"
@@ -231,6 +232,7 @@ const ASK: Record<StageId, string> = {
           aria-label="Painel"
           [class.fora]="!open()"
           [style.width.px]="panelWidth()"
+          [attr.tabindex]="covers() ? -1 : null"
           (keydown.escape)="escape($event)"
           #painel
         >
@@ -318,6 +320,19 @@ const ASK: Record<StageId, string> = {
       display: flex;
       flex: 1;
       min-height: 0;
+      /* Herdado pelo documento e pelas abas: palavra sem espaço quebra em vez de rolar a coluna para o lado. */
+      overflow-wrap: break-word;
+    }
+    /* Não cabem os dois: o painel cobre o documento, que guarda a rolagem mas não recebe foco. */
+    .coberto {
+      position: relative;
+    }
+    .coberto .documento {
+      visibility: hidden;
+    }
+    .coberto .painel {
+      position: absolute;
+      inset: 0;
     }
     .documento {
       background: var(--surface);
@@ -442,7 +457,7 @@ const ASK: Record<StageId, string> = {
       height: 2px;
       background: var(--text);
     }
-    /* Painel estreito (app muito ampliado): as abas rolam, e o "×" continua à vista. */
+    /* App ampliado além de 200%: nem na área toda as abas cabem. Elas rolam, e o "×" continua à vista. */
     @container (max-width: 360px) {
       .abas [role='tablist'] {
         min-width: 0;
@@ -623,10 +638,12 @@ export class ProjectView {
   /** Largura que a pessoa escolheu, como fração da área; null é o padrão. */
   private readonly share = signal(readShare());
   private readonly areaWidth = signal(0);
-  protected readonly dragging = signal(false);
+  /** Cobrir o documento tira o divisor da tela, e com ele o fim do arraste. */
+  protected readonly dragging = linkedSignal({ source: () => this.covers(), computation: () => false });
   private readonly injector = inject(Injector);
   private readonly painel = viewChild<ElementRef<HTMLElement>>('painel');
   private readonly doca = viewChild<ElementRef<HTMLElement>>('doca');
+  private readonly documento = viewChild<ElementRef<HTMLElement>>('documento');
   protected readonly ask = ASK;
   /** O que a conversa contou de si, para o painel fechado mostrar. */
   protected readonly activity = signal<ChatActivity | null>(null);
@@ -654,13 +671,14 @@ export class ProjectView {
   protected readonly hasDocument = computed(() => this.withDocument().get(this.key()) ?? false);
   /** Fechado a cada etapa aberta. */
   protected readonly open = linkedSignal({ source: this.key, computation: () => false });
+  /** Com o app muito ampliado não cabem os dois mínimos: um de cada vez, na área toda. */
+  protected readonly covers = computed(() => this.open() && this.areaWidth() > 0 && this.areaWidth() < PANEL_MIN + DOCUMENT_MIN);
   protected readonly panelWidth = computed(() => {
     const area = this.areaWidth();
     const share = this.share();
-    if (!area) return PANEL_MIN;
-    // Com o app muito ampliado não cabem os dois mínimos: cada coluna fica com a metade.
-    const min = Math.min(PANEL_MIN, Math.max(area / 2, area - DOCUMENT_MIN));
-    return Math.round(share === null ? min : Math.max(min, Math.min(share * area, area - DOCUMENT_MIN)));
+    if (this.covers()) return area;
+    if (!area || share === null) return PANEL_MIN;
+    return Math.round(Math.max(PANEL_MIN, Math.min(share * area, area - DOCUMENT_MIN)));
   });
   protected readonly requirements = computed(() => this.panel()?.requirements() ?? null);
   protected readonly item = computed(() => this.panel()?.item() ?? null);
@@ -745,6 +763,9 @@ export class ProjectView {
         if (document.activeElement === document.body) this.focusOutside();
       });
     });
+    // Cobrindo o documento, o painel é a tela: o foco que ficou atrás dele, ou em lugar nenhum (o controle
+    // sumiu, um diálogo do documento fechou), vem para a aba. Quem pede foco ao desenhar pede depois disto.
+    afterEveryRender({ read: () => this.keepFocus() });
     effect(() => {
       const projectId = this.openId();
       untracked(() => {
@@ -766,14 +787,33 @@ export class ProjectView {
 
   /** Ctrl+J, o botão da barra e o Ctrl+\ de sempre: abre na conversa, com o campo focado, ou fecha. */
   protected shortcut(event: KeyboardEvent): void {
+    if (event.key === 'Escape') return this.escapeOutside(event);
     if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
     const backslash = event.code === 'Backslash' || event.code === 'IntlBackslash' || event.key === '\\';
     if (!backslash && event.key.toLowerCase() !== 'j') return;
     event.preventDefault();
     // Com uma pergunta, um diálogo ou a busca na frente, nada muda atrás.
-    if (this.confirm.question() || document.querySelector('dialog[open], [data-testid="palette"]')) return;
+    if (this.blocked()) return;
     if (this.open() && this.tab() === 'conversa') this.closePanel();
     else this.openPanel();
+  }
+
+  /** Esc fora do painel: fecha o menu da barra; cobrindo o documento, com o foco na barra ou em lugar nenhum, é do painel. */
+  private escapeOutside(event: KeyboardEvent): void {
+    if (event.defaultPrevented || this.blocked()) return;
+    const ours = event.target === document.body || this.host.nativeElement.contains(event.target as Node);
+    if (this.menuOpen() || (this.covers() && ours)) this.escape(event);
+  }
+
+  /** Uma pergunta, um diálogo ou a busca está na frente. */
+  private blocked(): boolean {
+    return !!this.confirm.question() || !!document.querySelector('dialog[open], [data-testid="palette"]');
+  }
+
+  private keepFocus(): void {
+    if (!this.covers() || this.blocked()) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || this.documento()?.nativeElement.contains(focused)) this.focusTab(this.tab());
   }
 
   protected toggle(): void {
@@ -811,7 +851,11 @@ export class ProjectView {
 
   /** Na Reunião a transcrição é o próprio documento; nas outras etapas ela abre nas Fontes. */
   private readingArrived(reading: NonNullable<ReturnType<MeetingNav['reading']>>): void {
-    if (reading.projectId !== this.openId() || this.viewed()?.id === 'reunioes') return;
+    if (reading.projectId !== this.openId()) return;
+    if (this.viewed()?.id === 'reunioes') {
+      if (this.covers()) this.closePanel();
+      return;
+    }
     const focused = globalThis.document?.activeElement ?? null;
     // O foco só acompanha se estava no painel (o que o tinha pode sumir) ou em lugar nenhum.
     const follow = !focused || focused === document.body || !!this.painel()?.nativeElement.contains(focused);
@@ -864,8 +908,19 @@ export class ProjectView {
     this.open.set(true);
   }
 
-  /** Sai dos detalhes e deixa o painel aberto. */
+  /** Sai dos detalhes e deixa o painel aberto; cobrindo o documento, volta ao diagrama. */
   protected closeItem(): void {
+    if (this.covers()) {
+      this.open.set(false);
+      // A caixa só recebe o foco depois que o documento reaparece.
+      this.whenDrawn(() => {
+        this.panel()?.closeItem(true);
+        // Sem a caixa à vista (outra vista da etapa). O navegador só solta o foco do painel escondido depois.
+        const focused = document.activeElement;
+        if (focused === document.body || this.painel()?.nativeElement.contains(focused)) this.focusOutside();
+      });
+      return;
+    }
     const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
     this.panel()?.closeItem(true);
     if (!inside) return;
@@ -876,13 +931,14 @@ export class ProjectView {
   }
 
   protected showDecisions(): void {
+    if (this.covers()) this.open.set(false);
     this.panel()?.closeItem();
     this.panel()?.archView.set('decisoes');
     this.whenDrawn(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="arch-view-decisoes"]')?.focus());
   }
 
   protected closePanel(): void {
-    const inside = this.painel()?.nativeElement.contains(document.activeElement) ?? false;
+    const inside = (this.covers() && document.activeElement === document.body) || (this.painel()?.nativeElement.contains(document.activeElement) ?? false);
     this.panel()?.closeItem();
     this.open.set(false);
     // O foco não pode sumir junto com o painel.
@@ -900,9 +956,19 @@ export class ProjectView {
   /** Esc fecha o painel, a não ser que seja de um diálogo ou de um seletor aberto dentro dele. */
   protected escape(event: Event): void {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
+    if (this.menuOpen()) {
+      event.preventDefault();
+      const host = this.host.nativeElement.querySelector<HTMLElement>('.barra .menu-host');
+      // O item focado some com o menu: o foco volta ao botão.
+      if (host?.contains(document.activeElement)) host.querySelector('button')?.focus();
+      return this.menuOpen.set(false);
+    }
     // Este Esc é do seletor aberto: a tela ampliada, que escuta no documento, também não sai por ele.
-    if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return event.preventDefault();
-    if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return; // Ela sai primeiro, pelo Esc do documento.
+    const picker = this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]');
+    if (picker?.checkVisibility({ visibilityProperty: true })) return event.preventDefault();
+    // Cobrindo, o painel está na frente da tela ampliada e sai antes dela; ao lado, ela sai primeiro, pelo Esc do documento.
+    if (this.covers()) event.preventDefault();
+    else if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return;
     if (this.item()) this.closeItem();
     else this.closePanel();
   }
