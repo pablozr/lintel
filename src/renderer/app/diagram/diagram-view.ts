@@ -992,10 +992,12 @@ export class DiagramView {
   }
 
   protected escape(event: Event): void {
+    // Escondido (o painel o cobre, ou outra vista está aberta), nenhum Esc é daqui.
+    if (!this.frame().nativeElement.checkVisibility({ visibilityProperty: true })) return;
     if (this.drag()) this.cancelDrag();
     else if (this.expanded() && !event.defaultPrevented) this.expand(false);
     // O foco caiu no <body> (clique no que não recebe foco, botão que sumiu): o Esc ainda é daqui.
-    else if (event.target === document.body && this.within && !event.defaultPrevented && this.frame().nativeElement.offsetWidth) this.escapeView(event);
+    else if (event.target === document.body && this.within && !event.defaultPrevented) this.escapeView(event);
   }
 
   protected arrows(event: KeyboardEvent, node: PlacedNode): void {

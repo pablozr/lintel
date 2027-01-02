@@ -166,7 +166,7 @@ function covering(at: string) {
   Object.assign(world.view, {
     documento: signal({ nativeElement: { contains: (el: unknown) => el === 'documento' } }),
     painel: signal({ nativeElement: { querySelector: (s: string) => (s.startsWith('#') ? to(s) : null), contains: (el: unknown) => el === 'painel' } }),
-    host: { nativeElement: { querySelector: () => to('barra') } },
+    host: { nativeElement: { querySelector: () => to('barra'), contains: (el: unknown) => el === 'barra' } },
   });
   const spec = vi.mocked(afterEveryRender).mock.calls[0]?.[0] as unknown as { read(): void } | undefined;
   world.view['open'].set(true);
@@ -205,6 +205,29 @@ it('cobrindo, o Esc sem foco fecha o painel e não chega ao diagrama; com diálo
   view['areaWidth'].set(1200); // Ao lado, o Esc sem foco continua sendo do diagrama.
   expect(escape()).not.toHaveBeenCalled();
   expect(view['open']()).toBe(true);
+});
+
+it('cobrindo, o Esc com o foco na barra fecha o painel; na barra lateral, não', () => {
+  const { view } = covering('barra');
+  const escape = (at: string) => press(view, 'Escape', { ctrlKey: false, target: Object.assign(Object(at), { closest: () => null }) }).preventDefault;
+  Object.assign(view['host'].nativeElement, { contains: (el: unknown) => String(el) === 'barra' });
+  expect(escape('lateral')).not.toHaveBeenCalled();
+  expect(view['open']()).toBe(true);
+  expect(escape('barra')).toHaveBeenCalledOnce();
+  expect(view['open']()).toBe(false);
+});
+
+it.each([584, 1200])('com o menu da barra aberto, o Esc fecha só ele e devolve o foco ao botão (área de %i)', (width) => {
+  const { view } = covering('item');
+  const button = { focus: vi.fn() };
+  const menu = { contains: (el: unknown) => el === 'item', querySelector: () => button };
+  Object.assign(view, { host: { nativeElement: { querySelector: () => menu, contains: () => true } } });
+  view['areaWidth'].set(width);
+  view['menuOpen'].set(true);
+  const { preventDefault } = press(view, 'Escape', { ctrlKey: false, target: { closest: () => null } as unknown as EventTarget });
+  expect([view['menuOpen'](), view['open']()]).toEqual([false, true]);
+  expect(button.focus).toHaveBeenCalledOnce();
+  expect(preventDefault).toHaveBeenCalledOnce();
 });
 
 it('na Reunião, um trecho pedido com o painel cobrindo mostra a transcrição', () => {
@@ -270,7 +293,11 @@ it('Esc fecha o painel, mas não o que está atrás de um diálogo ou de um sele
   view['open'].set(true);
   escape(true);
   expect(preventDefault).not.toHaveBeenCalled();
-  picker = {};
+  picker = { checkVisibility: () => false }; // Numa aba escondida: não segura o Esc.
+  escape(false);
+  expect([view['open'](), preventDefault.mock.calls.length]).toEqual([false, 0]);
+  view['open'].set(true);
+  picker = { checkVisibility: () => true };
   escape(false);
   expect(view['open']()).toBe(true);
   expect(preventDefault).toHaveBeenCalledOnce(); // Assim a tela ampliada também não sai por este Esc.

@@ -79,8 +79,8 @@ export async function zoomThroughUi(
   const devtools = win.webContents.debugger;
   devtools.attach('1.3');
   await devtools.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
-  const press = async (key: string, code: number) => {
-    const event = { key, code: key, windowsVirtualKeyCode: code };
+  const press = async (key: string, code: number, modifiers = 0) => {
+    const event = { key, code: key, windowsVirtualKeyCode: code, modifiers };
     await devtools.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
     await devtools.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
   };
@@ -194,7 +194,72 @@ export async function zoomThroughUi(
   }
   await devtools.sendCommand('Emulation.setEmulatedMedia', { features: [] });
   checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(expected);
-  await click('[data-testid="diagram-expand"]');
+  // O foco na barra do alto também não entrega o Esc ao diagrama coberto, chegando com o mouse ou com Shift+Tab.
+  const MORE = '.barra [aria-label="Mais ações"]';
+  const CURRENT = '.trilho .passo[aria-current]';
+  const state = async () => `${await covered() ? 'coberto' : 'à vista'}, ${await isExpanded() ? 'ampliado' : 'normal'}, menu ${await js<boolean>(`!!document.querySelector('.barra .menu')`) ? 'aberto' : 'fechado'}`;
+  const bar: Record<string, string[]> = {};
+  report['barra'] = bar;
+  win.setContentSize(1280, 800);
+  for (const [name, selector] of [['etapa', CURRENT], ['mais', MORE]] as const) {
+    for (const way of ['clique', 'tab']) {
+      const steps: string[] = (bar[`${name}-${way}`] = []);
+      if (!(await isExpanded())) await click('[data-testid="diagram-expand"]');
+      await js(`document.querySelector('[data-node="loja"]').focus()`);
+      await press('Enter', 13);
+      await pause();
+      const there = () => js<boolean>(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`);
+      if (way === 'clique') {
+        const at = await center(selector);
+        await mouse('mousePressed', ...at);
+        await mouse('mouseReleased', ...at);
+      } else for (let i = 0; i < 30 && !(await there()); i++) await press('Tab', 9, 8);
+      await pause();
+      steps.push(`foco ${await there()}`, await state());
+      await press('Escape', 27);
+      await pause();
+      steps.push(await state());
+      if (name === 'mais' && way === 'clique') {
+        steps.push(`foco ${await there()}`);
+        await press('Escape', 27);
+        await pause();
+        steps.push(await state());
+      }
+      steps.push(await where());
+      // Se o painel ficou, a próxima rodada começa do zero.
+      if (await covered()) await click('[data-testid="panel-close"]');
+      await pause();
+    }
+  }
+  const closes = ['foco true', 'coberto, ampliado, menu fechado', 'à vista, ampliado, menu fechado', 'loja'];
+  checks['escNaBarraEDoPainel'] = JSON.stringify(bar) === JSON.stringify({
+    'etapa-clique': closes,
+    'etapa-tab': closes,
+    'mais-clique': ['foco true', 'coberto, ampliado, menu aberto', 'coberto, ampliado, menu fechado', ...closes.filter((s) => !s.startsWith('coberto'))],
+    'mais-tab': closes,
+  });
+  if (await isExpanded()) await click('[data-testid="diagram-expand"]');
+  // Um menu do diagrama aberto ao lado do painel e depois coberto não gasta o Esc.
+  win.webContents.setZoomFactor(1);
+  await pause();
+  await js(`document.querySelector('[data-node="loja"]').focus()`);
+  await press('Enter', 13);
+  await pause();
+  await click('[data-testid="diagram-save"]');
+  await pause();
+  const floating = () => js<boolean>(`!!document.querySelector('#salvar-diagrama:popover-open')`);
+  const float = [await floating()];
+  win.webContents.setZoomFactor(2);
+  await pause();
+  float.push(await floating(), await covered());
+  await press('Escape', 27);
+  await pause();
+  float.push(await covered());
+  report['menuCoberto'] = float;
+  checks['menuCobertoNaoGastaOEsc'] = JSON.stringify(float) === JSON.stringify([true, true, true, false]);
+  await js(`document.querySelector('#salvar-diagrama:popover-open')?.hidePopover()`);
+  if (await covered()) await click('[data-testid="panel-close"]');
+  await pause();
   // Com a caixa fora da vista (Decisões), fechar os detalhes leva o foco à barra, não a lugar nenhum.
   win.webContents.setZoomFactor(1);
   await pause();

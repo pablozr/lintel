@@ -81,7 +81,7 @@ const ASK: Record<StageId, string> = {
             data-testid="rename-input"
             [value]="p.name"
             (keydown.enter)="saveName($any($event.target).value)"
-            (keydown.escape)="renaming.set(false)"
+            (keydown.escape)="renaming.set(false); $event.preventDefault()"
             (blur)="renaming.set(false)"
             #nameInput
           />
@@ -787,8 +787,7 @@ export class ProjectView {
 
   /** Ctrl+J, o botão da barra e o Ctrl+\ de sempre: abre na conversa, com o campo focado, ou fecha. */
   protected shortcut(event: KeyboardEvent): void {
-    // Cobrindo, o Esc sem foco é do painel. Este ouvinte nasce antes do ouvinte do diagrama, que está atrás.
-    if (event.key === 'Escape' && this.covers() && event.target === document.body && !this.blocked()) return this.escape(event);
+    if (event.key === 'Escape') return this.escapeOutside(event);
     if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
     const backslash = event.code === 'Backslash' || event.code === 'IntlBackslash' || event.key === '\\';
     if (!backslash && event.key.toLowerCase() !== 'j') return;
@@ -797,6 +796,13 @@ export class ProjectView {
     if (this.blocked()) return;
     if (this.open() && this.tab() === 'conversa') this.closePanel();
     else this.openPanel();
+  }
+
+  /** Esc fora do painel: fecha o menu da barra; cobrindo o documento, com o foco na barra ou em lugar nenhum, é do painel. */
+  private escapeOutside(event: KeyboardEvent): void {
+    if (event.defaultPrevented || this.blocked()) return;
+    const ours = event.target === document.body || this.host.nativeElement.contains(event.target as Node);
+    if (this.menuOpen() || (this.covers() && ours)) this.escape(event);
   }
 
   /** Uma pergunta, um diálogo ou a busca está na frente. */
@@ -950,8 +956,16 @@ export class ProjectView {
   /** Esc fecha o painel, a não ser que seja de um diálogo ou de um seletor aberto dentro dele. */
   protected escape(event: Event): void {
     if (event.defaultPrevented || (event.target as Element).closest('dialog')) return;
+    if (this.menuOpen()) {
+      event.preventDefault();
+      const host = this.host.nativeElement.querySelector<HTMLElement>('.barra .menu-host');
+      // O item focado some com o menu: o foco volta ao botão.
+      if (host?.contains(document.activeElement)) host.querySelector('button')?.focus();
+      return this.menuOpen.set(false);
+    }
     // Este Esc é do seletor aberto: a tela ampliada, que escuta no documento, também não sai por ele.
-    if (this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]')) return event.preventDefault();
+    const picker = this.painel()?.nativeElement.querySelector('[aria-haspopup][aria-expanded="true"]');
+    if (picker?.checkVisibility({ visibilityProperty: true })) return event.preventDefault();
     // Cobrindo, o painel está na frente da tela ampliada e sai antes dela; ao lado, ela sai primeiro, pelo Esc do documento.
     if (this.covers()) event.preventDefault();
     else if (this.host.nativeElement.querySelector('app-diagram-view.ampliado')) return;

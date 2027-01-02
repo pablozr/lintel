@@ -295,7 +295,9 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   e sair dos detalhes de um item volta à caixa do diagrama. Um diálogo aberto
   de dentro do documento continua à vista. Aqui o Esc fecha o
   painel antes da tela ampliada do diagrama, que está atrás dele, mesmo que o
-  foco tenha se perdido: sem dono, ele volta para a aba. Na Reunião, uma fala
+  foco tenha se perdido ou esteja na barra do alto: sem dono, ele volta para a
+  aba. O menu "Mais ações" aberto fecha antes, sozinho. Com o foco na barra
+  lateral, o Esc não mexe no painel nem no documento coberto. Na Reunião, uma fala
   achada pela busca fecha o painel, porque a transcrição é o documento.
 - **Palavra sem espaço** (caminho, endereço, nome técnico) quebra no documento e
   no painel; o texto nunca rola para o lado. Diagrama e tabela rolam por dentro.
