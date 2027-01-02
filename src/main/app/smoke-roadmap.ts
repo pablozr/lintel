@@ -250,7 +250,8 @@ export async function roadmapThroughUi(
     const quote = time.closest('p').textContent.split('“')[1]?.split('”')[0]?.trim();
     time.click();
     await waitFor('[data-testid="transcript-line"]', 20000);
-    await waitFor('[data-testid="transcript-play"][aria-label="Pausar"]', 20000);
+    // "Pausar" aparece ao pedir para tocar; "tocando", só quando o som começa. Se não começar, isto falha.
+    await waitFor('[data-testid="transcript"][data-state="tocando"]', 20000);
     const position = () => Number(document.querySelector('[data-testid="transcript-wave"]')?.getAttribute('aria-valuenow') ?? -1);
     const inicio = position();
     await new Promise((r) => setTimeout(r, 1200));
