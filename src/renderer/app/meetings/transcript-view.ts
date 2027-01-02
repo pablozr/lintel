@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectorRef,
   Component,
   computed,
@@ -6,6 +7,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   linkedSignal,
   output,
@@ -158,6 +160,7 @@ interface NameRow {
           </div>
           <span class="mono relogio">{{ broken() ? 'Áudio falhou' : slow() ? 'Carregando…' : clock(time()) + ' / ' + clock(duration()) }}</span>
           <button class="velocidade mono" data-testid="transcript-speed" title="Velocidade" (click)="nextRate()">{{ rateLabel() }}</button>
+          <span class="so-leitor" role="status" data-testid="transcript-announce">{{ slow() ? 'Carregando o áudio' : '' }}</span>
         </div>
       } @else {
         <p class="caption sem-audio">{{ d.meeting.importedFrom === 'vtt' ? 'Transcrição importada: esta reunião não tem áudio.' : d.meeting.example ? 'Esta reunião de exemplo não tem áudio.' : 'O áudio desta reunião não está neste computador (foi apagado ou ficou em outra máquina): não dá para ouvir as falas.' }}</p>
@@ -675,6 +678,14 @@ interface NameRow {
       background: var(--raised);
       box-shadow: var(--shadow-low), 0 16px 24px -4px var(--surface);
     }
+    .so-leitor {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .tocar {
       flex: none;
       display: grid;
@@ -783,6 +794,7 @@ export class TranscriptView {
   private readonly changes = inject(ChangeDetectorRef);
   protected readonly nav = inject(MeetingNav);
   private readonly confirm = inject(Confirm);
+  private readonly injector = inject(Injector);
   protected readonly icons = icons;
   protected readonly clock = clock;
   protected readonly modeLabel = MODE_LABEL;
@@ -1031,7 +1043,11 @@ export class TranscriptView {
         audio.pause();
         this.stopTicking();
         this.broken.set(true);
-        this.ws.error.set(AUDIO_FAILED);
+        // O leitor de tela só lê um alerta que entra na página: o da falha anterior sai antes de este entrar.
+        this.clearFailure();
+        afterNextRender(() => {
+          if (this.audio === audio && audio.error) this.ws.error.set(AUDIO_FAILED);
+        }, { injector: this.injector });
       });
       this.audio = audio;
       let alive = true;
@@ -1476,7 +1492,10 @@ export class TranscriptView {
     // pede o arquivo de novo. Com outra URL ele pede; o protocolo só lê o caminho.
     if (audio.error) {
       audio.src = `${audio.src.split('?')[0]}?${Date.now()}`;
+      // Trocar o endereço recarrega o elemento, que volta ao começo e a 1×.
       audio.currentTime = this.time();
+      audio.playbackRate = this.rate();
+      this.clearFailure();
     }
     void audio.play().then(() => {
       if (cited) this.nav.played = cited;
@@ -1485,6 +1504,11 @@ export class TranscriptView {
       // A falha do próprio áudio já foi avisada pelo evento `error`.
       if ((error as Error).name !== 'AbortError' && !audio.error) this.ws.error.set(errorMessage(error));
     });
+  }
+
+  /** Só o aviso do áudio: um erro de outra origem continua na tela. */
+  private clearFailure(): void {
+    if (this.ws.error() === AUDIO_FAILED) this.ws.error.set(null);
   }
 
   private wait(): void {
@@ -1497,7 +1521,6 @@ export class TranscriptView {
     // 1 ms: o Chromium arredonda a posição pedida no pulo, e isso não é andar.
     if (this.ready && this.loading() && audio.currentTime - this.time() > 0.001) {
       this.loading.set(false);
-      if (this.ws.error() === AUDIO_FAILED) this.ws.error.set(null);
     }
     this.time.set(audio.currentTime);
   }
