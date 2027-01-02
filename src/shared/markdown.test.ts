@@ -46,6 +46,8 @@ describe('createMarkdownStream', () => {
         expect(parse(prefix)).toEqual(parseMarkdown(prefix));
       }
     }
+    const metadata = '---\ntitle: a\n---\n\n# A\nb\n---\n';
+    for (let end = 0; end <= metadata.length; end++) expect(parse(metadata.slice(0, end))).toEqual(parseMarkdown(metadata.slice(0, end)));
   });
 });
 
@@ -437,6 +439,13 @@ describe('o que se escreve fora do básico', () => {
     expect(parseInline('[![CI](b.svg)](https://x.io)')).toEqual([{ kind: 'link', text: 'CI', href: 'https://x.io' }]);
     expect(parseInline('\\![a](b)')).toEqual([{ kind: 'text', text: '\\!' }, { kind: 'link', text: 'a', href: 'b' }]);
     expect(parseInline('![sem destino]')).toEqual([{ kind: 'text', text: '![sem destino]' }]);
+  });
+
+  it('os metadados no topo, entre traços, não viram título', () => {
+    expect(kinds('---\ntitle: Visão\nstatus: ok\n---\n\n# Visão')).toEqual(['rule', 'paragraph', 'rule', 'h1']);
+    expect(kinds('\n---\r\ntitle: x\r\n---\r\nOutro\r\n---')).toEqual(['rule', 'paragraph', 'rule', 'h2']);
+    expect(kinds('---\n\nOutro\n---')).toEqual(['rule', 'h2']);
+    expect(kinds('a\n\n---\nOutro\n---')).toEqual(['paragraph', 'rule', 'h2']);
   });
 
   it('título sublinhado, com uma ou mais linhas; o que não é título segue como era', () => {

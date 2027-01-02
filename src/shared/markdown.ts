@@ -99,9 +99,12 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
   const lines = source.split(/\r\n?|\n/);
   const at = (index: number): string => lines[index] ?? '';
   let i = 0;
+  /** Nos metadados que abrem o documento entre `---`: os traços do fim não sublinham um título. */
+  let metadata = false;
   while (i < lines.length) {
     const line = at(i);
     if (!line.trim()) {
+      metadata = false;
       if (i < lines.length - 1) onBlank?.(lines, i);
       i++;
       continue;
@@ -123,6 +126,7 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
       continue;
     }
     if (RULE.test(line)) {
+      metadata = !blocks.length && line.trimEnd() === '---';
       blocks.push({ kind: 'rule' });
       i++;
       continue;
@@ -193,7 +197,7 @@ function parseBlocks(source: string, blocks: Block[], onBlank?: (lines: string[]
     let underline: RegExpExecArray | null = null;
     while (i < lines.length && at(i).trim()) {
       // Com barra na linha de cima, os traços são de uma tabela torta ou que ainda está chegando.
-      underline = body.length && !at(i - 1).includes('|') ? UNDERLINE.exec(at(i)) : null;
+      underline = body.length && !at(i - 1).includes('|') && !(metadata && at(i).trimEnd() === '---') ? UNDERLINE.exec(at(i)) : null;
       if (underline || isBlockStart(at(i)) || isTable(at(i), at(i + 1))) break;
       // Dois espaços no fim da linha são uma quebra dentro do parágrafo.
       body.push(at(i).trim() + (/ {2}$/.test(at(i++)) ? '\n' : ' '));
@@ -229,8 +233,12 @@ function dedent(line: string, margin: number): string {
 /** Uma linha com barras é cabeçalho quando a de baixo é a de traços, com as mesmas colunas. */
 function isTable(line: string, next: string): boolean {
   if (!line.includes('|') || !next.includes('|') || isBlockStart(line)) return false;
-  const dashes = cells(next);
-  return dashes.every((cell) => DELIMITER.test(cell)) && dashes.length === cells(line, dashes.length).length;
+  return isDelimiterRow(next) && cells(next).length === cells(line, cells(next).length).length;
+}
+
+/** A linha de traços entre o cabeçalho e o corpo de uma tabela. */
+export function isDelimiterRow(line: string): boolean {
+  return line.includes('|') && cells(line).every((cell) => DELIMITER.test(cell));
 }
 
 /**

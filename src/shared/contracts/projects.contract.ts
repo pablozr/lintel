@@ -148,4 +148,6 @@ export interface DiffFile {
 export interface DiffLine {
   kind: 'entrou' | 'saiu' | 'igual' | 'salto';
   text: string;
+  /** Num `salto`, a cerca de código que ficou aberta em cada lado: o que vem depois dele é código. */
+  fences?: Record<'entrou' | 'saiu', string | null>;
 }

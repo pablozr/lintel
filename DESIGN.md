@@ -319,7 +319,9 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   inteira, para continuar legível; só as palavras mudadas são.
   A linha aparece formatada (título, negrito, célula de tabela), mas a
   formatação não esconde mudança: se só a sintaxe mudou, como um `**` ou o
-  destino de um link, a linha sai como foi escrita. Link ali não abre; o
+  destino de um link, a linha sai como foi escrita; na tabela, só as células
+  dela, sem sair das colunas. Também sai assim a linha com link, título ou
+  citação em que não deu para marcar as palavras mudadas. Link ali não abre; o
   destino fica no `title`.
 - **Link e imagem no documento.** Só link `https` e documento do projeto parecem
   clicáveis, porque a janela não abre outro endereço. O `http` é texto, com o

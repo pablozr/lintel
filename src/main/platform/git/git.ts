@@ -341,9 +341,9 @@ export class GitRepo {
    * Diff unificado entre dois commits, nos caminhos dados (aceita pathspec `:(glob)`). Sem `from`,
    * compara com a árvore vazia: tudo do `to` aparece como entrado.
    */
-  async diff(from: string | null, to: string, paths: readonly string[]): Promise<string> {
+  async diff(from: string | null, to: string, paths: readonly string[], context = 3): Promise<string> {
     const base = from ?? EMPTY_TREE[await this.objectFormat()];
-    return this.git.raw(['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-renames', '--unified=3', base, to, '--', ...paths]);
+    return this.git.raw(['-c', 'core.quotepath=false', 'diff', '--no-color', '--no-renames', `--unified=${context}`, base, to, '--', ...paths]);
   }
 
   /** Quais destes caminhos o `.gitignore` cobre, versionados ou não. Com `/` no fim, é uma pasta. */

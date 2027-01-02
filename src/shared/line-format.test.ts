@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffFile, DiffLine } from './contracts';
 import { formatDiff, type ShownLine } from './line-format';
+import { parseMarkdown } from './markdown';
 
 const diff = (source: string, path = 'a.md'): DiffFile => ({
   path,
@@ -64,6 +65,76 @@ describe('a linha da comparação', () => {
     const long = 'palavra '.repeat(400);
     const [before, after] = formatDiff([diff(`-${long}[a](x.md)\n+${long}[a](y.md)`)])[0]!.lines.map(read);
     expect([before!.endsWith('[a](x.md)'), after!.endsWith('[a](y.md)')]).toEqual([true, true]);
+  });
+
+  describe('sem marca por palavra, num trecho com os dois lados, o que a formatação esconderia sai como foi escrito', () => {
+    const swap = (before: string[], after: string[]) => shown([...before.map((l) => `-${l}`), ...after.map((l) => `+${l}`)].join('\n'));
+
+    it('quando as linhas passam do orçamento', () => {
+      const side = (hours: number, to: string) =>
+        Array.from({ length: 40 }, (_, i) => `O item ${i} tem prazo de ${hours} horas para o cliente conferir o valor, a data, o nome e a conta no [boleto](https://${to}.exemplo.com.br/${i}) do pedido.`);
+      const lines = swap(side(24, 'banco'), side(48, 'golpe'));
+      expect(lines.filter((l) => l.includes('](https://banco.'))).toHaveLength(40);
+      expect(lines.filter((l) => l.includes('](https://golpe.'))).toHaveLength(40);
+    });
+
+    it('quando a linha passa de 2.000 caracteres', () => {
+      const long = 'palavra '.repeat(300);
+      const [before, after] = swap([`${long}24 horas [boleto](https://banco.io)`], [`${long}48 horas [boleto](https://golpe.io)`]);
+      expect([before!.includes('(https://banco.io)'), after!.includes('(https://golpe.io)')]).toEqual([true, true]);
+    });
+
+    it.each([
+      ['link', 'Pague no [site](https://banco.io)', 'Cada cliente recebe o aviso [aqui](https://golpe.io)'],
+      ['imagem', '![tela](a.png) de entrada', 'O novo desenho fica ![assim](b.png)'],
+      ['título', '# Visão geral', '### Regras de acesso do cliente'],
+      ['citação', '> Helena pediu o aviso', '>> Rui falou de outra coisa bem diferente'],
+    ])('quando as linhas não se parecem: %s', (_, before, after) => {
+      expect(swap([before], [after])).toEqual([before, after]);
+    });
+
+    it('e a tarefa mostra a caixa', () => {
+      expect(swap(['- [ ] Conferir o aviso'], ['- [x] Mandar a planilha nova para o financeiro'])).toEqual(['• ☐ Conferir o aviso', '• ☑ Mandar a planilha nova para o financeiro']);
+    });
+
+    it('mas a linha só nova, e a que só ganhou texto, seguem formatadas', () => {
+      expect(shown('+# Visão\n+Veja o [boleto](https://banco.io)\n+> fala')).toEqual(['heading Visão', 'Veja o <link boleto>', 'cita fala']);
+      expect(swap(['# Visão geral'], ['# Visão geral do portal'])).toEqual(['heading Visão geral', 'heading Visão geral {do portal}']);
+      expect(swap(['Veja o [boleto](https://banco.io)'], ['Veja o [boleto](https://banco.io) hoje'])).toEqual(['Veja o <link boleto>', 'Veja o <link boleto> {hoje}']);
+      expect(swap(['O prazo é **fixo**'], ['Cada cliente recebe um **aviso** novo'])).toEqual(['O prazo é <strong fixo>', 'Cada cliente recebe um <strong aviso> novo']);
+    });
+  });
+
+  it('o endereço da imagem dentro de um link não fica escondido no rótulo mudado', () => {
+    expect(shown('-Veja [o mapa ![tela](a.png)](m.md) hoje\n+Veja [o mapa ![tela](b.png)](m.md) amanhã')).toEqual([
+      'Veja [o mapa ![tela]({a}.png)](m.md) {hoje}', 'Veja [o mapa ![tela]({b}.png)](m.md) {amanhã}',
+    ]);
+  });
+
+  it('na tabela, a célula em que só a sintaxe mudou sai como foi escrita, sem perder as colunas', () => {
+    expect(shown('-| multa | em reais |\n+| multa | em **reais** por dia |')).toEqual(['row multa | em reais', 'row multa | em {**}reais{** por dia}']);
+    expect(shown('-| a | [b](x.md) |\n+| a | [b](y.md) |')).toEqual(['row a | [b]({x}.md)', 'row a | [b]({y}.md)']);
+    // A mudança nas próprias barras não cabe numa célula.
+    expect(shown('-|a|b|\n+| a | b |')).toEqual(['|a|b|', '| a | b |']);
+  });
+
+  it('o tempo não cresce com o quadrado do tamanho, com qualquer sinal repetido no começo, no meio ou no fim', () => {
+    const start = performance.now();
+    for (const char of [' ', '\t', '-', '|', '=', '#', '>', '*', '`', '~', '[', '(', '- ', '| ', '|-', ' #', '> ', '\u00a0']) {
+      const run = char.repeat(50_000 / char.length);
+      for (const line of [`${run}x`, `|${run}x`, `- ${run}x`, `-${run}x`, `|-|${run}x`, `# a${run}x`, `[a](b${run}x`, `[a](${run}x`, `x${run}`]) {
+        formatDiff([diff(` ${line}`)]);
+        parseMarkdown(line);
+        parseMarkdown(`a|b\n${line}`);
+      }
+    }
+    expect(performance.now() - start).toBeLessThan(20_000);
+  }, 400_000);
+
+  it('o trecho que começa dentro de uma cerca sai como código', () => {
+    const inside = diff('⋯\n rm __tmp__ *.log *.txt\n+rm __x__\n ```\n # Fim');
+    inside.lines[0]!.fences = { entrou: '```', saiu: '```' };
+    expect(formatDiff([inside])[0]!.lines.map(read)).toEqual(['', 'code rm __tmp__ *.log *.txt', 'code rm __x__', 'code ```', 'heading Fim']);
   });
 
   it('código e arquivo de dados ficam como foram escritos', () => {

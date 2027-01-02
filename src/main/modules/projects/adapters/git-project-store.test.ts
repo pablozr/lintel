@@ -403,6 +403,18 @@ describe('diff entre versões', () => {
       { kind: 'saiu', text: 'RF-01' },
       { kind: 'entrou', text: 'RF-01 com boleto' },
     ]);
+    // O trecho que começa no meio de um bloco de código diz que cerca ficou aberta antes dele.
+    const script = (last: string) => `# Uso\n\n\`\`\`sh\n${'echo ok\n'.repeat(9)}${last}\n\`\`\`\n${'\nfim'.repeat(9)}\n`;
+    await save({ 'requisitos/uso.md': script('rm __a__') });
+    await save({ 'requisitos/uso.md': script('rm __b__') });
+    const [usage] = await listStageHistory(deps, 'p1', 'requisitos');
+    expect((await diffStageVersion(deps, 'p1', 'requisitos', usage!.hash))[0]?.lines).toEqual([
+      { kind: 'salto', text: '', fences: { entrou: '```', saiu: '```' } },
+      ...Array.from({ length: 3 }, () => ({ kind: 'igual', text: 'echo ok' })),
+      { kind: 'saiu', text: 'rm __a__' },
+      { kind: 'entrou', text: 'rm __b__' },
+      { kind: 'igual', text: '```' }, { kind: 'igual', text: '' }, { kind: 'igual', text: 'fim' },
+    ]);
     // Uma versão que só mexe nos dados também tem o que mostrar.
     await save({ 'requisitos/requisitos.yaml': 'a: 2\n' });
     const [data] = await listStageHistory(deps, 'p1', 'requisitos');
