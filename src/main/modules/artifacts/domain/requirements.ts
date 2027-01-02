@@ -33,6 +33,8 @@ export interface OpenQuestion {
   /** Os IDs dos itens que dependem da resposta. */
   about: string[];
   origin: Origin | null;
+  /** Há uma `origem`, mas incompleta: `origin` fica null. */
+  brokenOrigin?: true;
 }
 
 /** Um item que saiu: o registro fica para sempre e impede reaproveitar o ID (ADR-0037). */
@@ -168,6 +170,7 @@ function parseRequirements(source: string): RequirementsReading {
       question: text(field(q, 'pergunta')),
       about: list(field(q, 'sobre')).map(text).filter(Boolean),
       origin: origin(field(q, 'origem')),
+      ...(field(q, 'origem') != null && !origin(field(q, 'origem')) && { brokenOrigin: true as const }),
     })),
     removed: list(raw['removidos']).map((r) => ({
       id: text(field(r, 'id')),
