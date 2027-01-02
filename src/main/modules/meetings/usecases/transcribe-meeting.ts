@@ -11,8 +11,6 @@ import {
   planWindows,
   readTranscriptJson,
   transcriptFiles,
-  transcriptJson,
-  transcriptMarkdown,
   type TranscribeCheckpoint,
   type TranscriptWindow,
 } from '../domain/transcript';
@@ -20,6 +18,7 @@ import type { Track } from '../../../../shared/contracts';
 import type { MeetingsDeps, TranscribeContext, TranscribeInput } from '../ports';
 import { benchmarkWhisper } from './benchmark-whisper';
 import { probeEcho } from './probe-echo';
+import { inLine, saveJson, saveMarkdown } from './transcript-pair';
 
 export const TRANSCRIBE_JOB = 'transcricao';
 
@@ -201,18 +200,21 @@ export async function transcribeMeeting(deps: MeetingsDeps, input: TranscribeInp
     await (separating ?? separate());
 
     const built = buildTranscript(model, meta.mode, windows, checkpoint.words, checkpoint.speakers);
-    const [before, saved] = await Promise.all([
-      deps.files.readText(join(dir, transcriptFiles.json)),
-      deps.files.readText(join(dir, correctionsFile)),
-    ]);
-    const corrections = readCorrections(saved);
-    const previous = before === null ? null : readTranscriptJson(before);
-    const fixed = reapplyCorrections(built, corrections ?? [], previous);
-    const { lostSpeakers } = fixed;
-    const transcript = { ...fixed.transcript, names: carryNames(built, corrections ?? [], previous) };
-    if (corrections?.length) await deps.files.writeText(join(dir, correctionsFile), correctionsJson(fixed.corrections));
-    await deps.files.writeText(join(dir, transcriptFiles.json), transcriptJson(transcript));
-    await deps.files.writeText(join(dir, transcriptFiles.markdown), transcriptMarkdown(meta.id, transcript));
+    // Na vez desta reunião: uma correção feita agora não pode ficar entre a leitura e a gravação.
+    const { transcript, corrections, lostSpeakers } = await inLine(dir, async () => {
+      const [before, saved] = await Promise.all([
+        deps.files.readText(join(dir, transcriptFiles.json)),
+        deps.files.readText(join(dir, correctionsFile)),
+      ]);
+      const corrections = readCorrections(saved);
+      const previous = before === null ? null : readTranscriptJson(before);
+      const fixed = reapplyCorrections(built, corrections ?? [], previous);
+      const transcript = { ...fixed.transcript, names: carryNames(built, corrections ?? [], previous) };
+      if (corrections?.length) await deps.files.writeText(join(dir, correctionsFile), correctionsJson(fixed.corrections));
+      await saveJson(deps, dir, transcript);
+      await saveMarkdown(deps, dir, meta.id, transcript);
+      return { transcript, corrections, lostSpeakers: fixed.lostSpeakers };
+    });
     await deps.git.commit(input.projectDir, [`${MEETINGS_FOLDER}/${meta.id}`], commitMessage.transcribe(meta.id));
     const count = transcript.segments.length;
     const warnings = [
