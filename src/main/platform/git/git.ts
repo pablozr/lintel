@@ -211,6 +211,13 @@ export class GitRepo {
     return this.git.raw(['diff', '--cached', '--no-color', '--', ...paths]);
   }
 
+  /** Separa para o commit os arquivos destes caminhos que o git ignora. Só para as cópias do app, nunca no projeto da pessoa. */
+  async stageIgnored(paths: readonly string[]): Promise<void> {
+    const files = await this.leftOut(paths);
+    if (!files.length) return;
+    await runWithInput(['add', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], files.map((file) => `:(literal)${file}`), { cwd: this.dir });
+  }
+
   /** Tira os caminhos do que está preparado para o commit, sem mexer nos arquivos. */
   async unstage(paths: readonly string[]): Promise<void> {
     if (paths.length) await this.git.raw(['reset', '-q', '--', ...paths]);

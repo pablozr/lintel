@@ -32,3 +32,6 @@ A ADR-0020 recusou a cópia temporária como meio de limitar a escrita, porque o
 - O caminho da cópia contém o nome de usuário do Windows, e o provedor o vê.
 - Limitar o que o agente lê fora da pasta depende do provedor. O Claude só lê a pasta (ADR-0030); o Codex poderia ler o original se descobrisse o caminho.
 - O que foi enviado antes de ligar a opção continua com o provedor.
+
+## Nota (2027-01-02)
+A cópia parte dos arquivos versionados. Quando o git ignora a pasta da etapa, os documentos dela (`.md`, `.yaml`, `.json`, `.mmd`) também vão, com marcadores, e voltam: sem isso o agente não veria o que já existe, e o resultado dele se perderia. Outro arquivo ignorado não vai nem volta. Como o git não guarda versão deles, o que a pessoa mudou durante a execução fica, e a execução termina com erro citando o arquivo.

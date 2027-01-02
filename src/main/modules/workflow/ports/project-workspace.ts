@@ -8,8 +8,12 @@ export interface ProjectWorkspace {
   stage(dir: string, paths: readonly string[]): Promise<string>;
   /** Commit do que foi separado. Devolve o hash, ou null se não havia nada. */
   commitStaged(dir: string, message: string): Promise<string | null>;
-  /** Commit de tudo o que estiver pendente. */
-  commitAll(dir: string, message: string): Promise<string | null>;
+  /** Commit de tudo o que estiver pendente. Numa cópia, `forced` são os caminhos que entram mesmo ignorados pelo git. */
+  commitAll(dir: string, message: string, forced?: readonly string[]): Promise<string | null>;
+  /** Arquivos do disco, nesses caminhos, que o git não versiona porque o projeto manda ignorar. */
+  ignoredFiles(dir: string, paths: readonly string[]): Promise<string[]>;
+  /** O texto do arquivo no último commit, ou null se ele não estava lá. */
+  committedText(dir: string, path: string): Promise<string | null>;
   /** Avisa a pessoa, sem falhar, se o que está nesses caminhos fica fora do histórico porque o git o ignora. */
   noticeIgnored(dir: string, paths: readonly string[]): Promise<void>;
   /** O texto de um arquivo comum da pasta, ou null se não houver um nesse caminho. */

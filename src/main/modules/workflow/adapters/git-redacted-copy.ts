@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises
 import { basename, dirname, join } from 'node:path';
 import type { StageId } from '../../../../shared/contracts';
 import { GitRepo } from '../../../platform/git';
+import { isDocument } from '../domain/write-scope';
 import type { Mask, RedactedCopy } from '../ports';
 
 /** Cópias em `<raiz>/<projeto>/<lista>/<etapa>`, cada uma com o próprio git, sem o histórico do projeto. */
@@ -17,7 +18,7 @@ export class GitRedactedCopy implements RedactedCopy {
     return existsSync(join(dir, '.git'));
   }
 
-  async refresh(projectDir: string, dir: string, mask: Mask): Promise<string[]> {
+  async refresh(projectDir: string, dir: string, mask: Mask, scope: readonly string[]): Promise<string[]> {
     await this.removeOtherLists(dirname(dir));
     await mkdir(dir, { recursive: true });
     const copy = new GitRepo(dir);
@@ -26,7 +27,10 @@ export class GitRedactedCopy implements RedactedCopy {
 
     const kept = new Set<string>();
     const leftOut: string[] = [];
-    for (const path of await new GitRepo(projectDir).listFiles(['.'])) {
+    const project = new GitRepo(projectDir);
+    // Com a pasta da etapa no `.gitignore`, sem isto o agente não veria o que já existe nela.
+    const unversioned = (await project.leftOut(scope)).filter(isDocument);
+    for (const path of [...(await project.listFiles(['.'])), ...unversioned]) {
       // O modelo do PDF é só apresentação: não vai ao agente (ADR-0041).
       if (path.toLowerCase().startsWith('modelo/')) continue;
       const content = await readText(join(projectDir, path));
@@ -38,7 +42,9 @@ export class GitRedactedCopy implements RedactedCopy {
       kept.add(target);
       await writeText(join(dir, target), mask.content(path, content));
     }
-    for (const path of await copy.listFiles(['.'])) if (!kept.has(path)) await rm(join(dir, path), { force: true });
+    // Os ignorados que sobraram de outra execução passariam por trabalho desta.
+    for (const path of [...(await copy.listFiles(['.'])), ...(await copy.leftOut(scope))])
+      if (!kept.has(path)) await rm(join(dir, path), { recursive: true, force: true });
     return leftOut;
   }
 

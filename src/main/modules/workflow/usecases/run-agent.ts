@@ -68,7 +68,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     mounting = readsCode;
     if (readsCode) code = await CodeRun.open(deps, run, redacted);
     const work = code ? await code.prepare(dir) : (redacted?.dir ?? dir);
-    const leftOut = code ? [] : ((await redacted?.prepare(dir, !!reopened)) ?? []);
+    const leftOut = code ? [] : ((await redacted?.prepare(dir, scope, !!reopened)) ?? []);
     if (code) thread.notice(code.sent);
 
     const resume = reopened ?? (!readsCode && sameSession ? session.providerSessionId : null);
@@ -161,7 +161,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     }
 
     // Da cópia só volta o que está na pasta da etapa, já com os dados de verdade.
-    const refused = code ? await code.bringBack(dir, scope) : ((await redacted?.bringBack(dir, scope)) ?? []);
+    const left = await (code ?? redacted)?.bringBack(dir, scope);
 
     // Segunda camada do escopo (ADR-0020): o que caiu fora da pasta da etapa é desfeito.
     const strayed = new Set<string>();
@@ -194,8 +194,8 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
       // Sem saber como a pasta ficou, o que a primeira passada não desfez segue por conferir.
       stuck: { paths: firstStuck?.paths ?? [], reason: readableText(error) },
     }));
-    const outside = [...refused, ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
-    const violations: string[] = [];
+    const outside = [...(left?.refused ?? []), ...[...strayed].filter((path) => !stuck?.paths.includes(path))];
+    const violations: string[] = [...(left?.problems ?? [])];
     if (outside.length) violations.push(`A execução escreveu fora da pasta da etapa, e isso foi desfeito: ${outside.join(', ')}`);
     if (blocked.size) violations.push(`A execução tentou escrever fora da pasta da etapa e foi barrada: ${[...blocked].join(', ')}`);
     if (!checks || stuck) {
@@ -217,7 +217,7 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
     }
     // O `changedFiles` não mostra o que o git ignora: sem isto, a execução terminaria pronta e calada.
     await deps.workspace.noticeIgnored(dir, scope);
-    if (violations.length) return thread.finish('erro', violations[0]!);
+    if (violations.length) return thread.finish('erro', violations.join('\n'));
     thread.finish('pronto');
     const sources = stageSources(run.stage, run.skill);
     continueReview(deps, run, checks, changedByAgent.map(normalizePath).some((path) => sources.includes(path)));

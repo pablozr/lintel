@@ -22,8 +22,18 @@ export class GitWorkspace implements ProjectWorkspace {
     return new GitRepo(dir).commitStaged(message);
   }
 
-  commitAll(dir: string, message: string): Promise<string | null> {
-    return new GitRepo(dir).commitAll(message);
+  async commitAll(dir: string, message: string, forced: readonly string[] = []): Promise<string | null> {
+    const git = new GitRepo(dir);
+    await git.stageIgnored(forced);
+    return git.commitAll(message);
+  }
+
+  ignoredFiles(dir: string, paths: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).leftOut(paths);
+  }
+
+  committedText(dir: string, path: string): Promise<string | null> {
+    return new GitRepo(dir).fileAt('HEAD', path);
   }
 
   noticeIgnored(dir: string, paths: readonly string[]): Promise<void> {

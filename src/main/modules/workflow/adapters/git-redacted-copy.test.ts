@@ -18,7 +18,7 @@ it.each(['modelo', 'Modelo'])('não leva %s/, o modelo do PDF, para a cópia que
   await simpleGit(project).add('-A');
   const copies = new GitRedactedCopy(join(root, 'copias'));
   const dir = copies.dir('p1', 'lista', 'requisitos');
-  const leftOut = await copies.refresh(project, dir, { path: (path) => path, content: (_path, text) => text });
+  const leftOut = await copies.refresh(project, dir, { path: (path) => path, content: (_path, text) => text }, ['requisitos/']);
 
   expect(existsSync(join(dir, 'requisitos.md'))).toBe(true);
   expect(existsSync(join(dir, folder))).toBe(false);

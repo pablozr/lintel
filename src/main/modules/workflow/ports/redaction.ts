@@ -15,10 +15,11 @@ export interface RedactedCopy {
   dir(projectId: string, fingerprint: string, stage: StageId): string;
   exists(dir: string): Promise<boolean>;
   /**
-   * Refaz a cópia a partir dos arquivos versionados, e apaga as feitas com outra lista.
+   * Refaz a cópia a partir dos arquivos versionados e dos documentos da etapa (`scope`) que o git
+   * ignora, e apaga as feitas com outra lista.
    * Devolve os que ficaram de fora por não serem texto.
    */
-  refresh(projectDir: string, dir: string, mask: Mask): Promise<string[]>;
+  refresh(projectDir: string, dir: string, mask: Mask, scope: readonly string[]): Promise<string[]>;
   /**
    * Leva os arquivos mudados da cópia para o projeto; o apagado na cópia é apagado lá. Todos são lidos
    * antes de o primeiro ser escrito: um que não dê para trazer não deixa o resto pela metade.

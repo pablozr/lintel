@@ -21,6 +21,11 @@ export function runScope(stage: StageId, skill: string): readonly string[] {
 /** Pastas que os provedores criam para si no projeto. Ficam fora do git só nesta máquina. */
 export const PROVIDER_FOLDERS = ['.claude/', '.codex/', '.opencode/', '.agents/'] as const;
 
+/** O que uma etapa produz. Só isto atravessa entre o projeto e a cópia quando o git ignora: nunca um `.env` ou uma dependência. */
+export function isDocument(path: string): boolean {
+  return /\.(md|ya?ml|json|mmd)$/i.test(path) && !/(^|\/)node_modules\//i.test(path);
+}
+
 /** Caminho relativo com `/`, sem `./` no começo. */
 export function normalizePath(path: string): string {
   return path.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
