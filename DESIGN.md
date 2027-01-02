@@ -292,7 +292,8 @@ presença pelo tracking negativo e pelo tamanho, não por fonte decorativa.
   aberto cobre o documento, sem divisor: uma coisa de cada vez, na largura
   toda, em vez de duas colunas ilegíveis. O documento coberto guarda a rolagem
   e não recebe foco; o foco que estava nele vai para a aba. Fechar volta a ele,
-  e sair dos detalhes de um item volta à caixa do diagrama. Aqui o Esc fecha o
+  e sair dos detalhes de um item volta à caixa do diagrama. Um diálogo aberto
+  de dentro do documento continua à vista. Aqui o Esc fecha o
   painel antes da tela ampliada do diagrama, que está atrás dele.
 - **Palavra sem espaço** (caminho, endereço, nome técnico) quebra no documento e
   no painel; o texto nunca rola para o lado. Diagrama e tabela rolam por dentro.

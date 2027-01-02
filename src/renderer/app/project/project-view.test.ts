@@ -143,6 +143,38 @@ it('sem espaço para os dois mínimos, o painel aberto cobre o documento; com es
   expect(at(1200)).toEqual([false, 480]);
 });
 
+it('sem a área medida nada é coberto, e trocar de etapa descobre o documento', () => {
+  const { view, stage } = setup();
+  view['open'].set(true);
+  expect([view['covers'](), view['panelWidth']()]).toEqual([false, 400]);
+  view['areaWidth'].set(584);
+  expect(view['covers']()).toBe(true);
+  stage.set('ata');
+  expect(view['covers']()).toBe(false);
+});
+
+it.each([
+  ['no documento', 'documento', ['#aba-conversa']],
+  ['no painel', 'painel', []],
+])('ampliar com o painel aberto e o foco %s: o foco só muda se ia ficar coberto', (_, at, moved) => {
+  vi.mocked(effect).mockClear();
+  const { view } = setup();
+  const focused: string[] = [];
+  vi.stubGlobal('document', { querySelector: () => null, body: {}, activeElement: at });
+  Object.assign(view, {
+    documento: signal({ nativeElement: { contains: (el: unknown) => el === 'documento' } }),
+    painel: signal({ nativeElement: { querySelector: (s: string) => ({ focus: () => focused.push(s) }) } }),
+  });
+  const follow = vi.mocked(effect).mock.calls.map(([run]) => run).find((run) => String(run).includes('covers'))!;
+  view['open'].set(true);
+  view['areaWidth'].set(1200);
+  follow(() => {});
+  expect(focused).toEqual([]);
+  view['areaWidth'].set(584);
+  follow(() => {});
+  expect(focused).toEqual(moved);
+});
+
 it('cobrindo o documento, sair dos detalhes volta ao diagrama, e o Esc não chega à tela ampliada', () => {
   const { view } = setup();
   const closeItem = vi.fn();

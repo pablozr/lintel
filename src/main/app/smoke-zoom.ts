@@ -135,6 +135,7 @@ export async function zoomThroughUi(
       const tabs = await js<string[]>(`[...document.querySelectorAll('[role="tab"]')].map((t) => t.id)`);
       for (const tab of tabs) {
         await click(`#${tab}`);
+        if (tab === 'aba-fontes' && index > 1) await js(`(${waitForInRenderer})('#painel-fontes app-markdown-view').then(() => true)`);
         await pause();
         await shot(`${at}-${tab.replace('aba-', '')}`);
         note(`-${tab.replace('aba-', '')}`, await broken('[data-testid="conversation-column"]'));
@@ -167,8 +168,24 @@ export async function zoomThroughUi(
   }
   report['teclado'] = keyboard;
   checks['tecladoVaiEVolta'] = JSON.stringify(keyboard) === JSON.stringify(['aba-item', 'loja', 'false', 'aba-item', 'loja', 'true']);
+  // Um diálogo do documento, aberto com o painel ao lado: ampliar cobre o documento, e o diálogo continua à vista.
   win.webContents.setZoomFactor(1);
   win.setContentSize(1280, 800);
+  await js(`document.querySelectorAll('.trilho .passo')[0].click()`);
+  await js(`(${waitForInRenderer})('[data-testid="open-retention"]').then(() => true)`);
+  await click('[data-testid="toggle-conversation"]');
+  await pause();
+  await click('[data-testid="open-retention"]');
+  await js(`(${waitForInRenderer})('[data-testid="retention-dialog"][open]').then(() => true)`);
+  win.webContents.setZoomFactor(2);
+  await pause();
+  const dialog = await js<{ coberto: boolean; visivel: boolean }>(`({
+    coberto: !document.querySelector('[data-testid="document-column"]').checkVisibility({ visibilityProperty: true }),
+    visivel: document.querySelector('[data-testid="retention-close"]').checkVisibility({ visibilityProperty: true }),
+  })`);
+  report['dialogo'] = dialog;
+  checks['dialogoContinuaAVista'] = dialog.coberto && dialog.visivel;
+  win.webContents.setZoomFactor(1);
   const columns = Object.values(widths) as { documento: number; painel: number }[];
   checks['nadaCortado'] = Object.keys(problems).length === 0;
   checks['colunasLegiveis'] = columns.every((c) => c.painel >= 400 && (c.documento === 0 || c.documento >= 360));
