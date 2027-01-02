@@ -356,9 +356,12 @@ export class GitRepo {
 
   /** Quais destes caminhos o `.gitignore` cobre, versionados ou não. Com `/` no fim, é uma pasta. */
   async ignored(paths: readonly string[]): Promise<string[]> {
-    if (!paths.length) return [];
-    const out = await this.git.raw(['-c', 'core.quotepath=false', 'check-ignore', '--no-index', '--', ...paths]);
-    return out.split('\n').filter(Boolean);
+    const found: string[] = [];
+    for (const batch of inBatches(paths)) {
+      const out = await this.git.raw(['-c', 'core.quotepath=false', 'check-ignore', '--no-index', '--', ...batch]);
+      found.push(...out.split('\n').filter(Boolean));
+    }
+    return found;
   }
 
   /** Arquivos do disco, nesses caminhos, que o git não versiona porque o projeto manda ignorar. */

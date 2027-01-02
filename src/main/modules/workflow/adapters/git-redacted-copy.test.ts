@@ -34,15 +34,16 @@ it('confere cada arquivo sem versão logo antes de gravar: o que mudou enquanto 
     writeFileSync(at(`${name}-novo`), 'do agente');
   }
   const edit = (now: string | null) => (writeFileSync(at('b'), 'da pessoa'), now === 'velho');
-  const kept = await new GitRedactedCopy(at('copias')).bringBack(
+  const left = await new GitRedactedCopy(at('copias')).bringBack(
+    root,
     [
-      { from: at('a-novo'), to: at('a'), unchanged: edit },
-      { from: at('b-novo'), to: at('b'), unchanged: (now) => now === 'velho' },
-      { from: at('c-novo'), to: at('c') },
+      { from: at('a-novo'), to: 'a', unchanged: edit },
+      { from: at('b-novo'), to: 'b', unchanged: (now) => now === 'velho' },
+      { from: at('c-novo'), to: 'c' },
     ],
     (text) => text,
   );
-  expect(kept).toEqual([at('b')]);
+  expect(left).toEqual({ kept: ['b'], linked: [] });
   expect(['a', 'b', 'c'].map((name) => readFileSync(at(name), 'utf8'))).toEqual(['do agente', 'da pessoa', 'do agente']);
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -773,9 +774,9 @@ describe('dados pessoais ocultos', () => {
       await ignore();
       put('ata/a.md', 'velho');
       const real = deps.redactedCopy.bringBack.bind(deps.redactedCopy);
-      vi.spyOn(deps.redactedCopy, 'bringBack').mockImplementation((files, unmask) => {
+      vi.spyOn(deps.redactedCopy, 'bringBack').mockImplementation((...args) => {
         for (const name of ['a', 'novo']) put(`ata/${name}.md`, 'da pessoa');
-        return real(files, unmask);
+        return real(...args);
       });
       scripts.claude = () => [...['a', 'novo', 'outro'].map((name) => write(`ata/${name}.md`, 'do agente')), done];
       const { record } = await send('faça');
@@ -838,6 +839,160 @@ describe('dados pessoais ocultos', () => {
         expect(existsSync(join(dir, 'solta'))).toBe(false);
       }, 60_000);
     });
+
+    describe('com uma junção que a própria pessoa pôs no projeto', () => {
+      let out: string;
+      beforeEach(() => {
+        out = mkdtempSync(join(tmpdir(), 'lintel-fora-'));
+        for (const name of ['edita.md', 'apaga.md']) writeFileSync(join(out, name), 'de fora');
+      });
+      afterEach(async () => {
+        for (const path of ['ata', 'ata/ext', 'ata/loop']) if (lstatSync(join(dir, path), { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(join(dir, path));
+        await rm(out, { recursive: true, force: true });
+      });
+      const junction = (target: string, path: string) => {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        symlinkSync(target, join(dir, path), 'junction');
+      };
+      const outside = () => Object.fromEntries(readdirSync(out).sort().map((name) => [name, readFileSync(join(out, name), 'utf8')]));
+
+      it.each(['ata/\n', 'ata/*\n'])('ignorada: o que está atrás dela não vai ao agente, não é gravado nem apagado, e o erro cita: %j', async (patterns) => {
+        await ignore(patterns);
+        junction(out, 'ata/ext');
+        let sent = true;
+        scripts.claude = (input) => {
+          sent = existsSync(join(input.cwd, 'ata/ext'));
+          return [write('ata/ext/edita.md', 'do agente'), write('ata/ext/novo.md', 'do agente'), write('ata/ok.md', 'ok'), done];
+        };
+        const { record } = await send('faça');
+        expect(sent).toBe(false);
+        expect(outside()).toEqual({ 'apaga.md': 'de fora', 'edita.md': 'de fora' });
+        expect(record.state).toBe('erro');
+        for (const text of ['junção', 'ata/ext/edita.md', 'ata/ext/novo.md']) expect(record.error).toContain(text);
+        expect(readFileSync(ata('ok.md'), 'utf8')).toBe('ok');
+      });
+
+      it('posta durante a execução no lugar de uma pasta: nada é gravado nem apagado atrás dela', async () => {
+        await ignore();
+        for (const name of ['edita.md', 'apaga.md']) put(`ata/ext/${name}`, 'de fora');
+        scripts.claude = (input) => {
+          rmSync(ata('ext'), { recursive: true });
+          junction(out, 'ata/ext');
+          unlinkSync(join(input.cwd, 'ata/ext/apaga.md'));
+          return [write('ata/ext/edita.md', 'do agente'), done];
+        };
+        const { record } = await send('faça');
+        expect(outside()).toEqual({ 'apaga.md': 'de fora', 'edita.md': 'de fora' });
+        for (const name of ['apaga.md', 'edita.md']) expect(record.error).toContain(`ata/ext/${name}`);
+      });
+
+      it.each(['.', 'segredos'])('que volta para dentro do projeto (%s): a execução roda, e nada passa por ela', async (target) => {
+        await ignore('ata/\nsegredos/\n');
+        put('segredos/s.md', 'meu');
+        junction(join(dir, target), 'ata/loop');
+        let sent: string[] = [];
+        scripts.claude = (input) => {
+          sent = readdirSync(input.cwd, { recursive: true }).map(String);
+          return [write('ata/ok.md', 'ok'), done];
+        };
+        expect((await send('faça')).record).toMatchObject({ state: 'pronto', error: null });
+        expect(sent.filter((path) => /loop|segredos|s\.md$/.test(path))).toEqual([]);
+        expect(readFileSync(ata('ok.md'), 'utf8')).toBe('ok');
+      }, 60_000);
+
+      it.each(['ata/\n', 'ata\n', 'ata/*\n'])('no lugar da pasta da etapa, e ignorada: nada é enviado, e o erro diz por quê: %j', async (patterns) => {
+        await ignore(patterns);
+        junction(out, 'ata');
+        let ran = false;
+        scripts.claude = () => ((ran = true), [write('ata/edita.md', 'do agente'), done]);
+        const { record } = await send('faça');
+        expect(ran).toBe(false);
+        expect(record.state).toBe('erro');
+        for (const text of ['ata', 'junção', '.gitignore', 'Nada foi enviado']) expect(record.error).toContain(text);
+        expect(outside()).toEqual({ 'apaga.md': 'de fora', 'edita.md': 'de fora' });
+      });
+
+      it.each(['ata', 'ata/ext'])('que o git não ignora (%s): continua sendo seguida, como uma pasta', async (path) => {
+        await ignore('nada/\n');
+        junction(out, path);
+        scripts.claude = (input) => {
+          expect(readFileSync(join(input.cwd, path, 'edita.md'), 'utf8')).toBe('de fora');
+          unlinkSync(join(input.cwd, path, 'apaga.md'));
+          return [write(`${path}/edita.md`, 'do agente'), write(`${path}/novo.md`, 'do agente'), done];
+        };
+        expect((await send('faça')).record).toMatchObject({ state: 'pronto', error: null });
+        expect(outside()).toEqual({ 'edita.md': 'do agente', 'novo.md': 'do agente' });
+      });
+    });
+
+    it('hard link que o agente criou: não volta, e a execução seguinte não escreve no arquivo de fora', async () => {
+      await ignore();
+      const out = mkdtempSync(join(tmpdir(), 'lintel-fora-'));
+      for (const name of ['novo.md', 'velho.md']) writeFileSync(join(out, name), 'de fora');
+      put('ata/velho.md', 'da pessoa');
+      scripts.claude = (input) => {
+        unlinkSync(join(input.cwd, 'ata/velho.md'));
+        for (const name of ['novo.md', 'velho.md']) linkSync(join(out, name), join(input.cwd, 'ata', name));
+        return [done];
+      };
+      const { record } = await send('faça');
+      expect(record.state).toBe('erro');
+      expect(record.error).toMatch(/ata\/(novo|velho)\.md/);
+      expect(existsSync(ata('novo.md'))).toBe(false);
+      expect(readFileSync(ata('velho.md'), 'utf8')).toBe('da pessoa');
+
+      put('ata/novo.md', 'da pessoa');
+      scripts.claude = () => [done];
+      expect((await send('de novo')).record.state).toBe('pronto');
+      for (const name of ['novo.md', 'velho.md']) expect(readFileSync(join(out, name), 'utf8')).toBe('de fora');
+      await rm(out, { recursive: true });
+    });
+
+    it('se o agente troca o `.git` da cópia por um arquivo que aponta para outro repositório, o Lintel não trabalha nele', async () => {
+      const other = mkdtempSync(join(tmpdir(), 'lintel-outro-'));
+      const repo = new GitRepo(other);
+      await repo.init();
+      writeFileSync(join(other, 'a.md'), 'v1');
+      await repo.commitAll('v1');
+      scripts.claude = (input) => {
+        rmSync(join(input.cwd, '.git'), { recursive: true, force: true });
+        writeFileSync(join(input.cwd, '.git'), `gitdir: ${join(other, '.git')}\n`);
+        return [write('ata/a.md', 'do agente'), done];
+      };
+      expect((await send('faça')).record.state).toBe('erro');
+      scripts.claude = () => [write('ata/b.md', 'ok'), done];
+      expect((await send('de novo')).record).toMatchObject({ state: 'pronto', error: null });
+      expect((await repo.log()).map((c) => c.message)).toEqual(['v1']);
+      await rm(other, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    });
+
+    it('o hard link da própria pessoa vai, volta e continua ligado', async () => {
+      await ignore();
+      put('ata/a.md', 'da pessoa');
+      const other = join(dir, 'reunioes', 'outro-nome.md');
+      linkSync(ata('a.md'), other);
+      scripts.claude = (input) => {
+        expect(readFileSync(join(input.cwd, 'ata/a.md'), 'utf8')).toBe('da pessoa');
+        return [write('ata/a.md', 'do agente'), done];
+      };
+      expect((await send('faça')).record).toMatchObject({ state: 'pronto', error: null });
+      for (const file of [ata('a.md'), other]) expect(readFileSync(file, 'utf8')).toBe('do agente');
+    });
+
+    it.runIf(process.platform === 'win32')('arquivo preso por outro programa: o erro cita o arquivo e diz que nada entrou', async () => {
+      await ignore();
+      for (const name of ['a', 'b']) put(`ata/${name}.md`, 'velho');
+      const holder = spawn('powershell', ['-NoProfile', '-Command', `$f=[IO.File]::Open('${ata('b.md')}','Open','Read','Read');'ok';Start-Sleep 120`]);
+      await new Promise((resolve) => holder.stdout.once('data', resolve));
+      scripts.claude = () => [...['a', 'b', 'novo'].map((name) => write(`ata/${name}.md`, 'do agente')), done];
+      const { record } = await send('faça');
+      holder.kill();
+      await new Promise((resolve) => holder.once('exit', resolve));
+      expect(record.state).toBe('erro');
+      for (const text of ['ata/b.md', 'nada do que o agente fez entrou', 'Outro programa está usando']) expect(record.error).toContain(text);
+      for (const name of ['a', 'b']) expect(readFileSync(ata(`${name}.md`), 'utf8')).toBe('velho');
+      expect(existsSync(ata('novo.md'))).toBe(false);
+    }, 60_000);
 
     it('o que o agente pôs num repositório git que ele mesmo criou também volta, sem o git dele', async () => {
       await ignore();

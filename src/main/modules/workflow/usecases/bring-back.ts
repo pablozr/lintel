@@ -38,10 +38,16 @@ export async function bringBack(
     if (!isInScope(target, scope) || isReducedInCopy(target)) refused.push(target);
     else {
       const unchanged = (now: string | null) => now !== null && sameAsSent(path, mask.content(target, now));
-      files.push({ from: `${from}/${path}`, to: `${projectDir}/${target}`, ...(versioned.has(target.toLowerCase()) ? {} : { unchanged }) });
+      files.push({ from: `${from}/${path}`, to: target, ...(versioned.has(target.toLowerCase()) ? {} : { unchanged }) });
     }
   }
-  const kept = (await redactedCopy.bringBack(files, unmask)).map((file) => file.slice(projectDir.length + 1));
+  // Numa junção que a pessoa pôs numa pasta ignorada, o que está do outro lado nunca teve versão. A que
+  // o git não ignora ele versiona como pasta, e continua valendo como uma.
+  const loose = files.filter((file) => file.unchanged).map((file) => file.to);
+  // O git pode recusar a pergunta justamente porque há um link no caminho: na dúvida, não entrar nele.
+  const ignoredThere = new Set(await workspace.coveredByIgnore(projectDir, loose).catch(() => loose));
+  for (const file of files) if (ignoredThere.has(file.to)) file.stopAtLink = true;
+  const { kept, linked: behindLink } = await redactedCopy.bringBack(projectDir, files, unmask);
 
   const problems: string[] = [];
   const linked: string[] = [];
@@ -50,6 +56,10 @@ export async function bringBack(
   if (kept.length)
     problems.push(
       `Estes arquivos mudaram no projeto durante a execução, ou já existiam sem ir ao agente, e o git não guarda versão deles. Ficou o que estava no projeto, e a versão do agente não entrou: ${summary(kept)}`,
+    );
+  if (behindLink.length)
+    problems.push(
+      `Para gravar estes arquivos, seria preciso passar por um link ou uma junção numa pasta que o git ignora. O Lintel não entra neles: ficou o que estava lá, e a versão do agente não entrou: ${summary(behindLink)}`,
     );
   const notices: string[] = [];
   const others = ignored.filter((path) => !isDocument(path)).map((path) => normalizePath(unmask(path)));

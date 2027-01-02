@@ -12,6 +12,10 @@ export interface ProjectWorkspace {
   commitAll(dir: string, message: string, forced?: readonly string[]): Promise<string | null>;
   /** Arquivos do disco, nesses caminhos, que o git não versiona porque o projeto manda ignorar. */
   ignoredFiles(dir: string, paths: readonly string[]): Promise<string[]>;
+  /** Quais destes caminhos o git do projeto manda ignorar, existam ou não. */
+  coveredByIgnore(dir: string, paths: readonly string[]): Promise<string[]>;
+  /** Destas pastas, as que são link ou junção e cujos documentos o git ignora: o Lintel não entra nelas. */
+  ignoredLinks(dir: string, folders: readonly string[]): Promise<string[]>;
   /** Arquivos versionados, nesses caminhos, cujas mudanças o git percebe. */
   watchedFiles(dir: string, paths: readonly string[]): Promise<string[]>;
   /** Devolve uma função que diz se o texto é o que o arquivo tinha no último commit. */

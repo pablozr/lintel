@@ -34,6 +34,13 @@ A ADR-0020 recusou a cópia temporária como meio de limitar a escrita, porque o
 - O que foi enviado antes de ligar a opção continua com o provedor.
 
 ## Nota (2027-01-02): em aberto, falta a decisão do dono
-A cópia parte dos arquivos versionados. Com a pasta da etapa no `.gitignore`, o agente não via o que já existe nela, e o resultado dele se perdia. O código hoje também leva os documentos ignorados dessa pasta (`.md`, `.yaml`, `.yml`, `.json`, `.mmd`), com marcadores. **Isto não foi aceito ainda:** quem ignora um arquivo pode não querer que ele saia da máquina, e a máscara não cobre senha nem chave. A escolha está num lugar só, `ignoredGoesToAgent`, em `write-scope.ts`.
+A cópia parte dos arquivos versionados. Com a pasta da etapa no `.gitignore`, o agente não via o que já existe nela, e o resultado dele se perdia. O código hoje também leva os documentos ignorados dessa pasta (`.md`, `.yaml`, `.yml`, `.json`, `.mmd`), com marcadores. **Isto não foi aceito ainda:** quem ignora um arquivo pode não querer que ele saia da máquina, e a máscara não cobre senha nem chave. A escolha está num lugar só, `ignoredGoesToAgent`, em `write-scope.ts`. Ela não vale para a execução que descreve o estado atual (ADR-0049): `code-run.ts` manda os arquivos de `atual/` mesmo quando o git os ignora, sem consultar essa função. Já era assim, e a decisão do dono deve cobrir os dois casos.
 
 Trazer o resultado de volta não depende dessa decisão. Como o git não guarda versão desses arquivos, o que a pessoa mudou durante a execução fica, e a execução termina com erro citando o arquivo. Links e junções que o agente criar na cópia são tirados dela e nunca seguidos.
+
+Com uma junção que a própria pessoa pôs no projeto, a regra segue o git, que vê uma junção do Windows como pasta:
+- **Em pasta ignorada, o Lintel não entra nela.** Do outro lado nada tem versão. O que está lá não vai ao agente, não é gravado nem apagado, e a execução cita o que não entrou.
+- **Se a própria pasta da etapa for a junção, e estiver ignorada**, a execução com cópia nem começa: termina com um erro que diz por quê, e nada é enviado. Também em aberto: a alternativa seria gravar do outro lado, com a mesma conferência dos demais arquivos.
+- **Em pasta que o git não ignora, nada mudou:** ele versiona o que está do outro lado, e o Lintel lê e grava como em qualquer pasta.
+
+Um hard link criado pelo agente também não volta. O que a pessoa já tinha continua ligado, porque o Lintel grava no próprio arquivo.

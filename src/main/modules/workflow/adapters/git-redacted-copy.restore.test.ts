@@ -39,10 +39,9 @@ it('diz quais arquivos não voltaram quando a restauração também falha', asyn
   locked.set(b, 0);
 
   const copy = new GitRedactedCopy(dir);
-  const error = await copy.bringBack([{ from: fromA, to: a }, { from: fromB, to: b }], (text) => text).catch((e: Error) => e);
+  const error = await copy.bringBack(dir, [{ from: fromA, to: 'a.md' }, { from: fromB, to: 'b.md' }], (text) => text).catch((e: Error) => e);
 
   expect((error as Error).message).toContain('EBUSY');
-  expect((error as Error).message).toContain(`Não voltaram ao que eram: ${a}`);
-  expect((error as Error).message).not.toContain(b);
+  expect((error as Error).message).toMatch(/^Não deu para gravar b\.md .*Não voltaram ao que eram: a\.md$/);
   expect(readFileSync(a, 'utf8')).toBe('depois a');
 });

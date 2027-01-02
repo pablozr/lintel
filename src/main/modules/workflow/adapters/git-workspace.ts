@@ -2,6 +2,7 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GitRepo, type IgnoredNotice } from '../../../platform/git';
 import type { ProjectWorkspace } from '../ports';
+import { crossesLink } from './links';
 
 export class GitWorkspace implements ProjectWorkspace {
   constructor(private readonly notice: Pick<IgnoredNotice, 'check'>) {}
@@ -30,6 +31,18 @@ export class GitWorkspace implements ProjectWorkspace {
 
   ignoredFiles(dir: string, paths: readonly string[]): Promise<string[]> {
     return new GitRepo(dir).leftOut(paths);
+  }
+
+  coveredByIgnore(dir: string, paths: readonly string[]): Promise<string[]> {
+    return new GitRepo(dir).ignored(paths);
+  }
+
+  async ignoredLinks(dir: string, folders: readonly string[]): Promise<string[]> {
+    const linked: string[] = [];
+    for (const folder of folders)
+      // Um documento qualquer dentro dela: a regra pode cobrir a pasta (`ata/`) ou só o que ela tem (`ata/*`).
+      if (folder.endsWith('/') && (await crossesLink(dir, folder)) && (await this.coveredByIgnore(dir, [`${folder}documento.md`])).length) linked.push(folder);
+    return linked;
   }
 
   watchedFiles(dir: string, paths: readonly string[]): Promise<string[]> {

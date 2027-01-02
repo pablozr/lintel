@@ -57,6 +57,13 @@ export async function runAgent(deps: WorkflowDeps, runId: string, ctx: RunContex
 
     // Com dados ocultos, o agente trabalha numa cópia da pasta em que eles viraram marcadores (ADR-0033).
     const redacted = await RedactedRun.open(deps, run);
+    // Da cópia, o resultado teria de passar pela junção, e do outro lado dela nada tem versão.
+    const linked = redacted || readsCode ? await deps.workspace.ignoredLinks(dir, scope) : [];
+    if (linked.length)
+      return thread.finish(
+        'erro',
+        `A pasta da etapa (${linked.join(', ')}) é um link ou uma junção para outro lugar, e o .gitignore do projeto manda ignorá-la. O Lintel não entra nela, porque mudaria arquivos dos quais o git não guarda versão. Nada foi enviado ao agente. Para continuar, ponha uma pasta comum no lugar, ou tire a regra do .gitignore.`,
+      );
     // Uma sessão que começou com outra lista (ou sem ela) não continua: lembraria do que agora é oculto.
     const sameSession = !session.providerSessionId || session.redaction === (redacted?.fingerprint ?? null);
 
